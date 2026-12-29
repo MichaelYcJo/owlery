@@ -1,6 +1,8 @@
 // What the cases of a role's unsigned commits run on (#2008): a repository
 // whose own config signs with an SSH key the case made, the git settings a
 // role's launch gives its commands, and a process with none of them inherited.
+// The cases of a release's settle and tag that sign (#2065) take the
+// repository's key from here.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";

@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { type FailedCheck, INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
+import { seenText } from "../shared/unseen-text";
 import { GATE_OUTPUT_CHARS, outputCut } from "./gate";
 import { writeWholeFile } from "./whole-file";
 
@@ -283,9 +284,10 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
 /** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again, at another address or at the same, or the head moved, and `lost` where the event's text is kept no more. */
 export type HandedFailure = { text: string; cut: boolean } | "none" | "unread" | "gone" | "lost";
 
-/** What the daemon holds of the failure of a check the batch `batch` handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it: the event is the one of the check's name at that head that the batch marked handed (`check-failures.ts#checksHandedIn`), whatever address and start a later run of the check shares with it (`frame/design.md` H2 of #1475). */
+/** What the daemon holds of the failure of a check the batch `batch` handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it: the event is the one of the check's name at that head, the two names compared as `shared/unseen-text.ts#seenText` gives them, since the batch's record holds the name so and one an earlier build wrote holds it as GitHub gave it, that the batch marked handed (`check-failures.ts#checksHandedIn`), whatever address and start a later run of the check shares with it (`frame/design.md` H2 of #1475). */
 export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head">, batch: number, read: (event: FailedCheck) => string | null): HandedFailure {
-  const event = pullRequest?.failedChecks?.find((each) => each.name === check.name && each.head === check.head && each.taken === batch);
+  const name = seenText(check.name);
+  const event = pullRequest?.failedChecks?.find((each) => seenText(each.name) === name && each.head === check.head && each.taken === batch);
   if (event === undefined) return "gone";
   if (event.output !== "kept") return event.output;
   const text = read(event);

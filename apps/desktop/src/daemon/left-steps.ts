@@ -50,7 +50,7 @@ interface Entry {
 }
 
 /** A commit and its parents, each by its whole id. */
-interface Commit {
+export interface Commit {
   commit: string;
   parents: string[];
 }
@@ -63,7 +63,7 @@ export interface Range {
 }
 
 /** The path of the record of decisions in the work item's directory `directory`, both from the worktree's top, with `/` between their parts. */
-function pathIn(directory: string, file: string): string {
+export function pathIn(directory: string, file: string): string {
   return `${directory.split("\\").join("/").replace(/\/+$/u, "")}/${file}`;
 }
 
@@ -98,8 +98,8 @@ async function textOf(worktree: string, { mode, id }: Entry): Promise<string | n
   }
 }
 
-/** The commits `git rev-list --parents` lists for the arguments. */
-async function commitsOf(worktree: string, ...args: string[]): Promise<Commit[]> {
+/** The commits `git rev-list --parents` lists for the arguments. It throws where git fails. */
+export async function commitsOf(worktree: string, ...args: string[]): Promise<Commit[]> {
   const lines = (await printed(worktree, ["rev-list", "--parents", ...args])).toString("utf8").split("\n");
   return lines.flatMap((line) => {
     const [commit = "", ...parents] = line.split(" ");
@@ -158,17 +158,22 @@ async function addsVerdict(worktree: string, directory: string, commit: string, 
   return now.length > 0 && JSON.stringify(now.slice(0, -1)) === JSON.stringify(verdictsOf(before));
 }
 
-/** `leftStepsAlone` for a commit whose parents are read. It throws where git does not answer. */
-async function alone(worktree: string, directory: string, { commit, parents }: Commit): Promise<boolean> {
+/** What a commit of one parent does to the left steps of the record of decisions (`stepsChange`), and null for any other commit and where the file is no text or changed its mode. It throws where git does not answer. */
+export async function changeOf(worktree: string, directory: string, { commit, parents }: Commit): Promise<"adds" | "marks" | null> {
   const [parent, ...others] = parents;
-  if (parent === undefined || others.length > 0) return false;
+  if (parent === undefined || others.length > 0) return null;
   const path = pathIn(directory, RECORD_FILE);
   const [held, was] = [await entryAt(worktree, commit, path), await entryAt(worktree, parent, path)];
-  if (held === null || (was !== null && was.mode !== held.mode)) return false;
+  if (held === null || (was !== null && was.mode !== held.mode)) return null;
   const [after, before] = [await textOf(worktree, held), was === null ? null : await textOf(worktree, was)];
-  if (after === null || (was !== null && before === null)) return false;
-  const change = stepsChange(before, after, basename(path.slice(0, -RECORD_FILE.length)));
-  return change === "marks" || (change === "adds" && (await addsVerdict(worktree, directory, commit, parent)));
+  if (after === null || (was !== null && before === null)) return null;
+  return stepsChange(before, after, basename(path.slice(0, -RECORD_FILE.length)));
+}
+
+/** `leftStepsAlone` for a commit whose parents are read. It throws where git does not answer. */
+async function alone(worktree: string, directory: string, each: Commit): Promise<boolean> {
+  const change = await changeOf(worktree, directory, each);
+  return change === "marks" || (change === "adds" && (await addsVerdict(worktree, directory, each.commit, each.parents[0] ?? "")));
 }
 
 /** Whether each of the commits leaves the record of decisions as its first parent holds it, or changes left steps alone in it. It throws where git does not answer. */

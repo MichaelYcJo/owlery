@@ -458,11 +458,29 @@ describe("the releases the daemon keeps", () => {
       const liftedBy = (close: object): unknown => releaseOf({ ...ADDED, close })?.close?.liftedBy;
       expect([{ liftedBy: "settle" }, { liftedBy: "release" }, {}, { liftedBy: "person" }, { liftedBy: null }].map((more) => liftedBy({ ...CLOSE, holdsSince: null, ...more }))).toEqual(["settle", "release", undefined, undefined, undefined]);
       const { runDir, store } = opened();
+      // The side of the sentence reads where it is `true` alone, and a file of an earlier build holds none (#2017, round 3).
+      expect([true, false, "yes", undefined].map((heldForPerson) => releaseOf({ ...ADDED, close: { ...CLOSE, heldForPerson } })?.close?.heldForPerson)).toEqual([true, undefined, undefined, undefined]);
       store.setClose(1, { ...CLOSE, holdsSince: null, liftedBy: "settle" });
       store.setClose(1, { ...CLOSE, holdsSince: null });
       expect(new ReleaseStore(runDir).release(1)?.close?.liftedBy).toBe("settle");
       store.setClose(1, { ...CLOSE, holdsSince: READ, liftedBy: undefined });
       expect(new ReleaseStore(runDir).release(1)?.close).toEqual({ ...CLOSE, holdsSince: READ });
+    });
+
+    it("reads the stop of a close back whole through a restart, and as absent, with the rest of the close as it stands, where the file holds none, a kind this build does not know, or a stop of no such form, and in a closed release (#2016, S19)", () => {
+      const stop = { is: "check", at: "1".repeat(40) } as const;
+      const { runDir, store } = opened();
+      store.setClose(1, { ...CLOSE, heldForPerson: true, stops: stop });
+      expect(new ReleaseStore(runDir).release(1)?.close).toEqual({ ...CLOSE, heldForPerson: true, stops: stop });
+      for (const stops of [undefined, null, "check", [], { is: "signature", at: "x" }, { is: "toString", at: "x" }, { is: 4, at: "x" }, { is: "check" }, { is: "check", at: 7 }]) {
+        const close = releaseOf({ ...ADDED, close: { ...CLOSE, heldForPerson: true, stops } })?.close;
+        expect(close, JSON.stringify(stops)).toEqual({ ...CLOSE, heldForPerson: true });
+        expect(close, JSON.stringify(stops)).not.toHaveProperty("stops");
+      }
+      // A build before the field closes a release over the fields of the file, which keep the stop.
+      expect(releaseOf({ ...ADDED, state: "closed", close: { ...CLOSE, stops: stop } })?.close).not.toHaveProperty("stops");
+      store.setClose(1, { ...CLOSE, stops: undefined });
+      expect(new ReleaseStore(runDir).release(1)?.close).not.toHaveProperty("stops");
     });
 
     it("moves a release from open to closing and from closing to closed, writes its close whole, and a store started on the run folder reads both back", () => {

@@ -362,11 +362,13 @@ describe("what a theme draws can be seen", () => {
     expect(ruled(".line.selected .age, .side-item[aria-current] .age, .side-item[aria-current] .count")).toEqual([["color", "var(--ink-muted)"]]);
     // So is a line's count of the decisions made without asking.
     expect(ruled(".line.selected .decided")).toEqual([["color", "var(--ink-muted)"]]);
-    // The option chosen among a question's is marked in the strong ink, and not in the system's accent, which is a blue in every theme, in a park's form and on the question screen alike.
-    expect(ruled(':is(#questions, #questions-screen) input[type="radio"]')).toContainEqual(["accent-color", "var(--ink-strong)"]);
+    // The option chosen among a question's is marked in the strong ink, and not in the system's accent, which is a blue in every theme, in a park's form, on the question screen and in the dialog of an answer to a settle's row alike.
+    expect(ruled(':is(#questions, #questions-screen, #answer-dialog) input[type="radio"]')).toContainEqual(["accent-color", "var(--ink-strong)"]);
     expect(ruled("mark")).toContainEqual(["color", "var(--ink-strong)"]);
     // The close mark of a tab on the terminal's ground is in the terminal's inks, and never in an ink of the window's.
     expect(ruled("#tabs .tab.shown .close")).toEqual([["color", "var(--terminal-ink)"]]);
+    // So is the working mark there, since the state's own colour is a dark ink in the light appearance.
+    expect(ruled("#tabs .tab.shown .label .state-icon")).toEqual([["color", "var(--terminal-ink)"]]);
     // A file's diff sets its words on the grounds the lists above give it: a hunk's head and a removed line in the muted ink on the hover and the selected ground, their marks in `--added` and `--removed`, the words after a line with no newline in the muted ink, and a marked line and the selected text on the mark's ground.
     expect(ruled("#changes .cm-line.diff-hunk")).toEqual([["color", "var(--ink-muted)"], ["background", "var(--hover)"]]);
     expect(ruled("#changes .cm-line.diff-removed")).toEqual([["background", "var(--selected)"], ["color", "var(--ink-muted)"]]);

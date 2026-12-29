@@ -35,9 +35,12 @@ describe("a chain as the store reads it", () => {
   });
 
   it("keeps the issues a chain that rests on the work its build is built after waits for through a restart, each its own fields alone, and reads them as none on any other chain and where a value is no list this build writes (#1248, H1)", () => {
-    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`" }, { issue: 9, says: "Owlery holds no work item for #9 on `main`" }];
+    const waitsFor = [{ issue: 7, says: "#7 (Login) has not merged into `main`", workItems: [3, 4] }, { issue: 9, says: "Owlery holds no work item for #9 on `main`", person: true }];
     const read = (more: object) => chainRead({ ...chain({ waits: "prerequisites" }), ...more } as Chain, 9);
     expect(read({ waitsFor: waitsFor.map((each) => ({ ...each, extra: 1 })) })?.waitsFor).toEqual(waitsFor);
+    // A mark no build writes on an issue is read as none (#2017, H1).
+    for (const person of [false, "true", 1, null]) expect(read({ waitsFor: [{ issue: 7, says: "", person }] })?.waitsFor, String(person)).toStrictEqual([{ issue: 7, says: "" }]);
+    for (const workItems of [3, ["3"], [1.5], null]) expect(read({ waitsFor: [{ issue: 7, says: "", workItems }] })?.waitsFor, JSON.stringify(workItems)).toStrictEqual([{ issue: 7, says: "" }]);
     for (const other of [{ waits: "request" }, { waits: undefined }, { state: "stopped" }, { waitsFor: [] }, { waitsFor: "#7" }, { waitsFor: [waitsFor[0], { issue: "9", says: "" }] }, { waitsFor: [{ issue: 7 }] }, { waitsFor: [{ issue: 0, says: "" }] }]) expect(read({ waitsFor, ...other }), JSON.stringify(other)).not.toHaveProperty("waitsFor");
   });
 
@@ -60,6 +63,13 @@ describe("a chain as the store reads it", () => {
     const { reached: _reached, ...unlimited } = limited;
     expect(chainRead({ ...chain(), stages: [{ ...limited, reached: "budget" }] } as unknown as Chain, 9)).toEqual(chain({ stages: [{ ...unlimited, headlessId: null }] }));
     expect(chainRead(chain({ stages: [stage({ reached: "usage" })] }), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
+  });
+
+  it("keeps that a stage's session left the records for the next start to look at through a restart, of a stage the daemon's end cut too, and reads any other value as none (#2037)", () => {
+    const left = stage({ state: "failed", failure: "the worktree was elsewhere", headlessId: null, recordsLeft: true });
+    expect(chainRead(chain({ stages: [left] }), 9)).toEqual(chain({ stages: [left] }));
+    expect(chainRead(chain({ state: "running", stages: [stage({ state: "working", endedAt: null, recordsLeft: true })] }), 9)?.stages[0]).toMatchObject({ state: "failed", recordsLeft: true });
+    for (const other of [false, "yes"]) expect(chainRead({ ...chain(), stages: [{ ...left, recordsLeft: other }] } as unknown as Chain, 9)?.stages[0]).not.toHaveProperty("recordsLeft");
   });
 
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
@@ -146,14 +156,19 @@ describe("a chain as the store reads it", () => {
     expect(recordHoldOf({ heavy: 1, steps: 0, refused: lines })?.held).toBe(`${heavyUnreadSays({ heavy: 1, steps: 0 })} ${first} 2 more lines were not read either. Mend each ${anew}`);
     expect(recordHoldOf({ heavy: 1, steps: 1, refused: [] })).toEqual({ held: heavyUnreadSays({ heavy: 1, steps: 1 }), personHold: "read" });
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [] })).toBeNull();
-    // Owlery makes the commit of a reversal, which costs an inspection as any other of the record does.
+    // Owlery makes the commit of a reversal, which costs an inspection.
     expect(recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 2 })).toEqual({ held: 'Owlery holds the merge until a commit holds your reversal of 2 heavy decisions. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.' });
+    // A step marked taken is no step the person has not taken: only the commit of the mark is waited for, which leaves the inspection standing.
+    expect(recordHoldOf({ heavy: 0, steps: 1, marked: 1, refused: [] })).toEqual({ held: 'Owlery holds the merge until a commit holds your mark of 1 step as taken. Owlery makes that commit itself.' });
+    const both = recordHoldOf({ heavy: 0, steps: 3, marked: 2, reversed: 1, refused: [] });
+    expect(both).toMatchObject({ personHold: "step", heldForPerson: true });
+    expect(both?.held).toBe(`${heavyUnreadSays({ heavy: 0, steps: 1 })} Owlery holds the merge until a commit holds your reversal of 1 heavy decision and your mark of 2 steps as taken. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.`);
     expect(heavyUnreadSays({ heavy: 0, steps: 2 })).toBe("Owlery holds the merge, since you have not taken 2 steps of the work item. Owlery does not wait for a step that files an issue, nor for a kept finding.");
     expect(ignoredSentSays(".env")).toBe("The branch commits .env, which the repository's ignore rules ignore, and Owlery sends no such file.");
   });
 
   it("says that a chain waits for a pane of its work item that works, and, given the worktree's setup command, that it waits for that command for as long as it runs, that ending it lets the chain go on, and names the command (#55, Scope item 6)", () => {
-    expect(paneWorksSays()).toBe("The chain waits for the work item's pane to finish before the next stage.");
+    expect(paneWorksSays()).toBe("The chain waits for a session of the work item, or an agent it started, to stop working before the next stage.");
     expect(paneWorksSays("pnpm install && pnpm run watch")).toBe("The chain waits for the worktree's setup command to end, for as long as it runs, before the next stage; end the command to go on: pnpm install && pnpm run watch");
   });
 

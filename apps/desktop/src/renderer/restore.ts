@@ -5,6 +5,7 @@
 // what it puts back, a branch that moved or is gone, and the setup it runs.
 // What the dialog says is ./view/restore's.
 import type { RestorePlan } from "../shared/protocol-work-item";
+import { draws } from "./draws";
 import { byId, held, request, send } from "./shared";
 import { type Asking, ask, opened, waiting } from "./dialog";
 import { startSize } from "./stage";
@@ -74,20 +75,26 @@ export function showRestore(): void {
   RESTORE.button.disabled = !words.enabled || waiting(RESTORE);
 }
 
-/** Takes the daemon's answer to the dialog's read of a restore's plan, and draws it. It answers whether the read was the dialog's. */
+/** Takes the daemon's answer to the dialog's read of a restore's plan, and draws it once no press is held (./draws), since it moves the dialog's buttons, and only where the dialog waits on that read still. It answers whether the read was the dialog's. */
 export function takeRestorePlan(requestId: number, answer: RestorePlan): boolean {
   if (requestId !== planAsked) return false;
-  planAsked = undefined;
-  plan = answer;
-  if (restoreDialogElement.open) showRestore();
+  draws.draw(() => {
+    if (requestId !== planAsked) return;
+    planAsked = undefined;
+    plan = answer;
+    if (restoreDialogElement.open) showRestore();
+  });
   return true;
 }
 
-/** Takes the daemon's refusal of the dialog's read of a restore's plan: the dialog shows it, with its button off. It answers whether the read was the dialog's. */
+/** Takes the daemon's refusal of the dialog's read of a restore's plan: the dialog shows it, with its button off, once no press is held, as it draws the plan. It answers whether the read was the dialog's. */
 export function takeRestorePlanRefused(requestId: number, refusal: string): boolean {
   if (requestId !== planAsked) return false;
-  planAsked = undefined;
-  RESTORE.error.textContent = refusal;
+  draws.draw(() => {
+    if (requestId !== planAsked) return;
+    planAsked = undefined;
+    RESTORE.error.textContent = refusal;
+  });
   return true;
 }
 

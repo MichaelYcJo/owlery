@@ -1,12 +1,13 @@
-// The daemon's handling of the carry of a reversed decision to an issue, in a
+// The daemon's handling of the carry to an issue of a reversed decision, in a
 // repository's main checkout (issue #139) or in the worktree of a merged work
 // item whose merged commit does not hold the reversal, or may not hold it
-// (issue #1842): the draft
-// of the issue, answered outside any queue, and the carry at a person's press.
-// Where a carry is made and whose turn it waits for are `carry-place.ts`'s,
-// the draft, the checks and the commit `decision-carry-checkout.ts`'s, the
-// opening is `issue-opening.ts`'s, the read of an issue that exists is
-// `issues.ts#readOpenIssue`, and the read of the repository is
+// (issue #1842), and of another row that keeps a directory at a settle, in the
+// main checkout alone (issue #2023): the draft of the issue, answered outside
+// any queue, and the carry at a person's press. Where a carry is made and whose
+// turn it waits for are `carry-place.ts`'s, the draft, the checks and the
+// commit `decision-carry-checkout.ts`'s for a decision and `kept-row-act.ts`'s
+// for a row, the opening is `issue-opening.ts`'s, the read of an issue that
+// exists is `issues.ts#readOpenIssue`, and the read of the repository is
 // `origin-repository.ts`'s.
 //
 // The issue goes to the repository the checkout's remote `origin` names,
@@ -25,12 +26,13 @@
 // A carry in the main checkout runs in the queue of that checkout's changes,
 // behind the creations, the renames of a branch, the deletes and the settle's
 // commit, and one in a worktree in the turn of that worktree's commits, so
-// the second of two carries of one decision in one place meets the first
-// one's commit. Where the first opened an issue and made no commit, or its opening failed,
-// each carry of that decision to a new issue that waited behind it opens none
-// and is told how the first ended, before anything of the checkout or of `gh`
-// is read for it. A carry to a given number that waited there goes on, and where it
-// writes the decision, those still waiting are told what the checkout says.
+// the second of two carries of one decision or row in one place meets the first
+// one's commit. Where the first opened an issue and made no commit, or its
+// opening failed, each carry of the same to a new issue that waited behind it
+// opens none and is told how the first ended, before anything of the checkout
+// or of `gh` is read for it. A carry to a given number that waited there goes
+// on, and where it writes the record, those still waiting are told what the
+// checkout says.
 // The daemon keeps nothing of a carry once it is answered.
 //
 // The daemon's close ends the `gh` and the commit under way by the signal
@@ -40,14 +42,17 @@
 // opened by then still makes its commit until it fires.
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { Carry, CarryDraft, CarryTo } from "../shared/protocol-carry";
+import type { Carry, CarryDraft, CarryOf, CarryTo } from "../shared/protocol-carry";
 import type { CommitBounds } from "./bounded-git";
 import type { CarryPlaces } from "./carry-place";
 import { checkCarry, readCarryDraft, writeCarried } from "./decision-carry-checkout";
 import type { GitHubCli } from "./github";
 import { issueToOpen, openIssue } from "./issue-opening";
 import { readOpenIssue } from "./issues";
+import { checkRowCarry, readRowDraft, writeRowCarried } from "./kept-row-act";
+import { rowCarried } from "./kept-row-ends";
 import { originRepository } from "./origin-repository";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 
 /** The state of the daemon the carry reads, and the acts of other subjects it calls, each by name. */
 export interface CarryUses {
@@ -55,6 +60,8 @@ export interface CarryUses {
   places: Pick<CarryPlaces, "turn" | "of" | "carried">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Writes a stage's question carried in the main checkout into the work item's own record too (`unruled-questions.ts#UnruledQuestionsSubject.ended`). */
+  askEnded: UnruledQuestionsSubject["ended"];
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The bounds of every commit the daemon makes: its limit, and the signal its close fires, which ends the calls of `gh` too. */
@@ -65,23 +72,34 @@ export interface CarryUses {
   githubCli: (env: Record<string, string>, folder: string, does: "open the issue" | "read the issue" | "read the repository a carry goes to") => GitHubCli;
 }
 
-/** A carry that waits for its turn or runs: the decision it carries, and what it is refused with in place of opening an issue, once a carry before it opened one and made no commit, or may have opened one. */
+/** A carry that waits for its turn or runs: what it carries, by `keyOf`, and what it is refused with in place of opening an issue, once a carry before it opened one and made no commit, or may have opened one. */
 interface Waiting {
   key: string;
+  called: string;
   refused: (Error & { mayStand: boolean }) | null;
 }
 
 /** The text of what was thrown. */
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The directory and the decision a client's message names. It throws where they are none, since a client of any build sent them. */
-function decisionOf(message: { directory?: unknown; decision?: unknown }): Pick<Carry, "directory" | "decision"> {
-  const { directory, decision } = message;
-  if (typeof directory !== "string" || typeof decision !== "number" || !Number.isSafeInteger(decision)) throw new Error("A carry names the work item's directory and the decision's number.");
+/** The directory and the decision, or the row in its place, a client's message names. It throws where they are none and where the message names both, since a client of any build sent them. */
+function carriedOf(message: { directory?: unknown; decision?: unknown; row?: unknown }): { directory: string } & CarryOf {
+  const { directory, decision, row } = message;
+  if (typeof directory === "string" && decision === undefined && row !== undefined) return { directory, row: rowCarried(row) };
+  if (typeof directory !== "string" || row !== undefined || typeof decision !== "number" || !Number.isSafeInteger(decision)) throw new Error("A carry names the work item's directory, and the decision's number or the row that keeps the directory.");
   return { directory, decision };
 }
 
-/** Where a client's message takes the decision, with the title and the body as an issue is opened with them. It throws where the message names no such place, or both. */
+/** The decision or the row a client's message names, as two carries of one are told to be of one. */
+function keyOf(message: { id?: unknown; directory?: unknown; decision?: unknown; row?: unknown }): string {
+  const { is, id } = (message.row ?? {}) as { is?: unknown; id?: unknown };
+  return JSON.stringify([message.id, message.directory, message.decision, is, id]);
+}
+
+/** What a sentence calls that which a carry takes to an issue. */
+const calledIn = ({ row }: { row?: unknown }): string => (row === undefined ? "decision" : "row");
+
+/** Where a client's message takes what it carries, with the title and the body as an issue is opened with them. It throws where the message names no such place, or both. */
 function placeOf(to: unknown): CarryTo {
   const { title, body, issue } = (typeof to === "object" && to !== null ? to : {}) as { title?: unknown; body?: unknown; issue?: unknown };
   if (issue === undefined && typeof title === "string" && typeof body === "string") return issueToOpen({ title, body });
@@ -100,25 +118,29 @@ export class CarrySubject {
   draftCarry(socket: WebSocket, message: Extract<ClientMessage, { type: "draftCarry" }>): void {
     const { requestId, id } = message;
     const read = async (): Promise<void> => {
-      const { directory, decision } = decisionOf(message);
-      const { folder, worktree } = await this.uses.places.of(message, { directory, decision });
-      const draft = await readCarryDraft(folder, directory, decision, worktree);
+      const carried = carriedOf(message);
+      const { folder, worktree } = await this.uses.places.of(message, carried);
+      const draft = carried.row === undefined ? await readCarryDraft(folder, carried.directory, carried.decision, worktree) : await readRowDraft(folder, carried.directory, carried.row);
       this.uses.send(socket, { type: "carryDraft", requestId, id, draft: draft.blocked === null ? { ...draft, ...(await this.goesTo(folder)) } : draft });
     };
     void read().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: textOf(error) }));
   }
 
-  /** Carries a decision at a client's `carryDecision`, in its place's turn, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise, which carries `mayStand` where GitHub holds an issue of the decision, or may. */
+  /** Carries a decision or a row at a client's `carryDecision`, in its place's turn, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise, which carries `mayStand` where GitHub holds an issue of it, or may. */
   carryDecision(socket: WebSocket, message: Extract<ClientMessage, { type: "carryDecision" }>): void {
     const { requestId } = message;
-    const own: Waiting = { key: JSON.stringify([message.id, message.directory, message.decision]), refused: null };
+    const own: Waiting = { key: keyOf(message), called: calledIn(message), refused: null };
     this.waiting.add(own);
     const carry = async (): Promise<void> => {
       try {
         const carried = await this.carry(message, own);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the decision's state.
         this.uses.send(socket, { type: "carried", requestId, ...carried });
-        if (carried.unwritten === null) this.uses.places.carried(message);
+        if (carried.unwritten !== null) return;
+        this.uses.places.carried(message);
+        // The checkout's queue does not wait for the worktree's turn, whose commit may take minutes.
+        const { row, directory } = message;
+        if (row?.is === "ask") void this.uses.askEnded(message.id, directory, { is: "ask", id: row.id, issue: carried.issue });
       } catch (error) {
         // The mark of an issue GitHub holds, or may, which the window says again at each opening of its dialog.
         const mayStand = error instanceof Error && "mayStand" in error && error.mayStand === true;
@@ -128,12 +150,14 @@ export class CarrySubject {
     void this.uses.places.turn(message, carry).finally(() => this.waiting.delete(own));
   }
 
-  /** The carry, in its turn: the issue that holds the decision, and why its commit was not made, or null. It throws where no issue was opened and none was read. */
+  /** The carry, in its turn: the issue that holds what was carried, and why its commit was not made, or null. It throws where no issue was opened and none was read. */
   private async carry(message: Extract<ClientMessage, { type: "carryDecision" }>, own: Waiting): Promise<{ issue: number; title: string; url: string; unwritten: string | null }> {
-    const { commit, repository } = message as { commit?: unknown; repository?: unknown };
+    const { commit, repository, branch } = message as { commit?: unknown; repository?: unknown; branch?: unknown };
     if (typeof commit !== "string") throw new Error("A carry names the commit its draft was read at.");
     if (typeof repository !== "string" || !/^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+$/u.test(repository)) throw new Error("A carry names the repository its draft gave, by its web address.");
-    const carry: Carry = { ...decisionOf(message), commit };
+    const carried = carriedOf(message);
+    if (carried.row !== undefined && typeof branch !== "string") throw new Error("A carry of a row names the branch its draft was read on.");
+    const carry: Carry = { ...carried, commit, ...(typeof branch === "string" ? { branch } : {}) };
     const to = placeOf(message.to);
     // Read before anything of the checkout or of `gh`: a carry to a new issue that waited behind one that opened an issue and made no commit, or whose opening failed, is told how that one ended, whatever the checkout holds by now.
     if (!("issue" in to) && own.refused !== null) throw own.refused;
@@ -141,20 +165,22 @@ export class CarrySubject {
     const bounds = this.uses.commitBounds();
     // The login shell can take seconds to answer the environment, so it is asked before the checkout is read.
     const cli: GitHubCli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), folder, "issue" in to ? "read the issue" : "open the issue"), ended: bounds.ended };
-    await checkCarry(folder, carry, worktree);
-    this.stillOpen();
+    const check = (): Promise<unknown> => (carry.row === undefined ? checkCarry(folder, carry, worktree) : checkRowCarry(folder, carry, carry.row));
+    await check();
+    this.stillOpen(carry);
     // The remote can have changed since the draft, and the record names the issue by its number in the repository `origin` names.
     const now = await this.goesTo(folder);
     if (now.blocked !== null) throw new Error(now.blocked);
-    if (now.repository?.toLowerCase() !== repository.toLowerCase()) throw new Error(`This checkout's remote \`origin\` names ${String(now.repository)} now, and the draft named ${repository}, so the decision was not carried. Open this again to read the repository again.`);
+    if (now.repository?.toLowerCase() !== repository.toLowerCase()) throw new Error(`This checkout's remote \`origin\` names ${String(now.repository)} now, and the draft named ${repository}, so the ${calledIn(carry)} was not carried. Open this again to read the repository again.`);
     // The checkout can have moved while `gh` answered, so it is read again, and nothing waits between this read and the `gh` that opens the issue.
-    await checkCarry(folder, carry, worktree);
-    this.stillOpen();
+    await check();
+    this.stillOpen(carry);
     const { number, title, url } = "issue" in to ? await readOpenIssue(cli, repository, to.issue) : await this.open(cli, repository, to, own);
     let unwritten: string | null = null;
     try {
       if (!url.toLowerCase().startsWith(`${repository.toLowerCase()}/`)) throw new Error(`GitHub opened it outside ${repository}, where the record would name another issue by that number. Open this again to read the repository again.`);
-      await writeCarried(folder, carry, number, bounds, worktree);
+      if (carry.row === undefined) await writeCarried(folder, carry, number, bounds, worktree);
+      else await writeRowCarried(folder, carry, carry.row, number, bounds);
       this.takeBack(own);
     } catch (error) {
       unwritten = textOf(error);
@@ -163,7 +189,7 @@ export class CarrySubject {
     return { issue: number, title, url, unwritten };
   }
 
-  /** Opens the issue, and tells the carries of the decision that wait behind this one where GitHub may hold it all the same. */
+  /** Opens the issue, and tells the carries of the same decision or row that wait behind this one where GitHub may hold it all the same. */
   private async open(cli: GitHubCli, repository: string, to: { title: string; body: string }, own: Waiting): Promise<{ number: number; title: string; url: string }> {
     try {
       return await openIssue(cli, repository, to);
@@ -173,12 +199,12 @@ export class CarrySubject {
     }
   }
 
-  /** Has every carry of the same decision that waits behind this one open no issue, and say how this one ended, with the mark of an issue GitHub holds, or may. */
+  /** Has every carry of the same decision or row that waits behind this one open no issue, and say how this one ended, with the mark of an issue GitHub holds, or may. */
   private refuseBehind(own: Waiting, ended: string, mayStand: boolean): void {
-    for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = Object.assign(new Error(`Another carry of this decision ran first, so this one opened no issue: ${ended}`), { mayStand });
+    for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = Object.assign(new Error(`Another carry of this ${own.called} ran first, so this one opened no issue: ${ended}`), { mayStand });
   }
 
-  /** Takes back from every carry of the same decision that waits behind this one what `refuseBehind` gave it, since this one wrote the decision: what those are told is what the checkout says. */
+  /** Takes back from every carry of the same decision or row that waits behind this one what `refuseBehind` gave it, since this one wrote the record: what those are told is what the checkout says. */
   private takeBack(own: Waiting): void {
     for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = null;
   }
@@ -189,7 +215,7 @@ export class CarrySubject {
   }
 
   /** Throws where the daemon closed, before a carry starts a `gh`: the close waits for the commits under way in the worktrees before its signal fires, and an issue opened in that time would be told to nobody. */
-  private stillOpen(): void {
-    if (this.uses.isClosed()) throw new Error("The daemon closed, so the decision was not carried.");
+  private stillOpen(carry: Carry): void {
+    if (this.uses.isClosed()) throw new Error(`The daemon closed, so the ${calledIn(carry)} was not carried.`);
   }
 }

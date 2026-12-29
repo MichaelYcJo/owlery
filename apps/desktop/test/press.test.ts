@@ -335,6 +335,25 @@ describe("holdMenus", () => {
     expect(timers.waiting()).toEqual([]);
   });
 
+  it("runs a draw that a kept draw asks for after the others kept, which were asked for before it, and at once where none is left, each once", () => {
+    const later = tasks();
+    const press = drawHold(later.schedule);
+    const hold = holdMenus(press, () => false, delays().delay);
+    const drawn: string[] = [];
+    const asks = (name: string): (() => void) => () => {
+      hold.draw(() => drawn.push(`asked by ${name}`));
+      drawn.push(name);
+    };
+    press.press();
+    hold.draw(asks("first"));
+    hold.draw(() => drawn.push("second"));
+    press.release();
+    later.run();
+    expect(drawn).toEqual(["first", "second", "asked by first"]);
+    hold.draw(asks("alone"));
+    expect(drawn.slice(3)).toEqual(["asked by alone", "alone"]);
+  });
+
   it("keeps a draw through a press, and past its release while the menu that press opened stands open", () => {
     const timers = delays();
     const later = tasks();

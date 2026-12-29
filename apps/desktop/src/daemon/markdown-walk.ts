@@ -109,7 +109,7 @@ function columns(line: string): number {
 }
 
 /** Whether the text ends inside an inline comment that began in it. */
-function leavesOpen(text: string): boolean {
+export function leavesOpen(text: string): boolean {
   const at = text.lastIndexOf(COMMENT_OPENER);
   return at !== -1 && !text.slice(at + 2).includes(COMMENT_CLOSER);
 }

@@ -143,7 +143,7 @@ describe("accounts in the window", () => {
     expect([paneButtonTitle(null, false), paneButtonTitle("Start on the latest conversation of this worktree", false)]).toEqual(["", "Start on the latest conversation of this worktree"]);
   });
 
-  it("offers to change the account of a running Claude Code pane to each account that keeps the pane's account's conversations, and says before the change that a turn under way is cut; offers nothing where no account keeps them, for a shell, a sign-in pane, an ended pane, a pane of a daemon of an earlier build, and where no account stands beside System default (scenarios 8 and 9's window)", () => {
+  it("offers to change the account of a running Claude Code pane to each account that keeps the pane's account's conversations, and says before the change that a turn under way is cut and an agent that still works with it (S10 of #2076); offers nothing where no account keeps them, for a shell, a sign-in pane, an ended pane, a pane of a daemon of an earlier build, and where no account stands beside System default (scenarios 8 and 9's window)", () => {
     const kinds: PaneKindInfo[] = KINDS.map((kind) => ({ ...kind, accounts: true }));
     // A keeps the conversations B keeps, C keeps its own, D keeps none, and System default's folder is not found yet.
     const kept = "/Users/person/.claude/projects";
@@ -157,7 +157,7 @@ describe("accounts in the window", () => {
     const running = session(3, { accountId: 1 });
     expect(paneAccountChange(running, "Claude Code", kinds, shared)).toEqual({
       heading: "Change the account of Claude Code",
-      says: "Owlery ends the pane's process and resumes its conversation under the account you choose. A turn under way is cut.",
+      says: "Owlery ends the pane's process and resumes its conversation under the account you choose. A turn under way is cut, and so is an agent the session started that still works.",
       choices: [{ value: "2", label: "B" }],
     });
     expect(paneAccountChange(running, "Claude Code", kinds, { accounts: [{ ...SYSTEM, conversations: null }, a, c, d], defaultId: 0 })).toBeNull();

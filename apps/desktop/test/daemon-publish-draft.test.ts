@@ -214,6 +214,23 @@ describe("the publish", () => {
     expect(reads(kept)).toBe(before + 1);
   });
 
+  it("is finished by a daemon whose client left while GitHub was still asked, which asks to exit only once it has ended (#2049, S9)", async () => {
+    const exits: string[] = [];
+    const kept = await pressing({ idleExitMs: 50, onIdle: (cause) => exits.push(cause) });
+    await repositoryWhere(kept.c, (r) => r.drafts?.length === 1);
+    kept.gh.answer("release edit", { wait: true });
+    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", latest: true });
+    await until(() => (releaseCalls(kept).length === 1 ? true : undefined), "the publish's call of gh");
+    kept.c.socket.close();
+    await until(() => (kept.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
+    // A wait that measures time on purpose: an exit that waits for no press would have come within it, many idle waits long.
+    await pause(600, "no exit while a press is under way");
+    expect(exits).toEqual([]);
+    kept.gh.go("release edit");
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([exits, releaseCalls(kept)]).toEqual([["idle"], [PUBLISH]]);
+  });
+
   it("publishes with --latest=false where the box is unticked, with the note the person changed", async () => {
     const kept = await pressing();
     const edited = "#7\n## Seven, as the person wrote it";

@@ -35,7 +35,7 @@ import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editU
 import { askTree, drawTree, dropTree, readRefusedFoldersAgain, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
 import { keepKeyboard } from "./keyboard";
-import { byId, codeNodes, handHeldNow, held, part, request, send, withCode } from "./shared";
+import { asksAgain, byId, codeNodes, held, type HoldAtAsk, holdAtAsk, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { lettingGo, readKept } from "./unsaved-edits";
 import { changesKey, REFRESH } from "./view/diff";
@@ -47,15 +47,14 @@ import { holdDraft, hostReading, readDraftAgain, releaseReading, takeReadingRefu
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
 
-/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, what held the work item as it was asked, whether that has changed since and whether that ask was refused, the daemon's answer or the refusal in the file's place, the line to keep at the top of what is in sight once a read again is drawn, and the line the cursor was on where the sentence of the last refusal took the text's place with its keyboard, null where none did. */
+/** The file the tab shows: its work item and path, the lines to scroll to and mark, the side its line was read at, the request that waits for it, what held the work item as it was asked and whether that ask was refused, the daemon's answer or the refusal in the file's place, the line to keep at the top of what is in sight once a read again is drawn, and the line the cursor was on where the sentence of the last refusal took the text's place with its keyboard, null where none did. */
 interface FileShown {
   workItemId: number;
   path: string;
   line: Lines | null;
   since: DiffSide | null;
   request: number | null;
-  handHeld: string | null | undefined;
-  moved: boolean;
+  hold: HoldAtAsk;
   refused: boolean;
   read: WorktreeFileRead | null;
   refusal: string | null;
@@ -118,11 +117,11 @@ function begin(workItem: WorkItem): NonNullable<typeof tab> {
   askTree(workItem.id);
   const back = takeKept(workItem.id);
   if (back !== undefined) {
-    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, handHeld: workItem.handHeld, moved: false, refused: false, read: back.read, refusal: null, keep: back.top, cursor: null };
+    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, hold: holdAtAsk(workItem.id), refused: false, read: back.read, refusal: null, keep: back.top, cursor: null };
     askFile(current, back.path, back.line, back.since, back.top);
   } else if (listsMark(workItem, lettingGo(workItem.id))) {
     current.back = undefined;
-    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, handHeld: workItem.handHeld, moved: false, refused: false, read: null, refusal: null, keep: null, cursor: null };
+    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, hold: holdAtAsk(workItem.id), refused: false, read: null, refusal: null, keep: null, cursor: null };
     readKept(workItem.id, (answer) => takeBack(current, answer));
   }
   return current;
@@ -154,7 +153,7 @@ function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null |
 function askFile(current: NonNullable<typeof tab>, path: string, line: Lines | null, since: DiffSide | null, keep: number | null): void {
   if (current.file?.request != null) letGoAsks.add(current.file.request);
   const same = current.file?.path === path && keep !== null;
-  current.file = { workItemId: current.workItemId, path, line, since, request: request(), handHeld: handHeldNow(current.workItemId), moved: false, refused: false, read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep, cursor: same ? current.file!.cursor : null };
+  current.file = { workItemId: current.workItemId, path, line, since, request: request(), hold: holdAtAsk(current.workItemId), refused: false, read: same ? current.file!.read : null, refusal: same ? current.file!.refusal : null, keep, cursor: same ? current.file!.cursor : null };
   // A file asked anew is drawn as read; a read again keeps the drawing until its answer comes.
   if (!same) current.fileVersion += 1;
   send({ type: "readWorktreeFile", requestId: current.file.request!, workItemId: current.workItemId, path, since });
@@ -175,13 +174,10 @@ function readFileAgain(current: NonNullable<typeof tab>): void {
   if (file !== null) askFile(current, file.path, file.line, file.since, drawing?.lineInSight() ?? file.keep ?? file.line?.first ?? 1);
 }
 
-/** Reads again what was refused, each folder of the tree and the file on its own, where what holds the work item has changed since the ask, a change seen while the ask is on its way among them. What was read stands as it is, so a hold that starts or ends takes nothing the person has open. */
-function readRefusedAgain(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+/** Reads again what was refused, each folder of the tree and the file on its own, where what holds the work item has changed since the ask (./shared, `asksAgain`). What was read stands as it is, so a hold that starts or ends takes nothing the person has open. */
+function readRefusedAgain(current: NonNullable<typeof tab>): void {
   readRefusedFoldersAgain();
-  const { file } = current;
-  if (file === null) return;
-  if (file.handHeld !== workItem.handHeld) file.moved = true;
-  if (file.refused && file.moved) readFileAgain(current);
+  if (current.file !== null && asksAgain(current.workItemId, current.file.hold, current.file.refused)) readFileAgain(current);
 }
 
 /**
@@ -194,7 +190,7 @@ function readRefusedAgain(workItem: WorkItem, current: NonNullable<typeof tab>):
 export function showFiles(workItem: WorkItem): void {
   const current = begin(workItem);
   if (current.key !== changesKey(workItem, held.sessions)) readAgain(workItem.id);
-  else readRefusedAgain(workItem, current);
+  else readRefusedAgain(current);
   const says = marksSays(treeFrom(), workItem);
   const selected = current.file?.path ?? null;
   const treeKey = JSON.stringify([treeVersion(), selected]);
@@ -340,8 +336,8 @@ export function takeWorktreeFile(message: Extract<ServerMessage, { type: "worktr
 function takeRead(message: Extract<ServerMessage, { type: "worktreeFile" }>): void {
   const file = tab?.file;
   if (letGoAsks.delete(message.requestId) || tab === undefined || file == null || file.request !== message.requestId) return;
-  const { text, binary, tooLarge, link, differs, edit, draft } = message;
-  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }), ...(draft === undefined ? {} : { draft }) };
+  const { text, binary, tooLarge, link, differs, edit, draft, folder } = message;
+  const read: WorktreeFileRead = { text, binary, tooLarge, link, differs, ...(edit === undefined ? {} : { edit }), ...(draft === undefined ? {} : { draft }), ...(folder === undefined ? {} : { folder }) };
   const takes = editTakes(file.path, read);
   tab.file = { ...file, request: null, read, refusal: null };
   if (takes === "drawn") tab.fileVersion += 1;

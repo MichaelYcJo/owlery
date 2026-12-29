@@ -10,7 +10,7 @@
 // `chain-judgment-cut.test.ts`.
 import { describe, expect, it } from "vitest";
 import { holdsRuling, rulingGrounds } from "../src/daemon/chain/inspector-ruling";
-import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
+import { putOffSteps, settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { weighingDecided } from "../src/daemon/chain/should-weighing";
 import type { Settled } from "../src/daemon/chain/step";
 import { withDecision, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
@@ -29,7 +29,7 @@ const OWED: ClosingOwed = { what: "settlement", round: 2, blob: BLOB, findings: 
 const settles = (text: string, round = 2, settled = SETTLED, by: string | null = "orchestrator", blob: string | undefined = BLOB): string => withDecision(text, { kind: "route", decided: settlementDecided(round, settled), grounds: settlementGrounds(round, settled, blob), heavy: settlementHeavy(round, settled), by });
 
 /** The filing step of the round's findings, finding 3 under the heading given. */
-const step = (round: number, settled: readonly Settled[] = SETTLED, heading = "The line runs on"): { does: string; how: string; grounds: string } => followUpStep(round, settled, [{ number: 3, heading }], "round.md", "branch") ?? { does: "", how: "", grounds: "" };
+const step = (round: number, settled: readonly Settled[] = SETTLED, heading = "The line runs on"): { does: string; how: string; grounds: string } => putOffSteps(round, settled, [{ number: 3, heading }], "round.md", "branch").files ?? { does: "", how: "", grounds: "" };
 const files = (text: string, round = 2, by = "owlery"): string => withStep(text, { ...step(round), by });
 
 describe("a settlement an earlier run wrote", () => {
@@ -96,6 +96,19 @@ describe("a weighing an earlier run wrote", () => {
     const text = withDecision("", { kind: "route", decided: weighingDecided(2, weighed), grounds: settlementGrounds(2, weighed, BLOB), by: "orchestrator" });
     expect(closingLeft(text, { ...OWED, what: "weighing", findings: [3] })).toEqual({ id: 1, by: "orchestrator", settled: weighed });
     expect(closingLeft(text, { ...OWED, findings: [3] })).toBeNull();
+  });
+
+  it("is found with what each finding it put off costs, so its steps are owed as the run that wrote it owed them (#2015 S18)", () => {
+    const weighed: Settled[] = [{ finding: 3, settles: "follow-up", grounds: "Its fix changes a stored file.", costs: "loses" }, { finding: 4, settles: "follow-up", grounds: "It moves a label.", costs: "convenience" }];
+    const text = withDecision("", { kind: "route", decided: weighingDecided(2, weighed), grounds: settlementGrounds(2, weighed, BLOB), by: "owlery" });
+    expect(closingLeft(text, { ...OWED, what: "weighing", findings: [3, 4], admits: () => true })).toEqual({ id: 1, by: "owlery", settled: weighed });
+    // Each of the two steps is found by its own words alone.
+    const { files, keeps } = putOffSteps(2, weighed, [], "round.md", "branch");
+    const both = withStep(withStep(text, { ...files!, by: "owlery" }), { ...keeps!, by: "owlery" });
+    expect([stepLeft(both, files!, 1), stepLeft(both, keeps!, 1), stepLeft(withoutBlock(both, "step", 3), keeps!, 1), stepLeft(withoutBlock(both, "step", 2), files!, 1)]).toEqual([2, 3, null, null]);
+    // So is the one that keeps, once the branch was renamed.
+    const renamed = putOffSteps(2, weighed, [], "round.md", "renamed").keeps!;
+    expect([stepLeft(both, renamed), stepLeft(both, renamed, 1)]).toEqual([null, 3]);
   });
 });
 

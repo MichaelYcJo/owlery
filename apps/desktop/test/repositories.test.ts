@@ -113,9 +113,9 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, setup: null });
   });
 
-  it("reads back a setup that ran no command for want of an approval, its mark kept (#1094)", () => {
+  it("reads back a setup that ran no command for want of an approval, its mark kept (#1094), with the keep-out lines that kept nothing out (#2036)", () => {
     const dir = runDir();
-    const setup: WorktreeSetup = { ...SETUP, failedCopies: [], paneId: null, state: "succeeded", exitCode: null, unapproved: true };
+    const setup: WorktreeSetup = { ...SETUP, failedCopies: [], paneId: null, state: "succeeded", exitCode: null, unapproved: true, idleKeepOuts: ["!config/prod.env", "! "] };
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
     store.setWorkItem(item.id, { setup });
@@ -211,7 +211,7 @@ describe("RepositoryStore", () => {
     }
   });
 
-  it("keeps the person's change in the work item's view as its route, with the store's clock and no `in`, and the change no commit holds yet beside it; a second change replaces both, a write of an earlier change clears nothing, and a store an earlier build wrote reads no change (scenario 2)", () => {
+  it("keeps the person's change in the work item's view as its route, with the store's clock and no `in`, and the change no commit holds yet beside it; a second change replaces both, with why a try of it was refused, a write or a refusal of an earlier change clears nothing, and a store an earlier build wrote reads no change (scenario 2)", () => {
     const dir = runDir();
     let now = 7;
     const store = new RepositoryStore(dir, () => now);
@@ -230,6 +230,17 @@ describe("RepositoryStore", () => {
     store.setRoute(item.id, { route: "inspection", destination: "pull-request" }, "One file.");
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toMatchObject({ route: { route: "inspection", destination: "pull-request", answeredAt: 11 }, routeChange: { grounds: "One file.", at: 11 } });
     store.routeWritten(item.id, 9);
+    // A try of the change before it, which ended after this one was made, says nothing of this one, and none of a change that no work item holds.
+    for (const [id, at] of [[item.id, 9], [99, 11]] as const) store.routeRefused(id, at, "a hook refused it");
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
+    store.routeRefused(item.id, 11, "a hook refused it");
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11, refused: "a hook refused it" });
+    // A later try refused with the same words writes nothing.
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    for (const why of ["a hook refused it", "another hook did", "another hook did"]) store.routeRefused(item.id, 11, why);
+    expect(writes).toBe(1);
+    store.setRoute(item.id, { route: "inspection", destination: "pull-request" }, "One file.");
     expect(new RepositoryStore(dir).workItem(item.id)?.item.routeChange).toEqual({ grounds: "One file.", at: 11 });
     store.routeWritten(item.id, 11);
     expect(new RepositoryStore(dir).workItem(item.id)?.item).toMatchObject({ route: { route: "inspection", destination: "pull-request", answeredAt: 11 }, routeChange: null });
@@ -239,10 +250,23 @@ describe("RepositoryStore", () => {
     const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
     writeFileSync(join(dir, "repositories.json"), file(before));
     expect(new RepositoryStore(dir).workItem(1)?.item.routeChange).toBeNull();
-    for (const wrong of ["grounds", { grounds: "x" }, { grounds: 1, at: 1 }, { at: 1 }]) {
+    for (const wrong of ["grounds", { grounds: "x" }, { grounds: 1, at: 1 }, { at: 1 }, { grounds: "x", at: 1, refused: 1 }]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, routeChange: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }
+  });
+
+  it("keeps the last hold told of a work item's merge, writes the store where it is another, and refuses one that is no text (#2016, S3)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir);
+    const { item } = store.addWorkItem(PLACE);
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    for (const [id, hold] of [[item.id, "one"], [item.id, "one"], [item.id, "two"], [99, "one"]] as const) store.toldMerge(id, hold);
+    expect(writes).toBe(2);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.mergeTold).toBe("two");
+    writeFileSync(join(dir, "repositories.json"), readFileSync(join(dir, "repositories.json"), "utf8").replace('"mergeTold":"two"', '"mergeTold":2'));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
   });
 
   it("reads a setup that was running when the daemon stopped as failed, and says why, keeps one that ended as it ended, and names the pane of neither", () => {
@@ -397,11 +421,28 @@ describe("RepositoryStore", () => {
       store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
     }
-    for (const personHold of ["base", "read", "record", "call"] as const) {
+    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "branch", "route", "unread", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }
     const path = join(dir, "repositories.json");
+    // That marks wait to be sent stands beside any hold, and any other value there is none, as in a store of an earlier build (#2097, S19).
+    expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, marksUnsent: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, marksUnsent: true });
+    writeFileSync(path, readFileSync(path, "utf8").replace('"marksUnsent":true', '"marksUnsent":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    // The mark of a hold only a person's act ends (#2017, round 2), and any other value there, which is none.
+    expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", heldForPerson: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });
+    // The time of the first failed read of an hour stands beside `unread` alone, and a value there that is no time is none (#2016, H7).
+    const hour = { ...pullRequest, personHold: "unread", unreadSince: 7 } as const;
+    expect(store.setWorkItem(item.id, { pullRequest: hour })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(hour);
+    writeFileSync(path, readFileSync(path, "utf8").replace('"unreadSince":7', '"unreadSince":"later"'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "unread" });
+    expect(store.setWorkItem(item.id, { pullRequest: { ...hour, personHold: "call", heldForPerson: true } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold: "call", heldForPerson: true });
+    writeFileSync(path, readFileSync(path, "utf8").replace('"heldForPerson":true', '"heldForPerson":"later"'));
     writeFileSync(path, readFileSync(path, "utf8").replace('"personHold":"call"', '"personHold":"later"'));
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
   });

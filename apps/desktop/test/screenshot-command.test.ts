@@ -122,6 +122,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-commits.png",
       "night-watch-dark-staging.png",
       "night-watch-dark-staged.png",
+      "night-watch-dark-submodule.png",
+      "night-watch-dark-submodule-delete.png",
       "night-watch-dark-cleared-again.png",
       "night-watch-dark-pull-request-offered.png",
       "night-watch-dark-pull-request-retry.png",
@@ -146,6 +148,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-tabs.png",
       "night-watch-dark-rename.png",
       "night-watch-dark-tabs-more.png",
+      "night-watch-dark-pane-at-work.png",
+      "night-watch-dark-close-asks.png",
       "night-watch-dark-dialog.png",
       "night-watch-dark-issues.png",
       "night-watch-dark-issues-found.png",
@@ -194,6 +198,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-release-number-kept.png",
       "night-watch-dark-settle.png",
       "night-watch-dark-carry.png",
+      "night-watch-dark-carry-phases.png",
+      "night-watch-dark-answer.png",
       "night-watch-dark-records-earlier.png",
       "night-watch-dark-update-notice.png",
       "night-watch-dark-update.png",
@@ -226,6 +232,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-commits.png",
       "night-watch-light-staging.png",
       "night-watch-light-staged.png",
+      "night-watch-light-submodule.png",
+      "night-watch-light-submodule-delete.png",
       "night-watch-light-cleared-again.png",
       "night-watch-light-pull-request-offered.png",
       "night-watch-light-pull-request-retry.png",
@@ -250,6 +258,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-tabs.png",
       "night-watch-light-rename.png",
       "night-watch-light-tabs-more.png",
+      "night-watch-light-pane-at-work.png",
+      "night-watch-light-close-asks.png",
       "night-watch-light-dialog.png",
       "night-watch-light-issues.png",
       "night-watch-light-issues-found.png",
@@ -298,6 +308,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-number-kept.png",
       "night-watch-light-settle.png",
       "night-watch-light-carry.png",
+      "night-watch-light-carry-phases.png",
+      "night-watch-light-answer.png",
       "night-watch-light-records-earlier.png",
       "night-watch-light-update-notice.png",
       "night-watch-light-update.png",
@@ -314,11 +326,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(642);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(642);
+    expect(all).toHaveLength(678);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(678);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[623]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(624).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[659]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(660).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {

@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { copyText } from "../src/daemon/copy-source";
 import { SKELETONS } from "../src/shared/protocol-skeletons";
@@ -106,7 +107,9 @@ export const WAITED_ISSUES = [51, 52] as const;
  * skeleton `inspection-alone`, and whose chain stopped on its routing
  * (`ALONE`).
  * The twelfth is the one whose pull request merged before the app started
- * (`MERGED`), so its view offers "Archive".
+ * (`MERGED`) and whose branch goes on by one commit of code, so its view
+ * offers "Archive", counts that commit, and says of its step left that no
+ * settle reads a mark made there.
  * The thirteenth is the one whose chain rests on the usage limit (`HELD`).
  * The fourteenth is the one whose chain stopped where its pull request stage
  * failed at a cleared head (`RETRYABLE`).
@@ -192,6 +195,8 @@ export const IGNORED: Record<string, string> = {
 };
 /** What the main checkout's `.worktreeinclude` and `.worktreesetup` hold where a work item is made with a setup. No pane of the run runs the command. */
 export const SETUP_FILES = { ".worktreeinclude": ".env\n**/.env.local\nnode_modules/\n*.pem\n", ".worktreesetup": "pnpm install\n" };
+/** A mistyped line that was to keep the scene's ignored `apps/web/.env.local` out and keeps nothing out: the view `settings-setup` saves it, and the setup of the view `setup-failed` is stored with it. */
+export const MISTYPED = "!.env.lcoal";
 /** The code the command of a setup ends with: the stored setup of the view's work item records it, and so does the stored setup of the work item whose copy failed, and the run types it into the setup pane of a work item it makes with a setup that succeeds. */
 export const SETUP_ENDS_WITH = 0;
 /** The work item whose view and menu are captured, which the run stores with its setup succeeded and a chain that stopped where its broad gate failed. */
@@ -235,8 +240,9 @@ export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
  * failed setup and the badge of a commit since the look. The run stores it
  * before the app starts. Its setup's copy met `UNREADABLE`, which the main
  * checkout keeps unreadable while that copy runs, so the setup names the
- * path the copy could not copy with the error the copy was given, and its
- * command ended with `SETUP_ENDS_WITH`. Its record, in the folder of the
+ * path the copy could not copy with the error the copy was given, its
+ * command ended with `SETUP_ENDS_WITH`, and it names `MISTYPED` as a line
+ * that kept nothing out. Its record, in the folder of the
  * records this name gives, holds the first of `DECIDED_FOR_UPLOADS` with
  * the person's reversal of it, committed before the app starts, so no word
  * of the person's is owed. Once the look is taken the run commits the other
@@ -385,12 +391,14 @@ export function refusedWorkflowText(): string {
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
-/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
+/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
 export const MERGED = "Show the export's progress";
 export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 /** The decision its record held at the merge, and the person's reversal, which a commit after the merge holds, so its row in the view "merged" says that no settle reads it and offers its carry to an issue (#1842). */
 export const MERGED_DECISION = { kind: "scope", decided: "The progress counts the rows written, and no percentage.", grounds: "The issue names the rows alone.", by: "crafter" } as const;
 export const MERGED_REVERSAL = "Show the percentage too: a year's export runs for minutes.";
+/** The step its record held at the merge, which files an issue and is left, so the view "merged" says under its "Mark taken" that no settle reads that mark (#2023). */
+export const MERGED_STEP = { does: `${FILES_OUTSIDE_OPENS}The exported file keeps its old name after a rename.`, how: "Rename an export, then export it again.", grounds: "Owlery sorted it to an issue.", by: "proofer" } as const;
 export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */

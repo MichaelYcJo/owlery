@@ -5,9 +5,10 @@
 // lines. While the file `sample-gh.comments` stands in the daemon's run
 // folder, the stand-in for `gh` (fixtures/sample-gh/gh) answers the comments
 // read of the finished work item's stored pull request with a review that
-// requests changes, a comment on two lines of a file, a conversation comment
-// and a bot's comment, and gives the pull request an `updatedAt` that moved,
-// and while the file `sample-gh.check-failed` stands there it reads the
+// requests changes and holds words in characters a person cannot see, in whose
+// place the view draws a sign (#2044), a comment on two lines of a file, a
+// conversation comment and a bot's comment, and gives the pull request an
+// `updatedAt` that moved, and while the file `sample-gh.check-failed` stands there it reads the
 // check `records` failed at the pull request's head (./screenshots-check.ts),
 // so no call reaches GitHub. The view puts both files there and presses the
 // sidebar's refresh, so the daemon reads the pull request again, stores the
@@ -46,9 +47,9 @@ const CHECK_ROW = "#pull-request-list li.failed-check";
 /** The authors of the rows, the people's oldest first and then the bot's, as the stand-in's answer gives them. */
 const AUTHORS = ["lee", "kim", "ana", "coverage-report"];
 
-/** Whether a call the stand-in noted is one of the reads the finished work item's delegated merge makes besides the repository's default branch (`repo view`): the reviews of the pull request, the rules on its base, the runs at its head and its head's comparison with the base. */
+/** Whether a call the stand-in noted is one of the reads the finished work item's delegated merge makes besides the repository's default branch (`repo view`): the reviews of the pull request, the rules on its base, the runs at its head and its head's comparison with the base; or the read of the message of the merge the stand-in refuses. */
 export function readsForTheMerge(call: string): boolean {
-  return call.startsWith("api graphql ") && call.includes("query MergeReviews(") || call.startsWith("api repos/{owner}/{repo}/rules/branches/") || call.startsWith("api repos/{owner}/{repo}/actions/runs?head_sha=") || call.startsWith("api repos/{owner}/{repo}/compare/");
+  return call.startsWith("api graphql ") && (call.includes("query MergeReviews(") || call.includes("query MergeMessage(")) || call.startsWith("api repos/{owner}/{repo}/rules/branches/") || call.startsWith("api repos/{owner}/{repo}/actions/runs?head_sha=") || call.startsWith("api repos/{owner}/{repo}/compare/");
 }
 
 /** The finished work item's view with what others wrote on its pull request and its failed check drawn, and both picks ticked: the front of both views. */

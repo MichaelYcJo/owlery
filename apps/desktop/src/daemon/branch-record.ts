@@ -75,6 +75,12 @@ export async function headRecord(asked: BranchAsked, head: string): Promise<Head
   }
 }
 
+/** The path of each directory whose `routing.md` names the branch at `head`, in the order of their names, which a merge says where they are none or more than one (`merge-waits.ts#headUnplacedSays`). It throws where git fails. */
+export async function directoriesAtHead({ repo, branch }: BranchAsked, head: string): Promise<string[]> {
+  const signal = AbortSignal.timeout(HEAD_READ_MS);
+  return directoriesNaming(await branchesNamed(repo, await filesUnderThreads(repo, head, signal), signal), branch).map((name) => `${THREADS}/${name}`).sort();
+}
+
 /**
  * The files of the one directory whose `routing.md` names the branch, with that directory's path, at
  * `commit`, a commit's id, or at the branch's head where none is given, or

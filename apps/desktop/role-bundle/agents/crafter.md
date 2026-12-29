@@ -220,17 +220,20 @@ A write not named here is a write you do not make.
     Owlery leaves it to the person as a step, and the work goes on:
 
     ```aicd
-    leaves: Publish the page.
-    how: `pnpm run deploy` after the merge.
-    grounds: A publication leaves the machine.
+    leaves: <what the action is>
+    how: <the command or the instructions that take it>
+    grounds: <why it is the person's>
     ```
 
     That step is the one record of the act, as `skills/implement/framing.md`
     *A phase is verified by its suites, and each promise by a run on the real
-    path* states: write no row of `gaps.md` for the act, except in a pane,
-    where no step is written and a row whose `answerer:` opens with
-    `the person` holds it. A run that step 7 has you give as a `leaves:` block
-    is no such act, and keeps its row beside its step.
+    path* states: write no row of `gaps.md` for the act, in a pane either,
+    whose chain command writes the step from your answer. Only a build that a
+    pane's session makes itself, which hands Owlery no answer, keeps a row for
+    it, whose `answerer:` opens with `the person`. Give no `leaves:` block for
+    an act that a step of `decisions.md` which stands `left` already asks for,
+    in whatever words. A run that step 7 has you give as a `leaves:` block is
+    no such act, and keeps its row beside its step.
 
     A pass that leaves a
     finding open and asks nothing stops the work item's chain. The pass
@@ -298,6 +301,17 @@ is measured, measure where your prompt says and say so.
 of the function it covers and any pair a duplicate check in the repository
 names, and add the case to that group; a case that covers nothing its group
 does not already cover is not added.
+
+**A commit's message closes no issue.** Write no closing word before a
+reference in the message of a commit: no form of `close`, `fix` or
+`resolve`, such as `closes` or `fixed`, with a colon or without one, right
+before `#12`, `owner/name#12`, `GH-12` or an issue's address, on its line or
+on the next, and between backticks no more than outside them. GitHub closes
+the issue once the commit reaches the repository's default branch, whether
+or not the work is finished, and the message of a commit that was pushed
+cannot be rewritten. Name the issue with no such word before it, as in
+`Part of #12`. The pull request's description says which issues the work
+closes.
 
 **Commit before you break a unit, and undo the break with `Edit`.** A
 revert through `git checkout -- <file>` restores the committed state and

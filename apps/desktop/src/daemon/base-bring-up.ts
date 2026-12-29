@@ -2,7 +2,8 @@
 // #683), from values alone: whether the daemon merges the base into the work
 // item's branch now, or which sentence the pull request carries in `held`;
 // and the turn of each base (H4), which one work item holds at a time, whether
-// a work item takes it at the end of its pull request stage (H2 of #1081),
+// a work item takes it at the end of its pull request stage (H2 of #1081)
+// or once it sent marks of steps taken (#2097),
 // when its holder has freed it, when the reads of a holder whose checks do not
 // come or do not end, or for whose pull request GitHub does not answer, pass
 // it over, and the sentence its pull request then carries (H1 to H3 of #1903). The daemon's subject that reads the values
@@ -40,8 +41,11 @@ export interface TipReads {
   rests: boolean;
 }
 
-/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`). */
-export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base"> };
+/** What a merge held on the base's tip owes: the merge of the base into the branch, or none; the sentence the pull request carries in `held` meanwhile; and `personHold` only where that sentence is one the person ends (`PullRequest.personHold`), and `heldForPerson` only where nothing merges the base until a person acts, but for a conflict of the base (`PullRequest.heldForPerson`), and `readFailed` only where git did not give what the hold is judged by (`read-failures.ts`). */
+export type BringUp = { merges: boolean; held: string; personHold?: Extract<PersonHold, "base" | "local" | "start">; heldForPerson?: true; readFailed?: true };
+
+/** What marks a hold on a base Owlery cannot follow on GitHub, one that is a branch of this clone or that the clone holds no branch of, for the line and for a build that waits. */
+export const LOCAL_BASE = { personHold: "local", heldForPerson: true } as const satisfies Partial<BringUp>;
 
 /** What the two sentences of a merge of the base git cannot make alone open with, naming the base and each path in conflict, where git names one. */
 function stopsInConflict(base: string, paths: readonly string[]): string {
@@ -223,7 +227,7 @@ export function heldWith(held: string | null, base: string, why: PassedWhy | nul
 
 /**
  * What the daemon read at the end of a work item's pull request stage at
- * `cleared` that ended well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`, H2
+ * `cleared` that ended well (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`, H2
  * of #1081), since a stage that failed takes no turn: `merge` and
  * `destination`, the `Merge` and `Destination` rows of the work item's
  * `routing.md` at the head the stage sent, or null where the routing does not
@@ -241,7 +245,8 @@ export interface StageReads {
 
 /**
  * Whether a work item takes the turn of its pull request's base at the end of
- * its pull request stage that ended well (H2 of #1081): its routing answers
+ * its pull request stage that ended well (H2 of #1081), or once the daemon sent
+ * marks of steps taken to that pull request (#2097): its routing answers
  * `Merge` with `Owlery` and `Destination` with `open the pull request`, its
  * stored base is a remote's branch, and no other work item holds the turn. A
  * holder that takes it again holds it still, so the turn of a work item
@@ -298,8 +303,8 @@ export class BaseTurns {
  * the tip's sentence until it is made, but for a chain that rests on its
  * account's usage limit, whose merge waits for the limit with
  * `limitHoldsSays` (#1738); the test
- * gave no answer; the base is a local branch, or its fetch failed, each after
- * the tip's sentence; the clone's ref of the base holds no commit the head
+ * gave no answer; the base is a local branch, which only a person moves
+ * (`LOCAL_BASE`), or its fetch failed, each after the tip's sentence; the clone's ref of the base holds no commit the head
  * lacks, with the tip's sentence alone; and otherwise the merge, with the
  * tip's sentence until it is made. Where the test was not asked and none of
  * the others holds, nothing is merged.
@@ -308,11 +313,11 @@ export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
   if (test?.merges === false) {
     if (!reads.hands) return conflictHold(base, test.paths);
-    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.` };
+    if (reads.hands !== true) return { merges: false, held: `${stopsInConflict(base, test.paths)}. Owlery could not read whether that merge goes to the work item's crafter, so it merged nothing and asks again at a later read: ${reads.hands.unread.replace(/\.+$/u, "")}.`, readFailed: true };
     return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
   }
-  if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
-  if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}` };
-  if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };
+  if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why), readFailed: true };
+  if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}`, ...LOCAL_BASE };
+  if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}`, readFailed: true };
   return { merges: reads.lacks && test?.merges === true, held: tipSays };
 }

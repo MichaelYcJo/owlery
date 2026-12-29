@@ -27,6 +27,7 @@ import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch } from "../src/daemon/routing-declaration";
 import { withAnswer, withQuestion } from "../src/daemon/decision-record-text";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
+import { writeRecordFile } from "../src/daemon/record-writer";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
@@ -161,7 +162,7 @@ describe("a work item's chain", () => {
     const a = workItems[0]!;
     await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
     // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
-    const held = heldGit(cleanups, made.base, '[ "$5" = --diff-merges=first-parent ]');
+    const held = heldGit(cleanups, made.base, 'case "$*" in *" --diff-merges=first-parent "*) true ;; *) false ;; esac');
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
     await c.until(() => (held.waiting() ? true : undefined));
@@ -230,6 +231,8 @@ describe("a work item's chain", () => {
     const { c, url, workItems } = await standing(cleanups, ["Cleared work"], {
       world: builtWork,
       roleAdapter: roles(),
+      // The daemon stays after the last stage sent the head until the watch has read the pull request once (#2049, S2).
+      prPollMs: 50,
       idleExitMs: 1,
       onIdle: () => {
         idle += 1;
@@ -349,7 +352,7 @@ describe("a work item's chain", () => {
     expect(sessions[3]?.prompt).not.toContain("diff --git");
   });
 
-  it("commits no person's word by itself while the chain runs, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
+  it("commits no person's word by itself while the chain runs and a round comes next, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
     const { c, d } = stood;
     const a = stood.workItems[0]!;
@@ -360,7 +363,7 @@ describe("a work item's chain", () => {
     expect(status(a.worktree)).toEqual([`?? ${directory}/decisions.md`]);
     const before = commitsAfterMain(a.worktree).length;
     // The chain is held where it reads round 1's diff: it is running, and no session of it works.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$3" = --name-only ]');
+    const held = heldGit(cleanups, stood.made.base, 'case "$*" in "diff "*" --name-only "*) true ;; *) false ;; esac');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
@@ -400,7 +403,7 @@ describe("a work item's chain", () => {
     const batch = batchAtFrame("", questions, "") ?? "";
     commitAll(a.worktree, "chore: frame the work item");
     // The chain is held where it reads round 1's diff: it is running, and no session of it works.
-    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$3" = --name-only ]');
+    const held = heldGit(cleanups, stood.made.base, 'case "$*" in "diff "*" --name-only "*) true ;; *) false ;; esac');
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     // The person's answer reaches the record while the chain runs, so no commit of its own carries it.
@@ -617,8 +620,8 @@ describe("a work item's chain", () => {
     commitAll(a.worktree, "chore: declare the work item's routing");
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
-    // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes.
-    write(a.worktree, `${DIRECTORY}/decisions.md`, withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
+    // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes. Owlery's own writer writes it, since a text written by hand while the session runs is put back (`chain-session-records.test.ts`).
+    writeRecordFile(a.worktree, join(a.worktree, DIRECTORY, "decisions.md"), withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
     const chain = await stood.c.chain(a.id, "parked");
     expect(chain).toMatchObject({ state: "parked", says: "The chain waits for the answers to the work item's open questions." });
     expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"]]);

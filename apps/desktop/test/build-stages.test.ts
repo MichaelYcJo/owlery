@@ -20,9 +20,11 @@ import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
-import { type NewStageQuestion, withDecision, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { framerAnswersWritten } from "../src/daemon/frame-answers";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
+import { type NewStageQuestion, withAnswer, withAnsweredQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -31,6 +33,7 @@ import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, re
 import { runListing } from "../src/daemon/gate";
 import { ROWS_HOLD_UNTIL } from "../src/daemon/memo-hold";
 import { MEMO_HOLDS } from "../src/daemon/stage-commit";
+import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
@@ -47,7 +50,7 @@ const HEAD = "c".repeat(40);
 /** A row of a closing memo closed in free text. */
 const FREE_CLOSE = { answerer: "the orchestrator", closure: "seen on screen" };
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [], reversals: [], head: HEAD, base: "main", baseHead: null, partHead: null, changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 
 /** The base a chain reads a branch against, as a commit, the way the daemon reads a work item's base commit. */
 const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: commit, branch: null });
@@ -92,16 +95,17 @@ describe("the build stage (#54)", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("gives the next build of a phase each question an earlier build of it asked that has its ruling, with what the person said where they reversed it and that they took the step where they did, and none that has no ruling or that another phase asked, commits a build's questions in the worktree's turn, and stops at a build that repeats its phase's alone (Q21 of #1969)", async () => {
+  it("gives the next build of a phase each question an earlier build of it asked that has its ruling, with what the person said where they reversed it and that they took the step where they did, or their own answer to it (#2023), and none that has no ruling or that another phase asked, commits a build's questions in the worktree's turn, and stops at a build that repeats its phase's alone (Q21 of #1969)", async () => {
     const { a, place, given, step, base } = await codedBeforeItsRecord();
     const ask = (asks: string, number: number): NewStageQuestion => ({ asks, grounds: "The frame names none.", by: "crafter", at: { stage: "build", number }, options: [], default: null });
     const rules = (text: string, id: number, decided: string): string => withDecision(text, { kind: "chosen", decided, grounds: stageRulingGrounds(id, "It is the easiest to undo."), by: "orchestrator" });
     const leaves = (text: string, id: number, does: string): string => withStep(text, { does, how: "Open it.", grounds: stageRulingGrounds(id, "The page is a service's."), by: "orchestrator" });
+    const answers = (text: string): string => withAnsweredQuestion(withStageQuestion(text, ask("Which tone?", 1)), { asks: "Which tone?", grounds: stageRulingGrounds(12, "The person answered it at a settle.") }, "A warm one.");
     const asked = [ask("Which greeting?", 1), ask("Which end?", 1), ask("Which file?", 2), ask("Which page?", 1), ask("Which flag?", 1), ask("Which key?", 1)].reduce(withStageQuestion, "");
-    write(a.worktree, `${DIRECTORY}/decisions.md`, withStepTaken(leaves(leaves(withReversal(rules(rules(rules(asked, 1, "Hello."), 2, "A full stop."), 3, "The kept one."), 8, "End it with a mark."), 5, "Read the flag's page."), 6, "Read the key's page."), 11));
+    write(a.worktree, `${DIRECTORY}/decisions.md`, answers(withStepTaken(leaves(leaves(withReversal(rules(rules(rules(asked, 1, "Hello."), 2, "A full stop."), 3, "The kept one."), 8, "End it with a mark."), 5, "Read the flag's page."), 6, "Read the key's page."), 11)));
     const next: Standing = { ...given, head: commitAll(a.worktree, "chore: record the orchestrator's judgment during the build of phase 1") };
     const { shown } = await buildStage(place, next, step, baseAt(base), NO_LISTING);
-    expect(shown.split("\n").filter((line) => line.includes(" Ruled in "))).toEqual(['- "Which greeting?" Ruled in decision 7, "Hello."', '- "Which end?" Ruled in decision 8, "A full stop.", which the person reversed: "End it with a mark."', '- "Which flag?" Ruled in step 10, left for the person, "Read the flag\'s page."', '- "Which key?" Ruled in step 11, which the person has taken, "Read the key\'s page."']);
+    expect(shown.split("\n").filter((line) => line.includes(" Ruled in "))).toEqual(['- "Which greeting?" Ruled in decision 7, "Hello."', '- "Which end?" Ruled in decision 8, "A full stop.", which the person reversed: "End it with a mark."', '- "Which flag?" Ruled in step 10, left for the person, "Read the flag\'s page."', '- "Which key?" Ruled in step 11, which the person has taken, "Read the key\'s page."', '- "Which tone?" Ruled in question 13, which the person answered: "A warm one."']);
     // The words another phase asked are no repeat, and the phase's own are.
     const asks = (words: string) => recordBuild({ ...place, left: (text) => text }, next, step, { answer: askBlock({ asks: words, grounds: "None." }), builtBy: "s-2" });
     expect((await asks("Which file?")).asks).toHaveLength(1);
@@ -113,7 +117,48 @@ describe("the build stage (#54)", () => {
       return act();
     });
     expect([turns, head(a.worktree) === before]).toEqual([[before], false]);
-    await expect(asks("Which end?")).rejects.toThrow(new ChainStop(`it left no phase record and asked again what the orchestrator ruled on already: "Which end?". The rulings stand in ${DIRECTORY}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch`));
+    await expect(asks("Which end?")).rejects.toThrow(new ChainStop(`it left no phase record and asked again what has its ruling already: "Which end?". The rulings stand in ${DIRECTORY}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch`));
+  });
+
+  it("takes the person's words in `decisions.md` that no commit holds, and the row of a framer's answer beside them, as no draft and no change a build is refused over, and commits them with the phase's record, whichever of the three words; and refuses the build, before its session and after it, where the record or the frame's questions changed in anything beside the words (S17 and S18 of #2026)", async () => {
+    const { a, place, given, step, base } = await codedBeforeItsRecord();
+    const [decisions, questions] = [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/frame/questions.md`];
+    const rows = ["# Questions for the planner: cleared work", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", "| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |", ""].join("\n");
+    const record = withStep(withDecision(batchAtFrame("", rows, "") ?? "", { kind: "default", decided: "Greet in English.", grounds: "The issue names no language." }), { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "A publication leaves the machine.", by: "crafter" });
+    write(a.worktree, decisions, record);
+    write(a.worktree, questions, rows);
+    const next: Standing = { ...given, head: commitAll(a.worktree, "chore: record the person's word") };
+    const [answer, reversed, taken] = [withAnswer(record, 1, "release"), withReversal(record, 2, "Greet in Korean."), withStepTaken(record, 3)];
+    const row = framerAnswersWritten(rows, record, answer, "2026-12-01").text;
+    const refused = (path: string): ChainStop => new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${path}`);
+    const prompt = () => buildStage(place, next, step, baseAt(base), NO_LISTING);
+    const recorded = () => recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-2" });
+    write(a.worktree, phaseRecord(1), FOUND);
+    // A change beside the word, a session's decision, is refused whichever word stands with it, and so is a change of the questions the answer does not make.
+    for (const [text, said, path] of [
+      [withDecision(reversed, { kind: "default", decided: "The session's own.", grounds: "It chose." }), rows, decisions],
+      [answer, row.replace("**main**: the default.", "**main**: another."), questions],
+      [reversed, row, questions],
+    ] as const) {
+      write(a.worktree, decisions, text);
+      write(a.worktree, questions, said);
+      await expect(prompt()).rejects.toThrow(refused(path));
+      await expect(recorded()).rejects.toThrow(refused(path));
+      expect(head(a.worktree)).toBe(next.head);
+    }
+    // Each word alone goes into the phase's commit, and the stage's prompt names the phase record alone as a path no commit holds.
+    for (const [text, said, paths] of [[reversed, rows, [decisions]], [taken, rows, [decisions]], [answer, row, [decisions, questions]]] as const) {
+      write(a.worktree, phaseRecord(1), FOUND);
+      write(a.worktree, decisions, text);
+      write(a.worktree, questions, said);
+      const { shown } = await prompt();
+      expect(shown).toContain(`- \`${phaseRecord(1)}\``);
+      expect(paths.filter((path) => shown.includes(`\n- \`${path}\`\n`))).toEqual([]);
+      await recorded();
+      expect(git(a.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter(Boolean)).toEqual(["chore: record phase 1 of the build", ...[...paths, `${DIRECTORY}/frame/plan.md`, phaseRecord(1)].sort()]);
+      expect([git(a.worktree, "show", `HEAD:${decisions}`), git(a.worktree, "show", `HEAD:${questions}`), status(a.worktree)]).toEqual([text, said, []]);
+      git(a.worktree, "reset", "--quiet", "--hard", next.head);
+    }
   });
 
   it("reads the commit of the person's change of the route in the work item's view, made between two stages of one phase, as Owlery's: the next stage is let through, its prompt names the earlier stage's commit among the phase's and not that one, and the phase's record follows that commit (row 14 of #393's User scenarios)", async () => {
@@ -135,7 +180,7 @@ describe("the build stage (#54)", () => {
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${routed.slice(0, 8)}\``]));
   });
 
-  it("commits nothing where Owlery refuses what a build left, each with the sentence that names which: no id, no commit of the phase, a head that left the prompt's, a change outside the directory, no phase record or one with no heading, a commit of the phase or a change no commit holds that touches a record the build does not write, `issue.md` among them, whether the stage asks or not and whichever stage of the phase made the commit; and commits a phase whose answer asks and whose record stands, and gives its questions, and gives them with only the records checked where it left no record (scenario 7)", async () => {
+  it("commits nothing where Owlery refuses what a build left, each with the sentence that names which: no id, no commit of the phase, a head that left the prompt's, a change outside the directory, no phase record or one with no heading, a commit of the stage's own session or a change no commit holds that touches a record the build does not write, `issue.md` among them, whether the stage asks or not; and starts and commits a phase over such a commit of an earlier stage (S15 of #2037), and one whose answer asks and whose record stands, and gives its questions, and gives them with only the records checked where it left no record (scenario 7)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const worktree = made.repo;
@@ -149,9 +194,10 @@ describe("the build stage (#54)", () => {
     const given: Standing = { ...NOTHING, head: at, base, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }, { phase: 2, open: true, commit: null }] };
     const step = { is: "build" as const, phase: 1, of: 2, last: false };
     const FOUND = `# Phase 1: ${NAME}\n\n## What this phase found\n\nNothing.\n`;
-    const refusal = async (answer = "The phase is built.", builtBy: string | null = "s-1"): Promise<string> => {
+    /** What Owlery says of the build, whose own session's commits changed the records at the paths `changed`, as the daemon's chain reads them (`session-commits.ts`). */
+    const refusal = async (answer = "The phase is built.", builtBy: string | null = "s-1", changed: readonly string[] = []): Promise<string> => {
       try {
-        const { asks } = await recordBuild(place, given, step, { answer, builtBy });
+        const { asks } = await recordBuild({ ...place, back: () => changed.map((path) => ({ path, entry: null, left: null })) }, given, step, { answer, builtBy });
         return asks.length === 0 ? "committed" : `committed, asking ${String(asks.length)}`;
       } catch (error) {
         return `${error instanceof ChainStop ? "ChainStop" : "Error"}: ${error instanceof Error ? error.message : String(error)}`;
@@ -191,25 +237,22 @@ describe("the build stage (#54)", () => {
     const own = head(worktree);
     expect((await buildStage(place, { ...given, head: own }, step, baseAt(base), NO_LISTING)).shown).toContain(`\n- \`${own.slice(0, 8)}\` chore: record the person's answers\n`);
     git(worktree, "reset", "--quiet", "--hard", at);
-    // A stage that commits its code and a change to the plan is refused for that commit, though the plan's newest commit is then its own: the stage's own commits are the phase's whatever the start (round 1, finding 2, as the fold after its fix pass settles it).
+    // A stage that commits its code and a change to the plan is refused for that commit, though the plan's newest commit is then its own (round 1, finding 2, as the fold after its fix pass settles it).
     write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
     git(worktree, "add", "--", `${DIRECTORY}/frame/plan.md`);
     git(worktree, "commit", "--quiet", "-m", "feat: plan a third part");
     code("src/planned.ts");
-    expect(await refusal()).toBe(`ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md`);
+    expect(await refusal(undefined, undefined, [`${DIRECTORY}/frame/plan.md`])).toBe(`ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md`);
+    // One whose later commit undid that change is not, and its code committed before it is the phase's, though the plan's newest commit follows it.
+    write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", ""]));
+    git(worktree, "add", "--", `${DIRECTORY}/frame/plan.md`);
+    git(worktree, "commit", "--quiet", "-m", "feat: plan two parts again");
+    expect(await refusal()).toBe("committed");
     git(worktree, "reset", "--quiet", "--hard", at);
-    // A stage that commits one change to the plan and to the routing is refused for it, and so is every later stage of the phase, before its session and at its record: a commit of the plan beside another record is no start, so it stays among the phase's commits (round 2, finding 1).
-    write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
-    write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main").replace("| Review | through the review chain |", "| Review | straight to the PR |"));
-    git(worktree, "add", "--", `${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/routing.md`);
-    git(worktree, "commit", "--quiet", "-m", "feat: plan a third part and skip the rounds");
-    const planAndRoute = `a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md and 1 more`;
-    expect(await refusal()).toBe(`ChainStop: ${planAndRoute}`);
-    const next: Standing = { ...given, head: head(worktree) };
-    await expect(buildStage(place, next, step, baseAt(base), NO_LISTING)).rejects.toThrow(new ChainStop(planAndRoute));
-    code("src/next.ts");
-    await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-2" })).rejects.toThrow(new ChainStop(planAndRoute));
-    git(worktree, "reset", "--quiet", "--hard", at);
+    write(worktree, phaseRecord(1), FOUND);
+    // A stage that commits one change to the plan and to the routing is refused for it by its first path and how many more there are (round 2, finding 1).
+    const planAndRoute = [`${DIRECTORY}/frame/plan.md`, `${DIRECTORY}/routing.md`];
+    expect(await refusal(undefined, undefined, planAndRoute)).toBe(`ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/frame/plan.md and 1 more`);
     // A head on another line than the prompt's, from the commit before it.
     git(worktree, "checkout", "--quiet", "-b", "aside", `${at}~1`);
     const aside = code("src/aside.ts");
@@ -231,18 +274,39 @@ describe("the build stage (#54)", () => {
       git(worktree, "clean", "--quiet", "-f", "--", `${DIRECTORY}/trail/rounds`);
     }
     const before = head(worktree);
+    // A stage that asks is refused where its session's commit changed such a record, with no record of the phase too (round 1, finding 2).
+    const changedRouting = `ChainStop: a commit of the phase changed a record the build does not write, at ${DIRECTORY}/routing.md`;
+    expect(await refusal(undefined, undefined, [`${DIRECTORY}/routing.md`])).toBe(changedRouting);
+    rmSync(join(worktree, phaseRecord(1)));
+    expect(await refusal(asked, null, [`${DIRECTORY}/routing.md`])).toBe(changedRouting);
+    // An earlier stage of the phase committed such a change, and the commit of that failed stage gave the record back: the next stage's prompt names the first of the two as one of the phase's, and its record is committed.
     write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main").replace("| Review | through the review chain |", "| Review | straight to the PR |"));
     commitAll(worktree, "chore: skip the rounds");
-    const changedRouting = `a commit of the phase changed a record the build does not write, at ${DIRECTORY}/routing.md`;
-    expect(await refusal()).toBe(`ChainStop: ${changedRouting}`);
-    // A stage that asks is refused where the phase changed such a record, and so is a later stage of the phase, whose prompt names the head after that commit (round 1, finding 2).
-    rmSync(join(worktree, phaseRecord(1)));
-    expect(await refusal(asked, null)).toBe(`ChainStop: ${changedRouting}`);
-    const later: Standing = { ...given, head: head(worktree) };
-    await expect(buildStage(place, later, step, baseAt(base), NO_LISTING)).rejects.toThrow(new ChainStop(changedRouting));
-    code("src/later.ts");
+    write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main"));
+    const later: Standing = { ...given, head: commitAll(worktree, FAILED_STAGE_SUBJECT) };
+    const { shown } = await buildStage(place, later, step, baseAt(base), NO_LISTING);
+    expect([shown.includes("chore: skip the rounds"), shown.includes(FAILED_STAGE_SUBJECT)]).toEqual([true, false]);
     write(worktree, phaseRecord(1), FOUND);
-    await expect(recordBuild(place, later, step, { answer: "The phase is built.", builtBy: "s-2" })).rejects.toThrow(new ChainStop(changedRouting));
+    expect(await recordBuild({ ...place, back: () => [] }, later, step, { answer: "The phase is built.", builtBy: "s-2" })).toEqual({ asks: [] });
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record phase 1 of the build");
+    git(worktree, "reset", "--quiet", "--hard", before);
+    // The code an earlier stage committed before a change of the plan alone stays the phase's, once the commit of that failed stage gave the plan back.
+    write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
+    commitAll(worktree, "feat: plan a third part");
+    write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", ""]));
+    write(worktree, `${DIRECTORY}/decisions.md`, withNoBatch("", "What the stage changed was put back."));
+    const back: Standing = { ...given, head: commitAll(worktree, FAILED_STAGE_SUBJECT) };
+    expect((await buildStage(place, back, step, baseAt(base), NO_LISTING)).shown).toContain("feat: build the part");
+    write(worktree, phaseRecord(1), FOUND);
+    expect(await recordBuild(place, back, step, { answer: "The phase is built.", builtBy: "s-2" })).toEqual({ asks: [] });
+    git(worktree, "reset", "--quiet", "--hard", before);
+    // Where Owlery's own commit of the plan stood before that change, the phase's commits are read from there still.
+    const plans = (statuses: string[], subject: string): string => (write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(statuses)), commitAll(worktree, subject));
+    plans(["", "", ""], "chore: record the frame of the work item");
+    plans([""], "feat: plan one part");
+    const again: Standing = { ...given, head: plans(["", "", ""], FAILED_STAGE_SUBJECT) };
+    const said = (await buildStage(place, again, step, baseAt(base), NO_LISTING)).shown;
+    expect([said.includes("feat: build the part"), said.includes("feat: plan one part")]).toEqual([false, true]);
     git(worktree, "reset", "--quiet", "--hard", before);
     // No refusal committed anything, and the record of phase 1 stands uncommitted.
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("feat: build the part");
@@ -332,7 +396,7 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     const gone: Standing = { ...at(commits.routing), base: "gone-branch" };
     expect(await runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: commits.base, branch: null })).toEqual({ commit: commits.base, stage: null });
     // Where the chain reads the branch against nothing it shares a commit with, the stage stops before its session and says why.
-    const none = runsSince(worktree, gone, { named: "gone-branch", commit: null, reads: "gone-branch", branch: null });
+    const none = runsSince(worktree, gone, { named: commits.base, commit: null, reads: "gone-branch", branch: null });
     await expect(none).rejects.toBeInstanceOf(ChainStop);
     await expect(none).rejects.toThrow("the branch and its base gone-branch share no commit, so no commit stands to read the heavy runs since");
   });
@@ -568,6 +632,24 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
   });
 
+  it("gives a later part's fix pass the findings at a chain's second finding where only the part before it was settled (#2010)", async () => {
+    const on = await reviewed((target) => closedRecord(1, `${target} against main`, { 1: "rejected" }));
+    const settled = [{ finding: 1, settles: "reject" as const, grounds: "The code says it does not hold." }];
+    write(on.repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: settlementDecided(1, settled), grounds: settlementGrounds(1, settled), by: "orchestrator" }));
+    const first = commitAll(on.repo, "chore: record the orchestrator's judgment after round 1");
+    write(on.repo, `${DIRECTORY}/trail/rounds/round-2.md`, linedRecord(HEADING(2), `${first}, fixes ${on.target}..${first}`, [1], { lines: { 1: "reopens: round-1#1" } }));
+    commitAll(on.repo, "chore: record review round 2");
+    const shown = async (): Promise<string> => {
+      const read = await owed(on.place);
+      expect(read.step).toMatchObject({ round: 2, open: [1] });
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+    };
+    expect(await shown()).not.toContain("second finding");
+    // The base comes to hold round 1, as the merge of the part before leaves it.
+    git(on.repo, "branch", "--force", "main", first);
+    expect(await shown()).toContain("\n- The open findings at a chain's second finding,");
+  });
+
   it("gives the fix pass the findings at a chain's second finding where no settlement stands, and none once the orchestrator's settlement of the round stands (scenario 22)", async () => {
     const on = await reviewed();
     const fix = commitFix(on.repo);
@@ -690,7 +772,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const { worktree, place, standing, step, base, code } = built(memoOf(FREE_CLOSE, { answerer: "the orchestrator" }, { answerer: "before the inspection" }));
     expect((await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown).toContain("row 2 at line 13 is open, and its `answerer:` line opens with no kind of open row. In that form");
     write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 2" }, { answerer: "before the inspection", closure: "seen on screen" }));
-    const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
+    const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "a later part", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
     await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${held}. Owlery commits the stage's record only once ${ROWS_HOLD_UNTIL}`));
     expect([head(worktree), readFileSync(join(worktree, PLAN), "utf8")]).toEqual([code, planOf([""])]);
     const next: Standing = { ...standing, head: code };

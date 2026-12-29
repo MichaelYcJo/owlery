@@ -12,6 +12,7 @@ import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { undecidedAsk } from "../src/daemon/chain/answers";
 import { CHECK_HANDED_SAYS, FAILURES_FOLLOW, HANDED_SAYS, NOTHING_ON_GITHUB, NO_RERUN, commentsPrompt, failureSays } from "../src/daemon/chain/comments-prompt";
+import { SIGN_SAYS } from "../src/shared/unseen-text";
 import { givenInspection, givenQuestions } from "./chain-roles";
 import { A, B, DIRECTORY, HEADING, NAME } from "./chain-work-item";
 
@@ -186,6 +187,11 @@ describe("a stage's prompt", () => {
     const moving = framePrompt({ ...given, versionMove: "This pull request moves the version." }).shown;
     expect(moving).toBe(plain.replace(`- The issue: \`${DIRECTORY}/issue.md\`\n`, `- The issue: \`${DIRECTORY}/issue.md\`\n- The version: This pull request moves the version.\n`));
     expect(framePrompt({ ...given, versionMove: null }).shown).toBe(plain);
+    // The sentence the last frame stage stopped with ends the same list, so the next framer does not write again what was refused (#2059).
+    const stopped = "agentory/threads/1-login/frame/plan.md does not name the work its build waits for: line 9: an issue named twice";
+    const says = `- The chain's last frame stage stopped: ${stopped}. Read why before you hand back your answer.\n`;
+    expect(framePrompt({ ...given, versionMove: "This pull request moves the version.", stopped }).shown).toBe(moving.replace("moves the version.\n", `moves the version.\n${says}`));
+    expect(framePrompt({ ...given, stopped: null }).shown).toBe(plain);
     expect(plain).not.toContain("- The version:");
   });
 
@@ -231,6 +237,8 @@ describe("a stage's prompt", () => {
       "",
     ]);
     expect(prompt.diff).toBe("");
+    const grounds = "Finding 1 needs a record the frame does not hold.";
+    expect(reframePrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, findings: [1, 3], grounds, stopped: "it left no line" }).shown).toBe(prompt.shown.replace(`${grounds}\n`, `${grounds}\n- The chain's last frame stage stopped: it left no line. Read why before you hand back your answer.\n`));
     expect(givenQuestions(prompt.shown)).toBe(0);
   });
 
@@ -273,7 +281,7 @@ describe("a stage's prompt", () => {
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
     const ruled = buildPrompt({ ...given, ruled: [{ asks: "Which greeting?", ruling: 'decision 2, "Hello."' }] }).shown;
-    expect(ruled).toContain('\n\nAn earlier stage of this phase asked these questions and left no phase record, and the orchestrator ruled on each. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.\n- "Which greeting?" Ruled in decision 2, "Hello."\n\nAn earlier stage of this phase made these commits');
+    expect(ruled).toContain('\n\nAn earlier stage of this phase asked these questions and left no phase record, and each has its ruling, the orchestrator\'s or the person\'s. Build by the rulings. Where one leaves open what you cannot build past, ask what it leaves open, in words of its own: the chain stops at a build that writes no phase record and asks only these again.\n- "Which greeting?" Ruled in decision 2, "Hello."\n\nAn earlier stage of this phase made these commits');
     const bare = buildPrompt({ ...given, worktree: WORKTREE, phase: 1, of: 1, last: true, from: "main", issue: false, decisions: false, gaps: false, earlier: [], commits: [], drafts: [] }).shown;
     for (const said of ["- The phase: 1 of 1, the plan's last\n", "- The phase starts after: `main`\n", "- Earlier phase records: none, this is the first phase\n", "The worktree holds no path an earlier stage of this phase left.\n"]) expect(bare, said).toContain(said);
     for (const unsaid of ["decisions.md", "issue.md", "gaps.md", "made these commits"]) expect(bare, unsaid).not.toContain(unsaid);
@@ -298,6 +306,7 @@ describe("a stage's prompt", () => {
       "chore: record the person's reversal of decision 4",
       "chore: record that the person took step 4",
       "chore: record what a failed stage changed on the machine",
+      "chore: record what a stage left for the person to do",
       "chore: declare the work item's routing",
       "chore: name the renamed branch in the work item's routing",
       "chore: record issue #54, which the work item is made from",
@@ -305,6 +314,7 @@ describe("a stage's prompt", () => {
       "chore: record the person's change of the work item's route",
       "chore: record that the person starts the build without work it waits for",
       "chore: record why a cut stage runs again",
+      "chore: record the questions nothing ruled on before the merge",
       commentsSubject(3),
       commentsPassSubject(3),
       failurePassSubject(12),
@@ -442,6 +452,18 @@ describe("a stage's prompt", () => {
     expect(commentsPrompt(given).diff).toBe("");
   });
 
+  it("gives a handed check's failure and its name with a sign in the place of what a person cannot see, and says once what a sign stands for where the record or a failure gained one (#2044 S4)", () => {
+    const check = { number: 1, heading: "### 1. The check build failed", path: ".", first: null, last: null, side: null, handed: true, check: { name: "bu\u200Bild", head: HEAD, address: null }, body: "The check failed.", close: null };
+    const given = { batch: 3, worktree: WORKTREE, directory: DIRECTORY, comments: [check], drafts: [], runs: NO_RUNS };
+    const failed = (text: string) => commentsPrompt({ ...given, failureOf: () => ({ text, cut: false }) });
+    const prompt = failed("FAIL\u{E0072}\u{E0075} a.test.ts\r\n");
+    expect(prompt.diff).toBe(`The failure of the check \`bu⟨U+200B⟩ild\` at \`${HEAD}\`, as GitHub gave it:\n\n\`\`\`text\nFAIL⟨U+E0072 and 1 more⟩ a.test.ts\n\`\`\`\n`);
+    expect(prompt.shown.split(`\n${SIGN_SAYS}\n`)).toHaveLength(2);
+    expect(failed("FAIL a.test.ts\n").shown).not.toContain(SIGN_SAYS);
+    expect(commentsPrompt({ ...given, signed: true }).shown.split(`\n${SIGN_SAYS}\n`)).toHaveLength(2);
+    expect(commentsPrompt({ ...given, signed: false }).shown).not.toContain(SIGN_SAYS);
+  });
+
   it("names failed checks handed from the pull request as such, each at the pull request as a whole with the line that says it failed there and was handed, and the line of what the daemon's chain holds of the failure the batch handed, asked by the batch's number, whose text follows the prompt where it keeps one (#72 W3, #1475 S6)", () => {
     const LINK = "https://github.com/o/p/actions/runs/7/job/21";
     const check = (number: number, name: string, address: string | null = LINK) => ({ number, heading: `### ${String(number)}. The check ${name} failed`, path: ".", first: null, last: null, side: null, handed: true, check: { name, head: HEAD, address }, body: `The check \`${name}\` failed on the pull request at its head \`${HEAD}\`: ${address ?? ""}`, close: null });
@@ -523,7 +545,7 @@ describe("a stage's prompt", () => {
       `- The round record: \`${DIRECTORY}/trail/rounds/round-3.md\``,
       "- Its open findings: 1 and 3",
       FIX_CLASS_LINE,
-      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` goes to a follow-up issue, and in a pane the chain stops for the person's word.",
+      "- The open findings at a chain's second finding, each joined by its `reopens:` or `recurs:` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open `must` is then settled and each open `should` is put off to the person, and in a pane the chain stops for the person's word.",
       "  - finding 1, after `round-1#4`",
       "  - finding 3, after `round-2#3`",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,

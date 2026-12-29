@@ -3,24 +3,33 @@
 // (`record-blocks.ts#PREREQUISITES_BLOCK`). The framer writes it, and the
 // daemon writes its line again where a person takes an issue out of it in the
 // work item's view (`withoutPrerequisites`). It says
-// that no build stage of the work item starts before the pull request of each
-// issue's work item has merged into the work item's base. The frame's commit
+// that no build stage of the work item starts before the work of each issue is
+// in the work item's base, whoever did it (`prerequisite-hold.ts`). The frame's commit
 // reads it before it commits the plan (`stages-before-build.ts#recordFrame`),
 // and the hold before a build reads it at the head
-// (`prerequisite-hold.ts`). No other part of the plan is read for it: a block
-// of another kind, an HTML comment, a fence the walk cannot place and a fence
-// that never closes are left to the readers of the plan's other parts, and a
-// block inside another fence is no block. The walk reads the opener of a fence
-// that never closes as an ordinary line (`markdown-walk.ts#walk`), so a block
-// under it is read.
+// (`prerequisite-hold.ts`).
+//
+// The block is read as the records' blocks are (`record-blocks.ts#read`), so
+// one behind a list's mark or below a line of HTML is passed by. Such a block
+// that names work is refused with its line, since the build would start
+// without that work and nobody would hear of it. It is looked for as the
+// blocks of a stage's answer are (`chain/answer-blocks.ts`), in the places
+// where a line opens one and Markdown shows none too. One that names no work
+// stops nothing, and nor does a quotation: a block inside a comment that
+// closes, or inside a closed fence that is longer or of the other character.
+// A block of another kind is left to the readers of the plan's other parts.
 //
 // It reads no file and writes none: the caller reads the text.
+import { answerText } from "./chain/answer-blocks";
 import { gfmLines, stripped } from "./markdown-walk";
 import { rewritten } from "./decision-record-text";
 import { PREREQUISITES_BLOCK, field, read } from "./record-blocks";
 
 /** The key the block's one line opens with. */
 export const BUILD_AFTER = "build-after:";
+
+/** The first line of a block meant to name the plan's prerequisites, however the key is spelt around its colon and in whatever letter case. */
+const MEANT = /^build-after\s*:/iu;
 
 /** Why a plan's prerequisites are not read: the 1-based line, and why. */
 export class PrerequisitesUnread extends Error {
@@ -37,15 +46,29 @@ export function planUnreadSays(path: string, unread: PrerequisitesUnread): strin
   return `${path} does not name the work its build waits for: ${unread.message}`;
 }
 
+/** The refusal of the first block of the text that names work the build waits for and that `read`, the lines of the openers of the blocks the plan's reader took, does not hold, or null where no such block stands. A block that reads `none`, that names nothing, or that holds a placeholder between `<` and `>`, as a form does, names no work. */
+function passedBy(text: string, read: ReadonlySet<number>): PrerequisitesUnread | null {
+  const { blocks, openings } = answerText(text);
+  for (const { line, lines } of [...blocks, ...openings].sort((a, b) => a.line - b.line)) {
+    const said = lines.join(" ").trim();
+    if (read.has(line) || !MEANT.test(said)) continue;
+    const names = said.replace(MEANT, "").trim();
+    if (names === "" || names === "none" || /^<.*>$/u.test(names)) continue;
+    return new PrerequisitesUnread(line, `the block that names it stands where Owlery does not read it, and the build would start without that work: the plan holds one such block, opened by three backticks and \`aicd\` alone, with each of its lines at the start of a line and outside every list, quote, HTML and other fence, and its line opens with \`${BUILD_AFTER}\``);
+  }
+  return null;
+}
+
 /**
  * The issues the plan's block names, in the block's order, and none where the
  * block reads `build-after: none` or the plan holds no such block, as a plan a
  * framer of an earlier build wrote holds none. A block is the plan's where
  * the first line inside its `aicd` fence opens with `build-after:`. It throws
  * a `PrerequisitesUnread` with the line where such a block does not read as
- * `PREREQUISITES_BLOCK` gives it, where a second one stands, and where the
- * block names `own`, the issue of the work item's own `issue.md`, which a
- * work item made from its name alone does not hold.
+ * `PREREQUISITES_BLOCK` gives it, where a second one stands, where a block
+ * that names such work stands where this reader does not look (`passedBy`),
+ * and where the block names `own`, the issue of the work item's own
+ * `issue.md`, which a work item made from its name alone does not hold.
  */
 export function readPrerequisites(text: string, own: number | null = null): number[] {
   const lines = gfmLines(text);
@@ -55,6 +78,8 @@ export function readPrerequisites(text: string, own: number | null = null): numb
   if (refused !== undefined) throw new PrerequisitesUnread(refused.line, refused.why);
   const [block, second] = got.blocks;
   if (second !== undefined) throw new PrerequisitesUnread(second.line, `a second \`${BUILD_AFTER}\` block, where the plan holds one and the first stands at line ${String(block?.line ?? 0)}`);
+  const passed = passedBy(text, new Set(got.blocks.map(({ line }) => line)));
+  if (passed !== null) throw passed;
   const named = block === undefined ? undefined : field(block, BUILD_AFTER);
   if (named === undefined || named.value === "none") return [];
   const issues = named.value.split(" ").map((issue) => Number(issue.slice(1)));

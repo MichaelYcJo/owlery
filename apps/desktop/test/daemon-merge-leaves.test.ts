@@ -22,6 +22,7 @@ import { BringUpSubject } from "../src/daemon/daemon-bring-up";
 import type { BranchReading } from "../src/daemon/daemon-work-items";
 import { type LeavesItem, MergeLeavesSubject, listingSays } from "../src/daemon/daemon-merge-leaves";
 import type { TakenBase } from "../src/daemon/take-base";
+import { StartRefused } from "../src/daemon/chain-start-refusal";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -285,11 +286,12 @@ describe("where the bring-up adds the listing's sentence", () => {
       fetches: new BaseFetches(),
       hands: (workItemId) => Promise.resolve(handing.has(workItemId)),
       start: (workItemId, base) => {
-        if (refused.has(workItemId)) return Promise.reject(new Error("The start is refused."));
+        if (refused.has(workItemId)) return Promise.reject(new StartRefused({ says: "The start is refused.", ends: "person" }));
         started.push([workItemId, base]);
         titles.set(workItemId, `Work ${String(workItemId)}`);
         return Promise.resolve();
       },
+      refused: () => Promise.resolve(null),
       workItem: (workItemId) => (titles.has(workItemId) ? { title: titles.get(workItemId)!, archivedAt: null, chain: { state: "running", says: "", stages: [], since: 1 }, pullRequest: { state: "open" } as PullRequest, route: { route: "inspection", destination: "merge", answeredAt: 1 } } : undefined),
       listing: (folder, base, commit) => {
         listed.push([folder, base, commit]);
@@ -297,17 +299,17 @@ describe("where the bring-up adds the listing's sentence", () => {
       },
     });
     const onTip = (id: number, at: string, baseBranch = `origin/${BASE}`) => bringUp.onTip({ repository: { folder: w.repo }, item: { id, baseBranch, worktree: w.repo } }, at, BASE, TIP);
-    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `The start is refused. ${LISTED}` });
+    expect(await onTip(3, w.work)).toEqual({ merges: false, held: `${TIP} The start is refused. ${LISTED}`, heldForPerson: true });
     expect(await onTip(4, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(await onTip(5, w.moved)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
     expect(await onTip(1, w.work)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(2, w.work)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 1")} ${LISTED}` });
-    expect(await onTip(1, w.work)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
+    expect(await onTip(1, w.work)).toEqual({ merges: false, held: `${TIP} ${LISTED}`, heldForPerson: true });
     // A conflict whose merge the chain hands to the crafter starts the chain, and once that start made no merge, carries the conflict's sentence.
     expect(await onTip(8, w.clash)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(8, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}`, personHold: "base" });
     expect(listed).toEqual(Array.from({ length: 8 }, () => [w.repo, BASE, w.moved]));
-    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
+    expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}`, personHold: "local", heldForPerson: true });
     git(w.repo, "remote", "set-url", "origin", join(w.base, "gone"));
     const failed = await onTip(7, w.work);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: `), failed.held.endsWith(LISTED)]).toEqual([false, true, false]);

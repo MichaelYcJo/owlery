@@ -9,6 +9,7 @@
 // `DaemonParts`, and its construction into its group's builder
 // (docs/architecture.md *Overall layout*).
 import type { WebSocket } from "ws";
+import type { Turns } from "./acts";
 import type { CommitBounds } from "./bounded-git";
 import type { BranchOwed } from "./branch-making";
 import type { QueueChange } from "./change-queue";
@@ -25,6 +26,7 @@ import type { Handlers } from "./daemon-handlers";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { PaneAgents } from "./pane-agents";
 import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ConversationsSubject } from "./daemon-conversations";
@@ -39,6 +41,7 @@ import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
 import type { HeldTold } from "./held-told";
 import type { LateReversalsSubject } from "./late-reversals";
+import type { SinceMergeSubject } from "./since-merge";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { PublishDraftSubject } from "./daemon-publish-draft";
@@ -52,6 +55,7 @@ import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
+import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { ReadsSubject } from "./daemon-reads";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
@@ -63,6 +67,7 @@ import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
 import type { CutStageFilesSubject } from "./cut-stage-files";
+import type { UnruledQuestionsSubject } from "./unruled-questions";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
@@ -109,6 +114,8 @@ export interface DaemonParts {
   expectedSpend: ExpectedSpendSubject;
   /** The line comments: a work item's pending comments, kept in `line-comments.json` of the run folder, and the send that commits them as one batch. */
   comments: LineCommentStore;
+  /** The agents each pane's session started that have not ended, and whether a pane works, which every reader of the daemon of whether an agent works asks. */
+  paneAgents: PaneAgents;
   /** The machine: its caps, the measures of the agents' memory and of the worktrees, the turns of the heavy commands, its reading, and the hold that keeps the Mac awake. */
   machine: MachineSubject;
   /** The choice of every block of ports, and the hold on each from its choice until it is stored or its making failed. */
@@ -155,7 +162,9 @@ export interface DaemonParts {
   settle: SettleSubject;
   /** The late reversals: the decisions that stand `reversed` in a merged work item's record as the daemon last read it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
-  /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
+  /** How many commits of a merged work item's branch neither its pull request nor the base holds, or that the clone cannot tell (`since-merge.ts`). */
+  sinceMerge: SinceMergeSubject;
+  /** The carry to an issue of a reversed decision or of another row that keeps a directory at a settle: its draft, and at a person's press the issue and the commit that writes the carry into the record, in the main checkout or, for a decision, in a merged work item's worktree. */
   carry: CarrySubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
   sharedGitHub: SharedGitHubSubject;
@@ -167,6 +176,8 @@ export interface DaemonParts {
   releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
   releaseProposal: ReleaseProposalSubject;
+  /** The follow of a branch a person renamed outside Owlery: the look for the name git's log gives it, the row of the work item's `routing.md` and the store, and what is known of a branch that is gone and was not followed. */
+  branchFollow: BranchFollowSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
   /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */
@@ -180,8 +191,10 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
   workflowDrafts: WorkflowDraftsSubject;
-  /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage and before a merge Owlery asks (`cut-stage-files.ts`). */
+  /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage, before a merge Owlery asks, and once the work merged (`cut-stage-files.ts`). */
   cutStageFiles: CutStageFilesSubject;
+  /** The questions of the stages that nothing will rule on by itself, as steps left for the person: what each read of a record shows of them, the act that has a merged work item's record hold them, and a person's answer at a settle in the work item's own record (`unruled-questions.ts`). */
+  unruled: UnruledQuestionsSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
   /** The bring-up of a branch to its base: at a read of the watch whose merge is held on the base's tip, the fetch of the base, the test of its merge into the branch, and the start of the chain that merges it (`daemon-bring-up.ts`). */
@@ -198,7 +211,7 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;
@@ -208,7 +221,7 @@ export interface DaemonParts {
   waitWord: WaitWordSubject;
   /** The handler of each kind of message a client sends after its hello. */
   handlers: Handlers;
-  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit. */
+  /** The clients' connection: a client's hello, the greeting and the lists it sends, the read again of what the daemon holds from outside, the person's last look and their read of a heavy decision, the adapter's notice, the send to one client and to every client, and the idle exit, with the waits that put it off (`stay.ts`). */
   clientsSubject: ClientsSubject;
   /** What happens while no window is connected: the comparison of the daemon's lists, the notices it gathers, and their hand to the program that shows them or to the window that connects. */
   notices: NoticesSubject;
@@ -233,7 +246,7 @@ export interface Wiring {
   readonly sources: SourceReads;
   readonly commitCounts: Map<number, number | null>;
   readonly aheadCounts: Map<number, { ahead: number; behind: number } | null>;
-  readonly wordCommits: Map<string, Promise<void>>;
+  readonly wordCommits: Turns;
   readonly words: Map<string, Promise<void>>;
   readonly ending: AbortController;
   readonly routeTries: Map<number, WordTries>;
@@ -254,6 +267,8 @@ export interface Wiring {
   readonly isClosed: () => boolean;
   /** Queues a change of a folder or a branch in the order of its repository's changes (`change-queue.ts#ChangeQueue.queue`). */
   readonly queueChange: QueueChange;
+  /** What settles once every change queued so far has ended, or nothing where each has (`change-queue.ts#ChangeQueue.underWay`). */
+  readonly changesUnderWay: () => Promise<void> | undefined;
   /** Runs a step before every change queued after it (`change-queue.ts#ChangeQueue.first`). */
   readonly changeFirst: (step: () => Promise<void>) => Promise<void>;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */

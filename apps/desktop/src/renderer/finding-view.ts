@@ -13,18 +13,19 @@ import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { type Drawing, drawHunks, drawText } from "./diff-editor";
 import { tabDraws } from "./draws";
-import { held, openFileButton, part, request, send, withCode } from "./shared";
+import { asksAgain, held, type HoldAtAsk, holdAtAsk, openFileButton, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
 import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
 
 /** A file as a commit holds it, as the daemon's `fileAt` gives it. */
 type FileAt = { text: string | null; binary: boolean; tooLarge: boolean };
 
-/** What the finding's file asked the daemon, and the answers: the file at the round's commit, and the fix's files and its diff of the finding's file, each with its refusal. */
+/** What the finding's file asked the daemon, each with its request while it waits, and the answers: the file at the round's commit, and the fix's files and its diff of the finding's file, each with its refusal; and what held the work item as they were last asked. */
 interface FindingAsk {
   workItemId: number;
   opening: FindingOpening;
-  fileRequest: number;
+  hold: HoldAtAsk;
+  fileRequest: number | null;
   file: FileAt | { refusal: string } | null;
   fixFilesRequest: number | null;
   fixFileRequest: number | null;
@@ -48,21 +49,34 @@ export function findingAsked(): Pick<FindingAsk, "workItemId" | "opening"> | und
 /** Asks the daemon for the finding's file at its round's commit, and for the fix's files and its diff of that file where a commit fixed the finding. */
 export function askFinding(workItemId: number, opening: FindingOpening): void {
   dropFinding();
-  const fix = opening.close === "fixed" ? opening.fixedIn : null;
-  asked = { workItemId, opening, fileRequest: request(), file: null, fixFilesRequest: fix === null ? null : request(), fixFileRequest: fix === null ? null : request(), fixFiles: null, fixBody: null };
-  send({ type: "readFileAt", requestId: asked.fileRequest, workItemId, commit: opening.commit, path: opening.path });
-  if (fix === null || asked.fixFilesRequest === null || asked.fixFileRequest === null) return;
-  send({ type: "readDiffFiles", requestId: asked.fixFilesRequest, workItemId, source: { kind: "commit", commit: fix } });
-  send({ type: "readDiffFile", requestId: asked.fixFileRequest, workItemId, source: { kind: "commit", commit: fix }, path: opening.path });
+  asked = { workItemId, opening, hold: holdAtAsk(workItemId), fileRequest: null, file: null, fixFilesRequest: null, fixFileRequest: null, fixFiles: null, fixBody: null };
+  askUnread(asked);
+}
+
+/** Whether an answer gives what was asked: it came, and is no refusal. */
+const isRead = (answer: object | null): boolean => answer !== null && !("refusal" in answer);
+
+/** Asks for each part of the finding's file no answer gives yet, in place of its request that waits. What a part's half says stays until the answer. */
+function askUnread(now: FindingAsk): void {
+  letGoWaiting(now);
+  const { workItemId, opening } = now;
+  now.hold = holdAtAsk(workItemId);
+  if (!isRead(now.file)) send({ type: "readFileAt", requestId: (now.fileRequest = request()), workItemId, commit: opening.commit, path: opening.path });
+  if (opening.close !== "fixed" || opening.fixedIn === null) return;
+  const source = { kind: "commit", commit: opening.fixedIn } as const;
+  if (!isRead(now.fixFiles)) send({ type: "readDiffFiles", requestId: (now.fixFilesRequest = request()), workItemId, source });
+  if (!isRead(now.fixBody)) send({ type: "readDiffFile", requestId: (now.fixFileRequest = request()), workItemId, source, path: opening.path });
+}
+
+/** Lets the finding's requests that wait go. */
+function letGoWaiting(now: FindingAsk): void {
+  for (const requestId of [now.fileRequest, now.fixFilesRequest, now.fixFileRequest]) if (requestId !== null) letGoAsks.add(requestId);
+  Object.assign(now, { fileRequest: null, fixFilesRequest: null, fixFileRequest: null });
 }
 
 /** Lets the finding's file and its answers go. */
 export function dropFinding(): void {
-  if (asked !== undefined) {
-    if (asked.file === null) letGoAsks.add(asked.fileRequest);
-    if (asked.fixFiles === null && asked.fixFilesRequest !== null) letGoAsks.add(asked.fixFilesRequest);
-    if (asked.fixBody === null && asked.fixFileRequest !== null) letGoAsks.add(asked.fixFileRequest);
-  }
+  if (asked !== undefined) letGoWaiting(asked);
   for (const drawing of drawings) drawing.destroy();
   drawings = [];
   asked = undefined;
@@ -85,10 +99,12 @@ export function editorButton(path: string, under: HTMLElement, line?: number | (
   return button;
 }
 
-/** Draws the finding's file in `place` under `bar`: the file's half, with "Open file" at the end of its sentence, whose press calls `open` with the finding's opening, then the fix's. It draws nothing again where nothing it draws changed. */
+/** Draws the finding's file in `place` under `bar`: the file's half, with "Open file" at the end of its sentence, whose press calls `open` with the finding's opening, then the fix's. It draws nothing again where nothing it draws changed. Where a part was refused and what holds the work item has changed since (./shared, `asksAgain`), it asks for it again. */
 export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLElement, open: (opening: FindingOpening) => void): void {
   if (asked === undefined) return;
-  const key = JSON.stringify([asked.workItemId, asked.opening, asked.file !== null, asked.fixFiles !== null, asked.fixBody !== null]);
+  const refused = [asked.file, asked.fixFiles, asked.fixBody].map((answer) => (answer !== null && "refusal" in answer ? answer.refusal : null));
+  if (asksAgain(workItem.id, asked.hold, refused.some((said) => said !== null))) askUnread(asked);
+  const key = JSON.stringify([asked.workItemId, asked.opening, asked.file !== null, asked.fixFiles !== null, asked.fixBody !== null, refused]);
   if (key === drawn) return;
   drawn = key;
   for (const drawing of drawings) drawing.destroy();
@@ -172,6 +188,7 @@ function takeHeld(requestId: number, take: (ask: FindingAsk) => void): boolean {
     // The finding's file was let go meanwhile, as where the click opened the file in the Files tab.
     if (letGoAsks.delete(requestId) || !waitsFor(asked)) return;
     take(asked);
+    for (const which of ["fileRequest", "fixFilesRequest", "fixFileRequest"] as const) if (asked[which] === requestId) asked[which] = null;
     if (held.viewing === asked.workItemId) showView();
   });
   return true;

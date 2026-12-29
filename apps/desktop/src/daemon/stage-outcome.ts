@@ -5,21 +5,23 @@
 // `run-files.ts#runFilesDecision`'s, and the one a role's unsigned commit owes
 // `role-signing.ts#unsignedDecision`'s), the change of the record of decisions the stage's
 // commit carries, the stage as it ends, and, for a stage that failed, the
-// commit of its own that records those decisions and the questions its answer
-// asked. The subject keeps every read,
+// commit of its own that records those decisions, the questions its answer
+// asked and the steps it left. The subject keeps every read,
 // session, listing, commit and throw, and their order, and calls each of
 // these where it decided inline before.
 import { join } from "node:path";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { HeadlessState } from "../shared/protocol-sessions";
 import type { QueueRank } from "./agent-queue";
+import { signedGrounds } from "./chain/answer-steps";
 import type { LeavesStep } from "./chain/answers";
-import { STAGE_QUESTIONS_SUBJECT } from "./chain/record-names";
+import { STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "./chain/record-names";
 import { ENV_HEAVY, type EnvEdit, envDecided, stageDiffers, stageName } from "./chain/says";
 import { withStageQuestions } from "./chain/stage-questions";
+import { withoutLine } from "./chain/unread-blocks";
 import { RECORD_FILE } from "./decision-record";
-import { type NewDecision, type NewStageQuestion, oneLine, readDecisionRecord, withDecision, withStep } from "./decision-record-text";
-import type { RecordChange } from "./stage-commit";
+import { type NewDecision, type NewStageQuestion, oneLine, readDecisionRecord, withDecision, withStep, withStepGrounds } from "./decision-record-text";
+import type { LeftChange, RecordChange } from "./stage-commit";
 
 /** The grounds of a decision of the kind `local` that marks an edit of a `.env` file. */
 export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files that the commits made between the two reads add or change, and marks none the repository names as one it commits on purpose unless git ignores it. The reads do not say who wrote a file: the stage, the person or another program.";
@@ -27,7 +29,7 @@ export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the work
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
 export const SESSION_FAILED = "the session failed";
 
-/** The subject of the commit that records what a failed stage changed on the machine, with the questions it asked where it asked any, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
+/** The subject of the commit that records what a failed stage changed on the machine, with the questions it asked and the steps it left where it did, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 export const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
 /** A decision of the kind `local`, as a `.env` file or a file another program runs (`run-files.ts#runFilesDecision`) that differs after a stage owes it, as a stage's unsigned commit owes it where git's settings sign (`role-signing.ts#unsignedDecision`), and as a stage whose first answer was not committed owes it (`cut-commit.ts`). */
@@ -51,28 +53,41 @@ export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKi
   return { kind: "local", decided: envDecided(stageDiffers(stageName(kind, round)), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by };
 }
 
+/** Whose the steps of an answer are: the role that left them, and the name of its stage (`chain/says.ts#stageName`), which Owlery's sign on a step gives. */
+export interface StepsOf {
+  role: string;
+  stage: string;
+}
+
+/** Whether a step of the record is the one given, by what it does and how, the line of an answer's block that was not read aside (`chain/unread-blocks.ts#withoutLine`). */
+export const sameStep = (held: { does: string; how: string }, step: LeavesStep): boolean => withoutLine(held.does) === withoutLine(oneLine(step.does)) && held.how === oneLine(step.how);
+
+/** Whether the record's text holds a step that stands `left` in the words of the one given, by what it does and how, whoever left it. */
+const standsLeft = (text: string, step: LeavesStep): boolean => readDecisionRecord(text).steps.some((held) => held.state === "left" && sameStep(held, step));
+
 /**
  * The change of the record of decisions a stage's commit carries
- * (`stage-commit.ts#Place.left`): a step `left` for each action the answer
- * leaves (`chain/answers.ts#leftStepsOf`) and for each finding it hands over
- * from outside the work item (`chain/met-findings.ts#metFindingsOf`), by the
- * role, then each question
- * the answer asks (`chain/stage-questions.ts#questionsOfStage`), then each
- * decision of the kind `local` the stage owes, in the order given; none where
- * it owes none of these. A question the record holds already is not written again
- * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands `left` in the same words, by what it
- * does and how, is not left again, whoever left it: a stage that runs again
- * finds there the one its first answer left (`cut-commit.ts#withoutKept`).
- * One the person marked `taken` is left anew, since the action may be owed
- * again. Applying the change calls `taken` where it writes such decisions, so
- * the subject knows the stage's own commit took them in, even where
- * the stage fails after that commit.
+ * (`stage-commit.ts#Place.left`): a step `left` for each of `steps`, the
+ * actions the answer leaves, the findings it hands over from outside the
+ * work item and the blocks of it that Owlery did not read (`chain/answer-steps.ts#answerStepsOf`), by the role and, where
+ * the commit leaves the stage owed, with Owlery's sign
+ * (`chain/answer-steps.ts#signedGrounds`), then each question the answer asks
+ * (`chain/stage-questions.ts#questionsOfStage`), then each decision of the
+ * kind `local` the stage owes, in the order given; none where it owes none of
+ * these. A question the record holds already is not written again
+ * (`chain/stage-questions.ts#withStageQuestions`). A step that already stands
+ * `left` in the same words, by what it does and how, is not left again,
+ * whoever left it, nor is one for a block that was not read whose line alone
+ * moved (`sameStep`): a stage that runs again finds there the one its first
+ * answer left (`cut-commit.ts#withoutKept`). One the person marked `taken` is
+ * left anew, since the action may be owed again. Applying the change calls
+ * `taken` where it writes such decisions, so the subject knows the stage's own
+ * commit took them in, even where the stage fails after that commit.
  */
-export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], role: string, locals: readonly LocalDecision[], taken: () => void): RecordChange | null {
+export function stageChange(steps: readonly LeavesStep[], asks: readonly NewStageQuestion[], { role, stage }: StepsOf, locals: readonly LocalDecision[], taken: () => void): LeftChange | null {
   if (steps.length === 0 && asks.length === 0 && locals.length === 0) return null;
-  return (text) => {
-    const stands = (written: string, step: LeavesStep): boolean => readDecisionRecord(written).steps.some(({ does, how, state }) => state === "left" && does === oneLine(step.does) && how === oneLine(step.how));
-    const stepped = steps.reduce((written, step) => (stands(written, step) ? written : withStep(written, { ...step, by: role })), text);
+  return (text, owed) => {
+    const stepped = steps.reduce((written, step) => (standsLeft(written, step) ? written : withStep(written, { ...step, grounds: owed ? signedGrounds(step.grounds, stage) : step.grounds, by: role })), text);
     const asked = withStageQuestions(stepped, asks);
     if (locals.length === 0) return asked;
     taken();
@@ -101,19 +116,48 @@ export function questionsOwed(committed: string, asks: readonly NewStageQuestion
   return asks.filter((ask) => withStageQuestions(committed, [ask]) !== committed);
 }
 
+/** The steps of a stage's answer that the text of the record of decisions the head holds lacks (`standsLeft`), which a failed stage owes a commit: none where the stage's own commit stood before it failed. A refused call of the chain command names them, but for one that the head holds as taken and that is its answer's own (`chain-command-left.ts#recordingSteps`). */
+export function stepsOwed(committed: string, steps: readonly LeavesStep[]): LeavesStep[] {
+  return steps.filter((step) => !standsLeft(committed, step));
+}
+
+/**
+ * The text with each step of a failed stage's answer left in it once, under
+ * Owlery's sign. One that the stage's own commit wrote before git refused it
+ * stands in the text already, in the answer's words and by the role, and is
+ * signed where it stands. Any other step that stands `left` in the same words
+ * was there before the run and keeps its own.
+ */
+function withFailedSteps(text: string, steps: readonly LeavesStep[], { role, stage }: StepsOf): string {
+  return steps.reduce((written, step) => {
+    if (!standsLeft(written, step)) return withStep(written, { ...step, grounds: signedGrounds(step.grounds, stage), by: role });
+    const own = readDecisionRecord(written).steps.find((each) => each.state === "left" && each.by === role && sameStep(each, step) && each.grounds === oneLine(step.grounds));
+    return own === undefined ? written : withStepGrounds(written, own.id, signedGrounds(own.grounds, stage));
+  }, text);
+}
+
+/** What a failed stage left that no commit holds: the steps and the questions of its answer, and its decisions of the kind `local`. */
+export interface FailedLeft {
+  steps: readonly LeavesStep[];
+  asks: readonly NewStageQuestion[];
+  locals: readonly LocalDecision[];
+}
+
 /**
  * The commit of its own that a failed stage owes the record of decisions of
- * the work item's `directory`: the questions its answer asked that no commit
- * holds (`asks`), since the stage that runs again may not ask them, then its
- * decisions of the kind `local`, since the next stage's reads before it
- * already hold what they name, unless its own commit took them in before the stage
- * failed (`taken`, which `stageChange` notes). None where it owes neither, and
- * where the work item has no directory. `marks` says whether it holds such a
- * decision, whose subject it then bears.
+ * the work item's `directory`: the steps its answer left (`withFailedSteps`)
+ * and the questions it asked that no commit holds, since the stage that runs
+ * again may give neither, then its decisions of the kind `local`, since the
+ * next stage's reads before it already hold what they name, unless its own
+ * commit took them in before the stage failed (`taken`, which `stageChange`
+ * notes). None where it owes none of these, and where the work item has no
+ * directory. `marks` says whether it holds such a decision, whose subject it
+ * then bears, and it bears that of a stage's questions where it holds one and
+ * no such decision.
  */
-export function failedStageCommit(asks: readonly NewStageQuestion[], locals: readonly LocalDecision[], taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; marks: boolean; left: RecordChange } | null {
+export function failedStageCommit({ steps, asks, locals }: FailedLeft, of: StepsOf, taken: boolean, directory: string | null): { directory: string; files: [string]; subject: string; marks: boolean; left: RecordChange } | null {
   const owed = taken ? [] : locals;
-  if ((asks.length === 0 && owed.length === 0) || directory === null) return null;
+  if ((steps.length === 0 && asks.length === 0 && owed.length === 0) || directory === null) return null;
   const marks = owed.length > 0;
-  return { directory, files: [join(directory, RECORD_FILE)], subject: marks ? FAILED_STAGE_SUBJECT : STAGE_QUESTIONS_SUBJECT, marks, left: (text) => owed.reduce(withDecision, withStageQuestions(text, asks)) };
+  return { directory, files: [join(directory, RECORD_FILE)], subject: marks ? FAILED_STAGE_SUBJECT : asks.length > 0 ? STAGE_QUESTIONS_SUBJECT : STAGE_STEPS_SUBJECT, marks, left: (text) => owed.reduce(withDecision, withStageQuestions(withFailedSteps(text, steps, of), asks)) };
 }

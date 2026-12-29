@@ -20,7 +20,7 @@ import type { BatchRecord } from "./request-hold";
 import type { RouteChange, StoredRoute } from "./repositories";
 import { type RouteRows, declaredBranch, routeRows, withBranch } from "./routing-declaration";
 import { folderGoneSays } from "./word-taken";
-import { type WhatRuns, type WordTries, owedWaits, tryHeld } from "./word-tries";
+import { type WhatRuns, owedWaits, tryHeld } from "./word-tries";
 
 /** A work item as the change of its route reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface RoutedItem {
@@ -286,14 +286,16 @@ export function paneAnswerTaken(stored: StoredRoute | null, answer: { route: unk
 /**
  * What the commit of the person's change of the work item's route in its
  * view waits for, as the lists carry it (`WorkItem.routeOwed`): a session
- * where a stage of its chain runs, a session of it works, a pane's stage
- * stands or the worktree's broad gate runs or waits for its turn; the last
- * failed try's reason where one failed; and null before the first try has
- * failed, as `word-tries.ts#owedWaits` gives it for a change of the route,
+ * where a stage of its chain runs, a session of it, or an agent it started, works, a pane's stage
+ * stands or the worktree's broad gate runs or waits for its turn; the reason
+ * the last try of the change was refused with, which the store keeps with the
+ * change (`RouteChange.refused`), where one was; and null before the first try
+ * has failed, as `word-tries.ts#owedWaits` gives it for a change of the route,
  * and null where no change is owed and where it is archived. What runs is
  * read only where a change is owed.
  */
-export function routeOwed(item: Pick<RoutedItem, "archivedAt" | "routeChange">, runs: () => WhatRuns, tried: WordTries | undefined): WordOwed | null {
+export function routeOwed(item: Pick<RoutedItem, "archivedAt" | "routeChange">, runs: () => WhatRuns): WordOwed | null {
   if (item.archivedAt !== null || item.routeChange === null) return null;
-  return owedWaits("route", runs(), tried);
+  const { refused } = item.routeChange;
+  return owedWaits("route", runs(), refused === undefined ? undefined : { why: refused });
 }

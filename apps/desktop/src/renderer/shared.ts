@@ -14,11 +14,11 @@ import type { StageModels } from "../shared/stage-models";
 import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
-import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, type StepLine, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { branchOwedSays, decisionLines, DECISIONS_HEAD, routeOwedSays, type StepLine, stepLines, STEPS_HEAD, takenAfterMergeSays, unreadLines, wordOwedSays } from "./view/decisions";
 import { COPY_ISSUE } from "./view/failing-cases";
 import { COPY_FINDING_SAYS, findingIssue, KEPT_HEAD, KEPT_HIDES, KEPT_SHOWS, keptLines } from "./view/kept-findings";
 import type { ProposedIssue } from "./failing-case-issue";
-import { CARRY_OPENS } from "./view/settle";
+import { CARRY_OPENS, offersSettle } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, placeShown } from "./view/inspection";
 import { type InspectionShown, inspectionShown } from "./view/inspection-words";
@@ -77,6 +77,8 @@ export const held = {
   wayBacksTold: new Map<number, string>(),
   /** The last merge left to the person found for each work item, by its id, so one refusal is told once (../shared/merge-left, `mergeLeftNotifications`): each that `ready` names as told already, and each the window found since. */
   mergesLeftTold: new Map<number, string>(),
+  /** The last stop found of each release's close, by the release's id, so one stop is told once (../shared/release-stops, `releaseStopNotifications`): each that `ready` names as told already, and each the window found since. */
+  releaseStopsTold: new Map<number, string>(),
   /** The work item whose view is on screen, or nothing while another screen is. It is kept nowhere else, so a reload opens on the summary or on the inbox. */
   viewing: undefined as number | undefined,
   /** The repository whose archived work items the archived screen lists: the one it was last opened on, or nothing before it was opened. */
@@ -127,8 +129,35 @@ export function request(): number {
 }
 
 /** The daemon's reason that the work item is held, as its lists now give it: null where nothing holds it, and undefined where the lists hold no such work item or come from a daemon of an earlier build, which sends none. */
-export function handHeldNow(workItemId: number): string | null | undefined {
+function handHeldNow(workItemId: number): string | null | undefined {
   return held.workItems.find((item) => item.id === workItemId)?.handHeld;
+}
+
+/** What held a work item as a read of it was asked, and whether that has changed since (`asksAgain`). */
+export interface HoldAtAsk {
+  handHeld: string | null | undefined;
+  moved: boolean;
+}
+
+/** What holds the work item now, for a read of it that is asked now. */
+export function holdAtAsk(workItemId: number): HoldAtAsk {
+  return { handHeld: handHeldNow(workItemId), moved: false };
+}
+
+/**
+ * Whether a read of a work item is to be asked again without the person,
+ * where `refused` says that its last ask was refused: once what holds the
+ * work item has changed since that ask, as where the worktree's folder went
+ * or came back (#1225, #2087). A part of a work item's view that keeps a
+ * refusal of such a read asks here each time it draws, and so at each list. A
+ * change seen while the ask was on its way is noted in `at`, so a refusal that
+ * arrives once the reason is back where it was is asked for again too. A new
+ * ask takes a new note, so at most one follows each refusal here, and what was
+ * read stands as it is.
+ */
+export function asksAgain(workItemId: number, at: HoldAtAsk, refused: boolean): boolean {
+  if (at.handHeld !== handHeldNow(workItemId)) at.moved = true;
+  return refused && at.moved;
 }
 
 export function byId<E extends HTMLElement = HTMLElement>(id: string): E {
@@ -500,7 +529,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
   return element;
 }
 
-/** The row of a step left for the person, or of a kept finding: what it asks or what happens, "Mark taken" where `take` is given and it is left, how and its grounds, and, where `copyIssue` is given and the step holds one finding met outside the work item, "Copy issue", whose press hands it the issue (./view/kept-findings). */
+/** The row of a step left for the person, or of a kept finding: what it asks or what happens, "Mark taken" where `take` is given and it is left, how and its grounds, by that press the sentence of a mark no settle reads (./view/decisions, `takenAfterMergeSays`), and, where `copyIssue` is given and the step holds one finding met outside the work item, "Copy issue", whose press hands it the issue (./view/kept-findings). */
 function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number) => void) | undefined, copyIssue: ((issue: ProposedIssue) => void) | undefined): HTMLElement {
   const head = row(part("does", line.does));
   if (line.taken) head.append(part("taken", "Taken"));
@@ -515,6 +544,8 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
   }
   // What the step asks, how and why are the words of the role that left it, plain text, never markup.
   const element = item(line.taken ? "step taken" : "step", head, part("how", line.how), part("grounds", line.grounds));
+  const merged = take === undefined ? "" : takenAfterMergeSays(workItem, line.id, offersSettle(held.repositories.find(({ id }) => id === workItem.repoId)));
+  if (merged !== "") element.append(part("merged", merged));
   element.dataset.step = String(line.id);
   const step = workItem.steps?.find(({ id }) => id === line.id);
   const issue = copyIssue === undefined || step === undefined ? null : findingIssue(step, workItem.branch, [workItem.worktree, held.repositories.find(({ id }) => id === workItem.repoId)?.folder ?? ""]);
@@ -582,9 +613,9 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
   if (took) parts.push(part("took", took.says));
   const steps = stepLines(entry.workItem);
   if (steps.length > 0) parts.push(section("steps", heading(STEPS_HEAD), listOf(steps.map((line) => stepElement(entry.workItem, line, take, copyIssue)))));
-  // The sentence of a branch git did not finish making stands above those of the commits, since no word is committed before the branch stands. Git's words in it are plain text, never markup.
+  // The sentence of a branch that is gone, or that git did not finish making, stands above those of the commits, since no word is committed before the branch stands. Its command is drawn in the fixed-width face, and git's words in it are text, never markup.
   const unmade = branchOwedSays(entry.workItem);
-  if (unmade !== null) parts.push(part("word-owed branch-owed failed", unmade));
+  if (unmade !== null) parts.push(withCode("word-owed branch-owed failed", unmade));
   // The sentence of a word of the person's, or of the branch's new name, that no commit holds stands above the decisions, and stands where the record gave no decision too, as for an answer alone. Git's reason in it is plain text, never markup.
   const owed = wordOwedSays(entry.workItem);
   if (owed) parts.push(part(owed.failed ? "word-owed failed" : "word-owed", owed.text));
@@ -672,10 +703,10 @@ export function detail(entry: Entry, gained: number, { reverse, carry, take, cop
       button.addEventListener("click", () => runSetup(command));
       head.append(button);
     }
-    // The paths, the reasons and the daemon's sentence are plain text, never markup.
+    // The paths, the reasons, the person's lines and the daemon's sentence are plain text, never markup.
     const copied = setup.copied.map((path) => item("copied", part("path", path)));
     const failed = setup.failed.map(({ path, why }) => item("not-copied", part("path", path), part("why", why)));
-    parts.push(section("setup", head, part("setup-says", setup.says), ...(setup.command ? [part("setup-command", `Command: ${setup.command}`)] : []), ...(copied.length > 0 ? [listOf(copied)] : []), ...(setup.more ? [part("hint foot", setup.more)] : []), ...(failed.length > 0 ? [listOf(failed)] : [])));
+    parts.push(section("setup", head, part("setup-says", setup.says), ...(setup.command ? [part("setup-command", `Command: ${setup.command}`)] : []), ...(setup.keptNothing ? [part("setup-says kept-nothing", setup.keptNothing)] : []), ...(copied.length > 0 ? [listOf(copied)] : []), ...(setup.more ? [part("hint foot", setup.more)] : []), ...(failed.length > 0 ? [listOf(failed)] : [])));
   }
   return parts;
 }

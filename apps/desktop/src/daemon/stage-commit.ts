@@ -17,6 +17,7 @@ import { ChainStop, commitAgainSays } from "./chain/says";
 import { type StageRefusals, refusalsText } from "./chain/answers";
 import { inFolder } from "./chain/step";
 import type { CommitBounds } from "./bounded-git";
+import { branchHead } from "./branch-since-base";
 import { RECORD_FILE, changedRecord } from "./decision-record";
 import { addedBlocks, appliedReversals } from "./decision-record-text";
 import { writeRecordFile } from "./record-writer";
@@ -26,9 +27,11 @@ import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { withClosed } from "./plan-record";
+import { type GivenBack, stillOwed } from "./given-back";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper } from "./stage-commit-kept";
-import { commitPaths } from "./worktree-stands";
+import { insideSays } from "./submodule-loose";
+import { commitPaths, standsAt } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
 export interface Place {
@@ -37,7 +40,11 @@ export interface Place {
   directory: string;
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person, those that keep what it met outside the work item among them, the questions it asked, the marks of each `.env` file and each file another program runs that differs after it, and the one of its unsigned commits (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
-  left?: RecordChange | null;
+  left?: LeftChange | null;
+  /** The records a commit of the stage's own session changed, with what the head is given back of each, which the next commit made at the place holds (`given-back.ts`), as they stand when it is made. The daemon's chain gives them (`daemon-chain-stage.ts#ChainStageSubject.placeOf`), and the chain command, which runs no session of a role, gives none. */
+  back?: () => readonly GivenBack[];
+  /** Whether the worktree stood elsewhere than on the branch when the stage's session ended, so nothing of the session was put back there and no commit of the stage is made now, though the worktree is back on the branch by then (`daemon-chain-stage.ts#ChainStageSubject.putsBack`). */
+  away?: () => boolean;
   /** What keeps the stage's commit until it stands (`stage-commit-kept.ts`): the daemon's chain gives one for a stage whose commit its next run can finish, and the chain command gives none. */
   keep?: CommitKeeper;
   /**
@@ -56,6 +63,9 @@ export interface MemoReads {
 
 /** A change of the text of a work item's record of decisions. */
 export type RecordChange = (text: string) => string;
+
+/** What a stage's answer and its run leave in the record of decisions, as a change of its text. `owed` says that the stage stays owed once the commit stands (`StageRecords.owed`), and each step then says so (`stage-outcome.ts#stageChange`). */
+export type LeftChange = (text: string, owed: boolean) => string;
 
 /**
  * Runs what writes or commits in a worktree in its turn. The daemon gives its
@@ -77,6 +87,8 @@ export interface StageRecords {
   cell?: { plan: string; phase: number };
   /** The change of the record of decisions the stage itself makes, before the place's `left`. */
   change?: RecordChange;
+  /** Whether the stage stays owed once the commit stands: a build that asked and wrote no phase record, and a fix pass that left a finding open. */
+  owed?: boolean;
   /** Runs once the texts and the record are written, before the commit. */
   written?: () => void;
   /** The sentence the stage fails or the chain stops with once the commit stands, which the kept commit names, or null or none where the chain goes on. */
@@ -97,18 +109,18 @@ export function firstWords(error: unknown): string {
 
 /**
  * Keeps a stage's commit before its first write (`stage-commit-kept.ts`), and gives whether it did,
- * from the worktree as it stands: the head, each text with the one that
+ * from the worktree as it stands: the branch's head, each text with the one that
  * stands, every path the commit names, the blocks and the reversals the
  * change writes into the record of decisions, the subject, the trailers and
  * what follows. Where one of these cannot be read, or the run folder refuses
  * the file, nothing is kept, the log says why, and the stage commits as it
  * would with no keeper.
  */
-async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; stops: string | null }): Promise<boolean> {
-  const { worktree, directory } = place;
+async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: readonly string[]; texts: () => (readonly [file: string, text: string])[]; cell?: StageRecords["cell"]; change: RecordChange | null; subject: string; trailers: string[]; stops: string | null; back: GivenBack[] }): Promise<boolean> {
+  const { worktree, branch, directory } = place;
   const path = (file: string): string => relative(worktree, file).split("\\").join("/");
   try {
-    const head = await worktreeHead(worktree);
+    const head = (await branchHead(worktree, branch)) ?? (await worktreeHead(worktree));
     const record = join(directory, RECORD_FILE);
     const texts = commit.texts().map(([file, after]) => ({ path: path(file), before: repositoryFileText(file), after }));
     const changed = commit.change === null ? { before: null, after: "" } : changedRecord(directory, commit.change);
@@ -125,6 +137,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
       trailers: commit.trailers,
       refused: null,
       then: { asks: null, stops: commit.stops },
+      ...(commit.back.length === 0 ? {} : { back: commit.back }),
     });
     return true;
   } catch (error) {
@@ -149,7 +162,10 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * `AICD-Routing:` that names the directory, and below it each trailer the
  * stage gives. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
- * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Where the stage gives
+ * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Each
+ * record a commit of the stage's session changed, and that the head still
+ * holds as that commit left it, is given back in the same commit
+ * (`Place.back`). Where the stage gives
  * `memo`, the commits `memoStops` reads the memo at, it first reads the
  * work item's closing memo, and where the memo or a row of it stops the
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
@@ -163,7 +179,12 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * refusal where it was one, and the throw is a `CommitKept`, whose sentence
  * says that the chain's next start makes the commit again. So does one kept
  * while the bounds hold every git off the worktree (`CommitBounds.holds`), with
- * no file written and no mark, since nothing refused the commit itself.
+ * no file written and no mark, since nothing refused the commit itself. The
+ * same holds while the worktree stands on another branch or on none, as in the
+ * middle of a rebase, and where it did as the stage's session ended
+ * (`Place.away`): a record written there would hold back the person's own way
+ * to the branch. With no keeper the throw is then a `ChainStop` that says that
+ * nothing was written.
  */
 export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: StageRecords = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, branch, directory, bounds, keep, left } = place;
@@ -180,10 +201,16 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
     const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
     const { change: changes, refused } = stage;
-    const change: RecordChange | null = changes === undefined && !left ? null : (text) => [changes, left].reduce((next, each) => each?.(next) ?? next, text);
+    const change: RecordChange | null = changes === undefined && !left ? null : (text) => {
+      const changed = changes?.(text) ?? text;
+      return left?.(changed, stage.owed === true) ?? changed;
+    };
     const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
-    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null }));
+    const gives = place.back?.() ?? [];
+    // A branch git does not name, as one renamed meanwhile, owes them all: the commit reads them again.
+    const back = await stillOwed(worktree, gives, `refs/heads/${branch}`).catch(() => [...gives]);
+    const kept = keep !== undefined && (await keepCommit(place, keep, { files: [...files, ...(existsSync(refusals) ? [refusals] : []), ...corrected], texts, cell: stage.cell, change, subject, trailers, stops: stage.stops ?? null, back }));
     const refuses = (says: string, why: string): never => {
       if (!kept) throw new ChainStop(says);
       keep.refused(why);
@@ -192,6 +219,12 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     // A hook of the commit could enter a repository the stage planted, so the commit waits until the person starts the chain again.
     const held = kept ? ((await bounds?.holds?.(worktree)) ?? null) : null;
     if (held !== null) throw new CommitKept(commitAgainSays(`${relative(worktree, files[0])} is not committed while a repository Owlery has no record of stands in the worktree`));
+    // Asked after every other wait, right before the first write.
+    const stands = await standsAt(worktree);
+    if (place.away?.() === true || (stands !== null && stands.full !== `refs/heads/${branch}`)) {
+      const says = `${relative(worktree, files[0])} was not written, since the worktree was not on the branch ${branch}`;
+      throw kept ? new CommitKept(commitAgainSays(says)) : new ChainStop(says);
+    }
     let framed: string[] = [];
     try {
       stage.write?.();
@@ -209,7 +242,7 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     }
     const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...framed, ...corrected])].map((file) => relative(worktree, file));
     try {
-      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds);
+      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds, back);
       keep?.drop();
     } catch (error) {
       const said = firstWords(error);
@@ -289,11 +322,18 @@ export async function memoStops(worktree: string, directory: string, { held, sta
   return why === null ? null : { why: `the closing memo ${path} does not read: ${why}`, until: READS };
 }
 
-/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */
+/** Why a stage's commit refuses the worktree over the changes no commit holds at `loose`, at least one, which stand outside `where`: the first of them, how many more there are, and what ends it where the first stands inside a submodule (`submodule-loose.ts#insideSays`), with no full stop at its end, as a `ChainStop` has none. */
+export async function outsideSays(worktree: string, where: string, loose: readonly string[]): Promise<string> {
+  const [first = "", ...more] = loose;
+  const ends = (await insideSays(worktree, first)).replace(/\.$/u, "");
+  return `the worktree holds a change no commit holds outside ${where}, at ${first}${more.length > 0 ? ` and ${String(more.length)} more` : ""}${ends === "" ? "" : `.${ends}`}`;
+}
+
+/** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory (`outsideSays`). */
 export async function noChangeOutside(worktree: string, directory: string): Promise<void> {
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => !inFolder(path, inside));
-  if (loose.length > 0) throw new ChainStop(`the worktree holds a change no commit holds outside the work item's directory, at ${loose[0] ?? ""}${loose.length > 1 ? ` and ${String(loose.length - 1)} more` : ""}`);
+  if (loose.length > 0) throw new ChainStop(await outsideSays(worktree, "the work item's directory", loose));
 }
 
 /** Why a broad gate cannot run on the worktree as the head's tree, as the second half of a sentence, or null where it can: the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */

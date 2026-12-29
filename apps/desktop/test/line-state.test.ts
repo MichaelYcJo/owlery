@@ -6,10 +6,10 @@
 // queue, of a request, of what changes no state, and of the lists the
 // daemon fills.
 import { describe, expect, it } from "vitest";
-import { commentsHolding, lineState, withLineStates } from "../src/shared/line-state";
+import { commentsHolding, lineState, lineStateOf, withLineStates } from "../src/shared/line-state";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { LineState, LineWhy, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, MINUTE, NOW, SEARCH, session } from "./view-fixtures";
@@ -20,6 +20,8 @@ const ANSWERED: Question = { ...BATCH, id: 3, answer: "The whole chain" };
 const STAGE: ChainStage = { kind: "round", round: 1, state: "working", failure: null, startedAt: NOW - 5 * MINUTE, endedAt: null, headlessId: 3, refusals: 0, gate: null };
 const ENDED: ChainStage = { ...STAGE, state: "finished", startedAt: NOW - 30 * MINUTE, endedAt: NOW - 20 * MINUTE };
 const chain = (state: Chain["state"], stages: ChainStage[] = [], since = NOW - 4 * MINUTE): Chain => ({ state, says: "", stages, since });
+/** A chain that rests on the work its build is built after, for the issues given, each with whether its wait is the person's. */
+const onWork = (...issues: [number, boolean][]): Chain => ({ ...chain("rested", [ENDED]), waits: "prerequisites", waitsFor: issues.map(([issue, person]) => ({ issue, says: "", ...(person ? { person } : {}) })) });
 const pullRequest = (state: PullRequest["state"], checks: PullRequest["checks"] = "passed"): PullRequest => ({ number: 12, url: "https://github.com/o/r/pull/12", state, head: "3f2a9c1", pushed: "3f2a9c1", checks, list: [], listCount: 0, readAt: 10, failure: null });
 /** A comment event of a person's on the pull request, open, read at `since`. */
 const wrote = (id: number, since: number, fields: Partial<CommentEvent> = {}): CommentEvent => ({ kind: "conversation", id, author: "dana", bot: false, review: null, place: null, url: `https://github.com/o/r/pull/12#issuecomment-${String(id)}`, written: "2026-12-15T09:00:00Z", since, words: true, taken: null, ...fields });
@@ -55,9 +57,11 @@ const ORDER: Row[] = [
   { says: "a stopped chain, over a waiting pane, since the stop", workItem: { ...LOGIN, chain: chain("stopped", [ENDED]) }, sessions: [waiting], gives: state("waiting", "stopped", NOW - 4 * MINUTE) },
   { says: "another work item's commit its branch took, while its pull request is open, over a waiting pane", workItem: { ...LOGIN, took: TOOK, pullRequest: pullRequest("open") }, sessions: [waiting], gives: state("waiting", "took") },
   { says: "its newest pane that reports state waits, over a chain that runs a stage, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [STAGE]) }, sessions: [waiting], gives: state("waiting", "pane", NOW - 3 * MINUTE) },
+  { says: "its chain rests on the work its build is built after, one issue of it the person's, over a pane that works, since the rest", workItem: { ...LOGIN, chain: onWork([7, false], [9, true]) }, sessions: [working], gives: state("waiting", "prerequisites", NOW - 4 * MINUTE) },
   { says: "its chain runs a stage, over a pane that works, since the stage began", workItem: { ...LOGIN, chain: chain("running", [ENDED, STAGE]) }, sessions: [working], gives: state("working", "stage", NOW - 5 * MINUTE) },
   { says: "its chain runs between two stages, over a pane that finished, since the pane's state", workItem: { ...LOGIN, chain: chain("running", [ENDED]), paneStage: { kind: "round", round: 1, since: NOW } }, sessions: [finished], gives: state("working", "between", NOW - 50 * MINUTE) },
   { says: "its chain rests on its account's usage limit, over a pane's stage of its chain and a pane that works, since the rest", workItem: { ...LOGIN, chain: { ...chain("rested", [ENDED], NOW - 9 * MINUTE), waits: "usage", resumesAt: NOW + 60 * MINUTE }, paneStage: { kind: "round", round: 2, since: NOW } }, sessions: [working], gives: state("working", "usage", NOW - 9 * MINUTE) },
+  { says: "its chain rests on the work its build is built after, no issue of it the person's, over a pane's stage of its chain and a pane that works, since the rest", workItem: { ...LOGIN, chain: onWork([7, false], [9, false]), paneStage: { kind: "round", round: 2, since: NOW } }, sessions: [working], gives: state("working", "prerequisites", NOW - 4 * MINUTE) },
   { says: "a pane runs a stage of its chain, over a pane that works", workItem: { ...LOGIN, paneStage: { kind: "fix-pass", round: 1, since: NOW - 7 * MINUTE } }, sessions: [working], gives: state("working", "pane-stage", NOW - 40 * MINUTE) },
   { says: "its request is not ready while a work item of it is being framed, over a pane that works", workItem: ASKING, beside: [ASKING, FRAMING], sessions: [working], gives: state("working", "framing", NOW - 40 * MINUTE) },
   { says: "its pane works, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED }, sessions: [working], gives: state("working", "pane", NOW - 40 * MINUTE) },
@@ -79,6 +83,18 @@ const ORDER: Row[] = [
 describe("lineState", () => {
   it.each(ORDER.map((row, index) => ({ ...row, number: index + 1 })))("row $number: $gives.is, $gives.why, where $says", ({ workItem, beside, sessions, gives }) => {
     expect(lineState(workItem, beside ?? [workItem], sessions ?? [], KINDS)).toEqual(gives);
+  });
+
+  it("reads a pane whose session ended its turn beside an agent it started as at work, with no time, under each row before it and over what the branch gives and the pane's own finish, and as finished once that agent ended (#2076, S1)", () => {
+    const beside = session(2, { state: "finished", stateSince: NOW - 50 * MINUTE, agentWorks: true });
+    const read = (workItem: WorkItem, pane: SessionInfo): LineState => lineState(workItem, [workItem], [pane], KINDS);
+    expect([read(LOGIN, beside), read({ ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open") }, beside), read({ ...LOGIN, reviewed: "1a2b3c4" }, beside)]).toEqual([0, 1, 2].map(() => state("working", "pane")));
+    expect(read(LOGIN, { ...beside, state: null, stateSince: null })).toEqual(state("working", "pane"));
+    // The session's own turn beside the agent has its time.
+    expect(read(LOGIN, { ...working, agentWorks: true })).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+    expect(read(LOGIN, { ...waiting, agentWorks: true })).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
+    expect(read({ ...LOGIN, chain: chain("stopped", [ENDED]) }, beside)).toEqual(state("waiting", "stopped", NOW - 4 * MINUTE));
+    expect(read(LOGIN, finished)).toEqual(state("finished", "pane", NOW - 50 * MINUTE));
   });
 
   it("holds its order where two sources give a state at once: a pane's wait over a running chain, a running chain over a pane that works or finished, a stopped chain over a pane that works, a running chain over a lapsed inspection, running checks over a cleared inspection, and a merge over a lapsed inspection", () => {
@@ -104,7 +120,7 @@ describe("lineState", () => {
     expect(lineState(written, [written], [], KINDS)).toEqual(state("waiting", "wrote", NOW - 9 * MINUTE));
   });
 
-  it("gives an open pull request whose hold is the person's the row `merge`, on row 15 after a request for changes, under a person's writing and over the pull request's own rows and a release's hold (#1641's M10)", () => {
+  it("gives an open pull request whose hold is the person's the row `merge`, on row 17 after a request for changes, under a person's writing and over the pull request's own rows and a release's hold (#1641's M10)", () => {
     const holding = (fields: Partial<PullRequest>, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), ...fields }, ...more });
     const rows = (...items: WorkItem[]) => items.map((item) => lineState(item, [item], [], KINDS));
     expect(rows(holding({ personHold: "call" }), holding({ personHold: "base" }), holding({ personHold: "read" }), holding({ personHold: "call", checks: "failed" }), holding({ personHold: "base", releaseHold: "0.8.0" }))).toEqual([0, 1, 2, 3, 4].map(() => state("waiting", "merge")));
@@ -122,10 +138,28 @@ describe("lineState", () => {
     expect(rows(holding({}, { inspection: LAPSED }), holding({}, { inspection: null }))).toEqual([state("lapsed", "lapsed"), state("finished", "pull-request")]);
   });
 
-  it("gives the row of the usage limit to a chain that rests on that hold alone: a chain resting on its request's hold, on its prerequisites or on none falls to a later row", () => {
+  it("gives the row of the usage limit to a chain that rests on that hold alone: a chain resting on its request's hold or on none falls to a later row", () => {
     const resting = (waits: Chain["waits"]): WorkItem => ({ ...LOGIN, chain: { ...chain("rested", [ENDED]), ...(waits === undefined ? {} : { waits }) } });
-    expect([resting("request"), resting("prerequisites"), resting(undefined)].map((item) => lineState(item, [item], [working], KINDS))).toEqual([0, 1, 2].map(() => state("working", "pane", NOW - 40 * MINUTE)));
+    expect([resting("request"), resting(undefined)].map((item) => lineState(item, [item], [working], KINDS))).toEqual([0, 1].map(() => state("working", "pane", NOW - 40 * MINUTE)));
     expect(lineState(resting("usage"), [resting("usage")], [working], KINDS)).toEqual(state("working", "usage", NOW - 4 * MINUTE));
+  });
+
+  it("gives a chain that rests on the work its build is built after its row alone where it rests on it, at work where no issue is marked the person's, as in a list an earlier build stored or with no list, and under each wait of another source (#2017, S14, S15)", () => {
+    const rests = (item: WorkItem, beside: WorkItem[] = [item], ...sessions: SessionInfo[]): LineState => lineState(item, beside, sessions, KINDS);
+    const { waitsFor: _waitsFor, ...bare } = onWork([7, true]);
+    expect(rests({ ...LOGIN, chain: bare })).toEqual(state("working", "prerequisites", NOW - 4 * MINUTE));
+    // The mark on a chain that does not rest on that work gives no row, as on one that goes on.
+    expect(rests({ ...LOGIN, chain: { ...onWork([7, true]), state: "running", stages: [STAGE] } })).toEqual(state("working", "stage", NOW - 5 * MINUTE));
+    expect(rests({ ...LOGIN, chain: { ...onWork([7, true]), waits: "request" } })).toEqual(state(null, null));
+    const waits: WorkItem = { ...LOGIN, chain: onWork([7, true]) };
+    expect(rests({ ...waits, questions: [QUESTION] })).toEqual(state("waiting", "question", NOW - 12 * MINUTE));
+    const asking: WorkItem = { ...waits, request: 7, questions: [BATCH] };
+    expect(rests(asking, [asking, ANSWERING])).toEqual(state("waiting", "batch", NOW - 20 * MINUTE));
+    const answering: WorkItem = { ...waits, request: 7, questions: [ANSWERED] };
+    expect(rests(answering, [answering, { ...SEARCH, request: 7, questions: [BATCH] }])).toEqual(state("waiting", "request"));
+    expect(rests({ ...waits, took: TOOK })).toEqual(state("waiting", "took"));
+    expect(rests(waits, [waits], waiting)).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
+    expect(rests({ ...waits, inspection: LAPSED, pullRequest: pullRequest("open", "failed") })).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
   });
 
   it("holds the line on a person's open writing that asks something alone: an approval, a bot's writing, writing set aside or handed to the crafter, a comment on a thread GitHub reads as resolved and writing on a pull request that is not open hold nothing, and a comment on lines whose thread stands open holds it", () => {
@@ -181,9 +215,61 @@ describe("lineState", () => {
   });
 });
 
+describe("the line of a work item whose pull request merged (#2074)", () => {
+  /** The work item with its pull request merged, and what the case gives it. */
+  const merged = (fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("merged", "failed"), ...fields });
+  const resting = (waits: Chain["waits"]): Chain => ({ ...chain("rested", [ENDED]), ...(waits === undefined ? {} : { waits }) });
+  const DONE = state("finished", "merged");
+  const line = (workItem: WorkItem, beside: WorkItem[] = [], ...sessions: SessionInfo[]): LineState => lineState(workItem, [workItem, ...beside], sessions, KINDS);
+
+  it.each<[string, WorkItem, WorkItem[]?]>([
+    ["its chain stopped before the merge", merged({ chain: chain("stopped", [ENDED]) })],
+    ["its chain stopped and a hold of the person's stood on the merge as it landed (#2016)", merged({ chain: chain("stopped", [ENDED]), pullRequest: { ...pullRequest("merged"), personHold: "queue", heldForPerson: true } })],
+    ["a person stopped its chain", merged({ chain: { ...chain("stopped"), stoppedByPerson: true } })],
+    ["its chain stopped and its inspection lapsed after the merge", merged({ chain: chain("stopped", [ENDED]), inspection: LAPSED })],
+    ["its chain rests on its account's usage limit", merged({ chain: { ...resting("usage"), resumesAt: NOW + 60 * MINUTE } })],
+    ["its build waits for work that nothing on this machine moves", merged({ chain: onWork([7, true]) })],
+    ["its build waits for a work item here", merged({ chain: onWork([7, false]) })],
+    ["its chain rests on its request, which waits for another work item's answer", merged({ request: 7, questions: [ANSWERED], chain: resting("request") }), [{ ...SEARCH, request: 7, questions: [BATCH] }]],
+    ["its request waits for another work item's answer and no chain ran for it", merged({ request: 7, questions: [ANSWERED] }), [{ ...SEARCH, request: 7, questions: [BATCH] }]],
+    ["its request waits for another work item to be framed", merged({ request: 7, questions: [ANSWERED], chain: resting("request") }), [FRAMING]],
+  ])("is finished by the merge where %s, and keeps the row of that wait while the pull request is open, is closed or was never opened (S1, S2, S5)", (_says, workItem, beside) => {
+    expect(line(workItem, beside)).toEqual(DONE);
+    const apart = [pullRequest("open"), pullRequest("closed"), null].map((each) => line({ ...workItem, inspection: null, pullRequest: each }, beside));
+    expect(apart.map(({ why }) => why)).toEqual(Array(3).fill(apart[2]?.why));
+    expect(["stopped", "usage", "prerequisites", "request", "framing"]).toContain(apart[2]?.why);
+  });
+
+  it("waits for the person on a question of its own, since that question was read and not since the stop: one that parks it, and one of its batch once its request is ready (S3)", () => {
+    const stopped = chain("stopped", [], NOW - 30 * MINUTE);
+    expect(line(merged({ chain: stopped, questions: [QUESTION] }))).toEqual(state("waiting", "question", NOW - 12 * MINUTE));
+    const asking = merged({ chain: stopped, request: 7, questions: [BATCH] });
+    expect(line(asking, [ANSWERING])).toEqual(state("waiting", "batch", NOW - 20 * MINUTE));
+    // Nobody can answer it while the request is not ready.
+    expect(line(asking, [FRAMING])).toEqual(DONE);
+  });
+
+  it("keeps the row of a chain that still runs, of a pane that waits or works and of one that is at work by an agent its session left (#2076), and is finished by the merge once each has ended (S4)", () => {
+    const running = merged({ chain: chain("running", [STAGE]) });
+    expect(line(running)).toEqual(state("working", "stage", NOW - 5 * MINUTE));
+    expect(line(merged({ chain: chain("running", [ENDED]) }))).toEqual(state("working", "between"));
+    const stopped = merged({ chain: chain("stopped", [ENDED]) });
+    expect(line(stopped, [], waiting)).toEqual(state("waiting", "pane", NOW - 3 * MINUTE));
+    expect(line(stopped, [], working)).toEqual(state("working", "pane", NOW - 40 * MINUTE));
+    expect(line(stopped, [], { ...finished, agentWorks: true })).toEqual(state("working", "pane"));
+    expect([line(stopped), line(stopped, [], finished), line(merged({ chain: resting(undefined) }))]).toEqual([DONE, DONE, DONE]);
+  });
+
+  it("reads the same for an archived one, and for one with no state of the daemon's, as an earlier build sends it (S8)", () => {
+    const stopped = merged({ chain: chain("stopped", [ENDED]), archivedAt: NOW });
+    expect(line(stopped)).toEqual(DONE);
+    expect(lineStateOf(merged({ chain: chain("stopped", [ENDED]) }), [], [], KINDS)).toEqual(DONE);
+  });
+});
+
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", merge: "merge", checks: "checks", check: "check", merged: "merged", closed: "closed", release: "release", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", prerequisites: "prerequisites", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", merge: "merge", checks: "checks", check: "check", merged: "merged", closed: "closed", release: "release", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).
@@ -211,5 +297,65 @@ describe("withLineStates", () => {
   it("reads an archived work item too, which no request holds, so the request beside it reads without it", () => {
     const archived: WorkItem = { ...ASKING, archivedAt: NOW };
     expect(withLineStates([archived, ANSWERING], [working], KINDS).map((item) => item.state)).toEqual([state("working", "pane", NOW - 40 * MINUTE), state(null, null)]);
+  });
+
+  /** The line of a build that waits for issue #7 beside the work items made from it, and whether that issue is then the person's. */
+  const behind = (firsts: WorkItem[], sessions: SessionInfo[] = [], merges?: Set<number>): [LineState["is"], boolean] => {
+    const waited = { issue: 7, says: "", workItems: firsts.map(({ id }) => id) };
+    const build: WorkItem = { ...SEARCH, id: 9, chain: { ...onWork(), waitsFor: [waited] } };
+    const last = withLineStates([...firsts, build], sessions, KINDS, merges).at(-1);
+    return [last?.state?.is ?? null, last?.chain?.waitsFor?.[0]?.person === true];
+  };
+  const PERSONS = ["waiting", true];
+  const GOES_ON = ["working", false];
+
+  it("has a build that waits for a work item here wait for the person where that one's own line is asleep or lapsed, finished with no merge, or cleared with a merge Owlery does not make by itself, since only the person moves it (#2017, H1, S13)", () => {
+    const opened: WorkItem = { ...LOGIN, chain: { ...chain("rested", [ENDED]), atEnd: true }, pullRequest: pullRequest("open") };
+    // The four of round 1: the default route's end, no act at all, a frame whose builder is the person's own session, and a pull request opened with no chain.
+    expect([{ ...opened, inspection: CLEARED }, LOGIN, { ...LOGIN, chain: chain("rested", [ENDED]) }, { ...LOGIN, pullRequest: pullRequest("open") }].map((first) => behind([first]))).toEqual([PERSONS, PERSONS, PERSONS, PERSONS]);
+    expect([behind([{ ...opened, inspection: LAPSED }], [], new Set([LOGIN.id])), behind([LOGIN], [finished]), behind([{ ...LOGIN, reviewed: "1a2b3c4" }])]).toEqual([PERSONS, PERSONS, PERSONS]);
+    // The merge given to Owlery moves a cleared inspection's open pull request alone.
+    const given = new Set([LOGIN.id]);
+    expect([behind([{ ...LOGIN, inspection: CLEARED }], [], given), behind([opened], [], given)]).toEqual([PERSONS, PERSONS]);
+    // Nor does it move one that only the person lets go, whether the record holds it or GitHub does, or one whose pull request closed with no merge.
+    const held = { ...opened, inspection: CLEARED, pullRequest: { ...pullRequest("open"), held: "Owlery holds the merge.", heldForPerson: true as const } };
+    expect([behind([held], [], given), behind([{ ...held, pullRequest: { ...pullRequest("open"), heldForPerson: true as const } }], [], given), behind([{ ...opened, pullRequest: pullRequest("closed") }], [], given), lineState(held, [held], [], KINDS).is]).toEqual([PERSONS, PERSONS, PERSONS, "cleared"]);
+    // Such a hold that the work item's own line waits on too leaves the build with the person as well, and beside a check that runs or failed the build reads as it does without the hold (#2016).
+    const waits = (personHold: PersonHold, checks: "passed" | "pending" | "failed" = "passed"): WorkItem => ({ ...held, pullRequest: { ...pullRequest("open", checks), personHold, heldForPerson: true } });
+    for (const hold of ["step", "into", "draft", "local", "method", "folder"] as const) expect([behind([waits(hold)], [], given), lineState(waits(hold), [], [], KINDS)], hold).toEqual([PERSONS, state("waiting", "merge")]);
+    expect([behind([waits("draft", "pending")], [], given), behind([waits("draft", "failed")], [], given)]).toEqual([GOES_ON, GOES_ON]);
+    // One the person's read ends, which carries no such mark, leaves it at work.
+    expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }], [], given)).toEqual(GOES_ON);
+    expect(behind([{ ...held, pullRequest: { ...pullRequest("open"), personHold: "read" } }])).toEqual(GOES_ON);
+    // A work item the list no longer holds moves nothing.
+    expect(withLineStates([{ ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 7, says: "", workItems: [77] }] } }], [], KINDS)[0]?.state).toEqual(state("waiting", "prerequisites", NOW - 4 * MINUTE));
+  });
+
+  it("keeps such a build at work while that one goes on: its line works or waits for the person by itself, its chain rests on a hold that starts it again, Owlery makes its merge, or its pull request merged; also where one of an issue's two work items does (#2017, H1, S13)", () => {
+    const opened: WorkItem = { ...LOGIN, pullRequest: pullRequest("open"), inspection: CLEARED };
+    const goes: [WorkItem, SessionInfo[]?][] = [
+      [{ ...LOGIN, chain: chain("running", [STAGE]) }],
+      [{ ...LOGIN, chain: { ...chain("rested", [ENDED]), waits: "usage", resumesAt: NOW } }],
+      [{ ...LOGIN, chain: { ...chain("rested", [ENDED]), waits: "request" } }],
+      [{ ...LOGIN, chain: onWork([5, false]) }],
+      [{ ...LOGIN, chain: onWork([5, true]) }],
+      [{ ...LOGIN, chain: chain("parked", [ENDED]), questions: [QUESTION] }],
+      [LOGIN, [working]],
+      [LOGIN, [waiting]],
+      [{ ...opened, pullRequest: pullRequest("open", "pending") }],
+      [{ ...opened, pullRequest: pullRequest("open", "failed") }],
+    ];
+    expect(goes.map(([first, sessions]) => behind([first], sessions))).toEqual(goes.map(() => GOES_ON));
+    const given = new Set([LOGIN.id]);
+    expect([behind([opened], [], given), behind([{ ...opened, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0" } }], [], given), behind([opened], [], new Set([9]))]).toEqual([GOES_ON, GOES_ON, PERSONS]);
+    // A hold that ends by itself, as a tip the head lacks, leaves the merge Owlery's. A merged pull request is what the build waits for, whoever merged it, until the hold's next turn judges it (round 2).
+    expect([behind([{ ...opened, pullRequest: { ...pullRequest("open"), held: "The head lacks 2 commits." } }], [], given), behind([{ ...opened, pullRequest: pullRequest("merged") }]), behind([{ ...LOGIN, pullRequest: pullRequest("merged") }])]).toEqual([GOES_ON, GOES_ON, GOES_ON]);
+    expect(behind([{ ...LOGIN, id: 5 }, { ...LOGIN, chain: chain("running", [STAGE]) }])).toEqual(GOES_ON);
+  });
+
+  it("leaves the mark of the hold on an issue no work item here can end the wait for, and marks the other beside it by its work item's line (#2017, H1)", () => {
+    const build: WorkItem = { ...SEARCH, chain: { ...onWork(), waitsFor: [{ issue: 5, says: "", person: true }, { issue: 7, says: "", workItems: [LOGIN.id] }] } };
+    const marks = (first: WorkItem) => withLineStates([first, build], [], KINDS)[1]?.chain?.waitsFor?.map(({ person }) => person);
+    expect([marks(LOGIN), marks({ ...LOGIN, chain: chain("running", [STAGE]) })]).toEqual([[true, true], [true, undefined]]);
   });
 });

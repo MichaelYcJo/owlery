@@ -19,6 +19,7 @@ import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type DecisionRecord, readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
+import { commandAt } from "../src/daemon/submodule-pointers";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
@@ -39,7 +40,7 @@ export const NO_MARKS = { name: null, colour: null };
 /** What a work item just made holds since its base. */
 export const NOTHING_NEW = { aheadOfBase: 0, behindBase: 0, newCommits: 0, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] } };
 export const SESSION_FIELDS = ["accountId", "alive", "colour", "id", "kind", "name", "signsIn", "state", "stateQuestions", "stateSince", "stateText", "stateTool", "workItemId"];
-export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "branchHead", "branchOwed", "branchUnfinished", "buildCommits", "buildOwed", "built", "cameBack", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "handHeld", "hotfix", "id", "inspection", "issue", "lineComments", "machineWait", "muted", "newCommits", "noRecords", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "unsavedEdit", "wordOwed", "workflow", "worktree"];
+export const WORK_ITEM_FIELDS = ["accountId", "aheadOfBase", "archivedAt", "baseBranch", "baseCommit", "behindBase", "branch", "branchGone", "branchHead", "branchOwed", "branchUnfinished", "buildCommits", "buildOwed", "buildTaken", "built", "cameBack", "chain", "changes", "commits", "createdAt", "decisions", "folderRemoved", "groupId", "handHeld", "hotfix", "id", "inspection", "issue", "lineComments", "machineWait", "muted", "newCommits", "noRecords", "ownsBranch", "paneStage", "pinned", "ports", "pullRequest", "questions", "recorded", "repo", "repoId", "repoName", "roles", "routeOwed", "setup", "skeleton", "state", "steps", "title", "took", "unread", "unsavedEdit", "wordOwed", "workflow", "worktree"];
 export const SETUP_FIELDS = ["command", "copied", "copiedCount", "endedAt", "exitCode", "failedCopies", "failure", "paneId", "startedAt", "state"];
 /** What a work item holds of the fields set after its creation, by a person, by its setup, by its chain or by its pull request stage, before any is set. */
 export const UNSET = { pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: null };
@@ -151,8 +152,8 @@ export async function approveSetup(c: Awaited<ReturnType<typeof client>>, comman
 /**
  * Puts a `git` before the real one on the path the daemon runs git from: it
  * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
- * the runs whose first argument is the command, and `noted` gives each run's
- * arguments, joined by spaces. The cases' own git goes through it too, until
+ * the runs of the command, whatever options of git's own stand before its
+ * name, and `noted` gives each run's arguments, joined by spaces. The cases' own git goes through it too, until
  * `stop`.
  */
 export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
@@ -168,7 +169,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
   cleanups.push(stop);
   const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []);
   return {
-    calls: (command) => lines().filter((line) => line.split(" ")[0] === command).length,
+    calls: (command) => lines().map((line) => line.split(" ")).filter((words) => words[commandAt(words)] === command).length,
     noted: lines,
     stop,
   };

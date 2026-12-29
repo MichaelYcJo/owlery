@@ -17,19 +17,22 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pastSettings } from "./git-past-settings";
 import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from "./github";
 import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
+import { type CloseWait, closeWait } from "./release-close-stops";
+import { SignatureStop, type SigningStep } from "./release-signature-tries";
 import { namingPointers } from "./submodule-pointers";
 
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well. */
 export type ReleaseGit = (args: readonly string[]) => Promise<string>;
 
-/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires, and given the option on submodules that `submodule-pointers.ts` states for its command. */
+/** The person's git in `folder`, run with `gh`'s environment and no prompt, each call ended where the signal of `cli` fires, and given what `git-past-settings.ts` and `submodule-pointers.ts` state for its command. */
 export function releaseGit(folder: string, cli: GitHubCli): ReleaseGit {
   return async (args) => {
-    const ended = await runProcess("git", namingPointers(args), { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+    const ended = await runProcess("git", pastSettings(namingPointers(args)), { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
     const why = whyFailed(`git ${args[0] ?? ""}`, ended, cli.limitMs);
     if (why !== null) throw new Error(why);
     return ended.out;
@@ -200,8 +203,8 @@ export async function remoteTagCommit(git: ReleaseGit, remote: string, name: str
   return refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`) ?? null;
 }
 
-/** Whether the release reads tagged, or the sentence of a tag of its name on another commit. */
-export type TagEnd = { tagged: true } | { tagged: false; says: string };
+/** Whether the release reads tagged, or what holds the tag, as a tag of its name on another commit or one git could not sign. */
+export type TagEnd = { tagged: true } | ({ tagged: false } & CloseWait);
 
 /**
  * Tags the release's merge commit (`frame/design.md` H4, A7, A11): a remote
@@ -210,18 +213,30 @@ export type TagEnd = { tagged: true } | { tagged: false; says: string };
  * the clone holds the merge commit, takes a local tag of the name on that
  * commit or makes the annotated tag with the message `Release <version>`,
  * stops at a local tag of the name on another commit, and pushes the tag to
- * the remote as `refs/tags/v<version>`, never forced. It moves no tag.
+ * the remote as `refs/tags/v<version>`, never forced. It moves no tag. The
+ * tag is made in the step `signing` (`release-signature-tries.ts`, #2065),
+ * and git signs it where `tag.gpgSign` is on. Where git could not, or the
+ * next try is not due yet, no tag is made or pushed and the close stops with
+ * the step's sentence, which a tag that stands on the remote or in the clone
+ * by a later read ends.
  */
-export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string }): Promise<TagEnd> {
+export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string; signing: SigningStep }): Promise<TagEnd> {
   const { name, message } = releaseTagOf(given.version);
   const remote = await remoteTagCommit(git, given.remote, name);
   if (remote === given.mergeCommit) return { tagged: true };
-  if (remote !== null) return { tagged: false, says: closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit) };
+  if (remote !== null) return { tagged: false, ...closeWait(closeSays.tagElsewhere(name, `on the remote ${given.remote}`, remote, given.mergeCommit), "tag", given.mergeCommit) };
   await fetchTip(git, given.remote, given.defaultBranch);
   const [object = "", peeled = ""] = (await git(["for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${name}`])).trim().split(" ");
   const local = peeled !== "" ? peeled : object;
-  if (local !== "" && local !== given.mergeCommit) return { tagged: false, says: closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit) };
-  if (local === "") await git(["tag", "-a", name, "-m", message, given.mergeCommit]);
+  if (local !== "" && local !== given.mergeCommit) return { tagged: false, ...closeWait(closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), "tag", given.mergeCommit) };
+  if (local === "") {
+    try {
+      await given.signing((sign) => (sign ?? git)(["tag", "-a", name, "-m", message, given.mergeCommit]));
+    } catch (error) {
+      if (error instanceof SignatureStop) return { tagged: false, ...closeWait(error.says, "tag", given.mergeCommit) };
+      throw error;
+    }
+  }
   await git(["push", given.remote, `refs/tags/${name}:refs/tags/${name}`]);
   return { tagged: true };
 }

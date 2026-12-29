@@ -297,21 +297,93 @@ describe("the look's question among a repository's newest merged pull requests (
     expect(gh.calls()).toEqual([LIST, read(5)]);
   });
 
-  it("tells nothing, with no read, for a branch the clone holds no more, where the directory of its records is not known, where a fetch pruned its remote-tracking branch too, and where the clone's remotes tell none to push to (round 1 finding 1)", async () => {
-    const directory = "agentory/threads/1-work";
+  it("tells nothing, with no read, for a branch the clone holds no more, where the directory of its records is not known, whether or not its remote-tracking branch stands (round 1 finding 1)", async () => {
     const { on, gh, ask } = await asking((on) => ({ list: [{ url: url(5) }], view: whole(on) }));
-    const remote = bareRemote(on.repo, on.repo);
+    bareRemote(on.repo, on.repo);
     git(on.repo, "push", "--quiet", "origin", "main", "feat");
     git(on.repo, "switch", "--quiet", "--detach");
     git(on.repo, "branch", "--quiet", "-D", "feat");
     expect(await ask()).toBeNull();
-    git(on.repo, "remote", "rename", "origin", "one");
-    git(on.repo, "remote", "add", "two", remote);
-    expect(await ask({ directory })).toBeNull();
-    git(on.repo, "remote", "remove", "two");
-    git(on.repo, "update-ref", "-d", "refs/remotes/one/feat");
-    expect(await ask({ directory })).toBeNull();
+    git(on.repo, "update-ref", "-d", "refs/remotes/origin/feat");
+    expect(await ask()).toBeNull();
     expect(gh.calls()).toEqual([LIST]);
+  });
+
+  /**
+   * The look's question on a repository whose `feat` held a work item's own
+   * `routing.md` in its first commit past `start` and a commit after it, whose
+   * `main` took it by the merge given as pull request #5, and that holds
+   * neither the branch nor its remote-tracking branch any more. `view` gives
+   * what `gh pr view` prints, by default of that pull request, and `ask` asks
+   * for the branch as the look does while something waits for the work item.
+   */
+  async function gone(by: Merge) {
+    const directory = "agentory/threads/1-work";
+    const { repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    const start = head(repo);
+    git(repo, "switch", "--quiet", "-c", "feat");
+    mkdirSync(join(repo, directory), { recursive: true });
+    writeFileSync(join(repo, directory, "routing.md"), "# Routing\n");
+    git(repo, "add", directory);
+    git(repo, "commit", "--quiet", "-m", "docs: route the work");
+    const routed = head(repo);
+    const at = commitFile(repo, "work.txt");
+    git(repo, "switch", "--quiet", "main");
+    commitFile(repo, "other.txt");
+    if (by === "squash") {
+      git(repo, "merge", "--quiet", "--squash", "feat");
+      git(repo, "commit", "--quiet", "-m", "feat: the work (#5)");
+    } else if (by === "merge commit") git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge pull request #5", "feat");
+    else git(repo, "cherry-pick", routed, at);
+    const merge = head(repo);
+    git(repo, "branch", "--quiet", "-D", "feat");
+    const gh = ghStandIn(cleanups, repo);
+    gh.answer("merged", { out: JSON.stringify([printed({ url: url(5), headRefName: "feat" })]) });
+    const view = (commits: readonly string[], mergeCommit: string): void => gh.answer("view", { out: JSON.stringify(printed({ commits: commits.map((oid) => ({ oid })), headRefOid: commits.at(-1), mergeCommit: { oid: mergeCommit } })) });
+    view([routed, at], merge);
+    const ask = async (records = directory, cwd = repo): Promise<string | null> => {
+      const own = await mergedInRepository({ gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd, limitMs: 20_000 });
+      return own({ branch: "feat", names: [], pruned: { name: "feat", directory: records }, start, made: 0, baseBranch: "main", directory: records });
+    };
+    return { repo, directory, start, routed, at, merge, gh, view, ask };
+  }
+
+  it.each(MERGES)("tells, for a branch of which the clone holds neither the local nor the remote-tracking one, the pull request whose merge commit or one of whose commits changes the work item's own directory, after a %s, by either alone where the clone holds no object of the other (#2013, S1)", async (by) => {
+    const on = await gone(by);
+    expect(await on.ask()).toBe(url(5));
+    expect(await on.ask("agentory/threads/2-other"), "another work item's directory").toBeNull();
+    on.view([on.routed, on.at], B);
+    expect(await on.ask(), "the commits alone").toBe(url(5));
+    // The merge commit of a rebase is the last commit alone, which changes no record here.
+    // How the person has `-m` show a merge changes no reading.
+    git(on.repo, "config", "log.diffMerges", "off");
+    on.view([A], on.merge);
+    expect(await on.ask(), "the merge commit alone").toBe(by === "rebase" ? null : url(5));
+    on.view([A], B);
+    expect(await on.ask(), "no object of either").toBeNull();
+  });
+
+  it("tells nothing of a later branch of the same name, whose commits hold the work item's directory and change nothing in it, cut from the base after the merge or before it with the base taken in, nor of the oldest commit of a shallow clone (#2013, S3)", async () => {
+    const on = await gone("squash");
+    for (const cut of [on.merge, on.start]) {
+      git(on.repo, "switch", "--quiet", "--detach", cut);
+      const first = commitFile(on.repo, "later.txt");
+      if (cut === on.start) git(on.repo, "merge", "--quiet", "--no-ff", "-m", "take the base in", "main");
+      const taken = head(on.repo);
+      const last = commitFile(on.repo, "last.txt");
+      git(on.repo, "switch", "--quiet", "--detach", "main");
+      git(on.repo, "merge", "--quiet", "--squash", last);
+      git(on.repo, "commit", "--quiet", "-m", "feat: the later work (#5)");
+      on.view([first, taken, last], head(on.repo));
+      expect(await on.ask(), cut).toBeNull();
+    }
+    // Git gives the oldest commit of a shallow clone as one that adds its whole tree, the work item's directory among it.
+    git(on.repo, "branch", "--quiet", "later");
+    const shallow = join(on.repo, "shallow");
+    git(on.repo, "clone", "--quiet", "--depth", "1", "--branch", "later", `file://${on.repo}`, shallow);
+    git(shallow, "switch", "--quiet", "-c", "main");
+    expect(await on.ask(on.directory, shallow)).toBeNull();
   });
 
   it("throws where the read of one fails or prints none (S10)", async () => {

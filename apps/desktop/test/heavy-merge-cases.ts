@@ -6,10 +6,11 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { expect, it } from "vitest";
-import { type HeadBeside, bodyUnwrittenSays, headApartSays, headUnreadSays, heavyUnreadSays, recordRefusedSays, recordUnplacedSays } from "../src/daemon/chain/says";
+import { type HeadBeside, bodyRefusedSays, headApartSays, headUnreadSays, heavyUnreadSays, recordRefusedSays, recordUnplacedSays } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
+import type { DaemonOptions } from "../src/daemon/daemon";
 import type { Unread } from "../src/shared/protocol-decisions";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { client } from "./chain-run";
@@ -50,9 +51,9 @@ export async function committed(flags: string[], write: (record: string) => void
   const stored = store.repositories[0]!.workItems.find(({ id }) => id === first.id)!.pullRequest;
   stored.head = stored.pushed = head(worktree);
   writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
-  /** Starts the daemon, which reads GitHub at its start and at a `readLists` alone. */
-  const window = async (): Promise<Window> => {
-    const c = await client(await w.start({ gh: w.gh.gh, listsWaitMs: CASE_MS, commitPollMs: 200, wordPassMs: 200, wordRetryMs: 200, prPollMs: CASE_MS, prRestPollMs: CASE_MS }), cleanups);
+  /** Starts the daemon, which reads GitHub at its start and at a `readLists` alone, with the further options a case gives it. */
+  const window = async (more: Partial<DaemonOptions> = {}): Promise<Window> => {
+    const c = await client(await w.start({ gh: w.gh.gh, listsWaitMs: CASE_MS, commitPollMs: 200, wordPassMs: 200, wordRetryMs: 200, prPollMs: CASE_MS, prRestPollMs: CASE_MS, ...more }), cleanups);
     await c.message("ready");
     return c;
   };
@@ -104,8 +105,8 @@ export const refusedIn = (text: string): string => {
   return recordRefusedSays([...refusals, ...notices] as unknown as [Unread]);
 };
 
-/** What holds the merge once the record does no more: the inspection a commit of the record lapsed, and the body of the pull request, still to be written, after a commit that leaves the inspection standing. */
-const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it.", kept: bodyUnwrittenSays };
+/** What holds the merge once the record does no more: the inspection a commit of the record lapsed, and the body of the pull request, still to be written, after a commit that leaves the inspection standing, where Owlery refuses to write, since the stand-in for `gh` lists no open pull request of the branch. */
+const ENDS = { lapsed: "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.", kept: bodyRefusedSays };
 export const hookOf = (folder: string): string => resolve(folder, git(folder, "rev-parse", "--git-path", "hooks/pre-commit").trim());
 /** Does once what the hold's words say, in their order, as a person does who reads nothing else. `commits` takes the second way where the words give two. */
 function follows(w: World, c: Window, commits: boolean): void {
@@ -125,7 +126,7 @@ function follows(w: World, c: Window, commits: boolean): void {
     git(w.first.worktree, "commit", "--quiet", "-m", "docs: the record as the hold asks for it");
   }
   if (held?.startsWith(UNREAD_1)) w.read(c);
-  if (held?.includes("Owlery makes that commit itself")) rmSync(hookOf(w.at.folder));
+  if (held?.includes("which was not made")) rmSync(hookOf(w.at.folder));
   if (held === heavyUnreadSays({ heavy: 0, steps: 1 })) c.send({ type: "markStepTaken", requestId: 99, workItemId: w.first.id, stepId: 1 });
 }
 
@@ -149,10 +150,11 @@ export function walked(rows: Walk[]): void {
     const met: (string | null | undefined)[] = [];
     // A hold that leads back to itself, or on to one its words name nothing of, makes the list longer than the row's.
     while (met.length <= holds.length && w.merges().length === 0 && !Object.values(ENDS).includes(w.hold(c).held ?? "")) {
-      const said = w.hold(c).held;
+      // The words of a commit Owlery owes ask nothing of the person until a try of it was refused.
+      const said = await c.until(() => (w.hold(c).held?.includes("Owlery makes that commit itself") === true ? undefined : { held: w.hold(c).held })).then(({ held: now }) => now);
       met.push(spelt({ held: said }).held);
-      // A step left and a commit Owlery owes alone name no hold of the person's, as before.
-      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : undefined);
+      // A step left alone is the person's to take, and so is what refused a commit Owlery owes (#2016, H1).
+      expect(w.hold(c).personHold).toBe(said?.startsWith(UNREAD_1) ? "read" : said?.includes("the branch's last commit") ? "record" : said === heavyUnreadSays({ heavy: 0, steps: 1 }) ? "step" : said?.includes("which was not made") ? "commit" : undefined);
       follows(w, c, commits === true);
       await c.until(() => (w.merges().length > 0 || w.hold(c).held !== said ? true : undefined));
       // The lists say at once what the worktree shows, and what the head holds beside it from the next judgment on.
