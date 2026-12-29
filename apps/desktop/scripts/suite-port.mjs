@@ -82,7 +82,7 @@ export function bind(/** @type {import("node:net").Server} */ server, /** @type 
 }
 
 /** @typedef {{ kind: "holder"; line: HolderLine; closed: Promise<void>; socket: import("node:net").Socket }} Held */
-/** @typedef {{ kind: "silent"; late: Promise<Answer>; socket: import("node:net").Socket }} Silent */
+/** @typedef {{ kind: "silent"; late: Promise<void>; socket: import("node:net").Socket }} Silent */
 /** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone" }} Answer */
 
 /**
@@ -91,8 +91,8 @@ export function bind(/** @type {import("node:net").Server} */ server, /** @type 
  * port go; a program that gives another line, or refuses the connection once
  * the time `deadline` has passed, which is no run of this suite; one that
  * took the connection and has given no line by `deadline`, a suspended run
- * among them, with the answer it gives on the same connection later; or
- * nobody, where the connection closed with no line before then, as a holder's
+ * among them, with a promise that settles once it gives one on the same
+ * connection or the connection closes; or nobody, where the connection closed with no line before then, as a holder's
  * that is ending does. The caller closes the connection of the first and the
  * third.
  */
@@ -102,23 +102,22 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline) 
       const socket = createConnection({ port, host: "127.0.0.1" });
       let text = "";
       let ended = false;
-      let silent = false;
       /** @type {() => void} */
       let close = () => {};
       /** @type {Promise<void>} */
       const closed = new Promise((done) => (close = done));
-      /** @type {(answer: Answer) => void} */
-      let giveLate = () => {};
+      /** @type {(() => void) | null} */
+      let late = null;
       const end = (/** @type {Answer} */ answer) => {
         if (ended) return;
         ended = true;
         clearTimeout(timer);
-        (silent ? giveLate : give)(answer);
+        if (late === null) give(answer);
+        else late();
       };
       const timer = setTimeout(
         () => {
-          silent = true;
-          give({ kind: "silent", socket, late: new Promise((done) => (giveLate = done)) });
+          give({ kind: "silent", socket, late: new Promise((done) => (late = done)) });
         },
         Math.max(0, deadline - Date.now()),
       );

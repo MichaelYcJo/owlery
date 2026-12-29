@@ -45,10 +45,10 @@ async function within(/** @type {Promise<void>} */ woken, /** @type {number} */ 
  * none could be bound, it hands `refused` the port and the code, and the run
  * goes on with no place. A port that gives no line within `lineWaitMs`, or
  * the line of a run that waits for another turn, is no run of the line, and a
- * port that gave no line is waited for once: its connection stays, and a line
- * it gives later is read then. A run that stands before this one is asked
- * again every `readAgainMs`. `listen` binds a server, and a case gives one
- * that fails.
+ * port that gave no line is waited for once: its connection stays, and the
+ * port is asked again once a line comes on it. A run that stands before this
+ * one is asked again every `readAgainMs`. `listen` binds a server, and a case
+ * gives one that fails.
  */
 export async function joinLine(/** @type {{ turn: number; slots: number; holder: import("./suite-port.mjs").Holder; waits: (before: HolderLine[]) => void | Promise<void>; refused: (port: number, code: string) => void; places?: number | undefined; lineWaitMs?: number | undefined; readAgainMs?: number | undefined; listen?: ((server: import("node:net").Server, port: number) => void) | undefined }} */ { turn, slots, holder, waits, refused, places = PLACES, lineWaitMs = LINE_WAIT_MS, readAgainMs = READ_AGAIN_MS, listen = listenOn }) {
   // Every run of the line stands before one that has no place yet.
@@ -56,8 +56,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
   const line = { is: "suite-turn", pid: holder.pid, folder: holder.folder, words: holder.words, since: Infinity, turn };
   const ports = Array.from({ length: places }, (_, at) => turn + slots + 1 + at);
   const place = holding(line);
-  /** The port of this run's place, or null while it has none. */
-  let own = /** @type {number | null} */ (null);
+  let placed = false;
   /** The runs before this one, by their place's port, each with the connection that closes when it leaves. */
   /** @type {Map<number, import("./suite-port.mjs").Held>} */
   const before = new Map();
@@ -70,10 +69,9 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
   const note = (/** @type {number} */ port, /** @type {import("./suite-port.mjs").Answer} */ answer) => {
     if (answer.kind === "silent") {
       silent.set(port, answer.socket);
-      answer.late.then((late) => {
-        if (silent.get(port) !== answer.socket) return;
+      answer.late.then(() => {
+        answer.socket.destroy();
         silent.delete(port);
-        note(port, late);
         wake();
       });
     } else if (answer.kind === "holder") {
@@ -89,12 +87,12 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
       });
     }
   };
-  /** Asks every place but this run's own and those that gave no line yet, and gives whether one was held by nobody. */
+  /** Asks every place but those that gave no line yet, and gives whether one was held by nobody. */
   const read = async () => {
     let free = false;
     await Promise.all(
       ports.map(async (port) => {
-        if (port === own || silent.has(port)) return;
+        if (silent.has(port)) return;
         const answer = await ask(port, Date.now() + lineWaitMs);
         before.get(port)?.socket.destroy();
         before.delete(port);
@@ -112,7 +110,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
     before.clear();
   };
 
-  while (own === null) {
+  while (!placed) {
     /** @type {Promise<void>} */
     const woken = new Promise((done) => (wake = done));
     /** @type {{ port: number; code: string } | null} */
@@ -120,13 +118,13 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
     for (const port of ports) {
       const code = await bind(place.server, port, listen);
       if (code === null) {
-        own = port;
+        placed = true;
         line.since = Date.now();
         break;
       }
       if (code !== "EADDRINUSE") failed ??= { port, code };
     }
-    if (own !== null) break;
+    if (placed) break;
     if (failed !== null) {
       refused(failed.port, failed.code);
       leave();
