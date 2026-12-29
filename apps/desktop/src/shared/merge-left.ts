@@ -6,6 +6,7 @@
 // alone, so whichever process holds two lists of the daemon can run them.
 // Like every module of this folder, it draws nothing.
 import { changesSays } from "./changes-requested";
+import type { Decision } from "./protocol-decisions";
 import type { PersonHold, PullRequest } from "./protocol-github";
 import { heavyUnread, refusedLines } from "./heavy-decision";
 import { holdingStep } from "./finding-step";
@@ -17,6 +18,9 @@ export const LAST_READ_FAILED = " Owlery's last read of what the merge needs fai
 
 /** The hold's own sentence, without that of a later read that failed, which says nothing of the hold. */
 export const heldBefore = (held: string): string => held.split(LAST_READ_FAILED, 1)[0] ?? held;
+
+/** Whether the person reversed the decision and nothing has answered that. */
+const isReversed = ({ state }: Pick<Decision, "state">): boolean => state === "reversed";
 
 /** What a hold of the person's says and how it is told: the line's words; whether it stands whatever the head is, so a push tells nobody again; and what tells two holds of the kind apart, for a kind that can hold for more than one thing. */
 interface Told {
@@ -31,8 +35,9 @@ interface Told {
  * refuses for another reason is another. For one that waits for a read it is
  * the first heavy decision unread, by its id, so a decision made after the
  * person read the earlier ones is another, and one that joins an unread one is
- * not; and for one that waits for a step it is the first step left, the same
- * way. For one that waits for the record to be mended it is the reason of the
+ * not; for one that waits for a step it is the first step left, and for one on
+ * a reversal no fix pass answered the first decision that stands reversed, the
+ * same way. For one that waits for the record to be mended it is the reason of the
  * first line that was not read, since a line's number moves with every block
  * above it, and the hold's sentence where the worktree's record has no such
  * line, as where the branch's head alone holds what holds it. For a check the
@@ -51,6 +56,7 @@ const HOLDS: Readonly<Record<PersonHold, Told>> = {
   base: { says: "The merge of the base is yours", standing: false },
   read: { says: "A heavy decision waits for your read before the merge", standing: false, apart: ({ decisions }) => decisions.find(heavyUnread)?.id ?? null },
   record: { says: "The merge waits for you to put the work item's records right", standing: false, apart: ({ unread }, held) => refusedLines(unread)[0]?.why ?? (held === null ? null : heldBefore(held)) },
+  reversal: { says: "No fix pass answered your reversal, so the merge waits for you", standing: true, apart: ({ decisions }) => decisions.find(isReversed)?.id ?? null },
   step: { says: "A step left for you holds the merge", standing: true, apart: ({ steps }) => steps?.find(holdingStep)?.id ?? null },
   into: { says: "Owlery does not merge into the pull request's base", standing: true },
   draft: { says: "The pull request is a draft, so its merge waits for you", standing: true },
@@ -119,7 +125,7 @@ function refusalOf(workItem: WorkItem | undefined): Refusal | null {
 
 /** The decisions, the steps and the lines not read of a work item that tell its hold apart from another (`HOLDS`), for a caller that keeps no more of its record between two lists (`notices.ts#keptLists`), so the hold reads as the same one from what it kept. */
 export function tellsApart({ decisions, steps, unread }: Pick<WorkItem, "decisions" | "steps" | "unread">): Pick<WorkItem, "decisions" | "steps" | "unread"> {
-  return { decisions: decisions.filter(heavyUnread).slice(0, 1), steps: (steps ?? []).filter(holdingStep).slice(0, 1), unread: refusedLines(unread).slice(0, 1) };
+  return { decisions: [...decisions.filter(heavyUnread).slice(0, 1), ...decisions.filter(isReversed).slice(0, 1)], steps: (steps ?? []).filter(holdingStep).slice(0, 1), unread: refusedLines(unread).slice(0, 1) };
 }
 
 /**
