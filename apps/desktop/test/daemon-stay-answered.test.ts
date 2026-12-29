@@ -13,6 +13,7 @@ import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { client } from "./chain-run";
 import { DECISION, committed, hookOf } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
+import { RETURNED } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { exit, NO_EXIT, pullRequests, type Run, stored, staying, waits } from "./stay-merges";
 import { pause, until } from "./waits";
@@ -52,7 +53,7 @@ async function held(text: string, by: "step" | "read", from: "start" | "hold") {
     c.socket.close();
     await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
   };
-  const takes = async (): Promise<void> => expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 })).toMatchObject({ type: "done" });
+  const takes = async (): Promise<void> => expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: text === RETURNED ? 2 : 1 })).toMatchObject({ type: "done" });
   /** Waits until the lists show no hold of the person's. */
   const lifted = () => c.until(() => (shown()?.personHold === undefined && shown()?.heldForPerson === undefined ? true : undefined));
   return { ...w, run, c, exits, shown, leaves, takes, lifted, answers: () => fails.forEach((name) => w.gh.unset(name)) };
@@ -61,7 +62,7 @@ const STAYS = [{ is: "merge", workItemId: 1, unsettled: true }];
 
 describe("a daemon with no client and a merge whose hold the person ended while GitHub does not answer (#2049)", () => {
   it.each<[string, string, "step" | "read", "start" | "hold"]>([
-    ["marked the step taken", STEP, "step", "hold"],
+    ["marked the step taken that stands beside a decision whose reversal the fix pass did not carry out", RETURNED, "step", "hold"],
     ["marked the step taken in a daemon GitHub has answered no read", STEP, "step", "start"],
     ["read the heavy decision", HEAVY, "read", "hold"],
   ])("stays where they %s, and makes the merge once GitHub answers (S3, S5)", async (_says, text, by, from) => {
