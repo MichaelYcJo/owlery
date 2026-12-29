@@ -445,6 +445,14 @@ describe("the release's decisions made without asking", () => {
     expect(got.out).not.toContain("exposes");
   });
 
+  it("gives a reversal a fix pass did not carry out as returned, with the person's words (#2048)", () => {
+    const repo = repository();
+    write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
+    write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 default", "decided: No signature.", "grounds: None asked.", "state: returned", "reversal: Sign them with my key.", "answer: No key."]));
+    commit(repo, "feat: add 1-a (#3)");
+    expect(run(repo, "--list").out).toContain("  - State: `returned`: Sign them with my key.\n");
+  });
+
   it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", () => {
     const { repo, before } = released();
     const ids = (since?: string): string[] => readSettle(repo, since).release.map((item) => item.id);

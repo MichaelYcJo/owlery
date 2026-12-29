@@ -10,9 +10,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { signedGrounds } from "../src/daemon/chain/answer-steps";
 import { UNSAID } from "../src/daemon/chain/reversal-answers";
+import { stageName } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
-import { askBlock, clean, givenReversals, noted, roles } from "./chain-roles";
+import { askBlock, clean, givenReversals, leavesBlock, noted, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitsAfterMain, status } from "./chain-work-item";
 import { git } from "./repositories";
@@ -27,9 +29,9 @@ const settledWork = world(() => stageWorld("settled"));
 const DECISIONS = `${DIRECTORY}/decisions.md`;
 
 describe("a reversal a fix pass of the daemon's chain does not answer (#2048 S4)", () => {
-  it("stays reversed where the first pass asks a question, stands in the prompt of the pass after the ruling, and is returned with a step for the person where that pass says nothing of it", async () => {
+  it("stays reversed where the first pass asks a question, stands in the prompt of the pass after the ruling, and is returned with a step for the person where that pass says nothing of it, though it asks again", async () => {
     let passes = 0;
-    const crafterSays = (): string => ((passes += 1) === 1 ? askBlock({ asks: "Which key signs?", grounds: "The message names none." }) : "The pass is done.");
+    const crafterSays = (): string => ((passes += 1) === 1 ? `${askBlock({ asks: "Which key signs?", grounds: "The message names none." })}\n${leavesBlock("Publish the key.", "The key server's page.", "It leaves the machine.")}` : askBlock({ asks: "Which commits are signed?", grounds: "The message names none." }));
     const { adapter, started } = noted(roles({ proofer: clean, crafter: () => undefined, crafterSays }));
     const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: adapter });
     const a = workItems[0]!;
@@ -46,8 +48,14 @@ describe("a reversal a fix pass of the daemon's chain does not answer (#2048 S4)
     expect(states).toEqual([{ is: "reversed", message: "Sign them with my key." }, { is: "returned", message: "Sign them with my key.", why: UNSAID }]);
     expect(commitsAfterMain(a.worktree).filter(({ subject }) => subject === "chore: record the fix pass of round 1").at(-1)?.paths).toEqual([DECISIONS]);
     const { steps } = readDecisionRecord(readFileSync(join(a.worktree, DECISIONS), "utf8"));
-    expect(steps).toMatchObject([{ grounds: `On the reversal of decision 1: ${UNSAID}`, by: "owlery", state: "left" }]);
-    expect(c.workItem(a.id)).toMatchObject({ decisions: [{ id: 1, state: "returned", reversal: "Sign them with my key.", why: UNSAID }, {}], steps: [{ does: steps[0]?.does, state: "left" }] });
+    // The first pass's own act says that the pass runs again, since the reversal stayed.
+    expect(steps).toMatchObject([
+      { does: "Publish the key.", grounds: signedGrounds("It leaves the machine.", stageName("fix-pass", 1)), by: "crafter" },
+      { grounds: `On the reversal of decision 1: ${UNSAID}`, by: "owlery", state: "left" },
+    ]);
+    const shown = c.workItem(a.id);
+    expect(shown?.decisions?.find(({ id }) => id === 1)).toMatchObject({ state: "returned", reversal: "Sign them with my key.", why: UNSAID });
+    expect(shown?.steps?.map(({ does }) => does)).toEqual(steps.map(({ does }) => does));
     expect(status(a.worktree)).toEqual([]);
   });
 });
