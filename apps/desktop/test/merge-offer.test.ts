@@ -3,7 +3,7 @@
 // (`src/shared/merge-offer.ts`), read from the values of a `WorkItem` alone,
 // which the daemon reads again at a press and the window reads to draw.
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, MARKS_UNSENT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
 import { NO_RECORDS } from "../src/shared/new-inspection";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { MergeState, PullRequest, TestRunnerCheck } from "../src/shared/protocol-github";
@@ -93,6 +93,18 @@ describe("mergeOffer", () => {
     expect(why).not.toContain("Retry");
   });
 
+  it("says that Owlery pushes the branch where marks of steps taken alone part it from the pull request, and asks for the person's push where the merge into that base came to be theirs, after two pushes that failed, and on a hotfix branch with no cleared head, where Owlery sends none (#2097, S11)", () => {
+    const branch = "d4e5f6a".padEnd(40, "0");
+    const why = branchNotPushedSays(branch, OPEN.head);
+    const at = (more: Partial<PullRequest>, over: Partial<WorkItem> = {}) => mergeOffer(item({ branchHead: branch, pullRequest: { ...OPEN, marksUnsent: true, ...more }, ...over }));
+    for (const more of [{}, { personHold: "step", held: "A step is left." }, { held: "Owlery could not send it." }] as const) expect(at(more)).toEqual({ is: "refused", why: MARKS_UNSENT_SAYS });
+    expect(MARKS_UNSENT_SAYS).toBe("The branch holds steps you marked taken that GitHub does not have yet. Owlery pushes them to the pull request once nothing else it judges holds the merge, so the pull request does not merge until then.");
+    for (const more of [{ personHold: "into" }, { marksUnsent: undefined, personHold: "head" }] as const) expect(at(more)).toEqual({ is: "refused", why });
+    expect(at({}, { hotfix: { prefix: "hotfix/" }, inspection: null })).toEqual({ is: "refused", why });
+    // Once the two are one commit, the flag of an older read says nothing.
+    expect(at({}, { branchHead: OPEN.head })).toEqual({ is: "cleared", github: null });
+  });
+
   it("offers the merge at a cleared head whose branch's head is the pull request's head, and where the daemon sends no branch's head, as a daemon of an earlier build sends none (S5, S6)", () => {
     expect(mergeOffer(item({ branchHead: OPEN.head }))).toEqual({ is: "cleared", github: null });
     expect(mergeOffer(item({ branchHead: undefined }))).toEqual({ is: "cleared", github: null });
@@ -153,22 +165,37 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ pullRequest: { ...OPEN, state: "merged" }, inspection: LAPSED }))).toEqual({ is: "archive" });
   });
 
-  it("refuses a draft, a lapsed inspection with the sentence that names the commit that lapsed it, a route that took no inspection, and a head with no inspection", () => {
+  it("refuses a draft, a lapsed inspection with the sentence that names the commit that lapsed it, and a head with no inspection", () => {
     expect(mergeOffer(item({ pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
     expect(mergeOffer(item({ inspection: LAPSED }))).toEqual({ is: "refused", why: `The inspection lapsed, so the pull request does not merge. ${LAPSED.why ?? ""}` });
     expect(mergeOffer(item({ inspection: LAPSED, commitMarks: [{ commit: "a".repeat(40), by: "gate" }, { commit: "d4e5f6a".padEnd(40, "0"), by: "lapse" }] }))).toEqual({ is: "refused", why: `The inspection lapsed at the commit \`d4e5f6a\`, so the pull request does not merge. ${LAPSED.why ?? ""}` });
     expect(mergeOffer(item({ inspection: { ...LAPSED, why: null } }))).toEqual({ is: "refused", why: "The inspection lapsed, so the pull request does not merge." });
-    expect(mergeOffer(item({ inspection: null, reviewed: "c".repeat(40) }))).toEqual({ is: "refused", why: REVIEWED_SAYS });
     expect(mergeOffer(item({ inspection: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
     expect(mergeOffer(item({ inspection: null, reviewed: null }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
   });
 
-  it("says beside a head with no inspection that the records have to be set up where the branch's head holds none, but on the direct route, which takes no inspection, and merges a hotfix branch there (W17 of #927)", () => {
+  it("says beside a head with no inspection that the records have to be set up where the branch's head holds none, and merges a hotfix branch there (W17 of #927)", () => {
     const refused = { is: "refused", why: `${NO_INSPECTION_SAYS} ${NO_RECORDS}` };
     expect(mergeOffer(item({ inspection: null, noRecords: true }))).toEqual(refused);
-    for (const route of [{ route: "whole", destination: "pull-request" }, { route: "review", destination: "stop" }] as const) expect(mergeOffer(item({ inspection: null, noRecords: true, route })), route.route).toEqual(refused);
-    expect(mergeOffer(item({ inspection: null, noRecords: true, route: { route: "direct", destination: null } }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+    expect(mergeOffer(item({ inspection: null, noRecords: true, route: { route: "whole", destination: "pull-request" } }))).toEqual(refused);
     expect(mergeOffer(item({ inspection: null, noRecords: true, hotfix: { prefix: "hotfix/" } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+  });
+
+  it.each([
+    ["the person's direct route", { route: { route: "direct", destination: null } }],
+    ["a route judged direct", { route: { route: "direct", destination: "merge", left: { judged: { day: "2026-12-27", read: null, by: "orchestrator", grounds: "Done is the person's eye." } } } }],
+    ["the review alone", { route: { route: "review", destination: "stop" } }],
+    ["a head that owes the step `reviewed`", { reviewed: "c".repeat(40) }],
+  ] as const)("refuses on %s, saying that it takes no inspection and that the person merges on GitHub, whatever the head holds but a cleared inspection, a draft too, and merges a cleared head and a hotfix branch there (#2064, S16 and S17)", (_which, route) => {
+    const refused = { is: "refused", why: UNINSPECTED_SAYS };
+    expect(UNINSPECTED_SAYS).toBe("The work item's route takes no inspection, so Owlery does not merge its pull request. Merge it on GitHub.");
+    expect(mergeOffer(item({ ...route, inspection: null }))).toEqual(refused);
+    expect(mergeOffer(item({ ...route, inspection: LAPSED }))).toEqual(refused);
+    expect(mergeOffer(item({ ...route, inspection: null, noRecords: true }))).toEqual(refused);
+    expect(mergeOffer(item({ ...route, inspection: null, pullRequest: { ...OPEN, draft: true } }))).toEqual(refused);
+    expect(mergeOffer(item({ ...route }))).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(item({ ...route, pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
+    expect(mergeOffer(item({ ...route, inspection: null, hotfix: { prefix: "hotfix/" } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
   });
 
   it("offers the merge on a hotfix branch whose head holds no cleared inspection, lapsed or none, with its prefix and what GitHub says; a cleared head merges under cleared and a draft is refused on a hotfix branch too, and a work item a daemon of an earlier build sends with no hotfix field reads as no hotfix branch (acceptance rows 6 and 11)", () => {

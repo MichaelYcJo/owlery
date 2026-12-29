@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHECK_OUTPUT_CHARS, CHECK_OUTPUT_FOLDER, type GhRead, KeptOutputs, checkOutputAnswer, composed, handedFailure, lastChars, outputFileName, plainText, readCheckOutput, repositoryOf } from "../src/daemon/check-output";
+import { batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
@@ -235,6 +236,15 @@ describe("what the daemon holds of a handed check's failure at the pass's start 
   it("gives the text kept of the event of the check's name at the head it was handed at that the batch marked handed, cut where it is as long as the bound", () => {
     expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, 2, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
     expect(handedFailure(pullRequest([event("kept")]), build, 2, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
+  });
+
+  it("finds the failure by the name the batch's record holds, with its signs, and by the name as GitHub gave it, which a record of an earlier build holds (#2044 S4, H3)", () => {
+    const raw = "bu\u{E0072}\u{E0075}ild";
+    const stored = pullRequest([event("kept"), event("kept", { name: raw })]);
+    const line = batchRecordText({ workItem: "1-x", batch: 2, sent: "2026-12-27", head: HEAD, comments: [{ check: { name: raw, head: HEAD, link: null } }] });
+    const named = readBatchRecord(line).comments[0]?.check?.name ?? "";
+    expect(named).toBe("bu⟨U+E0072 and 1 more⟩ild");
+    for (const name of [named, raw]) expect(handedFailure(stored, { name, head: HEAD }, 2, (read) => `text of ${JSON.stringify(read.name)}`), JSON.stringify(name)).toEqual({ text: `text of ${JSON.stringify(raw)}`, cut: false });
   });
 
   it("says why it holds none: GitHub gave none, no read succeeded, the event left the pull request or stands at another head, and the text is kept no more", () => {

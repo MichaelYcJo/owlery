@@ -7,6 +7,7 @@
 // they answer; none starts a command.
 import { describe, expect, it } from "vitest";
 import type { PaneStage } from "../src/shared/protocol-work-item";
+import { RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { type TryAt, WORD_RETRY_MAX_MS, WORD_RETRY_MS, type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld, whileCounted } from "../src/daemon/word-tries";
 
 const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
@@ -29,6 +30,11 @@ describe("whether what runs holds a try", () => {
   it("holds a change of the route and not the words where a pane's stage stands or the worktree's broad gate runs", () => {
     expect([tryHeld("words", { ...IDLE, paneStage: ROUND }), tryHeld("route", { ...IDLE, paneStage: ROUND })]).toEqual([false, true]);
     expect([tryHeld("words", { ...IDLE, paneStage: GATE }), tryHeld("route", { ...IDLE, paneStage: GATE })]).toEqual([false, true]);
+  });
+
+  it("holds both kinds where the chain's next start still has the records to look at, and says what ends that, before the last failed try's reason (#2037)", () => {
+    const left = { ...IDLE, recordsLeft: true };
+    expect([tryHeld("words", left), tryHeld("route", left), owedWaits("words", left, undefined), owedWaits("route", left, TRIED), owedWaits("words", { ...left, chain: true }, undefined)?.waits]).toEqual([true, true, { waits: "retry", why: RECORDS_LEFT_WAITS }, { waits: "retry", why: RECORDS_LEFT_WAITS }, "session"]);
   });
 });
 
@@ -121,19 +127,23 @@ describe("what an owed commit waits for", () => {
     ]);
   });
 
-  it("is a session where the chain runs, each kind in its own words, ahead of a working session and a failed try", () => {
+  it("is a session where the chain runs, each kind in its own words, ahead of a working session, and for a change of the route ahead of a failed try too", () => {
     const runs = { ...IDLE, chain: true, works: true };
-    expect([owedWaits("words", runs, TRIED), owedWaits("route", runs, TRIED)]).toEqual([
+    expect([owedWaits("words", runs, undefined), owedWaits("route", runs, TRIED)]).toEqual([
       { waits: "session", why: "the work item's chain is running" },
       { waits: "session", why: "a stage of the work item's chain is running" },
     ]);
   });
 
+  it("is the last failed try's reason for the words while the chain runs, since the chain tries their commit itself before a build (#2026)", () => {
+    expect(owedWaits("words", { ...IDLE, chain: true, works: true }, TRIED)).toEqual({ waits: "retry", why: "the hook says no" });
+  });
+
   it("is a session where a session of the work item works, ahead of a pane's stage and a failed try, for both kinds", () => {
     const runs = { ...IDLE, works: true, paneStage: GATE };
     expect([owedWaits("words", runs, TRIED), owedWaits("route", runs, TRIED)]).toEqual([
-      { waits: "session", why: "a session of the work item is working" },
-      { waits: "session", why: "a session of the work item is working" },
+      { waits: "session", why: "a session of the work item, or an agent it started, is working" },
+      { waits: "session", why: "a session of the work item, or an agent it started, is working" },
     ]);
   });
 

@@ -20,6 +20,7 @@ import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
 import { editOf } from "./hand-save";
 import { onIndexCopy } from "./index-copy";
+import { lookInside } from "./submodule-look";
 import { draftNamed } from "./workflow-draft";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
@@ -78,7 +79,7 @@ function joined(one: Change | null, other: Change): Change {
 /** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. */
 async function changedPaths(worktree: string, from: string, scope: string[]): Promise<{ path: string; change: Change }[]> {
   const [diff, untracked] = await together([
-    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "-z", from, "--", ...scope], env)),
+    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "-z", from, "--", ...scope], env)),
     run(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...scope]),
   ]);
   const parts = diff.split("\0");
@@ -89,6 +90,12 @@ async function changedPaths(worktree: string, from: string, scope: string[]): Pr
   }
   for (const path of untracked.split("\0")) if (path !== "") changed.push({ path: path.endsWith("/") ? path.slice(0, -1) : path, change: "added" });
   return changed;
+}
+
+/** The initialized submodules at or below the folder, `folder` being "" for the worktree's top, that something changed inside, and those of which no change is known and that Owlery could not look at whole (`submodule-look.ts#lookInside`), each by its path. The diff above compares the commit a submodule stands at alone. */
+async function submodulesIn(worktree: string, folder: string): Promise<{ changed: string[]; unread: string[] }> {
+  const looks = await lookInside(worktree, folder === "" ? null : folder);
+  return { changed: looks.filter(({ changes }) => changes.length > 0).map(({ path }) => path), unread: looks.filter(({ changes, unread }) => changes.length === 0 && unread.length > 0).map(({ path }) => path) };
 }
 
 /** The paths below the folder that git ignores, each as its path from the folder: an ignored file, and an ignored folder as git collapses it, so a name of the folder is ignored where this holds it. */
@@ -127,7 +134,9 @@ function inOrder(one: FolderEntry, other: FolderEntry): number {
  * each with its mark (`protocol-files.ts#FolderEntry`), and the commit the
  * marks are read against. The disk gives the entries that stand, git the
  * ignored ones and the changed paths, and a file deleted since that commit
- * stands in its folder as `deleted`. It throws the sentence a worktree that
+ * stands in its folder as `deleted`. A submodule whose files alone changed is
+ * `modified`, and one of which no change is known and that Owlery could not
+ * look at whole is `unread`. It throws the sentence a worktree that
  * is gone, a link among the folder's parts, a folder that neither the disk,
  * git's index nor the base holds, and a folder with more entries than
  * `DIFF_FILES_LISTED` (or the bound a caller gives) are refused with.
@@ -141,14 +150,17 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
   const prefix = folder === "" ? "" : `${folder}/`;
   const scope = folder === "" ? [] : [prefix];
   const from = await markedFrom(place);
-  const [dirents, changed, ignored] = await together([
+  const [dirents, changed, ignored, submodules] = await together([
     readdir(join(worktree, folder), { withFileTypes: true }).catch(() => null),
     from === null ? [] : changedPaths(worktree, from, scope),
     ignoredPaths(worktree, scope, prefix),
+    from === null ? { changed: [], unread: [] } : submodulesIn(worktree, folder),
   ]);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
   const noted = new Map<string, Noted>();
-  for (const { path, change } of changed) {
+  // A submodule the branch added, or whose commit moved, keeps the mark the diff gave it.
+  const marked = new Set(changed.map(({ path }) => path));
+  for (const { path, change } of [...changed, ...submodules.changed.filter((path) => !marked.has(path)).map((path) => ({ path, change: "modified" as const }))]) {
     const below = path.slice(prefix.length).split("/");
     const note = noted.get(below[0]!) ?? { exact: null, deeper: false };
     if (below.length === 1) note.exact = joined(note.exact, change);
@@ -171,6 +183,10 @@ export async function readFolder(place: DiffPlace, folder: string, bounds: { lis
     const note = noted.get(entry.name);
     if (entry.ignored || note === undefined) continue;
     entry.change = entry.kind === "folder" && note.deeper ? "holds" : note.exact;
+  }
+  for (const path of submodules.unread) {
+    const entry = entries.get(path.slice(prefix.length));
+    if (entry?.change === null) entry.unread = true;
   }
   if (entries.size > listed) throw new Error(`The folder ${folder === "" ? "at the worktree's top" : folder} holds ${String(entries.size)} entries, more than the ${String(listed)} the Files tab lists.`);
   if (dirents === null && entries.size === 0 && !(await indexHolds(worktree, folder))) throw new Error(`The folder ${folder} is none that the worktree, git's index or the base holds.`);
@@ -243,7 +259,7 @@ async function fileOf(full: string): Promise<{ text: string | null; bytes: Buffe
 /**
  * The file the worktree holds at a path now, with whether it differs from the
  * file `since` holds at the path (`protocol-files.ts#WorktreeFileRead`). A
- * path that holds no file, or a folder, gives no text; a link gives the path
+ * path that holds no file gives no text; a folder, which a submodule is, gives none and says so in `folder`; a link gives the path
  * it names and is not followed; a socket or a pipe is read as no file. A file
  * differs from a side's where git's cleaned form of it, through the path's
  * attributes, differs from the side's blob, or one of the two holds no file, and is null where `since` is null, its side cannot be read, or the file is binary, past the bound or a link, since none of those has a line drawn. A file whose text is sent carries what the read says of editing it (`hand-save.ts#editOf`), from the bytes the text was decoded from, and every other path carries null. A file whose text is sent carries what `workflow-draft.ts#draftNamed` names it as, a workflow file or an inspector module file, and every other path carries null there too. It throws the sentence a worktree that is gone, or a link among the
@@ -264,5 +280,5 @@ export async function readWorktreeFile(place: DiffPlace, path: string, since: Di
   // `differs` speaks of a line drawn in the file, so a file drawn without lines asks nothing of it, and git's comparison, which reads the file through the path's attributes and holds it whole in its process, is not run for it.
   const drawn = named === null && !body.binary && !body.tooLarge;
   const [differs, edit] = await Promise.all([since === null || !drawn ? null : differsFrom(worktree, since, path, own), bytes === null ? null : editOf(worktree, place.branch, path, bytes)]);
-  return { ...body, differs, edit, draft: body.text === null ? null : draftNamed(path) };
+  return { ...body, differs, edit, draft: body.text === null ? null : draftNamed(path), ...(stat?.isDirectory() === true ? { folder: true as const } : {}) };
 }

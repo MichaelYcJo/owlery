@@ -152,7 +152,7 @@ describe("a judgment of the route left in the worktree, while another act holds 
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
     // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of the issue's record, the last before the commit asks for the turn.
-    const reading = heldGit(cleanups, made.base, '[ "$1" = show ] && case "$3" in *issue.md) true ;; *) false ;; esac');
+    const reading = heldGit(cleanups, made.base, 'case "$*" in "show "*issue.md) true ;; *) false ;; esac');
     const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
     standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
     cleanups.push(() => writeFileSync(released, ""));
@@ -232,13 +232,13 @@ describe("a judgment of the route in a pane, where the worktree's routing holds 
     const routing = await on.refused();
     expect(await on.said(["owed"])).toEqual({ step: "route", built: true, left: "inspection", says: LEFT_ROUTE_SAYS });
     expect(existsSync(on.prompts)).toBe(false);
-    expect(await on.said(["route"])).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: routeJudgedSays("inspection", true, false) });
+    expect(await on.said(["route"])).toEqual({ recorded: "route", route: "inspection", commit: head(on.repo), says: routeJudgedSays("inspection", true, false), left: [] });
     expect([atHead(on.repo, PANE_ROUTING), judgments(on.repo), status(on.repo)]).toEqual([routing, 1, []]);
     expect(await on.said(["owed"])).toMatchObject({ step: "gate" });
 
     const handed = await pane();
     const kept = await handed.refused();
-    expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}` });
+    expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}`, left: [] });
     expect([atHead(handed.repo, PANE_ROUTING), judgments(handed.repo), status(handed.repo)]).toEqual([kept, 1, []]);
   });
 

@@ -64,7 +64,7 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
  * What the key and the files it names at `commit` owe against `number`
  * (`version-files.ts#versionOwed`), from git's objects: the key is read
  * first and no file is read where it names none. A read git fails is a
- * refusal that says git's words and the path. `commit` is a commit's name
+ * refusal that says git's words and the path, and carries `readFailed`. `commit` is a commit's name
  * that holds no line end and does not open with `-`.
  */
 export async function versionAt(worktree: string, commit: string, number: string): Promise<VersionOwed> {
@@ -76,7 +76,7 @@ export async function versionAt(worktree: string, commit: string, number: string
     try {
       files.push({ path, at: await fileAt(worktree, commit, path) });
     } catch (error) {
-      return { is: "refused", says: failedSays(path, error) };
+      return { is: "refused", says: failedSays(path, error), readFailed: true };
     }
   }
   return versionOwed(key, files, number);

@@ -7,17 +7,20 @@
 // `view-line-state.test.ts`, `view-questions.test.ts`,
 // `view-inspection.test.ts`, `inspection-apart.test.ts` and `merge-left.test.ts`.
 import { describe, expect, it } from "vitest";
+import { lineState } from "../src/shared/line-state";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
 import type { Chain } from "../src/shared/protocol-chain";
-import type { Question } from "../src/shared/protocol-decisions";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
+import type { ListedRelease, ReleaseStopKind } from "../src/shared/protocol-release";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { closeOf, heldRelease } from "./held-release";
 import { KINDS, LOGIN, PROJECT, session } from "./view-fixtures";
 
 const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
 const of = (id: number, fields: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work item ${String(id)}`, ...fields });
 const lists = (fields: Partial<NoticeLists>): NoticeLists => ({ sessions: [], workItems: [], archived: [], repositories: [], ...fields });
-const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), ...fields });
+const told = (before: NoticeLists, now: NoticeLists, fields: Partial<Compared> = {}) => noticesBetween({ before, now, paneKinds: KINDS, inFront: null, endsTold: new Map(), mergesLeftTold: new Map(), releaseStopsTold: new Map(), ...fields });
 
 const PARKS: Question = { id: 1, asks: "Which base?", grounds: "None.", by: "inspector", options: [], default: null, answer: null, since: 5 };
 const CHAIN: Chain = { state: "running", says: "", since: 5, stages: [] };
@@ -109,7 +112,91 @@ describe("the comparison of two lists (#1266, N2)", () => {
   });
 });
 
+describe("a merge and a stop of the chain (#2074, S9)", () => {
+  const MERGED: PullRequest = { ...PULL_REQUEST, state: "merged", readAt: 20 };
+  const PASSED: PullRequest = { ...PULL_REQUEST, checks: "passed" };
+  const STOPPED: Chain = { ...CHAIN, state: "stopped", since: 30 };
+  const FINISHED = ["Finished"];
+  /** What each list tells after the one before it, as a daemon with no window compares them, and the window's comparison gives the same. */
+  const bodies = (...states: Partial<WorkItem>[]): string[][] =>
+    states.slice(1).map((now, at) => {
+      const [before, after] = [lists({ workItems: [of(1, states[at])] }), lists({ workItems: [of(1, now)] })];
+      const given = told(keptLists(before), after).map(({ body }) => body);
+      expect(told(before, after).map(({ body }) => body)).toEqual(given);
+      return given;
+    });
+
+  it.each([["pending", PULL_REQUEST], ["passed", PASSED]] as const)("tells one Finished and no Needs you where the merge is read while the chain runs and the chain then stops, in two lists or in one, the checks before the merge being %s", (_checks, open) => {
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: CHAIN, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([[], FINISHED]);
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED]);
+    // A chain that ran to its rest as the merge landed.
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: CHAIN, pullRequest: MERGED }, { chain: { ...CHAIN, state: "rested", since: 30 }, pullRequest: MERGED })).toEqual([[], FINISHED]);
+  });
+
+  it.each([["pending", PULL_REQUEST], ["passed", PASSED]] as const)("tells Finished at the merge of work whose chain had stopped or waited, and nothing at a later stop, the checks before the merge being %s", (_checks, open) => {
+    expect(bodies({ chain: CHAIN, pullRequest: open }, { chain: STOPPED, pullRequest: open }, { chain: STOPPED, pullRequest: MERGED })).toEqual([["Needs you"], FINISHED]);
+    for (const waits of ["usage", "prerequisites"] as const) {
+      const rests: Chain = { ...CHAIN, state: "rested", waits };
+      expect(bodies({ chain: rests, pullRequest: open }, { chain: rests, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED }), waits).toEqual([FINISHED, []]);
+    }
+  });
+
+  it("tells Finished at the merge of work whose request held its line, waiting for another work item to be framed or for its answer", () => {
+    const answered = { ...PARKS, asked: "batch" as const, answer: "The cookie" };
+    const own = { request: 7, questions: [answered], pullRequest: PASSED };
+    for (const questions of [[], [{ ...answered, answer: null }]]) {
+      const other = of(2, { request: 7, questions });
+      expect(told(lists({ workItems: [of(1, own), other] }), lists({ workItems: [of(1, { ...own, pullRequest: MERGED }), other] })).map(({ body }) => body)).toEqual(FINISHED);
+    }
+  });
+
+  it("tells nothing where a chain came to its rest on a pull request whose passed checks were told, which has not merged", () => {
+    expect(bodies({ chain: CHAIN, pullRequest: PASSED }, { chain: { ...CHAIN, state: "rested", since: 30 }, pullRequest: PASSED })).toEqual([[]]);
+  });
+
+  it("tells Finished once where a start crossed the read of the merge, so the chain began to run on work already read merged", () => {
+    const crossed: Chain = { ...CHAIN, since: 25 };
+    expect(bodies({ pullRequest: PULL_REQUEST }, { pullRequest: MERGED }, { chain: crossed, pullRequest: MERGED }, { chain: STOPPED, pullRequest: MERGED })).toEqual([FINISHED, [], []]);
+  });
+
+  it("tells one Finished, of the pane, once the agent a finished session left has ended on work whose merge was read beside it, and nothing at the merge or where the pane's end cut that agent (#2076)", () => {
+    // The daemon sends each line's state with its lists, so the pane's row of the lists before is known once the agent has ended.
+    const at = (chain: Chain, pullRequest: PullRequest, ...pane: Parameters<typeof session>): NoticeLists => {
+      const [workItem, sessions] = [of(1, { chain, pullRequest }), [session(...pane)]];
+      return lists({ workItems: [{ ...workItem, state: lineState(workItem, [workItem], sessions, KINDS) }], sessions });
+    };
+    const beside = { state: "finished", stateSince: 15, agentWorks: true } as const;
+    for (const chain of [CHAIN, STOPPED]) {
+      const states = [at(chain, PASSED, 3, beside), at(chain, MERGED, 3, beside), at(STOPPED, MERGED, 3, beside)];
+      const next = (now: NoticeLists) => [...states, now].slice(1).map((after, place) => told(keptLists(states[place] as NoticeLists), after));
+      expect(next(at(STOPPED, MERGED, 3, { state: "finished", stateSince: 15 }))).toEqual([[], [], [{ title: "Work item 1", body: "Finished", opens: "work-item/1/pane/3" }]]);
+      expect(next(at(STOPPED, MERGED, 3, { state: "finished", stateSince: 15, alive: false }))).toEqual([[], [], []]);
+    }
+  });
+
+  it("tells of neither for a muted work item, one whose view is in front and one that is archived, and tells of a stop whose pull request is open or closed as before", () => {
+    const [before, now] = [{ chain: CHAIN, pullRequest: PASSED }, { chain: STOPPED, pullRequest: MERGED }];
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, { ...now, muted: true })] }))).toEqual([]);
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ workItems: [of(1, now)] }), { inFront: { workItem: 1, panes: new Set() } })).toEqual([]);
+    expect(told(lists({ workItems: [of(1, before)] }), lists({ archived: [of(1, now)] }))).toEqual([]);
+    for (const state of ["open", "closed"] as const) expect(bodies({ chain: CHAIN, pullRequest: { ...PASSED, state } }, { chain: STOPPED, pullRequest: { ...PASSED, state } }), state).toEqual([["Needs you"]]);
+  });
+});
+
 describe("what is kept of lists until the next ones (#1266)", () => {
+  it("tells of a hold on the record once where a check between took it away, from what is kept as from the lists themselves (#2016, S3)", () => {
+    const step = { id: 4, does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter", state: "left" as const };
+    const decision: Decision = { id: 2, kind: "chosen", says: "The drafts go to a file.", grounds: "None.", by: "crafter", state: "decided", reversal: null, landed: null, since: null, heavy: "It moves every draft.", read: false };
+    const holds: [PersonHold, Partial<WorkItem>][] = [["step", { steps: [{ ...step, id: 3, state: "taken" }, step] }], ["read", { decisions: [decision] }], ["record", { unread: [{ line: 3, why: "No line." }] }]];
+    for (const [personHold, record] of holds) {
+      const open = lists({ workItems: [of(1, { ...record, pullRequest: PULL_REQUEST })] });
+      const held = lists({ workItems: [of(1, { ...record, pullRequest: { ...PULL_REQUEST, personHold, held: "Held." } })] });
+      const mergesLeftTold = new Map<number, string>();
+      const run = [open, held, held, open, held].map((now, at, all) => (at === 0 ? [] : told(keptLists(all[at - 1]!), now, { mergesLeftTold })));
+      expect(run.map((notices) => notices.length), personHold).toEqual([0, 1, 0, 0, 0]);
+    }
+  });
+
   /** A comparison with what is kept of the lists before gives what one with the lists themselves gives, and tells of nothing against the same lists. */
   const alike = (before: NoticeLists, now: NoticeLists): void => {
     expect(told(keptLists(before), now)).toEqual(told(before, now));
@@ -137,12 +224,37 @@ describe("what is kept of lists until the next ones (#1266)", () => {
   });
 });
 
+describe("a release whose close stopped for the person (#2016, H4 and H6)", () => {
+  const release = (is: ReleaseStopKind | null) => heldRelease({ id: 3, close: closeOf({ says: "Private sentence", ...(is === null ? {} : { stops: { is, at: HEAD } }) }) });
+  const at = (is: ReleaseStopKind | null) => lists({ repositories: [PROJECT], releases: [{ ...release(is), repo: "/r/project" } as ListedRelease] });
+
+  it("is told of last, and a click opens the release, which the lists kept for the next comparison hold with its stop and no more of its close", () => {
+    const published = { ...at("check"), repositories: [{ ...PROJECT, published: [{ tag: "v0.13.0", title: "Owlery 0.13.0", offer: "offered" as const }] }] };
+    expect(told(at(null), published).map(({ title, body, opens }) => [title, body, opens])).toEqual([
+      ["Owlery 0.13.0 is published", "Installed signed apps are offered this version.", "window"],
+      ["Release 0.8.0 of project", "A check stops the merge", "release/3"],
+    ]);
+    expect(keptLists(at("check")).releases).toEqual([{ id: 3, repositoryId: 1, version: "0.8.0", close: { stops: { is: "check", at: HEAD } } }]);
+    expect(keptLists(at(null)).releases).toEqual([{ id: 3, repositoryId: 1, version: "0.8.0", close: null }]);
+    expect(told(keptLists(at("check")), at("check"))).toEqual([]);
+  });
+
+  it("is told of by neither where the dialog of its repository is open in a focused window, and is told of over another repository's or a work item's view", () => {
+    const over = (release: number | undefined) => told(at(null), at("check"), { inFront: { workItem: 1, panes: new Set(), release } }).length;
+    expect([over(1), over(2), over(undefined)]).toEqual([0, 1, 1]);
+  });
+
+  it("is told of in no lists of a daemon that lists no release", () => {
+    expect([told(at("check"), lists({ repositories: [PROJECT] })), keptLists(lists({})).releases]).toEqual([[], undefined]);
+  });
+});
+
 describe("the text of what a click opens (#1266, H2)", () => {
-  it.each(["window", "work-item/12", "work-item/12/pane/345", "request/7"])("reads %s back as what it was written from", (text) => {
+  it.each(["window", "work-item/12", "work-item/12/pane/345", "request/7", "release/3"])("reads %s back as what it was written from", (text) => {
     expect(opensText(readOpens(text))).toBe(text);
   });
 
   it("reads any other text as the window", () => {
-    for (const text of ["", "window/1", "work-item/", "work-item/x", "work-item/1/pane/", "work-item/1/pane/2/3", "work-item/-1", "request/", "request/1\n", " request/1", "Request/1"]) expect(readOpens(text)).toEqual({ at: "window" });
+    for (const text of ["", "window/1", "work-item/", "work-item/x", "work-item/1/pane/", "work-item/1/pane/2/3", "work-item/-1", "request/", "request/1\n", " request/1", "Request/1", "release/", "release/x", "release/1/2"]) expect(readOpens(text)).toEqual({ at: "window" });
   });
 });

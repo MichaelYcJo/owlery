@@ -35,6 +35,18 @@
 // remote-tracking branch gives an older base and so a larger change, which
 // errs toward more files.
 //
+// `--work-item --head <commit> --branch <name>` prints `named` where one
+// `routing.md` at that commit names that branch in its one `Branch` row, and
+// `none` otherwise, with the line that says why on the error output. The same
+// job runs it over the pull request's head and its branch, and reads one of
+// the two words, so nothing of the branch's name reaches the job's output.
+// `--reading --base <ref>` runs the course of a pull request that no work item
+// names, over its change since its merge base with that ref: the typecheck and
+// the test files that read it, or every test file where the change reaches
+// what each runs under (`scripts/gate-course.mjs#readingCourse`). The job
+// `reading` of that workflow runs it, and it runs no documents' leg, no notice
+// and no check of the records, and writes no line into a record.
+//
 // A call of git that fails ends the gate at 1 with the call and what git
 // wrote, but for the calls of the notice and its reads of the tree and for
 // those of the check of the records, which it names in one line and goes past
@@ -44,7 +56,7 @@ import { realpathSync, writeSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
-import { course, decide, Ended, nearestBase, Refusal } from "./gate-course.mjs";
+import { course, decide, declared, Ended, nearestBase, readingCourse, Refusal } from "./gate-course.mjs";
 import { recordsCheck } from "./records-check.mjs";
 
 /** Writes a line to the output, or with `stream` 2 to the error output, before anything a command prints. */
@@ -101,6 +113,20 @@ async function recordsRefused(/** @type {string} */ ref) {
   }
 }
 
+/** The commit `named` names, the value of the argument `option`, refused where it names none. */
+function commitOf(/** @type {string} */ option, /** @type {string} */ named) {
+  const found = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${named}^{commit}`], { encoding: "utf8" });
+  if (found.error !== undefined || found.status !== 0) throw new Refusal(`${option} ${named} names no commit of this repository.`);
+  return found.stdout.trim();
+}
+
+/** Prints the word a step of the workflow reads, and the sentence that says why on the error output, and gives the exit code 0. */
+function answered(/** @type {{ word: string, why: string }} */ { word, why }) {
+  say(word);
+  say(`${why}.`, 2);
+  return 0;
+}
+
 async function main(/** @type {string[]} */ args) {
   if (args.length === 0) {
     const leg = runDocumentsCheck(process.cwd());
@@ -117,14 +143,16 @@ async function main(/** @type {string[]} */ args) {
   }
   if (args.length === 3 && args[0] === "--decide" && args[1] === "--base") {
     const ref = /** @type {string} */ (args[2]);
-    const found = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { encoding: "utf8" });
-    if (found.error !== undefined || found.status !== 0) throw new Refusal(`--base ${ref} names no commit of this repository.`);
-    const { word, why } = decide(ref, found.stdout.trim());
-    say(word);
-    say(`${why}.`, 2);
-    return 0;
+    return answered(decide(ref, commitOf("--base", ref)));
   }
-  throw new Refusal("The gate takes no argument, or --decide --base <ref>.");
+  if (args.length === 5 && args[0] === "--work-item" && args[1] === "--head" && args[3] === "--branch") {
+    return answered(declared(commitOf("--head", /** @type {string} */ (args[2])), /** @type {string} */ (args[4])));
+  }
+  if (args.length === 3 && args[0] === "--reading" && args[1] === "--base") {
+    const ref = /** @type {string} */ (args[2]);
+    return readingCourse(ref, commitOf("--base", ref), say);
+  }
+  throw new Refusal("The gate takes no argument, --decide --base <ref>, --work-item --head <commit> --branch <name>, or --reading --base <ref>.");
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

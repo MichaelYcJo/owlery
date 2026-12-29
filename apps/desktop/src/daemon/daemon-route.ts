@@ -42,6 +42,7 @@ import { type Workflow, stageFor } from "./workflow";
 import type { WorkflowReader } from "./workflow-choice";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
 import { worktreeHead } from "./commit-reads";
+import { overCommitted, recordsLeft } from "./session-left";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
@@ -50,6 +51,7 @@ import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from ".
 export interface RouteOptions {
   now?: () => number;
   wordRetryMs?: number;
+  runDir?: string;
 }
 
 /** The state of the daemon the route reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -92,7 +94,7 @@ export interface RouteUses {
   readBranchNow: (workItemId: number) => void;
   /** Why nothing starts in a work item now, or null where something can. */
   whyNoRun: (workItemId: number) => string | null;
-  /** Whether a live pane of the work item says it is working, or a headless session of it is working. */
+  /** Whether a session of the work item is working, in a live pane or headless, or an agent that a pane's session started (`daemon-work-items.ts#WorkItemsSubject.works`). */
   works: (workItemId: number) => boolean;
   /** The stage a pane's session runs in the work item, or null. */
   paneStageOf: (item: Held["item"]) => PaneStage | null;
@@ -341,7 +343,7 @@ export class RouteSubject {
    * work item from the store, and what `route-change.ts#commitTurn` asks
    * where that decision asks for it: whether the daemon's close began, why
    * nothing runs in the work item (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`), and what runs in it, its chain,
-   * a session of it that works (`daemon-work-items.ts#WorkItemsSubject.works`), and a pane's stage or a gate of the
+   * a session of it, or an agent it started, that works (`daemon-work-items.ts#WorkItemsSubject.works`), and a pane's stage or a gate of the
    * worktree (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`). Where no change is owed it forgets the failed
    * tries; where the decision leaves the change it does nothing; where the
    * pull request merged it drops the change uncommitted, and no chain starts,
@@ -368,7 +370,8 @@ export class RouteSubject {
    * of the route that no commit holds but in a file edited meanwhile, which the
    * next try writes the change over;
    * the try then fails with git's reason, and the next is due after the
-   * growing wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, and the log says why
+   * growing wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, the store keeps
+   * the reason with the change (`RepositoryStore#routeRefused`), and the log says why
    * where the reason is another than the last failed try's. A commit the
    * close ended is no failed try, and the next daemon finds the change in
    * the store. Each commit clears the change (`RepositoryStore#routeWritten`),
@@ -380,7 +383,7 @@ export class RouteSubject {
         held: this.store.workItem(id),
         closing: () => this.ending.signal.aborted,
         whyNoRun: () => this.whyNoRun(id),
-        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item) }),
+        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
       },
       inChain,
     );
@@ -405,10 +408,12 @@ export class RouteSubject {
     const failed = (said: string): false => {
       const tried = this.routeTries.get(id);
       if (said !== tried?.said) console.error(`the person's change of work item ${String(id)}'s route was not committed: ${said}`);
-      this.routeTries.set(id, triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: this.routingTextOf(this.store.workItem(id) ?? held) ?? "", head: this.branches.get(id)?.head ?? null }));
+      const tries = triedAgain(tried, { said, now: Date.now(), retryMs: this.options.wordRetryMs, text: this.routingTextOf(this.store.workItem(id) ?? held) ?? "", head: this.branches.get(id)?.head ?? null });
+      this.routeTries.set(id, tries);
+      this.store.routeRefused(id, change.at, tries.why);
       return false;
     };
-    const why = await whyNoCommit(worktree, branch);
+    const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
     // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
     if (this.whyNoRun(id) !== null) return false;
     try {
@@ -454,7 +459,7 @@ export class RouteSubject {
 
   /** What the commit of the person's change of the work item's route in its view waits for, as the lists carry it (`WorkItem.routeOwed`, `route-change.ts#routeOwed`), with what runs in the work item read only where a change is owed. */
   routeOwedOf(item: Held["item"]): WordOwed | null {
-    return routeOwed(item, () => ({ chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item) }), this.routeTries.get(item.id));
+    return routeOwed(item, () => ({ chain: this.chains.has(item.id), works: this.works(item.id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }));
   }
 
   /** The text of the `routing.md` of the work item's directory as its worktree holds it, or null where it has no directory of its own, no routing, or one that cannot be read. */

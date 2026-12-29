@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest";
 import { type HandedCheck, batchRecordText } from "../src/daemon/comment-batch";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { pastSettings } from "../src/daemon/git-past-settings";
+import { namingPointers } from "../src/daemon/submodule-pointers";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { commitInspection } from "./chain-roles";
 import { TODAY, write } from "./chain-work-item";
@@ -74,7 +76,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     const log = logged();
     const { c } = await s.start();
     expect(await factsNow(c, s.id)).toEqual(s.stood);
-    // The head another worktree commits holds what the lists carried nothing of: a check handed back from the pull request, and a commit of another work item.
+    // The head another worktree commits holds what the lists carried nothing of: a check handed back from the pull request, and a commit of another work item, which changes no path and so counts in no build.
     const check: HandedCheck = { check: { name: "records", head: "a".repeat(40), link: null } };
     const head = onBranch(s.repo, s.base, s.branch, (other) => {
       git(other, "commit", "--quiet", "--allow-empty", "-m", "feat: other", "-m", "AICD-Routing: 9-other");
@@ -83,7 +85,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     });
     const after = await factsNow(c, s.id);
     expect(after).toMatchObject({ cameBack: { events: [{ kind: "check", name: "records", batch: 1, close: "open" }], cleared: null }, took: { workItem: "9-other" } });
-    expect(after).toMatchObject({ branchHead: head, newCommits: 7, buildCommits: 4, roles: s.stood.roles, route: s.stood.route, commitMarks: [...(s.stood.commitMarks ?? []), { commit: head, by: "lapse" }], inspection: { state: "lapsed", commit: s.gate, why: expect.stringContaining("batch-1.md") as unknown } });
+    expect(after).toMatchObject({ branchHead: head, newCommits: 7, buildCommits: 3, roles: s.stood.roles, route: s.stood.route, commitMarks: [...(s.stood.commitMarks ?? []), { commit: head, by: "lapse" }], inspection: { state: "lapsed", commit: s.gate, why: expect.stringContaining("batch-1.md") as unknown } });
     expect([log, existsSync(s.worktree)]).toEqual([[], false]);
   });
 
@@ -126,7 +128,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     const watched = watchedGit(s.base);
     expect(await factsNow(c, s.id)).toEqual(s.stood);
     // The facts cost no read. The one there is asks whether HEAD's routing names the branch (`daemon-word.ts#WordSubject.readOwed`), which this daemon, started with the folder gone, had not asked yet.
-    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([`show --ignore-submodules=none HEAD:${DIRECTORY}/routing.md`]);
+    expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([pastSettings(namingPointers(["show", `HEAD:${DIRECTORY}/routing.md`])).join(" ")]);
     watched.stop();
     expect(itemOf(newest(c), s.id)?.decisions).toMatchObject([{ says: "Not committed." }]);
 

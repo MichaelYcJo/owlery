@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dayOf } from "../src/daemon/chain/routing";
 import { withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
-import { framerAnswersWritten, writeFrameAnswers } from "../src/daemon/frame-answers";
+import { answeredRowsAlone, framerAnswersWritten, writeFrameAnswers } from "../src/daemon/frame-answers";
 import { framerQuestions, tableRows } from "../src/daemon/frame-questions";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { git, temporaryRepository } from "./repositories";
@@ -92,6 +92,21 @@ describe("the rows a framer's answers are written into", () => {
   it("throws what the reading of the rows throws for a table the batch's reading refuses (S6)", () => {
     const questions = table(HEAD, FAST);
     expect(() => framerAnswersWritten(questions.replace("| open |", "| open | extra |"), null, answered(questions, [1, "Fast"]), DAY)).toThrow(/holds 8 cells/u);
+  });
+
+  it("are the only change of a file that reads as the head's with the row of each answer the record owes, whatever day the row holds, and not of one that changed beside them, that the head holds as it stands or that the head holds none of (#2026)", () => {
+    const head = table(HEAD, FAST, LIKE(1));
+    const committed = answered(head);
+    const record = withAnswer(committed, 1, "Fast");
+    const { text } = framerAnswersWritten(head, committed, record, DAY);
+    expect(answeredRowsAlone(head, text, committed, record)).toBe(true);
+    expect([
+      answeredRowsAlone(head, text.replace("Is it the same?", "Is it one?"), committed, record),
+      answeredRowsAlone(head, text.replace("**Fast** |", "**Slow** |"), committed, record),
+      answeredRowsAlone(head, head, committed, record),
+      answeredRowsAlone(head, head, committed, committed),
+      answeredRowsAlone(null, text, committed, record),
+    ]).toEqual([false, false, false, false, false]);
   });
 });
 

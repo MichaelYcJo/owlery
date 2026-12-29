@@ -16,7 +16,7 @@ import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
 import { declaredBranch, routeRows, withBranch, withRouteJudgment } from "../src/daemon/routing-declaration";
 import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute, takenBack } from "../src/daemon/route-change";
-import type { WhatRuns, WordTries } from "../src/daemon/word-tries";
+import type { WhatRuns } from "../src/daemon/word-tries";
 
 const NOW = Date.UTC(2026, 10, 30, 12);
 const DAY = dayOf(NOW);
@@ -328,21 +328,21 @@ describe("whether a pane's answer is kept as the work item's route", () => {
 });
 
 describe("what a change of the route waits for, as the lists carry it", () => {
-  const TRIED: WordTries = { failures: 1, said: "the hook says no.", why: "the hook says no", due: 1000, text: "", head: null };
+  const REFUSED: RouteChange = { ...CHANGE, refused: "the hook says no" };
   const IDLE: WhatRuns = { chain: false, works: false, paneStage: null };
 
   it("waits for nothing where no change is owed and where the work item is archived, reading nothing of what runs (#393 scenario 33)", () => {
     const runs = (): WhatRuns => {
       throw new Error("what runs was read");
     };
-    expect([routeOwed({ archivedAt: null, routeChange: null }, runs, TRIED), routeOwed({ archivedAt: 1, routeChange: CHANGE }, runs, TRIED)]).toEqual([null, null]);
+    expect([routeOwed({ archivedAt: null, routeChange: null }, runs), routeOwed({ archivedAt: 1, routeChange: REFUSED }, runs)]).toEqual([null, null]);
   });
 
-  it("waits for a session while one works, for the last failed try's reason, and for nothing before a try failed", () => {
-    const owed = { archivedAt: null, routeChange: CHANGE };
-    expect(routeOwed(owed, () => ({ ...IDLE, works: true }), TRIED)).toEqual({ waits: "session", why: "a session of the work item is working" });
-    expect(routeOwed(owed, () => ({ ...IDLE, chain: true }), undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
-    expect(routeOwed(owed, () => IDLE, TRIED)).toEqual({ waits: "retry", why: "the hook says no" });
-    expect(routeOwed(owed, () => IDLE, undefined)).toBeNull();
+  it("waits for a session while one works, for the reason the store keeps of the last failed try, and for nothing before a try failed", () => {
+    const [owed, refused] = [CHANGE, REFUSED].map((routeChange) => ({ archivedAt: null, routeChange })) as [Parameters<typeof routeOwed>[0], Parameters<typeof routeOwed>[0]];
+    expect(routeOwed(refused, () => ({ ...IDLE, works: true }))).toEqual({ waits: "session", why: "a session of the work item, or an agent it started, is working" });
+    expect(routeOwed(owed, () => ({ ...IDLE, chain: true }))).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
+    expect(routeOwed(refused, () => IDLE)).toEqual({ waits: "retry", why: "the hook says no" });
+    expect(routeOwed(owed, () => IDLE)).toBeNull();
   });
 });

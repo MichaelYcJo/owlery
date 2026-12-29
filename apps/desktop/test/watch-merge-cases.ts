@@ -16,6 +16,7 @@ import { clean, roles } from "./chain-roles";
 import { NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { writeRelease } from "./held-release";
+import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -83,15 +84,28 @@ const routingOf = (worktree: string): string => git(worktree, "ls-tree", "-r", "
 
 const delegatedWork = world(delegatedCleared);
 
+/** GitHub's answers for an open pull request whose merge it took: in its merge queue, set to merge by itself, and neither, as where the queue let it go. */
+export const QUEUE = Object.fromEntries(
+  Object.entries({ holds: [true, null], auto: [false, { enabledAt: "2026-12-27T10:00:00Z" }], letGo: [false, null] }).map(([name, [isInMergeQueue, autoMergeRequest]]) => [name, JSON.stringify({ data: { repository: { pullRequest: { state: "OPEN", isInMergeQueue, autoMergeRequest } } } })]),
+) as Record<"holds" | "auto" | "letGo", string>;
+
+/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
+export const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
+
+/** An ended check run of the name and conclusion given, as `checks-<number>` lists it. */
+export const checkRun = (name: string, conclusion: string): Record<string, unknown> => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: null, workflowName: name });
+
 /**
  * A stand-in for the person's `gh`, in a folder of its own under `base`, that
  * notes each call as the name of the folder it runs in and its arguments, and
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
- * went through, at the head of the worktree it runs in, or at the one
- * `head-<number>` holds, its check
- * `inspection` passed, or running where `running-<number>` stands, and
+ * went through, or closed where `closed-<number>` stands, at the head of the worktree it runs in, or at the one
+ * `head-<number>` holds, or, while `remote` stands, at the one the remote
+ * `origin` holds the worktree's branch at, its check
+ * `inspection` passed, or running where `running-<number>` stands, or its
+ * whole list of checks as `checks-<number>` holds it (`checkRun`), and
  * holds while `view-held-<number>` stands until
  * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
  * the base alone (`pr view <address> --json baseRefName`) holds while
@@ -107,15 +121,25 @@ const delegatedWork = world(delegatedCleared);
  * merges nothing where that stands, ends well with nothing merged where
  * `took-<number>` stands, and fails though it merged where `cut-<number>`
  * stands, and where `lost-<number>` stands each `pr view` of the number fails
- * from then on, until `view-fails-<number>` is taken away. `repo view` gives every method allowed and merge as the
- * person's default; the rules on a branch allow a squash alone, or say what
+ * from then on, until `view-fails-<number>` is taken away. A merge GitHub took
+ * stands in its merge queue (`src/daemon/merge-queue.ts`), or in what `queue`
+ * holds (`QUEUE`), and that read fails while `queue-fails` stands. `pr list`
+ * gives no open pull request of the branch, or those `list` holds, or fails
+ * while `list-fails` stands, once the hold of `list-held` ended, which stands until `list-released` does, and no merged one; the look's list of
+ * the repository's open ones is empty, or what `found` holds, once the same hold ended; and `pr edit` keeps the body it was given in
+ * `body-<number>`, or fails while `edit-fails` stands. `repo view` gives every method allowed and merge as the
+ * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
  * many as went through `pr merge`, as GitHub's base moves with each merge;
  * the comparison that gives it holds while `compare-held` stands until
  * `compare-released` does, and reads that count after the hold;
  * and the reviews read of a pull request (`src/daemon/merge-reviews.ts`)
- * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`).
+ * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`); and
+ * the read of a merge's message (`src/daemon/merge-message.ts`) gives what
+ * `message` holds, or one that closes no issue (`merge-message-answer.ts#messageAnswer`),
+ * or fails once where `message-fails` stands. The body a `pr merge` is given
+ * on its standard input is kept as `merge-body`.
  * The comments read of a pull request (`src/daemon/pull-request-comments.ts`),
  * told from the read of the draft releases by its query's text, answers that
  * nothing was written (`chain-run.ts#NO_WRITING`) and is noted nowhere, as
@@ -136,7 +160,7 @@ function mergeGh(base: string) {
       'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
-      '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
+      '  "repo view") if [ -e "$d/repo-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
@@ -146,17 +170,19 @@ function mergeGh(base: string) {
       '    fi',
       '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
-      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
+      '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; [ ! -e "$d/closed-$n" ] || s=CLOSED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || git rev-parse HEAD)" "$b" "$r" ;;`,
-      '  "pr merge") n=${3##*/}',
+      '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || { [ -e "$d/remote" ] && git ls-remote origin "refs/heads/$(git rev-parse --abbrev-ref HEAD)" | cut -f1; } || git rev-parse HEAD)" "$b" "$l" ;;`,
+      '  "pr merge") n=${3##*/}; case "$*" in *"--body-file -") cat > "$d/merge-body" ;; esac',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
       '    if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/took-$n" ] || exit 0',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls"; if [ -e "$d/cut-$n" ]; then echo "the call was cut" >&2; exit 1; fi ;;',
-      '  "pr list") echo "[]" ;;',
-      `  "api graphql") case "$*" in *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
+      '  "pr list") case "$*" in *"--head "*"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/list-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/list" ]; then cat "$d/list"; else echo "[]"; fi ;; *"--state open"*) if [ -e "$d/list-held" ]; then while [ ! -e "$d/list-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/found" ]; then cat "$d/found"; else echo "[]"; fi ;; *) echo "[]" ;; esac ;;',
+      '  "pr edit") if [ -e "$d/edit-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; cp "$5" "$d/body-${3##*/}" ;;',
+      `  "api graphql") case "$*" in *"query MergeQueue("*) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; elif [ -e "$d/queue" ]; then cat "$d/queue"; else echo '${QUEUE.holds}'; fi ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then rm -f "$d/message-fails"; echo "HTTP 502" >&2; exit 1; elif [ -e "$d/message" ]; then cat "$d/message"; else echo '${messageAnswer()}'; fi ;; *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
@@ -168,7 +194,9 @@ function mergeGh(base: string) {
     ].join("\n"),
   );
   const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
-  return { gh: [gh] as [string], calls, set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
+  /** What a file of the stand-in's folder holds, or null where none stands. */
+  const holds = (name: string): string | null => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
+  return { gh: [gh] as [string], calls, holds, mergeBody: (): string => readFileSync(join(folder, "merge-body"), "utf8"), set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
 }
 
 /**
@@ -211,6 +239,18 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
   /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
   return { ...stood, ...started, c, first, second, callsIn };
+}
+
+/** Puts a `git` before the real one on the process's `PATH`, until the end given is called: it runs `before`, lines of the shell that call `fails` where the command is to fail with git's words for a disk that is gone, and hands every other command to the real one, whose path it gives as `$real`. */
+export function failingGit(base: string, before: string): () => void {
+  const bin = join(base, "failing-bin");
+  const path = process.env.PATH ?? "";
+  mkdirSync(bin);
+  standIn(join(bin, "git"), `real=$(PATH='${path}' command -v git)\nfails() { echo "fatal: the disk is gone" >&2; exit 128; }\n${before}\nexec "$real" "$@"`);
+  process.env.PATH = `${bin}:${path}`;
+  const end = (): void => void (process.env.PATH = path);
+  cleanups.push(end);
+  return end;
 }
 
 /** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */

@@ -10,7 +10,7 @@
 //
 // `framerAnswersWritten` reads and writes text alone. `writeFrameAnswers` is
 // the one act: the commit of the person's words and a stage's commit call it
-// before they commit (`daemon-word.ts#WordSubject.commitOwed`,
+// before they commit (`daemon-word.ts#WordSubject.commitWhatIsOwed`,
 // `stage-commit.ts#commitRecords`), and neither is held for what it cannot do.
 import { basename, join, relative } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";
@@ -137,6 +137,16 @@ export function framerAnswersWritten(questions: string, committed: string | null
     text = next.text;
   }
   return { text, says };
+}
+
+/**
+ * Whether a `frame/questions.md` is the one HEAD holds with the rows of the
+ * framer's answers the record owes and nothing else but the days of its
+ * answered rows (`framerAnswersWritten`), as a commit of those answers that
+ * was refused leaves it. It throws what the reading of the rows throws.
+ */
+export function answeredRowsAlone(head: string | null, questions: string, committed: string | null, record: string): boolean {
+  return head !== null && questions !== head && sameButDays(questions, framerAnswersWritten(head, committed, record, dayOf(0)).text);
 }
 
 /**

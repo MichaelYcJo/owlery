@@ -7,16 +7,18 @@
 // the terminals apart from the daemon counts them by hand
 // (docs/architecture.md, Open decisions).
 
+import type { IdleCause } from "./stay";
+
 /** What the stop's line counts, read before anything is ended. */
 export interface StopCounts {
   /** The panes whose process is alive. */
   panesAlive: number;
-  /** The agents that work: a pane alive whose state is `working`, and a headless session that is `working`. */
+  /** The agents that work: each pane that works, its session or an agent that session started, counted once, and each headless session that is `working`. */
   agentsWorking: number;
 }
 
-/** What stopped a daemon: a signal with its name, its own idle exit, or an error of its own code. */
-export type StopCause = `signal ${string}` | "idle" | "error";
+/** What stopped a daemon: a signal with its name, its own exit with nothing left to wait for or at the limit of its waits (`stay.ts#IdleCause`), or an error of its own code. */
+export type StopCause = `signal ${string}` | IdleCause | "error";
 
 /** The line of a stop. */
 export function stopLine(pid: number, at: Date, cause: StopCause, counts: StopCounts): string {

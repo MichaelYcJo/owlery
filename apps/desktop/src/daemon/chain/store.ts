@@ -104,10 +104,10 @@ export function isChain(value: unknown): value is WrittenChain {
   );
 }
 
-/** The issues a stored chain's build waits for, each its own fields alone, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
+/** The issues a stored chain's build waits for, each its own fields alone, with `person` where it is true and `workItems` where they are ids, as the member of the chain, or no member where the value lists no issues as this build writes them: the hold's next turn then writes them again. */
 function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
   if (!Array.isArray(value)) return {};
-  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says }] : []));
+  const issues = value.flatMap((each): WaitedIssue[] => (isRecord(each) && Number.isSafeInteger(each.issue) && (each.issue as number) > 0 && typeof each.says === "string" ? [{ issue: each.issue as number, says: each.says, ...(each.person === true ? { person: true } : {}), ...(Array.isArray(each.workItems) && each.workItems.every((id) => Number.isSafeInteger(id)) ? { workItems: [...(each.workItems as number[])] } : {}) }] : []));
   return issues.length === 0 || issues.length !== value.length ? {} : { waitsFor: issues };
 }
 
@@ -122,9 +122,9 @@ function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
  * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`),
  * `stoppedByPerson` on a `stopped` chain where it is true, a stage's `pid` where it is a
  * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
- * they are texts, none left out, and a stage's `reached` where it is `usage` on a
- * failed stage, and any other value of each is read as none. A chain an
- * earlier build stored
+ * they are texts, none left out, a stage's `reached` where it is `usage` on a
+ * failed stage, and its `recordsLeft` where it is true, and any other value of
+ * each is read as none. A chain an earlier build stored
  * `reviewed` or `sealed` is no chain of this build, and is read as none.
  * `reviewed` said that nothing was owed, and an inspection now is. `sealed`
  * said that the branch was sealed, and stayed so after a later commit lapsed
@@ -138,7 +138,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, runFiles, reached }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(isPaths(runFiles) ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, runFiles, reached, recordsLeft }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(isPaths(runFiles) ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}), ...(recordsLeft === true ? { recordsLeft } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),

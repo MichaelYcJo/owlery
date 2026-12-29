@@ -32,8 +32,8 @@ import { until } from "./waits";
 
 /** The records' directory of the work item, whose routing names its branch. */
 const RECORDS = "edit-a-file";
-/** The sentence the daemon gives while a session of the work item works. */
-const WORKING = "A session of the work item is working.";
+/** The sentence the daemon gives while a session of the work item, or an agent it started, works. */
+const WORKING = "A session of the work item, or an agent it started, is working.";
 /** Keys with ⌘ held, as a person's keyboard sends them. */
 const COMMAND = {
   s: { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: 4 },

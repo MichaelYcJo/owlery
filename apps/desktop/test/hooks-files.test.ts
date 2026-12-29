@@ -34,9 +34,9 @@ afterEach(() => {
 });
 
 describe("hookSettings", () => {
-  it("adds one command hook for every event the inbox and the phone read", () => {
+  it("adds one command hook for every event the inbox, the phone and the pane's agents are read from", () => {
     const settings = hookSettings();
-    for (const event of ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "Stop", "StopFailure"]) {
+    for (const event of ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "Stop", "StopFailure", "SubagentStart", "SubagentStop"]) {
       expect(HOOK_EVENTS).toContain(event);
       expect(settings.hooks[event]?.[0]?.hooks[0]?.type).toBe("command");
       expect(settings.hooks[event]?.[0]?.matcher).toBe("*");

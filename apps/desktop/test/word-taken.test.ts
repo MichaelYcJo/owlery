@@ -186,7 +186,7 @@ describe("the answers of a request's batch", () => {
     const MODELLED = withBatchQuestion(withBatchQuestion(ROUTED, { asks: "Which model runs the rounds?", grounds: "The change is small.", by: "orchestrator", sets: "model round", options: [{ label: "Sonnet", implies: "" }], default: "Sonnet" }), { asks: "Which model inspects?", grounds: "It is copy.", by: "orchestrator", sets: "model inspection", options: [{ label: "Haiku", implies: "" }], default: "Haiku" });
     const record = readDecisionRecord(MODELLED);
     const OWN = new Map([[1, ALONE.label], [2, TYPED], [3, "Sonnet"], [4, "Haiku"]]);
-    const WAITING: WordOwed = { waits: "session", why: "a session of the work item is working" };
+    const WAITING: WordOwed = { waits: "session", why: "a session of the work item, or an agent it started, is working" };
     /** What the work item reads, with each read it asks for noted in `read`. */
     const itemReads = (read: string[], given: { directory?: string | null; viewed?: { routeChange: unknown } | undefined; owed?: WordOwed | null } = {}): ItemReads<{ routeChange: unknown }> => ({
       directory: () => (read.push("directory"), given.directory === undefined ? "/worktree/agentory/threads/1-routed" : given.directory),
@@ -205,7 +205,7 @@ describe("the answers of a request's batch", () => {
 
     it("refuses an answer to the route while the person's change of the route in the view waits, with what it waits for, and with its commit under way where it waits for nothing the lists carry", () => {
       const read: string[] = [];
-      expect(batchItemTaken(1, record, OWN, null, itemReads(read, { viewed: { routeChange: { grounds: "g", at: 0 } } }))).toEqual({ refused: "Your change of work item 1's route in its view is not in routing.md yet: a session of the work item is working. Answer its route once Owlery has committed it." });
+      expect(batchItemTaken(1, record, OWN, null, itemReads(read, { viewed: { routeChange: { grounds: "g", at: 0 } } }))).toEqual({ refused: "Your change of work item 1's route in its view is not in routing.md yet: a session of the work item, or an agent it started, is working. Answer its route once Owlery has committed it." });
       expect(read).toEqual(["directory", "viewed", "routeOwed"]);
       expect(batchItemTaken(1, record, OWN, null, itemReads([], { viewed: { routeChange: { grounds: "g", at: 0 } }, owed: null }))).toEqual({ refused: "Your change of work item 1's route in its view is not in routing.md yet: its commit is under way. Answer its route once Owlery has committed it." });
     });

@@ -7,7 +7,10 @@
 // (`notifier.ts`), or in the `ready` of a window that connects first. While a
 // window is connected it compares too and tells nobody, so the lists it holds
 // are the ones the window was sent last when that window leaves, and it knows
-// which ends of a way back and which merges left to the person were told.
+// which ends of a way back, which merges left to the person and which stops of
+// a release were told. The last hold of each merge stands in the store too, once
+// its notice went or a window was sent it, so a daemon that starts again tells
+// nobody of it once more, and tells of one that nobody was told of.
 import { keptLists, type Notice, noticesBetween, type NoticeLists, opensText, readOpens } from "../shared/notices";
 import type { PaneKindInfo } from "../shared/protocol-sessions";
 import type { ServerMessage } from "../shared/protocol";
@@ -44,14 +47,19 @@ export interface NoticesUses {
   run: typeof runNotifier;
   /** Writes one line to the daemon's log. */
   log: (line: string) => void;
+  /** The last hold told of the merge of each work item of the store, by its id, as the daemon before this one left it (`repositories.ts#StoredWorkItem.mergeTold`). */
+  mergesTold: () => Iterable<readonly [number, string]>;
+  /** Keeps in the store the last hold of a work item's merge that was told (`repositories.ts#RepositoryStore.toldMerge`). */
+  keepTold: (workItemId: number, hold: string) => void;
 }
 
-/** A gathered notice, with the work items it tells of, by their ids. */
+/** A gathered notice, with the work items it tells of, by their ids, and the ones of them whose merge's hold is told as it goes. */
 interface Gathered extends Notice {
   of: readonly number[];
+  holds: readonly number[];
 }
 
-/** The work items a notice tells of: the one a click on it opens, or those of the request it opens. */
+/** The work items a notice tells of: the one a click on it opens, or those of the request it opens, and none for a release, which tells of no single one. */
 function workItemsOf({ opens }: Notice, { workItems }: NoticeLists): number[] {
   const target = readOpens(opens);
   if (target.at === "work-item") return [target.workItemId];
@@ -97,20 +105,26 @@ function toTell(gathered: readonly Gathered[]): Notice[] {
 export class NoticesSubject {
   /** What the comparison reads of the last lists, or null before the first. */
   private last: NoticeLists | null = null;
-  /** Whether the daemon has read git and the pull requests once since its start. What it finds until then happened before it ran, or is on the screen of the window that started it. */
+  /** Whether what the daemon finds with no window connected is told: once a window was sent the lists, which raises what comes after them until it leaves, or once the daemon has read git and the pull requests since its start. What it finds before either happened before it ran. */
   private begun = false;
   private closed = false;
   /** The cleared commit of the last way back's end found for each work item, by its id, whether a window told it or the daemon. */
   private readonly endsTold = new Map<number, string>();
-  /** The last merge left to the person found for each work item, by its id, whether a window told it or the daemon. */
-  private readonly mergesLeftTold = new Map<number, string>();
+  /** The last merge left to the person found for each work item, by its id, whether a window told it or the daemon, this one or one before it. */
+  private readonly mergesLeftTold: Map<number, string>;
+  /** The work items whose last hold no window was sent and no notice has told yet, by their ids, so the store does not hold it as told. */
+  private readonly untold = new Set<number>();
+  /** The last stop found of each release's close, by the release's id, whether a window told it or the daemon. */
+  private readonly releaseStopsTold = new Map<number, string>();
   private gathered: Gathered[] = [];
   private timer: NodeJS.Timeout | undefined;
   /** When the next notices may go at the soonest, on the process's own clock, which a change of the system's does not move. */
   private nextAt = 0;
   private readonly runs = new Set<NotifierRun>();
 
-  constructor(private readonly options: NoticesOptions, private readonly uses: NoticesUses) {}
+  constructor(private readonly options: NoticesOptions, private readonly uses: NoticesUses) {
+    this.mergesLeftTold = new Map(uses.mergesTold());
+  }
 
   /** Takes the end of the first whole read of git and of the pull requests since the daemon's start. From then on a change with no window connected is told. */
   begins(): void {
@@ -119,23 +133,45 @@ export class NoticesSubject {
 
   /** Takes the lists the daemon has just built for a `ready` or an `inbox`, before a client is sent them: what changed since the last ones is gathered where no window is connected, and told by the window itself otherwise. */
   take(lists: NoticeLists): void {
-    const { last } = this;
-    const found = last === null ? [] : noticesBetween({ before: last, now: lists, paneKinds: this.options.paneKinds, inFront: null, endsTold: this.endsTold, mergesLeftTold: this.mergesLeftTold });
+    const { last, endsTold, mergesLeftTold, releaseStopsTold } = this;
+    const stood = new Map(mergesLeftTold);
+    const found = last === null ? [] : noticesBetween({ before: last, now: lists, paneKinds: this.options.paneKinds, inFront: null, endsTold, mergesLeftTold, releaseStopsTold });
     this.last = keptLists(lists);
     const ids = new Set([...lists.workItems, ...lists.archived].map(({ id }) => id));
-    for (const told of [this.endsTold, this.mergesLeftTold]) for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
-    if (found.length === 0 || !this.begun || this.closed || this.uses.windowStands()) return;
-    this.gathered.push(...found.map((notice) => ({ ...notice, of: workItemsOf(notice, lists) })));
+    for (const told of [endsTold, mergesLeftTold]) for (const id of told.keys()) if (!ids.has(id)) told.delete(id);
+    const releases = new Set((lists.releases ?? []).map(({ id }) => id));
+    for (const id of releaseStopsTold.keys()) if (!releases.has(id)) releaseStopsTold.delete(id);
+    const windowStands = this.uses.windowStands();
+    const gathered = found.map((notice) => {
+      const of = workItemsOf(notice, lists);
+      return { ...notice, of, holds: of.filter((id) => mergesLeftTold.get(id) !== stood.get(id)) };
+    });
+    if (!windowStands) for (const { holds } of gathered) for (const id of holds) this.untold.add(id);
+    this.keepTold();
+    if (gathered.length === 0 || !this.begun || this.closed || windowStands) return;
+    this.gathered.push(...gathered);
     this.timer ??= setTimeout(() => this.handOn(), Math.max(this.options.noticeGatherMs ?? GATHER_MS, this.nextAt - performance.now()));
   }
 
-  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back and the merges left to the person already told. A field with nothing to say is absent. */
-  forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold" | "mergesLeftTold"> {
+  /** Keeps in the store the last hold found of each merge, but one nobody was told of yet (`repositories.ts#StoredWorkItem.mergeTold`). The lists go to the clients whether or not that is written, so a write the disk refuses is said on one line of the log, and the store's next write holds it. */
+  private keepTold(): void {
+    try {
+      for (const [id, hold] of this.mergesLeftTold) if (!this.untold.has(id)) this.uses.keepTold(id, hold);
+    } catch (error) {
+      this.uses.log(`which merges you were told of was not written: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back, the merges left to the person and the stops of releases already told. A field with nothing to say is absent. The window's lists show each hold, so none is untold after it, and what the daemon finds once that window left is told, though its first whole read has not ended. */
+  forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold" | "mergesLeftTold" | "releaseStopsTold"> {
+    this.untold.clear();
+    this.begun = true;
     const notices = this.taken();
     return {
       ...(notices.length === 0 ? {} : { notices }),
       ...(this.endsTold.size === 0 ? {} : { wayBacksTold: [...this.endsTold].map(([workItemId, commit]) => ({ workItemId, commit })) }),
       ...(this.mergesLeftTold.size === 0 ? {} : { mergesLeftTold: [...this.mergesLeftTold].map(([workItemId, refusal]) => ({ workItemId, refusal })) }),
+      ...(this.releaseStopsTold.size === 0 ? {} : { releaseStopsTold: [...this.releaseStopsTold].map(([releaseId, stop]) => ({ releaseId, stop })) }),
     };
   }
 
@@ -152,11 +188,16 @@ export class NoticesSubject {
     for (const run of this.runs) run.end();
   }
 
-  /** What goes for the gathered notices, which are gathered no more. */
+  /** What goes for the gathered notices, which are gathered no more. A hold one of them tells of is told from then on, but where the daemon closes, which drops them. */
   private taken(): Notice[] {
     clearTimeout(this.timer);
     this.timer = undefined;
-    return toTell(this.gathered.splice(0));
+    const gathered = this.gathered.splice(0);
+    if (!this.closed) {
+      for (const { holds } of gathered) for (const id of holds) this.untold.delete(id);
+      this.keepTold();
+    }
+    return toTell(gathered);
   }
 
   /** Hands the gathered notices to the program, once: a run that fails is said on one line of the log and not tried again. */

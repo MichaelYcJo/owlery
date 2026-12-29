@@ -176,4 +176,24 @@ describe("the order of the daemon's changes", () => {
     await settled();
     expect([said, begun, queue["orders"].size]).toEqual([["refused", "after it ended"], ["after it"], 0]);
   });
+
+  it.each(["a step", "a step that fails", "a step of no repository", "git's answer for a folder"])("says that something is under way from the ask of %s until it has ended, and nothing before and after (#2049, S9)", async (what) => {
+    const { queue, ask, end, answer } = queueOver("/work/one");
+    expect(queue.underWay()).toBeUndefined();
+    let last = (): void => undefined;
+    const held = new Promise<void>((resolve, reject) => (last = what === "a step that fails" ? () => reject(new Error("refused")) : resolve));
+    if (what === "a step") ask("one", { repository: 1 }, true);
+    else if (what === "a step that fails") void queue.queue({ repository: 1 }, () => held).catch(() => undefined);
+    else if (what === "a step of no repository") void queue.first(() => held);
+    else ask("in a folder", { folder: "/work/one/src" });
+    let over = false;
+    void queue.underWay()?.then(() => (over = true));
+    await settled();
+    expect([over, queue.underWay() === undefined]).toEqual([false, false]);
+    last();
+    if (what === "a step") end("one");
+    if (what === "git's answer for a folder") answer("/work/one/src", "/work/one");
+    await settled();
+    expect([over, queue.underWay()]).toEqual([true, undefined]);
+  });
 });

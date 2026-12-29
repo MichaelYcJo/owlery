@@ -60,8 +60,10 @@ function world() {
   };
   /** The remote's `main`, as GitHub names it in its comparison. */
   const named = (): string => git(remote, "rev-parse", "refs/heads/main").trim();
-  const says = ({ folder = made.repo, head = at("release/next"), tip = named() }: { folder?: string; head?: string; tip?: string | null } = {}) => baseChangeSays({ folder, cli }, { remote: "origin", base: "main", branch: "release/next", head, tip: tip ?? undefined });
-  return { ...made, remote, ended, at, commit, toMain, onMain, named, says };
+  const judged = ({ folder = made.repo, head = at("release/next"), tip = named() }: { folder?: string; head?: string; tip?: string | null } = {}) => baseChangeSays({ folder, cli }, { remote: "origin", base: "main", branch: "release/next", head, tip: tip ?? undefined });
+  /** The sentence alone of what `judged` gives. */
+  const says = async (given?: Parameters<typeof judged>[0]): Promise<string | null> => (await judged(given))?.why ?? null;
+  return { ...made, remote, ended, at, commit, toMain, onMain, named, judged, says };
 }
 
 /** The tree of git's own merge of two commits, or a failure where they conflict. */
@@ -105,6 +107,8 @@ describe("what of the default branch holds a release's merge", () => {
     const why = "so Owlery cannot tell what the commits `release/next` lacks change, does not merge the release's pull request, and reads it again.";
     expect(await w.says()).toBe(`GitHub names ${hotfix.slice(0, 7)} as the newest commit of \`main\`, and the fetch from \`origin\` brought ${release.slice(0, 7)}, ${why} Where this stays, have \`origin\` fetch from GitHub itself, or merge the pull request on GitHub yourself.`);
     expect(await w.says({ tip: null })).toBe(`GitHub did not name the newest commit of \`main\`, ${why}`);
+    // Neither tip was read as GitHub names it, so a later read may answer otherwise (#2016's H3).
+    for (const tip of [w.named(), null]) expect(await w.judged({ tip }), String(tip)).toMatchObject({ readFailed: true });
     // Once the two name one tip, it is judged.
     expect(await w.says({ tip: release })).toBeNull();
   });
@@ -213,6 +217,8 @@ describe("what of the default branch holds a release's merge", () => {
     two.onMain(() => git(two.repo, "merge", "--quiet", "--no-ff", "-m", "Release 1", release));
     git(two.repo, "merge", "--quiet", "--no-ff", "-m", "the hotfix", hotfix);
     expect(await two.says()).toBe(untold("more than one newest commit"));
+    // Only a person ends what git read and could not tell (#2016's H3).
+    for (const w of [none, two]) expect(await w.judged()).not.toHaveProperty("readFailed");
   });
 
   it("carries git's words where the fetch fails, and where the clone does not hold the head (S7)", async () => {
@@ -224,6 +230,7 @@ describe("what of the default branch holds a release's merge", () => {
     const failed = await w.says({ tip });
     expect(failed).toContain(`${opening}git fetch exited with code 128: `);
     expect(failed).toContain("remote.git");
+    expect(await w.judged({ tip })).toMatchObject({ readFailed: true });
   });
 
   it("ends a fetch under way at the daemon's close and gives a sentence, so no merge goes on (S8)", async () => {

@@ -91,6 +91,18 @@ describe("runsNothing", () => {
     expect(runsNothing({ type: "ready", ...lists })).toBe(false);
   });
 
+  it("is true of a daemon that only waits, for the checks of a pull request and for the work a build is built after (#2049, S16)", () => {
+    const waits = [
+      { id: 5, chain: null, pullRequest: { state: "open", checks: "pending" } },
+      { id: 6, chain: { state: "rested", waits: "prerequisites" } },
+    ];
+    expect(runsNothing({ type: "ready", ...IDLE, workItems: [...IDLE.workItems, ...waits] })).toBe(true);
+  });
+
+  it("is false where the daemon says that a change is under way, whatever its lists hold (#2049, S9)", () => {
+    expect(runsNothing({ type: "ready", ...IDLE, changing: true })).toBe(false);
+  });
+
   it("is false where one of the three lists is missing or no list, as a daemon of a build before the repositories sends them", () => {
     expect(runsNothing({ type: "ready" })).toBe(false);
     expect(runsNothing({ type: "ready", ...IDLE, sessions: undefined })).toBe(false);

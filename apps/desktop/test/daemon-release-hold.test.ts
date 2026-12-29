@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdSays } from "../src/daemon/release-hold";
-import { settleBranch } from "../src/daemon/release-settle";
+import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
@@ -100,7 +100,7 @@ async function waiting(release: Release) {
  * release itself: the first is the release's own, made after it opened, its
  * pull request #1 merged, and the second belongs to no release, with the
  * pull request #2 open into `release/x`, or with none where `opened` is
- * false. Where `late` says, the second is the release's own too. The remote's `release/x` holds the files given, and the release
+ * false. Where `late` says, the second is the release's own too. `by` says whose merge the release's answer names, Owlery's where the case gives none. The remote's `release/x` holds the files given, and the release
  * reads `open` with the close given. The close's calls of `gh`, which run in
  * the repository's folder, are answered by `release-settle-world.ts#settleGh`
  * in the folder `close-gh`, where `set` and `unset` write, and each other
@@ -109,7 +109,7 @@ async function waiting(release: Release) {
  * release's close every 200 ms, and each pull request and the repository's
  * open ones at its start and again after `restMs`, with a client.
  */
-async function beside(files: Record<string, string>, close: Release["close"], opened = true, late = false) {
+async function beside(files: Record<string, string>, close: Release["close"], opened = true, late = false, by: "owlery" | "person" = "owlery") {
   const stood = await standing(cleanups, TITLES, { world: twoWork });
   await stood.d.close();
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
@@ -144,7 +144,7 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   const release = heldRelease({ state: "open", close });
-  writeRelease(stood.runDir, { ...release, answers: { ...release.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } });
+  writeRelease(stood.runDir, { ...release, answers: { ...release.answers, releaseMerge: { by, words: releaseMergeWords(by, "main"), at: NOW } } });
   const start = async (restMs = 60_000) => {
     const c = await client(await stood.start({ gh: [gh], prPollMs: restMs, prRestPollMs: restMs, releaseClose: true, releaseCloseMs: 200 }), cleanups);
     await c.message("ready");
@@ -251,6 +251,8 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     w.openSecond();
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
     expect(c.workItem(w.second.id)?.pullRequest?.held).toBe(HELD);
+    // A check that runs ends by itself, once the close reads the second's pull request as one the hold keeps back (#2017, round 3).
+    await c.until(() => (latestRelease(c.messages)?.close?.says?.startsWith("A check on the head of the release's pull request #91") === true && c.workItem(w.second.id)?.pullRequest?.heldForPerson === undefined ? true : undefined));
     w.unset("pending-91");
     await c.chain(w.second.id, "rested");
     expect(latestRelease(c.messages)).toMatchObject({ state: "closed", close: { pullRequest: { number: 91 }, holdsSince: NOW } });
@@ -258,7 +260,15 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91"], ["merged 2"]]);
   });
 
-  it("lifts the hold once the release's merged work item is archived while the settle's pull request is open, so the release's late delegated work item merges, and then waits for that settle's pull request, which it names, and goes on to a new settle and the tag once it is closed (A6d)", async () => {
+  it("marks the merge it holds back as a person's while the settle's pull request waits for their merge, before the release has a pull request of its own (#2017, round 3)", async () => {
+    const w = await beside({ [`${T}/1-a/routing.md`]: "# Routing\n" }, closeOf({ pullRequest: null, holdsSince: NOW }), true, false, "person");
+    const c = await w.start(200);
+    await c.until(() => (c.workItem(w.second.id)?.pullRequest?.heldForPerson === true ? true : undefined));
+    expect(c.workItem(w.second.id)?.pullRequest).toMatchObject({ held: HELD, releaseHold: "0.8.0" });
+    expect(latestRelease(c.messages)).toMatchObject({ state: "open", close: { pullRequest: null, says: settleSays.waits(91, BASE), heldForPerson: true } });
+  });
+
+  it("lifts the hold once the release's merged work item is archived while the settle's pull request is open, so the release's late delegated work item merges, and then waits for that settle's pull request, which it names and stops at for the person, as it did not while that late work was still to merge, and goes on to a new settle and the tag once it is closed (A6d, S12 and S13 of #2016)", async () => {
     const w = await beside({ [`${T}/1-a/routing.md`]: "# Routing\n" }, closeOf({ pullRequest: null, holdsSince: NOW }), true, true);
     // A check of the settle's pull request #91 runs, so Owlery does not merge it.
     w.set("pending-91");
@@ -273,6 +283,8 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     w.listInto(late, pullLine(91, SETTLE_TITLE, "open"));
     await c.until(() => (latestRelease(c.messages)?.close?.says === `Waits for the pull requests open into \`${BASE}\` to merge or close: #91 (${SETTLE_TITLE}).` ? true : undefined));
     expect(latestRelease(c.messages)).toMatchObject({ state: "open", close: { holdsSince: null } });
+    const stops = c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []) : [])).flatMap(({ close }) => close?.stops?.at ?? []);
+    expect([...new Set(stops)]).toEqual(["#91"]);
     w.set("closed-91");
     w.listInto(late, pullLine(91, SETTLE_TITLE, "closed"));
     await c.until(() => (latestRelease(c.messages)?.state === "closed" ? true : undefined));

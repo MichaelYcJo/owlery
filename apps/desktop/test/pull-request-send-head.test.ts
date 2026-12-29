@@ -44,6 +44,9 @@ const clearedWork = world(() => {
   return made;
 });
 
+/** A work item made before every line of git's logs, in a repository with no other. */
+const OWN = { createdAt: 0, beside: [] };
+
 /** A call of the stand-in for gh by its first four arguments, as `pr list --head <branch>`. */
 const heads = (call: readonly string[]): string => call.slice(0, 4).join(" ");
 
@@ -55,7 +58,7 @@ const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--
  * and a stand-in for gh: the remote, the stand-in, and `send`, which sends
  * the worktree's head as the pull request stage does, for a work item that
  * stores the pull request of the address `follows` or none, and gives the
- * sentence it throws, or `sent` where it threw none. `asked` holds what was
+ * sentence it throws, or `sent` where it threw none, under the title given. `asked` holds what was
  * asked before each create (`Sending.beforeCreate`), which throws `refuses`
  * where the case gives it.
  */
@@ -75,10 +78,10 @@ async function cleared() {
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
   const asked: SentBranch[] = [];
-  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null): Promise<string> => {
+  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null, title = "Cleared work"): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, title: "Cleared work", testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -137,6 +140,26 @@ describe("the sending of a cleared head", () => {
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${exampleOnly}`, `main ${on.main}`]);
   });
 
+  it("opens the pull request with a title that closes no issue and names nobody, and names the commit of the branch whose message closes one in the body it opens, in the one it ties and in the one the watch rewrites (#2063, S9 and S13)", async () => {
+    const on = await cleared();
+    git(on.repo, "commit", "--quiet", "--allow-empty", "-m", "fix: greet the person\n\nFixes #12");
+    const names = `\n\n- \`${head(on.repo).slice(0, 7)}\` says \`Fixes #12\`.\n\n`;
+    expect(await on.send("main", null, null, "Crash after closes #12 for @name")).toBe("sent");
+    const created = on.gh.calls().findIndex((call) => call[1] === "create");
+    const call = on.gh.calls()[created] ?? [];
+    expect(call[call.indexOf("--title") + 1]).toBe("Crash after closes `#12` for `@name`");
+    const body = on.gh.bodies()[created] ?? "";
+    expect(body).toContain(names);
+    // The body of a pull request opened before Owlery named such a commit gains it when it is tied, and when the watch follows a head.
+    const listed = { number: 1, url: PULL_REQUEST_URL, headRefOid: on.main, body: body.replace(names, "\n\n"), isCrossRepository: false };
+    on.gh.answer("list", { out: JSON.stringify([listed]) });
+    expect(await on.send()).toBe("sent");
+    const at = head(on.repo);
+    await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null) });
+    const edits = on.gh.calls().flatMap((each, index) => (each[1] === "edit" ? [on.gh.bodies()[index]] : []));
+    expect(edits).toEqual([body, body]);
+  });
+
   it("pushes the head to the branch the remote holds the work item's branch under and ties the pull request listed there, where the person pushed it under another name, and makes no branch of the local name or second pull request (#1473)", async () => {
     const on = await cleared();
     on.pushedUnder("person-named");
@@ -162,7 +185,7 @@ describe("the sending of a cleared head", () => {
     expect(await other.send("main", null, "none may open")).toBe("none may open");
     expect([other.upstream(), other.gh.calls().some((call) => call[1] === "create")]).toEqual(["refs/heads/person-named", false]);
     // The look then finds a pull request the person opens from either branch, the pushed one among them (round 1 finding 3).
-    expect(pushedAs(BRANCH, await branchRefs(other.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: other.repo, branch: BRANCH }) }]), "main")).toEqual(["person-named", BRANCH]);
+    expect(pushedAs(BRANCH, await branchRefs(other.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: other.repo, branch: BRANCH }), earlier: OWN }]), "main")).toEqual(["person-named", BRANCH]);
     expect(await other.send()).toBe("sent");
     expect([other.asked, other.upstream()]).toEqual([[both, both], `refs/heads/${BRANCH}`]);
 
@@ -201,7 +224,7 @@ describe("the sending of a cleared head", () => {
     const prunedAs = async (remote: string, name: string, { baseBranch = "main", directory = DIRECTORY as string | null } = {}): Promise<string | undefined> => {
       git(on.repo, "config", `branch.${BRANCH}.remote`, remote);
       git(on.repo, "config", `branch.${BRANCH}.merge`, `refs/heads/${name}`);
-      const refs = await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory }]);
+      const refs = await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory, earlier: OWN }]);
       expect([pushedAs(BRANCH, refs, baseBranch), pushedTo(BRANCH, refs, baseBranch)]).toEqual([name === BRANCH ? [BRANCH] : [], BRANCH]);
       return refs.pruned.get(BRANCH);
     };
@@ -218,7 +241,7 @@ describe("the sending of a cleared head", () => {
   it("reads the branch under the upstream's name alone where another person's branch of the local name stands on the remote, so the look adopts no pull request of theirs, and under both once that branch holds the work item's records (#1899, round 2 finding 1)", async () => {
     const on = await cleared();
     on.pushedUnder("person-named");
-    const refs = () => branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }) }]);
+    const refs = () => branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }), earlier: OWN }]);
     const adopted = async (): Promise<string[]> => {
       const urls: string[] = [];
       const item = { id: 1, archivedAt: null, branch: BRANCH, baseBranch: "main", worktree: on.repo, pullRequest: null };
@@ -273,7 +296,7 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "push", "--quiet", "upstream", `${recordsAt}:refs/heads/person-named`);
     git(on.repo, "config", `branch.${BRANCH}.remote`, "upstream");
     git(on.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/person-named");
-    const read = async (baseBranch: string): Promise<string[]> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }) }]), baseBranch);
+    const read = async (baseBranch: string): Promise<string[]> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }), earlier: OWN }]), baseBranch);
     expect([await read("main"), await read("upstream/main")]).toEqual([[], ["person-named"]]);
     expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: recordsAt, body: "The person's words\n", isCrossRepository: false }], "upstream/main")).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
@@ -310,7 +333,7 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "branch", "--quiet", "-D", "built");
     expect([on.upstream(), git(on.repo, "reflog", "show", "--format=%gs", `refs/heads/${BRANCH}`, "--").trim().split("\n").at(-1)]).toEqual(["refs/heads/release", "branch: Created from HEAD"]);
     // The look reads the same name, so it takes the branch as never pushed and adopts no pull request of `release` for the work item.
-    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }) }]), "main")).toEqual([]);
+    expect(pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch: "main", directory: directoryFromTop({ worktree: on.repo, branch: BRANCH }), earlier: OWN }]), "main")).toEqual([]);
     expect(await on.sendListing("release", [{ number: 9, url: "https://github.com/owner/project/pull/9", headRefOid: greeted, body: "The release\n", isCrossRepository: false }])).toBe("sent");
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${at}`, `main ${on.main}`, `release ${greeted}`]);
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
@@ -490,7 +513,7 @@ describe("the rewrite of a followed pull request's body", () => {
     ] as const) {
       writeFileSync(calls, "");
       standIn(gh, `echo "$4" >> '${calls}'; case "$4" in person-named) echo '${JSON.stringify(first.map(pull))}' ;; *) echo '${JSON.stringify(second.map(pull))}' ;; esac`);
-      expect(await followCleared({ cli: { ...on.cli, gh: [gh] }, worktree: on.repo, branches: ["person-named", BRANCH], url: pull(1).url, head: head(on.repo), bodyFile: join(on.base, "body.md"), body: () => Promise.reject(new Error("no body is owed")) })).toEqual({ listed: 2, branch: gives });
+      expect(await followCleared({ cli: { ...on.cli, gh: [gh] }, worktree: on.repo, branches: ["person-named", BRANCH], url: pull(1).url, from: on.main, head: head(on.repo), bodyFile: join(on.base, "body.md"), body: () => Promise.reject(new Error("no body is owed")) })).toEqual({ listed: 2, branch: gives });
       expect(readFileSync(calls, "utf8")).toBe(asked);
     }
   });

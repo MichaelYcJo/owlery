@@ -10,7 +10,8 @@
 // the bytes of the files and is the hunk `git apply` takes; `diff-text.ts`
 // reads them. An untracked file is read here, from disk, into the entry and
 // the hunk git prints for it once it is taken into the index with intent to
-// add.
+// add. What changed inside a submodule joins the source `unstaged` from
+// `diff-submodules.ts`.
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { lstat, open, readlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -18,6 +19,7 @@ import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource } from
 import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
+import { insideOf, withSubmodules } from "./diff-submodules";
 import { readDiff } from "./diff-text";
 import { onIndexCopy } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -50,8 +52,8 @@ export interface DiffBounds {
 /** A hash a client may name a commit by: four hex digits to the 64 of a SHA-256 name. A name is checked against it before git sees it, so no name reaches git as an option or as a revision of another form; a name of hex digits alone that git reads as a branch's or a tag's is refused after git reads it (`commitOf`). */
 export const COMMIT_HASH = /^[0-9a-f]{4,64}$/iu;
 
-/** What the options common to every diff the reads run say: no colour, no external program, no text conversion, no renames, and a submodule as its pointer alone, since under `diff.submodule=diff` git runs a `git diff` inside the submodule, which writes the submodule's index. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
-export const DIFF_OPTIONS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--submodule=short"];
+/** What the options common to every diff the reads run say, beside those every such git is given (`git-past-settings.ts`): no renames, and a submodule as its pointer alone, since under `diff.submodule=diff` git runs a `git diff` inside the submodule, which writes the submodule's index. A list of files takes these alone, since an option of the patch, `-U3` among them, would have git print every file's patch after the list; the read of one file's hunks adds them, and so does the read again of an index act (`index-acts.ts`). */
+export const DIFF_OPTIONS = ["--no-renames", "--submodule=short"];
 
 /** A source read to its sides, and the revisions `git diff` is given for it: two commits or trees, the index against a commit, or the worktree against the index, an unmerged path against our side. */
 interface Range {
@@ -310,24 +312,25 @@ const byBytes = (one: DiffFileEntry, other: DiffFileEntry): number => Buffer.com
 /**
  * The files a source changed, in git's order of their paths, and the two
  * sides it was read between, read now. The unstaged source lists each
- * untracked file git does not ignore as added. It throws the sentence a
- * source that cannot be read is refused with, and one that says how many
- * files a source changed past the bound.
+ * untracked file git does not ignore as added, and each submodule a file
+ * changed inside, or one Owlery could not look at (`diff-submodules.ts`). It
+ * throws the sentence a source that cannot be read is refused with, and one
+ * that says how many files a source changed past the bound.
  */
 export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; files: DiffFileEntry[] }> {
   const range = await rangeOf(place, source);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
   const printed = await onRange(place.worktree, range, (env) => gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES, env));
   if (printed === null) throw new Error(`The source changed more files than the ${String(listed)} the Changes tab lists.`);
-  const files = rawEntries(printed);
+  const tracked = rawEntries(printed);
+  const files = range.untracked ? await withSubmodules(place.worktree, tracked) : tracked;
   const untracked = range.untracked ? await untrackedPaths(place.worktree) : [];
   const count = files.length + untracked.length;
   if (count > listed) throw new Error(`The source changed ${String(count)} files, more than the ${String(listed)} the Changes tab lists.`);
   if (untracked.length > 0) {
     files.push(...(await inTurns(untracked, (path) => untrackedEntry(place.worktree, path))).flatMap((entry) => (entry === null ? [] : [entry])));
-    files.sort(byBytes);
   }
-  return { sides: range.sides, files };
+  return { sides: range.sides, files: range.untracked ? files.sort(byBytes) : files };
 }
 
 /** How many untracked files the list reads at once, so a worktree of many opens no more files than this together. */
@@ -380,8 +383,9 @@ async function untrackedBody(worktree: string, path: string): Promise<DiffFileBo
  * with the counts git gives; or gone, where the source no longer changes the
  * path. Only the file at the path is read, never the files under a folder of
  * that name. A file whose kind changed is the hunks of its deletion and of
- * its addition, in git's order. It throws the sentence a source that cannot
- * be read is refused with.
+ * its addition, in git's order. Of the unstaged source, a submodule's body
+ * holds what changed inside it too, beside the hunk of its commit where that
+ * moved. It throws the sentence a source that cannot be read is refused with.
  */
 export async function sourceFile(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<DiffFileBody> {
   return (await sourceFileRead(place, source, path, bounds)).body;
@@ -390,13 +394,15 @@ export async function sourceFile(place: DiffPlace, source: DiffSource, path: str
 /** What one path of a source holds, as `sourceFile` reads it, with the two sides the source was read between in the same read, as `sourceFiles` gives them. The add of a line comment reads it (`daemon-line-comments.ts`), and keeps both. */
 export async function sourceFileRead(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; body: DiffFileBody }> {
   const range = await rangeOf(place, source);
-  return { sides: range.sides, body: await onRange(place.worktree, range, (env) => bodyOf(place.worktree, range, path, bounds, env)) };
+  const body = await onRange(place.worktree, range, (env) => bodyOf(place.worktree, range, path, bounds, env));
+  const inside = range.untracked && (body.kind === "text" || body.kind === "gone") ? await insideOf(place.worktree, path) : null;
+  return { sides: range.sides, body: inside === null ? body : { kind: "text", hunks: body.kind === "text" ? body.hunks : [], submodule: inside } };
 }
 
 /** What one path holds between a source's revisions, as `sourceFile` states it, its diffs run in `env` (`onRange`). */
 async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds, env?: NodeJS.ProcessEnv): Promise<DiffFileBody> {
-  // Three lines of context and the prefixes `diff-text.ts` reads, whatever the repository's configuration sets for them.
-  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", "--src-prefix=a/", "--dst-prefix=b/", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
+  // Three lines of context, whatever git's configuration sets for them.
+  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
   if (printed === null) {
     const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES, env)) ?? "").find((entry) => entry.path === path);
     return counts === undefined ? { kind: "gone" } : { kind: "too-large", added: counts.added, removed: counts.removed };

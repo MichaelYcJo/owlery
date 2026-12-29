@@ -5,6 +5,7 @@
 
 import type { Usage } from "../../shared/protocol-ledger";
 import type { RoleStage } from "../../shared/protocol-roles";
+import type { ProcessEnd } from "../process-ends";
 import type { Stage } from "../workflow";
 
 /** What a call does, as its adapter reads it: it reads or writes the file at a path, runs a command, or does something else. */
@@ -19,8 +20,8 @@ export type RoleEvent =
   | { type: "result"; text: string; isError: boolean; usage: Usage | null; budget?: true }
   // What one model call of the turn used, reported as the call ends and before the turn's `result`: one model, with its four counts as they stood at the call's end, and no cost, on the turn and on the model. `converted` is as the adapter reads the session's login. An adapter whose agent does not report a call as it ends reports none. `cacheMs` is how long, in milliseconds, the provider keeps what the call wrote to its cache, the shorter where the call named two lifetimes, and is absent where it wrote nothing there or its agent names no lifetime.
   | { type: "used"; usage: Usage; cacheMs?: number }
-  // The agent's process ended. `errorOutput` is the last of what it printed on its error stream, and empty where it printed nothing there. Nothing follows it.
-  | { type: "exit"; exitCode: number; errorOutput: string }
+  // The agent's process ended, with the code it gave, or by the signal `signal` names, and then `exitCode` is null, since it gave none. `errorOutput` is the last of what it printed on its error stream, and empty where it printed nothing there. Nothing follows it.
+  | ({ type: "exit"; errorOutput: string } & ProcessEnd)
   // The agent asks to make one call, and makes none of it before `RoleRun.answer` is called with this `id`. `path` is the file a read or a write names, and null otherwise. `text` is what a person reads of the call: the path, the command, or the call's input, 2,000 characters at most, and a cut text ends with a mark that says so.
   | { type: "permission"; id: string; tool: string; action: PermissionAction; path: string | null; text: string }
   // The agent no longer waits for an answer to the request `id`.
@@ -54,7 +55,7 @@ export interface RoleStart {
   role?: RoleStage;
   accountDir?: string;
   refresh?: true;
-  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[]; own: readonly string[] };
+  commands?: { write: readonly string[]; refuse: readonly string[]; unread: readonly string[]; again: readonly string[]; own: readonly string[] };
   scratch?: string;
   model?: string | null;
   stage?: Stage;
@@ -82,17 +83,20 @@ export interface RoleAdapter {
    * over. `commands`, which the daemon gives with every role and never with
    * a refresh, are the absolute folders the session's commands may write in
    * (`write`) and are refused (`refuse`), the folders and files they read
-   * nothing of (`unread`), and the session's worktree and its repository's
-   * git folder (`own`): an adapter that launches a role runs its commands in
+   * nothing of (`unread`) and those of them they read again (`again`), each
+   * a path or a pattern, and the session's worktree and its repository's git
+   * folder (`own`): an adapter that launches a role runs its commands in
    * the operating system's sandbox, which lets them write in the `write`
    * folders and never in the `refuse` ones, refuses them the adapter's own
    * folders as well, and refuses them every read in the `unread` places,
-   * and in those where the adapter's agent keeps the person's login, which
-   * the adapter adds, but in `scratch`, in an `own` folder that such a place
-   * holds, and in what its agent itself has each command read
-   * first, such as Claude Code's snapshot of the person's shell setup in
-   * the session's config folder; one that cannot, or that is given a role
-   * with no `commands`, starts no session. `scratch`, which the daemon gives
+   * in those where the adapter's agent keeps the person's login and in those
+   * where the person's login shell moves one
+   * (`../credential-places.ts#movedPlaces`), which the adapter adds, but in
+   * the `again` places, in `scratch`, in an `own` folder that such a place
+   * holds, and in what its agent itself has each command read first, such as
+   * Claude Code's snapshot of the person's shell setup in the session's
+   * config folder; one that cannot, or that is given a role with no
+   * `commands`, starts no session. `scratch`, which the daemon gives
    * where the role's commands write in a scratch folder of the session's
    * own, is that folder, which the session's file tools reach as well.
    * `model`, which the daemon gives with a role where the order of

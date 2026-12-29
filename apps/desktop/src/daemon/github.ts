@@ -6,7 +6,7 @@
 // section and the inspection sheet, followed by the section of the
 // screenshots' links where the work item committed screenshots
 // (`shot-links.ts`).
-// This module reads no stored state and writes none: `daemon-pull-request.ts#PullRequestSubject.runPullRequest`
+// This module reads no stored state and writes none: `daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`
 // and `daemon-pull-request.ts#PullRequestSubject.readPullRequest` store what it gives, and the daemon arranges
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
@@ -27,8 +27,11 @@
 // request's head, which are `check-output.ts`'s, the reads a merge takes
 // of the rules on a branch, of the workflow runs of a head and of how a head
 // compares with its base, which are `merge-method.ts`'s, `head-runs.ts`'s and
-// `base-tip.ts`'s, and the call that reads what logins other than the
-// person's own wrote on a pull request, which is `pull-request-comments.ts`'s:
+// `base-tip.ts`'s, the call that reads the message GitHub would write into a
+// merge's commit, which is `merge-message.ts`'s, the call that reads what logins other than the
+// person's own wrote on a pull request, which is `pull-request-comments.ts`'s,
+// and the calls that read whether an issue a build waits for is done, which
+// are `issue-done-reads.ts`'s:
 // it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
@@ -45,13 +48,17 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import { isFindingStep } from "../shared/finding-step";
+import { isPersonHold } from "../shared/merge-left";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
+import type { MergeMessage } from "./merge-message";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
+import { costsTaken } from "./chain/costs-told";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
+import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
@@ -61,8 +68,10 @@ import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
+import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
+import { asCode } from "../shared/code-span";
 import { testRunnerBodySays } from "../shared/test-runner-says";
 import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
@@ -71,10 +80,10 @@ import { readUnplaced } from "./unplaced-checks";
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
 
-/** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed, where the options name no time. */
+/** How long the watch waits between two reads of an open pull request while a check of it runs, once more after a read found none for the first time (`watch-waits.ts#WatchWaits.soon`), while GitHub's head is not the commit the stage pushed, or while no read has said what became of a merge Owlery asked, where the options name no time. */
 export const PR_POLL_MS = 30_000;
 
-/** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say (`archived-pull-request.ts#ArchivedPullRequest`), and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
+/** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say (`archived-pull-request.ts#ArchivedPullRequest`), and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), and how long the hold of a build on the work it is built after and each issue it asks GitHub of rest between two reads while a chain rests on it (`daemon-prerequisites.ts#PrerequisitesSubject`), where the options name no time. */
 export const PR_REST_POLL_MS = 5 * 60_000;
 
 /** How long a pull request's body may be, in UTF-16 code units, as GitHub counts a body's characters. */
@@ -282,6 +291,9 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
 // ---------------------------------------------------------------------------
 // Where the branch goes.
 
+/** That git names no one remote a work item's branch goes to, which only a person changes (`pushTarget`). */
+export class NoRemoteNamed extends Error {}
+
 /**
  * The remote a work item's branch is pushed to, and the base its pull
  * request is opened against, as GitHub names a branch. Where the base branch
@@ -289,38 +301,51 @@ export function ghEnvironment(env: Record<string, string>): Record<string, strin
  * remote is that branch's and the base is its name there. Otherwise the base
  * is the local branch's name, or null where the work item has no base
  * branch, and the remote is the clone's one remote, or `origin` among
- * several. It throws, with the second half of a sentence, where none of
- * those names a remote.
+ * several. It throws, with the second half of a sentence, a `NoRemoteNamed`
+ * where none of those names a remote, and another error where git did not list
+ * the remotes.
  */
 export async function pushTarget(worktree: string, baseBranch: string | null): Promise<{ remote: string; base: string | null }> {
   if (baseBranch !== null && (await baseRef(worktree, baseBranch)) !== `refs/heads/${baseBranch}`) {
     const from = await remoteOf(worktree, baseBranch);
     if (from !== null) return { remote: from.remote, base: from.branch };
   }
-  const names = (await gitOut(worktree, ["remote"])).split("\n").filter((name) => name !== "").sort();
+  const listed = await gitRun(worktree, ["remote"]);
+  if (listed.code !== 0) throw new Error("git did not list the clone's remotes");
+  const names = listed.out.split("\n").filter((name) => name !== "").sort();
   const [only] = names;
   if (names.length === 1 && only !== undefined) return { remote: only, base: baseBranch };
   if (names.includes("origin")) return { remote: "origin", base: baseBranch };
-  if (names.length === 0) throw new Error("the clone has no remote to push the branch to");
+  if (names.length === 0) throw new NoRemoteNamed("the clone has no remote to push the branch to");
   const base = baseBranch === null ? "the work item has no base branch" : `the work item's base branch ${baseBranch} is on none of them`;
-  throw new Error(`the clone has the remotes ${joined(names)}, none of them named origin, and ${base}, so Owlery cannot tell which to push to`);
+  throw new NoRemoteNamed(`the clone has the remotes ${joined(names)}, none of them named origin, and ${base}, so Owlery cannot tell which to push to`);
 }
+
+/** Git's run with the arguments in a folder, given what `git-past-settings.ts` states for its command beside them, with no prompt. */
+const gitRun = (cwd: string, args: readonly string[]): ReturnType<typeof runProcess> => runProcess("git", pastSettings(args), { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
 
 /** What git prints for the arguments in a folder, or the empty text where it fails. */
 async function gitOut(cwd: string, args: readonly string[]): Promise<string> {
-  const ended = await runProcess("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>, limitMs: GITHUB_LIMIT_MS });
+  const ended = await gitRun(cwd, args);
   return ended.code === 0 ? ended.out : "";
 }
 
 /**
  * The title a work item's pull request is opened with: the work item's
  * title, and where that is empty, the subject of the oldest commit the
- * branch holds after its base commit, cut at `TITLE_LIMIT` characters.
+ * branch holds after its base commit. GitHub writes it into a merge's
+ * message, so it is quieted (`quiet-text.ts#quietTitle`): it closes no issue
+ * there and notifies nobody. Its end is cut until the quieted title holds
+ * no more than `TITLE_LIMIT` characters.
  */
 export async function pullRequestTitle(worktree: string, title: string, baseCommit: string | null, head: string): Promise<string> {
   let chosen = title.trim();
   if (chosen === "" && baseCommit !== null) chosen = firstLine(await gitOut(worktree, ["log", "--reverse", "--format=%s", `${baseCommit}..${head}`])) ?? "";
-  return Array.from(chosen).slice(0, TITLE_LIMIT).join("");
+  const characters = Array.from(chosen);
+  for (let kept = TITLE_LIMIT; ; kept -= 1) {
+    const quiet = quietTitle(characters.slice(0, kept).join(""));
+    if (Array.from(quiet).length <= TITLE_LIMIT) return quiet;
+  }
 }
 
 /**
@@ -358,6 +383,17 @@ export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" 
   }
 }
 
+/** The commit the branch `name` stands at on the remote now, or null where the remote holds no such branch, as `git ls-remote` gives it with the person's git, under the bounds of `pushCommit`. It throws, with the second half of a sentence, where git did not end well. */
+export async function remoteBranchHead(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, name: string): Promise<string | null> {
+  const ref = `refs/heads/${name}`;
+  const ended = await runProcess("git", pastSettings(["ls-remote", remote, ref]), { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+  const why = whyFailed(`git ls-remote ${remote}`, ended, cli.limitMs);
+  if (why !== null) throw new Error(why);
+  // git matches a name at its end too, so the line of the whole name is taken.
+  const line = ended.out.split("\n").find((each) => each.split("\t")[1] === ref);
+  return line?.split("\t")[0] ?? null;
+}
+
 /**
  * Writes the remote's branch `as` as the local branch `branch`'s upstream with
  * `git config`, which a push that names a commit does not set, in the folder
@@ -387,10 +423,10 @@ export async function writeUpstream(run: Pick<GitHubCli, "cwd" | "env" | "limitM
 // ---------------------------------------------------------------------------
 // The calls of `gh`.
 
-/** Runs `gh <group> <call>` with the arguments, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
-export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false): Promise<string> {
+/** Runs `gh <group> <call>` with the arguments, and with `input` on its standard input where one is given, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
+export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false, input?: string): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd, ...(input === undefined ? {} : { input }) });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;
@@ -541,11 +577,15 @@ export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> 
  * Merges a pull request by its address with the method given, through `gh
  * pr merge <url> --<method> --match-head-commit <head>`: GitHub refuses the
  * merge where the pull request's head is no longer `head`, the commit the
- * daemon read the inspection at. It throws, with what `gh` said, where the
+ * daemon read the inspection at. Where `message` is one, the call hands
+ * GitHub the commit's subject and, on its standard input, its body, and where
+ * it is null GitHub writes the message itself (`merge-message.ts`). It throws, with what `gh` said, where the
  * call did not end well, a merge GitHub refused among it.
  */
-export async function mergePullRequest(cli: GitHubCli, url: string, method: MergeMethod, head: string): Promise<void> {
-  await pr(cli, "merge", [url, `--${method}`, "--match-head-commit", head]);
+export async function mergePullRequest(cli: GitHubCli, url: string, method: MergeMethod, head: string, message: MergeMessage | null): Promise<void> {
+  const call = [url, `--${method}`, "--match-head-commit", head];
+  if (message === null) await pr(cli, "merge", call);
+  else await ghCall(cli, "pr", "merge", [...call, "--subject", message.subject, "--body-file", "-"], false, message.body);
 }
 
 // ---------------------------------------------------------------------------
@@ -560,7 +600,7 @@ export interface BodyRecords {
   changelog: string | null;
   /** The newest run block of `trail/gate.md`, from fence to fence. */
   gate: string[] | null;
-  /** Each decision of `decisions.md`: what was decided, its grounds and its state. */
+  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person (`chain/costs-told.ts#costsTaken`), which may tell of a hole nobody has mended. */
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
@@ -599,8 +639,8 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
-    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds }] : [])),
+    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds: costsTaken(grounds).line, state: state.is })),
+    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds: costsTaken(grounds).line }] : [])),
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
@@ -621,11 +661,11 @@ export function inspectionSection(records: Pick<BodyRecords, "directory" | "bloc
   return [SECTION_OPEN, "## Inspection", "", `The newest verdict of \`${under(records.directory, "inspection.md")}\`. An inspection binds the commit it names, and the check \`inspection\` says whether it holds at this pull request's head commit:`, "", ...records.block, ...(records.testRunner === null ? [] : ["", testRunnerBodySays(records.testRunner)]), SECTION_CLOSE].join("\n");
 }
 
-/** One finding's line of a round's list: its number, its symptom as a sentence, each place in code, its severity, its close, and the earlier finding or round it names. */
+/** One finding's line of a round's list: its number, its symptom as a sentence, each place in code, its severity, its close, and the earlier finding or round it names. The line is quieted whole (`quiet-text.ts#quietText`), since a backtick in the symptom pairs with one of a place. */
 function findingText(line: FindingLine): string {
   const says = /[.!?]$/u.test(line.says) ? line.says : `${line.says}.`;
-  const places = line.places.length === 0 ? "" : ` ${line.places.map((place) => `\`${place}\``).join(", ")}.`;
-  return `- ${String(line.number)}. ${says}${places} ${line.severity}. ${line.close}.${line.names === null ? "" : ` ${line.names}`}`;
+  const places = line.places.length === 0 ? "" : ` ${line.places.map(asCode).join(", ")}.`;
+  return quietText(`- ${String(line.number)}. ${says}${places} ${line.severity}. ${line.close}.${line.names === null ? "" : ` ${line.names}`}`);
 }
 
 /** One row of a Markdown table, an empty cell written as one space. */
@@ -646,8 +686,10 @@ function listedRounds(back: Back): number {
 
 /**
  * The back's section of a body, as Markdown between its two marker lines:
+ * `closings`, what the body says of the commits whose message closes an
+ * issue (`closing-commits.ts#closingCommitsSays`), where it says anything,
  * the head's sentences, each round under its title with one line for each
- * finding, the sentence of a round with none and the lines of its record not
+ * finding, in which nothing a role wrote acts on GitHub (`findingText`), the sentence of a round with none and the lines of its record not
  * read, one table of every stage the ledger holds, the frame's, each phase's
  * build's and a ruling during the build's first, as the window's sheet
  * stands them before the rounds, then the rounds' stages and those after
@@ -658,11 +700,11 @@ function listedRounds(back: Back): number {
  * sessions outside the chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
- * names the round's record. Every line it writes opens with `#`, `-` or `|`,
+ * names the round's record, and `closings` never gives way. Every line it writes opens with `#`, `-` or `|`,
  * or is a sentence of the composition's own, so none is a marker line.
  */
-export function backSection(back: Back, directory: string, held = 0): string {
-  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
+export function backSection(back: Back, directory: string, held = 0, closings: string | null = null): string {
+  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...(closings === null ? [] : [closings]), ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
 }
 
 /** The blocks of the back's section under its heading, as `backSection` writes them, with no head where the back holds no sentence there: the part a section of the ledger's export holds too (`ledger-export.ts#ledgerDocument`). */
@@ -696,15 +738,17 @@ const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as 
  * stands decided, with why it is costly to undo, its grounds and, where the
  * merge given to Owlery waits for its read, where that is, then each
  * step left for the person that holds no finding (`BodyRecords.steps`),
- * with how they take it and why, under `## Read before merging`. Null where
+ * with how they take it and why, under `## Read before merging`. Each reads
+ * as its role wrote it and acts on nothing on GitHub (`quiet-text.ts#quietText`),
+ * its lines quieted as one text, since they are one paragraph. Null where
  * neither stands. Every line it writes opens with `#` or `-`, is two spaces
  * and a word, or is empty, so none is a marker line.
  */
 export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">): string | null {
   if (records.heavy.length === 0 && records.steps.length === 0) return null;
   const parts = ["## Read before merging"];
-  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => `- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`).join("\n"));
-  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => `- ${does}\n  How: ${how}\n  Grounds: ${grounds}`).join("\n"));
+  if (records.heavy.length > 0) parts.push("### Heavy decisions", records.heavy.map(({ decided, heavy, grounds, waits }) => quietText(`- ${decided}\n  Heavy: ${heavy}\n  Grounds: ${grounds}${waits === true ? `\n  Merge: ${READ_IN_OWLERY}` : ""}`)).join("\n"));
+  if (records.steps.length > 0) parts.push("### Steps left for you", records.steps.map(({ does, how, grounds }) => quietText(`- ${does}\n  How: ${how}\n  Grounds: ${grounds}`)).join("\n"));
   return parts.join("\n\n");
 }
 
@@ -714,7 +758,9 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
- * gate and each decision made without asking. Where the body would pass
+ * gate and each decision made without asking. The changelog and each decision
+ * are quieted (`quiet-text.ts#quietText`), and the length counted is that of
+ * the quieted text. Where the body would pass
  * `limit` UTF-16 code units, the parts below the section of the links are
  * replaced, the last first, by a line under the part's heading that names
  * its record, and then each round's list of findings gives way, the last
@@ -723,24 +769,25 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * a marker line (`markerOf`) of any of Owlery's sections is replaced so
  * whatever the body's length, since neither the replacing of a section nor
  * the check reads a fence when it counts marker lines: the body holds each
- * marker once. Read before merging, the inspection section and the links are
+ * marker once. What `closings` says stands in the back's section, as
+ * `backSection` states. Read before merging, the inspection section and the links are
  * never cut, since a body that lacks a link is refused
  * (`shot-links.ts#refuseUnlinked`).
  */
-export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT): string {
+export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
   const held = (heading: string, path: string): string => `${heading}\n\n\`${under(records.directory, path)}\` holds this part.`;
   const parts: { whole: string; held: string }[] = [];
-  if (records.changelog !== null) parts.push({ whole: `## What changed\n\n${records.changelog.trimEnd()}`, held: held("## What changed", "changelog.md") });
+  if (records.changelog !== null) parts.push({ whole: `## What changed\n\n${quietText(records.changelog.trimEnd())}`, held: held("## What changed", "changelog.md") });
   if (records.gate !== null) parts.push({ whole: `## Broad gate\n\n${records.gate.join("\n")}`, held: held("## Broad gate", "trail/gate.md") });
   if (records.decisions.length > 0) {
-    const listed = records.decisions.map(({ decided, grounds, state }) => `- Decided: ${decided}\n  Grounds: ${grounds}\n  State: ${state}`);
+    const listed = records.decisions.map(({ decided, grounds, state }) => quietText(`- Decided: ${decided}\n  Grounds: ${grounds}\n  State: ${state}`));
     parts.push({ whole: `## Decided without asking\n\n${listed.join("\n")}`, held: held("## Decided without asking", "decisions.md") });
   }
   const marked = (text: string): boolean => gfmLines(text).some((line) => markerOf(line) !== null);
   const texts = parts.map(({ whole, held: line }) => (marked(whole) ? line : whole));
   let given = 0;
   const first = readFirstSection(records);
-  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -824,14 +871,14 @@ export function withInspectionSection(body: string, section: string): string {
  * is put after the inspection section, or before the body's first line where
  * it holds no inspection section. Where the body would pass `limit` UTF-16 code units,
  * each round's list of findings gives way, the last round first, as in a new
- * body, and no line outside the section changes.
+ * body, and no line outside the section changes. `closings` is `backSection`'s.
  */
-export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT): string {
+export function withBackSection(body: string, back: Back, directory: string, limit = BODY_LIMIT, closings: string | null = null): string {
   let given = 0;
-  let text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+  let text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   while (given < listedRounds(back) && text.length > limit) {
     given += 1;
-    text = withSection(body, backSection(back, directory, given), BACK, [SECTION_CLOSE]);
+    text = withSection(body, backSection(back, directory, given, closings), BACK, [SECTION_CLOSE]);
   }
   return text;
 }
@@ -886,8 +933,8 @@ export function isPullRequest(value: unknown): value is PullRequest {
   );
 }
 
-/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, recordHold, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(personHold === "call" || personHold === "base" || personHold === "read" || personHold === "record" ? { personHold } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, unreadSince, heldForPerson, recordHold, marksUnsent, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(isPersonHold(personHold) ? { personHold } : {}), ...(personHold === "unread" && typeof unreadSince === "number" ? { unreadSince } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(marksUnsent === true ? { marksUnsent } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

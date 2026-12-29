@@ -39,8 +39,9 @@ describe("the Files tab's bar and marks", () => {
     expect(marksSays(null, { baseCommit: null, baseBranch: null })).toBe("Nothing is marked: the work item records no base commit, or the commit its branch last shares with its base cannot be read.");
   });
 
-  it("marks a file added, changed or deleted with its letter and the word a screen reader says, and gives a folder that holds a change and an unchanged entry no letter", () => {
-    expect([changeMark("added"), changeMark("modified"), changeMark("deleted"), changeMark("holds"), changeMark(null)]).toEqual([{ letter: "A", word: "added" }, { letter: "M", word: "changed" }, { letter: "D", word: "deleted" }, null, null]);
+  it("marks a file added, changed or deleted with its letter and the word a screen reader says, and a submodule not looked inside with `?`, and gives a folder that holds a change and an unchanged entry no mark (H5)", () => {
+    expect((["added", "modified", "deleted", "holds", null] as const).map((change) => changeMark({ change }))).toEqual([{ letter: "A", word: "added" }, { letter: "M", word: "changed" }, { letter: "D", word: "deleted" }, null, null]);
+    expect(changeMark({ change: null, unread: true })).toEqual({ letter: "?", word: "not looked inside" });
   });
 });
 
@@ -98,10 +99,11 @@ describe("the Files tab's tree", () => {
 describe("the Files tab's file", () => {
   const read = { text: null, binary: false, tooLarge: false, link: null, differs: null };
 
-  it("names a link with the path it names, a binary file and a file too large, says where the worktree holds no file at the path now, and says nothing of a file it draws (scenario 6)", () => {
+  it("names a link with the path it names, a binary file, a file too large and a folder, says where the worktree holds no file at the path now, and says nothing of a file it draws (scenario 6)", () => {
     expect(fileNotDrawnSays("src/link", { ...read, link: "../outside.txt" })).toBe("`src/link` is a link to `../outside.txt`, so the tab draws no lines of it.");
     expect(fileNotDrawnSays("image.png", { ...read, binary: true })).toBe("`image.png` is binary, so the tab draws no lines of it.");
     expect(fileNotDrawnSays("big.txt", { ...read, tooLarge: true })).toBe("`big.txt` is too large to draw here. Open it in your editor.");
+    expect(fileNotDrawnSays("sub", { ...read, folder: true })).toBe("`sub` is a folder, as a submodule is, so the tab draws no lines of it.");
     expect(fileNotDrawnSays("gone.txt", read)).toBe("The worktree holds no file at `gone.txt` now: the work item deleted it, or it went after the folder was read.");
     expect(fileNotDrawnSays("a.txt", { ...read, text: "" })).toBeNull();
   });

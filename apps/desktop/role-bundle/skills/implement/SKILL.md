@@ -425,8 +425,9 @@ expensive way to get a worse answer.
 Where a work item has no `plan.md`, `## Scope confirmation` holds the one
 line that replaces it. Why the work exists is the
 changelog fragment's, and a departure from the frame is the phase record's
-that made it. A memo with nothing unverified and nothing left is correct and
-short: the block `unverified: none` and `nothing`.
+that made it. A memo with nothing unverified, no later part to name and
+nothing left is correct and short: the block `unverified: none` and
+`nothing`.
 
 **Each row of `## Not verified` is one `aicd` block, because a program
 reads the rows.** Owlery's settle keeps a work item's directory while its
@@ -446,7 +447,7 @@ verified, `answerer:` names who or what can answer it, and `state:` is
 `open` or `closed`.
 
 **The `answerer:` of an open row opens with the kind of row it is.** It
-opens with exactly one of the five spellings below, in lower case and with
+opens with exactly one of the spellings below, in lower case and with
 single spaces, and either ends there or goes on with a colon and the
 writer's own words, which no code reads:
 
@@ -459,25 +460,48 @@ writer's own words, which no code reads:
   merges first applies the promise, and `<N>`, a whole number from 1 with no
   leading zero, is the number of the phase of `frame/plan.md` *Phases* whose
   *Verified by* cell gives the run to that act.
+- `a later part`: a part of the work item that is to merge in a later pull
+  request and that the plan does not name. The row names no run, and its
+  `item:` says what the later part brings in place of what was not verified.
+  The rule below that opens **A later part the plan does not name** says when
+  the row is owed and who writes and closes it.
 - `` the pull request checks, `<path>` ``: the checks of the work item's own
   pull request run what the item names, and `<path>` is the path, from the
   repository's top and joined with `/`, of the workflow file that runs them.
   It stands between single backticks and holds none.
 - `the person`: a run that a *Verified by* cell gives to the person, because
   it starts an agent or needs a platform the build's machine lacks, which
-  the person takes after the inspection. In a pane, where no step is written,
-  a row of this kind also holds an act that leaves the machine, as
-  `skills/implement/framing.md` *A phase is verified by its suites, and each
-  promise by a run on the real path* states.
-- `before the inspection`: a row of none of the four kinds above, which a
+  the person takes after the inspection. An act that leaves the machine has
+  its step of `decisions.md` in its place, in a pane too, whose chain command
+  writes the step from the answer it is handed. Only in a build that a pane's
+  session makes itself, which hands Owlery no answer, a row of this kind also
+  holds such an act, as `skills/implement/framing.md` *A phase is verified by
+  its suites, and each promise by a run on the real path* states.
+- `before the inspection`: a row of no other kind of this list, which a
   later stage of the chain closes before the inspection.
 
-A row of the first four kinds stands open at the inspection, and a row of
-the fifth does not. The spelling is what tells a reader the kind, so
-`The person`, `the person,` and `person` say none.
+A row under `before the inspection` does not stand open at the inspection,
+and a row of each other kind does. The spelling is what tells a reader the
+kind, so `The person`, `the person,` and `person` say none.
 
-A memo with nothing unverified holds, in place of rows, one block that says
-why:
+**A later part the plan does not name is an open row of the memo before the
+first part merges.** A work item can merge in more than one pull request, and
+a settle between two of them can remove its directory where the records name
+no part still to merge. The plan names a part where the phase that brings it
+has an empty Status cell in the table of `frame/plan.md` *Phases* and another
+phase's Status cell is filled. Each other part that is to merge later is one
+open row under `a later part`. What went to an issue of its own is no part of
+this work item and owes no row. The party that builds the part that merges
+first writes the row, the crafter or the session that builds, and where the
+work is cut after its build, the party that cuts it does. The row stands in
+the head the inspector reads, and on a route with no inspection in the head
+the pull request opens on. The builder of the later part closes the row once
+the branch holds what its `item:` names, as any row is closed. Where the later
+part is given up, the person closes the row, at a settle. They can carry it to
+an issue there instead.
+
+A memo with nothing unverified and no later part to name holds, in place of
+rows, one block that says why:
 
 ```aicd
 unverified: none
@@ -549,9 +573,12 @@ showed of the item, in the writer's words:
 The opening names where to look, and the words after the colon say what
 stood there, so a `closure:` that ends at its opening is not in the form. A
 row the settler closes takes neither opening, since the settler closes a row on
-grounds of its own, which `agents/settler.md` gives. No code judges what a
-`closure:` says after its opening. A `closure:` that says more than its run
-showed, or that names who was to answer in place of what answered, is how a
+grounds of its own, which `agents/settler.md` gives. Neither does a row the
+person closes at a settle: Owlery writes its `closure:`, which opens with
+`the person, at a settle: ` and goes on with the person's words. Where they
+carried the row to an issue there, it is `carried to #<number>`. No code judges
+what a `closure:` says after its opening. A `closure:` that says more than its
+run showed, or that names who was to answer in place of what answered, is how a
 closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and

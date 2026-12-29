@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole suite, the repository-wide lint and the typecheck at the head that merges
 answerer: the broad run: the orchestrator's broad run, for each test file that reads a path this work changed and that the phase did not run
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the last run there, at `ac70f4d1993a`, passed
 ```
 
 ## Not done

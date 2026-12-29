@@ -9,6 +9,7 @@ import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { headUnreadSays, recordUnplacedSays } from "../src/daemon/chain/says";
+import { headUnplacedSays } from "../src/daemon/merge-waits";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
@@ -58,20 +59,30 @@ describe("a delegated merge whose head holds a heavy decision nobody read (#548,
     git(worktree, "rm", "--quiet", "-r", "--", folder);
     git(worktree, "commit", "--quiet", "-m", "docs: no records yet");
   };
-  it.each<[string, string[], (at: At, worktree: string) => void, string]>([
-    ["a draft whose head holds no folder of the work item's records yet", ["draft-1"], noFolder, "The pull request is a draft, and Owlery merges none."],
-    ["a head that holds no folder of the work item's records yet", [], noFolder, "No inspection is cleared at the pull request's head, so Owlery does not merge it."],
-    ["a head that holds two folders that name the branch", [], ({ folder }, worktree) => (cpSync(folder, `${folder}-again`, { recursive: true }), git(worktree, "add", "--all"), git(worktree, "commit", "--quiet", "-m", "docs: twice")), "No inspection is cleared at the pull request's head, so Owlery does not merge it."],
-    ["a draft whose worktree lost the folder", ["draft-1"], ({ folder }) => rmSync(folder, { recursive: true }), "The pull request is a draft, and Owlery merges none."],
+  it.each<[string, string[], (at: At, worktree: string) => void, string, "draft"?]>([
+    ["a draft whose head holds no folder of the work item's records yet", ["draft-1"], noFolder, "The pull request is a draft, and Owlery merges none until it is marked ready for review."],
+    ["a draft whose worktree lost the folder", ["draft-1"], ({ folder }) => rmSync(folder, { recursive: true }), "The pull request is a draft, and Owlery merges none until it is marked ready for review.", "draft"],
     ["a running check beside a folder the worktree lost", ["running-1"], ({ folder }) => rmSync(folder, { recursive: true }), "A check on the pull request's head still runs"],
-    ["a draft with the decision unread", ["draft-1"], () => undefined, "The pull request is a draft, and Owlery merges none."],
-  ])("says of %s what keeps the merge back first, and calls the person to no record", async (_what, flags, change, says) => {
+    ["a draft with the decision unread", ["draft-1"], () => undefined, "The pull request is a draft, and Owlery merges none until it is marked ready for review.", "draft"],
+  ])("says of %s what keeps the merge back first, and calls the person to no record", async (_what, flags, change, says, waits) => {
     const w = await committed(["running-2", ...flags]);
     change(w.at, w.first.worktree);
     const c = await w.window();
     expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
     const pull = c.workItem(w.first.id)!.pullRequest!;
-    expect([pull.held?.slice(0, says.length), pull.personHold, pull.recordHold, w.merges()]).toEqual([says, undefined, undefined, []]);
+    expect([pull.held?.slice(0, says.length), pull.personHold, pull.recordHold, w.merges()]).toEqual([says, waits, undefined, []]);
+  });
+
+  it.each<[string, (at: At, worktree: string) => void, number]>([
+    ["no folder of the work item's records", noFolder, 0],
+    ["two folders that name the branch", ({ folder }, worktree) => (cpSync(folder, `${folder}-again`, { recursive: true }), git(worktree, "add", "--all"), git(worktree, "commit", "--quiet", "-m", "docs: twice")), 2],
+  ])("calls the person to the record of a head that holds %s, since Owlery sent the pull request with a cleared inspection before (#2016, S8)", async (_what, change, count) => {
+    const w = await committed(["running-2"]);
+    change(w.at, w.first.worktree);
+    const c = await w.window();
+    expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
+    const naming = count === 0 ? [] : [dirname(w.at.path), `${dirname(w.at.path)}-again`];
+    expect([w.hold(c), w.merges()]).toEqual([{ personHold: "record", held: headUnplacedSays(w.branch, naming) }, []]);
   });
 
   // The rows of S31's table where the worktree lost the records root, walked by the hold's own words (round 3).

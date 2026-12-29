@@ -27,9 +27,10 @@ import { type JudgmentTip, judgmentPrompt, judgmentSays, memosLeftUnread } from 
 import { readJudgmentTip } from "./release-settle-judgment-git";
 import { judgmentCommit, leftSettleWorktrees, makeSettleWorktree, removeSettleWorktree } from "./release-settle-worktree";
 
-/** What a judgment that ended well gave: the judgment's commit, or null where the session changed no path the commit takes (A11), the paths the session changed that the commit left out (A9), and the settler's account, its session's whole answer (H5). */
+/** What a judgment that ended well gave: the judgment's commit, or null where the session changed no path the commit takes (A11), `signed`, that commit as the settle last made it again with the person's signature to push it (#2065's `frame/design.md` H2), or absent where it made none, the paths the session changed that the commit left out (A9), and the settler's account, its session's whole answer (H5). */
 export interface JudgmentMadeEnd {
   commit: string | null;
+  signed?: string;
   leaves: string[];
   account: string;
 }
@@ -150,7 +151,8 @@ export class SettleJudgments {
    * in it, given the prompt that names the worktree (`judgmentPrompt`); and,
    * once the session finished, the judgment's commit
    * (`release-settle-worktree.ts#judgmentCommit`) and the read of the
-   * release's directories at that commit, or at the tip where it made none
+   * release's directories at that commit, one whose memo the settler wrote a
+   * part still to merge into among them, or at the tip where it made none
    * (`readJudgmentTip`). Its end is what the commit made, or, where a memo
    * the settler was to rewrite reads neither `rows` nor `none` there
    * (`release-settle-judgment.ts#memosLeftUnread`), the sentence of A6. A
@@ -179,7 +181,7 @@ export class SettleJudgments {
         return;
       }
       const made = await judgmentCommit(reach, { worktree, tip: tip.commit, version: release.version, policyRoot: tip.policyRoot, directories: tip.directories });
-      const after = made.commit === null ? tip : await readJudgmentTip(reach.folder, made.commit, release.branch);
+      const after = made.commit === null ? tip : await readJudgmentTip(reach.folder, made.commit, release.branch, true);
       const unread = memosLeftUnread(tip.directories, after.directories);
       judgment.end = unread.length > 0 ? { stopped: judgmentSays.unread(unread, tip.commit) } : { commit: made.commit, leaves: made.leaves, account: session.info.answer };
     } catch (error) {

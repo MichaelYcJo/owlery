@@ -82,7 +82,7 @@ function heldHook(worktree: string, folder: string): { holding: string; release:
 function heldStatus(worktree: string, folder: string): { holding: string; release: () => void } {
   const holding = join(folder, "holding");
   const go = join(folder, "release");
-  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
+  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --no-renames --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
   git(worktree, "config", "core.fsmonitor", monitor);
   return { holding, release: () => writeFileSync(go, "") };
 }
@@ -173,7 +173,7 @@ describe("saves in the worktree's turn", () => {
     const answer = await first;
     expect(answer).toMatchObject({ type: "worktreeFileSaved", commit: head(worktree), uncommitted: null });
     expect(git(worktree, "show", "HEAD:feature.txt")).toBe("A greeting, first\n");
-    expect(await second).toBe("Nothing was saved: a session of the work item is working. Save it once that has ended.");
+    expect(await second).toBe("Nothing was saved: a session of the work item, or an agent it started, is working. Save it once that has ended.");
     release();
     await c.message("headless", (m) => m.headless.id === session.id && (m.headless.state === "finished" || m.headless.state === "failed"));
     // The same two saves once nothing holds the work item: the second, from the text the first started from, meets the first's write.
