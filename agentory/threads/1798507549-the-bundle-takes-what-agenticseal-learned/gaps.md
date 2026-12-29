@@ -1,0 +1,22 @@
+# Closing memo: 1798507549-the-bundle-takes-what-agenticseal-learned
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The whole suite, the repository-wide lint and the typecheck at the head that merges with phase 1, and the test files that read a path phase 1 changed and stand in no list of trail/phases/phase-1.md, those of the layer app and the screenshot run among them.
+answerer: the broad run: the orchestrator's run of the Broad gate command
+state: open
+```
+
+```aicd
+unverified: 2
+item: S1, S4, S6 and S8 as an agent does them: a framer's session writes H1, a crafter's session of the plan's last phase works the list off, searches and writes H3, and a round reads each listed statement. The cases of phase 1 hold what the texts and the prompt say, and no session has run under them.
+answerer: before the preflight: the orchestrator, in the run on the real path that the cell of phase 3 of frame/plan.md gives it, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*
+state: open
+```
+
+## Not done
+
+- A build after which each later phase of the plan was put off is no last phase to the daemon. `apps/desktop/src/daemon/chain/step.ts#stepOwed` reads the last phase as the one with the highest number, whatever the Status cells after it hold, so where a plan is cut after phase 1 no build of the part that merges is told to search. A round still reads what the frame lists. The frame chose the plan's last phase alone (`frame/plan.md` *Alternatives considered*), and what the last phase owes besides, such as `changelog.md`, follows the same reading, so the phase left it.
+- The search is a sample. A statement that gives the old fact in none of the words searched for is found by no search, and stays a round's to meet. `frame/plan.md` *Alternatives considered* names it as the failure scenario of the approach.
