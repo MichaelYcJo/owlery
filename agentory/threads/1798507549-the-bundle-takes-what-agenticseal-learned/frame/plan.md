@@ -48,3 +48,5 @@ No migration, no new dependency, no new environment variable and no change of th
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-29 | What did the reading of the frame against the issue propose? Proposals 0, agree 0, agree with a change 0, reject 0 | the frame of this work item's first commit, as the framer handed it back | the plugin's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-29 | Which prefix the pull request's title takes: `feat:`. Each role of the chain does something at its step it did not do before, which a person meets in what the frame lists and asks | `git diff --stat origin/release/next`: the texts of the framer, the crafter, the proofer and the inspector, one paragraph of a prompt, their cases and the rule that states them | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
