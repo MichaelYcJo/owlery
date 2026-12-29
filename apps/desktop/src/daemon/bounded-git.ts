@@ -7,12 +7,15 @@
 // own. `execGit` runs one git and gives what `execFile` gives of it, and
 // `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
-// caller's signal, and says whether git was ended.
+// caller's signal, and says whether git was ended. Each git is under way for
+// the daemon's stop (`under-way.ts`), which ends it as its limit does, but for
+// one that deletes a worktree's files.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { HooksUnread, hookEnvironment } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { commandAt, namingPointers } from "./submodule-pointers";
+import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
 
 /** How long, in milliseconds, one git of the daemon's may run where its caller names no other limit. A checkout of a large repository, and a hook that prepares a worktree, take minutes. */
 export const GIT_LIMIT_MS = 10 * 60_000;
@@ -78,6 +81,9 @@ const overdue = (args: readonly string[], limitMs: number): string => `${command
 
 /** The sentence, without its period, that says a git the daemon's close ended was ended, for the `aborted` of an act that is no commit. */
 export const endedAtClose = (args: readonly string[]): string => `${commandOf(args)} was ended as Owlery's daemon closed`;
+
+/** The commands, by the name `commandOf` gives them, that delete a worktree's files: the removal, and the making once it was ended. */
+const [REMOVES, MAKES] = ["git worktree remove", "git worktree add"];
 
 /** How `start` runs one git: `waitMs` is how long it may run and `overdue` what says that it was ended then, `aborted` what says that `ended` ended it, and `graceMs` how long an ended git may take to exit. Past `keep` bytes of an output, `whole` ends git, and otherwise what follows is dropped. */
 interface Start {
@@ -148,7 +154,15 @@ async function start(args: readonly string[], options: Start): Promise<Over> {
  * the SIGKILL was sent, since a process that left git's group, such as one in
  * a session of its own, can hold the pipe open past both signals. A git that
  * is not ended is over when the pipe closes, which is when all it printed
- * has arrived. `done` is called once. Git is given what
+ * has arrived. `done` is called once.
+ *
+ * The daemon's close ends a git that still runs some seconds after the close
+ * began, and one that started after that, once it ran for `LATE_GIT_MS`, as
+ * the limit does, and says `endedAtClose` of it. It leaves a git that deletes
+ * a worktree's files to its own limit: a `git worktree remove`, and a
+ * `git worktree add` that was ended and takes back what it wrote.
+ *
+ * Git is given what
  * `git-past-settings.ts` and `submodule-pointers.ts` state for its command
  * beside `args`, and the environment `environmentOf` gave.
  */
@@ -186,6 +200,7 @@ function begin(args: readonly string[], options: Start, done: (over: Over) => vo
     clearTimeout(timer);
     clearTimeout(grace);
     ended?.removeEventListener("abort", onEnded);
+    over();
     done({ stdout: Buffer.concat(stdout.chunks), stderr: Buffer.concat(stderr.chunks), code, signal: by, ended: why, exitedFirst, error });
   };
   /** Sets the time the ended group is sent SIGKILL: in `waitMs`, and no later than `killAt`. */
@@ -229,7 +244,16 @@ function begin(args: readonly string[], options: Start, done: (over: Over) => vo
   };
   const stdout = kept("stdout");
   const stderr = kept("stderr");
-  const timer = setTimeout(() => endAs(options.overdue), Math.max(0, options.waitMs));
+  const name = commandOf(args);
+  const late = readsEnded() && name !== REMOVES && options.waitMs > LATE_GIT_MS;
+  const timer = setTimeout(
+    () => {
+      if (late) endedLate(name);
+      endAs(late ? endedAtClose(args) : options.overdue);
+    },
+    late ? LATE_GIT_MS : Math.max(0, options.waitMs),
+  );
+  const over = begins({ name, deletes: () => name === REMOVES || (name === MAKES && ending), end: () => endAs(endedAtClose(args)), kill: () => void signal("SIGKILL") });
   const onEnded = (): void => endAs(options.aborted);
   ended?.addEventListener("abort", onEnded, { once: true });
   child.on("error", (failed) => {
@@ -297,7 +321,7 @@ type ExecError = Error & { code: number | string | null };
  * gives its callback: null or why git failed, and what it printed. Git runs
  * as `start` states, so git and what it started are ended at the limit.
  * A git ended so gives no output, and the sentence that names the command
- * and the limit both as its error's message and as what it wrote to its
+ * and the limit, or the daemon's close where that ended it, both as its error's message and as what it wrote to its
  * error output, so a caller that reads either says it. A git that had exited
  * by itself by then, where a program it started still held its pipe, gives
  * what it gave.

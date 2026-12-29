@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { BASE_FETCH_MS, type BaseFetch } from "../shared/protocol-repository";
 import { hookEnvironment } from "./git-hooks";
+import { begins } from "./under-way";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /**
@@ -116,23 +117,30 @@ async function askRemote(repo: string, remote: string, branch: string, waitMs: n
     child.stderr.on("data", (text: string) => {
       if (printed.length < FETCH_PRINTED_CHARS) printed += text;
     });
-    const giveUp = (why: string): void => {
+    const signal = (name: NodeJS.Signals): void => {
       // Once git has exited its group may be gone, and the group's id may name another's processes.
-      if (exited || givenUp !== null || child.pid === undefined) return;
-      givenUp = why;
+      if (exited || child.pid === undefined) return;
       try {
         // The negative id names the group git leads.
-        process.kill(-child.pid, "SIGTERM");
+        process.kill(-child.pid, name);
       } catch {
         // The group is gone already.
       }
     };
+    const giveUp = (why: string): void => {
+      if (exited || givenUp !== null || child.pid === undefined) return;
+      givenUp = why;
+      signal("SIGTERM");
+    };
+    // The daemon's close ends the fetches as it begins (`BaseFetches.close`), and the stop's bound kills one that outlives that.
+    const over = begins({ name: "git fetch", deletes: () => false, end: null, kill: () => signal("SIGKILL") });
     const timer = setTimeout(() => giveUp(`${remote} did not answer in ${String(waitMs / 1000)} seconds`), waitMs);
     const onEnded = (): void => giveUp(`the fetch from ${remote} was ended`);
     ended?.addEventListener("abort", onEnded, { once: true });
     const settle = (failure: string | null): void => {
       clearTimeout(timer);
       clearTimeout(grace);
+      over();
       ended?.removeEventListener("abort", onEnded);
       resolve(failure);
     };

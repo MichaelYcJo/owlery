@@ -1,0 +1,153 @@
+// layer: logic
+// How long a stop of the daemon may take (`src/daemon/stop-limit.ts`) and what
+// it ends (`src/daemon/under-way.ts`), with steps, ends and a limit each case
+// gives in place of the process's own: when the process ends and by which
+// end, what is killed first, what a git that deletes puts off, and the line of
+// the log. What a git, a snapshot and a copy do with the end is
+// `stop-reads.test.ts`'s, and a real process's end `daemon-stop-hangs.test.ts`'s.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { READS_WAIT_MS, STOP_LIMIT_MS, stopWithin, type StopUses } from "../src/daemon/stop-limit";
+import { COMMIT_CLOSE_WAIT_MS } from "../src/daemon/daemon-word";
+import { COMMIT_END_GRACE_MS } from "../src/daemon/bounded-git";
+import { SNAPSHOT_END_GRACE_MS } from "../src/daemon/worktree-snapshot";
+import { stopLimitLine } from "../src/daemon/stop-record";
+import { STOP_WAIT_MS } from "../src/main/daemon-client";
+import type * as underWay from "../src/daemon/under-way";
+import { pause } from "./waits";
+
+// What a stop ended and when a deletion ended stand for the process, so each case has the two modules anew.
+let own: { stopWithin: typeof stopWithin; under: typeof underWay };
+beforeEach(async () => {
+  vi.resetModules();
+  own = { under: await import("../src/daemon/under-way"), stopWithin: (await import("../src/daemon/stop-limit")).stopWithin };
+});
+
+/** What a case gives a stop in place of the process's ends: each end is noted in `ends`, and a line of the log in `lines`. */
+function noted(more: Partial<StopUses> = {}) {
+  const [ends, lines]: [string[], string[]] = [[], []];
+  let ended = (): void => {};
+  const over = new Promise<void>((resolve) => (ended = resolve));
+  const notes = (name: string): void => {
+    ends.push(name);
+    ended();
+  };
+  const uses: StopUses = { log: (line) => lines.push(line.replace(/ at \S+Z$/u, "")), exit: (code) => notes(`exit ${String(code)}`), kill: () => notes("kill"), filesAtWork: () => false, ...more };
+  return { ends, lines, uses, over };
+}
+
+/** One thing under way that notes its end and its kill in `ends`. */
+const one = (name: string, ends: string[], deletes = (): boolean => false) => ({ name, deletes, end: () => void ends.push(`end ${name}`), kill: () => void ends.push(`kill ${name}`) });
+
+/** Steps that never end. */
+const hangs = (): Promise<void> => new Promise(() => {});
+
+describe("the limit of a stop", () => {
+  it("is longer than the time of the acts that write, that of the reads after it and the grace of a git or a snapshot ended then, and the app waits for longer still", () => {
+    expect(STOP_LIMIT_MS).toBeGreaterThan(COMMIT_CLOSE_WAIT_MS + READS_WAIT_MS + Math.max(COMMIT_END_GRACE_MS, SNAPSHOT_END_GRACE_MS));
+    expect(STOP_WAIT_MS).toBeGreaterThan(STOP_LIMIT_MS);
+  });
+
+  it("ends the process with the stop's code once its steps have ended, and writes no line where nothing was ended", async () => {
+    const { ends, lines, uses } = noted();
+    await own.stopWithin(async () => {}, 7, uses);
+    expect([ends, lines]).toEqual([["exit 7"], []]);
+  });
+
+  it("names in one line what it ended where the steps then end by themselves (S15)", async () => {
+    const { ends, lines, uses } = noted();
+    const readOver = own.under.begins(one("git check-ignore", ends));
+    await own.stopWithin(async () => (own.under.endReads(), readOver()), 0, uses);
+    expect([ends, lines]).toEqual([["end git check-ignore", "exit 0"], [`the stop of owlery daemon ${String(process.pid)} ended git check-ignore,`]]);
+  });
+
+  it("kills what is still under way once its steps have ended by themselves, but for a git that deletes, and names it in the line before it ends by the code", async () => {
+    const { ends, lines, uses } = noted();
+    for (const name of ["git rev-parse", "gh"]) own.under.begins(one(name, ends));
+    own.under.begins(one("git worktree remove", ends, () => true));
+    await own.stopWithin(async () => {}, 7, { ...uses, log: (line) => (ends.push("line"), uses.log(line)) });
+    expect([ends, lines]).toEqual([["kill git rev-parse", "kill gh", "line", "exit 7"], [`the stop of owlery daemon ${String(process.pid)} ended git rev-parse, gh,`]]);
+  });
+
+  it.each([["ends", false, "exit 0"], ["does not end", true, "kill"]])("kills what starts while it waits for a file request, whether the request %s", async (_request, stays, end) => {
+    let looks = 0;
+    const { ends, lines, uses } = noted({
+      limitMs: 200,
+      filesAtWork: () => {
+        if (++looks === 2) own.under.begins(one("git rev-parse", ends));
+        return stays || looks < 3;
+      },
+    });
+    await own.stopWithin(async () => {}, 0, uses);
+    expect([ends, lines]).toEqual([["kill git rev-parse", end], [`the stop of owlery daemon ${String(process.pid)} ended git rev-parse,`]]);
+  });
+
+  it("ends the process with 1 where a step throws, with the error in the log", async () => {
+    const { ends, lines, uses } = noted();
+    await own.stopWithin(() => Promise.reject(new Error("the hooks did not close")), 0, uses);
+    expect(ends).toEqual(["exit 1"]);
+    expect(lines[0]).toContain("the hooks did not close");
+  });
+
+  it("kills the process at the limit where a step does not end, after what still runs, and names in one line what it ended before and what still ran, each once", async () => {
+    const { ends, lines, uses, over } = noted({ limitMs: 200 });
+    own.under.begins(one("git check-ignore", ends))();
+    const readsOver = [own.under.begins(one("git log", ends)), own.under.begins(one("git log", ends))];
+    own.under.endReads();
+    for (const end of readsOver) end();
+    own.under.begins(one("gh", ends));
+    void own.stopWithin(hangs, 0, uses);
+    await over;
+    expect(ends).toEqual(["end git log", "end git log", "kill gh", "kill"]);
+    expect(lines).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(process.pid)} ended git log and was cut \\d+\\.\\d s after it began, with gh still under way,$`, "u"))]);
+  });
+
+  it("waits past the limit for a git that deletes a worktree's files, which neither end reaches, and then for its act to store what became of it", async () => {
+    const { ends, lines, uses, over } = noted({ limitMs: 50, deletedWaitMs: 300 });
+    const removed = own.under.begins(one("git worktree remove", ends, () => true));
+    own.under.endReads();
+    void own.stopWithin(hangs, 0, uses);
+    // A wait that measures time on purpose: the limit of 50 ms passes within it, and the process stands while git deletes.
+    await pause(200, "the limit passed by a deletion");
+    expect(ends).toEqual([]);
+    const deleted = performance.now();
+    removed();
+    await over;
+    expect(ends).toEqual(["kill"]);
+    expect(performance.now() - deleted).toBeGreaterThanOrEqual(299);
+    expect(lines[0]).toMatch(/^the stop of owlery daemon \d+ was cut \d+\.\d s after it began, with work it cannot name still under way,$/u);
+  });
+
+  it("ends at once with its steps where a git that deletes ended before them", async () => {
+    const { ends, uses } = noted({ limitMs: 50 });
+    const removed = own.under.begins(one("git worktree remove", ends, () => true));
+    await own.stopWithin(
+      async () => {
+        await pause(100, "a deletion that outlasts the limit");
+        removed();
+      },
+      0,
+      uses,
+    );
+    expect(ends).toEqual(["exit 0"]);
+  });
+
+  it("kills the process where a thread of it still holds a file request once the steps have ended, and ends by its code where the request ends meanwhile", async () => {
+    const held = noted({ filesAtWork: () => true, limitMs: 100 });
+    await own.stopWithin(async () => {}, 0, held.uses);
+    expect(held.ends).toEqual(["kill"]);
+    let looks = 0;
+    const passing = noted({ filesAtWork: () => ++looks < 3 });
+    await own.stopWithin(async () => {}, 0, passing.uses);
+    expect(passing.ends).toEqual(["exit 0"]);
+  });
+});
+
+describe("the line of a stop that ended reads or came to its limit", () => {
+  const AT = new Date(Date.UTC(2026, 11, 30, 9, 30));
+
+  it("names what the stop ended, and at the limit what still ran, or that it cannot name it (S15)", () => {
+    expect(stopLimitLine(4242, AT, { stopped: ["git check-ignore", "git log"], cut: null })).toBe("the stop of owlery daemon 4242 ended git check-ignore, git log, at 2026-12-30T09:30:00.000Z");
+    expect(stopLimitLine(4242, AT, { stopped: ["git status"], cut: { afterMs: 10_004, still: ["gh", "git worktree list"] } })).toBe("the stop of owlery daemon 4242 ended git status and was cut 10.0 s after it began, with gh, git worktree list still under way, at 2026-12-30T09:30:00.000Z");
+    expect(stopLimitLine(4242, AT, { stopped: [], cut: { afterMs: 10_004, still: [] } })).toBe("the stop of owlery daemon 4242 was cut 10.0 s after it began, with work it cannot name still under way, at 2026-12-30T09:30:00.000Z");
+  });
+});
