@@ -153,8 +153,8 @@ export type RoutingStands = { is: "none" } | { is: "same" | "own" | "other"; hea
  * What the `routing.md` of a work item's directory holds beside the head's
  * (`RoutingStands`). The worktree's text is read with the line ends git
  * commits it with. A change that stands in the index alone counts too, since
- * the commit of a write of Owlery's writes over it. It throws where git cannot read the head,
- * so a read that failed once takes no change along.
+ * the commit of a write of Owlery's writes over it. It throws where git
+ * cannot read the head, so a read that failed once takes no change along.
  */
 export async function routingStands(worktree: string, directory: string): Promise<RoutingStands> {
   const file = join(directory, ROUTING_FILE);

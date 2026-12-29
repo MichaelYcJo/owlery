@@ -83,6 +83,9 @@ describe("a change of the routing that no commit holds", () => {
         expect(ownRouting(HEAD, changedInView(text, { route: "whole", destination: "stop" }, "Two files.", NEXT), null, null), `${route} ${destination}, then another`).toBe(true);
       }
     }
+    // A change the head holds the very line of already, the same choice made again that day after another one.
+    const [first, back] = [changedInView(HEAD, { route: "whole", destination: "stop" }, GROUNDS, DAY), (text: string): string => changedInView(changedInView(text, { route: "left", destination: "merge" }, GROUNDS, DAY), { route: "whole", destination: "stop" }, GROUNDS, DAY)];
+    expect(ownRouting(first, back(first), null, null)).toBe(true);
     const stops = HEAD.replace("open the pull request", "stop before the pull request");
     for (const route of ["whole", "inspection", "review", "direct"] as const) expect(ownRouting(stops, rerouted(stops, route, NEXT), record({ route: JUDGED_LABEL[route] }), null), route).toBe(true);
   });
