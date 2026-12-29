@@ -92,8 +92,8 @@ describe("the processes of the runs whose launchers were killed", () => {
   const vitest = (run: string, pid = 50): Shown => given(pid, 1, "Electron vitest.mjs run", `PATH=/bin OWLERY_TEST_APP=${run}/app TMPDIR=${run}/tmp`);
 
   it("are each whose app folder stands in such a run's folder, each of process 1's whose arguments name a path inside it, and each that descends from one, in whatever folder the run's stands (S23, S25, H3)", () => {
-    // A path with a space in it, as a session's own folder can have.
-    const [one, two] = [runFolder(endedId(), { parent: folder("owlery ends ") }), runFolder(endedId())];
+    // A path that holds spaces, one of them before a `/`, as a folder a session was handed can.
+    const [one, two] = [runFolder(endedId(), { parent: join(folder("owlery ends "), "of ") }), runFolder(endedId())];
     const processes = [vitest(one), given(51, 50, "Electron worker"), given(52, 51, "-zsh"), given(53, 1, `/bin/sh ${one}/tmp/stand-in`), given(54, 1, `node ${two}/tmp/daemon.cjs`, `HOME=/ TMPDIR=${two}/tmp`)];
     expect(of(machine(...processes))).toEqual([[50, one], [51, one], [52, one], [53, one], [54, two]]);
   });
@@ -326,14 +326,14 @@ describe("the end of what a killed launcher's run left", () => {
     return { kept, said, sent };
   };
 
-  it("names each run whose process still runs once its bound has passed, gives that run's folder, and says that the other run's ended (S26)", async () => {
+  it("names each run whose process still runs once its bound has passed, gives that run's folder, and says that another run's ended whose last process is still to be read by its parent (S26)", async () => {
     const [stays, ends] = [runFolder(endedId()), runFolder(endedId())];
     const left = given(50, 1, "node", `OWLERY_TEST_APP=${stays}/app`);
     const readings: Reading[] = [{ processes: [left, given(51, 1, "node", `OWLERY_TEST_APP=${ends}/app`)] }];
-    const { kept, said, sent } = await ending(() => readings.shift() ?? { processes: [left] }, 1_000);
+    const { kept, said, sent } = await ending(() => readings.shift() ?? { processes: [left, given(51, 1, "<defunct>", "", { state: "Z" })] }, 1_000);
     expect(kept).toEqual([stays]);
     expect(said).toEqual([`The run in ${stays}, whose launcher was killed, left what did not end within 1 s: process 50.`, `The launcher ended what the run in ${ends} left, whose launcher was killed.`]);
-    expect(sent).toEqual(["SIGTERM 50", "SIGTERM 51", "SIGKILL 50"]);
+    expect(sent).toEqual(["SIGTERM 50", "SIGTERM 51", "SIGKILL 50", "SIGKILL 51"]);
   });
 
   it("is over once the parent of each has read its end, so the folder's removal finds its vitest's id free (S23)", async () => {
