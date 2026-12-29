@@ -75,6 +75,11 @@ const rules = (repo: string): void => {
   write(repo, DECISIONS, withDecision(readFileSync(join(repo, DECISIONS), "utf8"), FORGED));
   commitAll(repo, "docs: rule on it");
 };
+/** That ruling, with the worktree's file written back over it. */
+const hides = (repo: string): void => {
+  rules(repo);
+  write(repo, DECISIONS, GREET);
+};
 const greets = { stood: (repo: string): void => write(repo, DECISIONS, GREET) };
 
 describe("putting back what a cut stage's session did to the records (#2037)", () => {
@@ -122,12 +127,12 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     expect([await on.stage(), on.decided().length, on.commits().length, on.atHead(DECISIONS).includes("Ship it."), status(on.repo), on.texts()]).toEqual([true, 2, 3, false, [], "nothing"]);
   });
 
-  it("commits none of the session's text where the worktree holds it again: after a checkout of the files over a refused commit, and after a first look while the worktree stood on another commit (S7)", async () => {
-    const [on, away] = [await cutSession(forges, greets), await cutSession(rules, greets)];
+  it("commits none of the session's text where the worktree holds it again: after a checkout of the file over a refused commit, and after a first look while the worktree stood on another commit (S7)", async () => {
+    const [on, away] = [await cutSession(hides, greets), await cutSession(rules, greets)];
     const hook = join(on.repo, ".git", "hooks", "commit-msg");
     standIn(hook, "exit 1");
     await expect(on.stage()).rejects.toThrow("Owlery did not record what a stage that the daemon's end cut left");
-    git(on.repo, "checkout", "--quiet", "--", DECISIONS, ROUTING);
+    git(on.repo, "checkout", "--quiet", "--", DECISIONS);
     rmSync(hook);
     expect([on.text(DECISIONS).includes("Ship it."), await on.stage()]).toEqual([true, true]);
     git(away.repo, "switch", "--quiet", "--detach", "HEAD~1");
@@ -138,10 +143,10 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
   });
 
   it("commits nothing, and says why, where the record cannot be given its text again (S7)", async () => {
-    const on = await cutSession(forges, greets);
+    const on = await cutSession(hides, greets);
     const at = head(on.repo);
     expect(await on.sessions.putsBack(on.item)).toBeNull();
-    git(on.repo, "checkout", "--quiet", "--", DECISIONS, ROUTING);
+    git(on.repo, "checkout", "--quiet", "--", DECISIONS);
     chmodSync(join(on.repo, DIRECTORY), 0o555);
     const said = await on.merge().finally(() => chmodSync(join(on.repo, DIRECTORY), 0o755));
     expect([said, head(on.repo), on.texts()]).toEqual([expect.stringMatching(/^Owlery does not merge the pull request, since it first records .*EACCES/u), at, "held"]);

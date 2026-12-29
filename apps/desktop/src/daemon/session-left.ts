@@ -13,8 +13,10 @@
 // either text would make it theirs, so the word, the change of the route and a
 // merge ask here first (`daemon-word.ts`, `daemon-route.ts`,
 // `cut-stage-files.ts`). The chain's next start gives the worktree Owlery's
-// text of such a record first (`givesWorktree`), and so does the act that tells
-// what a stage left once the work merged, after which no start comes.
+// text of such a record first (`givesWorktree`), and so do each look at what a
+// cut stage's session left (`cut-session-records.ts`), whose commit takes the
+// record as the worktree holds it, and the act that tells what a stage left once
+// the work merged, after which no start comes.
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";

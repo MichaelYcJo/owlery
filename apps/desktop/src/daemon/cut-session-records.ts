@@ -27,6 +27,7 @@ import { readDecisionRecord } from "./decision-record-text";
 import { type GivenBack, entryText, isFileEntry, textAsCommitted, treeChanges } from "./given-back";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
+import { givesWorktree } from "./session-left";
 import { putBackSession } from "./session-put-back";
 import { HeldRecords, type PutBack, RECORDS_HEAVY, endedSays, recordsDecision } from "./session-record";
 import { type KeptSession, type SessionTexts, dropSessionTexts, keepSessionTexts, keptSessionTexts } from "./session-texts-kept";
@@ -101,7 +102,8 @@ export class CutSessionRecords {
    * which the caller holds, and gives why it could not, as a sentence, or null.
    * It does nothing where no texts are held, and nothing where the worktree
    * stands elsewhere than on the work item's branch, which the caller's next
-   * read refuses with why. A second call puts back what the first could not.
+   * read refuses with why. A second call puts back what the first could not,
+   * and each record that the worktree holds as the session committed it again.
    */
   async putsBack(item: Item): Promise<string | null> {
     const held = this.heldOf(item);
@@ -200,6 +202,13 @@ export class CutSessionRecords {
     if (texts.looked === null) {
       this.letsGo(item.id);
       this.heldOf(item);
+    } else if (!back.elsewhere && back.refused === null) {
+      try {
+        // The worktree can hold a record as the session committed it again since it was put back, as after a checkout of the file, and the next commit of Owlery's takes the record of decisions as the worktree holds it.
+        await givesWorktree(item.worktree, back.commits.map(({ gives }) => gives));
+      } catch (error) {
+        back.refused = firstWords(error);
+      }
     }
     return back;
   }
