@@ -78,28 +78,32 @@ closure: ran `agentic gate` at `eeb49ed84411e0d7bafa1b8083d263da77ee1c85`: exit 
 unverified: 10
 item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 4
 answerer: the broad run: the files run in their place stand in trail/phases/phase-4.md
-state: open
+state: closed
+closure: ran `agentic gate` at `d30772d243a1eb910111e9d7524b1dcdf995b121`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 11
 item: The whole suite, the repository-wide checks and the typecheck over the tree of phase 5
 answerer: the broad run: the files run in their place stand in trail/phases/phase-5.md
-state: open
+state: closed
+closure: ran `agentic gate` at `d30772d243a1eb910111e9d7524b1dcdf995b121`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 12
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix pass over round 8
 answerer: the broad run: the files run in their place stand in the close blocks of trail/rounds/round-8.md
-state: open
+state: closed
+closure: ran `agentic gate` at `d30772d243a1eb910111e9d7524b1dcdf995b121`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 13
 item: The whole suite, the repository-wide checks and the typecheck over the tree of the fix after the second part's withheld inspection
 answerer: the broad run: the files that read the close of a release and its settle were run in their place
-state: open
+state: closed
+closure: ran `agentic gate` at `d30772d243a1eb910111e9d7524b1dcdf995b121`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
