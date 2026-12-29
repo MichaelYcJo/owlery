@@ -153,6 +153,12 @@ as what it decides, which is no coordinate.
 - Run a check of the repository's, its whole suite, its typecheck, its lint
   or its broad gate, or a command `Heavy commands` in the `agentory/` root's
   `config.json` names.
+- Write a path of this machine into a file of the frame: no home directory,
+  no worktree's path and no scratch folder's. Records are pushed, and a
+  public repository publishes them. A command quoted as typed and a search
+  written down are no exception. Write a path inside the worktree from the
+  repository's top, the worktree itself as `<worktree>`, your scratch folder
+  as `<scratch>`, and the home directory in any other path as `~`.
 
 ## Rules
 
@@ -256,16 +262,17 @@ withholds the inspection on the item.
 words are its *Done when* items, its decisions and the harm it describes. A
 case is an input, a state, an order of two events, or one of several members
 the change handles together. The frame handles each case in which the harm
-the issue names comes, or in which something that worked before the work
-stops working. Where you judge that the person may want such a case left out,
-a row of `frame/questions.md` whose `Who can answer` cell reads `a person`
-offers that, and its `Default until answered` is that the work handles the
-case. Only the issue's own words or the person's answer to that row take such
-a case out. Each other case the frame does not handle is a row of `### Cases
-left out` in `frame/design.md`, in the form `templates/records/sdd-design.md`
-gives, and never a `left to the build` row. The round reads each row at its
-target and takes no frame's word that the case is out, so a case left
-unlisted costs a round, a fix pass and a reframe. How you find the cases is
+the issue names comes, a *Done when* item or a decision of the issue is not
+met, or something that worked before the work stops working. Where you judge
+that the person may want such a case left out, a row of `frame/questions.md`
+whose `Who can answer` cell reads `a person` offers that, and its `Default
+until answered` is that the work handles the case. Only the issue's own
+words or the person's answer to that row take such a case out. Each other
+case the frame does not handle is a row of `### Cases left out` in
+`frame/design.md`, in the form `templates/records/sdd-design.md` gives, and
+never a `left to the build` row. The round reads each row at its target and
+takes no frame's word that the case is out, so a case left unlisted costs a
+round, a fix pass and a reframe. How you find the cases is
 `skills/implement/framing.md` *The cases the issue's words cover are read
 from the code*'s.
 

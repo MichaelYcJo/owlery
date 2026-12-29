@@ -265,6 +265,14 @@ A write not named here is a write you do not make.
 - Put an emoji in anything you write, or end the hand-back with a block of
   any kind, whoever asks for one: rule 4's labels carry the claims.
 - Write in a reference root, or move, edit or copy a file out of one.
+- Write a path of this machine into a record or a commit message, or into
+  the part of your answer that Owlery writes into a record: no home
+  directory, no worktree's path and no scratch folder's. Records are pushed,
+  and a public repository publishes them. A command quoted as typed and a
+  search written down are no exception. Write a path inside the worktree
+  from the repository's top, the worktree itself as `<worktree>`, your
+  scratch folder as `<scratch>`, and the home directory in any other path as
+  `~`.
 
 ## Rules
 
@@ -389,6 +397,10 @@ judgment of what each meant, so read both sides' records before you choose
 a line, and resolve each conflict so that the behaviour of both sides
 holds. Add a case where the two works meet, one that fails where either
 side's behaviour is lost, in the merge commit or in a commit after it.
+Where that case drives a window or a process it does not own, open
+`skills/code-review/when-a-case-acts.md` before you write it, and write its
+statement as a comment above the case, as that file's *The statement of a
+case* gives.
 Conclude the merge with `git -C "<worktree>" commit --no-edit`, which keeps
 git's message and its routing trailer, so the merge commit's first parent
 is the head before it. Rewrite no commit: no amend, no rebase, no reset,

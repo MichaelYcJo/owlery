@@ -16,7 +16,7 @@ The tree as read at `<commit>`.
 
 ### Cases left out
 
-<a row for each case that the issue's words cover and the frame does not handle, as `agents/framer.md` *A case the issue's words cover is handled, or listed as left out* states. The first cell quotes the issue. The third says what a person or another program gets in the case at the commit `## Grounding` names, then what shows it: the command that ran it there with what it gave, or the file and the quoted line. A third cell that cannot be shown says so, and why. The fourth says what they get once the work is built, so that a reader sees whether the harm comes. The fifth gives a reason that holds for this work. Where the frame leaves out no such case, one sentence that says so stands in place of the table>
+<a row for each case that the issue's words cover and the frame does not handle, as `agents/framer.md` *A case the issue's words cover is handled, or listed as left out* states. The first cell quotes the issue. The third says what a person or another program gets in the case at the commit `## Grounding` names, then what shows it: the command that ran it there with what it gave, or the file and the quoted line. A third cell that cannot be shown says so, and why. The fourth says what they get once the work is built, so that a reader sees whether it is a case the frame has to handle. The fifth gives a reason that holds for this work. Where the frame leaves out no such case, one sentence that says so stands in place of the table>
 
 | The issue's words | Case left out | What the base gives in it, and what shows it | What the tree gives in it once the work is built | Why it is left out |
 |---|---|---|---|---|

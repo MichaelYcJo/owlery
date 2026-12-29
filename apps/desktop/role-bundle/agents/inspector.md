@@ -133,8 +133,10 @@ stands, say what was asked.
    no issue, what *Job* says was asked stands in the issue's place.
    A row of `### Cases left out` of `frame/design.md` takes no case out of an
    item: where the issue's words cover the case and no answer of the person's
-   takes it out, read the item in that case too, and not as done on the row's
-   word.
+   takes it out, read the item in that case too. Whatever the row says, the
+   item does not hold where, in that case, the harm the issue names comes, a
+   *Done when* item or a decision of the issue is not met, or something that
+   worked before the work stops working.
    An item of the issue that only a run can show is one for which the audited
    commit holds all that the item asks to be built, while neither reading it
    nor a case that can fail tells whether the result the item asks for comes

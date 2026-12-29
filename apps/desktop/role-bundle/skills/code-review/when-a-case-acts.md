@@ -6,14 +6,15 @@ inspector opens it where a fix whose close it confirms, or a commit no
 round read, adds or changes such a case, at the step of
 `agents/inspector.md` *Order of work* that opens **The change against
 the issue, and the records a verdict stands on.** The party that builds,
-in a phase or in a fix pass, opens it before it writes or changes such a
-case, as `skills/implement/SKILL.md` *2. Implement test-first, and let
-each rule name its test* states. No party opens it otherwise. A case
-drives a window or a process when it sends the program an act, such as a
-press, a keystroke, a command or a signal, and then reads what the
-program did. The case does not own the program when another program runs
-it and answers in its own time: a built application, a daemon, a
-browser, a subprocess that works after the act returns.
+in a phase, in a fix pass or in the pass on a merge of the base that
+stopped in conflict, opens it before it writes or changes such a case,
+as `skills/implement/SKILL.md` *2. Implement test-first, and let each
+rule name its test* states. No party opens it otherwise. A case drives a
+window or a process when it sends the program an act, such as a press, a
+keystroke, a command or a signal, and then reads what the program did.
+The case does not own the program when another program runs it and
+answers in its own time: a built application, a daemon, a browser, a
+subprocess that works after the act returns.
 
 **A case of this class is read for when it acts, besides what it asserts.**
 Its cause is one: the case's next act or its next read stands on a state
@@ -84,10 +85,12 @@ The item names each act and each read that stands on a state the other
 program reaches in its own time, parted by `;`. Acts and reads that stand on
 one wait share one entry. A build writes the items in its phase record,
 under `## What this phase found`. A fix pass writes them, on the one line
-that an `answer:` is, in the close block of the finding whose fix changed the
-case, and a pass whose hand-back has no `answer:` for the change writes them
-in `gaps.md` `## Not done`. A phase or a pass that added or changed no such
-case writes nothing.
+that an `answer:` is, in the close block of the finding whose fix changed
+the case, and a pass whose hand-back has no `answer:` for the change writes
+them in `gaps.md` `## Not done`. The pass on a merge of the base writes no
+file of the work item's directory, so it writes each item as a comment above
+its case. A phase or a pass that added or changed no such case writes
+nothing.
 
 The proofer reaches its own reading of the case before it opens the
 statement, and then holds each item against the case at the target. A wait

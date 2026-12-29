@@ -26,14 +26,16 @@ const HANDLED = "A case the issue's words cover is handled, or listed as left ou
 const FOUND = "The cases the issue's words cover are read from the code.";
 const AS_TODAY = 'A result said to stay "as today" is shown at the base.';
 const OUT = "A case is out only by the issue's words or the person's answer.";
+/** Which case the frame handles, a round raises and an inspection withholds on, in the one wording the three texts share. */
+const KIND = "the harm the issue names comes, a *Done when* item or a decision of the issue is not met, or something that worked before the work stops working";
 const cited = (lead: string): string => `*${lead.slice(0, -1)}*`;
 
 describe("a case the issue's words cover and the frame leaves out", () => {
-  it("is handled by the framer where the issue's harm comes in it or something that worked stops, with a question to the person whose default handles it, and is listed otherwise, never left to the build, from cases found in the code and not in the issue's examples (S13, S14)", () => {
+  it("is handled by the framer where the issue's harm comes, an item or a decision is not met or something that worked stops, with a question to the person whose default handles it, and is listed otherwise, never left to the build, from cases found in the code and not in the issue's examples (S13, S14)", () => {
     const rule = paragraph("agents/framer.md", HANDLED);
     for (const said of [
       // S13
-      "The frame handles each case in which the harm the issue names comes, or in which something that worked before the work stops working.",
+      `The frame handles each case in which ${KIND}.`,
       "a row of `frame/questions.md` whose `Who can answer` cell reads `a person` offers that, and its `Default until answered` is that the work handles the case. Only the issue's own words or the person's answer to that row take such a case out.",
       // S14
       "Each other case the frame does not handle is a row of `### Cases left out` in `frame/design.md`, in the form `templates/records/sdd-design.md` gives, and never a `left to the build` row.",
@@ -65,15 +67,15 @@ describe("a case the issue's words cover and the frame leaves out", () => {
     expect(flat("templates/records/sdd-design.md")).toContain(`\`at the base:\` and what \`skills/implement/framing.md\` ${cited(AS_TODAY)} asks for> |`);
   });
 
-  it("is read by a round at its target in stage 1 and, where the frame lists one stage 1 did not reach, in stage 2, and is a finding where the harm comes, where the target gives otherwise than the row says and where the frame neither handles nor lists it, whatever the frame says (S17)", () => {
+  it("is read by a round at its target in stage 1 and, where the frame lists one stage 1 did not reach, in stage 2, and is a finding by the same three reasons as the framer's, where the target gives otherwise than the row says and where the frame neither handles nor lists it, whatever the frame says (S17)", () => {
     const review = flat("skills/code-review/SKILL.md");
     const first = review.slice(review.indexOf("1. **The change against the issue and the code.**"), review.indexOf("2. **The change against the frame and the records**"));
     expect(first).toContain(`whether the change does what the issue asks, in each case its words cover, as ${cited(OUT)} below states;`);
     const rule = paragraph("skills/code-review/SKILL.md", OUT);
     for (const said of [
       "In stage 1 the round lists the cases those words cover from the code the diff changes, and not from the issue's examples, and reads each at the target, in the code or by a run where its clone can run one. Stage 2 then takes each row of `### Cases left out` of `frame/design.md` that stage 1 did not reach and reads it the same way.",
-      "A case is a finding where the harm the issue names comes in it,",
-      "or where the target gives otherwise than its row says. A case the words cover that the frame neither handles nor lists is a finding too.",
+      `A case is a finding where ${KIND}, and also where the target gives otherwise than its row says.`,
+      "A case the words cover that the frame neither handles nor lists is a finding too.",
       "No row of the frame, no test that pins the result and no \"as today\" passes one. That the base gives the same does not pass one either,",
       "Two grounds pass it: the issue leaves the case out in its own words, or the person's answer does,",
       "A design with no such section, as one an earlier build of Owlery framed, leaves the round its own list.",
@@ -83,6 +85,6 @@ describe("a case the issue's words cover and the frame leaves out", () => {
   });
 
   it("gives the inspector no ground to read an item of the issue as done, with no answer of the person's that takes the case out (S18)", () => {
-    expect(flat("agents/inspector.md")).toContain("A row of `### Cases left out` of `frame/design.md` takes no case out of an item: where the issue's words cover the case and no answer of the person's takes it out, read the item in that case too, and not as done on the row's word.");
+    expect(flat("agents/inspector.md")).toContain(`A row of \`### Cases left out\` of \`frame/design.md\` takes no case out of an item: where the issue's words cover the case and no answer of the person's takes it out, read the item in that case too. Whatever the row says, the item does not hold where, in that case, ${KIND}.`);
   });
 });

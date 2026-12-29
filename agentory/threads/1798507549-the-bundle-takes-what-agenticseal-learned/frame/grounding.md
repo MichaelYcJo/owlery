@@ -56,7 +56,7 @@ What produces the late findings of F5 is a missing act: before a round, no party
 
 | Change | What it does | Where this tree does it |
 |---|---|---|
-| `a7e72c6f` | A later inspection takes a repair a round read as read | `agents/inspector.md` *A run that follows a lapsed inspection is handed the part that changed* |
+| `a7e72c6f` | A later inspection takes a repair a round read as read | `agents/inspector.md` *Order of work* step 1, and *The inspection covers the audited commit, and a later run audits what came after* |
 | `a0f29b16` | A builder breaks the seams it touches and waits on a run with a bound | `skills/implement/SKILL.md` *Break each seam the change touches, and keep a case that fails on the break*, and `skills/verify/SKILL.md` |
 | `e58f1b5a` | No reviewer runs the build's green cases again | `skills/code-review/SKILL.md` *Probes and regression tests*: a round's clone holds no dependency (#1790) |
 | `ff512846` | Records are committed where a tree is read | Owlery commits each stage's record itself: `docs/architecture.md`, "No stage of the Owl Chain rewrites a commit" |
@@ -96,7 +96,7 @@ What produces the late findings of F5 is a missing act: before a round, no party
 | `7caecc5d` | A waiting agent wakes before its cache ends | A role session's cache lasts an hour (F14). A pane's subagents may have a shorter one, and no record found here shows a cost |
 | `e25ddc20` | Text that one step uses leaves every agent's rules | The daemon already loads a document by stage. What else could leave is cached text, whose cost is not measured |
 | `b51f6e37` | Two sentences that disagree are a `must` | No record found where one put off as a `should` cost a later stage. Items 1 to 3 come first |
-| `ba42b36e` | A record that names this machine's path is refused | The definitions forbid it, and a search of the records for this machine's home folder printed nothing |
+| `ba42b36e` | A record that names this machine's path is refused | The bundle ships no command that could refuse it. The definitions of the proofer, the inspector, the orchestrator and the settler forbid such a path, and this work adds the rule to the crafter's and the framer's. A search of the records on 2026-12-29 for this machine's home folder printed nothing |
 | `a77887e2` | A plan's class of test files leaves the last phase | #1182, closed as not planned |
 | `cd507676` | A fenced heading ends no section | It mends a command the bundle does not ship |
 | `b2b5bc83` | One command prints one rule file | The daemon puts a stage's rules into its session. No record found here shows a rule cut off |
