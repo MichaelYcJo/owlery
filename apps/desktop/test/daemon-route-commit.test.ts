@@ -144,10 +144,15 @@ describe("the commit of the person's change of the route in the work item's view
     // The declaration's reason names the directory it wrote, whose name its time gives.
     const refused = await c.until(() => (lastOf(c, a.id)?.routeOwed?.waits === "retry" ? lastOf(c, a.id)?.routeOwed : undefined));
     expect(refused?.why).toMatch(/^agentory\/threads\/\d+-undeclared\/routing\.md was written and not committed: error: the signer refuses$/u);
-    // The declaration's own directory is gone; an empty `threads` folder above it, which git does not see, may stay.
+    // The next try is held at its first read of where the worktree stands, once a try has reset what it staged and taken its routing away, so the case reads the worktree between two tries (#580).
     const threads = join(a.worktree, "agentory", "threads");
+    const reset = join(made.base, "a-try-reset");
+    const next = heldGit(cleanups, made.base, `{ [ "$1" != reset ] || touch '${reset}'; [ "$1" = rev-parse ] && [ "$2" = --git-path ] && [ -e '${reset}' ] && ! ls '${threads}'/*/routing.md >/dev/null 2>&1; }`);
+    await c.until(() => (next.waiting() ? true : undefined));
+    // The declaration's own directory is gone; an empty `threads` folder above it, which git does not see, may stay.
     expect([commitsIn(a.worktree), status(a.worktree), existsSync(threads) ? readdirSync(threads) : []]).toEqual([before, [], []]);
     signsNoMore();
+    next.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree).subject).toBe("chore: declare the work item's routing");
     const [path] = newest(a.worktree).paths;

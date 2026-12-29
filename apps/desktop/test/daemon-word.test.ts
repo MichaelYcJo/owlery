@@ -424,11 +424,15 @@ describe("the commit of a person's word", () => {
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }, { workItemId: b.id, questionId: 1, answer: "Inspection only" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
     await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
+    // The next try over this work item's files is held before it stages them, so the case reads the index between two tries (#586). The other work item's tries go on.
+    const next = heldGit(cleanups, given.made.base, 'case "$*" in "add "*/1-routed/*) true ;; *) false ;; esac');
+    await c.until(() => (next.waiting() ? true : undefined));
     expect(commitsIn(a.worktree)).toBe(before);
     expect(status(a.worktree)).toEqual([` M ${record}`, ` M ${routing}`]);
     expect(said.some((line) => line.includes("the signer refuses"))).toBe(true);
 
     signsNoMore();
+    next.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "AICD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
