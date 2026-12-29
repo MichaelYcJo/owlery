@@ -25,11 +25,17 @@ answerer: the broad run: the orchestrator's broad run
 state: open
 ```
 
+```aicd
+unverified: 4
+item: the whole suite, the repository's lint and the typecheck over the tree phase 4 leaves, the files of the layer app that read the daemon's exit and its notices among them
+answerer: the broad run: the orchestrator's broad run
+state: open
+```
+
 ## Not done
 
 The first pull request holds phases 1 and 3 of `frame/plan.md`. The second comes in release 0.23.0, holds the rest of the work and closes the issue:
 
-- Phase 4: a notification where six hours end the wait of a merge.
 - Phase 5: the measurement of what a daemon that stays costs.
 
 The four cases `frame/design.md` *Cases left out* defers:
@@ -47,3 +53,7 @@ Some merges and releases that only the person ends keep the daemon to the six ho
 
 - A merge can be held for the person with no mark the wait reads. One held because Owlery tried once to merge the base's tip into its branch at the same commits is such a merge, and so is one a cut stage's files hold.
 - A release whose close has not begun, and that waits for a pull request into its branch that is no work item's of its own, has no such mark either.
+
+Where the six hours end the wait of more than three merges and releases, the person gets one notification that counts them ("4 things happened in 2 work items"). It does not say that Owlery stopped waiting, and the window it opens shows what still waits. That is the grouping every notification with no window has.
+
+A notification that macOS shows was not run, since that needs a signed app with the person's permission, which this machine lacks. The runs end at the program the daemon hands the notifications to, and phase 4 changes nothing after it.
