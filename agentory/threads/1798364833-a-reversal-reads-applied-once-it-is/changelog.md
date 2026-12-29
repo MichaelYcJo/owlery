@@ -9,4 +9,4 @@ Part of issue #2048: you could reverse a decision made without asking and give O
 **What to know:**
 
 - A merge you make yourself does not wait for a reversal.
-- You are not told again of the same reversal at a later commit. Where you reverse a second decision while the first reversal still stands, you are told again only where that decision was made before the first one.
+- You are not told again of the same reversal at a later commit.

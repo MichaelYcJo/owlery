@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2048-a-reversal-reads-applied-once-it-is, for the first of its two pull requests |
+| Branch | fix/2048-a-reversal-reads-applied-once-it-is |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
