@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TD
-    hangs["Git hangs in something you pressed, such as a push or the making of a work item"]
+    hangs["Git hangs in something you pressed, such as a push or the making of a work item, and not in the list of what a settle would remove or in a release that closes"]
     act{"What do you do?"}
     asks["Owlery names the running sessions and asks whether to go on"]
     go{"Do you go on?"}

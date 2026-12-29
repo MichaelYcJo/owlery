@@ -1,9 +1,9 @@
-# Changelog: Owlery's background process ends when you quit or restart it, also while git hangs
+# Changelog: Owlery's background process ends when you quit or restart it, also while git hangs in most of what you press
 
 Issue #2156, its first part. Git can hang, as on a file it has to read that never answers. When you then chose "Quit Owlery Completely…" or "Restart Daemon…", the background process did not end. Owlery said that it did not stop, and did not open again until you ended the process yourself in Activity Monitor.
 
 - **The background process now ends within ten seconds**, but for the cases named below, whatever asked it to: "Quit Owlery Completely…", "Restart Daemon…", or its own end with nothing left to do. Owlery opens again after it, and you end nothing by hand.
-- **A git that hangs is ended, and what waited for it has failed.** A push whose check of the files hangs sends nothing, so press "Push" again once Owlery is open. A work item that was still being made is either gone, and you make it again, or it stands in the list. A file that was not yet copied into its folder is named in the work item's view. Records that a settle had taken out and not yet committed are put back, unless git hangs there too.
+- **A git that hangs is ended, and what waited for it has failed.** A push whose check of the files hangs sends nothing, so press "Push" again once Owlery is open. A work item that was still being made is either gone, and you make it again, or it stands in the list. A file that was not yet copied into its folder is named in the work item's view. Records that a settle had taken out and not yet committed are put back, unless git hangs there too or takes longer than two seconds.
 - **What you had just pressed still gets its few seconds.** A commit, a push or a press that opens a pull request has three seconds to finish, as before.
 - **A work item's folder that is being removed is let finish.** The process then stays until the removal has ended, at most about ten minutes. Where that takes longer than 15 seconds, Owlery says that the background process did not stop.
 - **"Quit Owlery Completely…" can take longer.** Where something hangs, it takes up to ten seconds. Owlery waits 15 seconds before it says that the process did not stop, where it said so after five.

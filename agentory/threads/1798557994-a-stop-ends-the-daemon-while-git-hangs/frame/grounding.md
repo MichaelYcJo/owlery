@@ -56,7 +56,7 @@ The daemon's own code opens neither the ignore file nor `.git/shallow` (`git gre
 **F7. What outside the repository bounds the times of H1.**
 
 - macOS ends what still runs at a logout or a shutdown after a time of its own, whatever the daemon still does. How long it waits for a process like the daemon is `unverified`; no time of H1 stands on it, since a daemon it kills leaves what a crash leaves.
-- The process's timers stand still while the Mac sleeps, so the bound counts time awake.
+- The process's timers count the time the Mac sleeps. A Mac that sleeps in the middle of a stop wakes past the bound, and the stop is cut then, a commit under way with it. The base ends that commit too, by its 3 seconds.
 - A process that waits inside the system for a disk or a volume cannot be ended by any signal until the system answers. A git in that state can outlive its SIGKILL, and the daemon's process ends without it.
 - How long a healthy read takes grows with the person's repository. A healthy read that is still at work 5 seconds after a stop is ended as one that hangs.
 
