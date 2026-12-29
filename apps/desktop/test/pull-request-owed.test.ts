@@ -6,7 +6,7 @@
 // given as values.
 import { describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, UNINSPECTED_MERGE_SAYS, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
-import { bodyRefusedSays, heavyUnreadSays, recordRefusedSays, severalSays } from "../src/daemon/chain/says";
+import { bodyRefusedSays, heavyUnreadSays, recordRefusedSays, reversalUnansweredSays, severalSays } from "../src/daemon/chain/says";
 import type { MergeReviews } from "../src/daemon/merge-reviews";
 import { checksOf } from "../src/daemon/pull-request-checks";
 import type { BaseTestRunner } from "../src/daemon/test-runner";
@@ -355,6 +355,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     // A step the person marked taken, and a reversal, wait for a commit Owlery makes by itself (#2017, round 2).
     const owing = (more: { steps: number; marked: number; reversed?: number }) => mergeOwed(given({ unread: { heavy: 0, refused: [], ...more } }));
     expect([owing({ steps: 1, marked: 1, reversed: 1 }), owing({ steps: 2, marked: 1 })].map((hold) => ["heldForPerson" in hold, "personHold" in hold])).toEqual([[false, false], [true, true]]);
+    // A reversal the head holds is the person's to end, and its count is stored apart from those no commit holds (#2048 S15).
+    expect(mergeOwed(given({ unread: { heavy: 0, steps: 0, refused: [], unanswered: 1 } }))).toEqual({ owed: false, why: reversalUnansweredSays(1), ...waits("reversal"), recordHold: { unanswered: 1 } });
     expect(mergeOwed(given({ merge: "the person", unread: { heavy: 0, steps: 0, refused } }))).toEqual({ owed: false, why: null });
     // Where nothing was asked of Owlery, a heavy decision holds nothing either.
     expect(mergeOwed(given({ merge: "the person", unread: { heavy: 1, steps: 1, refused: [] } }))).toEqual({ owed: false, why: null });

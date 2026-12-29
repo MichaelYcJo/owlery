@@ -31,6 +31,7 @@
 // agent or a pane. What each answer of the test owes, and its sentence,
 // stands in `base-bring-up.test.ts`, and the test itself in
 // `merge-tree.test.ts`.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -869,6 +870,8 @@ describe("the turn of a base among the delegated work items that wait on its tip
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => log.mockRestore());
     lose(w);
+    // Git's words for the broken link differ between git's versions, so the case reads them from the same git.
+    const words = spawnSync("git", ["rev-parse", "HEAD"], { cwd: w.first.worktree, encoding: "utf8" }).stderr.trim();
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
@@ -883,7 +886,10 @@ describe("the turn of a base among the delegated work items that wait on its tip
       expect([read.pullRequest?.heldForPerson, read.pullRequest?.personHold]).toEqual([true, undefined]);
     }
     // The inspection and the clone's remotes are read beside each other there, and the log says the one of the two that failed first.
-    const says = log.mock.calls.map(([line]) => String(line).replace(/(git did not list the clone's remotes|fatal: not a git repository: .*)$/u, "git's words"));
+    const says = log.mock.calls.map(([line]) => String(line)).map((line) => {
+      const ending = ["git did not list the clone's remotes", words].find((said) => said !== "" && line.endsWith(said));
+      return ending === undefined ? line : `${line.slice(0, -ending.length)}git's words`;
+    });
     expect([...new Set(says.filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `)))]).toEqual(logged(w.first.id));
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual([]);
   });

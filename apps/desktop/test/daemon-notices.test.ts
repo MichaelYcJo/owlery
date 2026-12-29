@@ -214,6 +214,18 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.said()).toEqual([[{ title: "Work item 5", body: "Waiting for your answer" }]]);
   });
 
+  it("is told where a window was sent the lists and left before the first whole read ended, since no window raises it any more", () => {
+    const s = subject({ fresh: true, window: true });
+    s.notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
+    expect(s.notices.forWindow()).toEqual({});
+    // While it stands, the window raises what the read finds.
+    s.notices.take(withParked(1));
+    s.state.window = false;
+    s.notices.take(withParked(1, 2));
+    vi.advanceTimersByTime(5_000);
+    expect(s.said()).toEqual([[{ title: "Work item 2", body: "Waiting for your answer" }]]);
+  });
+
   it("holds no notice of a muted work item, nor of an archived one", () => {
     const s = subject();
     s.notices.take(lists([parked(1, { muted: true }), idle(2)], { archived: [parked(3, { archivedAt: 5 })] }));
@@ -439,7 +451,7 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
   const DECISION = { id: 4, kind: "local", says: "A file.", grounds: "None.", by: "crafter", state: "decided", heavy: "It is costly.", read: false, since: null } as unknown as WorkItem["decisions"][number];
   /** What each hold of the person's is judged by beside its sentence. A hold of a later build has no row here, and the table then does not build. */
   const HOLDS: Record<PersonHold, { pull?: Partial<PullRequest>; item?: Partial<WorkItem> }> = {
-    call: {}, base: {}, read: { item: { decisions: [DECISION] } }, record: { item: { unread: [{ line: 3, why: "No line." }] } }, step: { item: { steps: [STEP] } }, into: {}, draft: {}, local: {}, method: {}, folder: {}, branch: {}, head: {}, several: {}, body: {}, start: {}, check: {}, queue: {}, route: {},
+    call: {}, base: {}, read: { item: { decisions: [DECISION] } }, record: { item: { unread: [{ line: 3, why: "No line." }] } }, reversal: { item: { decisions: [{ ...DECISION, heavy: null, state: "reversed" }] } }, step: { item: { steps: [STEP] } }, into: {}, draft: {}, local: {}, method: {}, folder: {}, branch: {}, head: {}, several: {}, body: {}, start: {}, check: {}, queue: {}, route: {},
     commit: { pull: { refusedCommit: "step 3" } }, unread: { pull: { unreadSince: 5 } },
   };
   const PULL: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };

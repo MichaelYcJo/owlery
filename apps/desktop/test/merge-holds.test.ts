@@ -86,7 +86,7 @@ describe("whether a stored hold ended on this Mac, which a failed read of GitHub
     endedHere({ personHold, head: HEAD, held }, { folder: () => true, head: () => Promise.resolve(HEAD), record: () => Promise.resolve(false), named: () => Promise.resolve({}), start: () => Promise.resolve(null), ...more });
 
   it("did where what it waited for stands here: the folder, the branch, the branch at GitHub's head, a remote for the base, a chain that would start for the merge of the base, and a record that leaves the person nothing", async () => {
-    for (const hold of ["folder", "branch", "head", "local", "start", "read", "record", "step"] as const) expect(await ended(hold), hold).toEqual([hold]);
+    for (const hold of ["folder", "branch", "head", "local", "start", "read", "record", "reversal", "step"] as const) expect(await ended(hold), hold).toEqual([hold]);
   });
 
   it("did for a start of the bring-up that something else than the person holds now, and did not where only they end what refuses it, or git does not say", async () => {
@@ -98,7 +98,7 @@ describe("whether a stored hold ended on this Mac, which a failed read of GitHub
     expect(await ended("folder", { folder: () => false })).toEqual([]);
     for (const hold of ["branch", "head", "read"] as const) expect(await ended(hold, { head: () => Promise.resolve(null) }), hold).toEqual([]);
     expect(await ended("head", { head: () => Promise.resolve("b".repeat(40)) })).toEqual([]);
-    for (const hold of ["read", "record", "step"] as const) expect(await ended(hold, { record: (at) => Promise.resolve(at === HEAD) }), hold).toEqual([]);
+    for (const hold of ["read", "record", "reversal", "step"] as const) expect(await ended(hold, { record: (at) => Promise.resolve(at === HEAD) }), hold).toEqual([]);
     expect(await ended("local", {}, "The base is a branch of this clone.")).toEqual([]);
     for (const hold of ["call", "base", "into", "draft", "method", "several", "body", "check", "queue", "unread", undefined] as const) expect(await ended(hold), String(hold)).toEqual([]);
   });
