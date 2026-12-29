@@ -8,13 +8,13 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2048-a-reversal-reads-applied-once-it-is |
+| Branch | fix/2048-a-reversal-reads-applied-once-it-is, for the first of its two pull requests |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
 ## Why this way
 
-The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 0.22.0, 0.23.0, 0.24.0, 0.25.0, 0.26.0도 차례로 태그까지 쭉 진행해줘. 방식은 agentic이고, release/next 병합, 정리, main 병합, 태그까지 모두 맡길게. 이 범위는 다시 묻지 마." (then take 0.22.0, 0.23.0, 0.24.0, 0.25.0 and 0.26.0 through their tags one after another; the way is agentic, and the merge into release/next, the settle, the merge into main and the tag are all yours; do not ask again about these). The orchestrator reads them as the mode `agentic` for release 0.22.0, the merge of the cleared pull request into `release/next` by the orchestrator, and the merge of the release into `main` and its tag. The orchestrator chose the release's issues, on the owner's word of 2026-12-25: "0.21.0 끝나면 다음 마일스톤도 태그까지 쭉 진행해줘".
+The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 0.22.0, 0.23.0, 0.24.0, 0.25.0, 0.26.0도 차례로 태그까지 쭉 진행해줘. 방식은 agentic이고, release/next 병합, 정리, main 병합, 태그까지 모두 맡길게. 이 범위는 다시 묻지 마." (then take 0.22.0, 0.23.0, 0.24.0, 0.25.0 and 0.26.0 through their tags one after another; the way is agentic, and the merge into release/next, the settle, the merge into main and the tag are all yours; do not ask again about these). The orchestrator reads them as the mode `agentic` for release 0.23.0, whose milestone holds this issue since 0.22.0 closed without it, the merge of each cleared pull request of this work into `release/next` by the orchestrator, and the merge of the release into `main` and its tag. The orchestrator chose the release's issues, on the owner's word of 2026-12-25: "0.21.0 끝나면 다음 마일스톤도 태그까지 쭉 진행해줘".
 
 - **The issues:** #2048. The window tells the person that their reversal was carried out whether or not the fix pass did it.
 - **Planning** `framer`: what produces the fault, and what the choice costs a person, has to be read in the tree before the work is chosen.
