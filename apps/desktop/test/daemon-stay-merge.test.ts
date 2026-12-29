@@ -146,8 +146,9 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
 
   it("holds no wait for a work item whose id is free for a new one", async () => {
     const w = await watching(({ set }) => set("runs", RUNS));
-    await until(() => (waits(w).length === 2 ? true : undefined), "the wait for each merge");
-    w.d["parts"].pullRequest.dropTexts(w.first.id);
+    // Settled waits, since one no read has judged is read from the store and the branch, and not from what the drop lets go.
+    await until(() => (waits(w).filter((wait) => !("unsettled" in wait)).length === 2 ? true : undefined), "the wait for each merge that a read judged");
+    w.d["parts"].workItems.dropWorkItems(new Set([w.first.id]));
     expect(waits(w)).toEqual([{ is: "merge", workItemId: w.second.id }]);
   });
 });
