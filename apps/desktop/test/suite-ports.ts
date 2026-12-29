@@ -106,8 +106,8 @@ function withClock(before: string, after: string): RegExp {
 /** The sentence a run of `what` says that waits behind `count` runs while the run of `holder` holds the turn. */
 export const waits = (what: string, holder: string, count = 1): RegExp => withClock(`${what} waits for the machine behind ${count} ${count === 1 ? "run" : "runs"}: ${holder} in ${APP_DIR} holds the turn since `, ".");
 
-/** The sentence a run of `what` says that waits behind `count` runs of the line, of which the run of `next` is the first, while no run holds the turn. */
-export const waitsForNext = (what: string, next: string, count = 1): RegExp => withClock(`${what} waits for the machine behind ${count} ${count === 1 ? "run" : "runs"}: ${next} in ${APP_DIR} is the next to take the turn, and waits since `, ".");
+/** The sentence a run of `what` says that waits behind `count` runs of the line, of which the run of `next` is the first, while no holder of the turn gives its line. */
+export const waitsForNext = (what: string, next: string, count = 1): RegExp => withClock(`${what} waits for the machine behind ${count} ${count === 1 ? "run" : "runs"}: ${next} in ${APP_DIR} is the next in the line, and waits since `, ".");
 
 /** The sentence a run of `what` that asks `asked` of `slots` slots says when the run of `holder` holds `count` of them. */
 export const waitsForSlots = (what: string, asked: number, holder: string, count: number, slots = CORES): RegExp => withClock(`${what} waits for ${asked} of the machine's ${slots} slots: ${holder} in ${APP_DIR} holds ${count} of them since `, ".");

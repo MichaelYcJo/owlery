@@ -272,12 +272,12 @@ describe("the launcher's slots", () => {
     expect([refused.held, said]).toEqual([0, [`test/pty.test.ts has no place in the line of the runs that wait for the machine: port ${port + 2} could not be bound (EACCES).`, `test/pty.test.ts starts without the machine's slots: port ${port} could not be bound (EACCES).`]]);
   });
 
-  it("starts without its slots where another program holds the turn's port (R13)", async () => {
+  it("holds its slots where another program holds the turn's port (R13, S33 of #2170)", async () => {
     const { out, dist, port, marked } = await runs();
     const other = await occupy(port, (socket) => socket.write("hello\n"));
     const run = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    expect(run.said()).toEqual([`the whole suite starts without the machine's slots: port ${port} is held by a program that is no run of this suite, or by a run of it that is suspended.`]);
+    expect([run.said(), await lineOn(port + 1)]).toEqual([[], expect.objectContaining({ pid: run.child.pid })]);
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
     await other.close();
@@ -292,7 +292,8 @@ describe("the launcher's slots", () => {
       const program = await occupy(own, answer);
       const said: string[] = [];
       const taken = await takeSlots({ port: own, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300 });
-      expect([kind, taken.held, said], kind).toEqual([kind, 0, [`the whole suite starts without the machine's slots: port ${own} is held by a program that is no run of this suite, or by a run of it that is suspended.`]]);
+      cleanups.push(taken.release);
+      expect([kind, taken.held, said], kind).toEqual([kind, 1, []]);
       await program.close();
     }
     // A turn's port whose bind is refused as held while nothing listens on it, so each connection is refused.
@@ -303,7 +304,8 @@ describe("the launcher's slots", () => {
       else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
     };
     const taken = await takeSlots({ port: empty, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen });
-    expect([taken.held, said]).toEqual([0, [`the whole suite starts without the machine's slots: port ${empty} is held by a program that is no run of this suite, or by a run of it that is suspended.`]]);
+    cleanups.push(taken.release);
+    expect([taken.held, said]).toEqual([1, []]);
   });
 
   it.skipIf(!ROOM)("starts a run of one file beside a run of the layer's every file, and a second such run says which runs hold the slots it waits for, waits, and starts once enough are free (R10)", async () => {

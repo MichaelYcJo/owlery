@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { filesByLayer } from "../scripts/layers.mjs";
 import { readWords } from "../scripts/launcher-words.mjs";
+import { PLACES } from "../scripts/suite-line.mjs";
 import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
 import { APP_DIR, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForSlots } from "./suite-ports";
 
@@ -227,6 +228,118 @@ describe("a run that waits", () => {
     expect((await taking).held).toBe(0);
     expect(said).toEqual([waiting, expect.stringMatching(/^next starts without the machine's slots: port \d+ is held by a program that is no run of this suite, or by a run of it that is suspended\.$/u)]);
     await free(port, port + 3);
+  });
+
+  /** What a run named `next` that asks `asked` of `slots` slots says as it waits for the ones of `first`, `count` of them. */
+  const waitsFirst = (asked: number, count: number, slots: number): unknown => expect.stringMatching(waitsForSlots("next", asked, "first", count, slots));
+
+  it("takes free slots at once beside a suspended run that holds the lowest one, asks it nothing and says nothing (S30 of #2170)", async () => {
+    const port = await freePorts(3);
+    const suspended = await occupy(port + 1);
+    const said: string[] = [];
+    const taken = await takeSlots({ port, slots: 3, asked: 2, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 3_600_000 });
+    cleanups.push(taken.release);
+    expect([taken.held, suspended.connections(), said]).toEqual([2, 0, []]);
+    await free(port, port + 4);
+  });
+
+  it("asks every holder of the slots it lacks at once, so many slots of one suspended run cost the wait for one line (S29 of #2170)", async () => {
+    const port = await freePorts(4);
+    const suspended = [await occupy(port + 1), await occupy(port + 2), await occupy(port + 3)];
+    const taking = takeSlots({ port, slots: 4, asked: 2, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: () => {}, lineWaitMs: 3_600_000 });
+    // No question ends within the case, so the later ones began beside the first.
+    await until(() => (suspended.every((holder) => holder.connections() === 1) ? true : undefined));
+    for (const holder of suspended) await holder.close();
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(2);
+  });
+
+  it("goes on waiting beside a suspended run while the slots of a run that answers are enough for it, and takes them once they are let go (S28 of #2170)", async () => {
+    const beside = async (answersFirst: boolean, port: number): Promise<void> => {
+      const sockets: Socket[] = [];
+      const suspended = await occupy(port + 1, (socket) => {
+        sockets.push(socket);
+        if (answersFirst && sockets.length === 1) socket.write(holdsSlot("suspended"));
+      });
+      const working = [await occupy(port + 2, (socket) => socket.write(holdsSlot("first"))), await occupy(port + 3, (socket) => socket.write(holdsSlot("first")))];
+      const said: string[] = [];
+      const taking = takeSlots({ port, slots: 3, asked: 2, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 1_000, lineAgainMs: 1_000, readAgainMs: 50 });
+      await until(() => (said.length > 0 ? true : undefined));
+      // The run closes the connection on which the suspended one gave its line once a later question ran out.
+      if (answersFirst) await until(() => (sockets[0]?.destroyed ? true : undefined));
+      // It asks the working run again and again, and the suspended one no more.
+      const [asked, last] = [working[0]?.connections() ?? 0, suspended.connections()];
+      await until(() => ((working[0]?.connections() ?? 0) > asked + 3 ? true : undefined));
+      expect([answersFirst, said.length, suspended.connections()]).toEqual([answersFirst, 1, last]);
+      for (const holder of working) await holder.close();
+      const taken = await taking;
+      cleanups.push(taken.release);
+      expect([answersFirst, taken.held, said.at(-1)]).toEqual([answersFirst, 2, expect.stringMatching(starts("next"))]);
+    };
+    // The suspended run gave its line once, or never: two machines of three slots beside each other, each with its turn and its line.
+    const one = 1 + 3 + PLACES;
+    const port = await freePorts(3 + one);
+    await Promise.all([beside(true, port), beside(false, port + one)]);
+  });
+
+  it("counts a slot again once the suspended run that holds it gives its line, and once it lets the slot go (S32 of #2170)", async () => {
+    const port = await freePorts(2);
+    const sockets: Socket[] = [];
+    let resumed = false;
+    const one = await occupy(port + 1, (socket) => {
+      sockets.push(socket);
+      if (resumed) socket.write(holdsSlot("one"));
+    });
+    const others: Socket[] = [];
+    let stopped = false;
+    const other = await occupy(port + 2, (socket) => {
+      others.push(socket);
+      if (!stopped) socket.write(holdsSlot("first"));
+    });
+    const said: string[] = [];
+    const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 1_000, lineAgainMs: 1_000, readAgainMs: 50 });
+    await until(() => (said.length > 0 ? true : undefined));
+    resumed = true;
+    sockets[0]?.write(holdsSlot("one"));
+    // It asks the resumed run as it asks any holder, so the slot counts, and waits on once the other is suspended.
+    await until(() => (one.connections() > 2 ? true : undefined));
+    stopped = true;
+    await until(() => (others[0]?.destroyed ? true : undefined));
+    const asked = one.connections();
+    await until(() => (one.connections() > asked + 3 ? true : undefined));
+    expect(said).toEqual([waitsFirst(1, 1, 2)]);
+    // The slot of the one that gives no line is let go, and the run hears it at once.
+    await other.close();
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect([taken.held, said]).toEqual([1, [waitsFirst(1, 1, 2), expect.stringMatching(starts("next"))]]);
+    expect(await lineOn(port + 2)).toMatchObject({ words: ["next"] });
+  });
+
+  it("takes a slot that a program which is no run of this suite lets go, while it waits for another (S33 of #2170)", async () => {
+    // A program that gives another line, which the run has read once it asks again, and one that closes each connection with none, which it has read once a question follows one asked after the time for a line had passed.
+    const programs: [(socket: Socket) => unknown, (asked: number[]) => boolean][] = [
+      [(socket) => socket.write("hello\n"), (asked) => asked.length > 2],
+      [(socket) => socket.destroy(), (asked) => (asked.at(-2) ?? 0) - (asked[0] ?? 0) > 1_000],
+    ];
+    for (const [answer, isRead] of programs) {
+      const port = await freePorts(2);
+      const asked: number[] = [];
+      const program = await occupy(port + 1, (socket) => {
+        asked.push(Date.now());
+        answer(socket);
+      });
+      await occupy(port + 2, (socket) => socket.write(holdsSlot("first")));
+      const said: string[] = [];
+      const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["next"] }, say: (line) => said.push(line), lineWaitMs: 1_000, readAgainMs: 50 });
+      await until(() => (isRead(asked) && said.length > 0 ? true : undefined));
+      expect(said).toEqual([waitsFirst(1, 1, 2)]);
+      await program.close();
+      const taken = await taking;
+      cleanups.push(taken.release);
+      expect([taken.held, await lineOn(port + 1)]).toEqual([1, expect.objectContaining({ words: ["next"] })]);
+    }
   });
 
   it("does not pass a run that holds a slot and answers later than the first question's limit (H1 of #2105)", async () => {
