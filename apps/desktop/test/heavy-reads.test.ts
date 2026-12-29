@@ -124,6 +124,8 @@ describe("the hold on an unread heavy decision as the lists carry it (H5, S22)",
     const reversed = holdShown({ ...RECORDED, recordHold: { reversed: 1 } }, of());
     expect([reversed?.held, reversed?.personHold]).toEqual([recordHoldOf({ heavy: 0, steps: 0, refused: [], reversed: 1 })!.held, undefined]);
     // A step left is the person's to take, and the next list drops the mark once they marked it taken, though no commit holds the mark yet (#2017, round 2).
+    // A reversal the head holds is the person's hold, and what the worktree shows does not end it.
+    expect(holdShown({ ...RECORDED, recordHold: { unanswered: 1 } }, of())).toEqual({ ...PULL, ...recordHoldOf({ heavy: 0, steps: 0, refused: [], unanswered: 1 }) });
     const waits = { ...RECORDED, heldForPerson: true as const, recordHold: {} };
     expect([holdShown(waits, of({ steps: [step] })), holdShown(waits, of({ steps: [{ ...step, state: "taken" }] })), holdShown({ ...waits, recordHold: { marked: 1 } }, of())].map((shown) => [shown?.personHold, shown?.heldForPerson])).toEqual([["step", true], [undefined, undefined], [undefined, undefined]]);
     // The person's read and the record's mending come before the step, and a step that holds a finding holds nothing (#2016, H1).

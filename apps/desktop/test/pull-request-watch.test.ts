@@ -259,7 +259,25 @@ describe("what of the record the person has still to read or take before a merge
     for (const text of [null, "", held]) expect(unreadBeforeMerge(given({ committed: held, text, holds }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     expect(unreadBeforeMerge(given({ committed: held, text: withReversal(held, 1, "No."), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], reversed: 1 });
     expect(unreadBeforeMerge(given({ committed: withDecision("", { ...HEAVY, decided: "Another." }), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], apart: one("gone") });
-    for (const committed of [withReversal(held, 1, "No."), withDecision("", { ...HEAVY, heavy: undefined })]) expect(unreadBeforeMerge(given({ committed }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: withDecision("", { ...HEAVY, heavy: undefined }) }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+  });
+
+  it("counts each reversal of the person's, whatever its decision weighs, in `reversed` while no commit holds it and in `unanswered` once the head does, never in both, and none that a commit answered (#2048 S13, S15)", () => {
+    const none = { heavy: 0, steps: 0, refused: [] };
+    const light = withDecision("", { ...HEAVY, heavy: undefined });
+    const both = withDecision(light, HEAVY);
+    for (const text of [light, held]) {
+      const reversed = withReversal(text, 1, "No.");
+      expect(unreadBeforeMerge(given({ committed: text, text: reversed }))).toEqual({ ...none, reversed: 1 });
+      // The worktree's record says the same, says nothing or is gone: the head's holds it all the same.
+      for (const here of [reversed, "", null]) expect(unreadBeforeMerge(given({ committed: reversed, text: here }))).toEqual({ ...none, unanswered: 1 });
+      const applied = withReversal(text, 1, "No.").replace("state: reversed", `state: applied ${"a".repeat(40)}`);
+      expect(applied).not.toBe(reversed);
+      expect(unreadBeforeMerge(given({ committed: applied, text: applied }))).toEqual(none);
+    }
+    expect(unreadBeforeMerge(given({ committed: withReversal(both, 1, "No."), text: withReversal(withReversal(both, 1, "No."), 2, "Nor this.") }))).toEqual({ ...none, reversed: 1, unanswered: 1 });
+    // A decision the head's record does not hold yet is reversed in the worktree alone.
+    expect(unreadBeforeMerge(given({ committed: light, text: withReversal(both, 2, "No.") }))).toEqual({ ...none, reversed: 1 });
   });
 
   it("holds the merge on a step the head holds left and a line of its record that was not read, where the worktree's record holds neither, on such a line whatever the worktree's holds, and on no filing step", () => {
@@ -466,7 +484,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
     // A merge judged beyond the repository's facts failed at a check, which comes after the base, the draft, the heads and a second pull request.
     expect(past({ facts: true })).toEqual(["folder", "branch", "into", "draft", "head", "several", "body"]);
     const reads = past({ facts: true, read: true });
-    const kept = (["head", "several", "body", "into", "draft", "read", "record", "step", "local", "method", "start", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
+    const kept = (["head", "several", "body", "into", "draft", "read", "record", "reversal", "step", "local", "method", "start", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
     expect(kept).toEqual(["local", "method", "start", "call", "base", "check", "queue"]);
     const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"], personHold: "call" };
     expect(withFailedRead(asked, READ, failed("all"), null)).toBe(READ);

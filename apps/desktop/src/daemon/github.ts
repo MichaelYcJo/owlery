@@ -922,7 +922,7 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
-    (value.recordHold === undefined || (isRecord(value.recordHold) && [value.recordHold.marked, value.recordHold.reversed].every((count) => count === undefined || typeof count === "number") && (value.recordHold.apart === undefined || typeof value.recordHold.apart === "string"))) &&
+    (value.recordHold === undefined || (isRecord(value.recordHold) && [value.recordHold.marked, value.recordHold.reversed, value.recordHold.unanswered].every((count) => count === undefined || typeof count === "number") && (value.recordHold.apart === undefined || typeof value.recordHold.apart === "string"))) &&
     (value.changesHold === undefined || (Array.isArray(value.changesHold) && value.changesHold.every((author) => author === null || typeof author === "string"))) &&
     (value.mergeState === undefined || isMergeState(value.mergeState)) &&
     (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&

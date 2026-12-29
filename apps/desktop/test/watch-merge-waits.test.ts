@@ -149,20 +149,34 @@ describe("the wait for the route's commit (S7)", () => {
     commits(RECORD_FILE, text);
     commits(INSPECTION_FILE, readFileSync(join(folder, INSPECTION_FILE), "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(w.first.worktree)}`));
   };
+  /** Lets the checks pass over a branch whose one open pull request GitHub lists, whose body Owlery writes the verdict of that head into. */
+  const passes = (w: World): void => {
+    w.gh.set("list", JSON.stringify([{ number: 1, url: urlOf(1), headRefOid: head(w.first.worktree), body: "", isCrossRepository: false }]));
+    w.gh.unset("running-1");
+  };
   /** Has the merge judged past its checks on that record, until it waits for the person as `holds` says. */
   const holdsOn = async (w: World, text: string, holds: "read" | "step"): Promise<void> => {
     records(w, text);
-    // The one open pull request of the branch, whose body Owlery writes the verdict of that head into.
-    w.gh.set("list", JSON.stringify([{ number: 1, url: urlOf(1), headRefOid: head(w.first.worktree), body: "", isCrossRepository: false }]));
-    w.gh.unset("running-1");
+    passes(w);
     let requestId = 10;
     for (await readAgain(w, requestId); shown(w).personHold !== holds; await readAgain(w, requestId)) requestId += 1;
   };
-  /** The person's reversal of the heavy decision the merge of the first work item waits for their read of. */
-  const reverses = async (w: World): Promise<void> => {
-    await holdsOn(w, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }), "read");
+  /** The person's reversal of a decision of the first work item, which is heavy and which the merge waits for their read of, or is not heavy, where a check that runs holds the merge until the reversal stands. */
+  const reverses = async (w: World, heavy = true): Promise<void> => {
+    const text = withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", ...(heavy ? { heavy: "A later change moves every draft." } : {}), by: "crafter" });
+    if (heavy) await holdsOn(w, text, "read");
+    else records(w, text);
+    await w.c.until(() => (w.c.workItem(w.first.id)?.decisions.length === 1 ? true : undefined));
     w.c.send({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." });
     await w.c.until(() => (w.c.workItem(w.first.id)?.decisions[0]?.state === "reversed" ? true : undefined));
+  };
+  /** The person's reversal of a decision that is not heavy, judged past the checks, on which nothing but that reversal holds the merge. */
+  const reversesLight = async (w: World): Promise<void> => {
+    await reverses(w, false);
+    passes(w);
+    let requestId = 10;
+    for (await readAgain(w, requestId); stored(w).recordHold === undefined; await readAgain(w, requestId)) requestId += 1;
+    noMerge(w);
   };
   /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, what they say while no try of it failed that the daemon knows of, and, where a word of the person's is in no commit, whether the commit takes the inspection. */
   const OWED: [string, (w: World) => Promise<void>, string, string, boolean?][] = [
@@ -182,10 +196,11 @@ describe("the wait for the route's commit (S7)", () => {
     [
       "a heavy decision reversed",
       reverses,
-      "your reversal of 1 heavy decision",
+      "your reversal of 1 decision",
       recordHoldOf({ heavy: 0, steps: 0, reversed: 1, refused: [] })!.held,
       true,
     ],
+    ["a decision that is not heavy reversed", reversesLight, "your reversal of 1 decision", recordHoldOf({ heavy: 0, steps: 0, reversed: 1, refused: [] })!.held, true],
     [
       "a branch renamed with git",
       async (w) => void git(w.first.worktree, "branch", "-m", "renamed-by-hand"),

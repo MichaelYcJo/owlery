@@ -1,0 +1,93 @@
+// layer: daemon
+// A merge the person delegated over a decision they reversed that is not heavy
+// (#2048 S13 to S15): it waits for the commit of the reversal, then for the
+// inspection that commit lapsed, and where a new inspection cleared a head that
+// still holds the reversal, on a route with no fix pass, for the person. The
+// cases run on the world of `heavy-merge-cases.ts` with its stand-in for `gh`.
+// What is counted of the two records stands in `pull-request-watch.test.ts`,
+// a commit of a reversal that git refuses over daemons that start again in
+// `watch-merge-waits.test.ts`, and the fix pass that "New inspection" runs on a
+// reversal in `chain-judgments.test.ts`.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { reversalUnansweredSays } from "../src/daemon/chain/says";
+import { withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { client } from "./chain-run";
+import { type World, committed, hookOf } from "./heavy-merge-cases";
+import { noticeStandIn } from "./notice-stand-in";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
+import { cleanups } from "./watch-merge-cases";
+
+const LAPSED = "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.";
+/** A record whose one decision is not heavy, and the same one reversed. */
+const MADE = withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", by: "crafter" });
+const REVERSED = withReversal(MADE, 1, "Keep them in the store.");
+type Window = Awaited<ReturnType<World["window"]>>;
+
+/** Has the daemon read each pull request again until the first one's hold is as `is` says. */
+async function readUntil(c: Window, is: () => boolean): Promise<void> {
+  for (let requestId = 100; !is(); requestId += 1) expect(await c.asked({ type: "readLists", requestId })).toEqual({ type: "done", requestId });
+}
+
+describe("a delegated merge over a decision the person reversed that is not heavy (#2048)", () => {
+  it("waits while no commit holds the reversal, for the person only where git refuses that commit, and then for the inspection the commit lapsed (S13)", async () => {
+    const w = await committed(["running-2"], (record) => writeFileSync(record, MADE));
+    standIn(hookOf(w.at.folder), "echo no >&2; exit 1");
+    writeFileSync(w.at.record, REVERSED);
+    const c = await w.window();
+    await c.until(() => (w.hold(c).personHold === "commit" ? true : undefined));
+    expect(w.hold(c).held).toContain("waits for the commit of your reversal of 1 decision, which was not made: no.");
+    rmSync(hookOf(w.at.folder));
+    await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
+    await readUntil(c, () => w.hold(c).held === LAPSED);
+    expect([w.hold(c).personHold, w.merges()]).toEqual([undefined, []]);
+  });
+
+  it("waits for a new inspection where the branch's head holds the reversal on a route with a review (S14)", async () => {
+    const w = await committed(["running-1", "running-2"], (record) => {
+      const routing = join(dirname(record), "routing.md");
+      writeFileSync(routing, readFileSync(routing, "utf8").replace(/^\| Review \|.*$/mu, "| Review | through the review chain |"));
+      git(dirname(record), "add", "--", routing);
+      writeFileSync(record, MADE);
+    });
+    const c = await w.window();
+    expect(await c.asked({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." })).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
+    w.gh.unset("running-1");
+    await readUntil(c, () => w.hold(c).held === LAPSED);
+    expect([w.hold(c).personHold, w.merges(), c.workItem(w.first.id)?.inspection?.state]).toEqual([undefined, [], "lapsed"]);
+  });
+
+  it("waits for the person where the inspection cleared a head that holds the reversal, says the two ways on, and is told once over a further read and a daemon that starts again (S15)", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-reversal-merge-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const program = noticeStandIn(folder);
+    const tells = { noticeGatherMs: 50, noticeApartMs: 0, notifier: program.notifier, prPollMs: 100, prRestPollMs: 100 };
+    const w = await committed(["running-1", "running-2"], (record) => writeFileSync(record, REVERSED));
+    const d = await w.start({ gh: w.gh.gh, ...tells });
+    // The daemon tells what a list holds that the one before did not, once its first whole read ended, and while no window is connected.
+    const first = await client(d, cleanups);
+    await first.message("ready");
+    expect(await first.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
+    const closed = new Promise<void>((over) => first.socket.once("close", () => over()));
+    first.socket.close();
+    await closed;
+    w.gh.unset("running-1");
+    await until(() => (program.said().length > 0 ? true : undefined), "the notice of the hold");
+    const reads = () => w.gh.calls().filter((call) => call.includes(" pr view ")).length;
+    const from = reads();
+    await until(() => (reads() > from + 4 ? true : undefined), "further reads of the pull requests");
+    await d.d.close();
+    const c = await w.window(tells);
+    await c.until(() => (w.hold(c).personHold === "reversal" ? true : undefined));
+    expect(w.hold(c).held).toBe(reversalUnansweredSays(1));
+    expect(c.workItem(w.first.id)).toMatchObject({ pullRequest: { heldForPerson: true }, state: { is: "waiting", why: "merge" } });
+    await pause(400, "no second notice of the hold");
+    expect(program.said().flat()).toEqual([{ title: "First work", body: "No fix pass answered your reversal, so the merge waits for you" }]);
+    expect(w.merges()).toEqual([]);
+  });
+});

@@ -66,7 +66,7 @@ export interface HereReads {
  * the base is refused for nothing that only the person ends, as once they
  * removed a loose file, or the record holds nothing more for
  * the person, as once they read the decision, marked the step taken or put
- * the file right. So a read that failed does not leave the line on a hold the
+ * the file right, or once a fix pass took their reversal in. So a read that failed does not leave the line on a hold the
  * person ended, and the hour of failed reads is told
  * (`pull-request-watch.ts#withFailedRead`). Where what is asked here fails
  * too, the hold stands.
@@ -77,7 +77,7 @@ export async function endedHere({ personHold, head, held }: Pick<PullRequest, "p
     if (personHold === "folder") return now.folder();
     if (personHold === "start") return !["person", "read"].includes((await now.start()) ?? "");
     if (personHold === "local") return held?.startsWith(UNNAMED_BASE_SAYS) === true && (await now.named().then(() => true));
-    if (personHold !== "branch" && personHold !== "head" && personHold !== "read" && personHold !== "record" && personHold !== "step") return false;
+    if (personHold !== "branch" && personHold !== "head" && personHold !== "read" && personHold !== "record" && personHold !== "reversal" && personHold !== "step") return false;
     const at = await now.head();
     return at !== null && (personHold === "branch" || (personHold === "head" ? at === head : !(await now.record(at))));
   };

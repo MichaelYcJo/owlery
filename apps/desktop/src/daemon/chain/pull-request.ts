@@ -113,14 +113,16 @@ export const UNINSPECTED_MERGE_SAYS = "The work item's route takes no inspection
  * inspected, which `github.ts#viewPullRequestUpdated` gives where it could
  * not read a status's description; and
  * `unread` counts no heavy decision that stands decided and that the
- * person has not read (`heavy-reads.ts`), and no step that stands left but a filing
+ * person has not read (`heavy-reads.ts`), no reversal of the person's that no
+ * commit holds or that no fix pass has answered, and no step that stands left but a filing
  * step (`pull-request-watch.ts#unreadBeforeMerge`), so a decision
  * costly to undo, or an action that leaves the machine, is read by the
  * person before the merge (`says.ts#recordHoldOf`), and the answer says in
  * `personHold` that an unread heavy decision holds it, and otherwise that a
  * line of `decisions.md` that was not read does, or a state of the record at
  * the head that the worktree does not show, since such a decision may
- * stand there, and otherwise that a step left does; and no release's close holds
+ * stand there, and otherwise that a reversal the head holds does, and
+ * otherwise that a step left does; and no release's close holds
  * the merges into the base (`releaseHold`, `release-hold.ts#mergeHold`,
  * #1739), so a work item that waits for something of its own says that first,
  * and the answer names in `release` which release holds it. Where all of those hold and
@@ -162,7 +164,7 @@ export const UNINSPECTED_MERGE_SAYS = "The work item's route takes no inspection
  * (`shared/line-state.ts#withLineStates`). One of the pull request's base, of
  * a base on GitHub that git names no remote for, of a draft, of a merge method,
  * of a head that is not the branch's, of a second open pull request, of a check
- * that will not judge and of a step names its `personHold` beside that mark, which the line of the
+ * that will not judge, of a reversal at the head and of a step names its `personHold` beside that mark, which the line of the
  * work item itself reads, only while the inspection is cleared at the head:
  * before that the merge waits for the work. `into`, `draft`, `local`, `method` and
  * `head` are judged so here, and the others come after the inspection. A hold that a later read, a check
@@ -267,8 +269,8 @@ export function mergeOwed(given: {
   const own = (): MergeOwed | null => {
     const recorded = recordHoldOf(given.unread);
     if (recorded !== null) {
-      const { marked, reversed, apart } = given.unread;
-      return { owed: false, why: recorded.held, ...(recorded.personHold === undefined ? {} : { personHold: recorded.personHold }), ...(recorded.heldForPerson === undefined ? {} : { heldForPerson: recorded.heldForPerson }), recordHold: { ...(marked === undefined ? {} : { marked }), ...(reversed === undefined ? {} : { reversed }), ...(apart === undefined ? {} : { apart }) } };
+      const { marked, reversed, unanswered, apart } = given.unread;
+      return { owed: false, why: recorded.held, ...(recorded.personHold === undefined ? {} : { personHold: recorded.personHold }), ...(recorded.heldForPerson === undefined ? {} : { heldForPerson: recorded.heldForPerson }), recordHold: { ...(marked === undefined ? {} : { marked }), ...(reversed === undefined ? {} : { reversed }), ...(unanswered === undefined ? {} : { unanswered }), ...(apart === undefined ? {} : { apart }) } };
     }
     return given.releaseHold === null ? null : { owed: false, why: given.releaseHold.says, release: given.releaseHold.release, ...(given.releaseHold.heldForPerson === undefined ? {} : { heldForPerson: given.releaseHold.heldForPerson }) };
   };

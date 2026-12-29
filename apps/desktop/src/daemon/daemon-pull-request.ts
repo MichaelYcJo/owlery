@@ -776,7 +776,8 @@ export class PullRequestSubject {
    * when this is asked: whether the person chose the merge, the branches the
    * person merges, the hold of a release, whether the work item stands still
    * (`merge-holds.ts#standsStill`), and the heavy decisions the person has
-   * not read (`heavy-reads.ts`), the steps left and the lines of the record that were not read, for which it reads the worktree's record again beside
+   * not read (`heavy-reads.ts`), the reversals that no commit holds or no fix
+   * pass has answered, the steps left and the lines of the record that were not read, for which it reads the worktree's record again beside
    * the record at the head, in the `directory` it stands in there. Each can change in any wait, and none
    * of them moves the head, so `mergeRead` takes them here for every judgement
    * of the merge and keeps none of them, and the last judgement comes right
