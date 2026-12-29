@@ -52,7 +52,7 @@ const CONFIGURATION_BYTES = 64 * 1024 * 1024;
 /** What git is asked for the names of the hooks a configuration names: every setting it reads in the folder, each after the file that holds it. */
 export const CONFIG_OF_HOOKS = ["config", "--null", "--show-origin", "--list"];
 
-/** How many readings of a configuration are kept, the oldest given up first. One is kept for each folder and environment of git. */
+/** How many readings of a configuration are kept, the oldest given up first. One is kept for each folder that holds a `.git` file, and each environment of git. */
 const KEPT_READINGS = 256;
 
 /** The files git's configuration of the machine stands in, by where git was installed. One that stands elsewhere is watched from the first reading that takes a setting from it. */
@@ -237,7 +237,7 @@ interface Reading {
   stood: string[] | null;
 }
 
-/** The last readings, each by its folder, the repository there and its environment of git. */
+/** The last readings, each by its folder, the repository there and its environment of git, and by that environment alone where it names no repository. */
 const readings = new Map<string, Reading>();
 
 /** What each file is now, as a text that differs wherever it was written, replaced, made or removed. */
@@ -262,14 +262,14 @@ const standing = (stats: readonly (BigIntStats | null)[]): string[] => stats.map
  *   reading that names a file no reading there named before was not preceded
  *   by a look at it, so the next one is the first that is kept.
  *
- * A file written between the look and the start of the git the names are for
- * is not seen, as git itself reads it at its own start.
+ * A hook that comes into a file after the look, and before the git the names
+ * are for starts, runs at that one git.
  */
 function* namesAt(folder: string, repository: Repository | null, env: NodeJS.ProcessEnv): Steps<string[]> {
   const alone = env.GIT_DIR === devNull;
   if (env.GIT_COMMON_DIR !== undefined || (!alone && (env.GIT_DIR !== undefined || repository === null))) return readListing(yield* take(configurationOf(folder, env)), folder, env.HOME).names;
   const read = alone ? null : repository;
-  const key = JSON.stringify([folder, read?.own, read?.common, configuredBy(env)]);
+  const key = JSON.stringify([alone ? null : folder, read?.own, read?.common, configuredBy(env)]);
   const places = placesOf(read, env);
   const held = readings.get(key);
   const known = held?.files ?? places;
