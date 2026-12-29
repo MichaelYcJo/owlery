@@ -1,7 +1,8 @@
 // What the watch of the pull requests (`daemon-pull-request.ts`) waits for,
 // each wait of which keeps the daemon for a time (`stay.ts`): a followed pull
 // request of which a check runs, as the watch last read it; one whose head
-// the chain's stage or the press that opens a pull request sent with no read
+// the chain's stage, the press that opens a pull request or the send of the
+// marks a merge waits for (`pull-request-follow.ts`) sent with no read
 // of the watch answered since; and one the last read
 // that answered found with nothing running where a check ran before, whose
 // head one of them had just sent or whose head another one took the place of.
@@ -32,7 +33,7 @@ export class WatchWaits {
   /** `followed` gives the work items whose pull request the watch follows (`pull-request-watch.ts#watches`), as the store holds them when it is asked. */
   constructor(private readonly followed: () => readonly { item: { id: number; pullRequest: Read | null } }[]) {}
 
-  /** The chain's stage or the press that opens a pull request sent the work item's head to its pull request, which is stored. */
+  /** The chain's stage, the press that opens a pull request or the send of marks sent the work item's head to its pull request, which is stored. */
   sent(workItemId: number): void {
     this.sentUnread.add(workItemId);
   }

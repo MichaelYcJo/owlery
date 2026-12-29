@@ -17,7 +17,8 @@
 // one work item of a base at a time (H4): the work item it starts the chain
 // of takes the base's turn, and so does a work item whose merge Owlery owes
 // at the end of its pull request stage, which left its pull request open
-// while its checks run (`onStage`, H2 of #1081), and each other that waits
+// while its checks run (`onStage`, H2 of #1081), or once it sent marks of
+// steps taken to the pull request the store holds (#2097), and each other that waits
 // says which work item it waits behind, until the watch's reads or the store
 // show that the holder freed it (`base-bring-up.ts#turnFreed`), or the reads
 // of the holder pass it over, since its checks do not come or do not end, or
@@ -217,7 +218,8 @@ export class BringUpSubject {
 
   /**
    * The end of the work item's pull request stage at `cleared` that ended
-   * well (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`), with
+   * well (`daemon-pull-request-stage.ts#PullRequestStage.runPullRequest`), or a
+   * send of marks of steps taken (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), with
    * the `Merge` and `Destination` rows of the routing at the head it sent:
    * where `base-bring-up.ts#takesAtStage` gives
    * the work item the turn of the base of the pull request the store then

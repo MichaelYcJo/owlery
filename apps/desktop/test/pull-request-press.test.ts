@@ -116,6 +116,18 @@ describe("whether the press sends, and what, once it was taken", () => {
     }
   });
 
+  it("refuses a press an earlier window sends on a route that takes no inspection with the sentence that says how the pull request opens there, and reads neither the directory nor the base (#2064, S19)", async () => {
+    const lead = "The work item's route takes no inspection, so Owlery opens no pull request on it.";
+    for (const [route, says] of [
+      [{ route: "direct", destination: null }, "The pane's agent or you open it with `gh` or on GitHub, and Owlery shows it here once it is open from a branch of the same name in this repository. The check `inspection` does not judge it."],
+      [{ route: "review", destination: "stop" }, "One you open by hand fails the check `inspection` where the branch holds the work item's records. \"Route…\" in the work item's menu gives the work item a route that takes an inspection."],
+    ] as const) {
+      const read: string[] = [];
+      expect(await pressPlan(ITEM, BRANCH, planReads(read, { inspection: null, listed: { route, built: true } }))).toEqual({ refused: `${lead} ${says}` });
+      expect(read).toEqual(["head", `inspection ${HEAD}`, "prefix", "reading", "listed"]);
+    }
+  });
+
   it("takes the inspection and the hotfix reading it read at the press over those the daemon lists, and the commits the daemon's last reading of the branch names only where that reading stands at the head it read (H5, acceptance row 3)", async () => {
     const marks = [{ commit: LAPSED_BY, by: "lapse" as const }];
     const lapsed = `The inspection cleared at \`ccccccc\` lapsed at \`ddddddd\`, so the pull request does not open. ${LAPSED.why ?? ""}`;
