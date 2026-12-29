@@ -7,7 +7,9 @@
 // (`under-way.ts#endReads`), so each act ends as one whose git failed.
 // `STOP_LIMIT_MS` after the stop began the process ends whatever it still
 // waits for, and the next daemon goes on from what stands, as after a crash. A
-// git that deletes a worktree's files puts that off, within its own limit.
+// git that deletes a worktree's files puts that off, within its own limit. A
+// process whose stop ends by itself first kills each git and `gh` it can name
+// that nothing of the stop waited for, such as one of a settle's plan.
 //
 // Each time is counted by the process's own timers, so a call that holds its
 // thread, as a look at a folder the system does not answer for, holds the
@@ -18,7 +20,7 @@ import { killUnderWay, namesUnderWay, sinceDeletion, stoppedNames } from "./unde
 /** How long, in milliseconds, after the acts that write were given their time the reads that still run are ended. */
 export const READS_WAIT_MS = 2000;
 
-/** How long, in milliseconds, after it began a stop ends the process at the latest, where no git deletes a worktree's files. The app waits longer for the process to be gone (`src/main/daemon-client.ts#STOP_WAIT_MS`). */
+/** How long, in milliseconds, after it began a stop ends the process at the latest, where no git deletes a worktree's files and no call holds the process's thread. The app waits longer for the process to be gone (`src/main/daemon-client.ts#STOP_WAIT_MS`). */
 export const STOP_LIMIT_MS = 10_000;
 
 /** How long, in milliseconds, after a git that deletes has ended its act has to store what became of it. */
@@ -53,13 +55,14 @@ export interface StopUses {
 /**
  * Runs a stop's steps and ends the process: by `exit` with `code` once they
  * have ended, or by `kill` where `limitMs`, `STOP_LIMIT_MS` where none is
- * given, passed first, after each git and `gh` the process can name was
- * killed. While a git that deletes a worktree's files runs, and for
+ * given, passed first. By either end each git and `gh` the process can name
+ * is killed right before it, but for a git that deletes, so none outlives the
+ * process. While a git that deletes a worktree's files runs, and for
  * `DELETED_WAIT_MS` after it, the limit waits. Steps that ended while a file
  * request is still under way have `FILES_WAIT_MS` for it, within the limit,
  * and then `kill` ends the process, since `exit` would wait for the request. Steps that throw
- * end the process with 1, with the error in the log. A stop that ended reads
- * or came to its limit says so in one line of the log
+ * end the process with 1, with the error in the log. A stop that ended
+ * something or came to its limit says so in one line of the log
  * (`stop-record.ts#stopLimitLine`).
  */
 export async function stopWithin(steps: () => Promise<void>, code: number, uses: StopUses): Promise<void> {
@@ -90,9 +93,11 @@ export async function stopWithin(steps: () => Promise<void>, code: number, uses:
     ends = 1;
   }
   clearTimeout(timer);
-  tells(null);
   const until = Math.min(performance.now() + FILES_WAIT_MS, began + limitMs);
   while (filesAtWork() && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+  // Last, in the turn the process ends in: what starts during the wait above is killed too, and nothing starts after.
+  killUnderWay();
+  tells(null);
   if (filesAtWork()) kill();
   else exit(ends);
 }

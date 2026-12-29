@@ -215,7 +215,7 @@ function exists(pid: number): boolean {
   }
 }
 
-/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take (`../daemon/stop-limit.ts#STOP_LIMIT_MS`), with 5 seconds to spare for a loaded Mac, so it reports no failure where there is none. A daemon whose git still deletes a worktree's files can take longer, and the app then says that it did not stop. */
+/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take (`../daemon/stop-limit.ts#STOP_LIMIT_MS`), with 5 seconds to spare for a loaded Mac, so it reports no failure where there is none. A daemon whose git still deletes a worktree's files, or whose thread a call holds, can take longer, and the app then says that it did not stop. */
 export const STOP_WAIT_MS = 15_000;
 
 /**

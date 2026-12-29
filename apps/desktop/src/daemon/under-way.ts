@@ -4,8 +4,9 @@
 // (`worktree-setup.ts`). Each names itself here as it starts and takes its
 // name back as it ends. Some seconds after the daemon's close began it ends
 // those that still run and name an end (`endReads`, called by
-// `daemon.ts#Daemon.close`), and the stop's bound kills what is left
-// (`killUnderWay`, called by `stop-limit.ts`). A git that deletes a worktree's
+// `daemon.ts#Daemon.close`), and the process kills what is left right before
+// it ends, at the stop's bound or by itself (`killUnderWay`, called by
+// `stop-limit.ts`). A git that deletes a worktree's
 // files is ended by neither, since one cut in the middle leaves a folder that
 // no git command removes.
 //
@@ -73,7 +74,11 @@ export function sinceDeletion(): number | null {
   return deletedAt === null ? null : performance.now() - deletedAt;
 }
 
-/** Kills what is under way at once, but for a git that deletes. */
+/** Kills what is under way at once, but for a git that deletes, and notes its name as one the stop ended. */
 export function killUnderWay(): void {
-  for (const one of [...running]) if (!one.deletes()) one.kill();
+  for (const one of [...running]) {
+    if (one.deletes()) continue;
+    stopped.add(one.name);
+    one.kill();
+  }
 }

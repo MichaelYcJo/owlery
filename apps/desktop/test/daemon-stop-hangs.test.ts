@@ -2,7 +2,8 @@
 // A stop of the built daemon while a real git hangs, as on a folder that does
 // not answer: the ignore file of the repository's configuration is a named
 // pipe nobody writes to, so the `git check-ignore` of a push waits on it for
-// good (issue #2156). Each case starts the daemon by the app's own
+// good (issue #2156). A stand-in before the real git hangs where a case says
+// which command does. Each case starts the daemon by the app's own
 // `ensureDaemon` and stops it by the app's own `stopDaemon` or by a signal,
 // and starts the next one on the same run folder. The limit of the stop alone
 // is `stop-limit.test.ts`'s, and what the daemon's close leaves of each act
@@ -141,6 +142,25 @@ describe("a stop of the built daemon while a git of a push hangs", () => {
     expect(alive(first.pid)).toBe(false);
     expect(await untilGone(gits, STATE_MS)).toEqual([]);
     expect(stood.stopLines()).toEqual([expect.not.stringContaining("was cut")]);
+  }, 2 * CASE_MS);
+});
+
+describe("a stop of the built daemon over a git that no step of it waits for", () => {
+  it("kills the first git of a settle's plan, which hangs, before the daemon is gone, and says so in the log", async () => {
+    const stood = await pushing();
+    const armed = join(stood.base, "armed");
+    const path = process.env.PATH;
+    const reads = gitThat(cleanups, stood.base, `[ "$*" = "rev-parse --is-inside-work-tree" ] && [ -e '${armed}' ]`, "hang");
+    const first = await stood.started();
+    process.env.PATH = path;
+    const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
+    await c.message("ready");
+    writeFileSync(armed, "");
+    c.send({ type: "planSettle", requestId: 1, id: 1 });
+    await until(() => (reads.hung().length > 0 ? true : undefined), "the plan's first git, which hangs");
+    await stopDaemon(stood.runDir);
+    expect(await reads.ended()).toBe(1);
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} ended (git [a-z-]+, )*git rev-parse(, git [a-z-]+)*, at \\S+Z$`, "u"))]);
   }, 2 * CASE_MS);
 });
 

@@ -55,9 +55,30 @@ describe("the limit of a stop", () => {
 
   it("names in one line what it ended where the steps then end by themselves (S15)", async () => {
     const { ends, lines, uses } = noted();
-    own.under.begins(one("git check-ignore", ends));
-    await own.stopWithin(async () => own.under.endReads(), 0, uses);
+    const readOver = own.under.begins(one("git check-ignore", ends));
+    await own.stopWithin(async () => (own.under.endReads(), readOver()), 0, uses);
     expect([ends, lines]).toEqual([["end git check-ignore", "exit 0"], [`the stop of owlery daemon ${String(process.pid)} ended git check-ignore,`]]);
+  });
+
+  it("kills what is still under way once its steps have ended by themselves, but for a git that deletes, and names it in the line before it ends by the code", async () => {
+    const { ends, lines, uses } = noted();
+    for (const name of ["git rev-parse", "gh"]) own.under.begins(one(name, ends));
+    own.under.begins(one("git worktree remove", ends, () => true));
+    await own.stopWithin(async () => {}, 7, { ...uses, log: (line) => (ends.push("line"), uses.log(line)) });
+    expect([ends, lines]).toEqual([["kill git rev-parse", "kill gh", "line", "exit 7"], [`the stop of owlery daemon ${String(process.pid)} ended git rev-parse, gh,`]]);
+  });
+
+  it.each([["ends", false, "exit 0"], ["does not end", true, "kill"]])("kills what starts while it waits for a file request, whether the request %s", async (_request, stays, end) => {
+    let looks = 0;
+    const { ends, lines, uses } = noted({
+      limitMs: 200,
+      filesAtWork: () => {
+        if (++looks === 2) own.under.begins(one("git rev-parse", ends));
+        return stays || looks < 3;
+      },
+    });
+    await own.stopWithin(async () => {}, 0, uses);
+    expect([ends, lines]).toEqual([["kill git rev-parse", end], [`the stop of owlery daemon ${String(process.pid)} ended git rev-parse,`]]);
   });
 
   it("ends the process with 1 where a step throws, with the error in the log", async () => {

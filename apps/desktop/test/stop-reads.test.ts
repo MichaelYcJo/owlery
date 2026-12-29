@@ -188,10 +188,10 @@ describe("the other work under way at the end of the reads", () => {
     const asked = runProcess(join(base, "gh"), ["pr", "list"], { cwd: base, env: { PATH: process.env.PATH ?? "" }, limitMs: 600_000 });
     await until(() => (gh.hung().length === 1 ? true : undefined), "the gh that hangs");
     endReads();
-    expect(namesUnderWay()).toEqual(["gh"]);
+    expect([namesUnderWay(), stoppedNames()]).toEqual([["gh"], expect.not.arrayContaining(["gh"])]);
     killUnderWay();
     expect(await asked).toMatchObject({ code: null, signal: "SIGKILL" });
-    expect([await gh.ended(), stoppedNames()]).toEqual([1, expect.not.arrayContaining(["gh"])]);
+    expect(await gh.ended()).toBe(1);
   });
 });
 

@@ -6,8 +6,8 @@
 // from idle sleep while an agent works, and its display awake while a heavy
 // command holds a turn on the machine. It writes a line to its log when it
 // stops, and one when it starts where the daemon before it ended without
-// stopping (./stop-record). A stop ends the process within a limit, whatever
-// still hangs (./stop-limit). One daemon runs on a run folder: a second one that
+// stopping (./stop-record). A stop ends the process within a limit
+// (./stop-limit). One daemon runs on a run folder: a second one that
 // starts there exits and writes nothing but a line to its log
 // (./run-folder-hold).
 import { randomBytes } from "node:crypto";
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     stopping = true;
     // Before anything is ended, so the counts are of what the stop ends.
     record(cause);
-    // The process is gone at the stop's limit, whatever the steps still wait for.
+    // The stop's limit ends the process where the steps still wait then (./stop-limit).
     await stopWithin(
       async () => {
         // The discovery file is removed only while it still names this process.

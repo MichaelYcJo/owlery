@@ -371,7 +371,7 @@ export class Daemon {
   /**
    * Closes the daemon: it ends its timers, with the notices no window and no program was handed, its panes, its headless runs,
    * its broad gates and its clients, and resolves once each of those has
-   * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
+   * ended, with the entry of each run in the ledger, and so has each of these: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the turns of the hold of a
    * build on the work it is built after, whose calls of `gh` it ends
@@ -408,7 +408,9 @@ export class Daemon {
    * that hangs among them, and the copying of a new worktree's files
    * (`under-way.ts#endReads`), and each act then ends as one whose git
    * failed. The removal of a worktree is not ended, since git may be deleting
-   * its files, and the close waits for it within `gitLimitMs`. What else
+   * its files, and the close waits for it within `gitLimitMs`. A git or a `gh`
+   * the close does not wait for, as a settle's plan's, the process kills right
+   * before it ends. What else
    * does not end, the limit of the process's stop cuts
    * (`stop-limit.ts#stopWithin`). A commit whose turn comes
    * after that starts nothing, a press whose turn comes after the close began
