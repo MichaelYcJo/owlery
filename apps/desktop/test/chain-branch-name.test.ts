@@ -29,6 +29,7 @@ import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { logged } from "./daemon-run";
 import { branchOf, git } from "./repositories";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -45,22 +46,18 @@ const clearedWork = world(() => stageWorld("cleared"));
 const NEW = "owlery/second-name";
 const ROUTING = `${DIRECTORY}/routing.md`;
 const RECORD = `${DIRECTORY}/decisions.md`;
-/** What the lists carry after a commit of the name that the hook of `refusing` refused. */
-const REFUSED = { waits: "retry", why: "the hook says no", of: "branch" } as const;
+/** What the lists carry after a commit of the name that the program of `refusing` refused. */
+const REFUSED = { waits: "retry", why: SIGNER_REFUSES, of: "branch" } as const;
 /** A pass that turns often, with the daemon's own first wait of a minute after a failure. */
 const WAITS = { wordPassMs: 50 } as const;
-const STOPPED = `The chain stopped: the branch's new name in ${ROUTING} was not committed: the hook says no.`;
+const STOPPED = `The chain stopped: the branch's new name in ${ROUTING} was not committed: ${SIGNER_REFUSES}.`;
 
 type Client = Awaited<ReturnType<typeof client>>;
 
-/** Has the repository refuse every commit with a line of its hook, after `body`, and gives the act that takes the hook out. */
-const refusing = (repo: string, body = ":"): (() => void) => {
-  const hook = join(repo, ".git", "hooks", "pre-commit");
-  standIn(hook, `${body}\necho 'the hook says no.' >&2\nexit 1`);
-  return () => rmSync(hook);
-};
+/** Has the program that signs the repository's commits refuse every one, after `body`, and gives the act that turns the signing off. */
+const refusing = (repo: string, body = ":"): (() => void) => signsThrough(repo, `${body}; ${REFUSES}`);
 const owed = (c: Client, id: number, wordOwed: WorkItem["wordOwed"]): Promise<true> => c.until(() => (JSON.stringify(c.workItem(id)?.wordOwed ?? null) === JSON.stringify(wordOwed) ? true : undefined));
-/** Renames the work item with its branch while `refusing`'s hook stands, and waits until the lists say the name waits. */
+/** Renames the work item with its branch while `refusing`'s program signs, and waits until the lists say the name waits. */
 const renamed = async (c: Client, id: number): Promise<void> => {
   expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
   await owed(c, id, REFUSED);
@@ -105,7 +102,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     await owed(c, id, null);
   });
 
-  it("stops the chain with git's reason before any stage where a hook still refuses it, the lists go on saying that the name waits, and a later start commits it (#1959, C2)", async () => {
+  it("stops the chain with git's reason before any stage where the program that signs commits still refuses it, the lists go on saying that the name waits, and a later start commits it (#1959, C2)", async () => {
     const { c, id, repo, worktree, started, gh } = await declared();
     const gone = refusing(repo);
     await renamed(c, id);
@@ -125,7 +122,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     write(worktree, RECORD, withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), 1, "Start from the release branch."));
     const gone = refusing(repo);
     expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
-    await owed(c, id, { waits: "retry", why: "the hook says no" });
+    await owed(c, id, { waits: "retry", why: SIGNER_REFUSES });
     gone();
     expect(await c.startChain(id)).toBe("done");
     await c.chain(id, "rested");
@@ -179,7 +176,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     const hangs = refusing(repo, `touch '${arrived}'; exec sleep 60`);
     const said = logged();
     expect(await c.startChain(id)).toBe("done");
-    await until(() => existsSync(arrived) || undefined, "the hook that holds the name's commit");
+    await until(() => existsSync(arrived) || undefined, "the program that holds the name's commit");
     await d.close();
     expect([started, subjects(worktree), said.filter((line) => line.includes("was not committed"))]).toEqual([[], ["feat: greet", DECLARED], []]);
     hangs();

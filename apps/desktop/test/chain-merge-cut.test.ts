@@ -59,7 +59,7 @@ describe("a merge record whose commit was cut or refused", () => {
     const [records, file] = [join(w.made.base, "cut"), join(w.made.base, "cut.json")];
     refuseOnce(worktree, SUBJECT, `cp -R '${join(worktree, w.directory)}' '${records}'; cp '${keptAt(w.runDir)}' '${file}'`);
     const first = await w.start();
-    expect((await first.chain(w.a.id, "stopped")).says).toContain("the hook refuses; the chain's next start makes that commit again");
+    expect((await first.chain(w.a.id, "stopped")).says).toContain("error: the signer refuses; the chain's next start makes that commit again");
     await w.close();
     // The worktree and the kept commit stand again as the daemon left them when it asked git for the commit.
     rmSync(join(worktree, w.directory), { recursive: true });
@@ -81,7 +81,7 @@ describe("a merge record whose commit was cut or refused", () => {
     const w = await conflicting();
     refuseOnce(w.a.worktree, SUBJECT);
     const c = await w.start();
-    expect((await c.chain(w.a.id, "stopped")).says).toBe(`The fix pass of round 1 failed: ${w.record} was written and not committed: the hook refuses; the chain's next start makes that commit again before it starts any session.`);
+    expect((await c.chain(w.a.id, "stopped")).says).toBe(`The fix pass of round 1 failed: ${w.record} was written and not committed: error: the signer refuses; the chain's next start makes that commit again before it starts any session.`);
     expect(readFileSync(join(w.a.worktree, w.record), "utf8")).toBe(readsKept(w.runDir).texts[0]?.after);
     expect(await c.startChain(w.a.id)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
@@ -101,7 +101,7 @@ describe("a merge record whose commit was cut or refused", () => {
     expect(recordedOnce(w)).toEqual({ commits: [], steps: ["Publish the page."], decided: ["The merge of the base that a pass of round 1 made stands with no record, since the pass's answer was not committed.", "The frame answers question 1."], passes: 1, kept: false, loose: [] });
     expect(w.at().steps.map(({ grounds }) => grounds)).toEqual(["A publication leaves the machine."]);
     expect(under(w.a.worktree, CUT_STAGE_SUBJECT).map((commit) => git(w.a.worktree, "rev-parse", `${commit}~1`).trim())).toEqual([merged]);
-    expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "failed", failure: "Owlery took back the commit of its record, and the merge it made stays on the branch with no record. It was refused again: the hook refuses" });
+    expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "failed", failure: "Owlery took back the commit of its record, and the merge it made stays on the branch with no record. It was refused again: error: the signer refuses" });
     expect(chain.stages.slice(1, 3)).toMatchObject([{ kind: "ruling", round: 1 }, { kind: "round", round: 2 }]);
     expect(w.proofed.at(-1)).toContain(merged.slice(0, 7));
   });

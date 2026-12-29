@@ -110,7 +110,7 @@ describe("a work item's chain", () => {
       refuseOnce(a.worktree, "chore: record the fix pass of round 1");
       expect(await c.startChain(a.id)).toBe("done");
       const stopped = await c.chain(a.id, "stopped");
-      const sentence = `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+      const sentence = `${record} was written and not committed: error: the signer refuses; the round record at ${record} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
       expect([stopped.says, stopped.stages.at(-1)?.failure]).toEqual([`The fix pass of round 1 failed: ${sentence}.`, sentence]);
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-2)).toEqual(["chore: record review round 1", "fix: end the greeting"]);
       expect(status(a.worktree)).toEqual([]);

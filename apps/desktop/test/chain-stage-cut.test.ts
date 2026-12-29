@@ -3,10 +3,10 @@
 // chain's next run finishes it from what the daemon kept in its run folder
 // (`cut-commit.ts#finishCut`), with the stage's step once and no second
 // session, for the stages of `cut-stages.ts#CUTS`. One case ends a daemon in
-// a process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a git hook
+// a process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a signing program
 // holds the commit, and one closes the daemon there. The others copy the
-// work item's directory and the kept commit in the hook, as the daemon left
-// them when it asked git for the commit, let the hook refuse, close the
+// work item's directory and the kept commit in the signing program, as the daemon left
+// them when it asked git for the commit, let the signing program refuse, close the
 // daemon, and put that copy back, which is what such an end leaves
 // (`cut-stages.ts#cutStages`). Each then starts another daemon on the same
 // run folder. What changed in the worktree or on the branch between the two
@@ -59,7 +59,7 @@ describe("a stage cut between its session and its commit", () => {
     expect([existsSync(keptAt(runDir)), status(worktree)]).toEqual([false, []]);
   });
 
-  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a git hook held the commit, which the hook then refused (S1)", async () => {
+  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a signing program held the commit, which the signing program then refused (S1)", async () => {
     const cut = CUTS.round;
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork });
     await stood.d.close();
@@ -79,27 +79,27 @@ describe("a stage cut between its session and its commit", () => {
     const cut = CUTS["fix-pass"];
     const on = await upTo(cut, { options: { commitCloseWaitMs: 0 } });
     const { worktree, runDir } = on;
-    const hook = holdsCommitOf(worktree, cut.subject);
+    const hold = holdsCommitOf(worktree, cut.subject);
     cleanups.push(async () => {
-      hook.release();
-      await hook.over();
+      hold.release();
+      await hold.over();
     });
-    const arrived = () => until(() => (hook.held().length === 2 ? hook.held() : undefined), "the hook that holds the commit");
+    const arrived = () => until(() => (hold.held().length === 2 ? hold.held() : undefined), "the signing program that holds the commit");
     await on.starts();
     const [first] = await arrived();
     await on.d.close();
-    await hook.over();
+    await hold.over();
     const kept = readsKept(runDir);
     expect(under(worktree, cut.subject)).toEqual([]);
 
-    // The second daemon starts the chain itself, and finishes the commit up to the same hook.
+    // The second daemon starts the chain itself, and finishes the commit up to the same hold.
     const second = await on.next();
-    await until(() => (hook.held().length === 2 && hook.held()[0] !== first ? true : undefined), "the hook that holds the finished commit");
+    await until(() => (hold.held().length === 2 && hold.held()[0] !== first ? true : undefined), "the signing program that holds the finished commit");
     await second.d.close();
-    await hook.over();
+    await hold.over();
     expect([second.started(), under(worktree, cut.subject), readsKept(runDir)]).toEqual([[], [], kept]);
 
-    hook.release();
+    hold.release();
     const branch = branchOf(on.item);
     git(worktree, "switch", "--quiet", "--create", "aside");
     const third = await on.next();

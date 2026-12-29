@@ -56,7 +56,7 @@ import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -541,11 +541,10 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     expect([pushedHead(stood), status(a.worktree)]).toEqual([pushed, []]);
   });
 
-  it("takes back a merge a hook refuses, stops the chain with the merge's sentence, leaves the branch as it stood, and tries no merge again at the same head and commit of the base until a person starts the chain (A7)", async () => {
+  it("takes back a merge whose commit the program that signs it refuses, stops the chain with the merge's sentence, leaves the branch as it stood, and tries no merge again at the same head and commit of the base until a person starts the chain (A7)", async () => {
     const stood = await opened();
     const { a, at, gh } = stood;
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-merge-commit");
-    standIn(hook, "exit 1");
+    const signsNoMore = signsThrough(stood.made.repo, REFUSES);
     baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
     lacksOne(gh, at);
     const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
@@ -553,8 +552,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says.startsWith(chainStoppedSays(`Owlery's merge of \`${STORED_BASE}\` into the branch failed: `).replace(/\.$/u, ""))).toBe(true);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), pushedHead(stood)]).toEqual([at, [], false, null]);
-    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
-    rmSync(hook);
+    // With the signing off, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before that, and a read that started a chain would store nothing.
+    signsNoMore();
     gh.answer("view", viewAt(at, { mergeable: "MERGEABLE", mergeStateStatus: "BEHIND" }));
     c.send({ type: "readLists", requestId: 7 });
     const after = await c.until(() => {

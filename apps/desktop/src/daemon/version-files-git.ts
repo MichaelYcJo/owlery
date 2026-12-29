@@ -6,15 +6,15 @@
 // fetched. A read git fails is a refusal that says git's first line, as the
 // key's other faults are, so a failure never lets a release go on as one
 // whose version holds.
-import { execFile } from "node:child_process";
 import { type FileAt, CONFIG_FILE, type NamedFile, type VersionFilesKey, type VersionOwed, VERSION_FILES_KEY, versionFilesKey, versionOwed } from "./version-files";
 import { fileAtName } from "./hotfix-prefix";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** What git printed for a command of one process, or git's first line as an error. */
 function gitOut(worktree: string, args: string[]): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
-    execFile("git", args, { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(args, { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr.toString("utf8").trim() || error.message).split("\n")[0] ?? ""));
       else resolve(stdout);
     });

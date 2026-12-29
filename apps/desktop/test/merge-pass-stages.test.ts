@@ -280,7 +280,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const given = { merged, account: judged.account, answer, builtBy: "the session" };
     const path = `${DIRECTORY}/trail/merges/merge-1.md`;
     refuseOnce(repo, mergePassSubject(1));
-    await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`${path} was written and not committed: the hook refuses; Owlery took the merge record back, and the merge commit ${merged.slice(0, 7)} stays on the branch with no record`));
+    await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`${path} was written and not committed: error: the signer refuses; Owlery took the merge record back, and the merge commit ${merged.slice(0, 7)} stays on the branch with no record`));
     expect([head(repo), existsSync(join(repo, path)), status(repo)]).toEqual([merged, false, []]);
     await recordMerge(place, merge, given);
     expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: mergePassSubject(1), body: TRAILER, paths: [path] });

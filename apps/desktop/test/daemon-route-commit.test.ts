@@ -17,26 +17,29 @@ import { routingText } from "../src/daemon/chain/routing";
 import { withBranch } from "../src/daemon/routing-declaration";
 import { branchOf, git } from "./repositories";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { world } from "./worlds";
 import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-item";
 import { cleanups, withStoredWorkItems, storedWorlds, logged } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
 import { STANDS_READ } from "./daemon-record-cases";
-import { standIn } from "./stand-ins";
 import { pause, STATE_MS, until } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
 const stored = storedWorlds(["Routed"], ["Declared"], ["Hooked"], ["Undeclared"], ["Under way"], ["Fails held"], ["Changed twice"]);
 
-/** A `pre-commit` hook of the repository that holds each commit until the case lets it go, and then ends with the exit given: `arrived` counts the commits that reached it, and `release` lets the one of that number, from 1, go. */
-function heldHook(made: { base: string; repo: string }, exit: 0 | 1): { arrived: () => number; release: (commit: number) => void } {
-  const notes = join(made.base, "commits-at-the-hook");
+/** Has a program sign the repository's commits that holds each until the case lets it go, and then refuses it or not: `arrived` counts the commits that reached it, `release` lets the one of that number, from 1, go, and `ends` turns the signing off. */
+function heldSigner(made: { base: string; repo: string }, refuses: boolean): { arrived: () => number; release: (commit: number) => void; ends: () => void } {
+  const notes = join(made.base, "commits-at-the-signer");
   const go = (commit: number): string => join(made.base, `commit-goes-${String(commit)}`);
   writeFileSync(notes, "");
-  standIn(join(made.repo, ".git", "hooks", "pre-commit"), `echo commit >> '${notes}'\nnumber=$(($(wc -l < '${notes}')))\nwhile [ ! -e "${go(0).slice(0, -1)}$number" ] && [ -e "$0" ]; do sleep 0.02; done\n[ ${String(exit)} = 0 ] || echo 'the hook says no.' >&2\nexit ${String(exit)}`);
+  const signsNoMore = signsThrough(made.repo, `echo commit >> '${notes}'\nnumber=$(($(wc -l < '${notes}')))\nwhile [ ! -e "${go(0).slice(0, -1)}$number" ] && [ -e "$0" ]; do sleep 0.02; done\n${refuses ? REFUSES : ""}`);
   const release = (commit: number): void => writeFileSync(go(commit), "");
-  cleanups.push(() => [1, 2, 3].forEach(release));
-  return { arrived: () => readFileSync(notes, "utf8").split("\n").length - 1, release };
+  const releaseAll = (): void => [1, 2, 3].forEach(release);
+  cleanups.push(releaseAll);
+  // A commit the program holds then goes to its end too.
+  const ends = (): void => (signsNoMore(), releaseAll());
+  return { arrived: () => readFileSync(notes, "utf8").split("\n").length - 1, release, ends };
 }
 
 /** Renames the work item to "Second name" with its branch, and waits for its `done`, which says nothing. */
@@ -103,17 +106,16 @@ describe("the commit of the person's change of the route in the work item's view
     await c.until(() => (storedItems(runDir).find(({ id }) => id === a.id)?.routeChange === null ? true : undefined));
   });
 
-  it("writes `routing.md` back as it stood where the commit fails, says the failure in `routeOwed` and the log once, and a later pass commits the change once the hook is gone (#393 scenario 22)", async () => {
+  it("writes `routing.md` back as it stood where the commit fails, says the failure in `routeOwed` and the log once, and a later pass commits the change once git signs no more (#393 scenario 22)", async () => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
     const a = workItems[0]!;
     const { routing } = declared(made, a);
     const before = commitsIn(a.worktree);
     const stood = readFileSync(routing, "utf8");
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(made.repo, REFUSES);
     const said = logged();
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
+    await routeRests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
     // The next try is held at its first read of where the worktree stands, before it writes the routing, once a try has reset what it staged,
@@ -123,30 +125,29 @@ describe("the commit of the person's change of the route in the work item's view
     const next = heldGit(cleanups, made.base, `{ [ "$1" != reset ] || touch '${reset}'; [ "$1" = rev-parse ] && [ "$2" = --git-path ] && [ -e '${reset}' ]; }`);
     await c.until(() => (next.waiting() ? true : undefined));
     expect([commitsIn(a.worktree), readFileSync(routing, "utf8"), status(a.worktree)]).toEqual([before, stood, []]);
-    expect(said.filter((line) => line.includes("the hook says no"))).toHaveLength(1);
+    expect(said.filter((line) => line.includes(SIGNER_REFUSES))).toHaveLength(1);
     expect(said[0]).toMatch(/^the person's change of work item \d+'s route was not committed: /u);
-    rmSync(refusing);
+    signsNoMore();
     next.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree).subject).toBe(CHANGED);
     await routeRests(c, a.id, null);
   });
 
-  it("takes back the routing and the directory a declaration wrote where its commit fails, so the worktree holds no routing no commit holds, and declares the directory again once the hook is gone (#393 scenarios 22 and 25)", async () => {
+  it("takes back the routing and the directory a declaration wrote where its commit fails, so the worktree holds no routing no commit holds, and declares the directory again once git signs no more (#393 scenarios 22 and 25)", async () => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
     const a = workItems[0]!;
     onOwlChain(made, [a.worktree]);
     const before = commitsIn(a.worktree);
-    const refusing = join(made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(made.repo, REFUSES);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     // The declaration's reason names the directory it wrote, whose name its time gives.
     const refused = await c.until(() => (lastOf(c, a.id)?.routeOwed?.waits === "retry" ? lastOf(c, a.id)?.routeOwed : undefined));
-    expect(refused?.why).toMatch(/^agentory\/threads\/\d+-undeclared\/routing\.md was written and not committed: the hook says no$/u);
+    expect(refused?.why).toMatch(/^agentory\/threads\/\d+-undeclared\/routing\.md was written and not committed: error: the signer refuses$/u);
     // The declaration's own directory is gone; an empty `threads` folder above it, which git does not see, may stay.
     const threads = join(a.worktree, "agentory", "threads");
     expect([commitsIn(a.worktree), status(a.worktree), existsSync(threads) ? readdirSync(threads) : []]).toEqual([before, [], []]);
-    rmSync(refusing);
+    signsNoMore();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree).subject).toBe("chore: declare the work item's routing");
     const [path] = newest(a.worktree).paths;
@@ -154,20 +155,20 @@ describe("the commit of the person's change of the route in the work item's view
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("keeps the branch's new name a rename wrote while the change's commit was held, and takes back the change alone, where the hook then refuses, and later commits hold both (#1936, W1)", async () => {
+  it("keeps the branch's new name a rename wrote while the change's commit was held, and takes back the change alone, where the signing program then refuses, and later commits hold both (#1936, W1)", async () => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
     const a = workItems[0]!;
     const { place, routing } = declared(made, a);
     const stood = readFileSync(routing, "utf8");
-    const hook = heldHook(made, 1);
+    const signer = heldSigner(made, true);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await c.until(() => (signer.arrived() === 1 ? true : undefined));
     await renamed(c, 2, a.id);
-    hook.release(1);
-    // The rename's own try stands next in the worktree's turn, so its commit is at the hook once the change's has failed and was taken back.
-    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    signer.release(1);
+    // The rename's own try stands next in the worktree's turn, so its commit is at the signer once the change's has failed and was taken back.
+    await c.until(() => (signer.arrived() === 2 ? true : undefined));
     expect(readFileSync(routing, "utf8")).toBe(withBranch(stood, "owlery/second-name"));
-    rmSync(join(made.repo, ".git", "hooks", "pre-commit"));
+    signer.ends();
     await c.until(() => (git(a.worktree, "log", "--format=%s").includes(CHANGED) ? true : undefined));
     await routeRests(c, a.id, null);
     const text = git(a.worktree, "show", `HEAD:${place}/routing.md`);
@@ -177,7 +178,7 @@ describe("the commit of the person's change of the route in the work item's view
   it.each([
     ["and none stands beside it", null],
     ["and leaves another directory that stood before the change and names the new branch by then", "1-earlier"],
-  ])("takes out the directory the change declared where a rename gave it the branch's new name while its commit was held and the hook then refuses, %s (#1936, W3)", async (_beside, earlier) => {
+  ])("takes out the directory the change declared where a rename gave it the branch's new name while its commit was held and the signing program then refuses, %s (#1936, W3)", async (_beside, earlier) => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
     const a = workItems[0]!;
     const threads = join(a.worktree, "agentory", "threads");
@@ -189,16 +190,16 @@ describe("the commit of the person's change of the route in the work item's view
     };
     names("owlery/earlier");
     onOwlChain(made, [a.worktree]);
-    const hook = heldHook(made, 1);
+    const signer = heldSigner(made, true);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await c.until(() => (signer.arrived() === 1 ? true : undefined));
     expect(readdirSync(threads).filter((name) => name !== earlier)).toEqual([expect.stringMatching(/^\d+-undeclared$/u)]);
     await renamed(c, 2, a.id);
     // A rename to a name another directory holds is refused, so the directory that stood before the declaration takes the name after it.
     names("owlery/second-name");
-    hook.release(1);
+    signer.release(1);
     // The change's next try writes before it commits: a directory named after the new branch, or the other one that names it.
-    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    await c.until(() => (signer.arrived() === 2 ? true : undefined));
     expect(readdirSync(threads)).toEqual([earlier ?? expect.stringMatching(/^\d+-second-name$/u)]);
   });
 
@@ -267,22 +268,22 @@ describe("the commit of the person's change of the route in the work item's view
     declared(made, a);
     // The pass tries again at once where the branch's head is another than at the failure, so the daemon has read the head first.
     await until(() => (d["branches"].get(a.id)?.head === head(a.worktree) ? true : undefined), "the daemon's read of the branch's head");
-    const hook = heldHook(made, 1);
+    const signer = heldSigner(made, true);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await c.until(() => (signer.arrived() === 1 ? true : undefined));
     await pause(6 * QUICK.wordPassMs, "turns of the pass while the try is held");
     const released = Date.now();
-    hook.release(1);
-    await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
+    signer.release(1);
+    await routeRests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     const failed = Date.now();
-    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    await c.until(() => (signer.arrived() === 2 ? true : undefined));
     const again = Date.now();
     // The first try ended after its release, so a second try before the wait after that is one the pass had queued behind it.
     expect(again - released).toBeGreaterThanOrEqual(retryMs);
     const tried = d["routeTries"].get(a.id);
     expect(tried?.failures).toBe(1);
     expect(tried?.due).toBeLessThanOrEqual(failed + retryMs);
-    hook.release(2);
+    signer.release(2);
   });
 
   it("commits a second change sent while the first one's try is held, and the pass starts no try before the tries of both have ended (#987 R3)", async () => {
@@ -290,19 +291,19 @@ describe("the commit of the person's change of the route in the work item's view
     const a = workItems[0]!;
     const { place } = declared(made, a);
     const before = commitsIn(a.worktree);
-    const hook = heldHook(made, 0);
+    const signer = heldSigner(made, false);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
-    await c.until(() => (hook.arrived() === 1 ? true : undefined));
+    await c.until(() => (signer.arrived() === 1 ? true : undefined));
     const first = d["wordCommits"].get(a.worktree);
     await change(c, 2, a.id, { route: "review", destination: "stop" }, "A review is enough.");
     await until(() => (d["wordCommits"].get(a.worktree) === first ? undefined : true), "the second change's try behind the first's");
     const last = d["wordCommits"].get(a.worktree);
-    hook.release(1);
-    await c.until(() => (hook.arrived() === 2 ? true : undefined));
+    signer.release(1);
+    await c.until(() => (signer.arrived() === 2 ? true : undefined));
     // The first try has ended and the second is held. A try the pass started would stand last in the worktree's turn.
     await pause(6 * QUICK.wordPassMs, "turns of the pass while the second try is held");
     const queued = d["wordCommits"].get(a.worktree);
-    hook.release(2);
+    signer.release(2);
     expect(queued === last).toBe(true);
     await routeRests(c, a.id, null);
     await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
@@ -341,11 +342,10 @@ describe("the person's change of the route across a close of the daemon", () => 
     // The store clears the change once its commit has ended, after git made it; a change sent before that would carry the same time on the cases' clock, and the clearing would take it too.
     await c.until(() => (owed() === null ? true : undefined), STATE_MS);
 
-    // The next change's commit waits in a hook that does not end until the case says so, and the daemon closes meanwhile.
+    // The next change's commit waits for a signing program that does not end until the case says so, and the daemon closes meanwhile.
     const arrived = join(stood.made.base, "arrived");
     const ends = join(stood.made.base, "ends");
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
+    const signsNoMore = signsThrough(stood.made.repo, `touch '${arrived}'\nwhile [ ! -e '${ends}' ] && [ -e "$0" ]; do sleep 0.1; done`);
     cleanups.push(() => writeFileSync(ends, ""));
     const text = readFileSync(routing, "utf8");
     const moved = head(a.worktree);
@@ -354,7 +354,7 @@ describe("the person's change of the route across a close of the daemon", () => 
     await second.d.close();
     expect([readFileSync(routing, "utf8"), head(a.worktree), git(a.worktree, "status", "--porcelain").trim()]).toEqual([text, moved, ""]);
     writeFileSync(ends, "");
-    rmSync(hook);
+    signsNoMore();
     const third = await stood.start({ roleAdapter: fakeAdapter() });
     const later = await client(third, cleanups);
     await later.message("ready", () => true, STATE_MS);

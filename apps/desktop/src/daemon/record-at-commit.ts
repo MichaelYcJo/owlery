@@ -14,6 +14,7 @@
 import { execFile } from "node:child_process";
 import { ROOT } from "../shared/protocol-repository";
 import { ROUTING_FILE } from "./decision-record";
+import { hookEnvironment } from "./git-hooks";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
@@ -24,10 +25,12 @@ export const THREADS = `${ROOT}/threads`;
 const FILE_MODES = ["100644", "100755"];
 
 /** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`): given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks, and is ended at the signal. It throws where git fails, cannot start or is ended. */
-function printed(repo: string, args: string[], input: string, signal: AbortSignal): Promise<Buffer> {
+async function printed(repo: string, args: string[], input: string, signal: AbortSignal): Promise<Buffer> {
+  signal.throwIfAborted();
+  const env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { ended: signal });
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
-    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } }, (error, stdout) => {
+    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal, killSignal: "SIGKILL", env }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
     });

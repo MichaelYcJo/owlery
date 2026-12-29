@@ -6,10 +6,8 @@
 // refuses a worktree in which a merge is under way, and it reads no work
 // item's directory, no branch and no base. It writes no ref, no index and no
 // file of the worktree, and asks the daemon nothing.
-import { execFile } from "node:child_process";
-import { pastSettings } from "./git-past-settings";
+import { execGit } from "./bounded-git";
 import { type DroppedRun, type PathNotRead, mergeDrops } from "./merge-drops";
-import { namingPointers } from "./submodule-pointers";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { type CommandContext, Refusal, USAGE, gitSays, parsed } from "./chain-command-here";
 
@@ -37,7 +35,7 @@ const BEFORE_PATH = 8;
  */
 function unstagedOf(top: string): Promise<string[] | { why: string }> {
   return new Promise((done) => {
-    execFile("git", pastSettings(namingPointers(["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"])), { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error !== null) {
         const first = (stderr.trim().split("\n")[0] ?? "").trim();
         return done({ why: first !== "" ? first : "`git status` exited with an error" });

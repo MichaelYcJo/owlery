@@ -17,11 +17,10 @@
 // removal takes out at a commit, read from git's objects alone, is
 // `readRemoval`'s, which the settle of a release reads at the tip of the
 // release's branch too (issue #239, `release-settle-github.ts`).
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
-import { type CommitBounds, commitRunner } from "./bounded-git";
+import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
@@ -100,13 +99,10 @@ export async function declaredAt(folder: string, commit: string, threads: string
     objects.length === 0
       ? Buffer.alloc(0)
       : await new Promise<Buffer>((resolve, reject) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+          execGit(["cat-file", "--batch"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${objects.join("\n")}\n` }, (error, stdout, stderr) => {
             if (error) reject(new Error(stderr.toString("utf8").trim() || "git could not read the commit's routing files"));
             else resolve(stdout);
           });
-          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
-          child.stdin?.on("error", () => undefined);
-          child.stdin?.end(`${objects.join("\n")}\n`);
         });
   const texts = new Map<string, string>();
   let at = 0;

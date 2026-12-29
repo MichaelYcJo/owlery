@@ -7,14 +7,14 @@
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
-// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a git
-// hook holds the commit. The others copy the work item's directory in the
-// hook, as the daemon left it when it asked git for the commit, let the
-// hook refuse, close the daemon, and put that copy back, which is the tree
+// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a
+// signing program holds the commit. The others copy the work item's directory in the
+// signing program, as the daemon left it when it asked git for the commit, let the
+// program refuse, close the daemon, and put that copy back, which is the tree
 // such an end leaves. Each then starts another daemon on the same run
 // folder. The last cases stay on one daemon: the commit of a judgment waits
 // its turn behind the person's push, the person writes a word on one of its
-// blocks meanwhile, and the hook then refuses that commit (#1942). Which blocks are taken for the judgment stands in
+// blocks meanwhile, and the signing program then refuses that commit (#1942). Which blocks are taken for the judgment stands in
 // `judgment-left.test.ts`. Every session runs on the fake adapter, and no
 // case starts an agent.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -210,7 +210,7 @@ describe("a settlement cut between its write and its commit", () => {
     expect([atHead(worktree).decisions.length, atHead(worktree).steps.map(({ id, state }) => [id, state]), closesAt(worktree)]).toEqual([1, [[2, "taken"]], SETTLED_CLOSES]);
   });
 
-  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a git hook held the commit, which the hook then refused (S10)", async () => {
+  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a signing program held the commit, which the signing program then refused (S10)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roundsCeiling: 1 });
     await stood.d.close();
     const { worktree, id } = stood.workItems[0]!;
@@ -420,7 +420,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
    * Runs a chain whose orchestrator, before it answers, has the person's
    * push take the worktree's turn, which a `pre-push` hook holds, so the
    * judgment's blocks stand and its commit waits. `word` is then sent and
-   * answered, the push is let go, a hook refuses the commit, and the chain
+   * answered, the push is let go, a signing program refuses the commit, and the chain
    * is started once more. It gives the record the refused commit left, and
    * how many sessions of the orchestrator started.
    */
@@ -443,7 +443,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
     expect(c.messages.some((message) => "requestId" in message && message.requestId === 90)).toBe(false);
     writeFileSync(released, "");
     expect(await c.message("pushed")).toMatchObject({ requestId: 90 });
-    expect(await c.chain(id, "stopped")).toMatchObject({ says: expect.stringContaining("was written and not committed: the hook refuses") as string });
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: expect.stringContaining("was written and not committed: error: the signer refuses") as string });
     const left = readDecisionRecord(inWorktree(worktree));
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");

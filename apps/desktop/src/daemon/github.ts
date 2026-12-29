@@ -68,6 +68,7 @@ import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
+import { HooksUnread, hookEnvironment } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
@@ -166,16 +167,32 @@ export interface Ended {
  * the process reads that text on its standard input, which then ends, as the
  * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`) and the
  * opening of an issue its body (`issue-opening.ts`); without
- * it the process's standard input is closed.
+ * it the process's standard input is closed. A git runs in a linked worktree
+ * with the repository's hooks off (`git-hooks.ts`), but where `hooks` is
+ * `kept`, and where their names cannot be read it is given as a git that
+ * failed with git's words.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string }): Promise<Ended> {
+export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
+  const began = Date.now();
+  let env: NodeJS.ProcessEnv = options.env;
+  if (command === "git" && options.hooks !== "kept" && options.ended?.aborted !== true) {
+    try {
+      env = (await hookEnvironment(options.cwd, options.env, options)) ?? env;
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
+      if (!(error instanceof HooksUnread) || typeof error.code === "string") return { ...unread, error: said };
+      if (error.by === "limit") return { ...unread, stopped: true };
+      if (error.by === null) return { ...unread, code: error.code, err: said };
+    }
+  }
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const spawned = { cwd: options.cwd, env: options.env, detached: true };
+    const spawned = { cwd: options.cwd, env, detached: true };
     const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
     if (options.input !== undefined && child.stdin !== null) {
       // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
@@ -222,7 +239,7 @@ export function runProcess(command: string, args: readonly string[], options: { 
     const limit = setTimeout(() => {
       stopped = true;
       endGroup();
-    }, options.limitMs);
+    }, options.limitMs - (Date.now() - began));
     ended?.addEventListener("abort", endGroup, { once: true });
     const finish = (end: Pick<Ended, "code" | "signal" | "error">): void => {
       if (settled) return;
@@ -374,7 +391,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
  * upstream and no local branch. It throws as `pushBranch` states.
  */
 export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, commit: string, as: string): Promise<void> {
-  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { hooks: "kept", cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`git push to ${remote}`, ended, cli.limitMs);
   if (why !== null) {
     const said = gfmLines(ended.err).filter((line) => !/^To /u.test(line.trim()));

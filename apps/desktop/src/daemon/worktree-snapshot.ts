@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hookEnvironment } from "./git-hooks";
 
 /** How many snapshots this process has begun, which names each one's index file apart from another under way. */
 let begun = 0;
@@ -35,14 +36,17 @@ const ABORTED = "The operation was aborted";
  * the group is left. It throws once git's pipes close, or at that SIGKILL
  * where git has exited and only a process outside its group holds a pipe.
  */
-function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
+async function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
+  const env = await hookEnvironment(cwd, index === undefined ? undefined : { ...process.env, GIT_INDEX_FILE: index }, { ended }).catch((error: unknown) => {
+    throw ended.aborted ? new Error(ABORTED) : error;
+  });
   return new Promise((resolve, reject) => {
     if (ended.aborted) {
       reject(new Error(ABORTED));
       return;
     }
     // `execFile` hands `spawn` no `detached`, so git is spawned here to lead a group the abort can signal whole.
-    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) });
+    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env });
     let stdout = "";
     let stderr = "";
     let code: number | null = null;

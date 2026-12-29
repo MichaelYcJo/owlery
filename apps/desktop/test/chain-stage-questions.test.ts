@@ -210,7 +210,7 @@ describe("the questions a stage's answer asks", () => {
     const { id, worktree } = workItems[0]!;
     framedForBuild(workItems[0]!, planOf([""]));
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(id, "stopped")).says).toContain("error: the signer refuses");
     expect([started.length, questionsAt(worktree).length]).toEqual([3, 1]);
     expect(await c.startChain(id)).toBe("done");
     const chain = await c.until(() => {
@@ -361,7 +361,7 @@ describe("the ruling a head owes on a stage's question", () => {
       const on = await asked([[STORE, ROUND_1], [FLAG, ROUND_1]]);
       refuseOnce(on.worktree, SUBJECT);
       expect(await on.c.startChain(on.id)).toBe("done");
-      expect((await on.c.chain(on.id, "stopped")).says, String(another)).toContain("the hook refuses");
+      expect((await on.c.chain(on.id, "stopped")).says, String(another)).toContain("error: the signer refuses");
       expect([rulings(on.worktree), on.prompts().length], String(another)).toEqual([0, 1]);
       const written = readFileSync(join(on.worktree, directoryOf(on.worktree), "decisions.md"), "utf8");
       if (another) await on.d.close();

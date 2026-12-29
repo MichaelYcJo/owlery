@@ -1,18 +1,18 @@
 // The commit of a finished stage's record, as the daemon keeps it until that
 // commit stands: one file for each work item in the daemon's run folder. A
-// stage's commit runs the repository's hooks, which can take minutes, and a
-// daemon that ends meanwhile leaves what it wrote with no commit. So the
-// daemon writes here, before its first write into the worktree, what the
-// commit holds, the head it is made on and what follows it
-// (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
+// stage's commit waits for each program git runs at it, such as one that signs
+// it, which can take minutes, and a daemon that ends meanwhile leaves what it
+// wrote with no commit. So the daemon writes here, before its first write into
+// the worktree, what the commit holds, the head it is made on and what follows
+// it (`stage-commit.ts#commitRecords`), and the chain's next run finishes the
 // commit from it (`cut-commit.ts#finishCut`). It keeps the commit of what a
-// failed stage left for the person, asked or changed on the machine the same way
-// (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). Once the work
+// failed stage left for the person, asked or changed on the machine the same
+// way (`daemon-chain-stage.ts#ChainStageSubject.recordFailed`). Once the work
 // merged, no run of the chain finishes it, and it is kept until a commit of
-// the branch holds its blocks,
-// and a step over the question an inspector asked in the text it holds
-// (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`). This module holds the
-// file's form, its write, its read and its removal, and reads no worktree.
+// the branch holds its blocks, and a step over the question an inspector asked
+// in the text it holds (`cut-stage-files.ts#CutStageFilesSubject.afterMerge`).
+// This module holds the file's form, its write, its read and its removal, and
+// reads no worktree.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";

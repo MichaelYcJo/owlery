@@ -145,7 +145,7 @@ describe("a record that a pass's own session committed (#2037)", () => {
     keepsNoCommit(runDir);
     refuseOnce(worktree, PASS);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(1, "stopped")).says).toContain("error: the signer refuses");
     expect([stands(worktree, INSPECTION), under(worktree, FAILED_STAGE_SUBJECT).length, told(worktree).length]).toEqual([false, 1, 1]);
   });
 

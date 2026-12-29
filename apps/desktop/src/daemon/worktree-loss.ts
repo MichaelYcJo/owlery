@@ -272,7 +272,7 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  *
  * `bounds` gives that git its environment, the daemon's own where none is
  * given: a branch Owlery takes back goes with the hooks off
- * (`worktree-git.ts#withoutHooks`). It also gives the signal of the daemon's
+ * (`git-hooks.ts#withoutHooks`). It also gives the signal of the daemon's
  * close, for a removal a person's delete asks for: `ended` ends that git as
  * the limit does, and a removal whose turn comes after it starts nothing.
  *

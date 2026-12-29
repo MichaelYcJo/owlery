@@ -136,13 +136,12 @@ export async function noCommitFrom(worktree: string, branch: string, stands: Sta
  * first paragraph and the trailers, one or more, as the lines of its second,
  * in the order given. Before the `git add` it throws the reason
  * `whyNoCommit` gives, with nothing staged and nothing committed. Git runs
- * with the person's identity and the repository's hooks, as the setup of the
- * records place commits (`records-place.ts#setUpRecords`): no option skips a
- * hook or a signature, and nothing is pushed.
+ * with the person's identity and signing, and runs the repository's hooks in a
+ * main checkout alone (`git-hooks.ts`), and nothing is pushed.
  * What else is staged stays staged and is not committed, and what else is
  * changed stays changed. The commit holds each path that differs from the
  * branch's newest commit, and where none does, nothing is committed. Where
- * either command fails it throws git's words, a hook's output among them,
+ * either command fails it throws git's words, those of a program git ran among them,
  * for a path that names no file as well, and every path is first taken out
  * of the index again, so each file stands written and not staged.
  *
@@ -151,8 +150,8 @@ export async function noCommitFrom(worktree: string, branch: string, stands: Sta
  * `COMMIT_LIMIT_MS` where none is given, and `ended` ends the one under way, or starts neither where it
  * fired before. A command ended so fails as above, with the sentence that
  * it did not end in the limit and was ended, or that the commit was ended.
- * A `git commit` ended after it made the commit, in a hook that runs after
- * it such as `post-commit`, leaves the index holding each path as the
+ * A `git commit` ended after it made the commit, as in a `post-commit` hook
+ * of a main checkout, leaves the index holding each path as the
  * branch's newest commit does, and the commit stands: `commitPaths`
  * returns as after a commit that ended by itself. No `index.lock` is ever
  * removed.

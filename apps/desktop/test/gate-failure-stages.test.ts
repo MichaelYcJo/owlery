@@ -216,7 +216,7 @@ describe("the stage of the pass on a failure of a check", () => {
     const fixed = fix(worktree);
     refuseOnce(worktree, failurePassSubject(1));
     const refused = recordFailure(place, standing, failure, { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" });
-    await expect(refused).rejects.toThrow(new ChainStop(`${RECORD} was written and not committed: the hook refuses; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
+    await expect(refused).rejects.toThrow(new ChainStop(`${RECORD} was written and not committed: error: the signer refuses; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
     expect(head(worktree)).toBe(fixed);
     expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
     expect(status(worktree)).toEqual([]);

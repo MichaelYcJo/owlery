@@ -16,6 +16,7 @@
 // the remote alone is none here. The close of a release fetches those before
 // it reads (`daemon-release-close.ts`), and the settle command does not.
 import { spawnSync } from "node:child_process";
+import { hookEnvironmentSync } from "./git-hooks";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The names of the release tags, as `git tag --list` matches them. */
@@ -31,7 +32,13 @@ export interface EarlierReleases {
 
 /** What git prints for those arguments in the folder. Throws where git ends in any way but an exit of 0, or of 1 where `none` says that this exit means it found none, with what git said. */
 function git(folder: string, args: string[], none = false): string {
-  const ran = spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES });
+  let env: NodeJS.ProcessEnv | undefined;
+  try {
+    env = hookEnvironmentSync(folder);
+  } catch (error) {
+    throw new Error(`git ${args.join(" ")} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const ran = spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env });
   if (ran.status !== 0 && !(none && ran.status === 1)) {
     const said = (ran.error?.message ?? ran.stderr).trim();
     throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);

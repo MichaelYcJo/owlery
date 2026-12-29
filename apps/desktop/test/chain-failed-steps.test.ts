@@ -91,7 +91,7 @@ describe("the steps of a stage that failed (#2021)", () => {
     expect(atHead(worktree)).toEqual([["Publish the page.", `It leaves the machine. ${SIGN}`, "crafter", "left"], ["Deploy the page.", "It leaves the machine.", "crafter", "left"]]);
   });
 
-  it("stand written in the worktree's record where a hook refuses their commit, with the stage's own sentence (S4)", async () => {
+  it("stand written in the worktree's record where a signing program refuses their commit, with the stage's own sentence (S4)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { c, runDir, worktree, starts } = await upTo(passes(leavesLoose(also(fixes, PUBLISH))));
     refuseOnce(worktree, STAGE_STEPS_SUBJECT);
@@ -102,23 +102,23 @@ describe("the steps of a stage that failed (#2021)", () => {
 
   it("are committed once by the next daemon, with no second session, where the first one closed while git held their commit (S4)", async () => {
     const { d, runDir, worktree, starts, next } = await upTo(passes(leavesLoose(also(fixes, `${PUBLISH}\n${FOUND}`))), { options: { commitCloseWaitMs: 0 } });
-    const hook = holdsCommitOf(worktree, STAGE_STEPS_SUBJECT);
+    const hold = holdsCommitOf(worktree, STAGE_STEPS_SUBJECT);
     cleanups.push(async () => {
-      hook.release();
-      await hook.over();
+      hold.release();
+      await hold.over();
     });
     await starts();
-    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the commit");
+    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
     await d.close();
-    await hook.over();
+    await hold.over();
     expect([under(worktree, STAGE_STEPS_SUBJECT).length, existsSync(keptAt(runDir))]).toEqual([0, true]);
-    hook.release();
+    hold.release();
     const second = await next();
     await second.c.until(() => (second.c.workItem(1)?.chain?.says === `The fix pass of round 1 failed: ${OUTSIDE}.` ? true : undefined));
     expect([under(worktree, STAGE_STEPS_SUBJECT).length, atHead(worktree), second.started(), existsSync(keptAt(runDir))]).toEqual([1, both(SIGN), [], false]);
   });
 
-  it("are said to stand in no record where they can be neither committed, kept nor written, and are not where the daemon keeps their commit, though a hook took them out of the worktree's record (S5)", async () => {
+  it("are said to stand in no record where they can be neither committed, kept nor written, and are not where the daemon keeps their commit, though a signing program took them out of the worktree's record (S5)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     // Owlery's write goes through a partial file, so a link at its path has it write no steps.
     const unwritable: CrafterWork = (cwd, prompt) => (symlinkSync("nowhere", join(cwd, `${DECISIONS}.${String(process.pid)}`)), leavesLoose(also(fixes, PUBLISH))(cwd, prompt));

@@ -108,8 +108,8 @@ export function looseSays(paths: readonly string[]): string {
 /**
  * The refusal of a word whose commit git refused, with git's reason. Each file
  * stands as it stood before the word but for those of `left`: a file another
- * program or a person wrote in while the commit ran, as a hook that rewrites
- * it before it refuses, and one that could not be written back. Such a file
+ * program or a person wrote in while the commit ran, as one that signs the
+ * commit and refuses, and one that could not be written back. Such a file
  * can still hold the word's change, so the refusal names it with that change
  * (`wordWritten`), which the person undoes.
  */

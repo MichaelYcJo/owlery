@@ -169,7 +169,7 @@ export const SENDS_MARKS: TakingAct = { does: "push the steps marked taken to th
 /** Why the act is not made while the work item's chain runs. */
 export const chainRunsSays = (workItemId: number, { does }: TakingAct = MERGES): string => `The daemon's chain runs in work item ${String(workItemId)}, so Owlery does not ${does.replace("the pull request", "its pull request")} until the chain rests.`;
 
-/** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git or a hook refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
+/** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
 export type Told = { is: "nothing" } | { is: "told"; refused: string | null } | { is: "cannot"; why: string };
 
 /** The state of the daemon the act reads and writes, and the acts of other subjects it calls, each by name. */
@@ -201,7 +201,7 @@ export class CutStageFilesSubject {
    * Tells what a cut stage left, in the chain's run, once the work item's
    * directory stands and before the run reads the step it owes, and gives
    * whether it wrote or committed anything, after which the run reads its
-   * turn again. A commit git or a hook refuses is logged: the decisions stand
+   * turn again. A commit git refuses is logged: the decisions stand
    * written in the worktree's record, for the next commit of it. It throws a
    * `ChainStop` where the decisions could not be written, and, with nothing
    * told, where the cut stage is a build and a commit since its session's

@@ -11,7 +11,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { commitRunner, endedAtClose } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
-import { BRANCH_OUTPUT_BYTES, closed, git, gitIn, withoutHooks } from "./worktree-git";
+import { withoutHooks } from "./git-hooks";
+import { BRANCH_OUTPUT_BYTES, closed, git, gitIn } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 

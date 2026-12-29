@@ -229,7 +229,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * failure's `head:`) or at a commit since, and no row of it stops the
  * commit (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which, and
  * nothing is written or committed. Where the record's commit is refused
- * after Owlery wrote its text, git or a hook refusing it among the causes,
+ * after Owlery wrote its text, git refusing it among the causes,
  * and the daemon keeps that commit, everything Owlery wrote stays in the
  * worktree, and it throws the `stage-commit.ts#CommitKept` that says the
  * chain's next start makes the commit again. Where none is kept, as where the

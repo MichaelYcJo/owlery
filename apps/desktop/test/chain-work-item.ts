@@ -1,7 +1,8 @@
 // The work item and the clock the chain's cases name, and what a case writes and commits in a worktree. The daemon a case runs on stands in `chain-run.ts`, and what the fake roles answer with in `chain-roles.ts`.
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git } from "./repositories";
+import { refusesSubject, signsThrough } from "./signing-program";
 
 /** The daemon's clock in the cases: a directory the daemon makes is named `1795388700-<slug>`. */
 export const NOW = 1_795_388_700_000;
@@ -76,14 +77,9 @@ export const head = (folder: string): string => git(folder, "rev-parse", "HEAD")
 export const status = (folder: string): string[] => git(folder, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
 
 
-/** Installs a `commit-msg` hook that refuses the first commit whose subject is `subject`, once, after it runs `also`, a line of `sh`, where one is given. */
-export function refuseOnce(worktree: string, subject: string, also = ""): void {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  const marker = join(hooks, "refuse-once");
-  const wanted = join(hooks, "refuse-subject");
+/** Has the program that signs commits refuse the first commit whose subject is `subject`, once, after it runs `also`, a line of `sh`, where one is given (`signing-program.ts`). */
+export function refuseOnce(worktree: string, subject: string, also = ":"): void {
+  const marker = join(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim(), "refuse-once");
   writeFileSync(marker, "x");
-  writeFileSync(wanted, `${subject}\n`);
-  const hook = join(hooks, "commit-msg");
-  writeFileSync(hook, `#!/bin/sh\nif [ -f "${marker}" ] && head -n 1 "$1" | grep -qxFf "${wanted}"; then rm -f "${marker}"; ${also === "" ? "" : `${also}; `}echo "the hook refuses" >&2; exit 1; fi\nexit 0\n`);
-  chmodSync(hook, 0o755);
+  signsThrough(worktree, `if [ -f '${marker}' ]; then ${refusesSubject(subject, `rm -f '${marker}'; ${also}`)}; fi`);
 }

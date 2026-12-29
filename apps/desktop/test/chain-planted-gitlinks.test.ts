@@ -134,7 +134,7 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
       "stopped",
       `${NAMED}\`${join(realpathSync(worktree), "vendor", "x", ".git")}\`. Git run in the worktree runs what the settings of a repository there name, so run no git there, in a terminal or an editor, until \`vendor/x\` is gone. Delete \`vendor/x\`, and then commit that where git tracks it; or, where you made it, commit it or have git ignore it. Then continue the chain, and Owlery asks no second time about what you left as it is.`,
     ]);
-    // The commit waits, and counts as refused by nobody, so a hook that refuses it later has its first refusal.
+    // The commit waits, and counts as refused by nobody, so a signing program that refuses it later has its first refusal.
     expect([under(worktree, SUBJECT), readsKept(runDir).refused, made.ran(), standsIn(runDir)]).toEqual([[], null, false, true]);
     rmSync(join(worktree, "vendor"), { recursive: true });
     git(worktree, "update-index", "--force-remove", "vendor/x");
