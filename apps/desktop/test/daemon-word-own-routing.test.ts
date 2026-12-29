@@ -18,6 +18,7 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { routeRows, withBranch } from "../src/daemon/routing-declaration";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
+import type { RouteChoice } from "../src/shared/protocol-route";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { bytesIn, handedOver, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { CHANGED, DAY, change, declared, onOwlChain, routeRests, storedItems } from "./daemon-route-commit-cases";
@@ -35,6 +36,7 @@ const waitsFor = (routing: string): string => `${routing} holds a change Owlery 
 const ROUTE = { asks: "Which route does this work item take?", grounds: "The person left the route to the orchestrator.", by: "orchestrator", sets: "route" as const, options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" };
 const BASE = { asks: "Which base does the work start from?", grounds: "No document names it.", by: "framer", options: [{ label: "main", implies: "" }, { label: "release", implies: "" }], default: "main" };
 
+const MODEL = { asks: "Which model builds it?", grounds: "It is asked.", by: "orchestrator", sets: "model build" as const, options: [{ label: "Sonnet", implies: "" }, { label: "Opus", implies: "" }], default: "Sonnet" };
 const DECIDED = { kind: "default" as const, decided: "Start from main.", grounds: "The default base." };
 
 /** The ways to take somebody else's change out of the file: it alone, or the whole file back with git, which takes out what Owlery wrote there too. */
@@ -225,7 +227,10 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect(atHead(a.worktree, of.routing)).toMatch(/in the batch: Inspection only\.[^]*in the work item's view: .*Grounds: The change grew\./u);
   });
 
-  it("leaves the route to the one the person chooses in the view between the take-back and the next try, the head's own among them (#2037 S18)", async () => {
+  it.each<[string, boolean, RouteChoice, string]>([
+    ["", false, { route: "whole", destination: "stop" }, "through the review chain"],
+    [" over another change of it that waits", true, { route: "inspection", destination: "stop" }, "straight to the PR"],
+  ])("leaves the route to the one the person chooses in the view between the take-back and the next try%s (#2037 S18)", async (_over, waits, chosen, review) => {
     // The pass comes once a minute, so the tries are those the person's acts make.
     const { a, of, c, own, refusing, answers, takesBack } = await answeredBeside({ wordPassMs: 60_000, wordRetryMs: 60_000, commitPollMs: 50 });
     writeFileSync(of.file, `${own}${NOTE}`);
@@ -234,11 +239,15 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     writeFileSync(record, withBatchQuestion(readFileSync(record, "utf8"), BASE));
     await answers(2, 4, "main");
     await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    if (waits) {
+      await change(c, 3, a.id, { route: "whole", destination: "pull-request" }, "The change grew.");
+      await routeRests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    }
     takesBack();
-    await change(c, 3, a.id, { route: "whole", destination: "stop" }, "Whole after all.");
+    await change(c, 4, a.id, chosen, "My last word.");
     await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
     const text = atHead(a.worktree, of.routing);
-    expect([newest(a.worktree).subject, routeRows(text)?.review, text.includes("Whole after all.")]).toEqual([CHANGED, "through the review chain", true]);
+    expect([routeRows(text)?.review, text.includes("My last word."), text.includes("The change grew.")]).toEqual([review, true, false]);
   });
 
   it("leaves the route to a change of it in the view since where the branch's new name went with the file too, and the name alone is written again before that change is committed (#2037 S18)", async () => {
@@ -273,6 +282,18 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await change(c, 2, a.id, { route: "inspection", destination: "stop" }, "The answer's route.");
     await c.until(() => (newest(a.worktree).subject === CHANGED ? true : undefined));
     expect([routeRows(atHead(a.worktree, of.routing))?.review, status(a.worktree)]).toEqual(["straight to the PR", []]);
+  });
+
+  it("is committed with the route and the model the answers chose (#2037 S18)", async () => {
+    const { a, of, c, answers, edited, takesBack } = await answeredBeside();
+    const record = join(of.directory, RECORD_FILE);
+    writeFileSync(record, withBatchQuestion(readFileSync(record, "utf8"), MODEL));
+    await answers(2, 4, "Opus");
+    const own = readFileSync(of.file, "utf8");
+    await edited(`${own}${NOTE}`);
+    takesBack();
+    await rests(c, a.id, null);
+    expect([atHead(a.worktree, of.routing), /\| Models \| .*opus/u.test(own), status(a.worktree)]).toEqual([own, true, []]);
   });
 
   it("is committed with the route it chose after a second answer that changes no routing was given beside the other change (#2037 S18)", async () => {
