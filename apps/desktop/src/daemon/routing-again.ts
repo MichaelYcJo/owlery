@@ -28,15 +28,16 @@ export function readsAsHead(file: string, head: string | null): boolean {
   }
 }
 
-/** Writes the branch's name into its row again. */
-export function writesName(worktree: string, file: string, branch: string): void {
-  writeRecordFile(worktree, file, withBranch(repositoryFileText(file) ?? "", branch), (stood) => withBranch(stood ?? "", branch));
-}
-
 /** What Owlery wrote for the person's answers: the head's text of the routing as they were given, and the text it wrote. */
 export interface AnsweredRouting {
   head: string;
   text: string;
+}
+
+/** Writes the branch's name into its row again, over what the person's answers wrote where the head, whose text is given, is still the one they were given over. */
+export function writesName(worktree: string, file: string, branch: string, head: string | null, wrote: AnsweredRouting | undefined): void {
+  const text = wrote !== undefined && wrote.head === head ? wrote.text : (repositoryFileText(file) ?? "");
+  writeRecordFile(worktree, file, withBranch(text, branch));
 }
 
 /** What the person's answers write over the file as it stands, `routing` giving the text, and undefined where they write nothing there, or where somebody else's change stands in it, which would be written again with them. */

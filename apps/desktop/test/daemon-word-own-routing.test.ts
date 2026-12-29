@@ -120,6 +120,30 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect([newest(a.worktree).paths, atHead(a.worktree, of.routing)]).toEqual([[of.record, of.routing], own]);
     await rests(c, a.id, null);
   });
+
+  it("is committed with the route it chose and the branch's new name, once the whole file was taken back after both were written there (#2037 S18)", async () => {
+    const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
+    const a = given.workItems[0]!;
+    const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
+    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
+    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const { c } = await handedOver(given, [[a.id]], WAITS);
+    const before = commitsIn(a.worktree);
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }] });
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
+    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
+    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    const own = readFileSync(of.file, "utf8");
+    expect([routeRows(own)?.review, routeRows(own)?.branch]).toEqual(["straight to the PR", "owlery/second-name"]);
+    writeFileSync(of.file, `${own}${NOTE}`);
+    rmSync(refusing);
+    await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    git(a.worktree, "checkout", "--quiet", "--", of.file);
+    await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));
+    expect([newest(a.worktree).paths, atHead(a.worktree, of.routing)]).toEqual([[of.record, of.routing], own]);
+    await rests(c, a.id, null);
+  });
 });
 
 describe("a change Owlery writes into a routing that holds another", () => {

@@ -569,7 +569,8 @@ export class WordSubject {
     }
     const words = read !== undefined && owedCount(read.words) > 0 ? read : null;
     const named = name?.owed === true ? name : null;
-    if (words === null) this.answered.delete(id);
+    // Without a directory that names the branch, no record says whether the answers are owed.
+    if (words === null && text !== null) this.answered.delete(id);
     if (words === null && named === null && !this.owesName(id)) {
       this.wordTries.delete(id);
       this.wordHeld.delete(id);
@@ -603,20 +604,20 @@ export class WordSubject {
     return this.names.get(workItemId)?.owed === true;
   }
 
-  /** The file that a commit of the branch's new name waited for and that reads as the head's again, so that no directory names the branch, or null (`routing-again.ts`). */
-  private nameTakenOut({ id, worktree, branch }: Held["item"]): string | null {
+  /** What was read of the file that a commit of the branch's new name waited for, where the file reads as the head's again, so that no directory names the branch, or null (`routing-again.ts`). */
+  private nameTakenOut({ id, worktree, branch }: Held["item"]): NameRead | null {
     const read = this.names.get(id);
-    return read?.owed === true && workItemDirectory(worktree, branch) === null && readsAsHead(read.file, read.committed) ? read.file : null;
+    return read?.owed === true && workItemDirectory(worktree, branch) === null && readsAsHead(read.file, read.committed) ? read : null;
   }
 
-  /** Writes the branch's new name into that file again, where the worktree takes a commit. It throws why it does not. */
+  /** Writes the branch's new name into that file again, with what the person's answers wrote there, where the worktree takes a commit. It throws why it does not. */
   private async nameWritten({ item }: Held): Promise<void> {
     const { worktree, branch } = item;
     const why = branch === null ? null : await whyNoCommit(worktree, branch);
     if (why !== null) throw new Error(why);
     // The file and the name are read again once git has answered.
-    const file = this.nameTakenOut(item);
-    if (file !== null && item.branch !== null) writesName(worktree, file, item.branch);
+    const read = this.nameTakenOut(item);
+    if (read !== null && item.branch !== null) writesName(worktree, read.file, item.branch, read.committed, this.answered.get(item.id));
   }
 
   /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, whose commit Owlery makes itself. Where git refuses that commit, the lists say so (`refusedOf`). */
