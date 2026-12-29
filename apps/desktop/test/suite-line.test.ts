@@ -43,7 +43,7 @@ function lineOf(name: string, since: number, turn?: number, pid = 4242): string 
   return `${JSON.stringify({ is: "suite-turn", pid, folder: APP_DIR, words: [name], since, ...(turn === undefined ? {} : { turn }) })}\n`;
 }
 
-/** Listens on `port` as a holder of the turn named `name`, whose `close` closes its connections in the reverse order they came. */
+/** Listens on `port` as a holder of the turn named `name`, whose `close` frees the port and then closes its connections one after another, the newest first, so the run that came last hears first that the turn is free. */
 async function holdTurn(port: number, name: string): Promise<{ close: () => Promise<void> }> {
   const sockets: Socket[] = [];
   const server = createServer((socket) => {
@@ -52,11 +52,14 @@ async function holdTurn(port: number, name: string): Promise<{ close: () => Prom
     socket.write(lineOf(name, Date.now()));
   });
   await new Promise<void>((resolve) => server.listen({ port, host: "127.0.0.1" }, resolve));
-  const close = (): Promise<void> =>
-    new Promise((resolve) => {
-      server.close(() => resolve());
-      for (const socket of sockets.reverse()) socket.destroy();
-    });
+  const close = async (): Promise<void> => {
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const socket of sockets.splice(0).reverse()) {
+      socket.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await closed;
+  };
   cleanups.push(close);
   return { close };
 }
@@ -87,8 +90,8 @@ describe("the line of the runs that wait", () => {
     const holder = await holdTurn(port, "holder");
     const first = take("first");
     await waitsNow(said, "first");
-    await holder.close();
-    await Promise.all([first, take("new")]);
+    // The new run binds before the one that waits has heard that the turn is free.
+    await Promise.all([holder.close(), first, take("new")]);
     expect(order).toEqual(["first", "new"]);
   });
 
