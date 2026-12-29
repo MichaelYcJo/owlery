@@ -13,4 +13,4 @@ Issue #2048: you reversed a decision Owlery made without asking you, and its row
 - Owlery checks that the branch holds the commit a pass names. Whether that commit does what you asked is read by the next review round and by the inspection.
 - A decision an earlier release recorded as applied still reads so.
 - A merge you make yourself does not wait for a reversal.
-- "Reverse" after the work has merged reaches no fix pass. The row then offers "Carry to an issue…", unless the commit that merged already holds a reversal of that decision in the same words. "Settle the records…" offers that one.
+- "Reverse" after the work has merged reaches no fix pass. The row then offers "Carry to an issue…". Where the commit that merged holds that reversal in the same words with no fix pass's answer, "Settle the records…" offers it instead.
