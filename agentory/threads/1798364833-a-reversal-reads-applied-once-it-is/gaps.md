@@ -39,7 +39,7 @@ state: open
 
 ## Not done
 
-- **A reversal said again after the merge can go to an issue twice.** The merged record still holds the first reversal with its step left, so "Settle the records…" offers its carry too, beside the one the view offers for the new words. The person ends the older one there with "Mark taken".
+- **A reversal said again after the merge can go to an issue twice.** The merged record can still hold the first reversal, so "Settle the records…" offers its carry too, beside the one the view offers for the new words. Each row and each draft gives its own words. The person ends the older one there with "Mark taken" where the merged record holds its step, and otherwise carries it, to the same issue by its number if they like.
 - **"Reverse" on a returned decision is committed as "chore: record the person's word"**, and not under the subject that names the decision, since the commit holds a reversal and a step. Where git refuses that commit, the hold of a merge counts both a reversal and a mark, though the person pressed "Reverse" alone.
 - **The list of decisions a release's pull request prints gives a returned one with the person's words and no reason.** The record it reads holds the reason.
 - **After the merge the inbox's preview shows the step beside a returned decision without the sentence of the view**, as it does for every step, since it offers no press.
