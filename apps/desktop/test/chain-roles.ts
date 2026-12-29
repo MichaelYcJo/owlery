@@ -264,6 +264,16 @@ export function closesBlock(finding: number, verdict: string): string {
   return ["```aicd", `closes: ${String(finding)}`, `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
 }
 
+/** A pass's `reversal:` block, as its answer holds one, of the decision given with the verdict given, and with the answer where one is given. */
+export function reversalBlock(decision: number, verdict: string, answer?: string): string {
+  return ["```aicd", `reversal: ${String(decision)}`, `verdict: ${verdict}`, ...(answer === undefined ? [] : [`answer: ${answer}`]), "```", ""].join("\n");
+}
+
+/** The ids of the reversed decisions a fix pass's prompt names. */
+export function givenReversals(prompt: string): number[] {
+  return [...prompt.matchAll(/^ {2}- decision (\d+), .*: the person says "/gmu)].map((named) => Number(named[1]));
+}
+
 /** Appends a close block under a finding of the record at a path of the folder, as the record a fix pass committed holds it: a case writes so a record of a chain's past, or a pass that edits the record, which Owlery refuses. */
 export function closeFinding(folder: string, record: string, finding: number, verdict: string): void {
   const text = readFileSync(join(folder, record), "utf8");
@@ -334,10 +344,10 @@ export function commitRuling(folder: string, given: { workItem: string; decision
   return commitAll(folder, "chore: record the orchestrator's ruling on the inspector's question");
 }
 
-/** The fix pass of a crafter that does its part: it commits a fix, and gives its answer, which closes each open finding `fixed` with that commit. */
+/** The fix pass of a crafter that does its part: it commits a fix, and gives its answer, which closes each open finding `fixed` with that commit and says of each reversal that the commit holds it. */
 export function fixes(cwd: string, prompt: string): string {
   const commit = commitFix(cwd);
-  return givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)).join("\n");
+  return [...givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)), ...givenReversals(prompt).map((decision) => reversalBlock(decision, `applied ${commit}`))].join("\n");
 }
 
 /** A plan whose Phases table holds one row for each Status cell given. */

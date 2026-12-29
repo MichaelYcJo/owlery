@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { CARRY_MOVED_SAYS, WORD_OWED_SAYS } from "../src/daemon/decision-carry";
-import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withDecision, withReversal } from "../src/daemon/decision-record-text";
 import { LateReversalsSubject } from "../src/daemon/late-reversals";
 import { worktreePlace } from "../src/daemon/record-source";
 import type { Held } from "../src/daemon/repositories";
@@ -22,6 +22,7 @@ import type { CarryDraft } from "../src/shared/protocol-carry";
 import { type Client, cleanups, client, daemon, itemOf, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, runs } from "./repositories";
+import { RETURNED } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -87,6 +88,17 @@ async function kept(options: Partial<DaemonOptions> = {}, change: (stood: { runD
   return { base, repo, runDir, worktree, gh, start, head, record, opened, merged: head(), ...(await start()) };
 }
 
+/** Has the merged commit hold decision 1 reversed with no pass's word on it, and the branch a later commit in which the fix pass did not carry it out. */
+function reversedAtMerge({ runDir, worktree }: { runDir: string; worktree: string }): void {
+  writeFileSync(join(worktree, PATH), withReversal(withDecision("", { kind: "default", decided: "Leave the commits unsigned.", grounds: "None asked." }), 1, "Sign them with my key."));
+  git(worktree, "commit", "--quiet", "--all", "-m", "chore: record the person's reversal of decision 1");
+  const store = storedIn(runDir);
+  store.repositories[0]!.workItems[0]!.pullRequest = pullRequest(git(worktree, "rev-parse", "HEAD").trim());
+  writeFileSync(storeFile(runDir), JSON.stringify(store));
+  writeFileSync(join(worktree, PATH), RETURNED);
+  git(worktree, "commit", "--quiet", "--all", "-m", "chore: record the fix pass of round 1");
+}
+
 /** Waits for a read of git asked for now to end, and gives the lists after it. */
 async function listed(c: Client, requestId: number) {
   c.send({ type: "readLists", requestId });
@@ -148,6 +160,72 @@ describe("a decision reversed after the merge", () => {
     expect(itemOf(lists(c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12" });
     expect(gh.calls()).toEqual([READS_ORIGIN, READS_ORIGIN, expect.stringMatching(/^issue view 12 --repo /u)]);
     expect(merged).not.toBe(commit);
+  });
+
+  it("is named late where the merged commit holds the decision's first reversal as not carried out: \"Reverse\" says it again in the worktree, and its carry goes to an issue from there (#2048 S10)", async () => {
+    const s = await kept({}, ({ runDir, worktree }) => {
+      writeFileSync(join(worktree, PATH), RETURNED);
+      git(worktree, "commit", "--quiet", "--all", "-m", "chore: record the fix pass of round 1");
+      const store = storedIn(runDir);
+      store.repositories[0]!.workItems[0]!.pullRequest = pullRequest(git(worktree, "rev-parse", "HEAD").trim());
+      writeFileSync(storeFile(runDir), JSON.stringify(store));
+    });
+    expect(late(s.c)).toBeUndefined();
+    const before = s.head();
+    await reverse(s.c, 1, 1);
+    await until(() => (s.head() === before ? undefined : true), "the commit of the reversal and of its step");
+    await until(() => (late(s.c) === undefined ? undefined : true), "the lists to name the reversal late");
+    const commit = s.head();
+    expect(late(s.c)).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    expect((await drafted(s.c, 2)).body).toContain("no fix pass of the work item answered the reversal. The work item had merged");
+    s.c.send(pressing(3, commit, { to: { issue: 12 } }));
+    expect((await carried(s.c, 3)).unwritten).toBeNull();
+    await until(() => (late(s.c) === undefined ? true : undefined), "the lists to name nothing late");
+    expect(itemOf(lists(s.c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12", reversal: "Not 1." });
+    expect(itemOf(lists(s.c), 1)?.steps?.map(({ state }) => state)).toEqual(["taken"]);
+  });
+
+  it("is named late where the merged commit holds the decision's first reversal with no pass's word on it, and not before \"Reverse\" says it again; the carry of the settle holds the first words, and the view's the words said again (#2048 S10)", async () => {
+    const s = await kept({}, reversedAtMerge);
+    expect(late(s.c)).toBeUndefined();
+    // The first reversal is the one the merged commit holds, so its carry is the settle's.
+    expect(await refusedBoth(s.c, 1, s.head())).toBe("The commit GitHub merged holds this reversal, so a settle of the repository's records reads it. Carry the decision from the settle's dialog.");
+    const before = s.head();
+    await reverse(s.c, 3, 1);
+    await until(() => (s.head() === before ? undefined : true), "the commit of the reversal and of its step");
+    await until(() => (late(s.c) === undefined ? undefined : true), "the lists to name the reversal late");
+    expect(late(s.c)).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    git(s.repo, "checkout", "--quiet", `${s.merged}~1`, "--", DIRECTORY);
+    git(s.repo, "commit", "--quiet", "-m", "chore: put the records back");
+    expect([(await drafted(s.c, 4, { workItemId: undefined })).title, (await drafted(s.c, 5)).title]).toEqual(["Take in the reversal of decision 1: `Sign them with my key.`", "Take in the reversal of decision 1: `Not 1.`"]);
+    s.c.send(pressing(6, s.head(), { to: { issue: 12 } }));
+    expect((await carried(s.c, 6)).unwritten).toBeNull();
+    await until(() => (late(s.c) === undefined ? true : undefined), "the lists to name nothing late");
+    expect(itemOf(lists(s.c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12", reversal: "Not 1." });
+  });
+
+  it("is carried from the worktree while the first words' carry from the main checkout ended with no commit, and is not told to go to that carry's issue (#2048 S10)", async () => {
+    const s = await kept({}, reversedAtMerge);
+    const before = s.head();
+    await reverse(s.c, 1, 1);
+    await until(() => (s.head() === before ? undefined : true), "the commit of the reversal and of its step");
+    await until(() => (late(s.c) === undefined ? undefined : true), "the lists to name the reversal late");
+    git(s.repo, "checkout", "--quiet", `${s.merged}~1`, "--", DIRECTORY);
+    git(s.repo, "commit", "--quiet", "-m", "chore: put the records back");
+    // Another act holds the worktree's turn, so the view's carry waits while the settle's runs.
+    let end = (): void => undefined;
+    const holds = s.d["parts"].word.inWorktree(s.worktree, () => new Promise<void>((resolve) => (end = resolve)));
+    s.c.send(pressing(2, s.head()));
+    await drafted(s.c, 3);
+    const hook = join(s.repo, ".git/hooks/pre-commit");
+    standIn(hook, "echo 'the hook refuses the carry' >&2\nexit 1");
+    s.c.send(pressing(4, git(s.repo, "rev-parse", "HEAD").trim(), { workItemId: undefined }));
+    expect((await carried(s.c, 4)).unwritten).toBe("the hook refuses the carry");
+    standIn(hook, "exit 0");
+    end();
+    await holds;
+    expect((await carried(s.c, 2)).unwritten).toBeNull();
+    expect(s.opened()).toHaveLength(2);
   });
 
   it("leaves the lists with nothing late, and the decision carried, at the carry's end and not at the daemon's next read of git (H3)", async () => {
@@ -380,7 +458,7 @@ describe("the read of the merged commit", () => {
     const parent = git(place.worktree, "rev-parse", "HEAD~1").trim();
     const branch = git(place.worktree, "symbolic-ref", "--short", "HEAD").trim();
     const held = (more: Record<string, unknown>): Held => ({ repository: { id: 1, folder: repo }, item: { ...place, branch, archivedAt: null, ...more } }) as unknown as Held;
-    const decided = [{ id: 1, state: "reversed" }, { id: 2, state: "decided" }, { id: 3, state: "reversed" }];
+    const decided = [{ id: 1, state: "reversed", reversal: "Not 1." }, { id: 2, state: "decided" }, { id: 3, state: "reversed", reversal: "Ask first." }];
     const subject = (decisions = decided) => new LateReversalsSubject({ recordsRead: new Map([[1, { decisions: decisions as never }]]), placeOf: ({ item }) => worktreePlace(item) });
     const watched = watchedGit(base);
     const asked = async (reads: LateReversalsSubject, one: Held): Promise<[boolean, number]> => {

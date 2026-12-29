@@ -2,7 +2,7 @@
 // #139, H3 of #2023): the window's ask for the draft of the issue and the
 // daemon's answer, which write nothing, and the window's carry, at a person's
 // press, and the daemon's answer, which `protocol.ts` carries. What is carried
-// is a reversed decision, or another row that keeps a directory at a settle
+// is a decision the person reversed that no fix pass carried out, or another row that keeps a directory at a settle
 // and that the plan gives the press `carry` (`protocol-settle.ts#RowEnds`): a
 // question, a stage's question, a row of the closing memo or the plan's open
 // phases. A carry is made in a repository's main checkout, or, for a decision
@@ -12,16 +12,16 @@
 // `daemon/daemon-carry.ts`.
 import type { CarriedRow } from "./protocol-settle";
 
-/** What a carry takes to an issue: a reversed decision by its id, or in its place another row that keeps the directory. A message that names both or neither is refused. */
+/** What a carry takes to an issue: a decision by its id, one that stands `reversed` or one that stands `returned` with its step left, or in its place another row that keeps the directory. A message that names both or neither is refused. */
 export type CarryOf = { decision: number; row?: undefined } | { row: CarriedRow; decision?: undefined };
 
 /** What a person carries: its work item's directory from the repository's top, as the settle's plan names it (`protocol-settle.ts#SettleKept`) and `protocol-work-item.ts#LateReversals` does, the decision or the row, the full id of the commit the person's draft was read at, and for a row the branch the main checkout stood on then, which the dialog names and the commit lands on. A carry of a decision names no branch. */
 export type Carry = { directory: string; commit: string; branch?: string | null } & CarryOf;
 
-/** The carry of a reversed decision. */
+/** The carry of a decision. */
 export type DecisionCarry = Carry & { decision: number };
 
-/** The draft of the issue a carry opens, and what the carry then names: the commit the record was read at, for a row the branch that stood there, or null for none, the repository its issue goes to, and why it cannot now be made, as one sentence, or null. `repository` is the web address of the repository the checkout's remote `origin` names, as GitHub answers it, and null where none could be read or where the draft was blocked before that read. The title and the body are empty where a decision is not `reversed`, since there is no reversal to hand on, and where no commit of a work item's worktree holds the decision yet. */
+/** The draft of the issue a carry opens, and what the carry then names: the commit the record was read at, for a row the branch that stood there, or null for none, the repository its issue goes to, and why it cannot now be made, as one sentence, or null. `repository` is the web address of the repository the checkout's remote `origin` names, as GitHub answers it, and null where none could be read or where the draft was blocked before that read. The title and the body are empty where a decision is neither `reversed` nor `returned`, since there is no reversal to hand on, and where no commit of a work item's worktree holds the decision yet. */
 export type CarryDraft = Carry & {
   title: string;
   body: string;

@@ -160,7 +160,7 @@ describe("the decisions made without asking", () => {
     clock = 3000;
     const bytes = directories.map(bytesIn);
     const refusals = [
-      [2, { workItemId: a.id, decisionId: first.id, message: "again" }, "decision 1 is reversed, and only a decision that stands decided is reversed"],
+      [2, { workItemId: a.id, decisionId: first.id, message: "again" }, "decision 1 is reversed, and only a decision that stands decided or returned is reversed"],
       [3, { workItemId: b.id, decisionId: 2, message: "a question's id" }, "the record holds no decision 2"],
       [4, { workItemId: b.id, decisionId: 9, message: "of none" }, "the record holds no decision 9"],
       [5, { workItemId: b.id, decisionId: second.id, message: " \n\t" }, "Say why the decision is reversed."],

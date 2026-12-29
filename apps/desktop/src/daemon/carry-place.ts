@@ -45,7 +45,7 @@ export interface CarryPlacesUses {
   /** The repositories and their work items. */
   store: Pick<RepositoryStore, "repository" | "workItem">;
   /** Reads what the merged commit of a work item holds of its record. */
-  lateReversals: Pick<LateReversalsSubject, "atMerge">;
+  lateReversals: Pick<LateReversalsSubject, "atMerge" | "holds">;
   /** Why nothing runs in a work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
   whyNoRun: (workItemId: number) => string | null;
   /** What runs in a work item (`daemon-work-items.ts#WorkItemsSubject.whatRuns`). */
@@ -78,8 +78,9 @@ export class CarryPlaces {
    * pull request does not read merged; nothing runs in it, as where it is
    * archived or its folder is gone; the directory is not its own, where the
    * reason is the branch the worktree stands on where that is another one;
-   * and the merged commit holds the decision `reversed`, since a settle reads
-   * that one. A decision that is late no more, or never was reversed, is
+   * and the merged commit holds the reversal, in the same words where it still
+   * stands (`late-reversals.ts#LateReversalsSubject.holds`), since a settle
+   * reads that one. A decision that is late no more, or never was reversed, is
    * `decision-carry-checkout.ts`'s to refuse.
    */
   async of({ id, workItemId }: PlaceNamed, { directory, decision }: { directory: string } & CarryOf): Promise<CarryPlace> {
@@ -101,10 +102,10 @@ export class CarryPlaces {
       if (why !== null) throw new Error(sentenceOf(why));
       throw new Error(own === null ? "The work item's worktree holds no directory of its own, so it holds no decision to carry." : `${directory} is not the work item's directory, which is ${own}.`);
     }
-    const { reversed } = await this.uses.lateReversals.atMerge(item, own);
-    if (reversed?.has(decision) === true) throw new Error("The commit GitHub merged holds this reversal, so a settle of the repository's records reads it. Carry the decision from the settle's dialog.");
+    const merged = await this.uses.lateReversals.atMerge(item, own);
+    if (this.uses.lateReversals.holds(merged, item.id, decision)) throw new Error("The commit GitHub merged holds this reversal, so a settle of the repository's records reads it. Carry the decision from the settle's dialog.");
     const holds = (): string | null => handHeldWhy(this.uses.whyNoRun(item.id), () => this.uses.whatRuns(item));
-    return { folder: worktree, worktree: { branch, trailer: `${ROUTING_TRAILER}: ${basename(own)}`, held: holds, merged: reversed === null ? "unknown" : "without" } };
+    return { folder: worktree, worktree: { branch, trailer: `${ROUTING_TRAILER}: ${basename(own)}`, held: holds, merged: merged.reversed === null ? "unknown" : "without" } };
   }
 
   /** After a carry's commit in a work item's worktree: reads the record again, from which the work item's late reversals follow, and sends every client the lists. A carry in the main checkout changes no work item's record. */

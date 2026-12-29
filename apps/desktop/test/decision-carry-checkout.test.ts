@@ -10,11 +10,13 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CARRY_MOVED_SAYS } from "../src/daemon/decision-carry";
 import { checkCarry, readCarryDraft, writeCarried } from "../src/daemon/decision-carry-checkout";
+import { withCarried } from "../src/daemon/decision-record-text";
 import { NOT_COMMITTED_SAYS, NO_IDENTITY_SAYS } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, planSettle } from "../src/daemon/settle-removal";
 import type { DecisionCarry } from "../src/shared/protocol-carry";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, runs, temporaryRepository } from "./repositories";
+import { ENDED, RETURNED, WHY } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -176,6 +178,22 @@ describe("the carry's commit", () => {
     // A second carry of the decision is refused at its draft's commit, and at a new one by its state.
     await expect(checkCarry(repo, carry)).rejects.toThrow(CARRY_MOVED_SAYS);
     await expect(checkCarry(repo, { ...carry, commit: head(repo) })).rejects.toThrow("is carried to #12 already");
+  });
+
+  it("carries a reversal the fix pass did not carry out from its row, with why in the draft, and the settle then removes the directory though the step beside it is left; one whose step is taken has nothing to carry (#2048 S9, S10)", async () => {
+    const { repo } = await repository();
+    write(repo, PATH, RETURNED);
+    const commit = commitAll(repo, "docs: a pass's word");
+    const draft = await readCarryDraft(repo, DIRECTORY, 1);
+    expect(draft).toMatchObject({ commit, blocked: null, title: "Take in the reversal of decision 1: `Sign them with my key.`" });
+    expect(draft.body).toContain(`## Why it was not carried out\n\n${F}text\n${WHY}\n${F}`);
+    await writeCarried(repo, { directory: DIRECTORY, decision: 1, commit }, 12);
+    expect(record(repo)).toBe(withCarried(RETURNED, 1, "#12"));
+    expect(record(repo)).toContain("state: left");
+    expect((await planSettle(repo)).removes).toEqual([DIRECTORY]);
+    write(repo, PATH, ENDED);
+    commitAll(repo, "docs: the step taken");
+    expect([(await planSettle(repo)).removes, (await readCarryDraft(repo, DIRECTORY, 1)).blocked]).toEqual([[DIRECTORY], `Decision 1 of ${PATH} was reversed, and its step is marked taken, so nothing is left to carry to an issue.`]);
   });
 
   it("keeps the record's line ends and its execute bit, and takes a directory whose name git would read as a pattern as itself (H4)", async () => {

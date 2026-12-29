@@ -156,7 +156,7 @@ function showParts(parts: ReturnType<typeof settleDialog>["parts"]): void {
  * keeps, the button, the carry, the mark or the answer made since the dialog
  * opened, and a refusal. No row's press is on while the end of a commit, of a
  * mark or of an answer to a row is awaited, and each but the carry of a
- * reversed decision, whose own dialog says why it is blocked, is off while the
+ * decision, whose own dialog says why it is blocked, is off while the
  * plan is blocked or read again too. A row's press that had the
  * keyboard has it again, and "Close" takes it where that press went or is off.
  * It closes the dialog where the window's lists no longer hold the repository,

@@ -391,7 +391,7 @@ export function refusedWorkflowText(): string {
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
-/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
+/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection, beside that of `MERGED_RETURNED`. */
 export const MERGED = "Show the export's progress";
 export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 /** The decision its record held at the merge, and the person's reversal, which a commit after the merge holds, so its row in the view "merged" says that no settle reads it and offers its carry to an issue (#1842). */
@@ -399,6 +399,8 @@ export const MERGED_DECISION = { kind: "scope", decided: "The progress counts th
 export const MERGED_REVERSAL = "Show the percentage too: a year's export runs for minutes.";
 /** The step its record held at the merge, which files an issue and is left, so the view "merged" says under its "Mark taken" that no settle reads that mark (#2023). */
 export const MERGED_STEP = { does: `${FILES_OUTSIDE_OPENS}The exported file keeps its old name after a rename.`, how: "Rename an export, then export it again.", grounds: "Owlery sorted it to an issue.", by: "proofer" } as const;
+/** The decision whose reversal its record held at the merge as not carried out, with the person's message and the fix pass's reason, so the view "merged" shows why and "Reverse" on its row, and its step among the steps for the person, whose mark no settle reads there (#2048). */
+export const MERGED_RETURNED = { decision: { kind: "default", decided: "The export's commits carry no signature.", grounds: "The repository asks for none.", by: "crafter" }, reversal: "Sign them with my key.", why: "This session holds no key of yours." } as const;
 export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */

@@ -14,7 +14,7 @@ import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { KINDS } from "../src/daemon/record-blocks";
 import { stageChange } from "../src/daemon/stage-outcome";
 import { isFindingStep } from "../src/shared/finding-step";
-import { askBlock, closesBlock, leavesBlock, metBlock } from "./chain-roles";
+import { askBlock, closesBlock, leavesBlock, metBlock, reversalBlock } from "./chain-roles";
 
 const F = "```";
 const ASK = askBlock({ asks: "Which store?", grounds: "The frame names none." });
@@ -40,6 +40,11 @@ const told = (line: number, how: string, why: string, role = "crafter") => ({
 });
 
 describe("a line of an answer that opens a block and was not read (#2059 S5)", () => {
+  it("is told where a crafter's answer on a reversal stands as code, and not where Markdown shows the block, which its own reader takes (#2048 S4)", () => {
+    const said = reversalBlock(4, "returned", "No key.");
+    expect([unreadSteps(`The pass is done.\n\n${indented(said)}`, "crafter"), unreadSteps(said, "crafter")]).toEqual([[told(3, "Its lines: reversal: 4 / verdict: returned / answer: No key.", CODE)], []]);
+  });
+
   it.each<[where: string, place: (block: string) => string, line: number, why: string]>([
     ["indented as code", (each) => `The build is done.\n\n${indented(each)}\nThat is all.\n`, 3, CODE],
     ["indented as code in a list", (each) => `- The store:\n\n${indented(indented(each))}\nThat is all.\n`, 3, CODE],

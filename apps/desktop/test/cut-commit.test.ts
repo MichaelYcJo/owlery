@@ -6,9 +6,9 @@
 // the decision that says why the stage runs again, and what a refusal leaves
 // for the next start. The chain that finishes one stands in
 // `chain-stage-cut.test.ts` and the files it names, and the kept file's form in
-// `stage-commit-kept.test.ts`.
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// `stage-commit-kept.test.ts`, and what becomes of a pass's word on a reversal in
+// `cut-reversals.test.ts`.
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "../src/daemon/chain/record-names";
@@ -16,21 +16,17 @@ import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop, StageStopped } from "../src/daemon/chain/says";
 import { failureForAgent } from "../src/daemon/chain/taken-back";
 import { batchRecordText } from "../src/daemon/comment-batch";
-import { type CutActs, finishCut } from "../src/daemon/cut-commit";
-import { type NewStageQuestion, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withAppliedReversals, withBatchQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepGrounds, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, addedBlocks, withAddedBlocks, withBatchQuestion, withDecision, withNoBatch, withStageQuestion, withStep, withStepGrounds, withStepTaken } from "../src/daemon/decision-record-text";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { mergeRecordText } from "../src/daemon/merge-record";
-import type { Held } from "../src/daemon/repositories";
-import { AT_ONCE } from "../src/daemon/stage-commit";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type KeptCommit, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, closedRecord, inspectionWith, planOf } from "./chain-roles";
 import { DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
-import { removeFolder } from "./remove-folder";
-import { git, temporaryRepository } from "./repositories";
-import { standIn } from "./stand-ins";
+import { CLOSED, DECISIONS, ENV, GAPS, KEPT_STEP, LEFT, NOW, type On, OPEN, PLAN, ROUND, SIGNED, STAGE, STOOD, SUBJECT, again, commits, cutPass, rewritten, short } from "./cut-pass";
+import { git } from "./repositories";
 
 const removes: (() => void)[] = [];
 afterEach(() => {
@@ -38,108 +34,7 @@ afterEach(() => {
   removes.splice(0).forEach((remove) => remove());
 });
 
-const DECISIONS = `${DIRECTORY}/decisions.md`;
-const ROUND = `${DIRECTORY}/trail/rounds/round-1.md`;
-const PLAN = `${DIRECTORY}/frame/plan.md`;
-const GAPS = `${DIRECTORY}/gaps.md`;
-/** The round's record as the pass began, with its two findings open, and with the first one closed, as the pass leaves it. */
-const OPEN = closedRecord(1, `${"a".repeat(40)} against main`, { 1: null, 2: null });
-const CLOSED = closedRecord(1, `${"a".repeat(40)} against main`, { 1: `fixed ${"b".repeat(7)}`, 2: null });
-const SUBJECT = "chore: record the fix pass of round 1";
-const STAGE = { kind: "fix-pass", round: 1, state: "failed", failure: "the daemon ended", startedAt: 5, endedAt: 6, headlessId: null, refusals: 0, gate: null } as unknown as ChainStage;
-const NOW = 77;
-
-/** What stood when the pass began: a decision the person reversed. */
-const STOOD = withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base.", by: "orchestrator" }), 1, "Start from the release.");
-const LEFT = { does: "Publish the page.", how: "`pnpm run deploy`", grounds: "It leaves the machine.", by: "crafter" };
-/** That step as a run of the pass that left it owed gives it, with Owlery's sign (`answer-steps.ts#signedGrounds`). */
-const SIGNED = { ...LEFT, grounds: "It leaves the machine. The fix pass of round 1 did not finish in the run that left this step, and a later run may leave the same act again in other words." };
-/** What the record holds of that step once the pass was taken back. */
-const KEPT_STEP = [expect.objectContaining({ id: 2, ...SIGNED, state: "left" })];
-const ENV = { kind: "local", decided: "The pass made `.env`.", grounds: "Owlery read the hashes.", heavy: "An edit.", by: "owlery" } as const;
-
-/**
- * A fix pass whose commit was cut once Owlery had written all of it: its
- * round record, a step, a decision on a `.env` file and the mark of the
- * reversal it took in, beside a file its session left. `change` gives the
- * kept commit another shape, `stood` further files of the directory that the
- * branch holds, and `refuses` a pattern of the subjects a hook refuses.
- */
-function cut(change: Partial<KeptCommit> = {}, stood: Record<string, string> = {}) {
-  const { base, repo, remove } = temporaryRepository();
-  removes.push(remove);
-  const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-cut-commit-")));
-  removes.push(() => removeFolder(runDir));
-  git(repo, "switch", "--quiet", "--create", "work");
-  write(repo, DECISIONS, STOOD);
-  write(repo, ROUND, OPEN);
-  for (const [file, text] of Object.entries(stood)) write(repo, `${DIRECTORY}/${file}`, text);
-  const from = commitAll(repo, "chore: record review round 1");
-  const marked = withAppliedReversals(STOOD, [{ id: 1, commit: from }]);
-  const after = withDecision(withStep(marked, LEFT), ENV);
-  const kept: KeptCommit = {
-    stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0 },
-    directory: DIRECTORY,
-    head: from,
-    texts: [{ path: ROUND, before: OPEN, after: CLOSED }],
-    paths: [ROUND, DECISIONS, GAPS],
-    cell: null,
-    blocks: addedBlocks(marked, after),
-    applied: appliedReversals(STOOD, marked),
-    subject: SUBJECT,
-    trailers: [TRAILER],
-    refused: null,
-    then: { asks: null, stops: null },
-    ...change,
-  };
-  write(repo, DECISIONS, after);
-  write(repo, ROUND, CLOSED);
-  write(repo, GAPS, "The session's own.\n");
-  writeKept(runDir, 1, kept);
-
-  const state = { chain: { stages: [STAGE] } as Chain, closed: false, read: 0, before: (): void => undefined };
-  const item = { id: 1, worktree: repo, branch: "work", get chain() { return state.chain; } };
-  const acts: CutActs = {
-    runDir,
-    now: () => NOW,
-    closed: () => state.closed,
-    placeOf: (_item, directory) => ({ worktree: repo, branch: "work", directory }),
-    // `state.before` is what an act that held the turn did, before the first act of the finishing.
-    turnOf: () => (act) => {
-      state.before();
-      state.before = () => undefined;
-      return AT_ONCE(act);
-    },
-    chainOf: () => state.chain,
-    chainSet: (_id, chain) => void (state.chain = chain),
-    readsRecord: () => void (state.read += 1),
-  };
-  const refusing = join(base, "refusing");
-  standIn(join(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if [ -e '${refusing}' ] && head -n 1 "$1" | grep -qx "$(cat '${refusing}')"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
-  return {
-    repo,
-    runDir,
-    from,
-    kept,
-    state,
-    refuses: (subjects: string | null) => (subjects === null ? rmSync(refusing) : writeFileSync(refusing, `${subjects}\n`)),
-    finish: () => finishCut({ item } as unknown as Held, acts),
-    loose: () => readDecisionRecord(readFileSync(join(repo, DECISIONS), "utf8")),
-    recorded: () => readDecisionRecord(git(repo, "show", `HEAD:${DECISIONS}`)),
-    text: (path: string) => readFileSync(join(repo, path), "utf8"),
-  };
-}
-type On = ReturnType<typeof cut>;
-
-/** The one decision a head's record holds that says why the pass runs again, and the subjects and paths of the branch's commits after `from`. */
-const again = (on: On): string[] => on.recorded().decisions.filter(({ decided }) => decided === "The fix pass of round 1 runs again whole, since its first answer was not committed.").map(({ kind, by, heavy, grounds }) => (kind === "local" && by === "owlery" && heavy === null ? grounds : "another decision"));
-const commits = (on: On): [string, string[]][] => commitsAfterMain(on.repo).map(({ subject, paths }) => [subject, paths]);
-const short = (on: On): string => on.from.slice(0, 7);
-
-/** Rewrites the branch, so its head no longer holds the commit the kept one was to be made on. */
-const rewritten = (on: On): void => {
-  git(on.repo, "commit", "--quiet", "--amend", "--only", "-m", "chore: record review round 1, again");
-};
+const cut = (change: Partial<KeptCommit> = {}, stood: Record<string, string> = {}): On => cutPass(removes, change, stood);
 
 const INSPECTION = `${DIRECTORY}/inspection.md`;
 /** The entry of git's tree a commit holds at a path, or null. */
@@ -310,14 +205,14 @@ describe("a kept commit at the chain's next start", () => {
     expect(existsSync(join(worded.repo, ROUND))).toBe(false);
 
     const added = (text: string): string => withDecision(withBatchQuestion(withStep(text, LEFT), { asks: "Does it end?", grounds: "The frame does not say." }), { kind: "default", decided: "It ends.", grounds: "The frame.", by: "orchestrator" });
-    const held = cut({ blocks: addedBlocks(STOOD, added(STOOD)), applied: [] });
+    const held = cut({ blocks: addedBlocks(STOOD, added(STOOD)), reversals: [] });
     write(held.repo, DECISIONS, added(STOOD));
     git(held.repo, "commit", "--quiet", "--amend", "-m", "chore: carry the record", "--", DECISIONS);
     expect(await held.finish()).toBe(false);
     expect([held.recorded().steps, held.recorded().questions.map(({ asks }) => asks), held.recorded().decisions.map(({ decided }) => decided)]).toMatchObject([KEPT_STEP, ["Does it end?"], ["Start from main.", "It ends.", expect.stringContaining("runs again whole")]]);
 
     const none = withNoBatch(STOOD, "The framer left no question.");
-    const batch = cut({ blocks: addedBlocks(STOOD, none), applied: [] });
+    const batch = cut({ blocks: addedBlocks(STOOD, none), reversals: [] });
     write(batch.repo, DECISIONS, none);
     git(batch.repo, "commit", "--quiet", "--amend", "-m", "chore: carry the record", "--", DECISIONS);
     expect(await batch.finish()).toBe(false);
@@ -461,7 +356,7 @@ describe("a kept commit at the chain's next start", () => {
 
   it("is said to be unread where the file does not read, but only of a stage that keeps its commit and has not finished, and otherwise goes with a line of the log (S12)", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const unread = (on: On): void => writeFileSync(join(on.runDir, "stage-commits", "1.json"), JSON.stringify({ ...on.kept, form: 3 }));
+    const unread = (on: On): void => writeFileSync(join(on.runDir, "stage-commits", "1.json"), JSON.stringify({ ...on.kept, form: 4 }));
     const on = cut();
     write(on.repo, "agentory/README.md", `${MARKER}\n`);
     write(on.repo, `${DIRECTORY}/routing.md`, routingText(NAME, "work", TODAY));
@@ -505,7 +400,7 @@ const byHand = (on: On, path: string, text: string): void => {
 /** A build of phase 1 whose commit was cut, or was refused with the words given. */
 const cutBuild = (refused: string | null): On => {
   const [before, after] = [planOf([""]), planOf(["`01234567`"])];
-  const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, applied: [], refused, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before, after }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": before });
+  const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, reversals: [], refused, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before, after }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": before });
   on.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
   return on;
 };
@@ -545,7 +440,7 @@ describe("a stage whose record the branch holds in another text", () => {
   });
 
   it("is committed no second time where its own commit stood and closed nothing, with a word of the person's that waits left to its own commit (S3)", async () => {
-    const on = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], applied: [] });
+    const on = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], reversals: [] });
     write(on.repo, ROUND, OPEN);
     git(on.repo, "add", "--", DIRECTORY);
     git(on.repo, "commit", "--quiet", "-m", SUBJECT);
@@ -557,7 +452,7 @@ describe("a stage whose record the branch holds in another text", () => {
   it("is recorded where a text that is no record stood in the worktree before a round wrote its own", async () => {
     const path = `${DIRECTORY}/trail/rounds/round-2.md`;
     const text = clean({ heading: "# Review round 2: x", target: `${"a".repeat(40)} against main` });
-    const on = cut({ stage: { kind: "round", round: 2, startedAt: 5, refusals: 0 }, applied: [], texts: [{ path, before: "No record.\n", after: text }], paths: [path, DECISIONS, GAPS] });
+    const on = cut({ stage: { kind: "round", round: 2, startedAt: 5, refusals: 0 }, reversals: [], texts: [{ path, before: "No record.\n", after: text }], paths: [path, DECISIONS, GAPS] });
     on.state.chain = { stages: [{ ...STAGE, kind: "round", round: 2 }] } as Chain;
     byHand(on, path, `${text}\n`);
     expect([await on.finish(), recordedNow(on)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
@@ -579,7 +474,7 @@ describe("a stage whose record the branch holds in another text", () => {
     for (const path of [ROUND, GAPS]) rmSync(join(on.repo, path));
     expect([await on.finish(), recordedNow(on)]).toEqual([true, [["docs: by hand", SUBJECT], 0, ["Publish the page."]]]);
     const [open, old] = [planOf([""]), planOf(["`01234567`"])];
-    const build = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, applied: [], cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: open, after: old }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": open });
+    const build = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, reversals: [], cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: open, after: old }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": open });
     build.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
     byHand(build, PLAN, `${old}\n`);
     const theirs = head(build.repo);
@@ -600,11 +495,11 @@ describe("a stage whose record the branch holds in another text", () => {
   });
 
   it("is owed still where the branch's text closes no finding the pass closed, and of a pass that closed none where the head lacks a reversal it took in", async () => {
-    const open = cut({ applied: [] });
+    const open = cut({ reversals: [] });
     byHand(open, ROUND, `${OPEN}\n`);
     expect([await open.finish(), recordedNow(open)]).toEqual([false, [["docs: by hand", CUT_STAGE_SUBJECT], 1, ["Publish the page."]]]);
     // A pass that closed nothing and took nothing in left no record, whichever text the branch holds.
-    const nothing = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], applied: [] });
+    const nothing = cut({ texts: [{ path: ROUND, before: OPEN, after: OPEN }], reversals: [] });
     rewritten(nothing);
     expect([await nothing.finish(), recordedNow(nothing).slice(1)]).toEqual([false, [1, ["Publish the page."]]]);
     for (const applied of [false, true]) {
@@ -637,7 +532,7 @@ describe("a stage whose record the branch holds in another text", () => {
   ])("counts as recorded what the chain's order reads of %s, in another text, and nothing less", async (_what, stage, file, before, after, less) => {
     const path = at(file);
     const kept = (refused: string | null): Parameters<typeof cut> => [
-      { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0, ...stage } as KeptCommit["stage"], refused, applied: [], cell: stage.kind === "build" ? { path, phase: 1 } : null, texts: stage.kind === "frame" ? [] : [{ path, before, after }], paths: [path, DECISIONS] },
+      { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0, ...stage } as KeptCommit["stage"], refused, reversals: [], cell: stage.kind === "build" ? { path, phase: 1 } : null, texts: stage.kind === "frame" ? [] : [{ path, before, after }], paths: [path, DECISIONS] },
       before === null ? {} : { [file]: before },
     ];
     const run = (text: string | null): On => {
@@ -659,7 +554,7 @@ describe("a stage whose record the branch holds in another text", () => {
   it("of a build's questions alone is made once, is finished where a commit of the branch holds each of its blocks under another subject, and otherwise is taken back and leaves the questions in the commit that says why, written there once where the daemon's end left them unwritten, so they get their ruling before the build runs again (#1969, H3, #2009, S5)", async () => {
     const text = withStageQuestion(STOOD, QUESTION);
     const alone = (refused: string | null = null): On => {
-      const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: STAGE_QUESTIONS_SUBJECT, refused });
+      const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, texts: [], paths: [DECISIONS], reversals: [], blocks: addedBlocks(STOOD, text), subject: STAGE_QUESTIONS_SUBJECT, refused });
       on.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
       write(on.repo, DECISIONS, text);
       write(on.repo, ROUND, OPEN);
@@ -681,7 +576,7 @@ describe("a stage whose record the branch holds in another text", () => {
   it("of what a failed stage asked and changed on the machine is made once with the stage's failure, is recorded where a commit under another subject holds its blocks, and otherwise leaves both in the commit that says why (#2009, S1, S4, S5)", async () => {
     const text = withDecision(withStageQuestion(STOOD, { ...QUESTION, at: { stage: "fix-pass", number: 1 } }), ENV);
     const failed = (): On => {
-      const on = cut({ texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: FAILED_STAGE_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
+      const on = cut({ texts: [], paths: [DECISIONS], reversals: [], blocks: addedBlocks(STOOD, text), subject: FAILED_STAGE_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
       write(on.repo, DECISIONS, text);
       write(on.repo, ROUND, OPEN);
       return on;
@@ -708,7 +603,7 @@ describe("a stage whose record the branch holds in another text", () => {
   it("of what a failed stage left for the person alone is made once with the stage's failure, is recorded where a commit under another subject holds the step, and otherwise leaves the step in the commit that says why, written there where the daemon's end left it unwritten, each once and signed once (S3, S4, S7)", async () => {
     const text = withStep(STOOD, SIGNED);
     const failed = (): On => {
-      const on = cut({ texts: [], paths: [DECISIONS], applied: [], blocks: addedBlocks(STOOD, text), subject: STAGE_STEPS_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
+      const on = cut({ texts: [], paths: [DECISIONS], reversals: [], blocks: addedBlocks(STOOD, text), subject: STAGE_STEPS_SUBJECT, then: { asks: null, stops: "the worktree holds a loose file" } });
       write(on.repo, DECISIONS, text);
       write(on.repo, ROUND, OPEN);
       return on;
@@ -729,7 +624,7 @@ describe("a stage whose record the branch holds in another text", () => {
   });
 
   it("of a stage an earlier build took back with none of its questions has them committed alone once (#2009, S5)", async () => {
-    const on = cut({ applied: [], blocks: addedBlocks("", withStageQuestion("", { ...QUESTION, at: { stage: "fix-pass", number: 1 } })) });
+    const on = cut({ reversals: [], blocks: addedBlocks("", withStageQuestion("", { ...QUESTION, at: { stage: "fix-pass", number: 1 } })) });
     write(on.repo, ROUND, OPEN);
     byHand(on, DECISIONS, withDecision(STOOD, { kind: "local", decided: "The fix pass of round 1 runs again whole.", grounds: `Its commit was to be made on ${short(on)}. The daemon ended.`, by: "owlery" }));
     expect([await on.finish(), commits(on).slice(1), asked(on)]).toEqual([false, [["docs: by hand", [DECISIONS]], [STAGE_QUESTIONS_SUBJECT, [DECISIONS]]], [QUESTION.asks]]);
@@ -740,7 +635,7 @@ describe("a stage whose record the branch holds in another text", () => {
     const base = git(on.repo, "rev-parse", "main").trim();
     const path = at("trail/merges/merge-1.md");
     const question = withStageQuestion("", { ...QUESTION, at: { stage: "fix-pass", number: 1 } });
-    const kept: KeptCommit = { ...on.kept, texts: [{ path, before: null, after: merge.replace(`commit: ${TARGET}`, `commit: ${base}`) }], paths: [path, DECISIONS], applied: [], blocks: addedBlocks("", question) };
+    const kept: KeptCommit = { ...on.kept, texts: [{ path, before: null, after: merge.replace(`commit: ${TARGET}`, `commit: ${base}`) }], paths: [path, DECISIONS], reversals: [], blocks: addedBlocks("", question) };
     writeKept(on.runDir, 1, kept);
     write(on.repo, ROUND, OPEN);
     byHand(on, DECISIONS, withDecision(STOOD, { kind: "local", decided: "The merge stands with no record.", grounds: `Its commit was to be made on ${short(on)}. The daemon ended.`, by: "owlery" }));
@@ -816,7 +711,7 @@ describe("a kept commit that is refused", () => {
   it("is made with a build's plan as the person left it and the phase's Status cell naming the head it is made on, and where git refuses it again, or it was cut and not refused, the chain stops with the plan's path and nothing is taken back (S6, S8)", async () => {
     const closed = (commit: string, line = ""): string => `${planOf([commit === "" ? "" : `\`${commit.slice(0, 8)}\``])}${line}`;
     const build = (refused: string | null): On => {
-      const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, applied: [], refused, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closed(""), after: closed("0123456789") }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": closed("") });
+      const on = cut({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, reversals: [], refused, cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: closed(""), after: closed("0123456789") }], paths: [PLAN, DECISIONS, GAPS] }, { "frame/plan.md": closed("") });
       on.state.chain = { stages: [{ ...STAGE, kind: "build" }] } as Chain;
       byHand(on, "note.md", "A note.\n");
       return on;
