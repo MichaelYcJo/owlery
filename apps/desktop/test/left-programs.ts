@@ -73,7 +73,7 @@ export function allRun(out: string): Promise<Record<string, number>> {
 }
 
 /** Whether a process runs: one that has exited and that its parent has not read yet does not. */
-export function stillRuns(pid: number): boolean {
+function stillRuns(pid: number): boolean {
   try {
     return !execFileSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).trim().startsWith("Z");
   } catch {
