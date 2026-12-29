@@ -4,10 +4,10 @@
 
 ### The comparison of S1
 
-One probe read, at the tree of `ea04c9368`, the modules each test file reaches by vitest's `getTestDependencies` and by `importClosure`, and then the whole listing of each path `git ls-files` prints, as the script before this phase and as the script now gives it.
+One probe read, at the tree of `7f06f72cd`, the modules each test file reaches by vitest's `getTestDependencies` and by `importClosure`, and then the whole listing of each path `git ls-files` prints, as the script before this phase and as the script now gives it.
 
 - **The modules each test file reaches.** 958 test files, 182,776 pairs of a file and a module by vitest and 182,355 by the new reading. The new reading names no pair vitest does not. It leaves out 421 pairs, all of one module, `apps/desktop/test/pty-guard.ts`, which vitest reaches through the alias of `node-pty` in `apps/desktop/vitest.config.mts`. The listing for that path is the same as before, since a setup file imports it.
-- **The whole listing.** 2,195 paths, 1,977 of them with a listing before. 1,966 paths have the same listing. No path gained a test file. 229 paths lost at least one, each because a place of the maps or an entry of the app's bundle had reached the path by an import of types alone, which the reading before this phase followed there and vitest's never did.
+- **The whole listing.** 2,197 paths, 1,977 of them with a listing before. 1,968 paths have the same listing. No path gained a test file. 229 paths lost at least one, each because a place of the maps or an entry of the app's bundle had reached the path by an import of types alone, which the reading before this phase followed there and vitest's never did.
   - 16 of the 229 lose 100 test files or more: `apps/desktop/src/daemon/adapters/adapter.ts`, `apps/desktop/src/daemon/daemon-parts.ts`, `apps/desktop/src/renderer/view/plan.ts`, and `protocol-adoption.ts`, `protocol-back-records.ts`, `protocol-carry.ts`, `protocol-conversations.ts`, `protocol-decisions.ts`, `protocol-diff.ts`, `protocol-files.ts`, `protocol-ledger.ts`, `protocol-machine.ts`, `protocol-open-pull-request.ts`, `protocol-publish-draft.ts`, `protocol-settle.ts` and `protocol-unsaved-edits.ts` of `apps/desktop/src/shared`. Each loses the 100 built-app files, and all but `plan.ts` the nine files that import `apps/desktop/test/cut-daemon-run.ts`. Each holds types alone.
   - The other 213 lose one to three of `heavy-run-killed.test.ts`, `settle.test.ts` and `tests-reading.test.ts` of `apps/desktop/test`.
 - **The test files those paths lost read nothing a run loads from them.** For the 45 modules among the places of the maps, the entries of `apps/desktop/build.mjs` and the setup files, esbuild bundled each, and the inputs its metafile names are the modules `importClosure` gives, with no difference in either direction.
@@ -17,13 +17,13 @@ One probe read, at the tree of `ea04c9368`, the modules each test file reaches b
 - **`frame/design.md` *Scope* item 1 says that what the listing prints for a path stays what it is.** For the 229 paths above it does not. S1's last clause and H1 have the listing follow no import of types alone, and the build follows them. Judged against `frame/design.md` S1 and H1.
 - **The imports are read with TypeScript's parser, and not with the scanner `ts.preProcessFile` that read them before.** The scanner reads a quote or a backtick inside a regular expression as the start of a string and misses the imports that string then holds, so a test file could have been left out with no sign. A case of `apps/desktop/test/import-closure.test.ts` holds it. The parser takes about a third of a start's processor time. Judged against S1.
 - **`importClosure`, `readersReached` and `builtAppReading` answer with a promise**, since esbuild drops the types of many modules at once only through its asynchronous call. Phase 2's cases await them.
-- **A module esbuild cannot parse fails the listing**, a JavaScript module among them, as vitest's transform failed it for a module a test file reaches. It now fails also for a broken module that only an entry of the bundle or a place of the maps reaches. The gate runs every file where the listing fails.
+- **A module esbuild cannot parse fails the listing**, a JavaScript module among them, as vitest's transform failed it for a module a test file reaches: over a folder of fixtures whose one test file imports a broken `.mjs`, the listing before and the listing now both end with an error. It now fails also for a broken module that only an entry of the bundle or a place of the maps reaches. The gate runs every file where the listing fails.
 - **The layer of `import-closure.test.ts`, left to the build:** `process`, since esbuild's service is a process.
 - **The listing ends esbuild's service before it returns**, since the broad gate calls it in its own process and would keep the service through its run.
 
 ### The two starts of S2
 
-Each is one start for `apps/desktop/src/daemon/heavy-runs.ts` on a Mac of 10 cores, both over the tree of this phase, and both print the same 401 lines.
+Each is one start for `apps/desktop/src/daemon/heavy-runs.ts` on a Mac of 10 cores, the first at `c16cef0a0` and the second at `5770db7b0`, and both print the same 401 lines.
 
 | Start | Processor time | Time | Load average over 1 minute, before and after |
 |---|---|---|---|
