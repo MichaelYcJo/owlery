@@ -32,8 +32,10 @@
 // starts the whole bundle, the main process and the daemon with the window.
 // So for a given path that the import graph of an entry `build.mjs` bundles
 // reaches, the listing names every file of the layer `app`
-// (`layers.mjs#filesByLayer`), and their run in one batch is the heavy
-// command `test:app`, which `Check inputs` gives its own input (issue #854).
+// (`layers.mjs#filesByLayer`, issue #854). A phase and a fix pass run of them
+// those docs/testing.md *The runs of a work item* gives them, and never all:
+// the run of all in one batch is the heavy command `test:app`, which no phase
+// owes (issue #2025).
 // The entries are the strings of each `entryPoints` of `build.mjs`, read with
 // TypeScript's parser, and the graph is `import-closure.mjs`'s.
 //
