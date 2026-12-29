@@ -21,6 +21,7 @@ import { stageWorld, standing } from "./chain-run";
 import { NONE_RUNNING, PROOFER, cleanups, client, daemon } from "./daemon-run";
 import { withWorkItem } from "./daemon-role-sessions-cases";
 import { removeFolder } from "./remove-folder";
+import { CASE_MS } from "./waits";
 import { world } from "./worlds";
 
 const LOGIN = "/a/login's/folder";
@@ -215,7 +216,8 @@ describe("the entry of a session that ended with no result", () => {
       },
     };
     let clock = 1000;
-    const { daemon: first, c, workItem } = await withWorkItem({ runDir, roleAdapter, now: () => clock });
+    // The second daemon below runs in this process too, so the first one's close, held meanwhile, ends no read: it would take the second one's git with it (`under-way.ts`).
+    const { daemon: first, c, workItem } = await withWorkItem({ runDir, roleAdapter, now: () => clock, readsWaitMs: CASE_MS });
     const before = await first.startRoleSession(workItem.id, "Before", PROOFER);
     await c.until(() => (seen.taken === 1 ? true : undefined));
     await first.startRoleSession(workItem.id, "Q", PROOFER);

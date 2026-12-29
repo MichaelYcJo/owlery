@@ -64,6 +64,7 @@ import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
+import { commandOf } from "./bounded-git";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
@@ -75,6 +76,7 @@ import { asCode } from "../shared/code-span";
 import { testRunnerBodySays } from "../shared/test-runner-says";
 import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
+import { begins } from "./under-way";
 import { readUnplaced } from "./unplaced-checks";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
@@ -223,10 +225,14 @@ export function runProcess(command: string, args: readonly string[], options: { 
       stopped = true;
       endGroup();
     }, options.limitMs);
+    // The end of the reads leaves the process to its limit and its signal, and the stop's bound kills it (`under-way.ts`).
+    const name = command === "git" ? commandOf(args) : "gh";
+    const over = begins({ name, deletes: () => name === "git worktree remove", end: null, kill: () => signal("SIGKILL") });
     ended?.addEventListener("abort", endGroup, { once: true });
     const finish = (end: Pick<Ended, "code" | "signal" | "error">): void => {
       if (settled) return;
       settled = true;
+      over();
       ended?.removeEventListener("abort", endGroup);
       clearTimeout(limit);
       clearTimeout(kill);

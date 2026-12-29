@@ -27,7 +27,7 @@ import { client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause, until } from "./waits";
+import { CASE_MS, pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -379,8 +379,8 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
         },
       };
     };
-    // The entry waits for the process and not for the bound, which the next daemon's start could outlast.
-    const stood = await handing({ ...cut.adapter, start }, { now: Date.now, endWaitMs: 60_000 });
+    // The entry waits for the process and not for the bound, which the next daemon's start could outlast. The first daemon's close ends no read either: what is under way is the process's, so its end would take the next one's git too (`under-way.ts`).
+    const stood = await handing({ ...cut.adapter, start }, { now: Date.now, endWaitMs: 60_000, readsWaitMs: CASE_MS });
     // Before the daemons' own cleanups, whose closes wait for a read that is held.
     cleanups.push(() => (ofClosing.goesOn(), ofNext.goesOn()));
     const id = await stood.hand("inspection");
