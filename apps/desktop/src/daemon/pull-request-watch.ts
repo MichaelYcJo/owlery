@@ -134,6 +134,9 @@ function rests(head: string, reads: Pick<RewriteReads, "failed" | "now" | "restM
   return reads.failed?.head === head && reads.now - reads.failed.at < reads.restMs;
 }
 
+/** What each sentence of a rewrite that was tried and did not go opens with (`rewriteFailureSays`). */
+export const NOT_REWRITTEN = "Owlery did not rewrite the pull request's body";
+
 /** Why a rewrite of the body a read owed did not go: a step failed, with its error; the worktree holds no one directory of the work item's records that names the branch; or GitHub listed other than one open pull request of the branch, with how many and the name it listed them under. */
 export type Unrewritten = { failed: unknown } | { directory: null } | { listed: number; branch: string };
 
@@ -153,7 +156,7 @@ export function rewriteFailureSays(head: string, why: Unrewritten): string {
       : "directory" in why
         ? "the worktree holds no one directory of the work item's records that names the branch"
         : `GitHub lists ${why.listed === 0 ? "no open pull request" : `${String(why.listed)} open pull requests`} of the branch \`${why.branch}\`, and Owlery rewrites the body only where it lists one`;
-  return `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`: ${because}.`;
+  return `${NOT_REWRITTEN} for its head on GitHub, \`${head.slice(0, 7)}\`: ${because}.`;
 }
 
 /**

@@ -15,6 +15,7 @@ import { branchHead } from "./branch-since-base";
 import { bodyUnwrittenSays } from "./chain/says";
 import { recordedRead } from "./chain/standing";
 import { commitNamed } from "./commit-reads";
+import { type CutStageFilesSubject, REWRITES } from "./cut-stage-files";
 import { workItemDirectory } from "./decision-record";
 import type { ReadsSubject } from "./daemon-reads";
 import type { WordSubject } from "./daemon-word";
@@ -24,7 +25,7 @@ import type { Ledger } from "./ledger";
 import { failedLine } from "./merge-end";
 import { branchRefs, earlierOf, pushedAs } from "./pull-request-find";
 import { clearedBody, followCleared, sendMarks } from "./pull-request-send";
-import { type RewriteReads, type SaidRewrite, rewriteFailureSays, rewriteOf, unrewrittenSays, withHold } from "./pull-request-watch";
+import { NOT_REWRITTEN, type RewriteReads, type SaidRewrite, rewriteFailureSays, rewriteOf, unrewrittenSays, withHold } from "./pull-request-watch";
 import { placePath } from "./record-source";
 import type { Held, RepositoryStore } from "./repositories";
 import { routeRows } from "./routing-declaration";
@@ -44,6 +45,8 @@ export interface PullRequestFollowUses {
   pullRequestBodyFile: (workItemId: number) => { file: string; remove: () => void };
   /** Which heavy decisions of the work item the person has not read, for the body (`daemon-pull-request.ts#PullRequestSubject.unreadOf`). */
   unreadOf: (workItemId: number) => ((decision: HeavyRead) => boolean) | null;
+  /** Tells what a stage left before a body is rewritten (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeTaking">;
 }
 
 /** What `follow` gives: the pull request, and how many open ones of the branch GitHub listed, where it listed them. */
@@ -124,6 +127,8 @@ export class PullRequestFollow {
    * the sentence that says why in `rewriteFailure`
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
+   * It first asks what a merge asks of what a stage left
+   * (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`), and holds why it waits as the person's.
    * Where GitHub lists other than one, it holds `heldForPerson` too, since
    * only a person closes or opens one there, and where the body as the person
    * left it refuses the rewrite at each try (`pull-request-send.ts#followCleared`);
@@ -155,14 +160,17 @@ export class PullRequestFollow {
     const before = this.follows.get(item.id);
     // A reading at GitHub's head can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again. Where git was asked above, it named GitHub's head, so a read asks git for the branch's head once. Either way no rewrite is owed at GitHub's head, so the read stores no sentence of one.
     if (head === undefined && (await branchHead(repository.folder, branch)) !== read.head) return { read };
+    // The head's inspection may be an agent's own text until Owlery gives a record back.
+    const waits = await this.uses.cutFiles.beforeTaking({ repository, item }, REWRITES);
+    if (waits !== null) return { read: { ...read, rewriteFailure: waits, heldForPerson: true } };
     const body = this.uses.pullRequestBodyFile(item.id);
     try {
       const { branches, from, composed } = await this.sending({ repository, item }, branch, directory, read.head);
       const { listed, branch: remote } = await followCleared({ cli, worktree: item.worktree, branches, url: read.url, from, head: read.head, bodyFile: body.file, body: composed });
       return { listed, read: listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }), heldForPerson: true } };
     } catch (error) {
-      // A try that failed before it met the body says nothing of a refusal only the person ends, so one stored at this head stands.
-      const stood = item.pullRequest?.personHold === "body" && item.pullRequest.head === read.head && !(error instanceof Error && "heldForPerson" in error) ? item.pullRequest.rewriteFailure : undefined;
+      // A try that failed before it met the body says nothing of a refusal only the person ends, so one stored at this head stands. The sentence of a wait for what a stage left is none.
+      const stood = item.pullRequest?.personHold === "body" && item.pullRequest.head === read.head && item.pullRequest.rewriteFailure?.startsWith(NOT_REWRITTEN) === true && !(error instanceof Error && "heldForPerson" in error) ? item.pullRequest.rewriteFailure : undefined;
       const says = stood ?? rewriteFailureSays(read.head, { failed: error });
       const sent = before?.head === read.head && before.sent === true;
       const persons = stood !== undefined || sent || (error instanceof Error && "heldForPerson" in error) ? { heldForPerson: true as const } : {};

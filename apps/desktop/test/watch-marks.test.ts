@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import type { DaemonOptions } from "../src/daemon/daemon";
+import { RECORDS_LEFT_WAITS } from "../src/daemon/session-left";
 import { WatchWaits } from "../src/daemon/watch-waits";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchNotPushedSays, mergeOffer } from "../src/shared/merge-offer";
@@ -116,6 +117,20 @@ describe("a step marked taken, whose commit the merge waits for (S1 to S3)", () 
     await until(() => (w.pushes().length > 0 ? true : undefined), "the push");
     expect([w.there(), c.workItem(w.first.id)?.chain]).toEqual([mark, expect.objectContaining({ state: "stopped", stages: [] })]);
     expect(w.pushes()).toEqual([`${w.at.start} ${mark}`]);
+  });
+
+  it("is not sent, and its body not written, while Owlery put nothing back of what an agent left in the records, since the mark can be the agent's own (#2037)", async () => {
+    const w = await published();
+    w.marks(1);
+    const store = JSON.parse(readFileSync(w.file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
+    const stage = { kind: "fix-pass", round: 1, state: "failed", failure: "the worktree was not on the branch", startedAt: 5, endedAt: 6, headlessId: null, refusals: 0, gate: null, recordsLeft: true };
+    store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)!.chain = { state: "stopped", says: "The fix pass of round 1 failed.", stages: [stage], since: 5 };
+    writeFileSync(w.file, JSON.stringify(store), { mode: 0o600 });
+    const c = await w.window();
+    await c.until(() => (line(w, c).held?.includes(RECORDS_LEFT_WAITS) === true ? true : undefined));
+    expect(line(w, c)).toMatchObject({ held: `Owlery does not push the steps marked taken to the pull request: ${RECORDS_LEFT_WAITS}.`, heldForPerson: true });
+    await readAgain(c, 1);
+    expect([w.pushes(), w.there()]).toEqual([[], w.at.start]);
   });
 
   it("waits while another step is left, naming it, and goes with the second mark in one push (S3)", async () => {

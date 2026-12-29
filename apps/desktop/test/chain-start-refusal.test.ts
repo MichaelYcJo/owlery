@@ -45,7 +45,7 @@ const RECORDS = {
   batchAnsweredParked: readDecisionRecord(withQuestion(withAnswer(withBatchQuestion("", ROUTE), 1, "Whole Owl Chain"), PARK)),
 };
 /** Every read a start that is taken asks for, in the order it asks for each, with the work item's directory standing and a record in it. */
-const TAKEN = ["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"];
+const TAKEN = ["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "overCommitted", "record"];
 /** The reads of `TAKEN` up to and with the one named. */
 const until = (last: string): string[] => TAKEN.slice(0, TAKEN.indexOf(last) + 1);
 
@@ -72,6 +72,7 @@ type Given = {
   record?: Pick<DecisionRecord, "noBatch" | "questions" | "stageQuestions" | "decisions" | "steps"> | null | Error;
   phaseOpen?: boolean;
   batchHeld?: string | null;
+  overCommitted?: string | null;
 };
 
 /** What a start's refusal reads, as the subject would read it, with each read it asks for noted in `read` by its name, and the values each was handed in `handed`. */
@@ -110,6 +111,7 @@ const startReads = (read: string[], given: Given = {}, handed: Record<string, un
     },
     phaseOpen: (directory, phase) => note("phaseOpen", given.phaseOpen ?? true, directory, phase),
     batchHeld: (id) => note("batchHeld", given.batchHeld ?? null, id),
+    overCommitted: (held) => Promise.resolve(note("overCommitted", given.overCommitted ?? null, held)),
   };
 };
 
@@ -185,6 +187,7 @@ describe("why a work item's chain cannot start", () => {
       whyNoBase: [BASE_READS, HEAD, BASE, BASE_RECORDED],
       whyTookUnmerged: [WORKTREE, HEAD, BASE, "1795388700-started"],
       newCommits: [REPO, BRANCH, BASE_COMMIT],
+      overCommitted: [held],
       record: [DIRECTORY],
     });
   });
@@ -309,7 +312,7 @@ describe("why a work item's chain cannot start", () => {
     const read: string[] = [];
     const handed: Record<string, unknown[]> = {};
     expect(await whyNoStart(ID, startReads(read, { stands: null }, handed))).toBeNull();
-    expect(read).toEqual(["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "record"]);
+    expect(read).toEqual(["workItem", "running", "paneAgentWorks", "works", "stands", "whyNoCommit", "earlierRecords", "root", "broadGate", "directories", "uncommitted", "head", "looseRecord", "baseReads", "recordedBase", "chainBase", "whyNoBase", "whyTookUnmerged", "newCommits", "overCommitted", "record"]);
     expect([handed.baseReads?.[1], handed.recordedBase?.[2], handed.whyNoBase?.[1]]).toEqual([null, "c".repeat(40), "c".repeat(40)]);
   });
 
@@ -351,6 +354,14 @@ describe("why a work item's chain cannot start", () => {
     expect(await refusal({ record: RECORDS.batchAnsweredParked })).toEqual([{ waits: "questions", says: "The work item waits for the answers to its open questions. Answer them first." }, [...TAKEN, "batchHeld"]]);
     // A record that holds no batch yet waits for no request, though a question parks it.
     expect(await refusal({ record: RECORDS.parked, batchHeld: held })).toEqual([{ waits: "questions", says: "The work item waits for the answers to its open questions. Answer them first." }, TAKEN]);
+  });
+
+  it("takes a start that has the records to look at first, over each wait on a question and with no read of the record, since no answer is taken before that start (#2037)", async () => {
+    const left: Given = { item: { chain: { stages: [{ kind: "fix-pass", round: 1, state: "failed", failure: "the worktree was elsewhere", recordsLeft: true }] } } };
+    for (const record of [RECORDS.batchOpen, RECORDS.parked, new Error("decisions.md is a link")]) {
+      expect(await refusal({ ...left, record })).toEqual([null, until("newCommits")]);
+      expect(await refusal({ overCommitted: "decisions.md stands as the session committed it", record })).toEqual([null, until("overCommitted")]);
+    }
   });
 
   it("reads no record where the work item has no directory, and throws the reader's reason where the record stands and cannot be read", async () => {

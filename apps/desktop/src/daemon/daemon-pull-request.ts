@@ -50,7 +50,7 @@ import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RecordRead, RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
-import type { CutStageFilesSubject } from "./cut-stage-files";
+import { type CutStageFilesSubject, SENDS_MARKS } from "./cut-stage-files";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { type HeadRecord, directoriesAtHead, headRecord } from "./branch-record";
@@ -146,8 +146,8 @@ export interface PullRequestUses {
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "whatRuns">;
   word: Pick<WordSubject, "recordText" | "inFreeWorktree" | "nameWaits">;
-  /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
-  cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
+  /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked, marks are sent or a body is rewritten (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
+  cutFiles: Pick<CutStageFilesSubject, "beforeMerge" | "beforeTaking">;
   repositories: Pick<RepositoriesSubject, "personMergesOf">;
   /** The hold of a release's close on the merges into `base`, as GitHub names it, in the repository of that id, from the releases as the store holds them when it is asked, or null (`release-hold.ts#mergeHold`). */
   releaseHold: (repositoryId: number, base: string) => MergeHold | null;
@@ -250,7 +250,7 @@ export class PullRequestSubject {
     this.bringUp = uses.bringUp;
     this.headOf = uses.headOf;
     this.reviewedAt = uses.reviewedAt;
-    this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id) });
+    this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
     this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.outputs.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
@@ -688,6 +688,9 @@ export class PullRequestSubject {
     if (owed.owed === "send" && recorded !== null) {
       await this.bringUp.onRead(item.id, found);
       const { directory } = recorded;
+      // The marks may be an agent's own, committed beside what Owlery has still to give back or to tell.
+      const untold = await this.cutFiles.beforeTaking({ repository, item }, SENDS_MARKS);
+      if (untold !== null) return judgedAs(withHold(read, { why: untold, heldForPerson: true }));
       const end = await this.follow.send({ repository, item }, { read, head, directory, branch: item.branch, cli, testRunner, still: standsStill(this.workItems.whatRuns(item), item.chain), inTheWay: () => {
         const wait = this.closed ? { nothingStarts: "the daemon closed" } : this.mergeWaits(item.id);
         if (wait !== null) return { wait };

@@ -73,7 +73,7 @@ export interface WorkItemLoss {
   /** The tracked files of the worktree, and of the store `archive`, with a change that is not committed, by path, those inside its submodules among them. A sentence that says what Owlery did not look inside or could not compare stands among them. */
   uncommitted: string[];
   uncommittedCount: number;
-  /** The untracked files of the worktree, those inside its submodules among them, and of the store `archive`, each by its own path, a folder of a submodule with no repository in it that holds anything by its path and a slash, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back and at a record a stage wrote again, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
+  /** The untracked files of the worktree, those inside its submodules among them, and of the store `archive`, each by its own path, a folder of a submodule with no repository in it that holds anything by its path and a slash, and each text of the copies the daemon keeps of what was written in the work item's merges that it took back, at a record a stage wrote again and at one Owlery put back after a stage, by its path from the daemon's run folder, such as `taken-back/7/1/files/c.txt`, or a folder of them it cannot read, by its path and a slash. A delete then leaves the copies. */
   untracked: string[];
   untrackedCount: number;
   /** The files and the folders of the worktree, of its submodules and of the store `archive` that git ignores, a folder as one name, such as `node_modules/`. The removal of the worktree or of the store removes them, and they make no delete a forced one. */
@@ -407,7 +407,9 @@ export interface PaneStage {
  * daemon makes the commit once that has ended, unless a commit made
  * meanwhile carried it. `retry`: the daemon's last try failed, and it tries
  * again; for the words it says so while the chain runs too, whose try before a
- * build it can be. `why` is the second half of a sentence: for `session`, "the work
+ * build it can be. It is said too, with no try made, while Owlery did not put
+ * back what the chain's last stage left in the records, which the person's next
+ * start of the chain ends (`daemon/session-left.ts`). `why` is the second half of a sentence: for `session`, "the work
  * item's chain is running" or "a session of the work item, or an agent it started, is working", and
  * for the route "a stage of the work item's chain is running", "a session
  * of the work item, or an agent it started, is working", "a pane of the work item is running a stage

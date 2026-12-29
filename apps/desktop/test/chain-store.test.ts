@@ -65,6 +65,13 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ stages: [stage({ reached: "usage" })] }), 9)).toEqual(chain({ stages: [stage({ headlessId: null })] }));
   });
 
+  it("keeps that a stage's session left the records for the next start to look at through a restart, of a stage the daemon's end cut too, and reads any other value as none (#2037)", () => {
+    const left = stage({ state: "failed", failure: "the worktree was elsewhere", headlessId: null, recordsLeft: true });
+    expect(chainRead(chain({ stages: [left] }), 9)).toEqual(chain({ stages: [left] }));
+    expect(chainRead(chain({ state: "running", stages: [stage({ state: "working", endedAt: null, recordsLeft: true })] }), 9)?.stages[0]).toMatchObject({ state: "failed", recordsLeft: true });
+    for (const other of [false, "yes"]) expect(chainRead({ ...chain(), stages: [{ ...left, recordsLeft: other }] } as unknown as Chain, 9)?.stages[0]).not.toHaveProperty("recordsLeft");
+  });
+
   it("reads a chain written before a chain kept the time of its state as in that state since its newest stage ended, since that stage started where it did not end, and since 0 where it holds no stage", () => {
     const { since: _since, ...written } = chain({ stages: [stage(), stage({ round: 2, startedAt: 3, endedAt: 4 })] });
     expect(isChain(written)).toBe(true);

@@ -110,6 +110,6 @@ export function changedRecord(directory: string, change: (text: string) => strin
  */
 export function writeRecord(worktree: string, directory: string, change: (text: string) => string): DecisionRecord {
   const { before, after } = changedRecord(directory, change);
-  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after);
+  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after, (stood) => change(stood ?? head(basename(directory))));
   return readDecisionRecord(after);
 }
