@@ -16,6 +16,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+/** A time between two readings of the line longer than a case may take, so a run goes on only where it hears that another left. */
+const NOT_AGAIN = { readAgainMs: 3_600_000 };
+
 type Options = Partial<Omit<Parameters<typeof takeSlots>[0], "port" | "holder" | "say">>;
 
 /** The runs of a case on the turn's port `port` of a machine of `slots` slots: `take` starts one, named `name`, with what it says in `said[name]`, and `order` holds the names in the order the runs held their slots. Each lets its slots go as it starts, unless the case keeps it. */
@@ -74,7 +77,7 @@ describe("the line of the runs that wait", () => {
     const holder = await holdTurn(port, "holder");
     const taken = [];
     for (const [name, asked] of [["first", 2], ["second", 1], ["third", 2], ["fourth", 1]] as const) {
-      taken.push(take(name, { asked }));
+      taken.push(take(name, { asked, ...NOT_AGAIN }));
       await waitsNow(said, name);
     }
     await holder.close();
@@ -189,13 +192,22 @@ describe("the line of the runs that wait", () => {
     const { take, said, order } = world(port, 1);
     const one = await occupy(port + 2, (socket) => socket.write(lineOf("one", 1, port, 1)));
     const two = await occupy(port + 3, (socket) => socket.write(lineOf("two", Date.now() + 3_600_000, port, 2)));
-    const taking = take("run", { places: 2, keep: true });
+    const taking = take("run", { places: 2, keep: true, ...NOT_AGAIN });
     await waitsNow(said, "run");
     expect([said.run, order]).toEqual([[expect.stringMatching(waitsForNext("run", "one", 2))], []]);
     // It takes the place that frees, before the other run, which came later.
     await one.close();
     expect((await taking).held).toBe(1);
     await two.close();
+    // A place that frees between the run's try to take it and its question who holds it: the run tries again at once.
+    const own = await freePorts(1);
+    let tries = 0;
+    const listen = (server: Server, at: number): void => {
+      if (at === own + 2 && tries++ === 0) server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" }));
+      else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const again = world(own, 1);
+    expect([(await again.take("run", { places: 1, listen, ...NOT_AGAIN })).held, tries, again.said.run]).toEqual([1, 2, []]);
   });
 
   it("goes on with no place where the system refuses one, says so once, and holds its slots (S9 of #2105)", async () => {

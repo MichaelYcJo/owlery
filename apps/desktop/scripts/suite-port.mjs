@@ -138,7 +138,7 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline) 
       socket.on("close", () => {
         close();
         // A refused connection can close before the timer runs, so the time is read here as well.
-        end(!silent && Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
+        end(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
       });
     },
   );
