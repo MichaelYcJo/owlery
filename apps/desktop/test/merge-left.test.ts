@@ -3,7 +3,7 @@
 // #1641's M12), from two lists of the daemon: one for one refusal. The words
 // of the line stand in `view-line-state.test.ts`.
 import { describe, expect, it } from "vitest";
-import { LAST_READ_FAILED, mergeLeftNotifications, mergeLeftSays } from "../src/shared/merge-left";
+import { LAST_READ_FAILED, mergeLeftNotifications, mergeLeftSays, tellsApart } from "../src/shared/merge-left";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -142,6 +142,18 @@ describe("the notification of a merge left to the person (#1641, M12)", () => {
     const pushed = "9".repeat(40);
     expect(run(OPEN, holds(HEAD, step(1)), holds(HEAD, step(1), step(2)), on({ checks: "pending", head: pushed }, { steps: [step(1), step(2)] }), holds(pushed, step(1), step(2)), holds(pushed, step(1, "taken"), step(2)))).toEqual([[says], [], [], [], []]);
     expect(run(OPEN, holds(HEAD, step(1)), on({}, { steps: [step(1, "taken")] }), holds(pushed, step(1, "taken"), step(2)))).toEqual([[says], [], [says]]);
+  });
+
+  it("is raised once for a reversal no fix pass answered, over a push, a check and a second reversal, and again for one made after the first was answered (#2048 S15)", () => {
+    const reversed = (id: number, state: Decision["state"] = "reversed"): Decision => ({ ...decided(id, false), heavy: null, state });
+    const holds = (head: string, ...decisions: Decision[]) => on({ personHold: "reversal", held: "No fix pass.", heldForPerson: true, head }, { decisions });
+    const says = { ...CALL_SAYS, body: "No fix pass answered your reversal, so the merge waits for you" };
+    const pushed = "9".repeat(40);
+    expect(run(OPEN, holds(HEAD, reversed(1)), holds(HEAD, reversed(1), reversed(2)), on({ checks: "pending", head: pushed }, { decisions: [reversed(1)] }), holds(pushed, reversed(1)))).toEqual([[says], [], [], []]);
+    expect(run(OPEN, holds(HEAD, reversed(1)), on({}, { decisions: [reversed(1, "applied")] }), holds(pushed, reversed(1, "applied"), reversed(2)))).toEqual([[says], [], [says]]);
+    // What is kept of a list tells the same holds apart, beside a heavy decision that stands.
+    const kept = tellsApart({ decisions: [decided(1, true), decided(2, false), reversed(3), reversed(4)], steps: [], unread: [] });
+    expect(kept.decisions.map(({ id }) => id)).toEqual([2, 3]);
   });
 
   it("is raised once for a request for changes a bot wrote, with the line's words, once the events hold it, and for none a person wrote, which is told as writing (#2016, S20)", () => {

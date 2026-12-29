@@ -416,12 +416,19 @@ describe("RepositoryStore", () => {
     const { item } = store.addWorkItem(PLACE);
     const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Owlery's merge did not go through: no." };
     // What a hold on the record keeps beside its sentence stands too, and a store of an earlier build holds none (#548, round 1).
-    const recordHold = { marked: 1, reversed: 2, apart: "The head's." };
+    const recordHold = { marked: 1, reversed: 2, unanswered: 3, apart: "The head's." };
     for (const kept of [recordHold, {}]) {
       store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold: kept } });
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest?.recordHold).toEqual(kept);
     }
-    for (const personHold of ["base", "read", "record", "step", "into", "draft", "local", "method", "folder", "branch", "route", "unread", "call"] as const) {
+    // A count that is no number is of no build, so the pull request it stands in is not taken.
+    const [file, text] = [join(dir, "repositories.json"), readFileSync(join(dir, "repositories.json"), "utf8")];
+    store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold: "call", recordHold } });
+    writeFileSync(file, readFileSync(file, "utf8").replace(/"unanswered":\s*3/u, '"unanswered":"3"'));
+    expect(readFileSync(file, "utf8")).toContain('"unanswered":"3"');
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest ?? null).toBeNull();
+    writeFileSync(file, text);
+    for (const personHold of ["base", "read", "record", "reversal", "step", "into", "draft", "local", "method", "folder", "branch", "route", "unread", "call"] as const) {
       expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, personHold } })).toBe(true);
       expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, personHold });
     }

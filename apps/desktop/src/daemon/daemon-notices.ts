@@ -105,7 +105,7 @@ function toTell(gathered: readonly Gathered[]): Notice[] {
 export class NoticesSubject {
   /** What the comparison reads of the last lists, or null before the first. */
   private last: NoticeLists | null = null;
-  /** Whether the daemon has read git and the pull requests once since its start. What it finds until then happened before it ran, or is on the screen of the window that started it. */
+  /** Whether what the daemon finds with no window connected is told: once a window was sent the lists, which raises what comes after them until it leaves, or once the daemon has read git and the pull requests since its start. What it finds before either happened before it ran. */
   private begun = false;
   private closed = false;
   /** The cleared commit of the last way back's end found for each work item, by its id, whether a window told it or the daemon. */
@@ -162,9 +162,10 @@ export class NoticesSubject {
     }
   }
 
-  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back, the merges left to the person and the stops of releases already told. A field with nothing to say is absent. The window's lists show each hold, so none is untold after it. */
+  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back, the merges left to the person and the stops of releases already told. A field with nothing to say is absent. The window's lists show each hold, so none is untold after it, and what the daemon finds once that window left is told, though its first whole read has not ended. */
   forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold" | "mergesLeftTold" | "releaseStopsTold"> {
     this.untold.clear();
+    this.begun = true;
     const notices = this.taken();
     return {
       ...(notices.length === 0 ? {} : { notices }),
