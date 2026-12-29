@@ -12,4 +12,5 @@ What to know:
 
 - A small run no longer slips past a large one that has waited longer, also where it would fit in the slots left over. On a machine that is nearly full it can wait for much of a whole run.
 - A branch has the order once it holds this change. Until it merges the base, its runs take no place in the line and can still pass the ones that wait.
-- A run that has the turn and is suspended while it waits for its slots still holds up the runs behind it until it goes on or ends, as before.
+- A run that has the turn and is suspended while it waits for its slots is passed too, by runs that start without the machine's slots: the first of them within 15 seconds, and the others one after another. Each says so. They run beside whatever holds the slots, so the machine can carry more than its count until they end.
+- The order stands on the machine's clock. Where the clock is set back while two runs wait, by more than the time between their arrivals, the later one can start first.
