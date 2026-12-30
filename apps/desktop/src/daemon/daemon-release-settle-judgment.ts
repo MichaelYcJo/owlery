@@ -16,12 +16,14 @@
 // It runs one judgment at a time for a release, and keeps, in memory alone,
 // the last judgment of each release, at the tip it judged, whatever it gave,
 // so a judgment that did not end well is not begun again at each read (A7).
+// The removal of the repository stops the session of its judgment, and the
+// daemon takes nothing of what it wrote (`dropped`, #2194).
 // The release close's subject (`daemon-release-close.ts`) builds it once,
 // forgets a release's ended judgment where the repository's setting is off,
 // and closes it with its own close, which leaves a session's worktree
 // standing.
 import { SETTLER } from "../shared/protocol-roles";
-import type { RoleSessionsSubject } from "./daemon-role-sessions";
+import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { SettleReach } from "./release-settle-github";
 import { type JudgmentTip, judgmentPrompt, judgmentSays, memosLeftUnread } from "./release-settle-judgment";
 import { readJudgmentTip } from "./release-settle-judgment-git";
@@ -60,8 +62,8 @@ export interface JudgedRelease {
 
 /** What the judgments reach of the daemon, each by name. */
 export interface SettleJudgmentUses {
-  /** The role sessions' begin of a session of no work item. */
-  roleSessions: Pick<RoleSessionsSubject, "beginForRepository">;
+  /** The role sessions' begin of a session of no work item, and their stop of one. */
+  roleSessions: Pick<RoleSessionsSubject, "beginForRepository" | "stopHeadless">;
   /** Owlery's folder of worktrees, under which each settle's worktree is made (`worktrees.ts#worktreesRoot`). */
   worktreesRoot: string;
   /** Reads the release's close again, once a judgment of it has ended however it ended. */
@@ -79,6 +81,8 @@ export class SettleJudgments {
   private readonly closing = new AbortController();
   // The last judgment of each release, by the release's id, while it runs and once it ended.
   private readonly judgments = new Map<number, SettleJudgment>();
+  // The judgments under way, each with its repository, its session once one began, and whether the repository's removal cut it.
+  private readonly running = new Map<SettleJudgment, { repositoryId: number; session?: HeadlessSession; cut?: true }>();
   // What every judgment under way settles as, which the close waits for.
   private readonly underWay = new Set<Promise<void>>();
   // The removal of the settle's worktrees an earlier daemon left, by the clone's folder, which each judgment of that clone waits for.
@@ -109,11 +113,23 @@ export class SettleJudgments {
     if (this.closing.signal.aborted) return;
     const judgment: SettleJudgment = { tip: tip.commit, end: null };
     this.judgments.set(release.id, judgment);
+    this.running.set(judgment, { repositoryId: release.repositoryId });
     const running = this.run(release, reach, tip, judgment).finally(() => {
       this.underWay.delete(running);
+      this.running.delete(judgment);
       if (!this.closing.signal.aborted) this.uses.reread(release.id);
     });
     this.underWay.add(running);
+  }
+
+  /** Cuts each judgment of the repository under way, at its removal: its session is stopped as a request stops one, or never begins, and nothing it wrote is taken. */
+  dropped(repositoryId: number): void {
+    for (const running of this.running.values()) {
+      if (running.repositoryId !== repositoryId || running.cut === true) continue;
+      running.cut = true;
+      const { session } = running;
+      if (session !== undefined && (session.info.state === "working" || session.info.state === "queued")) void this.uses.roleSessions.stopHeadless(session, "the repository was removed while the settler worked on a release's settle", "request");
+    }
   }
 
   /** Ends the wait of each judgment under way for its session, begins none afterwards, and resolves once each has settled. The daemon's close stops the sessions, and each worktree stays where it stands, for the next daemon to remove (A13). */
@@ -160,22 +176,28 @@ export class SettleJudgments {
    * the stage's budget or the adapter refused it, and a step of git that
    * failed each end it with the sentence that the judgment did not finish,
    * with their words (A8). The worktree is removed once the session and the
-   * commit ended, however they ended, but where the subject closed.
+   * commit ended, however they ended, but where the subject closed. A
+   * judgment that the repository's removal cut begins no session, takes
+   * nothing of one, and removes its worktree too.
    */
   private async run(release: JudgedRelease, reach: SettleReach, tip: JudgmentTip, judgment: SettleJudgment): Promise<void> {
     const unfinished = (words: string): void => {
       judgment.end = { stopped: judgmentSays.unfinished(release.version, tip.commit, words) };
     };
+    const running = this.running.get(judgment);
+    const cut = (): boolean => this.closing.signal.aborted || running?.cut === true;
     let worktree: string | null = null;
     try {
       await this.clear(reach);
-      if (this.closing.signal.aborted) return;
+      if (cut()) return;
       worktree = await makeSettleWorktree(reach, this.uses.worktreesRoot, tip.commit);
+      if (cut()) return;
       const prompt = judgmentPrompt({ version: release.version, branch: release.branch, worktree, tip });
       const session = this.uses.roleSessions.beginForRepository(release.repositoryId, prompt, { role: SETTLER, folder: worktree }, release.id);
+      if (running !== undefined) running.session = session;
       // The daemon's close leaves the session working, so the wait ends at the subject's close too.
       await Promise.race([session.ended, firedOf(this.closing.signal)]);
-      if (this.closing.signal.aborted) return;
+      if (cut()) return;
       if (session.info.state !== "finished") {
         unfinished(session.info.error ?? "the settler's session failed");
         return;

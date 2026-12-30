@@ -49,6 +49,7 @@ import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones,
 import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/release-members";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
+import { ReleaseLeft } from "./release-removal";
 import { ReleaseStore } from "./releases";
 import type { Held, RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -118,9 +119,11 @@ export interface ReleasesUses {
   /** The patterns of the branches the person merges in the repository of a folder (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`). */
   personMergesOf: (folder: string | null) => string[];
   /** The creation's hand-over with no client's message (`daemon-creation.ts#CreationSubject.handOverFrom`). */
-  handOverFrom: (socket: WebSocket, given: HandOverGiven) => Promise<number>;
+  handOverFrom: (socket: WebSocket, given: HandOverGiven & { starts: () => void }) => Promise<number>;
   /** What the daemon holds of a release's milestone, as the lists carry it (`daemon-release-milestones.ts#ReleaseMilestonesSubject.shown`). */
   milestoneShown: (release: Release) => Pick<ListedRelease, "milestoneIssues" | "milestoneFailure">;
+  /** Whether a write for a release of a repository may start (`release-removal.ts#ReleaseRemovals.stands`, #2194). */
+  stands: (repositoryId: number) => boolean;
   /** The issue of a work item whose folder an archive or a person removed, null where none is known, or undefined where its folder stands and answers (`daemon-record.ts#RecordSubject.issueWithoutFolder`). */
   issueWithoutFolder: (held: Held) => WorkItemIssue | null | undefined;
   /** Has the follow read a release's milestone at once, at the end of an opening and of a take-on (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
@@ -285,6 +288,7 @@ export class ReleasesSubject {
       const milestone = await milestoneTitled(cli, releaseMilestoneTitle(version));
       const standing = standingRefusal(version, { tagStands: read.tagStands, milestoneClosed: milestone?.state === "closed", heldOpen: false });
       if (standing !== null) throw new Error(standing);
+      this.starts(repository.id, `release ${version} was not opened`)();
       const now = (this.options.now ?? Date.now)();
       const release = this.releases.add({ repositoryId: repository.id, version, remote, defaultBranch: read.defaultBranch, issues: message.issues, versionMove: message.versionMove, order: message.order, answers: answersOf(message, now), proposal: message.proposal ?? null });
       this.uses.broadcastInbox();
@@ -356,7 +360,8 @@ export class ReleasesSubject {
           if (refused !== null) throw new Error(refused);
           // The refusal holds each of these: the release, its repository and a list of whole numbers.
           const [taking, folder, numbers] = [release as Release, (repository as StoredRepository).folder, issues as number[]];
-          const cli = await this.cli(folder, "hand the issues over");
+          const starts = this.starts(taking.repositoryId, "the issues were not handed over");
+          const cli = { ...(await this.cli(folder, "hand the issues over")), starts };
           for (const number of numbers) {
             const outside = outsideRefusal(number, await issueMilestone(cli, number, TAKE_ON_AGAIN), taking);
             if (outside !== null) throw new Error(outside);
@@ -366,7 +371,7 @@ export class ReleasesSubject {
           const read = await readMilestone(cli, milestone.number, TAKE_ON_AGAIN);
           const description = describedWithTakeOn(read.description, numbers, taking.branch, (this.options.now ?? Date.now)());
           if (description !== read.description) await describeMilestone(cli, milestone.number, description, TAKE_ON_AGAIN);
-          await this.uses.handOverFrom(socket, { repo: folder, base: `${taking.remote}/${taking.branch}`, numbers, route: taking.answers.route, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, approves: null, ...SETUP_SIZE, release: taking });
+          await this.uses.handOverFrom(socket, { repo: folder, base: `${taking.remote}/${taking.branch}`, numbers, route: taking.answers.route, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, approves: null, ...SETUP_SIZE, release: taking, starts });
           this.releases.takeOn(taking.id, numbers);
           this.uses.broadcastInbox();
           this.uses.send(socket, { type: "done", requestId: message.requestId });
@@ -390,14 +395,17 @@ export class ReleasesSubject {
    * of `OPENING_STEPS`, each marked in the store while it runs
    * (`releases.ts#ReleaseStore.stepping`). A step that fails stops the
    * opening there, with the step and its sentence, sends every client the
-   * lists, and throws its sentence. Once every step holds, the release is
+   * lists, and throws its sentence, and so does a step that did not start, or
+   * whose next git or `gh` did not, since the person removed the repository or
+   * is removing it (`starts`, #2194). Once every step holds, the release is
    * `open`, its milestone is read at once, and the client is answered with
    * `releaseOpened` after the lists.
    */
   private async run(socket: WebSocket, id: number, message: { requestId: number; setupCommand?: unknown }): Promise<void> {
     const first = this.releases.release(id) as Release;
     const folder = this.folderOf(first);
-    const cli = await this.cli(folder, "open the release");
+    const starts = this.starts(first.repositoryId, `the opening of release ${first.version} stopped, and what it has made so far stays`);
+    const cli = { ...(await this.cli(folder, "open the release")), starts };
     const opening: Opening = { folder, cli, git: this.gitOf(folder, cli), socket, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, standing: false, commit: null };
     this.releases.set(id, { stopped: null });
     this.uses.broadcastInbox();
@@ -405,6 +413,7 @@ export class ReleasesSubject {
       if (this.closing.signal.aborted) throw new Error("The daemon is closing, so the opening stopped before its next step");
       this.releases.stepping(id, step);
       try {
+        starts();
         await this.step(step, this.releases.release(id) as Release, opening);
       } catch (error) {
         const says = error instanceof Error ? error.message : String(error);
@@ -471,7 +480,7 @@ export class ReleasesSubject {
         // An issue that has a work item of the release already, from a hand-over a failure or the daemon's end cut short, is not handed over again.
         const made = this.workItemsOf(release);
         const left = release.issues.filter((number) => !made.has(number));
-        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, approves: null, ...SETUP_SIZE, release });
+        const request = left.length === 0 ? (made.values().next().value ?? null) : await this.uses.handOverFrom(opening.socket, { repo: opening.folder, base: `${release.remote}/${release.branch}`, numbers: left, route: release.answers.route, setupCommand: opening.setupCommand, approves: null, ...SETUP_SIZE, release, starts: () => cli.starts?.() });
         this.releases.set(release.id, { request });
         return;
       }
@@ -540,6 +549,13 @@ export class ReleasesSubject {
     return found;
   }
 
+  /** What throws, with `stopped`, where no write for a release of the repository may start: the person removed the repository or is removing it. A press asks it before each step, each git and each `gh` of its own, and the start of its hand-over, with nothing awaited between the two. */
+  private starts(repositoryId: number, stopped: string): () => void {
+    return () => {
+      if (!this.uses.stands(repositoryId)) throw new ReleaseLeft(`The repository was removed from Owlery, or is being removed, so ${stopped}`);
+    };
+  }
+
   /** The folder of a release's repository. */
   private folderOf(release: Release): string {
     const found = this.uses.store.repositories().find((repository) => repository.id === release.repositoryId);
@@ -555,7 +571,7 @@ export class ReleasesSubject {
   /** The person's git in the folder, run with `gh`'s environment and no prompt, ended at the close: it gives what git printed, and throws a sentence where git did not end well. */
   private gitOf(folder: string, cli: GitHubCli): (args: readonly string[]) => Promise<string> {
     return async (args) => {
-      const ended = await runProcess("git", args, { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: this.closing.signal });
+      const ended = await runProcess("git", args, { cwd: folder, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: this.closing.signal, starts: cli.starts });
       const why = whyFailed(`git ${args[0] ?? ""}`, ended, cli.limitMs);
       if (why !== null) throw new Error(why);
       return ended.out;
