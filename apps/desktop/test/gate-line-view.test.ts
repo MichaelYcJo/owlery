@@ -155,7 +155,7 @@ describe("the gate's line in the built app, under a module whose checks are the 
 
     writeFileSync(lintEnds, "");
     await app.until(says("lint", "failed"), "lint's line failed");
-    expect(await drawn()).toEqual({ head: "lint", command: lint, state: "failed", buttons: [["Show output", "Show what the command of the check lint printed"]], answer: "The command exited with code 1.", printed: null });
+    expect(await drawn()).toEqual({ head: "lint", command: lint, state: "failed", buttons: [["Show output", "Show what the command of the check lint printed"]], answer: "In the work item's worktree, with the files there that git ignores, the command exited with code 1.", printed: null });
     // The chain's sentence names the check too. The daemon sends the failed stage first, and the sentence in a later `inbox`, once it has removed the run's folder and judged what follows the failure (`src/daemon/daemon-gate.ts`), so the sentence is waited for as the line is.
     await app.until(`document.getElementById("inspection-says").textContent.includes("The check lint failed: in the work item's worktree, with the files there that git ignores, the command exited with code 1.")`, "the chain's sentence of lint's failure");
 

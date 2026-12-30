@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD, RECORDS_ONLY_LINE, UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { CHANGED_LINE, CLOSED_LINE, CLOSED_SINCE_LINE, GONE_LINE, MEMO_RULE_LEAD, MEMO_UNREAD_LINE } from "../src/daemon/memo-unread";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { clean, closesBlock, commitFix, givenFix, givenInspection, givenRound, roundRecord, runSection } from "./chain-roles";
 import { commitAll, head, status, write } from "./chain-work-item";
 import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
@@ -102,7 +103,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     await on.said(["gate"]);
     expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint" });
     await on.said(["gate"]);
-    expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain("The lint passed over src/b.ts.\n\n```aicd\n");
+    expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain(`The lint passed over src/b.ts.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\n`);
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection" });
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);

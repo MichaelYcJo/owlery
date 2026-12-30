@@ -25,6 +25,7 @@ import { failureRecordText } from "../src/daemon/gate-failure-record";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { inspectionStage, recordFailed, recordGate, recordVerdict } from "../src/daemon/stage-records";
 import { RESUMED_INSPECTION_LINE } from "../src/daemon/session-resume";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { closeFinding, commitFix, commitGateRun, commitInspection, commitVerdict, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -120,15 +121,15 @@ describe("the run of the broad gate Owlery commits (#54)", () => {
     const note = rejectedNoteSays({ number: 1 });
     await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, note, earlier: "An earlier run failed under load." });
     expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(gateText(null, NAME, { head: on.at, base: on.main }, `${note}\n\nAn earlier run failed under load.`));
-    expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n`);
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n`);
   });
 
-  it("writes the paragraph of the processes the earlier run left directly below that run's sentence, and the paragraph of the processes this run left below its notes, directly above the run's block (H2 of #602)", async () => {
+  it("writes the paragraph of the processes the earlier run left directly below that run's sentence, and the paragraph of the processes this run left below its notes, above the paragraph of where the check ran (H2 of #602)", async () => {
     const on = await reviewed();
     const earlierLeft = "Once its command had ended, the earlier run left 1 process running: `sleep 1` (pid 8, running for 00:02, 0:00.00 of CPU).";
     const left = "Once its command had ended, the run below left 1 process running: `sleep 2` (pid 9, running for 00:01, 0:00.00 of CPU).";
     await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, earlier: "An earlier run failed under load.", earlierLeft, notes: "A note.", left });
-    expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(`# Broad gate: ${NAME}\n\nAn earlier run failed under load.\n\n${earlierLeft}\n\nA note.\n\n${left}\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n\`\`\`\n`);
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(`# Broad gate: ${NAME}\n\nAn earlier run failed under load.\n\n${earlierLeft}\n\nA note.\n\n${left}\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n\`\`\`\n`);
   });
 });
 

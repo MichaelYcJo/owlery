@@ -203,7 +203,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const end = await on.run(["gate"]);
     expect(end.code).toBe(1);
     const pid = leftPid(out, "deaf");
-    expect(end.err).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${GATE_LIMIT_SAYS}, and once its command had ended it left 1 process running: `)}\`/usr/bin/perl [^\`]*\` \\(pid ${pid}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)\\.\\n`, "u"));
+    expect(end.err).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${FAILED_IN_WORKTREE}${GATE_LIMIT_SAYS}, and once its command had ended it left 1 process running: `)}\`/usr/bin/perl [^\`]*\` \\(pid ${pid}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)\\.\\n`, "u"));
     await until(() => (alive(Number(pid)) ? undefined : true), "the end of the process that goes on at `SIGTERM`");
   });
 

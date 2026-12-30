@@ -126,7 +126,7 @@ describe("the text of a gate record", () => {
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {
     // An HTML block that no blank line ends: the reader places no fence below it, so a run appended there would be read by nobody.
     const html = "# Broad gate: 1-x\n\n<div>\n";
-    expect(() => gateText(html, "1-x", { head: HEAD, base: BASE })).toThrow("the run appended to trail/gate.md would not be read, line 5: the walk cannot place this fence line");
+    expect(() => gateText(html, "1-x", { head: HEAD, base: BASE })).toThrow("the run appended to trail/gate.md would not be read, line 7: the walk cannot place this fence line");
   });
 });
 
