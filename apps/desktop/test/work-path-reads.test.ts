@@ -3,7 +3,8 @@
 // (`src/daemon/work-path-reads.ts`, #724's `frame/design.md` *The order of
 // the steps*): the order the commits of the branch give, a part that merged by
 // a squash, a branch that was rewritten, a base that removed the records or
-// that holds the whole branch, and how many gits one reading takes.
+// that holds the whole branch, the copies of the base a clone holds, and how
+// many gits one reading takes.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -84,11 +85,11 @@ describe("the path of a work item as git holds it", () => {
     });
     expect(path).toMatchObject({ head: head(repo), earlier: [], unplaced: [], unread: [], unverified: null });
     expect(shown(path!.steps)).toEqual(PART_ONE);
-    // A path takes as many gits whatever the count of its phases and reviews: a fifth reads the base, where a step's commit is not on the branch.
+    // A path takes as many gits whatever the count of its phases and reviews: two more name the copies of the base and read them, where a step's commit is not on the branch.
     expect(gits.filter((args) => !args.includes("config"))).toHaveLength(4);
   });
 
-  it("sets the part that merged by a squash in its own group, by five gits, and reads the later steps after it (S3)", async () => {
+  it("sets the part that merged by a squash in its own group, by six gits, and reads the later steps after it (S3)", async () => {
     const { repo, read, squashed } = await given();
     squashed();
     const phase = code(repo, "two");
@@ -100,7 +101,67 @@ describe("the path of a work item as git holds it", () => {
     });
     expect(shown(path!.earlier)).toEqual(PART_ONE.filter((step) => !/^(?:Plan|Fixes)/u.test(step)));
     expect([shown(path!.steps), path!.unplaced]).toEqual([["Plan: 2 phases", "Phase 2", "Review 2: no problem"], []]);
-    expect(gits.filter((args) => !args.includes("config"))).toHaveLength(5);
+    expect(gits.filter((args) => !args.includes("config"))).toHaveLength(6);
+  });
+
+  describe("where the clone's own base does not hold the merge", () => {
+    const MERGED = PART_ONE.filter((step) => !/^(?:Plan|Fixes)/u.test(step));
+    /** A first part that merged by a squash on the remote, with the local base left at the commit the work was made from and the remote's branch, under the name given, at the merge. */
+    async function behind(name = "main") {
+      const all = await given();
+      const { repo, from, squashed } = all;
+      squashed();
+      const merge = head(repo);
+      git(repo, "config", "remote.origin.url", "nowhere");
+      git(repo, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+      git(repo, "update-ref", `refs/remotes/origin/${name}`, merge);
+      git(repo, "branch", "--quiet", "--force", "main", from);
+      const follows = (): void => {
+        git(repo, "config", "branch.main.remote", "origin");
+        git(repo, "config", "branch.main.merge", `refs/heads/${name}`);
+      };
+      const read = async (): Promise<string[][]> => {
+        const path = await all.read();
+        return [shown(path!.earlier), shown(path!.unplaced)];
+      };
+      return { repo, from, merge, follows, read };
+    }
+
+    it("finds the part at the remote's branch the local one follows, whatever its name there, and at no other branch of the remote (S35)", async () => {
+      const { follows, read } = await behind();
+      expect(await read()).toEqual([[], PART_ONE.slice(1)]);
+      follows();
+      expect(await read()).toEqual([MERGED, []]);
+      const other = await behind("trunk");
+      other.follows();
+      expect(await other.read()).toEqual([MERGED, []]);
+    });
+
+    it("finds the part at each remote's branch of the name where the clone has no local one, and not under a remote of that name (S35)", async () => {
+      const { repo, from, merge, read } = await behind();
+      git(repo, "branch", "--quiet", "-D", "main");
+      expect(await read()).toEqual([MERGED, []]);
+      git(repo, "update-ref", "refs/remotes/origin/main", from);
+      git(repo, "update-ref", "refs/remotes/main/other", merge);
+      expect(await read()).toEqual([[], PART_ONE.slice(1)]);
+      git(repo, "update-ref", "refs/remotes/upstream/main", merge);
+      expect(await read()).toEqual([MERGED, []]);
+    });
+
+    it("gives the part no order while no copy of the base holds the merge, nor where the followed branch is gone, and asks no remote for it (S35)", async () => {
+      const { repo, from, merge, follows, read } = await behind();
+      follows();
+      git(repo, "update-ref", "refs/remotes/origin/main", from);
+      const gits = await traced(async () => {
+        expect(await read()).toEqual([[], PART_ONE.slice(1)]);
+      });
+      expect(gits.filter((args) => args.includes("fetch") || args.includes("ls-remote"))).toEqual([]);
+      git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+      expect(await read()).toEqual([[], PART_ONE.slice(1)]);
+      // The next fetch brings the merge.
+      git(repo, "update-ref", "refs/remotes/origin/main", merge);
+      expect(await read()).toEqual([MERGED, []]);
+    });
   });
 
   it("gives no order to steps whose commits a rewritten branch holds no more and whose records the base lacks (S5)", async () => {

@@ -1,9 +1,11 @@
 // The reads of git the path of a work item is composed from (`work-path.ts`),
 // at each ask, with nothing kept. One git resolves the names of the head and
 // the base, one lists the records the head holds, one reads their texts, and
-// one lists the commits of the line. A fifth reads the base's texts of the
-// records whose commits the line does not hold, where there are such. The
-// count grows with no phase and no review.
+// one lists the commits of the line. Where a step's commit is not on the line,
+// one git more names the copies the clone holds of the base branch
+// (`worktree-bases.ts#baseCopies`), and one reads those steps' records at each
+// of them: a local base nobody pulled does not hold a part that merged on the
+// remote. Nothing is fetched. The count grows with no phase and no review.
 //
 // Every record is read at the one head the first git resolved, so a commit
 // made meanwhile gives no path of two heads. The gits are started through
@@ -15,10 +17,10 @@ import { cutText } from "./daemon-text";
 import { bytesOf, filesUnderThreads } from "./record-at-commit";
 import { type RecordPlace, placePath } from "./record-source";
 import { type PathTexts, pathReads, readPath } from "./work-path";
-import { basePatterns } from "./worktree-bases";
+import { baseCopies, basePatterns } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** The most commits of the line that are read, the newest first. A line is the commits of one branch, which are far fewer, but for a work item whose base names no commit any more. A step older than them has no known place. */
+/** The most commits of the line that are read, the newest first. A line is the commits of one branch, which are far fewer, but for a work item whose base names no commit any more. A step older than them has no known order. */
 const LINE_COMMITS = 20_000;
 
 /** The commits `head` reaches and `outside` does not, or every one it reaches where `outside` is null, parents before children. */
@@ -50,11 +52,14 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, from);
 
   const reading = readPath({ head, texts, line });
-  if (base === null) return reading.path();
-  // Where every step is on the line nothing is asked, and no git starts. A name with a line's end in it would be two of git's input.
-  const asked = new Map(reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`)).map((path) => [path, `${base}:${directory}/${path}`]));
-  const merged = await bytesOf(folder, asked.values());
-  return reading.path(new Map([...asked].flatMap(([path, name]) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const]))));
+  if (reading.offLine.length === 0 || base === null) return reading.path();
+  // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.
+  const copies = item.baseBranch === null ? [] : await baseCopies(folder, item.baseBranch);
+  // A name with a line's end in it would be two of git's input.
+  const paths = reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`));
+  const held = (copies.length === 0 ? [base] : copies).map((copy) => paths.map((path) => ({ path, name: `${copy}:${directory}/${path}` })));
+  const merged = await bytesOf(folder, held.flat().map(({ name }) => name));
+  return reading.path(held.map((asked) => new Map(asked.flatMap(({ path, name }) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const])))));
 }
 
 /** The value with each text in it cut at `daemon-text.ts#STATE_TEXT_CHARS`. */

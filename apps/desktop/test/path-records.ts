@@ -37,7 +37,7 @@ export const heldWork = (number: string): Held => JSON.parse(readFileSync(join(i
 /** The path of one of the two. */
 export function heldPath(number: string): WorkPath {
   const { head, line, records, onBase } = heldWork(number);
-  return readPath({ head, line, texts: textsOf(records) }).path(textsOf(onBase));
+  return readPath({ head, line, texts: textsOf(records) }).path([textsOf(onBase)]);
 }
 
 /** The commit of a line the number names: forty letters and digits, no two of which open alike. */
@@ -47,7 +47,7 @@ export const lineOf = (count: number): string[] => Array.from({ length: count },
 
 /** The path of the records on a line of twenty commits, with the texts of the base's records where a part of the work merged. */
 export function pathOf(records: Record<string, string | null | undefined>, onBase: Record<string, string> = {}, line = lineOf(20)): WorkPath {
-  return readPath({ head: line.at(-1) ?? commit(1), line, texts: new Map(Object.entries(records)) }).path(new Map(Object.entries(onBase)));
+  return readPath({ head: line.at(-1) ?? commit(1), line, texts: new Map(Object.entries(records)) }).path([new Map(Object.entries(onBase))]);
 }
 
 /** The record of a review of commit `at`, with the verdict of each finding by its number, or null while it is open. */

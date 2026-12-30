@@ -13,9 +13,9 @@
 //   and the questions the plan left. A stage's question stands after the step
 //   it was asked at, and a changed plan after the fixes of its review, or
 //   after that review where it has none.
-// - A step whose commit the line does not hold, and whose record the base holds
-//   with the same answer, belongs to a part that merged before (`earlier`).
-// - Any other step has no place (`unplaced`).
+// - A step whose commit the line does not hold, and whose record a copy of the
+//   base holds with the same answer, belongs to a part that merged before (`earlier`).
+// - Any other step has no known order (`unplaced`).
 //
 // A record its reader refuses gives no step and is named, as the readers of
 // the chain take none of its other lines: a picture that drew the rest of an
@@ -66,7 +66,7 @@ export type PathTexts = ReadonlyMap<string, string | null | undefined>;
 /** The order of the steps at one commit. */
 const RANK = { phase: 1, fixes: 2, review: 3, tests: 4, inspection: 5, "sent-back": 6 } as const;
 
-/** A step as its record gives it: the commits it names, its order at one commit, its number among the steps of its kind, and the words by which the base's record is known to say the same. A step with no commit names none. */
+/** A step as its record gives it: the commits it names, its order at one commit, its number among the steps of its kind, and the words by which a record of the base is known to say the same. A step with no commit names none. */
 interface Placed {
   step: PathStep;
   commits: string[];
@@ -314,10 +314,10 @@ export interface PathRead {
 /** The order of the kinds in the group of a part that merged. */
 const KIND_ORDER: readonly PathStep["kind"][] = ["phase", "review", "fixes", "tests", "inspection", "sent-back"];
 
-/** A reading of the records at the head. `offLine` names, by their paths from the work item's directory, the records that give a step whose commit the line does not hold: their texts on the base say whether the step belongs to a part that merged, and `path` takes those texts. It is empty where every step has its place. */
+/** A reading of the records at the head. `offLine` names, by their paths from the work item's directory, the records that give a step whose commit the line does not hold: their texts on the base say whether the step belongs to a part that merged, and `path` takes those texts, once for each copy of the base. It is empty where every step has its place. */
 export interface PathReading {
   offLine: string[];
-  path: (onBase?: PathTexts) => WorkPath;
+  path: (onBase?: readonly PathTexts[]) => WorkPath;
 }
 
 /** Reads the path of the work item (`shared/protocol-path.ts#WorkPath`) from its records and the line. */
@@ -332,10 +332,10 @@ export function readPath({ head, texts, line }: PathRead): PathReading {
   const off = records.placed.filter((placed) => !at.has(placed));
   // What says that a phase was built is the plan, whose Status cell names its commit, and not the file the phase left.
   const offLine = [...new Set(off.filter(({ commits }) => commits.length > 0).map(({ step }) => (step.kind === "phase" ? PLAN_PATH : step.record)))];
-  return { offLine, path: (onBase = new Map()) => composed(head, records, at, new Set(readPathRecords(onBase).placed.map(({ same }) => same))) };
+  return { offLine, path: (onBase = []) => composed(head, records, at, new Set(onBase.flatMap((texts) => readPathRecords(texts).placed.map(({ same }) => same)))) };
 }
 
-/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` the steps the base's records give, each as `Placed.same` spells it. */
+/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` the steps the records of any copy of the base give, each as `Placed.same` spells it. */
 function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, number>, merged: ReadonlySet<string>): WorkPath {
   // Fixes never stand before the review whose problems they close, though a problem can be closed by a commit the review had read.
   const review = (fixes: Placed): Placed | undefined => records.placed.find(({ step, number }) => step.kind === "review" && number === fixes.number);
