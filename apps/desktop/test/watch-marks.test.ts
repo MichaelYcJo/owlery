@@ -479,6 +479,23 @@ describe("what moves while Owlery sends (S8 to S10)", () => {
     expect([w.pushes(), w.merges(), said(w, w.c)]).toEqual([[], [], []]);
   });
 
+  it("pushes nothing once a change of the route has landed on the branch between the read of its head and the send, though the change waits no more (#2037)", async () => {
+    const w = await published();
+    // The read asks GitHub what the repository allows after it read the branch's head and routing, and before the send takes the worktree's turn.
+    w.gh.set("repo-held");
+    const mark = w.marks(1);
+    const c = await w.window();
+    await until(() => (w.gh.calls().some((call) => call.includes(" repo view ")) ? true : undefined), "the read of the repository's facts, after the one of the head");
+    onOwlChain(w.made, []);
+    git(w.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(w.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    expect(await c.asked({ type: "changeRoute", requestId: 5, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "I read it again." })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (head(w.first.worktree) !== mark && c.workItem(w.first.id)?.routeOwed === null ? true : undefined));
+    w.gh.set("repo-released");
+    await readAgain(c, 1);
+    expect([w.pushes(), w.merges(), w.there()]).toEqual([[], [], w.at.start]);
+  });
+
   it("pushes nothing once the record holds another step left for the person, and names it", async () => {
     const w = await sending();
     writeFileSync(w.at.record, withStep(readFileSync(w.at.record, "utf8"), { does: "Turn the flag on.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }));

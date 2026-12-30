@@ -1,7 +1,8 @@
 // layer: logic
 // Whose change a worktree's `routing.md` holds beside the text of the
 // branch's head (`src/daemon/route-left.ts`): a judgment of the route Owlery
-// wrote and did not commit, or a person's edit; and whether a record of
+// wrote and did not commit, by what Owlery holds of one that waits, or
+// somebody else's change; and whether a record of
 // decisions holds the step to look at the change that such a judgment owes.
 // Each case gives the functions texts, and starts no process. The commit of
 // a judgment that is found stands in `stages-before-build.test.ts`, and the
@@ -10,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { lookStep } from "../src/daemon/chain/judgments";
 import { judgedRoutingText, rerouted, routingText } from "../src/daemon/chain/routing";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { lookOwed, routingLeft } from "../src/daemon/route-left";
+import { judgmentSays, lookOwed, routingLeft, waitingJudgment } from "../src/daemon/route-left";
 import { withBranch, withModels } from "../src/daemon/routing-declaration";
 
 const DAY = "2026-12-24";
@@ -25,6 +26,8 @@ const edited = (text: string, from: string, to: string): string => {
   return text.replace(from, () => to);
 };
 const EDIT = { is: "edit" };
+/** `routingLeft` where Owlery holds that the judgment the text holds, if any, waits over that head. */
+const looked = (head: string, text: string | null) => routingLeft(head, text, text === null || judgmentSays(text) === null ? null : waitingJudgment(head, text));
 
 /** A routing as a build before this one wrote it, whose route the person left to the orchestrator, and the same file once that build judged the route. */
 const lines = (review: string, inspection: string, models: string, block: string): string => `# Routing: 1-greet
@@ -55,31 +58,31 @@ const EARLIER_JUDGED = lines("straight to the PR", "the inspector", "| Models | 
 
 describe("the worktree's routing beside the head's", () => {
   it("is a judgment Owlery left for each route the orchestrator judges, made on a build or with nothing built, with its route, its grounds and the commit it read, and is no change where the texts are the same", () => {
-    expect(routingLeft(HEAD, HEAD)).toEqual({ is: "same" });
+    expect(looked(HEAD, HEAD)).toEqual({ is: "same" });
     for (const route of ["whole", "inspection", "review", "direct"] as const) {
-      for (const read of [READ, null]) expect(routingLeft(HEAD, judged(HEAD, route, read)), route).toEqual({ is: "judgment", judgment: { route, grounds: GROUNDS, read } });
+      for (const read of [READ, null]) expect(looked(HEAD, judged(HEAD, route, read)), route).toEqual({ is: "judgment", judgment: { route, grounds: GROUNDS, read } });
     }
   });
 
   it("is a judgment Owlery left in the text an earlier build wrote, with the models it recommends and applies (S13)", () => {
-    expect(routingLeft(EARLIER_HEAD, EARLIER_JUDGED)).toEqual({ is: "judgment", judgment: { route: "inspection", grounds: GROUNDS, read: null } });
+    expect(looked(EARLIER_HEAD, EARLIER_JUDGED)).toEqual({ is: "judgment", judgment: { route: "inspection", grounds: GROUNDS, read: null } });
   });
 
   it("is a judgment Owlery left where it was made again on the built diff over one the head holds, and keeps the lines and the row of the models that one applied, or applies another in place of a line whose model the row lost", () => {
     const line = { stage: "build", model: "sonnet", from: null, grounds: "The change is small." } as const;
     const before = withModels(judged(HEAD, "whole", null, [{ stage: "round", model: "opus", grounds: "The rounds weigh a contract." }], [line]), new Map([["build", "sonnet"]]));
     const again = { is: "judgment", judgment: { route: "review", grounds: GROUNDS, read: READ } };
-    expect(routingLeft(before, judged(before, "review", READ, [], [line]))).toEqual(again);
+    expect(looked(before, judged(before, "review", READ, [], [line]))).toEqual(again);
     const lost = withModels(before, new Map());
-    expect(routingLeft(lost, judged(lost, "review", READ, [], [line]))).toEqual(again);
-    expect(routingLeft(lost, withModels(judged(lost, "review", READ, [], [line]), new Map([["build", "sonnet"]])))).toEqual(again);
+    expect(looked(lost, judged(lost, "review", READ, [], [line]))).toEqual(again);
+    expect(looked(lost, withModels(judged(lost, "review", READ, [], [line]), new Map([["build", "sonnet"]])))).toEqual(again);
     const other = { ...line, model: "opus" as const };
-    expect(routingLeft(lost, withModels(judged(lost, "review", READ, [], [other]), new Map([["build", "opus"]])))).toEqual(again);
+    expect(looked(lost, withModels(judged(lost, "review", READ, [], [other]), new Map([["build", "opus"]])))).toEqual(again);
   });
 
   it("is a judgment Owlery left over a `Models` row that does not read, which a judgment that applies no model leaves as it stands", () => {
     const unread = edited(HEAD, "| Branch |", "| Models | round: owl |\n| Branch |");
-    expect(routingLeft(unread, judged(unread))).toMatchObject({ is: "judgment" });
+    expect(looked(unread, judged(unread))).toMatchObject({ is: "judgment" });
   });
 
   it("is a person's edit where any byte differs from what Owlery writes: a row, the grounds' line, the prose, a line's end, a line of a model or the block, beside a judgment or alone (S4)", () => {
@@ -99,23 +102,33 @@ describe("the worktree's routing beside the head's", () => {
       ["a model's row the judgment does not give", withModels(left, new Map([["round", "opus"]]))],
       ["no file", ""],
     ];
-    for (const [name, text] of rows) expect(routingLeft(HEAD, text), name).toEqual(EDIT);
-    expect(routingLeft(HEAD, null)).toEqual(EDIT);
-    expect(routingLeft(left, HEAD)).toEqual(EDIT);
+    for (const [name, text] of rows) expect(looked(HEAD, text), name).toEqual(EDIT);
+    expect(looked(HEAD, null)).toEqual(EDIT);
+    expect(looked(left, HEAD)).toEqual(EDIT);
   });
 
-  it("still reads as a judgment Owlery left where a person changed one of its values alone, the route in its two rows, the grounds, the day or the commit it read, with the person's value: the text is one Owlery could have written, and the block does not name the route (S4)", () => {
-    const left = judged(HEAD, "direct");
-    const rerouting = edited(left, "| Inspection | none |", "| Inspection | the inspector |");
-    expect(rerouting).toBe(judged(HEAD, "inspection"));
-    const judgment = { route: "direct", grounds: GROUNDS, read: READ };
-    const values: [string, string, object][] = [
-      ["the route", rerouting, { ...judgment, route: "inspection" }],
-      ["the grounds", edited(left, `grounds: ${GROUNDS}`, "grounds: The person's."), { ...judgment, grounds: "The person's." }],
-      ["the day", edited(left, `judged: ${DAY}`, "judged: 2026-12-25"), judgment],
-      ["the commit read", edited(left, `read: ${READ}`, "read: nothing built"), { ...judgment, read: null }],
+  it("is somebody else's change where Owlery holds no judgment that waits, holds one that says something else, or holds one over another routing of the head: the route in its two rows, the grounds, the day, the commit it read or a line of the models (#2037 S17)", () => {
+    const line = { stage: "build", model: "sonnet", from: null, grounds: "The change is small." } as const;
+    const asks = { stage: "round", model: "opus", grounds: "The rounds weigh a contract." } as const;
+    const made = judged(HEAD, "direct", READ, [asks], [line]);
+    const text = withModels(made, new Map([["build", "sonnet"]]));
+    const waits = waitingJudgment(HEAD, text);
+    expect(routingLeft(HEAD, text, waits)).toEqual({ is: "judgment", judgment: { route: "direct", grounds: GROUNDS, read: READ } });
+    const others: [string, string][] = [
+      ["the route", edited(text, "| Inspection | none |", "| Inspection | the inspector |")],
+      ["the grounds", edited(text, `grounds: ${GROUNDS}`, "grounds: The person's.")],
+      ["the day", edited(text, `judged: ${DAY}`, "judged: 2026-12-25")],
+      ["the commit read", edited(text, `read: ${READ}`, "read: nothing built")],
+      ["what a recommendation says", edited(text, asks.grounds, "Another reason.")],
+      ["what an applied model says", edited(text, line.grounds, "Another reason.")],
     ];
-    for (const [name, text, read] of values) expect(routingLeft(HEAD, text), name).toEqual({ is: "judgment", judgment: read });
+    for (const [name, other] of others) {
+      expect(looked(HEAD, other), name).toMatchObject({ is: "judgment" });
+      expect(routingLeft(HEAD, other, waits), name).toEqual(EDIT);
+    }
+    expect(routingLeft(HEAD, text, null)).toEqual(EDIT);
+    expect(routingLeft(HEAD, text, waitingJudgment(withBranch(HEAD, "owlery/other"), text))).toEqual(EDIT);
+    expect(() => waitingJudgment(HEAD, HEAD)).toThrow("the routing holds no judgment of the route");
   });
 
   it("is a person's edit where a line of a model names no stage or no model Owlery asks or applies, where the row lost the model a line applies, and where a line applies one to a stage the head's row names", () => {
@@ -129,9 +142,9 @@ describe("the worktree's routing beside the head's", () => {
       [applies, applies.replace("sonnet", "owl")],
       [applies, applies.replace("sonnet", "opus")],
       ["| Models | fix-pass: sonnet |\n", ""],
-    ] as const) expect(routingLeft(EARLIER_HEAD, edited(EARLIER_JUDGED, from, to)), to).toEqual(EDIT);
+    ] as const) expect(looked(EARLIER_HEAD, edited(EARLIER_JUDGED, from, to)), to).toEqual(EDIT);
     const named = withModels(EARLIER_HEAD, new Map([["fix-pass", "haiku"]]));
-    expect(routingLeft(named, EARLIER_JUDGED)).toEqual(EDIT);
+    expect(looked(named, EARLIER_JUDGED)).toEqual(EDIT);
   });
 });
 

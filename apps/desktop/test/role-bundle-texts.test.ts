@@ -785,7 +785,7 @@ describe("the role bundle", () => {
     // A judgment an earlier run left uncommitted is committed and asked of no second subagent, and a person's change is the person's to commit or take back (#1941).
     expect(pane).toContain("The step `route` that prints `left` holds none of them, since it hands you no role.");
     expect(pane).toContain("Where `owed` prints `left`, the orchestrator already judged the route, as `left` names it, and the commit of that judgment was cut or refused: start no subagent, and run `route` with no file, which commits that judgment as it stands.");
-    expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is a person's: tell the person, and run `owed` again once they committed it or took it back. |");
+    expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is not the orchestrator's: tell the person, and run `owed` again once they committed it or took it back. |");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
     expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |");
     expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");

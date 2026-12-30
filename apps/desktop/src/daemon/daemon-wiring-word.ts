@@ -51,6 +51,8 @@ export function wireWord(root: Wiring): void {
     workflowOf: root.workflowOf,
     armWordPass: () => parts.word.armWordPass(),
     inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
+    nameWritten: (held) => parts.word.nameWritten(held),
+    answersAgain: (id, worktree, directory, stands) => parts.word.answersAgain(id, worktree, directory, stands),
   });
   parts.word = new WordSubject(options, {
     store: parts.store,
