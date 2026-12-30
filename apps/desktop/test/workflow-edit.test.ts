@@ -40,6 +40,7 @@ import { pause, until } from "./waits";
 const TEAM = "agentory/workflows/team.json";
 const NEEDS = "agentory/workflows/needs.json";
 const OTHER = "agentory/workflows/team/checks.json";
+const FRESH = "agentory/inspectors/fresh.json";
 const CONTENT = "#files .file-text .cm-content";
 const READING = "#files .file-head .draft-reading";
 const SAVES = "#files .file-head .draft-saves";
@@ -113,6 +114,23 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.until(`document.querySelector('#files .tree-row[data-path="agentory"]')`, "the worktree's top listed");
   };
 
+  /** Commits the module `fresh`, where the branch holds none yet: the case of the module does, and each later case that chooses it does where that one failed. */
+  const commitFresh = (): void => {
+    if (git(item.worktree, "ls-tree", "--name-only", "HEAD", "--", FRESH).trim() !== "") return;
+    mkdirSync(join(item.worktree, "agentory", "inspectors"), { recursive: true });
+    const module = JSON.parse(readFileSync(join(BUNDLE, "inspectors", "owl-chain.json"), "utf8")) as { stage: object };
+    writeFileSync(join(item.worktree, FRESH), `${JSON.stringify({ ...module, inspector: "fresh", stage: { ...module.stage, documents: [], model: "sonnet" } }, null, 2)}\n`);
+    git(item.worktree, "add", "--", FRESH);
+    git(item.worktree, "commit", "--quiet", "-m", "feat: add the module fresh");
+  };
+  /** Commits `team` with its round on `model`, where the case that saves that choice failed before it did. */
+  const commitRoundOn = (model: "sonnetx" | "haiku"): void => {
+    const text = git(item.worktree, "show", `HEAD:${TEAM}`);
+    if (text.includes(`"model": "${model}"`)) return;
+    writeFileSync(join(item.worktree, TEAM), text.replace(/"model": "sonnetx?"/u, `"model": "${model}"`));
+    git(item.worktree, "commit", "--quiet", "-m", "chore: the round's model a later case starts from", "--", TEAM);
+  };
+
   /** Opens a file of the worktree from the tree, each closed folder above it opened first, and waits for its text drawn. */
   const open = async (path: string): Promise<void> => {
     const parts = path.split("/");
@@ -179,6 +197,9 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   /** What a menu of the head shows as chosen, once `words` stands there. */
   const menuShows = (menu: string, words: string): Promise<void> => app.until(`document.querySelector(${JSON.stringify(menu)})?.selectedOptions[0]?.textContent === ${JSON.stringify(words)}`, `the menu ${menu} on ${words}`);
 
+  /** Waits until the menu of the inspector module offers `fresh`, as the reading after the module's commit has it. */
+  const freshOffered = (): Promise<void> => app.until(`[...document.querySelector(${JSON.stringify(INSPECTOR)})?.options ?? []].some((each) => each.value === "fresh")`, "the module fresh offered");
+
   /** Chooses a value in a menu as an option pressed in it does, the keyboard left where it is. */
   const choose = (menu: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.querySelector(${JSON.stringify(menu)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 
@@ -239,7 +260,14 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app?.stop();
     made?.remove();
   }, STOP_MS);
-  afterEach(...atRestAfterFailure(() => app));
+  // The cases start from the tree of the Files tab, over a free work item, in the window's own size and with every ask of the page sent. A failed case can leave each of these otherwise.
+  afterEach(...atRestAfterFailure(() => app, async () => {
+    feed("Stop");
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false });
+    await app.evaluate(`document.getElementById("in-page")?.remove()`);
+    await app.evaluate(`Boolean(window.heldAsks)`).then((holds) => (holds === true ? releaseAsks() : undefined));
+    await viewFiles();
+  }));
 
   it("says what the loaders read, then, as a person types a refused model and saves nothing, the loader's own sentence with the key's line alone marked, and clears both at the fix, the keyboard in the drawing throughout (S1, S2)", async () => {
     await open(TEAM);
@@ -401,11 +429,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     const answered = await app.evaluate<number>(answers);
     await releaseAsks();
     await app.until(`${answers} > ${String(answered)}`, "the reading asked again answered");
-    mkdirSync(join(item.worktree, "agentory", "inspectors"), { recursive: true });
-    const module = JSON.parse(readFileSync(join(BUNDLE, "inspectors", "owl-chain.json"), "utf8")) as { stage: object };
-    writeFileSync(join(item.worktree, "agentory", "inspectors", "fresh.json"), `${JSON.stringify({ ...module, inspector: "fresh", stage: { ...module.stage, documents: [], model: "sonnet" } }, null, 2)}\n`);
-    git(item.worktree, "add", "--all");
-    git(item.worktree, "commit", "--quiet", "-m", "feat: add the module fresh");
+    commitFresh();
     // The case ends once the list of its commit came, since the next case moves the folder away and the list would reach it there (#1225).
     await app.until(`[...document.querySelectorAll("#view-detail section.commits .commit > .open .subject")].some((subject) => subject.textContent === "feat: add the module fresh")`, "the list of the commit");
     await says(READS.replace("owl-chain", "fresh"), false);
@@ -493,6 +517,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("puts a refused model right from the keyboard alone, the value chosen in its menu, undone, done again and saved with a message, and the commit holds the file with that value changed and nothing else (S18, S19)", async () => {
+    commitRoundOn("sonnetx");
     await open(TEAM);
     const before = readFileSync(join(item.worktree, TEAM), "utf8");
     expect(before).toContain('"model": "sonnetx"');
@@ -533,6 +558,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("writes a choice into an unsaved text as one step of its own, with the caret and the lines in sight where they stand, and offers no menu while the text holds no JSON (S18, S20)", async () => {
+    commitRoundOn("haiku");
     await open(TEAM);
     await caretInModel('      "model": "haiku"');
     await app.type(CONTENT, "x");
@@ -582,7 +608,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("writes a choice made while a syllable composes, and leaves the syllable in the text with the keyboard in the drawing (S22)", async () => {
+    commitRoundOn("haiku");
+    commitFresh();
     await open(TEAM);
+    await freshOffered();
     await caretInModel('      "model": "haiku"');
     await app.rawInput("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
     await choose(INSPECTOR, "fresh");
@@ -596,7 +625,9 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("keeps an open menu and the press that opened it through a commit of the branch, whose new module the menu offers once it closed, and takes the choice made meanwhile (S12, S18, S21)", async () => {
+    commitFresh();
     await open(TEAM);
+    await freshOffered();
     await says(READS, false);
     await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); document.querySelector(${JSON.stringify(INSPECTOR)}).kept = true; })()`);
     const standing = `(() => { const menu = document.querySelector(${JSON.stringify(INSPECTOR)}); return { kept: menu.kept === true, open: menu.matches(":open"), offers: [...menu.options].map((each) => each.value), keyboard: menu.contains(document.activeElement) }; })()`;
@@ -705,18 +736,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.click(`#view-fact-list button[title="Open ${path} in the Files tab"]`);
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("${CONTENT} .cm-line")`, `${path} drawn from its fact`);
   };
-  const facts = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#view-fact-list dt")].map((term) => term.textContent + ": " + (term.nextElementSibling.querySelector(".fact-name")?.textContent ?? term.nextElementSibling.textContent) + (term.nextElementSibling.querySelector("button.quiet") ? ", " + term.nextElementSibling.querySelector("button.quiet").textContent : ""))`);
-
-  it("opens the work item's workflow from the view's fact, names the work item a save changes and a second whose own branch chooses the file, and the save commits the one path on the first's branch alone (S23, S25, S28)", async () => {
-    expect(await facts()).toEqual(expect.arrayContaining(["Workflow: team, Open file", "Inspector module: owl-chain"]));
-    await openFact(TEAM);
-    const own = "A save changes this work item, at its next step.";
-    await savesSay(own);
-    await caretInModel('      "model": "haiku"');
-    const stands = await caret();
-    // A second work item of the repository, cut from the base, which chooses the same workflow. Its title is shown as it is written.
-    const title = `Run the \`round\` twice${" and once more".repeat(40)}`;
-    const second = await new Promise<WorkItem>((resolve) => {
+  let second: WorkItem | undefined;
+  /** The second work item of the repository, cut from the base, which chooses the same workflow, made at the first call. Its title is long, and is shown as it is written. */
+  const secondItem = async (): Promise<WorkItem> => {
+    second ??= await new Promise<WorkItem>((resolve) => {
       const take = (event: MessageEvent): void => {
         const sent = JSON.parse(String(event.data)) as ServerMessage;
         if (sent.type !== "workItemCreated") return;
@@ -725,9 +748,22 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       };
       socket?.addEventListener("message", take);
       requests += 1;
-      socket?.send(JSON.stringify({ type: "createWorkItem", requestId: requests, repo: made.repo, title, cols: 80, rows: 24 }));
+      socket?.send(JSON.stringify({ type: "createWorkItem", requestId: requests, repo: made.repo, title: `Run the \`round\` twice${" and once more".repeat(40)}`, cols: 80, rows: 24 }));
     });
-    await savesSay(`${own} Until a commit of the file reaches its branch through its base, "${title}" reads what its own branch holds.`);
+    return second;
+  };
+  const facts = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#view-fact-list dt")].map((term) => term.textContent + ": " + (term.nextElementSibling.querySelector(".fact-name")?.textContent ?? term.nextElementSibling.textContent) + (term.nextElementSibling.querySelector("button.quiet") ? ", " + term.nextElementSibling.querySelector("button.quiet").textContent : ""))`);
+
+  it("opens the work item's workflow from the view's fact, names the work item a save changes and a second whose own branch chooses the file, and the save commits the one path on the first's branch alone (S23, S25, S28)", async () => {
+    commitRoundOn("haiku");
+    expect(await facts()).toEqual(expect.arrayContaining(["Workflow: team, Open file", "Inspector module: owl-chain"]));
+    await openFact(TEAM);
+    const own = "A save changes this work item, at its next step.";
+    await savesSay(own);
+    await caretInModel('      "model": "haiku"');
+    const stands = await caret();
+    const second = await secondItem();
+    await savesSay(`${own} Until a commit of the file reaches its branch through its base, "${second.title}" reads what its own branch holds.`);
     // The line being typed keeps its place on the screen as the head says more.
     expect(Math.abs((await caret()).top - stands.top)).toBeLessThanOrEqual(1);
     // However much the head says of other work items, it takes under four lines for it, which scroll, and in a low window the head scrolls and leaves the text room.
@@ -767,6 +803,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("keeps, in a low window, the head's scroll and that of the titles through a commit of the branch, and the menu that holds the keyboard where it stood in the head as a commit changes the file and the head says more above it", async () => {
+    commitRoundOn("haiku");
+    await secondItem();
     // Opened from the Changes tab, the head says where the file differs from the one its line was read of.
     await app.click("#place-tabs .tab.changes .label");
     const opens = `#changes [data-path="${TEAM}"] button[title="Open ${TEAM} in the Files tab"]`;
@@ -826,6 +864,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   });
 
   it("opens a refused workflow from the fact with its marked line in sight at the first reading, which no later reading brings back, and says of the module the work item is inspected under what a commit of it stops (S26, S28)", async () => {
+    commitFresh();
+    commitRoundOn("haiku");
     const text = readFileSync(join(item.worktree, TEAM), "utf8").replace('"model": "haiku"', '"model": "sonnetx"').replace('"inspector": "owl-chain"', '"inspector": "fresh"');
     writeFileSync(join(item.worktree, TEAM), text);
     git(item.worktree, "add", TEAM);

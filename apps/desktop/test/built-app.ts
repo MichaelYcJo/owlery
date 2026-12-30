@@ -840,6 +840,8 @@ const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
 
 /** The time that hook lets the unsaved edits go in (`unsaved-edits-left.ts`), which its steps share: a failed case leaves one work item's edit, and each step comes in a moment where the window works. */
 const EDITS_MS = 2 * STATE_MS;
+/** The time that hook gives a file's own act after it, which is the bound of `STATE_MS` of each of the four steps that put the Files tab of a work item's view in front, and one more for what the file sets right beside them. */
+const NEXT_MS = 5 * STATE_MS;
 
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
@@ -854,12 +856,14 @@ const EDITS_MS = 2 * STATE_MS;
  * open, and it throws with what
  * stays open where a press closes nothing or its time has passed. Then it
  * lets go the unsaved edits of the Files tab, over which the window asks
- * before each other file (`letUnsavedEditsGo`). After a
+ * before each other file (`letUnsavedEditsGo`), and last it runs `next`, the
+ * act by which a file puts back what its cases start from, such as a tab in
+ * front, which gives the hook `NEXT_MS` more. After a
  * case that passed it does nothing: a passing case that leaves something open
  * still fails the next. Nor does it where the app has ended, as in a file
  * whose last cases quit it.
  */
-export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
+export function atRestAfterFailure(app: () => BuiltApp | undefined, next?: () => Promise<unknown>): [hook: (context: TestContext) => Promise<void>, limit: number] {
   const hook = async ({ task }: TestContext): Promise<void> => {
     const started = app();
     if (task.result?.state !== "fail" || started === undefined || !alive(started.pid)) return;
@@ -881,8 +885,9 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (con
     }
     if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
     await letUnsavedEditsGo(started, Date.now() + EDITS_MS);
+    await next?.();
   };
-  return [hook, REST_MS + CLOSES_MS + EDITS_MS + 3_000];
+  return [hook, REST_MS + CLOSES_MS + EDITS_MS + 3_000 + (next === undefined ? 0 : NEXT_MS)];
 }
 
 /**

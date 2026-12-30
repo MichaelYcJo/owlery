@@ -68,10 +68,30 @@ describe("the edit of a file in the Files tab in the built app", () => {
     execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${String(pane)}\n${JSON.stringify({ hook_event_name: hook })}` });
   };
 
+  /** Puts the Files tab of the work item's view in front, from any screen. */
+  const viewFiles = async (): Promise<void> => {
+    await app.click(line());
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view with its Files tab");
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the worktree's top listed");
+  };
+
   /** Opens a file of the worktree from the Files tab's tree, at its top folder, and waits for its text drawn. */
   const open = async (path: string): Promise<void> => {
     await app.click(`#files .tree-row[data-path="${path}"]`);
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("${CONTENT} .cm-line")`, `${path} drawn`);
+  };
+
+  /** Commits `text` as the file at `path`, as the case before the one that calls it does where it passes. */
+  const commits = (path: string, text: string, message = "chore: the text a later case starts from"): void => {
+    writeFileSync(join(item.worktree, path), text);
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", message, "--", path);
+  };
+  /** Opens a file at the text a case before this one leaves in it, which this commits itself where that case failed before it did. */
+  const openAs = async (path: string, text: string): Promise<void> => {
+    if (readFileSync(join(item.worktree, path), "utf8") !== text) commits(path, text);
+    await open(path);
+    await app.until(`[...document.querySelectorAll("${CONTENT} .cm-line")].map((each) => each.textContent).join("\\n") === ${JSON.stringify(text.trimEnd().replaceAll("\r", ""))}`, `${path} drawn with the text the case starts from`);
   };
 
   /** Presses a file of the worktree's top in the tree while another file holds an unsaved edit, presses "Discard" in the dialog that asks, and waits for the file's text drawn. */
@@ -195,10 +215,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     commitInspection(item.worktree, { workItem: RECORDS, branch: item.branch ?? "", base: item.baseCommit ?? "" });
     writeFileSync(join(item.worktree, ".env"), "SECRET=one\n");
     await app.until(`document.querySelector('${line()} .mark[data-inspection="cleared"]')`, "the work item's inspection cleared");
-    await app.click(line());
-    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view with its Files tab");
-    await app.click("#place-tabs .tab.files .label");
-    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the worktree's top listed");
+    await viewFiles();
     // Each save the page sends from here on is noted.
     await app.evaluate(`(() => { window.saves = 0; window.order = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { if (JSON.parse(data).type === "saveWorktreeFile") { window.saves += 1; window.order.push("save"); } } catch {} send.call(this, data); }; })()`);
   }, 180_000);
@@ -208,7 +225,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
-  afterEach(...atRestAfterFailure(() => app));
+  // The cases start from the tree of the Files tab, over a free work item whose commits no hook refuses. A failed case can leave another screen in front, a turn that holds the work item or a hook of its own.
+  afterEach(...atRestAfterFailure(() => app, async () => {
+    hook("pre-commit", null);
+    feed("Stop");
+    await viewFiles();
+  }));
 
   it("takes typing, undo and redo in a file of a free work item, takes copy, cut and paste, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
     await open("notes.txt");
@@ -313,7 +335,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("saves a tracked file at ⌘↩ with the message ⌘S moved the keyboard to, as one commit of that path alone with the person's identity and no trailer, which lapses the inspection and offers a new one in the file's head and at the view's foot (E4, Done when 1 and 2)", async () => {
-    // The edit the case before left stands unsaved; ⌘S with no message moves the keyboard to the field.
+    // The edit the case before left stands unsaved, or, where that case failed and the hook let it go, one this case types; ⌘S with no message moves the keyboard to the field.
+    if (!(await head()).unsaved) {
+      await open("notes.txt");
+      await caretAtEnd("the first line");
+      await app.type(CONTENT, " once");
+    }
     await app.click(`${CONTENT} .cm-line`);
     await app.key(CONTENT, COMMAND.s);
     await app.until(`document.activeElement === document.querySelector("${FIELD}")`, "the keyboard in the message field");
@@ -338,7 +365,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("keeps a marked line marked where typing moves it, in a file opened at a line from the Changes tab (E1)", async () => {
-    await app.evaluate(`[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "fix: the first line").click()`);
+    // The commit the case before made, or, where that case failed before it, one of this case.
+    if (git(item.worktree, "log", "--format=%s", "--grep=^fix: the first line$").trim() === "") commits("notes.txt", "the first line once\na second line\na third line\n", "fix: the first line");
+    const commit = `[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "fix: the first line")`;
+    await app.until(`${commit} !== undefined`, "the commit of the first line in the view");
+    await app.evaluate(`${commit}.click()`);
     const file = '#changes [data-path="notes.txt"]';
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector('${file} .cm-line.diff-added')`, "the commit's change of notes.txt drawn");
     await app.click(`${file} .file-head > button.quiet`);
@@ -368,7 +399,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it('waits with "Save" while its save is on its way and until the file is read after it, keeps what is typed meanwhile unsaved, and saves it next (E4)', async () => {
-    await open("crlf.txt");
+    await openAs("crlf.txt", "one\r\ntwo\r\nthree\r\n");
     const release = join(made.base, "release");
     // A hook that holds the commit until the case lets it go, or its folder is gone.
     hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);
@@ -399,7 +430,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("leaves the file written and not staged where a hook refuses the save's commit, with git's output as git printed it under the head's sentence (E7)", async () => {
-    await open("notes.txt");
+    await openAs("notes.txt", "the first line once\na second line\na third line\n");
     hook("pre-commit", "echo 'the hook refused this' >&2; exit 1");
     await caretAtEnd("a second line");
     await app.type(CONTENT, " refused");
@@ -417,7 +448,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("turns read-only in place with the daemon's sentence while a session of the work item works, keeps an unsaved text there, and takes typing again once it ends its turn; a file opened meanwhile is read-only (E2, E9, E10, Done when 1)", async () => {
-    await open("notes.txt");
+    await openAs("notes.txt", "the first line once\na second line refused\na third line\n");
     await app.evaluate(`document.querySelector("#files .file-text .cm-editor").dataset.before = ""`);
     feed("UserPromptSubmit");
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "false"`, "the drawing read-only");
@@ -773,7 +804,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
 
   it('takes the answer of a save sent before the Changes tab came in front, and, where it leaves nothing unsaved, lets the edit go, so the tab "Files" loses its mark and comes back with no file open (E15)', async () => {
     const crlf = join(item.worktree, "crlf.txt");
-    await open("crlf.txt");
+    await openAs("crlf.txt", "one 11\r\ntwo\r\nthree\r\n");
     const release = join(made.base, "release-away");
     // A hook that holds the commit until the case lets it go, or its folder is gone.
     hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);

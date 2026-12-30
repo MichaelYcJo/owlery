@@ -14,7 +14,7 @@ const GATE = `document.querySelector("#view-chain li.gate .state:not(.state-icon
 const SAYS = `document.getElementById("inspection-says").textContent`;
 
 /** Waits until the view in front says that the chain's broad gate passed. */
-export function gatePassed(app: BuiltApp): Promise<void> {
+function gatePassed(app: BuiltApp): Promise<void> {
   return app.until(`${GATE} === "finished"`, "the chain's broad gate finished, in the view's list of the chain");
 }
 
