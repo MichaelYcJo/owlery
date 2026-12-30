@@ -5,7 +5,7 @@
 **How a phase finds the files, which the frame left open.** The rule gives a search over the names the changed part draws, `git grep -lE '<id>|<class>|<words>' -- apps/desktop/test`, and the listing `apps/desktop/scripts/tests-reading.mjs` for a helper the search finds. Nearly every failure of `frame/grounding.md` F10 was a case that held what a view drew before the change, so the search takes the names from before the change too. The rule is judged against A11 of `frame/design.md`. The searches it was tried on, at `51e32a7ba`:
 
 - `records-dialog`: with the files its two helpers bring, 10 built-app files, `apps/desktop/test/records-dialog.test.ts` among them.
-- `app-settings-dialog|app-settings-budget`: `apps/desktop/test/settings-budgets.test.ts` is among them, the file whose failure the first gate of a work item of 0.19.1 found (F12).
+- `app-settings-dialog|app-settings-budget`: `apps/desktop/test/settings-budgets.test.ts` is among them, the file whose failure the first gate of a work item of 0.19.1 found (F12). Those are names of the case that failed, and no part of that work item's change held them, so this search does not show that the rule finds the file: the change was in what the daemon keeps of the budgets, and only `budgets\.json|BUDGETS_FILE` finds the file from it. The rule as this phase wrote it asked for no such name.
 - `summary-screen`: 46 built-app files, and `inbox-lines` 24, since cases pass both on the way to another view. So the rule has the search take the part that changed for these.
 - `Checks running`, words of `apps/desktop/src/renderer/view/line.ts`: no built-app file, so a change of those words alone owes none.
 
