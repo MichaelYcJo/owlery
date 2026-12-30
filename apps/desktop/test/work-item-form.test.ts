@@ -78,7 +78,7 @@ describe("the new work item form in the built app", () => {
     return { base, origin, repo, featureCommit: commitFile(repo, "feature.txt"), remoteCommit: commitFile(origin, "moved.txt") };
   });
   type Own = Awaited<ReturnType<typeof repositories.take>>;
-  /** The clone of the first cases, which one opening of the form joins and whose last creates. */
+  /** The clone of the first cases, which one opening of the form joins while each of them passes, and whose last creates. */
   let named: Own;
   /** The clone the app starts with, whose work item stands in the lists from the start, and that work item's worktree. */
   let standing: Own;
