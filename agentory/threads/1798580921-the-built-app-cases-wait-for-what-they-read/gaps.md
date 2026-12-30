@@ -16,6 +16,13 @@ answerer: the broad run: the broad gate, node scripts/gate.mjs, whose first run 
 state: open
 ```
 
+```aicd
+unverified: 3
+item: Phase 3: that the built-app files phase 3 did not run and that read apps/desktop/test/pointer-notes.ts through the harness of the terminal pane pass, built-app-gh, built-app-navigation, find-bar, pane-menu, pane-tabs and terminal-basics, and the whole suite with them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: open
+```
+
 ## Not done
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.
