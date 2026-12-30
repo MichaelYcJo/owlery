@@ -58,7 +58,6 @@ export function startHeldStop(script: string, log: (line: string) => void, times
   try {
     const thread = new Worker(script, { workerData: told });
     thread.on("error", unstarted);
-    thread.unref();
   } catch (error) {
     unstarted(error);
   }

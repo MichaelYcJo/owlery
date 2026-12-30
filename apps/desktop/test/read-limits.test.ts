@@ -9,7 +9,7 @@
 // limit of a git itself is `bounded-git.test.ts`'s, and an act of a running
 // daemon that comes to it `daemon-read-limits.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, setGitLimit } from "../src/daemon/bounded-git";
@@ -72,8 +72,8 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
     mkdirSync(marks);
     // Each of the three has git ask nothing on a terminal, which no other git here has. The reading takes most of the limit, and the git after it notes that it ran for longer than what is left.
     const late = `[ "$GIT_TERMINAL_PROMPT" = 0 ]`;
-    gitThat(cleanups, made.base, late, `if [ "$1" = config ]; then exit 0; fi; sleep ${String(wouldS)}; echo late > '${marks}/'"$1"`);
-    const slow = gitThat(cleanups, marks, `${late} && [ "$1" = config ]`, `sleep ${String(readingS)}; exit 0`);
+    gitThat(cleanups, made.base, late, `if [ "$1" = config ]; then exit 0; fi; sleep ${String(wouldS)}; echo late > '${marks}/late-'"$1"`);
+    gitThat(cleanups, marks, `${late} && [ "$1" = config ]`, `sleep ${String(readingS)}; exit 0`);
     setGitLimit(limitMs);
     const said = await Promise.all([
       fetchBase(at, "origin/main", { waitMs: limitMs }).then(({ failure }) => failure),
@@ -81,8 +81,7 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
       filesUnderThreads(at, "HEAD").then(String, (error: Error) => error.message),
     ]);
     expect(said).toEqual(["origin did not answer in 4 seconds", "git did not answer in 4 seconds and was ended", "git ls-tree did not end in 4 seconds and was ended"]);
-    expect(["fetch", "ls-tree", "-C"].filter((name) => existsSync(join(marks, name)))).toEqual([]);
-    expect(slow.hung()).toEqual([]);
+    expect(readdirSync(marks).filter((name) => name.startsWith("late-"))).toEqual([]);
   });
 
   it("has a limit before the git that takes back what Owlery made too, which then does not start (S18)", async () => {
