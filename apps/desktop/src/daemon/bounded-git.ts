@@ -58,8 +58,8 @@ export interface CommitBounds {
   holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
-  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, and `of` the worktree a git that starts elsewhere enters, whose environment it then has. */
-  hooks?: "kept" | { of: string };
+  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, `of` the worktree a git that starts elsewhere enters, whose environment it then has, and `given` for a git whose `env` the caller had from `git-hooks.ts` already. */
+  hooks?: "kept" | "given" | { of: string };
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -115,14 +115,16 @@ interface Over {
 const unstarted = (said: string, ended: string | null, code: number | null): Over => ({ stdout: Buffer.alloc(0), stderr: Buffer.from(said), code, signal: null, ended, exitedFirst: false, error: null });
 
 /**
- * The environment one git starts with, its hooks as `git-hooks.ts` states, or
- * how the git ended where the hooks' names could not be read: as a git that
+ * The environment one git starts with, its hooks as `git-hooks.ts` states and
+ * its other programs as `git-programs.ts` does, or
+ * how the git ended where the configuration could not be read: as a git that
  * failed with git's words, or that was ended at the limit, by the signal or by the daemon's close.
  */
 async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
-  if (options.hooks === "kept") return { env: options.env };
+  const { hooks } = options;
+  if (hooks === "given") return { env: options.env };
   try {
-    return { env: await hookEnvironment(options.hooks?.of ?? options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
+    return { env: await hookEnvironment(typeof hooks === "object" ? hooks.of : options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }, { args, ...(hooks === "kept" ? { hooks } : {}) }) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };
@@ -304,14 +306,14 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
   };
 }
 
-/** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, `limitMs`, `gitLimitMs` where none is given, and `hooks`, as `CommitBounds.hooks` states it. */
+/** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, `limitMs`, `gitLimitMs` where none is given, and `hooks`, as `CommitBounds.hooks` states `given`. */
 interface ExecOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   maxBuffer?: number;
   input?: string;
   limitMs?: number;
-  hooks?: "kept";
+  hooks?: "given";
 }
 
 /** Why a git of `execGit` failed: its message, and its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes. */

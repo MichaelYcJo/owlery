@@ -19,7 +19,8 @@
 //   file left is one of those changed. A diff's text: renames, so a move is
 //   one entry that names both.
 // - `status`: no renames, as in a list.
-// - `rev-list` and `blame`: text as UTF-8.
+// - `rev-list` and `blame`: text as UTF-8, and `blame` no text conversion, which
+//   a program the configuration names does.
 // - Every other command: nothing.
 //
 // Git has no option against `trailer.separators`, so a `log` that prints
@@ -30,7 +31,8 @@
 // a patch where a list is asked for.
 //
 // What a setting tells git to do is followed: what it ignores, what it counts
-// as a change of a file, how it merges, which signing program it runs, which
+// as a change of a file, how it merges, which signing program it runs, and in
+// a linked worktree where (`git-programs.ts`), which
 // hook it runs where `git-hooks.ts` leaves the hooks on, and in which submodule the repository's configuration has it pass over
 // changed files (`submodule-loose.ts`). So is a setting under which what git
 // prints stays true in another shape: the algorithm of a diff, the length of a
@@ -61,7 +63,8 @@ function toldOf(command: string, own: readonly string[]): string[] {
   if (command === "log" || command === "show") return ["--no-show-signature", UTF8, "--root", "--no-follow", ...diffTold(own)];
   if (command === "diff") return diffTold(own);
   if (command === "status") return ["--no-renames"];
-  return command === "rev-list" || command === "blame" ? [UTF8] : [];
+  if (command === "blame") return [UTF8, "--no-textconv"];
+  return command === "rev-list" ? [UTF8] : [];
 }
 
 /** A git's arguments with the options its command takes by the rule above, as a list of its own. */

@@ -94,7 +94,8 @@ describe("a git under way at the end of the reads", () => {
 
     const making = join(base, "making");
     mkdirSync(making);
-    standIn(join(making, "git"), `trap 'echo begun > ending; while [ ! -e go ] && [ -e "$0" ]; do sleep 0.02; done; echo took > took; exit 5' TERM\necho begun > begun\nwhile [ -e "$0" ]; do sleep 0.02; done`);
+    // The configuration it is read for first names nothing.
+    standIn(join(making, "git"), `[ "$1" != config ] || exit 0\ntrap 'echo begun > ending; while [ ! -e go ] && [ -e "$0" ]; do sleep 0.02; done; echo took > took; exit 5' TERM\necho begun > begun\nwhile [ -e "$0" ]; do sleep 0.02; done`);
     const signal = new AbortController();
     const run = commitRunner({ limitMs: 60_000, graceMs: 60_000, ended: signal.signal, env: { PATH: `${making}:${process.env.PATH ?? ""}` } })(making, ["worktree", "add"]);
     await until(() => (existsSync(join(making, "begun")) ? true : undefined), "the making of a worktree");
