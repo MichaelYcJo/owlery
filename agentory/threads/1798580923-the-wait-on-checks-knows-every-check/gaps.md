@@ -38,28 +38,32 @@ closure: ran `node follow.mjs fix/2156-no-hung-read-holds-the-daemon --minutes 2
 unverified: 5
 item: Phase 3: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files of the layers `process`, `pty` and `app` that the listing prints for the phase's changed paths, but for those of `process` and `pty` that `trail/phases/phase-3.md` names as run
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 6
 item: Phase 4: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files of the layers `process`, `pty` and `app` that the listing prints for the phase's changed paths, but for those of `process` and `pty` that `trail/phases/phase-4.md` names as run
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 7
 item: The fix pass of round 5: the full suite, the repository-wide lint and the typecheck of the broad gate, among them the files of the layers `daemon`, `process`, `pty` and `app` that `node apps/desktop/scripts/tests-reading.mjs` prints for the paths of `327c2e1ad` and `5c36ab145`, but for the 19 of `daemon` and 2 of `process` the pass ran
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 8
 item: The fix pass of round 6: the full suite, the repository-wide lint and the typecheck of the broad gate, among them the files that `node apps/desktop/scripts/tests-reading.mjs` prints for the paths of `edad4dabf` and `d43df71a9`, but for the 15 the pass ran
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
