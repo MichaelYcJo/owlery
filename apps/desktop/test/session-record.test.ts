@@ -16,7 +16,7 @@ import { writeRecord } from "../src/daemon/decision-record";
 import { withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { writeRecordFile } from "../src/daemon/record-writer";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
-import { HeldRecords, type PutBack, RECORDS_GROUNDS, RECORDS_HEAVY, notPutBackSays, recordsDecision, stageRecords } from "../src/daemon/session-record";
+import { HeldRecords, type PutBack, RECORDS_GROUNDS, RECORDS_HEAVY, endedSays, notPutBackSays, recordsDecision, stageRecords } from "../src/daemon/session-record";
 import { takenBackFolder } from "../src/daemon/taken-back-copies";
 import { removeFolder } from "./remove-folder";
 
@@ -48,7 +48,7 @@ function held(kind: Parameters<typeof stageRecords>[2] = "round") {
   /** The put-back into the run folder, with the decision and the sentence of a stage that failed over it. */
   const putBack = async (kept = takenBackFolder(runDir, 7), commits: PutBack["commits"] = []) => {
     const back = { ...(await records.putBack(kept)), commits };
-    const told = recordsDecision(back, ITEM, kept === null ? undefined : runDir, "Review round 1", "owlery");
+    const told = recordsDecision(back, ITEM, kept === null ? undefined : runDir, endedSays("Review round 1"), "owlery");
     return { ...back, decided: told?.decided ?? null, told, fails: notPutBackSays(back, ITEM, runDir) };
   };
   return { base, worktree, runDir, directory, at, write, reads: (path: string) => readFileSync(at(path), "utf8"), records, putBack };

@@ -63,6 +63,7 @@ export interface SettleMergeReach extends SettleReach {
   hold: (move: HoldMove) => void;
   unlisted: (head: string, held: CloseWait & { unlisted?: string }) => Promise<CloseWait>;
   learnt: Learnt;
+  stands: () => boolean;
 }
 
 /** The release as the settle reads it: its id and its repository's, which a settler's judgment is begun with, its version, its branch and its remote, and the answer on its merge with the default branch it names (`protocol-release.ts#releaseMergeOf`). */
@@ -298,14 +299,14 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * the turn. A call that throws, the view, the fetch or a read of the turn
  * among them, throws out of it.
  */
-async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold, unlisted, learnt }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<CloseWait | null> {
+async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold, unlisted, learnt, stands }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<CloseWait | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
   if (viewed.state === "closed") hold("lifts");
   const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, moves: given.moves, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
   if (first.owed === false) return unlisted(viewed.head, first);
-  const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, judge: (reads) => {
+  const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, stands, judge: (reads) => {
     const owed = settleMergeOwed({ ...judged, reads });
     if (owed.owed === true) learnt.asked = true;
     return owed;

@@ -66,6 +66,7 @@ import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
+import type { CutSessionRecords } from "./cut-session-records";
 import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { UnruledQuestionsSubject } from "./unruled-questions";
 import type { PullRequestSubject } from "./daemon-pull-request";
@@ -191,6 +192,8 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
   workflowDrafts: WorkflowDraftsSubject;
+  /** What the session of a stage that the daemon's end cut did to the records no role writes, held from this daemon's start and put back (`cut-session-records.ts`). */
+  cutSessions: CutSessionRecords;
   /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage, before a merge Owlery asks, and once the work merged (`cut-stage-files.ts`). */
   cutStageFiles: CutStageFilesSubject;
   /** The questions of the stages that nothing will rule on by itself, as steps left for the person: what each read of a record shows of them, the act that has a merged work item's record hold them, and a person's answer at a settle in the work item's own record (`unruled-questions.ts`). */

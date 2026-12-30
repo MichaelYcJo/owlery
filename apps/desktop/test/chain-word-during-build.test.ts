@@ -4,7 +4,8 @@
 // a build (#2026): the daemon's chain commits it alone before a build's
 // session starts (`src/daemon/daemon-word.ts#WordSubject.commitWords`), the
 // commit of the build's record carries one given later, and the chain goes
-// on. Each case gives its word through the client, at a git the daemon waits
+// on. Where a record holds another change beside the word, the commit leaves
+// that record out and the build is refused over it (#2037). Each case gives its word through the client, at a git the daemon waits
 // for or from inside the crafter's work, but for the word an earlier daemon
 // left, which the case writes with no daemon running. Every session runs on
 // the fake adapter, and no case starts an agent. Which change of a record is
@@ -207,6 +208,41 @@ describe("a word of the person's before a build's session (#2026)", () => {
     expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, REVERSAL.subject, "feat: build part 1", "chore: record phase 1 of the build", "chore: record review round 1"]);
     expect(prompts()).toHaveLength(1);
     expect(prompts()[0]).toContain(git(a.worktree, "log", "--format=%H", "--fixed-strings", `--grep=${REVERSAL.subject}`, "-1").trim());
+  });
+});
+
+describe("a build after a word beside a change of a record Owlery did not write (#2037)", () => {
+  /** Starts the chain over the change given of a record, with the word given while it starts, and reads why the chain stopped at the build. */
+  const stopsOver = async (stood: Stood, path: string, during: () => Promise<void>): Promise<void> => {
+    await duringStart(stood, during);
+    expect(await stood.c.chain(stood.workItems[0]!.id, "stopped")).toMatchObject({ says: `The chain stopped: the worktree holds a change no commit holds to a record the build does not write, at ${path}.` });
+  };
+
+  it("is refused over the `routing.md` the word's commit left out, with the file and the head's text as they stood (S17)", async () => {
+    const stood = await framed({ [DECISIONS]: REVERSAL.record });
+    const { a, c, prompts } = stood;
+    const routed = readFileSync(join(a.worktree, ROUTING), "utf8");
+    write(a.worktree, ROUTING, `${routed}\nA pane's session wrote this.\n`);
+    await stopsOver(stood, ROUTING, () => says(c, a.id, REVERSAL));
+    expect(commitOf(a.worktree, REVERSAL.subject)?.paths).toEqual([DECISIONS]);
+    expect([subjects(a.worktree), prompts()]).toEqual([[FRAMED, REVERSAL.subject], []]);
+    expect([git(a.worktree, "show", `HEAD:${ROUTING}`), readFileSync(join(a.worktree, ROUTING), "utf8")]).toEqual([routed, `${routed}\nA pane's session wrote this.\n`]);
+  });
+
+  it("is refused over the frame's `questions.md` that holds the answered row beside the other change, which the answer's commit left out (S19)", async () => {
+    const stood = await framed({}, builds, { request: 1 });
+    const { a, c, prompts } = stood;
+    write(a.worktree, QUESTIONS, ROWS);
+    write(a.worktree, DECISIONS, batchAtFrame("", ROWS, "") ?? "");
+    git(a.worktree, "add", "--all");
+    git(a.worktree, "commit", "--quiet", "--amend", "--no-edit");
+    write(a.worktree, QUESTIONS, `${ROWS}\nA pane's session wrote this.\n`);
+    await stopsOver(stood, QUESTIONS, async () => {
+      expect(await c.asked({ type: "answerBatch", requestId: 41, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "release" }] })).toEqual({ type: "done", requestId: 41 });
+    });
+    expect(commitOf(a.worktree, "chore: record the person's answers")?.paths).toEqual([DECISIONS]);
+    expect([subjects(a.worktree), prompts()]).toEqual([[FRAMED, "chore: record the person's answers"], []]);
+    expect([git(a.worktree, "show", `HEAD:${QUESTIONS}`), readFileSync(join(a.worktree, QUESTIONS), "utf8")]).toEqual([ROWS, `${rowAnswered("release", NOW)}\nA pane's session wrote this.\n`]);
   });
 });
 

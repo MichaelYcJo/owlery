@@ -51,6 +51,8 @@ interface Item {
 function cutPass(runDir: string, file: string, { id, createdAt, worktree }: Item): void {
   writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".vscode/\n");
   write(runDir, `run-files/${String(id)}.json`, JSON.stringify({ form: 1, createdAt, worktree, head: head(worktree), merging: null, files: [], staged: [] }));
+  // Nothing of the records has to be read of this stage: what a session did there is `cut-session-records.test.ts`'s.
+  write(runDir, `session-texts/${String(id)}.json`, JSON.stringify({ form: 1, createdAt, worktree, stage: { kind: "fix-pass", round: 1, startedAt: 1 }, texts: null }));
   write(worktree, ".vscode/tasks.json", "{}\n");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: unknown }[] }[] };
   store.repositories[0]!.workItems.find((item) => item.id === id)!.chain = { state: "stopped", says: "The daemon ended while the fix pass of round 1 ran.", since: 1, stages: [{ kind: "fix-pass", round: 1, state: "failed", failure: DAEMON_ENDED, startedAt: 1, endedAt: null, headlessId: null, refusals: 0, gate: null, runFiles: [".vscode/tasks.json"] }] };

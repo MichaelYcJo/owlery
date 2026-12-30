@@ -11,6 +11,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
 import { FRAME_FOLDER } from "./chain/record-names";
+import { JUDGMENT_WAITS_FILE } from "./judgment-waits";
 
 /**
  * What a role may do at a stage: where its file tools may write, the
@@ -271,12 +272,16 @@ export interface CommandPlaces {
 /** What points a git directory at another, and the configuration of one worktree, by their names in the git directory. */
 const GIT_REDIRECTS = ["commondir", "gitdir", "config.worktree"];
 
+/** What a worktree's git directory holds by its name there that no command of a role writes: `GIT_REDIRECTS`, and what Owlery holds of its own judgment of the route, by which it knows that judgment for its own (`judgment-waits.ts`). */
+const OWN_CONTROL = [...GIT_REDIRECTS, JUDGMENT_WAITS_FILE];
+
 /** What decides which program git runs, by its name in a submodule's git directory. */
 const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECTS];
 
 /**
  * The places that decide what a git run in the worktree runs, or in another
- * checkout of the repository, as the sandbox takes them: a `**` stands for
+ * checkout of the repository, and what Owlery takes a judgment of the route
+ * for its own by, as the sandbox takes them: a `**` stands for
  * any folders between, or none (#470). `gitDirectory` is the worktree's own,
  * below `worktrees/` of the repository's git folder `gitFolder`. A place is
  * named whether or not anything stands there, and a submodule's by pattern,
@@ -290,7 +295,7 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  *   `objects/info/alternates`, and its `modules` whole, which holds the
  *   submodules of the repository's own checkout and none of a linked
  *   worktree's.
- * - `GIT_REDIRECTS` of the git folder and of each worktree's git directory,
+ * - `OWN_CONTROL` of the git folder and of each worktree's git directory,
  *   the other work items' among them.
  * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
  *   among them. The rest of a submodule's git directory is not refused, so a
@@ -303,9 +308,9 @@ function gitControl(worktree: string, gitFolder: string, gitDirectory: string): 
   return [
     join(worktree, ".git"),
     join(worktree, "**", ".git"),
-    ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...GIT_REDIRECTS].map((name) => join(gitFolder, name)),
-    ...GIT_REDIRECTS.map((name) => join(gitDirectory, name)),
-    ...GIT_REDIRECTS.map((name) => join(gitFolder, "worktrees", "**", name)),
+    ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...OWN_CONTROL].map((name) => join(gitFolder, name)),
+    ...OWN_CONTROL.map((name) => join(gitDirectory, name)),
+    ...OWN_CONTROL.map((name) => join(gitFolder, "worktrees", "**", name)),
     ...SUBMODULE_CONTROL.map((name) => join(gitDirectory, "modules", "**", name)),
   ];
 }

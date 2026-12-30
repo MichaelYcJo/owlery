@@ -218,72 +218,81 @@ describe("what the commit of a change that is due writes", () => {
     },
     directories: () => (read.push("directories"), directories),
   });
+  const NONE = { is: "none" } as const;
+  /** What the routing holds beside the head's, as `own-routing.ts#routingStands` gives it for the text. */
+  const holds = (is: "same" | "own" | "other", text: string) => ({ is, head: is === "same" ? text : ROUTED, text });
   const WRITTEN = "| Review | straight to the PR |\n| Destination | open the pull request |\n| Inspection | the inspector |\n";
   const SAID = `Changed ${DAY} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`;
 
   it("fails with git's reason the worktree takes no commit, reading nothing of it", () => {
     const read: string[] = [];
-    expect(commitPlan(DUE, CHANGE, DIRECTORY, "a rebase is under way in the worktree", planReads(read))).toEqual({ is: "failed", said: "a rebase is under way in the worktree" });
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, "a rebase is under way in the worktree", NONE, null, planReads(read))).toEqual({ is: "failed", said: "a rebase is under way in the worktree" });
     expect(read).toEqual([]);
   });
 
   it("writes nothing for the direct route, which makes no records, where a directory stands and where none does", () => {
     const read: string[] = [];
     const direct = { ...DUE, route: { route: "direct", destination: null } as const };
-    expect([commitPlan(direct, CHANGE, DIRECTORY, null, planReads(read)), commitPlan(direct, CHANGE, null, null, planReads(read))]).toEqual([{ is: "none" }, { is: "none" }]);
+    expect([commitPlan(direct, CHANGE, DIRECTORY, null, NONE, null, planReads(read)), commitPlan(direct, CHANGE, null, null, NONE, null, planReads(read))]).toEqual([{ is: "none" }, { is: "none" }]);
     expect(read).toEqual([]);
   });
 
-  it("writes the change over the routing as the worktree holds it, an edit no commit holds and a rename's `Branch` row staying under it, with the text before, the subject and the trailer that names the directory (#393 scenario 19)", () => {
+  it("writes the change over the routing as the worktree holds it, a rename's `Branch` row that no commit holds staying under it, with the text before, the subject and the trailer that names the directory (#393 scenario 19)", () => {
     const read: string[] = [];
-    const edited = `${ROUTED}A note the person wrote.\n`;
-    const plan = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads(read, edited));
-    expect(plan).toMatchObject({ is: "write", file: FILE, before: edited, path: `${PLACE}/routing.md`, subject: "chore: record the person's change of the work item's route", trailer: `AICD-Routing: ${NAME}` });
+    const renamed = withBranch(ROUTED, "owlery/second-name");
+    const plan = commitPlan(DUE, CHANGE, DIRECTORY, null, holds("own", renamed), null, planReads(read, renamed));
+    expect(plan).toMatchObject({ is: "write", file: FILE, before: renamed, path: `${PLACE}/routing.md`, subject: "chore: record the person's change of the work item's route", trailer: `AICD-Routing: ${NAME}` });
     const text = plan.is === "write" ? plan.text : "";
-    expect([text.includes(WRITTEN), text.includes(`\nA note the person wrote.\n\n${SAID}`)]).toEqual([true, true]);
+    expect([text.includes("| Branch | owlery/second-name |\n"), text.includes(WRITTEN), text.includes(`\n\n${SAID}`)]).toEqual([true, true, true]);
     expect(read).toEqual([`fileText ${FILE}`]);
-    const renamed = routingText(NAME, "owlery/second-name", DAY, null, { route: "whole", destination: "pull-request", answered: DAY });
-    const over = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], renamed));
-    expect(over.is === "write" ? [over.text.includes("| Branch | owlery/second-name |\n"), over.text.includes(WRITTEN)] : over).toEqual([true, true]);
+  });
+
+  it("fails with a sentence that names the file where the routing holds a change Owlery did not write, and where the file holds another text than git was asked about (#2037 S18)", () => {
+    const edited = `${ROUTED}A note the person wrote.\n`;
+    const waits = { is: "failed", said: `${PLACE}/routing.md holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you` };
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("other", edited), null, planReads([], edited))).toEqual(waits);
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("same", ROUTED), null, planReads([], edited))).toEqual(waits);
   });
 
   it("writes the change over a routing a pane declared with the old answer while the change waited, naming the change's day and grounds (#393 scenario 27)", () => {
     const declaredByPane = routingText(NAME, BRANCH, DAY, null, { route: "whole", destination: "pull-request", answered: DAY, in: "pane" });
-    const plan = commitPlan(DUE, { grounds: CHANGE.grounds, at: NOW + 86_400_000 }, DIRECTORY, null, planReads([], declaredByPane));
+    const plan = commitPlan(DUE, { grounds: CHANGE.grounds, at: NOW + 86_400_000 }, DIRECTORY, null, NONE, null, planReads([], declaredByPane));
     const text = plan.is === "write" ? plan.text : "";
     expect([text.includes(WRITTEN), text.includes(`Changed ${dayOf(NOW + 86_400_000)} by the person, in the work item's view: "Inspection only" and "Open the pull request". Grounds: One file of copy.\n`)]).toEqual([true, true]);
   });
 
-  it("gives a routing that holds the change already, left by a failed commit during which the file was edited, no second line of it, and one that holds the same route for other grounds its line (#1936, W2)", () => {
-    const first = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], ROUTED));
-    const edited = `${first.is === "write" ? first.text : ""}A note the person wrote.\n`;
-    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], edited))).toMatchObject({ is: "write", before: edited, text: edited });
-    const other = commitPlan(DUE, { ...CHANGE, grounds: "Two files." }, DIRECTORY, null, planReads([], edited));
+  it("gives a routing that holds the change already, left by a failed commit during which the file was edited, no second line of it once the edit is taken out or committed, and one that holds the same route for other grounds its line (#1936, W2, #2037 S18)", () => {
+    const first = commitPlan(DUE, CHANGE, DIRECTORY, null, holds("same", ROUTED), null, planReads([], ROUTED));
+    const held = first.is === "write" ? first.text : "";
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("own", held), null, planReads([], held))).toMatchObject({ is: "write", before: held, text: held });
+    const edited = `${held}A note the person wrote.\n`;
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, holds("same", edited), null, planReads([], edited))).toMatchObject({ is: "write", before: edited, text: edited });
+    const other = commitPlan(DUE, { ...CHANGE, grounds: "Two files." }, DIRECTORY, null, holds("same", edited), null, planReads([], edited));
     expect(other.is === "write" ? other.text : "").toBe(`${edited}\n${SAID.replace("One file of copy.", "Two files.")}`);
   });
 
   it("fails where the writer cannot rewrite the routing the worktree holds, and where its read throws, with the writer's or the read's reason", () => {
     const twice = ROUTED.replace("| Merge | the person |\n", "| Merge | the person |\n| Merge | the person |\n");
-    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], twice))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
-    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, planReads([], new Error("the file is a link.\n")))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the file is a link.` });
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, NONE, null, planReads([], twice))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the routing's rows cannot be rewritten to the route: a row is written twice, or stands where a renderer hides it.` });
+    expect(commitPlan(DUE, CHANGE, DIRECTORY, null, NONE, null, planReads([], new Error("the file is a link.\n")))).toEqual({ is: "failed", said: `${PLACE}/routing.md cannot take the change: the file is a link.` });
   });
 
   it("fails where no one directory names the branch and two do, which a directory written after the change was stored makes (#393 round 1, finding 2)", () => {
     const read: string[] = [];
-    expect(commitPlan(DUE, CHANGE, null, null, planReads(read, ROUTED, [DIRECTORY, `${DIRECTORY}-again`]))).toEqual({ is: "failed", said: `two directories of the worktree's records name the branch ${BRANCH}` });
+    expect(commitPlan(DUE, CHANGE, null, null, NONE, null, planReads(read, ROUTED, [DIRECTORY, `${DIRECTORY}-again`]))).toEqual({ is: "failed", said: `two directories of the worktree's records name the branch ${BRANCH}` });
     expect(read).toEqual(["directories"]);
   });
 
   it("declares the directory where none names the branch, with the new answer given in the view on the change's day and its grounds", () => {
     const read: string[] = [];
-    expect(commitPlan(DUE, CHANGE, null, null, planReads(read))).toEqual({ is: "declare", answer: { route: "inspection", destination: "pull-request", answered: DAY, in: "view" }, grounds: "One file of copy." });
+    expect(commitPlan(DUE, CHANGE, null, null, NONE, null, planReads(read))).toEqual({ is: "declare", answer: { route: "inspection", destination: "pull-request", answered: DAY, in: "view" }, grounds: "One file of copy." });
     expect(read).toEqual(["directories"]);
   });
 });
 
 describe("what a failed commit of a change writes back", () => {
   const NEW = "owlery/second-name";
-  const plan = commitPlan({ worktree: WORKTREE, branch: BRANCH, route: INSPECTION }, CHANGE, DIRECTORY, null, { fileText: () => ROUTED, directories: () => [] });
+  const plan = commitPlan({ worktree: WORKTREE, branch: BRANCH, route: INSPECTION }, CHANGE, DIRECTORY, null, { is: "none" }, null, { fileText: () => ROUTED, directories: () => [] });
   const written = plan.is === "write" ? plan.text : "";
 
   it("is the text before the change where the file stands as the change wrote it, and that text with the branch's new name where a rename wrote it meanwhile (#1936, W1)", () => {
