@@ -172,15 +172,16 @@ export interface Ended {
  * it the process's standard input is closed. A git runs in a linked worktree
  * with the repository's hooks off (`git-hooks.ts`), but where `hooks` is
  * `kept`, and with the other programs the configuration names as
- * `git-programs.ts` states. Where the configuration cannot be read it is given
- * as a git that failed with git's words.
+ * `git-programs.ts` states. Any other command is a `gh`, which starts a git of
+ * its own, and is given what a git there is. Where the configuration cannot be
+ * read it is given as a command that failed with git's words.
  */
 export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
   const began = Date.now();
   let env: NodeJS.ProcessEnv = options.env;
-  if (command === "git" && options.ended?.aborted !== true) {
+  if (options.ended?.aborted !== true) {
     try {
-      env = (await hookEnvironment(options.cwd, options.env, options, { args, hooks: options.hooks })) ?? env;
+      env = (await hookEnvironment(options.cwd, options.env, options, { args: command === "git" ? args : [], hooks: options.hooks })) ?? env;
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
