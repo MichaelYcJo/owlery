@@ -66,10 +66,15 @@ describe("the path of a work item under its approval line, in the built app", ()
   const MOVED = [...MOVED_ONCE, "Review 6 no problem"];
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
 
+  /** Leaves the view on screen for the summary, which previews no work item, so no read of a preview's path is on its way beside the one a case keeps back. */
+  const leaveView = async (): Promise<void> => {
+    await app.click("#nav-summary");
+    await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+  };
+
   /** Leaves the view on screen, if any, and opens a work item's from its line of the sidebar, at a path nobody opened anything in. */
   const openView = async ({ id, title }: { id: number; title: string }): Promise<void> => {
-    await app.click("#nav-inbox");
-    await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
+    await leaveView();
     await app.click(`#repositories button[data-work-item="${String(id)}"]`);
     await app.until(viewOf(title), `the view of ${title}`);
   };
@@ -291,7 +296,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     await openView(GONE);
     await app.until(`document.querySelector("${STRIP} .path-instead")`, "the sentence in place of the path");
     expect(await value(`[document.querySelector("${STRIP} .path-instead").textContent, document.querySelectorAll("${STRIP} .path-node").length]`)).toEqual([`Owlery has no records to read for this work item, since it cannot read the head of the branch owlery/${GONE.records}.`, 0]);
-    await app.click("#nav-inbox");
+    await leaveView();
     await keep("path");
     await app.click(`#repositories button[data-work-item="${String(SHORT.id)}"]`);
     await keptBack(1);
@@ -308,9 +313,14 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.until(`document.querySelectorAll("#view-detail .approval .place .note").length === 4`, "the four places");
     await openView(SHORT);
     await app.until(`document.querySelector("${NODES}")`, "the strip of another work item");
+    await leaveView();
+    await keep("path");
     await openView(EMPTY);
-    await app.until(`document.querySelector("${STRIP}").hidden`, "no strip");
-    await app.until(`window.__late.sent.findLast((message) => message.type === "readPath")?.workItemId === ${String(EMPTY.id)}`, "the path asked for");
+    await keptBack(1);
+    await hand("path");
+    await value(FRAMES_PAST);
+    expect(await value(`document.querySelector("${STRIP}").hidden`)).toBe(true);
+    await keep();
     expect(await value(`[...document.querySelectorAll("#view-detail .approval .place .note")].map((each) => each.textContent)`)).toEqual(["Skipped", "Not started", "Not started", "Not started"]);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`[...document.querySelectorAll('[role="menuitem"]')].some((each) => each.textContent === "Show archived work items" && each.toggleAttribute("data-case-item", true))`, "the repository's menu");
@@ -322,7 +332,7 @@ describe("the path of a work item under its approval line, in the built app", ()
   });
 
   it("stands away with no error where the daemon is of an earlier build, which knows no such request (S24)", async () => {
-    await app.click("#nav-inbox");
+    await leaveView();
     await keep("path");
     await app.click(`#repositories button[data-work-item="${String(SHORT.id)}"]`);
     await app.until(viewOf(SHORT.title), "the view of the short path");
