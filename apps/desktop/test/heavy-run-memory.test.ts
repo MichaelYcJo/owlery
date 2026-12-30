@@ -1,7 +1,7 @@
 // layer: logic
 // When a heavy command's memory is read (`src/daemon/heavy-runs.ts#watchMemory`):
-// again within the run while no reading has found its process, and once every
-// interval from then on. A stand-in takes the place of `ps`, and each reading
+// a few times in the first seconds of its run, and once every five seconds
+// as long as it goes on. A stand-in takes the place of `ps`, and each reading
 // waits until the case answers it, so no case starts a process and none waits
 // on the clock. The reading over the machine's own `ps` stands in
 // `ready-setup-run-pty.test.ts` and `heavy-run.test.ts` (issue #1670).
@@ -62,26 +62,32 @@ describe("the readings of a heavy command's memory", () => {
     expect([read, memory.stop()]).toEqual([[2_048 * 1024], 2_048 * 1024]);
   });
 
-  it("come once every five seconds after one has found the process, also where a later one does not find it, and the highest is kept (S7)", () => {
+  it("go on within the first five seconds after one has found the process too, so a short command is kept with the most it held and not with what its shell held as it started", () => {
     const memory = watchMemory(PID);
-    expect(ps.started).toBe(1);
-    answer(holding(4_096));
-    pass(LOAD_EVERY_MS - 50, holding(1));
-    expect(ps.started).toBe(1);
-    pass(50, WITHOUT);
-    expect(ps.started).toBe(2);
-    pass(10 * LOAD_EVERY_MS, WITHOUT);
-    expect(ps.started).toBe(12);
-    expect(memory.stop()).toBe(4_096 * 1024);
+    for (const held of [700, 300_000, 9_000]) {
+      answer(holding(held));
+      vi.advanceTimersByTime(500);
+    }
+    expect(memory.stop()).toBe(300_000 * 1024);
   });
 
-  it("come six times more for a process no reading finds, and once every five seconds after that, and the run is kept with no memory (S7)", () => {
-    const memory = watchMemory(PID);
-    answer(WITHOUT);
-    const hour = 60 * 60_000;
-    pass(hour, WITHOUT);
-    expect(ps.started).toBe(1 + hour / LOAD_EVERY_MS + 6);
-    expect(memory.stop()).toBeNull();
+  it("come six times more in the first seconds of a run, and once every five seconds as long as it goes on, whether they find the process or not (S7)", () => {
+    for (const [listed, kept] of [[holding(4_096), 4_096 * 1024], [WITHOUT, null]] as const) {
+      ps.started = 0;
+      const memory = watchMemory(PID);
+      answer(listed);
+      const at = [0];
+      for (let ms = 50; ms <= 10_000; ms += 50) {
+        const before = ps.started;
+        pass(50, listed);
+        if (ps.started > before) at.push(ms);
+      }
+      expect(at).toEqual([0, 100, 300, 700, 1_500, 3_100, 5_000, 6_300, 10_000]);
+      const hour = 60 * 60_000;
+      pass(hour - 10_000, listed);
+      expect(ps.started).toBe(1 + hour / LOAD_EVERY_MS + 6);
+      expect(memory.stop()).toBe(kept);
+    }
   });
 
   it("end with the run: none starts after `stop`, whether one was under way or the next was due (S7)", () => {
