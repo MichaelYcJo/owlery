@@ -74,6 +74,12 @@ The fix leaves the hook as it is. A case that goes on from an edit makes it wher
 + 앞 테스트가 저장하지 않고 남긴 편집에서 이어지는 테스트는 편집이 없으면 스스로 만듭니다. 훅이 그 편집을 놓아 주었기 때문입니다.
 ```
 
+```aicd
+verdict: fixed 58bfe5c07
+answer: Each case that goes on from what the case before it leaves now makes it where none stands, and the hook takes the act by which a file puts back what its cases start from, `atRestAfterFailure(app, next)`, in place of a hook of each file. The class was searched by a run and not by reading alone: every second case of `unsaved-edit-kept`, `file-edit` and `workflow-edit` failed at its first line, and then every other one. That found what the reading had not: the text of `.env`, `notes.txt` and `crlf.txt` and the commit "fix: the first line" in `file-edit` and `unsaved-edit-kept`, the page's own count of refusals in `unsaved-edit-kept`, and in `workflow-edit` the round's model, the module `fresh` and the second work item. After the change each run failed at its probes alone, `Tests  33 failed | 32 passed (65)` and `Tests  32 failed | 33 passed (65)`. A third run had cases fail midway: with an edit handed on, a file changed on disk, a turn that holds the work item, a commit hook that refuses, a daemon ended and its successor started, a menu open and a low window. `file-edit` and `workflow-edit` failed at their seven probes alone, and `unsaved-edit-kept` at its four: `Tests  4 failed | 15 passed (19)`. One state stays open: a case that fails in the instant its daemon ended leaves its edit at the daemon that follows, and the next case then fails too; the probe that threw right after the kill showed it. `files-view.test.ts:272`, `files-view.test.ts:329`, `diff-view.test.ts:321` and `diff-view.test.ts:351` say in a comment that they go on from the tab as the case before left it. They hold no edit and lie outside item 10's three files, so they stay, and the hand-back names them. The nit's sentence of `trail/phases/phase-4.md:16` and the word `export` of `gatePassed` went in too. Cases that drive another program: `apps/desktop/test/unsaved-edit-kept.test.ts` "marks the tab "Files" after a reload": the reload stands on the daemon keeping the edit, shown reached by the read at line 286 or by the wait of `kept` after the typing; `apps/desktop/test/unsaved-edit-kept.test.ts` "hands over the read taken after a save": the typing stands on the file drawn, shown reached by the wait of `open`; `apps/desktop/test/unsaved-edit-kept.test.ts` "hands over again at the person's second word": the typing stands on the page loaded anew with its Files tab, shown reached by the waits of `reload` and `viewFiles`; `apps/desktop/test/file-edit.test.ts` "saves a tracked file at": the press of the line stands on the edit unsaved, shown by the read of the head or by the typing after the wait of `open`; `apps/desktop/test/file-edit.test.ts` "keeps a marked line marked": the press of the commit stands on its row, shown reached by the wait at line 371; `apps/desktop/test/file-edit.test.ts` the cases that open with `openAs`: the presses after it stand on the text drawn, shown reached by its own wait; `apps/desktop/test/workflow-edit.test.ts` the cases that call `commitRoundOn`: the caret or the menu after it stands on the round's model drawn, shown reached by the wait of `caretInModel` or of `menuShows`; `apps/desktop/test/workflow-edit.test.ts` the two that choose `fresh`: the choice stands on the module offered, shown reached by the waits at lines 614 and 630; none in `apps/desktop/test/built-app.ts`: the hook runs the act a file hands it; none in `apps/desktop/test/chain-stages.ts`: one word went
+location: `apps/desktop/test/unsaved-edit-kept.test.ts:255`, `apps/desktop/test/file-edit.test.ts:229`, `apps/desktop/test/workflow-edit.test.ts:264`, `apps/desktop/test/built-app.ts:866`, `docs/testing.md:50`, `docs/testing.ko.md:50`
+```
+
 ### 2. A record opened while the sheet reads anew closes by itself where the sheet asks once more before the first answers come
 
 ```aicd
@@ -127,6 +133,12 @@ The fix keeps such a line, and asks for its text again, since the head may have 
        // A record shown before the sheet asked anew and not pressed since goes as the answers come, since the records may say otherwise now.
 ```
 
+```aicd
+verdict: fixed 9c35e2505
+answer: The round's diff was not taken as it stands, since one change does both. Every record that is open stays as the sheet asks anew, and once the sheet is drawn from the new answers each is asked for again (`readShownAgain`), its text standing until the new one comes. So a record the person was reading stays too. `outdated` went. The replaced lines let go each line shown before the ask. What they handled: a line shown before the ask, whose text could be older than the sheet, is now read again, held by "keeps a record that was open before the sheet read anew"; a line pressed while the sheet waits stays, held by "shows a stage's record"; a line hidden while it waits stays hidden, held by the same case; another work item's sheet still drops all, held by "opens nothing of another finding"; a refusal of the sheet still takes the sheet's place, and the next ask begins with no record open, as probe 4 of this round read it. Two things are new and held by the first of these cases: a record goes with its line, and one read again to the same text is not drawn again, so a selection in it stays. A record asked for after the sheet's own ask is asked for no second time, since its answer is no older than the sheet; a break of that alone changes nothing a person sees but one more read. Seen red with `test/held-answers.test.ts -t '#2187'`: over `sheet.ts` before the fix `expected [ 'Show the record', null ] to deeply equal [ 'Hide the record', true ]` and `the window never showed the daemon's answer to readRecordFile, kept back`; with the record kept past its line `expected [ 'Hide the record', false ] to deeply equal [ 'Show the record', true ]`; with a record drawn again at each ask `expected [ 'Hide the record', false ] to deeply equal [ 'Hide the record', true ]`. The changelog's list and its *What to know* say the new way. `trail/phases/phase-4.md:26` keeps what phase 4 built and names this fix after it, as the orchestrator asked; its table's row on `outdated` stands as what phase 4 broke. Cases that drive another program: `apps/desktop/test/held-answers.test.ts` "shows a stage's record": the second ask at line 523 and its answers stand on the record shown, shown reached by the wait at line 522; the read at line 526 on the page past its frames, shown reached by `FRAMES_PAST`; `apps/desktop/test/held-answers.test.ts` "keeps a record that was open": the ask anew stands on the record shown, shown reached by the wait at line 538; the read at line 546 on the record asked for again with its answer kept back, shown reached by the wait at line 544; the answers at line 554 on the record's newer text, shown reached by the wait at line 549; the answers at line 557 on the sheet with no such line, shown reached by the wait at line 555; the read at line 559 on the line drawn again, shown reached by the wait at line 558
+location: `apps/desktop/src/renderer/sheet.ts:67`, `apps/desktop/src/renderer/sheet.ts:124`, `apps/desktop/test/held-answers.test.ts:519`, `apps/desktop/test/held-answers.test.ts:529`
+```
+
 ### 3. No case fails where a press opens another finding with one of the two answers in, or where the sheet scrolls only once the answers came
 
 ```aicd
@@ -172,6 +184,12 @@ With the lines below, the first break fails with `the window never showed the fi
      });
 ```
 
+```aicd
+verdict: fixed 9c35e2505
+answer: Both groups of lines went in as the round gives them. Seen red in one clone with both breaks: `the window never showed the finding the sheet drew, with the ledger alone kept back`, and `expected [] to deeply equal [ 'round marked' ]`. Cases that drive another program: `apps/desktop/test/held-answers.test.ts` "opens the finding the person sees": the press at line 476 stands on the records handed over with the ledger kept back, shown reached by the two waits of `answerKept` in `readsAnew` and by the call at line 475, which the page runs whole before it answers; `apps/desktop/test/held-answers.test.ts` "marks the stages of a place": the read at line 568 stands on the round marked, shown reached by the wait at line 567, and the read at line 572 on the page past its frames after the answers, shown reached by `FRAMES_PAST`
+location: `apps/desktop/test/held-answers.test.ts:472`, `apps/desktop/test/held-answers.test.ts:563`
+```
+
 ### 4. The plan's sentence that goes into the pull request's body leaves out #2187, and two phase cells count the rule rows from before one was added
 
 ```aicd
@@ -196,6 +214,10 @@ The row on a press on the sheet went into `## Rule changes` as the third. So pha
   phase 7:
 - S14, H3, the fourth row of `## Rule changes`
 + S14, H3, the row of `## Rule changes` on the launcher and a locked screen
+```
+
+```aicd
+verdict: fixed 81451655f
 ```
 
 ## Confirmations
