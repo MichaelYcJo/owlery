@@ -62,6 +62,17 @@ describe("the lines of the broad gate", () => {
     expect(told(line(1, { failed: [A] }), again(1), block(1, "check: lint"), block(1)).runs).toEqual([["lint", 1, null], ["block", 1, 1, "rerun"]]);
   });
 
+  it("belong to one block at most, and to none at another commit, and a line of another commit joins none", () => {
+    const rerun = [line(1, { failed: [A] }), again(1)];
+    expect(told(...rerun, block(2)).runs).toEqual([["block", 2, null]]);
+    expect(told(...rerun, block(1), block(1)).runs).toEqual([["block", 1, 1, "rerun"], ["block", 1, null]]);
+    expect(told(line(1, { failed: [A] }), again(2), block(2)).runs).toEqual([["failed", 1, 1], ["block", 2, null, "rerun"]]);
+  });
+
+  it("are words where they stand in a fence, as a quotation of them does", () => {
+    for (const quoted of [line(1, { failed: [A] }), skippedLine(commit(1), { files: [] }, { why: "it was not read" })]) expect(told(["```", quoted, "```"].join("\n"), block(1)).runs).toEqual([["block", 1, null, "notes"]]);
+  });
+
   it("are read in each form the script gives them", () => {
     const forms = [
       ...([0, 1, 7, "every"] as const).flatMap((files) => [true, false].map((typecheck) => line(1, { files, typecheck, failed: [A] }))),

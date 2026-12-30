@@ -74,7 +74,7 @@ function toldIn(line: string): (ToldRun & { again: boolean }) | null {
 }
 
 /** The two runs as the one run of the gate they are: it ended as the second did, and where that one passed it says where the first had failed. */
-const joined = (first: ToldRun, second: ToldRun): ToldRun => ({ ...second, reran: true, failedIn: second.failed ? second.failedIn : (first.failedIn ?? second.failedIn) });
+const joined = (first: ToldRun, second: ToldRun): ToldRun => ({ ...second, reran: true, failedIn: second.failed ? second.failedIn : first.failedIn });
 
 /**
  * What the text of a gate record tells, with `blocks` its runs as

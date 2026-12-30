@@ -137,8 +137,10 @@ describe("the order of the steps", () => {
   });
 
   it("puts fixes right after their review where the review had read the commit that closes its problem", () => {
-    const path = pathOf({ ...reviewOf(1, commit(5), { 1: `fixed ${commit(2)}` }), ...gateAt(commit(5)), [PLAN]: planOf(commit(3)) });
-    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Fixes: 1 fixed", "Tests: passed"]);
+    for (const closedBy of [commit(2), commit(5)]) {
+      const path = pathOf({ ...reviewOf(1, commit(5), { 1: `fixed ${closedBy}` }), ...gateAt(commit(5)), [PLAN]: planOf(commit(3)) });
+      expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Fixes: 1 fixed", "Tests: passed"]);
+    }
   });
 
   it("puts a changed plan after the fixes of its review, after the review where it has none, and apart where the record names no review", () => {
@@ -189,6 +191,9 @@ describe("the links of a problem", () => {
     expect(shown(of("reopens: round-1#1", "reopens: round-1#1", "reopens: round-1#2"))).toEqual(["Review 1: 3 problems", "Fixes: 2 fixed, came back"]);
     expect(shown(of("reopens: round-1#3"))).toEqual(["Review 1: 3 problems", "Fixes: 2 fixed"]);
     expect(linesOf(of("reopens: round-1#3"))).toEqual([expect.stringContaining(" 1 came back in round 2."), expect.not.stringContaining("came back")]);
+    // A record that names a review of the same number or a later one tells of no problem that came back.
+    expect(shown(of("reopens: round-2#1", "reopens: round-2#1"))).toEqual(["Review 1: 3 problems", "Fixes: 2 fixed"]);
+    expect(pathOf(back("reopens: round-2#1")).steps.map((step) => step.kind === "review" && step.cameBack)).toEqual([[], false, []]);
   });
 });
 
@@ -207,6 +212,10 @@ describe("a failed run of the tests", () => {
   it("is one step where the gate's lines tell of it too, with the count of the files they name (S41)", () => {
     const path = pathOf({ ...failureAt(commit(2)), [GATE]: `# Broad gate: x\n\n${ranAt(commit(2), ["a", "b"])}\n\n${ranAt(commit(3), ["a"])}\n` });
     expect(path.steps.map((step) => step.kind === "tests" && [step.record, step.failedIn, step.answer])).toEqual([["trail/gate-failures/failure-1.md", 2, "open"], [GATE, 1, null]]);
+    const twice = pathOf({ ...failureAt(commit(2)), [GATE]: `# Broad gate: x\n\n${ranAt(commit(2), ["a"])}\n\n${ranAt(commit(2), ["a"])}\n` });
+    expect(twice.steps.map(({ record }) => record)).toEqual(["trail/gate-failures/failure-1.md", GATE]);
+    const lint = pathOf({ "trail/gate-failures/failure-1.md": failureRecordText({ workItem: NAME, number: 1, check: "lint", head: commit(2), exit: 1 }), [GATE]: `# Broad gate: x\n\n${ranAt(commit(2), ["a"])}\n` });
+    expect(shown(lint.steps)).toEqual(["Check: failed", "Tests: failed"]);
     expect([path.unread, linesOf(path.steps)[1]]).toEqual([[], "The broad gate, the run of all the tests, failed in 1 test file. Its record does not say what was done about it."]);
   });
 
@@ -224,6 +233,8 @@ describe("a failed run of the tests", () => {
   it("told by lines alone belongs to the part that merged where the base's record tells of it too", () => {
     const records = { [GATE]: `# Broad gate: x\n\n${ranAt(commit(900), ["a"])}\n` };
     expect([shown(pathOf(records, records).earlier), shown(pathOf(records).unplaced)]).toEqual([["Tests: failed"], ["Tests: failed"]]);
+    // A run that passed at the same commit is another run.
+    expect(shown(pathOf(records, gateAt(commit(900))).unplaced)).toEqual(["Tests: failed"]);
   });
 });
 
@@ -302,7 +313,7 @@ describe("a record that does not read", () => {
 describe("a question on the path", () => {
   const OPTIONS = [{ label: "On hover", implies: "It hides." }, { label: "Always", implies: "It stands." }];
   const TABLE = (...rows: string[]): string => ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...rows, ""].join("\n");
-  const row = (summary: string, status: string, who = "a person", number = "Q1"): string => `| ${number} | ${summary} | Whole words of it | ${who} | **On hover**: hides. **Always**: stands. | **Always**: as today. | ${status} |`;
+  const row = (summary: string, status: string, who = "a person", number = "Q1", words = "Whole words of it"): string => `| ${number} | ${summary} | ${words} | ${who} | **On hover**: hides. **Always**: stands. | **Always**: as today. | ${status} |`;
 
   it("stands before the plan where it was asked at the outset, after it where the framer left it, and apart where the work was parked with it", () => {
     const asked = withBatchQuestion(withBatchQuestion("", { asks: "Show the count?", grounds: "It is new.", options: OPTIONS, default: "Always" }), { asks: "Which colour?", grounds: "The frame.", by: "framer" });
@@ -317,7 +328,7 @@ describe("a question on the path", () => {
   });
 
   it("is read from the frame's table with the person's answer, but for one another party answers and one the record of decisions holds", () => {
-    const rows = [row("Show the count?", "answered 2026-12-31 by the owner: **On hover**"), row("Which face?", "open"), row("How long?", "open", "a measurement"), row("Held already?", "open")];
+    const rows = [row("Show the count?", "answered 2026-12-31 by the owner: **On hover**"), row("Which face?", "open"), row("How long?", "open", "a measurement"), row("Held already?", "open"), row("In short", "open", "a person", "Q1", "Held already?")];
     const path = pathOf({ "frame/questions.md": TABLE(...rows), "decisions.md": withBatchQuestion("", { asks: "Held already?", grounds: "x", by: "framer" }), [PLAN]: planOf("") }, {}, lineOf(20), { Q1: commit(1) });
     expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Held already?: no answer yet", "Show the count?: On hover", "Which face?: no answer yet"]);
     expect(path.steps[2]).toMatchObject({ record: "frame/questions.md", fallback: "Always", others: ["Always"] });
@@ -369,6 +380,7 @@ describe("the newest fixes nobody read (S20)", () => {
     ["names none where a later review has no place, since it may have read them", { ...fixed, ...reviewOf(2, commit(900)) }, null],
     ["names none where no problem was fixed", reviewOf(1, commit(1), { 1: "rejected" }), null],
     ["names those of a failed run, though the review before them has its own read", { ...reviewOf(1, commit(1)), ...failureAt(commit(2), { verdict: "fixed", commit: commit(3), cases: ["a"], answer: null }) }, of("tests")],
+    ["names those that stand at the commit their own review read, which did not read them", reviewOf(1, commit(3), { 1: `fixed ${commit(3)}` }), of("review")],
     ["names none of a failed run once a review of any number stands after them", { ...reviewOf(1, commit(4)), ...failureAt(commit(2), { verdict: "fixed", commit: commit(3), cases: ["a"], answer: null }) }, null],
     ["names those of comments sent back, the newest of all", { ...fixed, ...batchOf(commit(5), `fixed ${commit(6)}`) }, of("sent-back")],
   ])("%s", (_, records, says) => {
