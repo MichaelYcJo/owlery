@@ -1,6 +1,6 @@
 # Changelog: a heavy command that runs for a few seconds is listed with the memory it held
 
-Issues #1670, #1009, #1644 and #2061. The first part changes what the Machine dialog says. The others are for whoever works on Owlery's code, and change nothing in the app.
+Issues #1670, #1009, #1644, #2061 and #2206. The first part changes what the Machine dialog says. The others are for whoever works on Owlery's code, and change nothing in the app.
 
 ## The memory of a short heavy command
 
@@ -41,3 +41,12 @@ Issue #2061. No test that failed is run again, and one limit changed: a test of 
 - **More tests of a silent pane let its time pass themselves.** Owlery calls a pane that sent nothing waiting after a set time. Tests of `daemon-panes-agent-state.test.ts` had to be ahead of that time. On a busy machine, those of an event, an exit and the clock's value could fail, and those of a close could pass without showing anything.
 - **More tests that say Owlery committed nothing read git once the first try has ended.** Tests of `daemon-branch-name.test.ts`, `daemon-route-commit-panes.test.ts`, `daemon-route-work-item-panes.test.ts`, `daemon-word-panes.test.ts` and `daemon-word.test.ts` could read git before that try, and so miss a commit made beside a working session.
 - **The tests of a commit that never ends read which signals were sent, and no longer fail where the end took long.** They are in `worktree-stands.test.ts` and `daemon-word.test.ts`.
+
+## Tests that failed once beside other work
+
+Issue #2206. No test got a longer limit, and none that failed is run again.
+
+- **Four test files find a commit by its id without starting git for each try.** One or more tests of each of `merged-rounds.test.ts`, `chain-command-shared-commits.test.ts`, `chain-test-runner.test.ts` and `pr-check-shared-commits.test.ts` need one of two commits to come first by its id, which is as good as random. They amended that commit with git until its id did so, and a test that needed some thousands of tries ran out of its 60 seconds. They now work the ids out themselves, with the helper `commit-ids.ts`, and have git write the one commit they found. Three tests of `merged-rounds.test.ts` that each went through two cases one after the other are now two tests each.
+- **Three more tests that start Owlery again wait for what it does with a chain that its last end cut.** Owlery first lists such a chain as stopped, and then starts it again itself. One test of each of `chain-run-files-live.test.ts`, `chain-stage-questions.test.ts` and `daemon-merge-pass.test.ts` could take the first list for the result. They now wait for `ownStartEnded` of `cut-stages.ts`, and `docs/testing.md` has the rule.
+- **The test of two blocks of ports chosen at one moment reads no port of the machine.** It compared two readings of the machine's free ports, so another program that took a port between them failed it. It now reads that the second choice begins once the first has ended. A test beside it reads that Owlery asks the machine which ports are free.
+- **Three faults in how Owlery ends a git that hangs fail a test again.** They are a longer time limit for the git of a commit, an end that comes late once it was asked for, and a longer wait for a commit as Owlery closes. A test for each stands in `worktree-stands.test.ts` or `daemon-word.test.ts`. They read the wait that Owlery asked for, or that it asked for none, and set no upper limit on the time that passed.
