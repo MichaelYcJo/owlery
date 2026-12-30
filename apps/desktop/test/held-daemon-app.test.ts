@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { lookAtHold } from "../src/daemon/run-folder-hold";
 import { alive, APP_END_MS, BuiltApp, untilGone } from "./built-app";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { recordReading } from "./recorded-times";
@@ -122,14 +123,15 @@ describe("a daemon of the built app that does not answer", () => {
       },
     });
     cleanups.push(() => app.stop());
+    // The daemon the app started on the case's own folder, while it holds that folder. It wrote no daemon.json, so the harness's stop of the app does not find it.
+    const holding = (): number | undefined => lookAtHold(runDir)?.pid;
+    cleanups.push(() => {
+      const left = holding();
+      if (left !== undefined) process.kill(left, "SIGKILL");
+    });
     const status = `document.getElementById("status")?.textContent`;
     await app.until(`(${status} ?? "").startsWith(${JSON.stringify(SILENT)})`, "the status line's sentence for a daemon that does not answer");
-    // A file with no id would give 0, which names this process's own group to a signal.
-    const holder = await until(() => Number(readFileSync(join(runDir, "daemon.lock"), "utf8")) || undefined, "the held daemon's id");
-    // What the case and its cleanup end is the daemon the app started on the case's own folder.
-    cleanups.push(() => {
-      if (alive(holder)) process.kill(holder, "SIGKILL");
-    });
+    const holder = await until(holding, "the held daemon's id");
     expect(await app.evaluate(status)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and open Owlery again. If the process still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
 
     expect(await choose(app, "quit-completely")).toBe(true);

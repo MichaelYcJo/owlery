@@ -127,11 +127,14 @@ describe("whom the end at a person's press signals", () => {
     expect(sent).toEqual([]);
   });
 
-  it("signals nobody where the daemon began its stop since the offer, and gives it the time of a stop, so a git that deletes under it is not cut", async () => {
+  it("signals nobody where the daemon began its stop since the offer, also while it lists what the daemon had started, and gives it the time of a stop, so a git that deletes under it is not cut", async () => {
     const dir = runFolder();
     const { pid } = await heldDaemon(dir);
-    appendFileSync(join(dir, "daemon.log"), `${stopLine(pid, new Date(), "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n`);
-    await expect(endHeldDaemon(dir, pid, 300)).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${String(pid)}.`));
+    const begins = (): Promise<[]> => {
+      appendFileSync(join(dir, "daemon.log"), `${stopLine(pid, new Date(), "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n`);
+      return Promise.resolve([]);
+    };
+    await expect(endHeldDaemon(dir, pid, 300, begins)).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${String(pid)}.`));
     expect(sent).toEqual([]);
   });
 

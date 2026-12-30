@@ -195,11 +195,12 @@ export async function endHeldDaemon(runDir: string, pid: number, stopMs: number,
   if (holder === undefined) throw unknownHolder();
   if (holder.pid !== pid) return;
   const gone = (): boolean => !exists(pid);
+  const children = await childrenNow(pid);
+  // Read after the list, which can take seconds, so nothing waits between this look and the signal.
   if (wroteItsStop(runDir, holder)) {
     if (!(await doneBy(gone, Date.now() + stopMs))) throw outlived(pid);
     return;
   }
-  const children = await childrenNow(pid);
   if (!signals(runDir, holder, "SIGKILL")) return;
   const ended = await doneBy(gone, Date.now() + KILLED_MS);
   if (children !== null) await endChildren(pid, children);

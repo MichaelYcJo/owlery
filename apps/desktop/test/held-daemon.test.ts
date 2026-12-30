@@ -24,6 +24,9 @@ afterEach(endStarted);
 /** What a stop of the folder's daemon rejected with. */
 const refusal = (runDir: string, timeoutMs?: number): Promise<unknown> => stopDaemon(runDir, timeoutMs).then(() => undefined, (error: unknown) => error);
 
+/** Waits for the end of a process the case started. */
+const over = (one: { over: () => boolean }): Promise<true> => until(() => (one.over() ? true : undefined), "the end of the daemon");
+
 describe("a stop of a daemon whose thread a call holds", () => {
   it.each([
     ["whose daemon.json names it", true],
@@ -46,7 +49,7 @@ describe("a stop of a daemon whose thread a call holds", () => {
     expect(ms).toBeGreaterThanOrEqual(leastSpan(HEARD_MS));
     expect([daemon.over(), heardSignals(dir), runs(deafOne), runs(removes)]).toEqual([false, 0, true, true]);
     await endHeldDaemon(dir, daemon.pid, STOP_WAIT_MS);
-    await daemon.ended;
+    await over(daemon);
     await until(() => (runs(deafOne) ? undefined : true), "the end of what the daemon had started");
     expect(runs(removes)).toBe(true);
   });
@@ -57,7 +60,7 @@ describe("a stop of a daemon whose thread a call holds", () => {
     expect(await refusal(dir)).toBeInstanceOf(DaemonHeld);
     expect(daemon.over()).toBe(false);
     await freed(dir);
-    await daemon.ended;
+    await over(daemon);
     // The signal of the stop had waited for it.
     expect([heardSignals(dir), existsSync(join(dir, "daemon.json"))]).toEqual([1, false]);
     rmSync(join(dir, "held"));
@@ -72,7 +75,7 @@ describe("a stop of a daemon whose thread a call holds", () => {
     await pause(3000, "a thread held for a while");
     await freed(dir);
     expect(await stopped).toBeUndefined();
-    await daemon.ended;
+    await over(daemon);
     expect(heardSignals(dir)).toBe(1);
   });
 });
@@ -84,7 +87,7 @@ describe("a stop of a daemon that is slow or at work", () => {
     const did: string[] = [];
     const control = daemonControl({ start: () => Promise.resolve(), stop: () => stopDaemon(dir), force: () => Promise.resolve(void did.push("force")), quit: () => void did.push("quit") });
     expect(await control.end(then)).toBeNull();
-    await daemon.ended;
+    await over(daemon);
     expect([heardSignals(dir), did]).toEqual([1, then === "quit" ? ["quit"] : []]);
   });
 
