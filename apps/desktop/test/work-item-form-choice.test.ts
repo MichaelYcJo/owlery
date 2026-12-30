@@ -32,6 +32,7 @@ import { RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { STATE_MS } from "./waits";
 
 /** The four open issues the stand-in lists, in this order. They are invented examples. */
 const ISSUES = [
@@ -103,12 +104,12 @@ describe("the new work item form's question and remembered choice in the built a
         boxWords: document.getElementById("work-item-remember-field").textContent,
       };
     })()`);
-  /** Presses Create and waits for the worktree the form names, and then for the view of the work item the issue's title names. */
-  const created = async (title: string): Promise<void> => {
+  /** Presses Create and waits for the worktree the form names, `heldMs` longer than for any state where the case itself holds the creation back so long, and then for the view of the work item the issue's title names. */
+  const created = async (title: string, heldMs = 0): Promise<void> => {
     const worktree = await app.evaluate<string>(`document.getElementById("work-item-worktree").textContent`);
     await creations.owed(async () => {
       await app.click("#work-item-create");
-      await worktreeMade(worktree);
+      await worktreeMade(worktree, STATE_MS + heldMs);
       await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}, once its worktree stood`);
     });
   };
@@ -382,7 +383,7 @@ describe("the new work item form's question and remembered choice in the built a
       // The base is chosen last, since the daemon ends its fetch after ten seconds and Create is to come before that.
       await choose("work-item-base", "origin/feature");
       expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
-      await created(ISSUES[2]?.title ?? "");
+      await created(ISSUES[2]?.title ?? "", 10_000);
       const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
       expect(status).toContain(KEEP_FAILED);
       expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
@@ -405,7 +406,7 @@ describe("the new work item form's question and remembered choice in the built a
       // The base is chosen last, since the daemon ends its fetch after ten seconds and Create is to come before that.
       await choose("work-item-base", "origin/feature");
       expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
-      await created(ISSUES[2]?.title ?? "");
+      await created(ISSUES[2]?.title ?? "", 13_000);
       const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
       expect(status).toContain(KEEP_FAILED);
       expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
