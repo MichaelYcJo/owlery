@@ -156,8 +156,11 @@ function counted(count: number, noun: string): string {
   return `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** Memory as the Mac names it: binary gigabytes, whole where they are whole. */
+/** Memory as the Mac names it: binary gigabytes, whole where they are whole, and whole binary megabytes under one gigabyte, so that no memory read is said as 0. */
 function memoryWords(bytes: number): string {
+  const megabytes = Math.round(bytes / MIB);
+  if (megabytes < 1) return "less than 1 MB";
+  if (megabytes < GIB / MIB) return `${String(megabytes)} MB`;
   return `${trimmed(bytes / GIB)} GB`;
 }
 

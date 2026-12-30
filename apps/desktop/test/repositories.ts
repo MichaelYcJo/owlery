@@ -21,8 +21,8 @@ import { standIn } from "./stand-ins";
  * branch once its chain has rested (`daemon-reads.ts#ReadsSubject.readBranchNow`), and its close
  * waits for each such process (`Daemon#close`). Only the lines that end are
  * read, and the folder is removed once by `remove-folder.ts#removeFolder`,
- * which throws, naming each file a process wrote into it during the
- * removal.
+ * which throws where something a process wrote during the removal keeps the
+ * folder from going, and names it.
  */
 export async function traced(work: () => Promise<void>): Promise<string[][]> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-trace-")));

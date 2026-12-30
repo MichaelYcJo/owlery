@@ -17,7 +17,7 @@ import type { PlanDisk } from "../src/shared/protocol-machine";
 import { COMMAND_CHANGED_READY, NO_SETUP_NOW, READY_REASON, noSetupSays } from "../src/daemon/ready-worktree";
 import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { readKeepings, writeKeepings } from "./ready-file";
-import { AT, COMMAND, keeperCases, linked, reaches, startOf } from "./ready-keeper";
+import { AT, COMMAND, keeperCases, linked, linkedMeanwhile, reaches, startOf } from "./ready-keeper";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -84,7 +84,7 @@ describe("the keeper of ready worktrees", () => {
     const from = k.lists.length;
     first.exit(1);
     expect(await reaches(k.keeper, k.repo, "failed")).toMatchObject({ why: "The setup command exited with 1.", commit: null });
-    await until(() => (linked(k.repo).length === 0 ? true : undefined), "the failed ready worktree's removal");
+    await until(() => (linkedMeanwhile(k.repo)?.length === 0 ? true : undefined), "the failed ready worktree's removal");
     // The failure is told in the send that says the worktree no longer stands, and no list reads the setup under way with no commit.
     expect(k.lists.slice(from).map((list) => [list?.state, list?.commit])).toEqual([["failed", null]]);
     expect(k.keeper.readyPorts()).toEqual([]);
@@ -219,7 +219,7 @@ describe("the keeper of ready worktrees", () => {
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
     expect((await reaches(k.keeper, k.repo, "failed")).why).toMatch(/^1 included path could not be copied; \.env: .*[^.]\.$/u);
     // The failure is told with the worktree gone from the state, before git's removal of its folder ends.
-    await until(() => (linked(k.repo).length === 0 ? true : undefined), "the failed ready worktree's removal");
+    await until(() => (linkedMeanwhile(k.repo)?.length === 0 ? true : undefined), "the failed ready worktree's removal");
     expect(k.started).toEqual([]);
   });
 
