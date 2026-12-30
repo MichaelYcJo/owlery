@@ -57,7 +57,7 @@ describe("a pull request with the workflow runs of its head among its checks (#2
     for (const answer of [oneRun("completed", "success"), oneRun("completed", "action_required"), new Error("HTTP 502"), "<html>"]) expect(await runs(answer).read.among(green), String(answer)).toEqual({ read: green, ofRuns: [] });
   });
 
-  it("asks nothing where a check GitHub lists runs or failed, nor where the pull request is merged or closed (A16)", async () => {
+  it("asks nothing where a check GitHub lists runs or failed, nor where the pull request is merged or closed, and no run is known to have failed (A16)", async () => {
     const { read, calls } = runs(oneRun("in_progress"));
     for (const given of [listed([check("build", "pending")]), listed([check("build", "failed")]), listed([check("build")], { state: "merged" }), listed([], { state: "closed" })]) expect(await read.among(given)).toEqual({ read: given, ofRuns: [] });
     expect(calls).toEqual([]);
@@ -80,6 +80,30 @@ describe("a pull request with the workflow runs of its head among its checks (#2
     expect(calls).toHaveLength(2);
     await read.among({ ...green, head: LATER });
     expect(calls[2]).toContain(LATER);
+  });
+});
+
+describe("a workflow run that failed by the last answer, beside a check GitHub lists that runs or failed (round 6's finding 3 of #2128)", () => {
+  it("is asked for once a read, so one that passed when it was run again is kept no longer, and the word stays the list's", async () => {
+    for (const state of ["failed", "pending"] as const) {
+      const { next, kept, calls } = runs(oneRun("completed", "startup_failure"), oneRun("completed", "success"));
+      await next().among(listed([check("inspection")]));
+      expect(kept.at(1, HEAD)).toEqual([entry("failed")]);
+      const [read, beside] = [next(), listed([check("unit", state)])];
+      for (const _ of [1, 2]) expect(await read.among(beside)).toEqual({ read: beside, ofRuns: [] });
+      expect([kept.at(1, HEAD), calls.length]).toEqual([[], 2]);
+      // It passed, so no read has a cause to ask again.
+      await next().among(beside);
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it("is asked for at that head alone and of an open pull request, and no run that goes on is", async () => {
+    const [failedOne, running] = [runs(oneRun("completed", "failure")), runs(oneRun("in_progress"))];
+    for (const { next } of [failedOne, running]) await next().among(listed([check("inspection")]));
+    for (const more of [{ head: LATER }, { state: "merged" }, { state: "closed" }] as const) await failedOne.next().among(listed([check("unit", "failed")], more));
+    await running.next().among(listed([check("unit", "failed")]));
+    expect([failedOne.calls.length, running.calls.length]).toEqual([1, 1]);
   });
 });
 

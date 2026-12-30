@@ -249,6 +249,16 @@ describe("a pull request whose head has a workflow run that ended without passin
     expect(s.program.said()).toEqual([[{ title: "Cleared work", body: "Check failed: check" }]]);
   });
 
+  it("has its event end where it passed when it was run again, though a check GitHub lists stands failed beside it (round 6's finding 3)", async () => {
+    const s = await stood(openWork, [["unit", "SUCCESS"]], oneRun("completed", "startup_failure"), { prRestPollMs: 50 });
+    await s.holdsRun("failed");
+    s.lists([["unit", "FAILURE"]]);
+    await until(() => (s.stored()?.failedChecks?.length === 2 ? true : undefined), "the events of both failures", { read: () => s.stored()?.failedChecks });
+    s.gh.answer("runs", oneRun("completed", "success"));
+    await until(() => (s.stored()?.failedChecks?.length === 1 ? true : undefined), "the end of the event of the run that passed", { read: () => s.stored()?.failedChecks });
+    expect(s.stored()).toMatchObject({ checks: "failed", failedChecks: [{ name: "unit" }] });
+  });
+
   it("tells the check that failed where no window is connected, on a list with no check, and lets the daemon end", async () => {
     const s = await stood(openWork, [], oneRun("in_progress"));
     await s.holdsRun("pending");

@@ -65,7 +65,7 @@ export class RunsKept {
   }
 }
 
-/** The workflow runs of one read of a pull request. They are asked for once at a head, where they are owed, and again for a merge, whose answer then stands for both. */
+/** The workflow runs of one read of a pull request. They are asked for once at a head, where they are owed or a kept one failed, and again for a merge, whose answer then stands for both. */
 export class RunChecks {
   private last: { head: string; checks: readonly PullRequestCheck[] | null } | undefined;
 
@@ -90,13 +90,18 @@ export class RunChecks {
 
   /**
    * The pull request with the runs of its head among its checks. It is given back as it is where the
-   * runs are not owed and where none counts. Where the call failed or its
+   * runs are not owed, which are then asked for only where the last answer kept of
+   * that head holds a run that failed, and where none counts. Where the call failed or its
    * answer did not read, the runs GitHub last gave of that head stand
    * (`RunsKept`), or its list alone where it gave none, and the next read asks
    * again.
    */
   async among<P extends Listed>(read: P): Promise<AmongRuns<P>> {
-    if (!owed(read)) return { read, ofRuns: [] };
+    if (!owed(read)) {
+      // A run that failed by the last answer may have passed since, run again, which no list of checks says.
+      if (read.state === "open" && this.last?.head !== read.head && this.kept.at(this.workItemId, read.head)?.some(({ state }) => state === "failed") === true) await this.asked(read.head);
+      return { read, ofRuns: [] };
+    }
     if (this.last?.head !== read.head) await this.asked(read.head);
     const ofRuns = this.last?.checks ?? [];
     return ofRuns.length === 0 ? { read, ofRuns } : { read: { ...read, ...checksRead([...ofRuns, ...read.list], read.listCount + ofRuns.length) }, ofRuns };

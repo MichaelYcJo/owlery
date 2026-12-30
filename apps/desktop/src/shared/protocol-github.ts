@@ -165,7 +165,7 @@ export interface PullRequest {
   recordHold?: RecordHold;
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
-  /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`), then the event of each workflow run GitHub last gave as failed at the head where that read asked for no run. It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
+  /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`), then the event of each workflow run GitHub last gave as failed at the head where that read lists none. It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
   failedChecks?: FailedCheck[];
   /** What the last read that succeeded found of the newest run of the check `INSPECTION_CHECK` at the head (`InspectionCheck`), which each store of a successful read writes with the read's other facts, and a read that failed keeps. It is absent where that read listed no check run and no status context of that name, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no reading of the check. */
   inspectionCheck?: InspectionCheck;

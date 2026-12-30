@@ -69,8 +69,8 @@ export interface FailureReads {
  * run no text, and a check of the workflow's name would lend it its own. A stored event the read no longer lists
  * failed as its run, because the check passed, runs again or the head moved,
  * stands no more, but for one of a workflow run that GitHub last gave as failed
- * at the head (`ofHead`): a read in which a listed check runs or failed asks for
- * no run and lists none, so it does not say that the failure ended. An event owes a read of its output where
+ * at the head (`ofHead`): a read in which a listed check runs or failed lists no
+ * run, so it does not say that the failure ended. An event owes a read of its output where
  * its output is `unread` and this daemon began no read of it, as for a new
  * event and one a daemon before this one stored, or began the last one
  * `restMs` or longer ago.
