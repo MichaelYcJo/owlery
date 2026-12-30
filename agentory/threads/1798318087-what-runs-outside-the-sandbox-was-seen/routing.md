@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/314-no-program-of-gits-configuration-runs-what-a-stage-wrote |
+| Branch | fix/314-a-push-and-a-launch-run-no-program-a-stage-wrote |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -25,4 +25,4 @@ The frame is drawn while release 0.21.0 closes. Nothing of this work merges into
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.6.
 
-**The later part.** Phases 1 and 2 merged as #2184, and phase 3 as #2188. This branch holds phases 7 and 9, the programs git's configuration names that decide what a commit and a merge hold. Phases 8 and 10, and phases 4 to 6, come on branches of their own. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).
+**The later part.** This pull request holds phases 8 and 10: what a push, a fetch, a read of a remote and the launch of a session start. Phases 4 to 6, issue #2028, follow in a later one. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).
