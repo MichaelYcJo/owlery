@@ -29,7 +29,7 @@ The search reads two things in the test files. The first is each act that writes
 
 ### The panes that outlive a close
 
-**Three cases of `daemon-panes-agent-state.test.ts` could pass without showing anything.** Their pane's shell ended by itself one second after its start, and a pane's end clears the very timer and watch that the case reads the close for. The shell now runs until its worktree is removed, and each case reads that it still runs. Each case also closes only once the shell ignores the signal, so the close cannot end it. Two of them still have a limit, which `gaps.md` *Not done* names.
+**Three cases of `daemon-panes-agent-state.test.ts` could pass without showing anything.** Their pane's shell ended by itself one second after its start, and a pane's end clears the very timer and watch that the case reads the close for. The shell now runs until its worktree is removed, and each case reads that it still runs. Each case also closes only once the shell ignores the signal, so the close cannot end it. Two of them read the time of a silent pane too, which the case now lets pass itself (`apps/desktop/test/held-silence.ts`).
 
 ### Each fact the change changed
 
