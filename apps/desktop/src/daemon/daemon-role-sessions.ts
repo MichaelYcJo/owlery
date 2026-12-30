@@ -20,6 +20,7 @@ import { placesFree, type QueueRank, queueOrder } from "./agent-queue";
 import type { AccountStore } from "./accounts";
 import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
 import type { BudgetsStore } from "./budgets";
+import { gitLimitMs } from "./bounded-git";
 import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
 import { credentialPlaces, envReads, homeOf, realPlace } from "./credential-places";
@@ -29,6 +30,7 @@ import { END_WAIT_MS } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
+import { configurationSources } from "./git-hooks";
 import type { Ledger } from "./ledger";
 import { sessionEnded } from "./process-ends";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
@@ -408,7 +410,8 @@ export class RoleSessionsSubject {
    * worktree and the repository's git folder, which a commit in a linked
    * worktree writes, and in a scratch folder of the session's own, and are
    * refused each place there that decides what git runs
-   * (`role-grants.ts#gitControl`), a submodule's among them. The sandbox of
+   * (`role-grants.ts#gitControl`), a submodule's and each file git's
+   * configuration includes among them. The sandbox of
    * Claude Code 2.1.341 honoured the patterns among those places, with git
    * 2.54.0 on macOS 26.6, and no earlier version was tried. Git names the
    * worktree's own git directory here, before any command of the session
@@ -451,8 +454,10 @@ export class RoleSessionsSubject {
     } catch (error) {
       throw new Error(noGitFolderSays(session.role, error));
     }
+    // Git reads the same configuration for the two folders above, so one it cannot read has ended the start already.
+    const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
-    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
+    const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
     const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
     const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch });
     return { commands: { ...commands, unread: [...commands.unread, ...unread], again, own: [worktree, gitFolder] }, scratch };

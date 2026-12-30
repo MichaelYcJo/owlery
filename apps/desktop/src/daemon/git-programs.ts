@@ -29,6 +29,14 @@
 //   there too. Git starts the first two with no shell, by a path alone, so what
 //   it starts is a script of Owlery's own (`starterOf`), which goes to the
 //   main checkout and hands the program all it was given.
+// - A program that reaches a remote starts there: `core.sshCommand`, a
+//   `credential.helper` with its form for one address, `core.askPass` and
+//   `core.alternateRefsCommand`, and what `GIT_SSH_COMMAND`, `GIT_SSH`,
+//   `GIT_ASKPASS` and `SSH_ASKPASS` of the environment name. Git tells how to
+//   give an `ssh` its port by the first word of the command, which is told in
+//   `GIT_SSH_VARIANT` as that word stood. A program that stands in for the
+//   remote itself, such as a `remote.<name>.receivepack`, starts where git
+//   starts it (#2086).
 // - A command of `core.fsmonitor` does not start: it would answer for the main
 //   checkout's files. Git's own monitor stays as the person set it.
 // - `merge.<driver>.driver` starts in `/` and not in the main checkout, since
@@ -49,11 +57,16 @@
 // environment, as the hooks' do. `git-hooks.ts` reads the configuration once
 // for both, gives this module what it lists, and hands git the two answers. A
 // text conversion of a diff is turned off by an option (`git-past-settings.ts`).
-// A program that reaches a remote still starts in the worktree.
+// Three things of the environment would lead git past the settings, and
+// `leadingNowhere` takes them out: a folder that `PATH` names by a relative
+// path, where git, `gh` and each program named alone are looked for, and
+// `GIT_CONFIG` and `GIT_CONFIG_PARAMETERS`, the first of which hides the
+// configuration from the listing and the second of which stands over the
+// settings given.
 import { randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { commandAt } from "./submodule-pointers";
 import { partialOf } from "./whole-file";
 
@@ -61,7 +74,7 @@ import { partialOf } from "./whole-file";
 export type Setting = readonly [key: string, value: string | null];
 
 /** The keys `startedElsewhere` reads, as git lists them: the section and the name in lower case. */
-const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|merge\..*\.driver|core\.fsmonitor|gc\.recentobjectshook)$/su;
+const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|merge\..*\.driver|core\.(?:fsmonitor|sshcommand|askpass|alternaterefscommand)|credential\.(?:.*\.)?helper|ssh\.variant|gc\.recentobjectshook)$/su;
 
 /** Whether a setting of the key says anything of the programs git starts. */
 export const ofProgram = (key: string): boolean => READS.test(key);
@@ -72,7 +85,7 @@ export interface ProgramPlace {
   worktrees: readonly string[];
 }
 
-/** What git is given so that its programs start as the head of this file states: the settings, and the variables the script of `starterOf` reads. */
+/** What git is given so that its programs start as the head of this file states: the settings, and the variables, those the script of `starterOf` reads among them. */
 export interface Elsewhere {
   settings: [key: string, value: string][];
   variables: Record<string, string>;
@@ -226,13 +239,17 @@ function booleanOf(value: string | null): boolean | null {
   return /^\s*[-+]?\d+[kmg]?$/iu.test(value) ? !/^\s*[-+]?0+[kmg]?$/iu.test(value) : null;
 }
 
+/** A path with the main checkout's in the place of a linked worktree's it stands in. */
+function inMain(path: string, place: ProgramPlace): string {
+  const inside = [...place.worktrees].sort((a, b) => b.length - a.length).find((worktree) => path.startsWith(`${worktree}/`));
+  return inside === undefined ? path : `${place.main}${path.slice(inside.length)}`;
+}
+
 /** The program of a `gpg.program` as a path the main checkout's `sh` starts, or null for a spelling that git alone reads, which names no place of a worktree. */
 function programPath(value: string, place: ProgramPlace, home: string | undefined): string | null {
   const own = value.startsWith(":(optional)") ? value.slice(":(optional)".length) : value;
   const path = own.startsWith("~/") && home !== undefined ? join(home, own.slice(2)) : own;
-  if (path.startsWith("~") || path.startsWith("%(prefix)/")) return null;
-  const inside = [...place.worktrees].sort((a, b) => b.length - a.length).find((worktree) => path.startsWith(`${worktree}/`));
-  return inside === undefined ? path : `${place.main}${path.slice(inside.length)}`;
+  return path.startsWith("~") || path.startsWith("%(prefix)/") ? null : inMain(path, place);
 }
 
 /** What opens the line that `mergedApart` writes to git's error output for a file its program did not merge. The path follows, to the line's end. */
@@ -327,8 +344,89 @@ exit 0`;
 /** The formats of a signature git knows, by the name that stands in the setting of the program that makes one. */
 const FORMATS = ["openpgp", "x509", "ssh"] as const;
 
-/** Whether one of the settings holds a path, so `startedElsewhere` needs the repository's linked worktrees. */
-export const holdsPath = (settings: readonly Setting[]): boolean => settings.some(([, value]) => value?.includes("/") === true);
+/** The variables of git's environment that name a program, each of which reaches a remote. */
+const NAMING = ["GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "SSH_ASKPASS"] as const;
+
+/** Whether the settings or the environment name anything `startedElsewhere` reads. */
+export const namesProgram = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.length > 0 || NAMING.some((name) => (env[name] ?? "") !== "");
+
+/** Whether one of the settings, or of the variables of `NAMING`, holds a path, so `startedElsewhere` needs the repository's linked worktrees. */
+export const holdsPath = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.some(([, value]) => value?.includes("/") === true) || NAMING.some((name) => env[name]?.includes("/") === true);
+
+/** The variables that name folders where git looks for a program. */
+const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
+
+/** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
+export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));
+
+/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names by a relative path is the one below `main`, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
+export function leadingNowhere(env: NodeJS.ProcessEnv, main: string): NodeJS.ProcessEnv {
+  if (!namesRelative(env) && env.GIT_CONFIG === undefined && env.GIT_CONFIG_PARAMETERS === undefined) return env;
+  const made = { ...env };
+  delete made.GIT_CONFIG;
+  delete made.GIT_CONFIG_PARAMETERS;
+  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => (isAbsolute(folder) ? folder : resolve(main, folder))).join(":");
+  return made;
+}
+
+/** The first word of a command as git parts it into words. */
+function firstWord(command: string): string {
+  const letters = lettersOf(command, false);
+  const blank = ({ is, quote, plain }: Letter): boolean => plain && quote === "" && /\s/u.test(is);
+  const from = letters.findIndex((letter) => !blank(letter));
+  const to = letters.findIndex((letter, at) => at > from && blank(letter));
+  return from === -1 ? "" : letters.slice(from, to === -1 ? undefined : to).map(({ is }) => is).join("");
+}
+
+/** The form of `ssh` that git takes a program of the name for, null for one it asks itself. */
+function sshForm(program: string): string | null {
+  const name = basename(program).toLowerCase().replace(/\.exe$/u, "");
+  return ["ssh", "plink", "tortoiseplink"].includes(name) ? name : null;
+}
+
+/**
+ * Adds to `given` what has each program that reaches a remote start in the
+ * main checkout. `there` is a command that a shell starts there. The helpers
+ * of a login are a list that each file of the configuration adds to, so the
+ * list is emptied and given again in its order, with the empty entry by which
+ * a configuration empties it itself. Git starts the programs that ask for a
+ * password by a path alone, and so does the `ssh` it starts, which is given
+ * the same environment.
+ */
+function reachedElsewhere(given: Elsewhere, settings: readonly Setting[], place: ProgramPlace, env: NodeJS.ProcessEnv, there: (command: string) => string): void {
+  const last = new Map(settings);
+  const [asked, set, alone] = [env.GIT_SSH_COMMAND, last.get("core.sshcommand") ?? undefined, env.GIT_SSH];
+  if (asked) given.variables.GIT_SSH_COMMAND = there(asked);
+  if (set) given.settings.push(["core.sshCommand", there(set)]);
+  // Git starts the program of `GIT_SSH` by its path alone, and only where no command is named.
+  const byPath = asked === undefined && !last.has("core.sshcommand") && Boolean(alone);
+  if (byPath) given.variables.GIT_SSH_COMMAND = `${goesTo(place.main)}${quoted(inMain(alone ?? "", place))}`;
+  const told = env.GIT_SSH_VARIANT ?? last.get("ssh.variant") ?? "auto";
+  const form = byPath ? sshForm(alone ?? "") : sshForm(firstWord(asked ?? set ?? ""));
+  if (told === "auto" && form !== null) given.variables.GIT_SSH_VARIANT = form;
+
+  const helpers = settings.filter(([key, value]) => /^credential\.(?:.*\.)?helper$/su.test(key) && value !== null);
+  if (helpers.some(([, helper]) => helper !== "")) {
+    // What git makes of a helper: a command after `!`, a full path as it stands, and the name of a command `git credential-<name>`.
+    const command = (helper: string): string => (helper.startsWith("!") ? helper.slice(1) : isAbsolute(helper) ? helper : `git credential-${helper}`);
+    given.settings.push(["credential.helper", ""], ...helpers.map(([key, helper]): [string, string] => [key, helper ? `!${there(command(helper))}` : ""]));
+  }
+
+  const asks = (name: string, program: string | null | undefined, gives: (file: string) => void): void => {
+    if (!program) return;
+    const file = starterOf(name);
+    // The environment of a git that a program of Owlery's git started holds the script already.
+    if (program === file) return;
+    gives(file);
+    Object.assign(given.variables, { [STARTS_AT]: place.main, [variableOf(name)]: inMain(program, place) });
+  };
+  asks("asks-git", env.GIT_ASKPASS, (file) => void (given.variables.GIT_ASKPASS = file));
+  asks("asks-core", last.get("core.askpass"), (file) => void given.settings.push(["core.askPass", file]));
+  asks("asks-ssh", env.SSH_ASKPASS, (file) => void (given.variables.SSH_ASKPASS = file));
+
+  const refs = last.get("core.alternaterefscommand");
+  if (refs) given.settings.push(["core.alternateRefsCommand", there(refs)]);
+}
 
 /** Whether a git with the arguments makes a linked worktree, whose files its programs write. */
 export function makesWorktree(args: readonly string[]): boolean {
@@ -339,11 +437,12 @@ export function makesWorktree(args: readonly string[]): boolean {
 /**
  * What git is given for the settings `settings`, those of `ofProgram` in the
  * order git lists them, so that each program starts as the head of this file
- * states. `home` is the person's home in git's environment. A configuration
- * that names no program gives nothing, and so does an empty setting, which
- * names none.
+ * states. `env` is git's environment, whose `HOME` is the person's home. A
+ * configuration and an environment that name no program give nothing, and so
+ * does an empty setting, which names none.
  */
-export function startedElsewhere(settings: readonly Setting[], place: ProgramPlace, home: string | undefined): Elsewhere {
+export function startedElsewhere(settings: readonly Setting[], place: ProgramPlace, env: NodeJS.ProcessEnv): Elsewhere {
+  const home = env.HOME;
   const last = new Map(settings);
   const given: Elsewhere = { settings: [], variables: {} };
   const there = (command: string, percent: boolean): string => `${goesTo(percent ? place.main.replaceAll("%", "%%") : place.main)}${moved(command, place, home, percent)}`;
@@ -372,9 +471,10 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
     // `gpg.program` is the older name of `gpg.openpgp.program`, and the later of the two holds.
     const named = settings.filter(([key]) => key === `gpg.${format}.program` || (format === "openpgp" && key === "gpg.program")).at(-1)?.[1];
     const program = named === undefined || named === null || named === "" ? null : programPath(named, place, home);
-    if (program === null) continue;
-    given.settings.push([`gpg.${format}.program`, starterOf(format)]);
-    Object.assign(given.variables, { [STARTS_AT]: place.main, [variableOf(format)]: program });
+    const name = `signs-${format}`;
+    if (program === null || program === starterOf(name)) continue;
+    given.settings.push([`gpg.${format}.program`, starterOf(name)]);
+    Object.assign(given.variables, { [STARTS_AT]: place.main, [variableOf(name)]: program });
   }
   for (const [name, command] of last) {
     if (/^merge\..*\.driver$/su.test(name) && command !== null && command !== "") given.settings.push([name, mergedApart(command, place, home)]);
@@ -384,6 +484,8 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
   // Git splits this command into its words itself and starts it with no shell.
   if (key.trim() !== "") given.settings.push(["gpg.ssh.defaultKeyCommand", `sh -c 'cd "$0" && exec "$@"' ${quoted(place.main)} ${moved(key, place, home)}`]);
 
+  reachedElsewhere(given, settings, place, env, (command) => there(command, false));
+
   if (last.has("core.fsmonitor") && booleanOf(last.get("core.fsmonitor") ?? null) === null) given.settings.push(["core.fsmonitor", "false"]);
   if (settings.some(([name, value]) => name === "gc.recentobjectshook" && value !== "")) given.settings.push(["maintenance.auto", "false"]);
   return given;
@@ -392,8 +494,8 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
 /** The variable that names the folder the script of `starterOf` goes to. */
 const STARTS_AT = "OWLERY_PROGRAMS_AT";
 
-/** The variable that names the program of a format to its script. */
-const variableOf = (format: string): string => `OWLERY_PROGRAM_${format.toUpperCase()}`;
+/** The variable that names its program to the script `git-<name>`. */
+const variableOf = (name: string): string => `OWLERY_PROGRAM_${name.toUpperCase().replaceAll("-", "_")}`;
 
 /** The folder the scripts of `starterOf` stand in, or null where this process was given none. */
 let starters: string | null = null;
@@ -411,11 +513,11 @@ function ownStarters(): string {
   return is.isDirectory() && is.uid === (process.getuid?.() ?? is.uid) && (is.mode & 0o777) === 0o700 ? folder : mkdtempSync(join(tmpdir(), "owlery-programs-"));
 }
 
-/** The script git starts in the place of the program that signs in a format, which it writes where it does not stand as it should. */
-function starterOf(format: (typeof FORMATS)[number]): string {
+/** The script git starts in the place of a program it would start by a path alone, which it writes where it does not stand as it should. It is named `git-<name>`, by what the program does and which setting names it. */
+function starterOf(name: string): string {
   starters ??= ownStarters();
-  const file = join(starters, `git-signs-${format}`);
-  const text = `#!/bin/sh\n# Owlery's git in a worktree starts the program that signs by this script, which runs it in the main checkout.\ncd "$${STARTS_AT}" || exit 1\nexec "$${variableOf(format)}" "$@"\n`;
+  const file = join(starters, `git-${name}`);
+  const text = `#!/bin/sh\n# Owlery's git in a worktree starts a program by this script, which runs it in the main checkout.\ncd "$${STARTS_AT}" || exit 1\nexec "$${variableOf(name)}" "$@"\n`;
   try {
     if (readFileSync(file, "utf8") === text && (lstatSync(file).mode & 0o100) !== 0) return file;
   } catch {

@@ -11,14 +11,14 @@
 // The settle's worktree is `release-settle-worktree.test.ts`'s, and the
 // person's commit, save and push are `hand-commit.test.ts`'s,
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { earlierReleases } from "../src/daemon/earlier-releases";
-import { CONFIG_OF_HOOKS, hookEnvironment } from "../src/daemon/git-hooks";
+import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
 import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
@@ -534,5 +534,33 @@ describe("the names of the hooks the configuration names", () => {
     expect(await ending).toMatchObject({ code: null, ended: "git commit was ended as Owlery's daemon closed" });
     expect(await held.ended()).toBe(2);
     expect(readFileSync(asked, "utf8")).toBe("config\nconfig\n");
+  });
+});
+
+describe("the files a repository's configuration comes from", () => {
+  it("are each file it includes in one of its worktrees, whether or not it stands, its condition holds or another included file names it, and the files of a worktree's own configuration, past one that git cannot read (S48 of #314)", async () => {
+    const on = item();
+    const common = join(on.repo, ".git");
+    const own = join(common, "worktrees", "item");
+    const other = join(on.base, "other");
+    git(on.repo, "worktree", "add", "--quiet", "--detach", other);
+    const home = join(on.base, "home");
+    write(home, ".gitconfig", `[include]\n\tpath = ~/of-the-home\n[includeIf "onbranch:elsewhere"]\n\tpath = ${join(common, "by-the-person")}\n`);
+    git(on.repo, "config", "include.path", "stands");
+    git(on.repo, "config", "includeIf.gitdir:**/worktrees/other.path", "for-the-other");
+    write(common, "stands", "[include]\n\tpath = team/none\n[user]\n\tname = Team\n");
+    write(common, "for-the-other", "[include]\n\tpath = deep\n");
+    write(common, "deep", "[include\n");
+    write(common, "worktrees/other/config.worktree", "[include]\n\tpath = of-the-other\n");
+    const { GIT_CONFIG_GLOBAL: _, ...env } = process.env;
+    const files = await configurationSources(on.worktree, { ...env, HOME: home });
+    const real = (path: string): string => join(realpathSync(on.repo), ".git", path);
+    expect(files.sort()).toEqual([
+      join(home, ".gitconfig"),
+      join(home, "of-the-home"),
+      join(common, "by-the-person"),
+      ...["config", "stands", "team/none", "for-the-other", "deep", "config.worktree", "worktrees/item/config.worktree", "worktrees/other/config.worktree", "worktrees/other/of-the-other"].map(real),
+    ].sort());
+    expect(existsSync(join(own, "config.worktree"))).toBe(false);
   });
 });
