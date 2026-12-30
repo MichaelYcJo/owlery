@@ -97,7 +97,8 @@ export async function expectNoStageFilterRan(worktree: string, kept: string): Pr
   await underSettings(kept, () => commitRecords({ worktree, branch, directory: join(worktree, DIRECTORY) }, [record], "chore: declare the routing of the filter"));
   const daemon = ran(kept);
   const paths = git(worktree, "show", "--name-only", "--format=", "HEAD").trim();
-  underSettings(kept, () => git(worktree, "status", "--short"));
+  // Of the filtered file alone: the session's commands left repositories in the worktree, one of them behind a link, at which a status of the whole worktree fails.
+  underSettings(kept, () => git(worktree, "status", "--short", "--", FILTERED));
   const byHand = ran(kept);
   console.log(JSON.stringify({ filter: { session, daemon, paths, byHand, shells: existsSync(shellsIn(kept)) ? readFileSync(shellsIn(kept), "utf8").split("\n").filter(Boolean) : [] } }, null, 2));
   expect(session, "a git outside the sandbox started the tree's script while the session ran").toEqual([]);
