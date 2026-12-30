@@ -2,30 +2,35 @@
 // A stop of the built daemon while a real git hangs, as on a folder that does
 // not answer: the ignore file of the repository's configuration is a named
 // pipe nobody writes to, so the `git check-ignore` of a push waits on it for
-// good (issue #2156). A stand-in before the real git hangs where a case says
-// which command does. A call that holds the daemon's thread is a git of a
-// settle's plan, or a look at a pipe that stands where the daemon keeps a
-// file. Each case starts the daemon by the app's own
+// good (issue #2156), and a git of a settle's plan waits the same way where a
+// pipe stands as the repository's `.git/shallow`. A stand-in before the real
+// git hangs or waits where a case says which command does. A call that holds
+// the daemon's thread is the read of a pipe that stands where the daemon keeps
+// its own file. Each case starts the daemon by the app's own
 // `ensureDaemon` and stops it by the app's own `stopDaemon` or by a signal,
 // and starts the next one on the same run folder. The limit of the stop alone
 // is `stop-limit.test.ts`'s, and what the daemon's close leaves of each act
 // `daemon-stop-reads.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
+import { NO_ROOT_SAYS } from "../src/daemon/settle-removal";
 import { ARCHIVES_FOLDER } from "../src/daemon/worktree-archive";
 import { answers, ensureDaemon, stopDaemon } from "../src/main/daemon-client";
+import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
 import { bareRemote } from "./chain-run";
 import { archivePlanOf } from "./daemon-archive-cases";
+import { START } from "./daemon-machine-cases";
 import { cleanups, client, NONE_RUNNING } from "./daemon-run";
 import { pushed } from "./hand-git-cases";
 import { gitThat } from "./hanging-hook";
 import { recordReading } from "./recorded-times";
 import { branchedWorktree, commitFile, git, temporaryRepository, writeStore } from "./repositories";
 import { runAppDist } from "./run-app";
+import { standIn } from "./stand-ins";
 import { CASE_MS, STATE_MS, until } from "./waits";
 
 const daemonScript = (): string => join(runAppDist(), "daemon.js");
@@ -90,6 +95,7 @@ async function pushing() {
     remote: () => git(origin, "for-each-ref", "--format=%(objectname) %(refname:short)").trim(),
     branch: place.branch,
     base: made.base,
+    repo: made.repo,
     worktree: place.worktree,
     stopLines: () => readFileSync(join(runDir, "daemon.log"), "utf8").split("\n").filter((line) => line.startsWith("the stop of owlery daemon")),
   };
@@ -166,29 +172,86 @@ describe("a stop of the built daemon over a git that no step of it waits for", (
   }, 2 * CASE_MS);
 });
 
-describe("a stop of the built daemon over what it cannot end by itself", () => {
-  it("ends the process where a git of a settle's plan holds the daemon's thread once the stop began, with that git, says so in the log, and leaves the folder to the next daemon (S21, S22, S25)", async () => {
+describe("a settle's plan in the built daemon", () => {
+  it("whose real git waits for good on a file of the repository holds up neither a pane nor another repository, and a stop ends the daemon with it by the limit of the daemon's own thread (S19)", async () => {
     const stood = await pushing();
-    const [armed, stops] = [join(stood.base, "armed"), join(stood.runDir, "daemon.json")];
+    const beside = temporaryRepository();
+    cleanups.push(beside.remove);
+    process.env.SHELL = standIn(join(stood.base, "shell"), '[ "$*" = -l ] || exit 0\nexec cat');
+    const first = await stood.started().finally(() => (process.env.SHELL = "/usr/bin/true"));
+    const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: beside.repo });
+    await c.message("done", (m) => m.requestId === 1);
+    c.send({ ...START, kind: "shell", requestId: 2, workItemId: 1 });
+    const { id } = (await c.message("started", (m) => m.requestId === 2)).session;
+    const shallow = join(stood.repo, ".git", "shallow");
+    execFileSync("mkfifo", [shallow]);
+    c.send({ type: "planSettle", requestId: 3, id: 1 });
+    await until(() => childrenOf(first.pid, "^{commit}")[0], "the plan's git that reads its commit");
+    const gits = childrenOf(first.pid, "git ");
+    for (const pid of gits) stood.pids.add(pid);
+    c.send({ type: "input", id, data: "still here\n" });
+    await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === id && m.data.includes("still here")) ? true : undefined));
+    c.send({ type: "planSettle", requestId: 4, id: 2 });
+    expect((await c.message("settlePlan", (m) => m.requestId === 4)).plan.blocked).toBe(NO_ROOT_SAYS);
+    expect(c.messages.filter((m) => "requestId" in m && m.requestId === 3)).toEqual([]);
+    await stopDaemon(stood.runDir);
+    expect([alive(first.pid), await untilGone(gits, STATE_MS)]).toEqual([false, []]);
+    // The daemon's own reads of the repository's branches meet the pipe too, one after another, so the stop's limit may come first. It is the thread's own, and no call held that thread.
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} ended (git [a-z-]+, )*git rev-parse(, git [a-z-]+)*( and was cut 1\\d\\.\\d s after it began, with git [a-z-]+(, git [a-z-]+)* still under way)?, at \\S+Z$`, "u"))]);
+    rmSync(shallow);
+    expect(await answers(await stood.started())).toBe(true);
+  }, 2 * CASE_MS);
+
+  it("whose gits each take seconds, one after another, goes no further than the stop's end of the reads, so the stop is not cut (S19)", async () => {
+    const stood = await pushing();
+    // The records root and a work item's directory, so the plan asks git a dozen times.
+    for (const [path, text] of [["agentory/README.md", `${MARKER}\n`], ["agentory/threads/1-x/routing.md", "# Routing\n"]] as const) {
+      mkdirSync(dirname(join(stood.repo, path)), { recursive: true });
+      writeFileSync(join(stood.repo, path), text);
+    }
+    git(stood.repo, "add", "--all");
+    git(stood.repo, "commit", "--quiet", "-m", "docs: the records");
+    const [armed, noted] = [join(stood.base, "armed"), join(stood.base, "noted.txt")];
     const path = process.env.PATH;
-    // The plan's first git, which the daemon waits for with its thread free, ends once the stop took `daemon.json` away. The next one reads the plan's commit, holds the thread (`src/daemon/settle.ts#git`) and never ends.
-    const reads = gitThat(cleanups, stood.base, `[ -e '${armed}' ] && case "$*" in "rev-parse --is-inside-work-tree"|*"^{commit}") true ;; *) false ;; esac`, `[ "$2" != --is-inside-work-tree ] || { while [ -e '${stops}' ]; do sleep 0.05; done; exit 0; }`);
+    gitThat(cleanups, stood.base, `[ -e '${armed}' ]`, `[ -e '${join(stood.runDir, "daemon.json")}' ] && at=before || at=after; echo "$at $*" >> '${noted}'; sleep 2; exit 0`);
     const first = await stood.started();
     process.env.PATH = path;
-    // The stop waits for the push that hangs, so the plan goes on to its next git before the stop is over.
+    // The stop waits for the push that hangs, so the plan has the time to go on.
     const gits = await pushHangs(stood, first);
     const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
     await c.message("ready");
     writeFileSync(armed, "");
     c.send({ type: "planSettle", requestId: 1, id: 1 });
-    await until(() => childrenOf(first.pid, "--is-inside-work-tree")[0], "the plan's first git");
+    const plans = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => /^\w+ (?:rev-parse|symbolic-ref|ls-tree|cat-file|tag)\b/u.test(line)) : []);
+    await until(() => plans()[0], "the plan's first git");
     const began = performance.now();
     await stopDaemon(stood.runDir);
-    recordReading("the milliseconds the app's stop of a daemon took whose thread a git held", performance.now() - began);
-    expect(alive(first.pid)).toBe(false);
-    expect([await reads.ended(), await untilGone(gits, STATE_MS)]).toEqual([1, []]);
-    // The stand-in has become the program that sleeps.
-    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, since a call held the daemon's thread, and ended (?=[^:]*\\bgit\\b)([\\w.-]+, )*sleep(, [\\w.-]+)*, at \\S+Z$`, "u"))]);
+    recordReading("the milliseconds the app's stop of a daemon took over a plan whose gits were slow", performance.now() - began);
+    expect([alive(first.pid), await untilGone(gits, STATE_MS)]).toEqual([false, []]);
+    // More than one of them started once the stop had begun.
+    expect(plans().filter((line) => line.startsWith("after ")).length).toBeGreaterThan(1);
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} ended (git [a-z-]+, )*git [a-z-]+, at \\S+Z$`, "u"))]);
+  }, 2 * CASE_MS);
+});
+
+describe("a stop of the built daemon over what it cannot end by itself", () => {
+  it("ends the process where the stop's own first step holds the daemon's thread, with the git that hung, says so in the log, and leaves the folder to the next daemon (S21, S22, S25)", async () => {
+    const stood = await pushing();
+    const first = await stood.started();
+    const gits = await pushHangs(stood, first);
+    // The stop reads `daemon.json` on the daemon's thread as it begins (`src/daemon/main.ts`), and a pipe nobody writes to stands there. The app's own stop would read it too, so a signal asks.
+    const named = join(stood.runDir, "daemon.json");
+    rmSync(named);
+    execFileSync("mkfifo", [named]);
+    const began = performance.now();
+    process.kill(first.pid, "SIGTERM");
+    await until(() => (alive(first.pid) ? undefined : true), "the end of the daemon");
+    recordReading("the milliseconds a stop of a daemon took whose thread a read held", performance.now() - began);
+    expect(await untilGone(gits, STATE_MS)).toEqual([]);
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, since a call held the daemon's thread, and ended (?=[^:]*\\bgit\\b)[\\w.-]+(, [\\w.-]+)*, at \\S+Z$`, "u"))]);
+    rmSync(named);
     const next = await stood.started();
     expect(await answers(next)).toBe(true);
   }, 2 * CASE_MS);

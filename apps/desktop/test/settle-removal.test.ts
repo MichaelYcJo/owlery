@@ -8,15 +8,17 @@
 // in a temporary repository, never in Owlery's own. The daemon's handling of
 // the two requests stands in `daemon-settle.test.ts`.
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { setGitLimit } from "../src/daemon/bounded-git";
 import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
 import { endsRowsSays, settleBody } from "../src/daemon/release-settle";
 import { judgedBody } from "../src/daemon/release-settle-judgment";
 import { readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
+import { gitThat, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -233,6 +235,29 @@ describe("the plan of a settle", () => {
       { directory: `${T}/2-q`, why: failed("2-q", quiet) },
       { directory: `${T}/3-d`, why: null },
     ]);
+  });
+
+  it("reads nothing out of a git that came to its limit, at the batch of the records and at a record read alone: the plan, the close's reader and the commit are refused with the command and the limit after that one git, and nothing is removed (#2156, S18, S19)", async () => {
+    const { base, repo } = repository();
+    write(repo, `${T}/1-x/decisions.md`, record(DECIDED));
+    write(repo, `${T}/2-x/decisions.md`, record(OPEN));
+    const commit = commitAll(repo, "docs: the release's records");
+    const { stamp } = await planSettle(repo);
+    const one = git(repo, "rev-parse", `HEAD:${T}/1-x/decisions.md`).trim();
+    setGitLimit(SHORT_LIMIT_MS);
+    cleanups.push(() => setGitLimit());
+    const refused = notEnded("cat-file");
+    for (const [when, act] of [['[ "$*" = "cat-file --batch" ]', "hang"], [`[ "$*" = "cat-file --batch" ] || [ "$*" = "cat-file blob ${one}" ]`, '[ "$2" != --batch ] || exit 1']] as const) {
+      const undo: (() => void)[] = [];
+      const hanging = gitThat(undo, mkdtempSync(join(base, "that-")), when, act);
+      try {
+        for (const read of [() => planSettle(repo), () => readSettledAt(repo, "HEAD"), () => settleRecords(repo, stamp)]) await expect(read(), when).rejects.toThrow(refused);
+        expect(await hanging.ended(), when).toBe(3);
+      } finally {
+        for (const back of undo.reverse()) back();
+      }
+    }
+    expect([head(repo), status(repo), existsSync(join(repo, `${T}/1-x`))]).toEqual([commit, "", true]);
   });
 
   it("keeps a directory whose `gaps.md` holds an open row block, naming the row, one whose memo is of the form before this one, one whose memo holds no block and one whose memo the reader refuses, each with why, and removes one whose rows are closed or that holds `unverified: none`, in the plan and in the close's reader (#1609's A1, A3 to A6)", async () => {

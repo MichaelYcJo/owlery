@@ -3,19 +3,21 @@
 // which directories it keeps and why, and the list of the release's decisions
 // made without asking. The cases read temporary repositories and never
 // Owlery's own.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withCarried } from "../src/daemon/decision-record-text";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
+import { gitThat } from "./hanging-hook";
 import { ownPath } from "./own-repository";
 import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
 import { git, temporaryRepository } from "./repositories";
 import { ENDED, RETURNED, RETURNED_ROW } from "./returned-record";
 import { METHODS, commitFiles, secondRelease, ship } from "./shipped-release";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const SCRIPT = ownPath("apps/desktop/scripts/settle.mjs", __filename);
 // The entry the script bundles, which the script reads by a path of its own, is declared too, so a change of a module its imports reach lists this file.
@@ -79,19 +81,19 @@ function commit(repo: string, subject: string): void {
 }
 
 /** The command's exit and what it printed to each stream. */
-function run(repo: string, ...args: string[]): { code: number; out: string; err: string } {
+async function run(repo: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
   let out = "";
   let err = "";
-  const code = command(args, repo, { out: (text) => (out += text), err: (text) => (err += text) });
+  const code = await command(args, repo, { out: (text) => (out += text), err: (text) => (err += text) });
   return { code, out, err };
 }
 
 describe("the directories a settle keeps", () => {
-  it("keeps a directory whose record holds a reversed decision, and names the decision's id, its line and the reversal's message, in a record whose lines end with a carriage return too", () => {
+  it("keeps a directory whose record holds a reversed decision, and names the decision's id, its line and the reversal's message, in a record whose lines end with a carriage return too", async () => {
     const repo = repository();
     for (const end of ["\n", "\r\n"]) {
       write(repo, "agentory/threads/1-a/decisions.md", record(REVERSED).replaceAll("\n", end));
-      const reading = readSettle(repo);
+      const reading = await readSettle(repo);
       expect(reading.root, end).toBe("agentory");
       expect(reading.kept, end).toEqual([
         {
@@ -99,7 +101,7 @@ describe("the directories a settle keeps", () => {
           rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 }],
         },
       ]);
-      const got = run(repo);
+      const got = await run(repo);
       expect(got.code, end).toBe(1);
       expect(got.out, end).toContain(
         "kept agentory/threads/1-a/\n  agentory/threads/1-a/decisions.md:3: decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.\n",
@@ -107,7 +109,7 @@ describe("the directories a settle keeps", () => {
     }
   });
 
-  it("is run by the package's script, which prints the reading and exits 1 where it keeps a directory", () => {
+  it("is run by the package's script, which prints the reading and exits 1 where it keeps a directory", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(REVERSED));
     const got = spawnSync(process.execPath, [SCRIPT], { cwd: repo, encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
@@ -116,10 +118,22 @@ describe("the directories a settle keeps", () => {
     expect(got.status).toBe(1);
   });
 
-  it("keeps a directory whose record holds an open question, and names the question's id and its text, each row in the record's order", () => {
+  it("run by the package's script, ends the git it waits for where a signal ends it, as Ctrl-C does (#2156)", async () => {
+    const repo = repository();
+    const hanging = gitThat(cleanups, dirname(repo), '[ "$1" = ls-tree ]', "hang");
+    const script = spawn(process.execPath, [SCRIPT], { cwd: repo, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
+    cleanups.push(() => void script.kill("SIGKILL"));
+    const over = new Promise((done) => script.once("exit", (code, signal) => done([code, signal])));
+    await until(() => (hanging.hung().length > 0 ? true : undefined), "the script's git, which hangs");
+    script.kill("SIGINT");
+    expect(await over).toEqual([null, "SIGINT"]);
+    expect(await hanging.ended()).toBe(1);
+  });
+
+  it("keeps a directory whose record holds an open question, and names the question's id and its text, each row in the record's order", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(OPEN, REVERSED));
-    expect(readSettle(repo).kept).toEqual([
+    expect((await readSettle(repo)).kept).toEqual([
       {
         directory: "agentory/threads/1-a",
         rows: [
@@ -128,71 +142,71 @@ describe("the directories a settle keeps", () => {
         ],
       },
     ]);
-    const got = run(repo);
+    const got = await run(repo);
     expect(got.code).toBe(1);
     expect(got.out).toContain("kept agentory/threads/1-a/\n  agentory/threads/1-a/decisions.md:3: question 2 is open; asks: May the run push the branch to `origin`?\n");
   });
 
-  it("keeps a directory whose record holds a stage's question with no ruling, and names the question's id, that it has none and what it asks, whatever a decision that is no ruling on it says; a question that has its ruling keeps nothing, a decision the person took up again or a step they took among the rulings (#2009, S9, S10)", () => {
+  it("keeps a directory whose record holds a stage's question with no ruling, and names the question's id, that it has none and what it asks, whatever a decision that is no ruling on it says; a question that has its ruling keeps nothing, a decision the person took up again or a step they took among the rulings (#2009, S9, S10)", async () => {
     const repo = repository();
     const file = "agentory/threads/1-a/decisions.md";
     const kept = [{ directory: "agentory/threads/1-a", rows: [ASKED_ROW] }];
     for (const other of [[], [["decision: 2 chosen", "decided: The kept file.", "grounds: On question 1: It is there.", "by: crafter", "state: decided"]], [["decision: 3 chosen", "decided: Another.", "grounds: On question 11: It is there.", "by: orchestrator", "state: decided"]]]) {
       write(repo, file, record(ASKED, ...other));
-      expect(readSettle(repo).kept).toEqual(kept);
-      const got = run(repo);
+      expect((await readSettle(repo)).kept).toEqual(kept);
+      const got = await run(repo);
       expect([got.code, got.out.includes(`kept agentory/threads/1-a/\n  ${file}:3: ${ASKED_ROW.why}\n`)]).toEqual([1, true]);
     }
     const step = ["step: 2", "does: Read the flag's page.", "how: Open it.", "grounds: On question 1: The flag is a service's.", "by: orchestrator", "state: taken"];
     for (const ruling of [ruledBy("state: decided"), ruledBy("state: applied 0123abc", "reversal: Another file."), step]) {
       write(repo, file, record(ASKED, ruling));
-      expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+      expect([(await readSettle(repo)).kept, (await run(repo)).code]).toEqual([[], 0]);
     }
     // A ruling the person reversed keeps the directory as any reversed decision does, and the question adds no row.
     write(repo, file, record(ASKED, ruledBy("state: reversed", "reversal: Another file.")));
-    expect(readSettle(repo).kept.map(({ rows }) => rows.map(({ decision }) => decision))).toEqual([[2]]);
+    expect((await readSettle(repo)).kept.map(({ rows }) => rows.map(({ decision }) => decision))).toEqual([[2]]);
   });
 
-  it("keeps a directory whose record holds a step that files an issue and stands `left`, one an earlier build left for a round's findings too, and names the step's id and what it does; one the person marked taken, a kept finding and any other step keep nothing (#2015 S23)", () => {
+  it("keeps a directory whose record holds a step that files an issue and stands `left`, one an earlier build left for a round's findings too, and names the step's id and what it does; one the person marked taken, a kept finding and any other step keep nothing (#2015 S23)", async () => {
     const repo = repository();
     const file = "agentory/threads/1-a/decisions.md";
     write(repo, file, record([...FILES, "state: left"], [...FOLLOWS, "state: left"], KEPT, PUBLISHES));
     commit(repo, "docs: the findings");
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
-    const got = run(repo);
+    expect((await readSettle(repo)).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
+    const got = await run(repo);
     expect([got.code, got.out.includes(`kept agentory/threads/1-a/\n  ${file}:3: ${FILES_ROW.why}\n  ${file}:12: ${FOLLOWS_ROW.why}\n`)]).toEqual([1, true]);
     write(repo, file, record([...FILES, "state: taken"], [...FOLLOWS, "state: left"], KEPT, PUBLISHES));
-    expect(readSettle(repo).kept.map(({ rows }) => rows)).toEqual([[FOLLOWS_ROW]]);
+    expect((await readSettle(repo)).kept.map(({ rows }) => rows)).toEqual([[FOLLOWS_ROW]]);
     write(repo, file, record([...FILES, "state: taken"], [...FOLLOWS, "state: taken"], KEPT, PUBLISHES));
-    expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+    expect([(await readSettle(repo)).kept, (await run(repo)).code]).toEqual([[], 0]);
     // A record git holds decides where the working tree lacks it, as a settle that was stopped leaves it.
     rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
+    expect((await readSettle(repo)).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [FILES_ROW, FOLLOWS_ROW] }]);
   });
 
-  it("keeps a directory whose record holds a reversal the fix pass did not carry out while its step is left, in one row at the decision that holds both texts and both presses, and not once that step is taken or the decision carried, its step still left (#2048 S9, S10)", () => {
+  it("keeps a directory whose record holds a reversal the fix pass did not carry out while its step is left, in one row at the decision that holds both texts and both presses, and not once that step is taken or the decision carried, its step still left (#2048 S9, S10)", async () => {
     const repo = repository();
     const file = "agentory/threads/1-a/decisions.md";
     write(repo, file, RETURNED);
     commit(repo, "docs: a pass's word");
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 1, ...RETURNED_ROW }] }]);
-    expect(run(repo).out).toContain(`${file}:1: ${RETURNED_ROW.why}\n`);
+    expect((await readSettle(repo)).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 1, ...RETURNED_ROW }] }]);
+    expect((await run(repo)).out).toContain(`${file}:1: ${RETURNED_ROW.why}\n`);
     for (const ended of [ENDED, withCarried(RETURNED, 1, "#12")]) {
       write(repo, file, ended);
-      expect([readSettle(repo).kept, run(repo).code], ended).toEqual([[], 0]);
+      expect([(await readSettle(repo)).kept, (await run(repo)).code], ended).toEqual([[], 0]);
     }
   });
 
-  it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", () => {
+  it("keeps a directory whose step that files an issue does not read, by the refusal, and names the steps beside it that do (#2015 S23)", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record([...FILES, "state: filed"], [...FOLLOWS, "state: left"]));
-    expect(readSettle(repo).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string, posts: `the reader refuses the line${MENDED}` }, FOLLOWS_ROW] }]);
+    expect((await readSettle(repo)).kept).toEqual([{ directory: "agentory/threads/1-a", rows: [{ line: 9, why: expect.stringContaining("the reader refuses the line: `state: filed`") as string, posts: `the reader refuses the line${MENDED}` }, FOLLOWS_ROW] }]);
   });
 
-  it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", () => {
+  it("keeps a directory whose record holds a block the reader refuses, and names the refusal's line and reason", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 scope", "decided: No push.", "grounds: None asked.", "state: undone"]));
-    expect(readSettle(repo).kept).toEqual([
+    expect((await readSettle(repo)).kept).toEqual([
       {
         directory: "agentory/threads/1-a",
         rows: [
@@ -204,21 +218,21 @@ describe("the directories a settle keeps", () => {
         ],
       },
     ]);
-    const { code, out } = run(repo);
+    const { code, out } = await run(repo);
     // The command says what ends the row, as the dialog does (#2023, S6).
     expect([code, out]).toEqual([1, expect.stringContaining(MENDED)]);
   });
 
-  it("stops with exit 2 and names the record where a `decisions.md` cannot be read, and keeps reading nothing as a record with nothing open", () => {
+  it("stops with exit 2 and names the record where a `decisions.md` cannot be read, and keeps reading nothing as a record with nothing open", async () => {
     const repo = repository();
     mkdirSync(join(repo, "agentory/threads/1-a/decisions.md"), { recursive: true });
-    expect(() => readSettle(repo)).toThrow("agentory/threads/1-a/decisions.md cannot be read");
-    const got = run(repo);
+    await expect(readSettle(repo)).rejects.toThrow("agentory/threads/1-a/decisions.md cannot be read");
+    const got = await run(repo);
     expect([got.code, got.out]).toEqual([2, ""]);
     expect(got.err).toContain("agentory/threads/1-a/decisions.md cannot be read");
   });
 
-  it("stops with exit 2 and names the link where a `decisions.md` links to nothing, `threads/` links to nothing, or a work item's directory is a link, and reads none of them as nothing", () => {
+  it("stops with exit 2 and names the link where a `decisions.md` links to nothing, `threads/` links to nothing, or a work item's directory is a link, and reads none of them as nothing", async () => {
     for (const [made, said] of [
       [(repo: string) => symlinkSync("nowhere.md", join(repo, "agentory/threads/1-a/decisions.md")), "agentory/threads/1-a/decisions.md cannot be read: it is a link to nothing"],
       [(repo: string) => symlinkSync("nowhere", join(repo, "agentory/threads")), "agentory/threads cannot be read: it is a link to nothing"],
@@ -234,16 +248,16 @@ describe("the directories a settle keeps", () => {
       const repo = repository();
       if (said.startsWith("agentory/threads/")) write(repo, "agentory/threads/1-a/routing.md", "# Routing: 1-a\n");
       made(repo);
-      expect(() => readSettle(repo), said).toThrow(said);
-      const got = run(repo);
+      await expect(readSettle(repo), said).rejects.toThrow(said);
+      const got = await run(repo);
       expect([got.code, got.out, got.err], said).toEqual([2, "", `settle: ${said}\n`]);
     }
   });
 
-  it("names a notice of the reader at its line and keeps nothing for it", () => {
+  it("names a notice of the reader at its line and keeps nothing for it", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", ["# Decisions and questions", "", `${F}iadd decision`, "decision: 1 route", F, ""].join("\n"));
-    const reading = readSettle(repo);
+    const reading = await readSettle(repo);
     expect(reading.kept).toEqual([]);
     expect(reading.notices).toEqual([
       {
@@ -252,23 +266,23 @@ describe("the directories a settle keeps", () => {
         why: "not read: `" + F + "iadd decision` opens a fence like an `aicd` block and is not one, so its lines are no fields; an `aicd` block opens with three backticks and `aicd` or `iadd` alone on the line",
       },
     ]);
-    const got = run(repo);
+    const got = await run(repo);
     expect(got.code).toBe(0);
     expect(got.out).toContain("notice agentory/threads/1-a/decisions.md:3: not read: ");
     expect(got.out).not.toContain("kept agentory/threads/");
   });
 
-  it("keeps a directory whose batch waits, an open question of the batch being an open row, and keeps none for a batch that held no question or whose questions are answered", () => {
+  it("keeps a directory whose batch waits, an open question of the batch being an open row, and keeps none for a batch that held no question or whose questions are answered", async () => {
     const repo = repository();
     const asked = ["question: 1", "asks: Which route does this work item take?", "grounds: The person left the route to the orchestrator.", "asked: batch", "sets: route", "option: `Whole Owl Chain`", "option: `Inspection only`", "default: `Whole Owl Chain`"];
     write(repo, "agentory/threads/1-a/decisions.md", record([...asked, "state: open"]));
     write(repo, "agentory/threads/2-b/decisions.md", record(["batch: none", 'grounds: The person chose the route in the "New work item" form, and the route runs no design stage.']));
     write(repo, "agentory/threads/3-c/decisions.md", record([...asked, "state: answered", "answer: Inspection only"]));
-    const reading = readSettle(repo);
+    const reading = await readSettle(repo);
     expect([reading.kept, reading.notices]).toEqual([[{ directory: "agentory/threads/1-a", rows: [{ line: 3, why: "question 1 is open; asks: Which route does this work item take?", ends: { row: { is: "question", id: 1 }, does: ["answer", "carry"], asks: "Which route does this work item take?", options: [{ label: "Whole Owl Chain", implies: "" }, { label: "Inspection only", implies: "" }], default: "Whole Owl Chain" } }] }], []]);
   });
 
-  it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", () => {
+  it("keeps no directory whose decisions are decided, applied or carried and whose questions are answered, nor one without a record", async () => {
     const repo = repository();
     write(
       repo,
@@ -283,14 +297,14 @@ describe("the directories a settle keeps", () => {
     write(repo, "agentory/threads/2-b/routing.md", "# Routing\n");
     // A file under `threads/` is no work item's directory.
     write(repo, "agentory/threads/notes.md", "# Notes\n");
-    const reading = readSettle(repo);
+    const reading = await readSettle(repo);
     expect([reading.kept, reading.notices, reading.release.map((item) => item.id)]).toEqual([[], [], ["1-a", "2-b"]]);
-    const got = run(repo);
+    const got = await run(repo);
     expect(got.code).toBe(0);
     expect(got.out).toContain("Kept no directory.\n");
   });
 
-  it("keeps a directory by the record HEAD holds where the working tree lacks the record, removed with its directory or alone, as a settle stopped before its commit leaves it, and stops where HEAD holds that record or its directory as a link", () => {
+  it("keeps a directory by the record HEAD holds where the working tree lacks the record, removed with its directory or alone, as a settle stopped before its commit leaves it, and stops where HEAD holds that record or its directory as a link", async () => {
     for (const removed of ["agentory/threads/1-a", "agentory/threads/1-a/decisions.md"]) {
       const repo = repository();
       write(repo, "agentory/threads/1-a/routing.md", "# Routing: 1-a\n");
@@ -298,14 +312,14 @@ describe("the directories a settle keeps", () => {
       write(repo, "agentory/threads/2-b/decisions.md", record(OPEN));
       commit(repo, "chore: two kept work items");
       rmSync(join(repo, removed), { recursive: true });
-      expect(readSettle(repo).kept, removed).toEqual([
+      expect((await readSettle(repo)).kept, removed).toEqual([
         {
           directory: "agentory/threads/1-a",
           rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 }],
         },
         { directory: "agentory/threads/2-b", rows: [OPEN_ROW] },
       ]);
-      const got = run(repo);
+      const got = await run(repo);
       expect(got.code, removed).toBe(1);
       expect(got.out, removed).toContain("kept agentory/threads/1-a/\n  agentory/threads/1-a/decisions.md:3: decision 1 is reversed; ");
     }
@@ -320,12 +334,12 @@ describe("the directories a settle keeps", () => {
       commit(repo, "chore: a work item that is a link");
       rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
       const said = `${link} is a link in HEAD, and the settle reads a record only where one stands`;
-      expect(() => readSettle(repo), link).toThrow(said);
-      expect(run(repo), link).toEqual({ code: 2, out: "", err: `settle: ${said}\n` });
+      await expect(readSettle(repo), link).rejects.toThrow(said);
+      expect(await run(repo), link).toEqual({ code: 2, out: "", err: `settle: ${said}\n` });
     }
   });
 
-  it("keeps and names a directory whose plan leaves a phase open beside a closed one, and one whose memo's open row names a later part, on any branch, committed or not, and exits 1 for them; it names no other row of a memo, and none once the records name no part (#2010's S7, S9, S22)", () => {
+  it("keeps and names a directory whose plan leaves a phase open beside a closed one, and one whose memo's open row names a later part, on any branch, committed or not, and exits 1 for them; it names no other row of a memo, and none once the records name no part (#2010's S7, S9, S22)", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062", ""));
     write(repo, "agentory/threads/2-m/gaps.md", partMemo("open"));
@@ -334,30 +348,30 @@ describe("the directories a settle keeps", () => {
       { directory: "agentory/threads/1-p", rows: [PHASE_2_ROW] },
       { directory: "agentory/threads/2-m", rows: [PART_ROW] },
     ];
-    expect(readSettle(repo).kept).toEqual(kept);
-    const got = run(repo);
+    expect((await readSettle(repo)).kept).toEqual(kept);
+    const got = await run(repo);
     expect(got.code).toBe(1);
     expect(got.out).toContain(`kept agentory/threads/1-p/\n  agentory/threads/1-p/: ${PHASE_2_ROW.why}\nkept agentory/threads/2-m/\n  agentory/threads/2-m/: ${PART_ROW.why}\nKept 2 directories with an open row.\n`);
     commit(repo, "feat: the first parts");
     git(repo, "switch", "--quiet", "-c", "feat/other");
-    expect(readSettle(repo).kept).toEqual(kept);
+    expect((await readSettle(repo)).kept).toEqual(kept);
     // What HEAD holds decides where the working tree lacks the file, as for a record.
     rmSync(join(repo, "agentory/threads/1-p"), { recursive: true });
     rmSync(join(repo, "agentory/threads/2-m/gaps.md"));
-    expect(readSettle(repo).kept).toEqual(kept);
+    expect((await readSettle(repo)).kept).toEqual(kept);
     write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062", "deferred #7"));
     write(repo, "agentory/threads/2-m/gaps.md", partMemo("closed"));
-    expect([readSettle(repo).kept, run(repo).code]).toEqual([[], 0]);
+    expect([(await readSettle(repo)).kept, (await run(repo)).code]).toEqual([[], 0]);
   });
 
-  it("stops with exit 2 and names the file where a plan or a memo cannot be read, or HEAD holds one as a link the working tree lacks, and reads no plan where a file stands in the place of its folder (#2010)", () => {
+  it("stops with exit 2 and names the file where a plan or a memo cannot be read, or HEAD holds one as a link the working tree lacks, and reads no plan where a file stands in the place of its folder (#2010)", async () => {
     for (const [file, said] of [
       ["1-a/frame/plan.md", "agentory/threads/1-a/frame/plan.md cannot be read: EISDIR"],
       ["1-a/gaps.md", "agentory/threads/1-a/gaps.md cannot be read: EISDIR"],
     ] as const) {
       const repo = repository();
       mkdirSync(join(repo, "agentory/threads", file), { recursive: true });
-      expect(run(repo), said).toEqual({ code: 2, out: "", err: `settle: ${said}\n` });
+      expect(await run(repo), said).toEqual({ code: 2, out: "", err: `settle: ${said}\n` });
     }
     for (const link of ["1-a/frame/plan.md", "1-a/frame", "1-a/gaps.md"]) {
       const repo = repository();
@@ -365,19 +379,19 @@ describe("the directories a settle keeps", () => {
       symlinkSync("../elsewhere", join(repo, "agentory/threads", link));
       commit(repo, "chore: a link");
       rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
-      expect(run(repo).err, link).toBe(`settle: agentory/threads/${link} is a link in HEAD, and the settle reads a record only where one stands\n`);
+      expect((await run(repo)).err, link).toBe(`settle: agentory/threads/${link} is a link in HEAD, and the settle reads a record only where one stands\n`);
     }
     const repo = repository();
     write(repo, "agentory/threads/1-a/frame", "no folder\n");
-    expect(readSettle(repo).kept).toEqual([]);
+    expect((await readSettle(repo)).kept).toEqual([]);
   });
 
-  it("reads nothing and keeps nothing in a repository that holds no records root, and says so", () => {
+  it("reads nothing and keeps nothing in a repository that holds no records root, and says so", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     write(made.repo, "agentory/threads/1-a/decisions.md", record(REVERSED));
-    expect(readSettle(made.repo)).toEqual({ root: null, kept: [], notices: [], since: null, release: [] });
-    const got = run(made.repo);
+    expect(await readSettle(made.repo)).toEqual({ root: null, kept: [], notices: [], since: null, release: [] });
+    const got = await run(made.repo);
     expect(got.code).toBe(0);
     expect(got.out).toContain("The repository holds no records root.\n");
   });
@@ -408,9 +422,9 @@ describe("the release's decisions made without asking", () => {
     return { repo, before };
   }
 
-  it("lists the decisions of the work items no earlier release shipped, opening with a count per kind, and names a pull request where the commit that added the routing names one", () => {
+  it("lists the decisions of the work items no earlier release shipped, opening with a count per kind, and names a pull request where the commit that added the routing names one", async () => {
     const { repo } = released();
-    const reading = readSettle(repo);
+    const reading = await readSettle(repo);
     expect(reading.since).toBe("v0.0.1");
     expect(reading.release.map((item) => [item.id, item.pullRequest, item.decisions.map((decision) => decision.id)])).toEqual([
       ["2-b", null, [1, 2]],
@@ -446,50 +460,50 @@ describe("the release's decisions made without asking", () => {
         "",
       ].join("\n"),
     );
-    const got = run(repo, "--list");
+    const got = await run(repo, "--list");
     expect([got.code, got.out, got.err]).toEqual([0, listMarkdown(reading), ""]);
   });
 
-  it("leaves out of a decision's grounds what each finding put off costs, since a release's pull request and its note carry the list", () => {
+  it("leaves out of a decision's grounds what each finding put off costs, since a release's pull request and its note carry the list", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: Round 1's open `should` findings are weighed: round-1#1 follow-up.", "grounds: On round 1's record at blob 0123456789ab: round-1#1: It changes a stored field. What each finding put off costs a person: round-1#1 `exposes`.", "by: orchestrator", "state: decided"]));
     commit(repo, "feat: add 1-a (#3)");
-    const got = run(repo, "--list");
+    const got = await run(repo, "--list");
     expect(got.out).toContain("It changes a stored field.\n");
     expect(got.out).not.toContain("exposes");
   });
 
-  it("gives a reversal a fix pass did not carry out as returned, with the person's words (#2048)", () => {
+  it("gives a reversal a fix pass did not carry out as returned, with the person's words (#2048)", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 default", "decided: No signature.", "grounds: None asked.", "state: returned", "reversal: Sign them with my key.", "answer: No key."]));
     commit(repo, "feat: add 1-a (#3)");
-    expect(run(repo, "--list").out).toContain("  - State: `returned`: Sign them with my key.\n");
+    expect((await run(repo, "--list")).out).toContain("  - State: `returned`: Sign them with my key.\n");
   });
 
-  it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", () => {
+  it("lists the work items added since the ref `--since` names, and every work item where no release tag stands", async () => {
     const { repo, before } = released();
-    const ids = (since?: string): string[] => readSettle(repo, since).release.map((item) => item.id);
-    expect(ids(before)).toEqual(["1-a", "2-b", "3-c"]);
-    expect(run(repo, "--list", "--since", before).out).toContain("### 1-a (#3)\n");
+    const ids = async (since?: string): Promise<string[]> => (await readSettle(repo, since)).release.map((item) => item.id);
+    expect(await ids(before)).toEqual(["1-a", "2-b", "3-c"]);
+    expect((await run(repo, "--list", "--since", before)).out).toContain("### 1-a (#3)\n");
     git(repo, "tag", "--delete", "v0.0.1");
-    expect(readSettle(repo).since).toBe(null);
-    expect(ids()).toEqual(["1-a", "2-b", "3-c"]);
-    expect(run(repo).out).toContain("\nThe release's work items are every work item: no release tag shares a commit with HEAD.\n");
+    expect((await readSettle(repo)).since).toBe(null);
+    expect(await ids()).toEqual(["1-a", "2-b", "3-c"]);
+    expect((await run(repo)).out).toContain("\nThe release's work items are every work item: no release tag shares a commit with HEAD.\n");
   });
 
-  it("takes the previous release from the newest tag on HEAD's own line, a tag on HEAD itself among them, so a release tagged at HEAD has no work item", () => {
+  it("takes the previous release from the newest tag on HEAD's own line, a tag on HEAD itself among them, so a release tagged at HEAD has no work item", async () => {
     const { repo } = released();
-    expect(readSettle(repo).since).toBe("v0.0.1");
+    expect((await readSettle(repo)).since).toBe("v0.0.1");
     git(repo, "tag", "v0.0.2");
-    expect(readSettle(repo)).toMatchObject({ since: "v0.0.2", release: [] });
+    expect(await readSettle(repo)).toMatchObject({ since: "v0.0.2", release: [] });
   });
 
-  it("stops with exit 2 where git cannot read the ref `--since` names, and with its usage where a flag is unknown, `--apply` and `--released-at` among them, or a ref is missing", () => {
+  it("stops with exit 2 where git cannot read the ref `--since` names, and with its usage where a flag is unknown, `--apply` and `--released-at` among them, or a ref is missing", async () => {
     const { repo } = released();
-    expect(() => readSettle(repo, "v9.9.9")).toThrow("v9.9.9");
-    const unread = run(repo, "--since", "v9.9.9");
+    await expect(readSettle(repo, "v9.9.9")).rejects.toThrow("v9.9.9");
+    const unread = await run(repo, "--since", "v9.9.9");
     expect([unread.code, unread.out]).toEqual([2, ""]);
     expect(unread.err).toContain("v9.9.9");
     for (const [args, wrong] of [
@@ -499,31 +513,31 @@ describe("the release's decisions made without asking", () => {
       [["--list", "--apply"], "settle does not know `--apply`"],
       [["--released-at", "HEAD"], "settle does not know `--released-at`"],
     ] as const) {
-      expect(run(repo, ...args), args.join(" ")).toEqual({ code: 2, out: "", err: `${wrong}\nusage: settle [--list] [--since <ref>]\n` });
+      expect(await run(repo, ...args), args.join(" ")).toEqual({ code: 2, out: "", err: `${wrong}\nusage: settle [--list] [--since <ref>]\n` });
     }
   });
 
-  it("names each block of the release the reader refuses in the list's count and on the error stream, and `--list` exits 1 for it", () => {
+  it("names each block of the release the reader refuses in the list's count and on the error stream, and `--list` exits 1 for it", async () => {
     const UNDONE = ["decision: 2 scope", "decided: No push.", "grounds: None asked.", "state: undone"];
     const WHY = "the reader refuses the line: `state: undone` does not read whole as `state: <value>`: a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`";
     const repo = repository();
     write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"], UNDONE));
     write(repo, "agentory/threads/2-b/decisions.md", record(UNDONE));
-    const reading = readSettle(repo);
+    const reading = await readSettle(repo);
     expect(reading.release.map((item) => [item.id, item.refused])).toEqual([
       ["1-a", [{ line: 14, why: WHY }]],
       ["2-b", [{ line: 7, why: WHY }]],
     ]);
     const listed = listMarkdown(reading);
     expect(listed.startsWith("- `route`: 1 decision, 0 reversed by the person\n- Not listed: 2 blocks the reader cannot read (`agentory/threads/1-a/decisions.md:14`, `agentory/threads/2-b/decisions.md:7`)\n\n### 1-a\n"), listed).toBe(true);
-    const got = run(repo, "--list");
+    const got = await run(repo, "--list");
     expect(got).toEqual({ code: 1, out: listed, err: `settle: not listed agentory/threads/1-a/decisions.md:14: ${WHY}\nsettle: not listed agentory/threads/2-b/decisions.md:7: ${WHY}\n` });
     // A release whose only block the reader refuses does not say it holds no decision.
     rmSync(join(repo, "agentory/threads/1-a"), { recursive: true });
-    expect(listMarkdown(readSettle(repo))).toBe("- Not listed: 1 block the reader cannot read (`agentory/threads/2-b/decisions.md:7`)\n");
+    expect(listMarkdown(await readSettle(repo))).toBe("- Not listed: 1 block the reader cannot read (`agentory/threads/2-b/decisions.md:7`)\n");
   });
 
-  it("writes each value of the record as the record holds it, escaping outside code spans what Markdown reads as markup, and keeping the code spans the record writes", () => {
+  it("writes each value of the record as the record holds it, escaping outside code spans what Markdown reads as markup, and keeping the code spans the record writes", async () => {
     const repo = repository();
     write(
       repo,
@@ -535,7 +549,7 @@ describe("the release's decisions made without asking", () => {
       ),
     );
     write(repo, "agentory/threads/2-*b*/decisions.md", record(["decision: 1 default", "decided: English.", "grounds: The key.", "state: decided"]));
-    expect(listMarkdown(readSettle(repo))).toBe(
+    expect(listMarkdown(await readSettle(repo))).toBe(
       [
         "- `route`: 1 decision, 1 reversed by the person",
         "- `default`: 1 decision, 0 reversed by the person",
@@ -564,10 +578,10 @@ describe("the release's decisions made without asking", () => {
     );
   });
 
-  it("says so where the release holds no decision made without asking", () => {
+  it("says so where the release holds no decision made without asking", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/routing.md", "# Routing: 1-a\n");
-    expect(listMarkdown(readSettle(repo))).toBe("No decision was made without asking in this release.\n");
+    expect(listMarkdown(await readSettle(repo))).toBe("No decision was made without asking in this release.\n");
   });
 });
 
@@ -620,7 +634,7 @@ describe("a release's branch read as settled at a commit", () => {
       standIn(join(bin, "git"), `case " $* " in *" ${refused} "*) echo "fatal: refused" >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
       vi.stubEnv("PATH", `${bin}:${path}`);
       await expect(readSettledAt(repo, head), refused).rejects.toThrow("fatal: refused");
-      expect(() => readSettle(repo), refused).toThrow("fatal: refused");
+      await expect(readSettle(repo), refused).rejects.toThrow("fatal: refused");
       vi.unstubAllEnvs();
     }
     git(repo, "tag", "--delete", "v0.0.1");
@@ -633,7 +647,7 @@ describe("a release's branch read as settled at a commit", () => {
   it.each(METHODS)("reads a second release on one branch as the work the first did not ship, where the first was shipped by a %s and its tag's merge never came back: the list leaves out the directory it kept, and the close waits for it no longer once nothing keeps it (#1744's S1, S2)", async (how) => {
     const repo = repository();
     secondRelease(repo, how);
-    expect([readSettle(repo).since, readSettle(repo).release.map(({ id }) => id), readSettle(repo).kept.map(({ directory }) => directory)]).toEqual(["v0.1.0", ["2-new"], ["agentory/threads/1-kept"]]);
+    expect([(await readSettle(repo)).since, (await readSettle(repo)).release.map(({ id }) => id), (await readSettle(repo)).kept.map(({ directory }) => directory)]).toEqual(["v0.1.0", ["2-new"], ["agentory/threads/1-kept"]]);
     git(repo, "rm", "--quiet", "agentory/threads/1-kept/decisions.md");
     commit(repo, "docs: the question was answered");
     expect([(await readSettledAt(repo, "HEAD")).since, await waits(repo)]).toEqual(["v0.1.0", ["2-new"]]);
@@ -681,7 +695,7 @@ describe("a release's branch read as settled at a commit", () => {
     git(repo, "tag", "v0.10.0-rc.1");
     git(repo, "tag", "v0.10.0");
     git(repo, "switch", "--quiet", "release/next");
-    expect([readSettle(repo).since, readSettle(repo).release]).toEqual(["v0.10.0", []]);
+    expect([(await readSettle(repo)).since, (await readSettle(repo)).release]).toEqual(["v0.10.0", []]);
     git(repo, "tag", "--delete", "v0.1.0", "v0.2.0", "v0.10.0", "v0.10.0-rc.1");
     git(repo, "tag", "v1.0.0", "HEAD^{tree}");
     git(repo, "switch", "--quiet", "--orphan", "other");
@@ -698,17 +712,17 @@ describe("a release's branch read as settled at a commit", () => {
     commitFiles(repo, "feat: two first parts (#1)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", ""), [`${T}/1-p/routing.md`]: "# Routing: 1-p\n", [`${T}/1-p/decisions.md`]: decided, [`${T}/2-m/gaps.md`]: partMemo("open") });
     ship(repo, how, "release/next", "main", "v0.1.0");
     commitFiles(repo, "feat: other work (#2)", { [`${T}/3-n/frame/plan.md`]: planOf("831c70062", "") });
-    const listed = (since?: string): string[] => readSettle(repo, since).release.map(({ id }) => id);
+    const listed = async (since?: string): Promise<string[]> => (await readSettle(repo, since)).release.map(({ id }) => id);
     // The part under way is no work of the release's list, but the first part this release added is.
-    expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([[], ["3-n"], ["3-n"]]);
+    expect([await waits(repo), await listed(), await listed("v0.1.0")]).toEqual([[], ["3-n"], ["3-n"]]);
     commitFiles(repo, "feat: the last parts (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "`0123abcd`"), [`${T}/2-m/gaps.md`]: partMemo("closed") });
-    expect([await waits(repo), listed(), listed("v0.1.0")]).toEqual([["1-p", "2-m"], ["1-p", "2-m", "3-n"], ["1-p", "2-m", "3-n"]]);
-    expect(run(repo).out).toMatch(/\nThe release's work items are those that no release up to v0\.1\.0 shipped, and those that shipped with a part still to merge, or with another plan, and name no such part now\.\n\n- `route`: 1 decision, 0 reversed by the person\n\n### 1-p \(#1\)\n/u);
+    expect([await waits(repo), await listed(), await listed("v0.1.0")]).toEqual([["1-p", "2-m"], ["1-p", "2-m", "3-n"], ["1-p", "2-m", "3-n"]]);
+    expect((await run(repo)).out).toMatch(/\nThe release's work items are those that no release up to v0\.1\.0 shipped, and those that shipped with a part still to merge, or with another plan, and name no such part now\.\n\n- `route`: 1 decision, 0 reversed by the person\n\n### 1-p \(#1\)\n/u);
     // A second squash of one branch meets the first, and a person resolves it to what the branch holds.
     if (how === "squash") git(repo, "tag", "v0.2.0", git(repo, "commit-tree", "release/next^{tree}", "-p", "main", "-m", "Release v0.2.0").trim());
     else ship(repo, how, "release/next", "main", "v0.2.0");
     commitFiles(repo, "docs: a line of the memo of work that shipped whole (#4)", { [`${T}/2-m/gaps.md`]: `${partMemo("closed")}\nA line.\n` });
-    expect([await waits(repo), listed()]).toEqual([[], []]);
+    expect([await waits(repo), await listed()]).toEqual([[], []]);
   });
 
   it("keeps, and then waits for and lists, a work item that shipped whole and kept, whose plan a later release opens again with one more phase and then closes (#2010)", async () => {
@@ -718,7 +732,7 @@ describe("a release's branch read as settled at a commit", () => {
     const persons = (state: "open" | "closed"): string => partMemo(state).replace("a later part:", "the person:");
     commitFiles(repo, "feat: a work item in one part (#1)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062"), [`${T}/1-p/gaps.md`]: persons("open") });
     git(repo, "tag", "v0.1.0");
-    const reads = async (): Promise<unknown> => [readSettle(repo).kept.map(({ directory }) => directory), await waits(repo), readSettle(repo).release.map(({ id }) => id)];
+    const reads = async (): Promise<unknown> => [(await readSettle(repo)).kept.map(({ directory }) => directory), await waits(repo), (await readSettle(repo)).release.map(({ id }) => id)];
     commitFiles(repo, "docs: the person's row (#2)", { [`${T}/1-p/gaps.md`]: persons("closed") });
     expect(await reads()).toEqual([[], [], []]);
     commitFiles(repo, "docs: a second part (#3)", { [`${T}/1-p/frame/plan.md`]: planOf("831c70062", "") });
@@ -745,7 +759,7 @@ describe("a release's branch read as settled at a commit", () => {
     commit(repo, "feat: the second part (#2)");
     const said = `1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cannot read its object ${object}`;
     await expect(readSettledAt(repo, "HEAD")).rejects.toThrow(said);
-    expect(run(repo).err).toContain(`settle: 1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cat-file blob ${object} failed`);
+    expect((await run(repo)).err).toContain(`settle: 1-p/gaps.md of the earlier release's commit ${shipped} cannot be read: git cat-file blob ${object} failed`);
     // With another plan than the one that shipped, the directory did not ship whole, whatever that memo held.
     write(repo, "agentory/threads/1-p/frame/plan.md", planOf("831c70062"));
     commit(repo, "docs: a plan (#3)");
