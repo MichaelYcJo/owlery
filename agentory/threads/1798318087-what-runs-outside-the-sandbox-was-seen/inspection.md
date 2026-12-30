@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-The rows are of the second pull request, which holds phase 3 alone. The tables of the first pull request's inspection (#2184) stand in this file as commit `63038ab54` holds it, and its verdict blocks stand below. `<scratch>` is the inspector's scratch directory, and each run stood in a clone there of `bc89471b7`, with the installed packages copied. After that commit `fc0c336ff` changed `trail/gate.md` and one row of `gaps.md` alone.
+The rows are of the second pull request, which holds phase 3 alone. The tables of the first pull request's inspection (#2184) stand in this file as commit `63038ab54` holds it, and its verdict blocks stand below. `<scratch>` is the inspector's scratch directory, and each run stood in a clone there of `bc89471b7`, with the installed packages copied. The row on the case that holds the fix of `round-10#1` was taken at `9d19dbb2b`. Between the two, `89da99a0d` changed that case and `docs/architecture.md:624` with its Korean twin, and the rest are records.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -13,7 +13,7 @@ The rows are of the second pull request, which holds phase 3 alone. The tables o
 | The ready line lists what the command by hand lists, and ends with another code than 0 where the command fails | `trail/rounds/round-10.md`, `## Probes` | the line of `prompts.ts#listingLine` since `43a972a84` run by `sh`, compared with `node apps/desktop/scripts/tests-reading.mjs` over the same paths; and the line with a command that does not stand | holds: code 0, 591 files, no difference; code 1 for the missing command |
 | The refused terminal of a role's session is reached only with an input of its own (`2c6b7bbbe`, which no round read) | `gaps.md`, unverified 4 | a probe, `test_tmp_script.py`: `script -q /dev/null true` with a socket as the shell's input, with and without `< /dev/null`, outside a sandbox and under one that refuses a terminal | holds: without it `script` ends at "Operation not supported on socket" before it opens a terminal; with it the terminal opens, and the sandbox refuses it with the "Operation not permitted" that `role-session.test.ts:890` asserts. The change is of the stand-in command alone and of no format another program reads |
 | The fix of `round-10#1`: a listed file is left out only where a run of the session has run it since the last commit that changed a path it reads, an entry of `Heavy commands` for the whole suite takes no file off, and a later commit has the files of its paths run again | `trail/rounds/round-10.md:40` | `6231035b0` read against the finding | holds as text, at `apps/desktop/role-bundle/skills/verify/SKILL.md:264` to `:270`. It alters no format another program reads |
-| A case holds that rule (the first judged clause of a small change) | the same fix | `verify/SKILL.md` as `d1306ad50` holds it, before the fix, then `node scripts/test-in-electron.mjs test/role-bundle-texts.test.ts`; `git diff d1306ad50 HEAD -- apps/desktop/test` | does not hold: all 33 cases pass with the fix taken out, and no case was added or changed for it. The only path of the tests changed since is `role-session-cases.ts` |
+| A case holds that rule, and the sentence on a file the branch changed | `trail/rounds/round-11.md`, `## Confirmations`, and `89da99a0d` | in a clone of `9d19dbb2b`: `agentic red --from d1306ad50` over `apps/desktop/role-bundle/skills/verify/SKILL.md` with `test/role-bundle-texts.test.ts`; then `agentic mutate` on the same file with four breaks, one in each of the sentences that `89da99a0d` pins | holds: 1 case fails and 32 pass on the text before the fix, at the sentence the fix changed, and all pass at HEAD; 4 mutants, 4 red |
 | Nothing of what `## Removes` names stands | `frame/design.md`, `## Removes`, and `trail/phases/phase-3.md`, "Removed beside" | `git grep` for `runListing`, `LISTING_LIMIT`, `listsHere`, `Lists`, `isFileIn` and `NO_LISTING`, and for each statement on the listing of test files in the documents, the source, the scripts and the role bundle, which is a sample | holds: no unit is left, and no sentence found says that Owlery runs the command |
 | No program that a stage's commit can name runs outside a sandbox for a prompt | `trail/rounds/round-10.md`, `## Confirmations` | `git grep` for each start of a process in `apps/desktop/src`, and the callers of `gate.ts#startGate` read | holds: a command of the repository is started at `daemon-gate.ts:432` and `chain-command-stages.ts:736`, both a check. What git's configuration names stays open in `gaps.md` and `changelog.md` |
 
@@ -25,7 +25,7 @@ The pull request is a part of #314 and closes no issue.
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| The policy states what the daemon runs from a worktree outside the sandbox and why, or the daemon runs it bounded | `docs/architecture.md:159` and `:624`, with the Korean edition | holds for the listing: the daemon and the chain command run it no more, and the crafter's session does. One sentence of `:624` on a command that fails is not what the role bundle says, which the verdict names |
+| The policy states what the daemon runs from a worktree outside the sandbox and why, or the daemon runs it bounded | `docs/architecture.md:159` and `:624`, with the Korean edition | holds for the listing: the daemon and the chain command run it no more, and the crafter's session does. `:624` gives the two ways of a command that fails as `verify/SKILL.md` does |
 | Whatever is chosen is pinned by a case | `chain-build.test.ts` and `comment-stages.test.ts` for the daemon, `chain-command-stages.test.ts` for the chain command, `build-stages.test.ts` for the line | holds |
 | No program a stage wrote runs outside the sandbox by a commit of the daemon's before a round, or the person, has read it | the diff of `apps/desktop/src`, which touches no commit | holds as the first pull request left it. The programs git's configuration names stay open, as `gaps.md` and `changelog.md:19` say |
 | The hooks of a repository whose hooks the stage did not touch go on, or the documents and the release note say what changes | `changelog.md:1` to `:21`, against HEAD | holds: nothing merged since #2184 changed what its first part says, and its sentence on the checks names them alone |
@@ -35,9 +35,7 @@ The merge `2835257d8` kept both sides of the paragraphs it met in both editions 
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `frame/questions.md`, the row Q3, reads `open` | Row 4 of `gaps.md` is closed by the run that answers it: this repository's command runs under the sandbox |
+No note.
 
 ```aicd
 target: 1f71e71e2e93218538ef8f38f93879db3fd7efcd against 2c3b17365d8c8d49b79a64664ee09c0bd9c8d23a
@@ -57,4 +55,9 @@ Verdict: cleared
 ```aicd
 target: fc0c336ff655c44f43261fc6743cff1b44800634 against 43a972a84528d00a90061172cb003cfad3cba868
 Verdict: withheld reason: (1) `round-10#1`: no case holds what its fix `6231035b0` changed at `apps/desktop/role-bundle/skills/verify/SKILL.md:264` to `:270`, that a listed test file is left out only where a run of the session has run it since the last commit that changed a path it reads, that an entry of `Heavy commands` for the whole suite takes no file off the list, and that the files listed for a later commit's paths run once more. With the text before the fix, every case of `apps/desktop/test/role-bundle-texts.test.ts` passes, where that file's case on the same paragraph, at line 244, holds three other sentences of it. The fix itself is right. (2) `docs/architecture.md:624` says "Where the command fails, the crafter searches for the test files itself and says so in the closing memo", and `docs/architecture.ko.md:624` says the same. `apps/desktop/role-bundle/skills/verify/SKILL.md:274` to `:276` says otherwise where the command's words name a file the branch changed: the crafter changes that file, commits it and runs the line again, and searches only where they name anything else
+```
+
+```aicd
+target: 9d19dbb2bc38ed2f006918f31df4f34bbaee9ee4 against 43a972a84528d00a90061172cb003cfad3cba868
+Verdict: withheld reason: no broad run at HEAD: the newest run of `trail/gate.md` names `bc89471b7`, and `89da99a0d` after it changes `apps/desktop/test/role-bundle-texts.test.ts`, `docs/architecture.md` and `docs/architecture.ko.md`. The audit found no other reason, and the two of the block above are answered
 ```
