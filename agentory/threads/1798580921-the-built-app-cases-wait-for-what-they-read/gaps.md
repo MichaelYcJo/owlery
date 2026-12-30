@@ -61,7 +61,8 @@ state: open
 unverified: 8
 item: Phase 6, S13: that the built-app files pass with the window past the small display of GitHub's runner. The job reading, which the Verified by cell names, does not run on a pull request whose branch a work item names
 answerer: before the preflight: a draft pull request into main whose check.yml runs the job app, as Q2 of frame/questions.md was run, with the commits of this phase in it
-state: open
+state: closed
+closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on S13, whose draft #2214 ran the built-app files three times at `1209dff97`, which holds `c956b3f31`, and passed each time with 687 cases
 ```
 
 ```aicd
