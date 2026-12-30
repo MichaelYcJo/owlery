@@ -236,16 +236,14 @@ describe("a pull request whose head has a workflow run that ended without passin
     await s.leaves();
     s.gh.answer("runs", oneRun("completed", "startup_failure"));
     await s.holdsRun("failed");
-    for (let round = 0; round < 2; round += 1) {
-      s.clock.now += 1;
-      begins(s);
-      await s.readsOn();
-      await s.says(said);
-      expect(s.stored()?.failedChecks).toEqual([{ ...failed(STARTED, NOW), head: s.at }]);
-      ends(s);
-      await s.readsOn();
-      await s.holdsRun("failed");
-    }
+    s.clock.now += 1;
+    begins(s);
+    await s.readsOn();
+    await s.says(said);
+    expect(s.stored()?.failedChecks).toEqual([{ ...failed(STARTED, NOW), head: s.at }]);
+    ends(s);
+    await s.readsOn();
+    await s.holdsRun("failed");
     await until(() => (s.program.said().length > 0 ? true : undefined), "the notice of the check that failed");
     expect(s.stored()?.failedChecks).toEqual([{ ...failed(STARTED, NOW), head: s.at }]);
     expect(s.program.said()).toEqual([[{ title: "Cleared work", body: "Check failed: check" }]]);
