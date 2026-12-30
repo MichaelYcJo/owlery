@@ -8,6 +8,7 @@
 // `daemon-ends.test.ts`.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BuiltApp, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { readKeyboard } from "./keyboard-trail";
 import { STATE_MS, until } from "./waits";
 
@@ -37,7 +38,7 @@ describe("a failed call of the built app's harness", () => {
     await app.reload(RUNNING, "the daemon's state in the page loaded again");
   });
 
-  it("says nothing of the daemon while the daemon the app started runs, and then in a wait, an evaluate and a click that failed how it ended, before and after the next daemon stands", async () => {
+  it("says nothing of the daemon while the daemon the app started runs, and then in a failed wait, before and after the next daemon stands, and in a failed evaluate, press and reload how it ended", async () => {
     await app.until(RUNNING, "the daemon's state");
     const missing = "#no-such-element";
     expect(await failure(app.until("false", "nothing", 300))).toBe("the window never showed nothing");
@@ -51,7 +52,12 @@ describe("a failed call of the built app's harness", () => {
     await app.until(RUNNING, "the state of the next daemon");
     const line = `; the daemon ended under the case: owlery daemon ${String(next)} started at \\S+ after daemon ${String(first)} ended without stopping$`;
     expect(await failure(app.until("false", "nothing", 0))).toMatch(new RegExp(`^the window never showed nothing; the page loaded anew under the case, .*${line}`, "u"));
-    expect(await failure(app.evaluate("null.nothing"))).toMatch(new RegExp(line, "u"));
+    expect(await failure(app.evaluate("null.nothing"))).toMatch(new RegExp(`the page loaded anew under the case, .*${line}`, "u"));
     expect(await failure(app.click(missing, {}, 0))).toMatch(new RegExp(`^the click of ${missing} was not sent in 0 s: .*${line}`, "u"));
+    expect(await failure(app.press(missing, 0))).toMatch(new RegExp(`^the held press of ${missing} was not sent in 0 s: .*${line}`, "u"));
+    expect(await failure(app.key(missing, KEYS.Escape, 0))).toMatch(new RegExp(`^the key Escape of ${missing} was not sent in 0 s: .*${line}`, "u"));
+    expect(await failure(app.type(missing, "words", 0))).toMatch(new RegExp(`^the text "words" of ${missing} was not sent in 0 s: .*${line}`, "u"));
+    // The last call, since it leaves a page the harness did not wait for.
+    expect(await failure(app.reload("false", "a page that shows nothing", 0))).toMatch(new RegExp(`^the window never showed a page that shows nothing${line}`, "u"));
   });
 });
