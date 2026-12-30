@@ -35,23 +35,29 @@ function folder(): string {
 const session = (keys: string): string => `{${keys}"kSCSecuritySessionID"=100023,"kCGSSessionSystemSafeBoot"=No,"kCGSSessionIDKey"=257,"kCGSSessionUserNameKey"="person","CGSSessionUniqueSessionUUID"="8B43A05A-0000-0000-0000-000000000000"}`;
 /** The keys of a session that stands on the console with its login done. */
 const ON_CONSOLE = '"kCGSSessionOnConsoleKey"=Yes,"kCGSessionLoginDoneKey"=Yes,';
+/** What a session says of itself while its screen is locked. */
+const IS_LOCKED = '"CGSSessionScreenIsLocked"=Yes,';
 /** What `ioreg` prints of the registry's root, where the console is locked or not, with the sessions given. */
 const printed = (locked: "Yes" | "No", sessions: string[]): string =>
   ["+-o Root  <class IORegistryEntry, id 0x100000100, retain 35>", "    {", '      "IOKitBuildVersion" = "Darwin Kernel Version 25.6.0"', '      "IOConsoleUsersSeed" = <0200000000000000>', `      "IOConsoleLocked" = ${locked}`, `      "IOConsoleUsers" = (${sessions.join(",")})`, '      "IOKitDiagnostics" = {"Instance allocation"=15503040,"Classes"={"IOService"=1}}', "    }", "", ""].join("\n");
 
-const LOCKED = printed("Yes", [session(`"CGSSessionScreenIsLocked"=Yes,"CGSSessionScreenLockedTime"=1798660000,${ON_CONSOLE}`)]);
+const LOCKED = printed("Yes", [session(`${IS_LOCKED}"CGSSessionScreenLockedTime"=1798660000,${ON_CONSOLE}`)]);
 const UNLOCKED = printed("No", [session(ON_CONSOLE)]);
 
 describe("the reading of the lock", () => {
   it("says locked for the text of a locked screen, and for no other", () => {
     expect(lockedIn(LOCKED)).toBe(true);
     // A second person is logged in, and the one on the console locked the screen.
-    expect(lockedIn(printed("Yes", [session('"CGSSessionScreenIsLocked"=Yes,"kCGSSessionOnConsoleKey"=No,"kCGSessionLoginDoneKey"=Yes,'), session(`"CGSSessionScreenIsLocked"=Yes,${ON_CONSOLE}`)]))).toBe(true);
+    expect(lockedIn(printed("Yes", [session(`${IS_LOCKED}"kCGSSessionOnConsoleKey"=No,"kCGSessionLoginDoneKey"=Yes,`), session(`${IS_LOCKED}${ON_CONSOLE}`)]))).toBe(true);
     const others = {
       unlocked: UNLOCKED,
       "the login window, with no session": printed("Yes", []),
       "the login window, in a session whose login is not done": printed("Yes", [session('"kCGSSessionOnConsoleKey"=Yes,"kCGSessionLoginDoneKey"=No,')]),
+      "a session whose login is not done, though it says that its screen is locked": printed("Yes", [session(`${IS_LOCKED}"kCGSSessionOnConsoleKey"=Yes,"kCGSessionLoginDoneKey"=No,`)]),
       "the login window, over the session of a person who is off the console": printed("Yes", [session('"kCGSSessionOnConsoleKey"=Yes,"kCGSessionLoginDoneKey"=No,'), session('"kCGSSessionOnConsoleKey"=No,"kCGSessionLoginDoneKey"=Yes,')]),
+      "an open screen, beside the session of a person off the console whose screen is locked": printed("Yes", [session(`${IS_LOCKED}"kCGSSessionOnConsoleKey"=No,"kCGSessionLoginDoneKey"=Yes,`), session(ON_CONSOLE)]),
+      "an open screen as the system goes to sleep": printed("Yes", [session(ON_CONSOLE)]),
+      "a lock whose time has not come": printed("No", [session(`${IS_LOCKED}${ON_CONSOLE}`)]),
       "a system that lists neither": '+-o Root  <class IORegistryEntry>\n    {\n      "IOKitBuildVersion" = "Darwin"\n    }\n',
       nothing: "",
     };

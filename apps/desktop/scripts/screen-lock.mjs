@@ -25,14 +25,16 @@ const READ_BYTES = 16 * 1024 * 1024;
 
 /**
  * Whether the text `ioreg` printed of the registry's root says that the screen
- * of a person who is logged in is locked. `IOConsoleLocked` is `Yes` at the
- * login window too, where nobody's screen is locked, so a session that stands
- * on the console with its login done has to be listed beside it.
+ * in use is locked. `IOConsoleLocked` is `Yes` at the login window too, as the
+ * system goes to sleep, and where a person who is off the console locked
+ * theirs. So the session that stands on the console with its login done has to
+ * say itself that its screen is locked. That alone is not enough either: the
+ * kernel leaves `IOConsoleLocked` at `No` until the time of the lock has come.
  */
 export function lockedIn(/** @type {string} */ printed) {
   if (!/^[\s|]*"IOConsoleLocked" = Yes\s*$/mu.test(printed)) return false;
   const sessions = /^[\s|]*"IOConsoleUsers" = \((.*)\)\s*$/mu.exec(printed)?.[1] ?? "";
-  return sessions.split("},{").some((session) => session.includes('"kCGSSessionOnConsoleKey"=Yes') && session.includes('"kCGSessionLoginDoneKey"=Yes'));
+  return sessions.split("},{").some((session) => session.includes('"kCGSSessionOnConsoleKey"=Yes') && session.includes('"kCGSessionLoginDoneKey"=Yes') && session.includes('"CGSSessionScreenIsLocked"=Yes'));
 }
 
 /**
