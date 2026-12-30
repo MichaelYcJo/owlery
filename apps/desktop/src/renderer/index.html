@@ -1113,6 +1113,8 @@
       #answer-words:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
       #answer-words:read-only { color: var(--ink-faint); }
       :is(#answer-ends, #daemon-ends) { display: grid; min-height: 2.8em; margin-bottom: var(--space-4); }
+      /* Three lines, those of the wait, so the dialog keeps its height at the press. */
+      #daemon-ends { min-height: 4.2em; }
       :is(#answer-ends, #daemon-ends) > * { grid-area: 1 / 1; min-width: 0; min-height: 0; margin-bottom: 0; line-height: 1.4; }
       /* The dialog that publishes a draft release (./publish-draft.ts), as wide as the dialog of the settle: under its heading the repository's name in the secondary colour and the tag in the fixed-width face, the sentence of the note's range wrapped, the note in a field of several lines in the form of a field, which scrolls inside its own box, and the box that marks the release latest in the form of a dialog's choice. */
       #publish-draft-dialog { width: min(720px, 92vw); }

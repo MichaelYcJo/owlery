@@ -14,7 +14,7 @@ import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, silentBehindDialog, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
@@ -491,7 +491,8 @@ function openDaemonEnding(chosen: DaemonEnd): void {
  * Where the daemon did not hear the end, the dialog says so and offers the end
  * by force, with the keyboard back on the button that ends nothing, and the
  * next press asks for that. It hands no edit over again: the daemon was sent
- * each at the first press. Where the person closed the dialog meanwhile,
+ * each at the first press. Where the person closed the dialog meanwhile, or
+ * opened it again since, the status line says what came of the press, and
  * nothing is offered.
  */
 function endDaemon(): void {
@@ -506,10 +507,13 @@ function endDaemon(): void {
       if (then === "restart") window.location.reload();
       return;
     }
-    if (opening !== openings) return;
+    if (opening !== openings || !daemonDialog.open) {
+      tell(typeof answer === "string" ? answer : silentBehindDialog(then, answer.held));
+      return;
+    }
     byId("daemon-waits").textContent = "";
     if (typeof answer === "string") DAEMON.error.textContent = answer;
-    else if (daemonDialog.open) {
+    else {
       silent = answer.held;
       showDaemonEnding();
       byId("daemon-cancel").focus();

@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, silentBehindDialog, sizeWords } from "../src/renderer/view/removal";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
@@ -275,9 +275,16 @@ describe("daemonSilent", () => {
 });
 
 describe("daemonWaits", () => {
-  it("says from the press until the answer what Owlery waits for, and that closing the dialog takes nothing back", () => {
-    expect(daemonWaits(false)).toBe("Owlery is asking its background process to stop and waits for it. Closing this dialog does not take that back.");
-    expect(daemonWaits(true)).toBe("Owlery is ending its background process and waits until it is gone. Closing this dialog does not take that back.");
+  it("says from the press until the answer what Owlery waits for, that closing the dialog takes nothing back, and where a process that does not stop is told then", () => {
+    expect(daemonWaits(false)).toBe("Owlery is asking its background process to stop and waits for it. Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.");
+    expect(daemonWaits(true)).toBe("Owlery is ending its background process and waits until it is gone. Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.");
+  });
+});
+
+describe("silentBehindDialog", () => {
+  it("names in the status line the process that did not hear a restart or a quit whose dialog was closed, what did not come of it, and the entry that offers its end", () => {
+    expect(silentBehindDialog("restart", 4242)).toBe("Owlery's background process, process 4242, does not answer, so Owlery did not restart it. Choose \"Restart Daemon…\" again to end the process.");
+    expect(silentBehindDialog("quit", 4242)).toBe("Owlery's background process, process 4242, does not answer, so Owlery did not quit. Choose \"Quit Owlery Completely…\" again to end the process.");
   });
 });
 
