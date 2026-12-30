@@ -4,15 +4,16 @@
 // whose git is ended settles once the processes went, which takes a loaded
 // machine as long as it takes. So a case that says that no kill was waited
 // for reads that none was sent, and one that says that the kill came with the
-// grace reads the longest wait asked for after the first signal.
+// grace reads the longest wait asked for between the two signals.
 import { vi } from "vitest";
 
 /**
  * Notes, from this call until the cleanup given to `cleanups` runs, each
  * signal this process sends to a process group, in order, and each timer it
- * sets after the first of them. `longestWait` gives the longest of those
- * timers in milliseconds, 0 where there is none. The polls of `waits.ts` are
- * among them, and are far shorter than a grace.
+ * sets. `longestWait` gives the longest timer set between the first of the
+ * signals and the last, in milliseconds, 0 where there is none. A git that
+ * runs after the last signal has a limit of its own, which is no wait for the
+ * signal.
  */
 export function signalsSent(cleanups: (() => unknown)[]): { signals: () => (string | number)[]; longestWait: () => number } {
   const kill = vi.spyOn(process, "kill");
@@ -23,8 +24,9 @@ export function signalsSent(cleanups: (() => unknown)[]): { signals: () => (stri
   return {
     signals: () => sent().map(({ name }) => name),
     longestWait: () => {
-      const first = sent()[0]?.order ?? Infinity;
-      return Math.max(0, ...timer.mock.calls.flatMap(([, ms], at) => ((timer.mock.invocationCallOrder[at] ?? 0) > first ? [ms ?? 0] : [])));
+      const orders = sent().map(({ order }) => order);
+      const between = (order: number): boolean => order > Math.min(...orders) && order < Math.max(...orders);
+      return Math.max(0, ...timer.mock.calls.flatMap(([, ms], at) => (between(timer.mock.invocationCallOrder[at] ?? 0) ? [ms ?? 0] : [])));
     },
   };
 }
