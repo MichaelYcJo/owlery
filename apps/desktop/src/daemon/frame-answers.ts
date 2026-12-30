@@ -19,6 +19,7 @@ import { fileAt } from "./commit-reads";
 import { RECORD_FILE } from "./decision-record";
 import { LINES_WITH_ENDS, type QuestionBlock, owedWords, oneLine, readDecisionRecord } from "./decision-record-text";
 import { openQuestions, rawCellsOf } from "./frame-questions";
+import { textAsCommitted } from "./given-back";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 
@@ -154,10 +155,13 @@ export function answeredRowsAlone(head: string | null, questions: string, commit
  * worktree holds owes (`framerAnswersWritten`) into the work item's
  * `frame/questions.md`, and says whether the commit that carries the record
  * carries the file too: the record owes such an answer, and the worktree's
- * file differs from HEAD's and holds that answer's row, written by this try or
- * an earlier one. So a try that failed after the write carries the file at the
- * next try, and writes no row a second time where the file also changed in
- * another way between the tries. It reads git only where the record holds such an
+ * file is HEAD's with the rows of those answers and nothing else but the days
+ * of its answered rows, written by this try or an earlier one. A file that
+ * holds another change takes the rows and stays out of the commit, for
+ * whoever commits that change. So a try that failed after the write carries the
+ * file at the next try, and writes no row a second time where the file also
+ * changed in another way between the tries. The file is read with the line ends
+ * git commits it with (`given-back.ts#textAsCommitted`) and keeps its own. It reads git only where the record holds such an
  * answer, throws nothing, and where the file cannot be read or written, holds
  * no row an answer finds, or the answer's reading is refused, leaves the file
  * as it stood and names the work item and why in the daemon's log. The commit
@@ -175,21 +179,24 @@ export async function writeFrameAnswers(worktree: string, directory: string, now
     const owed = owedFramerAnswers(committed, record);
     if (owed.length === 0) return false;
     const file = join(directory, FRAME_FOLDER, QUESTIONS_FILE);
-    const questions = repositoryFileText(file);
-    if (questions === null) {
+    const stood = repositoryFileText(file);
+    if (stood === null) {
       console.error(`work item ${work}: the row of a framer's answer was not written: the frame holds no ${QUESTIONS_FILE}`);
       return false;
     }
-    const head = await fileAt(worktree, "HEAD", relative(worktree, file));
+    const path = relative(worktree, file);
+    const head = await fileAt(worktree, "HEAD", path);
+    const questions = await textAsCommitted(worktree, path, stood, head);
     // The rows come from the file HEAD holds, so a try after a failed commit writes no row a second time and a row keeps the day of its first write; a file the worktree changed in another way takes the rows as it stands, but for each row an earlier try wrote there, which it keeps as written.
     const fresh = framerAnswersWritten(head ?? questions, committed, record, dayOf(now));
     const early = head !== null && questions !== head && sameButDays(questions, fresh.text);
     const { text: next, says } = head === null || questions === head || early ? fresh : framerAnswersWritten(questions, committed, record, dayOf(now), head);
     for (const why of says) console.error(`work item ${work}: the row of a framer's answer was not written: ${why}`);
     const kept = early ? questions : next;
-    if (kept !== questions) writeRecordFile(worktree, file, kept);
-    // The commit carries the file where it differs from HEAD's and holds the row of an owed answer, written by this try or an earlier one; a file the person edited with no such row is left as it stood, uncommitted.
-    return head !== null && kept !== head && says.length < owed.length;
+    // Git turned every line end of a file it reads with other ends than the worktree holds, so the rows are written with the worktree's.
+    if (kept !== questions) writeRecordFile(worktree, file, questions === stood ? kept : kept.replaceAll("\n", "\r\n"));
+    // The rows alone are Owlery's, so the commit carries the file where nothing else differs from HEAD's.
+    return head !== null && kept !== head && says.length < owed.length && sameButDays(kept, fresh.text);
   } catch (error) {
     console.error(`work item ${work}: the row of a framer's answer was not written: ${error instanceof Error ? error.message : String(error)}`);
     return false;

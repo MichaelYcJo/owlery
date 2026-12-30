@@ -7,7 +7,9 @@
 // the send of comments (`comment-send.ts#sendRefused`) ask this module, each
 // with an ending of its own, and are refused. The daemon's start is not
 // refused over a record that Owlery's own stage or judgment left there and
-// that the chain's next run takes up again (`ownLeft`).
+// that the chain's next run takes up again (`ownLeft`), nor over the text that
+// was put back of what a cut stage's session committed, which that start names
+// no more (`cut-session-records.ts#CutSessionRecords.standsGiven`).
 //
 // The module reads the worktree, git and the run folder, and writes nothing.
 import { lstatSync } from "node:fs";

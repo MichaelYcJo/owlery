@@ -97,7 +97,7 @@ export interface ChainRunUses {
   isClosed: () => boolean;
   /** The acts of other subjects the chain's run calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "works">;
-  route: Pick<RouteSubject, "commitRouteChange" | "routeModelsOf">;
+  route: Pick<RouteSubject, "commitForChain" | "routeModelsOf">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes" | "leftStep" | "withdrawn">;
   word: Pick<WordSubject, "inWorktree" | "commitName" | "commitWords">;
   machine: Pick<MachineSubject, "settleHold">;
@@ -113,7 +113,7 @@ export interface ChainRunUses {
   /** The acts of the chain's stage the run calls (`daemon-chain-stage.ts#ChainStageSubject`). */
   chainStage: Pick<ChainStageSubject, "runStage" | "launchReads" | "skeletonAt" | "inspectorUnchanged" | "inspectorAccepted" | "chainCommit" | "placeOf" | "turnOf" | "pastHold">;
   /** Tells what a stage left that the daemon's end cut (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`). */
-  cutFiles: Pick<CutStageFilesSubject, "beforeStage">;
+  cutFiles: Pick<CutStageFilesSubject, "beforeCommits" | "beforeStage">;
   /** The release a work item belongs to, which the frame stage's prompt reads (`daemon-releases.ts#ReleasesSubject.releaseOf`). */
   releases: Pick<ReleasesSubject, "releaseOf">;
   /** Runs the broad gate of a work item's chain (`daemon-gate.ts#GateSubject.runGate`). */
@@ -244,7 +244,7 @@ export class ChainRunSubject {
    * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then waits, before any commit of the turn, for a git an earlier daemon
    * left that holds the worktree's index (`left-git.ts#leftGitEnds`), for as long as one commit may take. It then finishes the commit of a stage's record that the daemon's end cut or that was refused once, where the daemon kept one
    * (`cut-commit.ts#finishCut`), with no session, and reads the records again. One it cannot finish it takes back, and commits the decision that says why, before the stage runs again. It then commits the person's change of the route in
-   * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
+   * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitForChain`), waits for a session that began to work meanwhile, and stops where the change stays uncommitted,
    * and the branch's new name that none holds yet (`daemon-word.ts#WordSubject.commitName`), whose refusal stops the chain,
    * and tells what a stage left that the daemon's end cut
    * (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`),
@@ -401,13 +401,20 @@ export class ChainRunSubject {
         }
         // The git a daemon that ended left holds the index until each program it waits for ends, and every commit below would be refused, so the turn waits for it and then opens again (`left-git.ts#leftGitEnds`).
         if (await leftGitEnds(opened.held, this.cutActs)) continue;
+        // What the session of a stage that the daemon's end cut did to the records is put back and told before any commit takes it along.
+        if (await this.cutFiles.beforeCommits(opened.held)) {
+          first = false;
+          continue;
+        }
         // A stage's commit the daemon's end cut, or that was refused once, is finished before anything else of the work item is committed or read, and the records are then read again (`cut-commit.ts#finishCut`).
         if (await finishCut(opened.held, this.cutActs)) {
           first = false;
           continue;
         }
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
-        await this.route.commitRouteChange(opened.held, true);
+        const routed = await this.route.commitForChain(opened.held);
+        if (routed.is === "stops") throw new ChainStop(routed.says);
+        if (routed.is === "turns") continue;
         // Then the branch's new name no commit holds, so no stage and no pull request starts at a head whose routing names the old branch.
         const named = await this.word.commitName(workItemId);
         if (named.is === "stops") throw new ChainStop(named.says);
