@@ -6,12 +6,13 @@
 // retries, and the turn of a worktree's commits. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
-// (`WordUses`). What it alone reads and writes stands here. What the person's
-// answers decide at the message and at the write, from what the subject reads,
-// stands in `word-taken.ts`, and what the commit of the words decides at its
-// turn, in `word-commit.ts`.
+// (`WordUses`). What it alone reads and writes stands here, but for what it
+// last read of what each work item owes a commit of, which stands in
+// `owed-reads.ts`. What the person's answers decide at the message and at the
+// write, from what the subject reads, stands in `word-taken.ts`, and what the
+// commit of the words decides at its turn, in `word-commit.ts`.
 import type { WebSocket } from "ws";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { PaneStage, WordOwed } from "../shared/protocol-work-item";
 import type { BatchItem } from "../shared/batch";
@@ -22,21 +23,21 @@ import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText } from "./daemon-text";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
-import { holdsWords, type OwedWords, owedWords, readDecisionRecord, withStepTaken } from "./decision-record-text";
+import { holdsWords, type OwedWords, readDecisionRecord, withStepTaken } from "./decision-record-text";
 import { withPersonsReversal } from "./chain/reversal-answers";
 import { writeRecordFile } from "./record-writer";
 import { type BatchRecord, needsWord } from "./request-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { commitPaths, whyNoCommit } from "./worktree-stands";
-import { fileAt } from "./commit-reads";
 import { RECORDS_LEFT_REFUSED, overCommitted, recordsLeft } from "./session-left";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, folderGoneSays, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
-import { nameOwed, nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
+import { nameRefusedSays, nameTurn, owedCount, wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 import { answerRefusedSays, answersMove, answersOf, notOwnSays, routingStands, type RoutingStands } from "./own-routing";
-import { answersAgain, readsAsHead, writesAnswers, writesName } from "./routing-again";
+import { NO_WORDS, type Owed, OwedReads, owedTexts, textIn } from "./owed-reads";
+import { answersAgain, writesAnswers } from "./routing-again";
 import { type RefusedCommit, wordsRefused } from "./merge-waits";
 
 /** How long the daemon's close waits for the acts under way in the worktrees' turns and for each repository's change under way before it ends the git and the `gh` of theirs its signal reaches, where the options name no time. */
@@ -54,45 +55,6 @@ export const FOLDER_REMOVED_SAYS = "Nothing was written: an archive removed the 
 function writtenOrThrown(taken: Refused | { text: string }): string {
   if ("refused" in taken) throw new Error(taken.refused);
   return taken.text;
-}
-
-/** The text of a file of a work item's directory, or null where the work item has no directory, where no such file stands and where it cannot be read. */
-function textIn(directory: string | null, file: string): string | null {
-  try {
-    return directory === null ? null : repositoryFileText(join(directory, file));
-  } catch {
-    return null;
-  }
-}
-
-/** What the daemon last read of the person's words in a work item's record that no commit holds: the record's text and the branch's head it asked git at, and what was owed there. */
-interface OwedRead {
-  text: string;
-  head: string | null;
-  words: OwedWords;
-}
-
-/** What the daemon last read of the branch's name in the `routing.md` of a work item's directory: the text the worktree holds and the branch's head it asked git at, whether the name was owed there (`word-commit.ts#nameOwed`), and the file, with the head's text of it. */
-interface NameRead {
-  file: string;
-  committed: string | null;
-  text: string;
-  head: string | null;
-  owed: boolean;
-}
-
-/** What a work item owes a commit of: the words of the person's its record owes, none where the branch's new name alone is owed, and the text of what the commit holds (`owedTexts`), which a try that fails keeps. */
-interface Owed {
-  words: OwedWords;
-  text: string;
-}
-
-/** The words of a work item that owes its branch's new name alone. */
-const NO_WORDS: OwedWords = { reversed: [], answered: [], taken: [] };
-
-/** The texts of the files a commit of what is owed is made for, as one: the record's where a word is owed, and null otherwise, and the routing's, whose change by somebody else holds either back until it is taken out (`routingCarried`). */
-function owedTexts(record: string | null, routing: string | null): string {
-  return JSON.stringify([record, routing]);
 }
 
 /** The options of the daemon the person's word reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -169,10 +131,8 @@ export interface WordUses {
 }
 
 export class WordSubject {
-  // What was last read of each work item's words of the person that no commit holds, by its id (`readOwed`). The tree is the store: this is what the last read found, and a daemon that starts reads it again.
-  private readonly owed = new Map<number, OwedRead>();
-  // What was last read of the branch's name in each work item's `routing.md`, by its id (`readOwed`). The tree is the store of it too.
-  private readonly names = new Map<number, NameRead>();
+  // What was last read of what each work item owes a commit of, its words of the person and its branch's new name (`readOwed`).
+  private readonly owed: OwedReads;
   // The failed tries to commit what each work item owes, its words and its branch's new name, by its id, while one of them is owed.
   private readonly wordTries = new Map<number, WordTries>();
   // The work items whose owed words or name a turn of the pass found waiting for a session, by their ids: the first turn that finds the session ended tries it.
@@ -227,6 +187,7 @@ export class WordSubject {
     this.routeRunning = uses.routeRunning;
     this.chains = uses.chains;
     this.branches = uses.branches;
+    this.owed = new OwedReads((id) => this.branches.get(id)?.head ?? null);
     this.ending = uses.ending;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
@@ -518,60 +479,20 @@ export class WordSubject {
   }
 
   /**
-   * Reads which words of the person's the work item's record in its
-   * worktree holds that the record at the worktree's HEAD does not
-   * (`decision-record-text.ts#owedWords`), and whether the `routing.md` HEAD
-   * holds names another branch than the work item's
-   * (`word-commit.ts#nameOwed`), keeps both readings, and gives what is owed,
-   * or null where neither is. Git is asked for the routing where the
-   * worktree holds one the daemon can read, and, unless `fresh`, only where
-   * its text or the branch's head is another than when it last asked. Git is
-   * asked for the record only where the
-   * record holds a decision that stands `reversed`, a question that stands
-   * `answered` or a step that stands `taken`, and, unless `fresh`, only where the record's text or
-   * the branch's head, as the daemon last read it, is another than when it
-   * last asked. Where nothing is owed, the failed tries of the work item
-   * are forgotten. A file that cannot be read owes nothing, as a work item
-   * with no directory of its own does. It arms or stops the pass over what
-   * is owed (`armWordPass`).
+   * Reads what the work item owes and gives it, or null where nothing is owed
+   * (`owed-reads.ts#OwedReads.read`). Where nothing is, the failed tries of
+   * the work item are forgotten. It arms or stops the pass over what is owed
+   * (`armWordPass`).
    */
   private async readOwed(held: Held, fresh: boolean): Promise<Owed | null> {
-    const { id, worktree, branch } = held.item;
-    // Both files are read with the branch in one turn of the daemon's thread, so a rename that writes the routing while git answers is met by the next read, at another text.
-    const directory = workItemDirectory(worktree, branch);
-    const text = textIn(directory, RECORD_FILE);
-    const routing = textIn(directory, ROUTING_FILE);
-    const head = this.branches.get(id)?.head ?? null;
-    const committed = (file: string): Promise<string | null> => fileAt(worktree, "HEAD", relative(worktree, join(directory ?? worktree, file)));
-    let read: OwedRead | undefined;
-    if (text !== null && holdsWords(readDecisionRecord(text))) {
-      read = this.owed.get(id);
-      if (fresh || read?.text !== text || read.head !== head) {
-        read = { text, head, words: owedWords(await committed(RECORD_FILE), text) };
-        this.owed.set(id, read);
-      }
-    } else {
-      this.owed.delete(id);
-    }
-    let name: NameRead | undefined;
-    if (routing !== null) {
-      name = this.names.get(id);
-      if (fresh || name?.text !== routing || name.head !== head) {
-        const atHead = await committed(ROUTING_FILE);
-        name = { file: join(directory ?? worktree, ROUTING_FILE), committed: atHead, text: routing, head, owed: nameOwed(atHead, branch) };
-        this.names.set(id, name);
-      }
-    } else if (this.nameTakenOut(held.item) === null) {
-      this.names.delete(id);
-    }
-    const words = read !== undefined && owedCount(read.words) > 0 ? read : null;
-    const named = name?.owed === true ? name : null;
-    if (words === null && named === null && !this.owesName(id)) {
+    const { id } = held.item;
+    const read = await this.owed.read(held, fresh);
+    if (read === null && !this.owed.owesName(id)) {
       this.wordTries.delete(id);
       this.wordHeld.delete(id);
     }
     this.armWordPass();
-    return words === null && named === null ? null : { words: words?.words ?? NO_WORDS, text: owedTexts(words?.text ?? null, routing) };
+    return read;
   }
 
   /**
@@ -588,63 +509,35 @@ export class WordSubject {
     return now !== undefined && JSON.stringify(this.wordOwedOf(now.item)) !== before;
   }
 
-  /** Whether the daemon last read a word of the person's in the work item's record that no commit holds. */
-  private owesWord(workItemId: number): boolean {
-    const read = this.owed.get(workItemId);
-    return read !== undefined && owedCount(read.words) > 0;
-  }
-
-  /** Whether the daemon last read that the `routing.md` HEAD holds names another branch than the work item's. */
-  private owesName(workItemId: number): boolean {
-    return this.names.get(workItemId)?.owed === true;
-  }
-
-  /** What was read of the file that a commit of the branch's new name waited for, where the file reads as the head's again, so that no directory names the branch, or null (`routing-again.ts`). */
-  private nameTakenOut({ id, worktree, branch }: Held["item"]): NameRead | null {
-    const read = this.names.get(id);
-    return read?.owed === true && workItemDirectory(worktree, branch) === null && readsAsHead(read.file, read.committed) ? read : null;
-  }
-
-  /** Writes the branch's new name into that file again, where the worktree takes a commit. It throws why it does not, and does nothing where nobody took the name out. */
+  /** Writes the branch's new name into `routing.md` again where somebody took it out before its commit (`owed-reads.ts#OwedReads.writeNameAgain`). */
   async nameWritten({ item }: Held): Promise<void> {
-    if (this.nameTakenOut(item) === null) return;
-    const { worktree, branch } = item;
-    const why = branch === null ? null : await whyNoCommit(worktree, branch);
-    if (why !== null) throw new Error(why);
-    // The file and the name are read again once git has answered.
-    const read = this.nameTakenOut(item);
-    if (read !== null && item.branch !== null) writesName(worktree, read.file, item.branch);
+    await this.owed.writeNameAgain(item);
   }
 
   /** Whether the `routing.md` HEAD holds names another branch than the work item's, as after a rename, whose commit Owlery makes itself. Where git refuses that commit, the lists say so (`refusedOf`). */
   async nameWaits(held: Held): Promise<boolean> {
     await this.readOwed(held, false);
-    return this.owesName(held.item.id);
+    return this.owed.owesName(held.item.id);
   }
 
   /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. Where the stored hold is one on the record, the merge waits for every mark and reversal that waits for a commit now, also for one no read of GitHub has counted since the person wrote it. */
   refusedOf(item: Held["item"]): RefusedCommit | null {
     const owed = this.wordOwedOf(item);
-    const words = this.owed.get(item.id)?.words ?? NO_WORDS;
-    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owesName(item.id) ? item.branch : null, words, item.pullRequest?.recordHold === undefined ? undefined : { reversed: words.reversed.length, marked: words.taken.length }) : null;
+    const words = this.owed.wordsOf(item.id);
+    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owed.owesName(item.id) ? item.branch : null, words, item.pullRequest?.recordHold === undefined ? undefined : { reversed: words.reversed.length, marked: words.taken.length }) : null;
   }
 
   /** Whether a mark of a step or a reversal of the person's, as the daemon last read the work item's record, is in no commit, so a merge on GitHub would go out without it. */
   markWaits(workItemId: number): boolean {
-    const { reversed, taken } = this.owed.get(workItemId)?.words ?? NO_WORDS;
+    const { reversed, taken } = this.owed.wordsOf(workItemId);
     return reversed.length + taken.length > 0;
-  }
-
-  /** Whether the work item owes a commit: of a word of the person's, or of its branch's new name. */
-  private owes(workItemId: number): boolean {
-    return this.owesWord(workItemId) || this.owesName(workItemId);
   }
 
   /** What the commit of what the work item owes waits for, as the lists carry it (`WorkItem.wordOwed`), as `word-tries.ts#owedWaits` gives it for the words, with `of` where the branch's new name alone is owed, and null where nothing is owed and where it is archived. */
   wordOwedOf(item: Held["item"]): WordOwed | null {
-    if (item.archivedAt !== null || !this.owes(item.id)) return null;
+    if (item.archivedAt !== null || !this.owed.owes(item.id)) return null;
     const waits = owedWaits("words", this.whatRuns(item), this.wordTries.get(item.id));
-    return waits === null || this.owesWord(item.id) ? waits : { ...waits, of: "branch" };
+    return waits === null || this.owed.owesWord(item.id) ? waits : { ...waits, of: "branch" };
   }
 
   /** What runs in the work item, as a try of its owed commit weighs it (`word-tries.ts#WhatRuns`): its chain, a working session of it or an agent it started, and a pane's stage or a gate of its worktree. */
@@ -697,8 +590,8 @@ export class WordSubject {
   async commitName(workItemId: number): Promise<{ is: "goes on" | "turns" } | { is: "stops"; says: string }> {
     const asked = this.store.workItem(workItemId);
     if (asked !== undefined) await this.readOwed(asked, true);
-    if (asked === undefined || !this.owesName(workItemId)) return { is: "goes on" };
-    const turn = await this.byChain(asked, "the renamed branch's routing", () => this.owesName(workItemId), () => NO_WORDS);
+    if (asked === undefined || !this.owed.owesName(workItemId)) return { is: "goes on" };
+    const turn = await this.byChain(asked, "the renamed branch's routing", () => this.owed.owesName(workItemId), () => NO_WORDS);
     if (turn.is === "refused") return { is: "stops", says: nameRefusedSays(asked.item.worktree, turn.directory, turn.why) };
     return { is: turn.is === "turns" ? "turns" : "goes on" };
   }
@@ -722,11 +615,11 @@ export class WordSubject {
     const asked = this.store.workItem(workItemId);
     if (asked === undefined || !holdsWords(readDecisionRecord(this.recordText(asked) ?? ""))) return false;
     const owed = await this.readOwed(asked, true);
-    if (owed === null || !this.owesWord(workItemId)) return false;
+    if (owed === null || !this.owed.owesWord(workItemId)) return false;
     if (again && !tryDue(this.wordTries.get(workItemId), { now: Date.now(), released: false, text: owed.text, head: this.branches.get(workItemId)?.head ?? null })) return false;
-    const turn = await this.byChain(asked, "the person's word", () => this.owesWord(workItemId), ({ words }) => words);
+    const turn = await this.byChain(asked, "the person's word", () => this.owed.owesWord(workItemId), ({ words }) => words);
     // Words that still read as owed after their commit, as where git cannot read the head's record, would have the chain ask for good.
-    return turn.is === "turns" || (turn.is === "goes on" && !this.owesWord(workItemId));
+    return turn.is === "turns" || (turn.is === "goes on" && !this.owed.owesWord(workItemId));
   }
 
   /**
@@ -834,7 +727,7 @@ export class WordSubject {
     if (held === null) return;
     const told = this.toldWhereChanged(held);
     const tried = this.wordTries.get(workItemId);
-    if (this.nameTakenOut(held.item) !== null && !tryHeld("words", this.whatRuns(held.item)) && (await this.counted(workItemId, owedTexts(null, null), "the renamed branch's routing", () => this.nameWritten(held))) !== null) return told();
+    if (this.owed.nameTakenOut(held.item) && !tryHeld("words", this.whatRuns(held.item)) && (await this.counted(workItemId, owedTexts(null, null), "the renamed branch's routing", () => this.nameWritten(held))) !== null) return told();
     // The name written is no commit yet, and the commit asks what the last try was refused over (`answersAgain`).
     if (tried !== undefined) this.wordTries.set(workItemId, tried);
     const read = await this.readOwed(held, true);
@@ -900,7 +793,7 @@ export class WordSubject {
 
   /** Arranges the pass over what is owed where a work item that is not archived owes a word or its branch's new name, or holds a change of its route in its view that no commit holds (`StoredWorkItem.routeChange`), and stops it where none does or the daemon closed. The pass holds no process open by itself. */
   armWordPass(): void {
-    const owes = !this.closed && this.store.workItems().some(({ item }) => item.archivedAt === null && (this.owes(item.id) || item.routeChange !== null));
+    const owes = !this.closed && this.store.workItems().some(({ item }) => item.archivedAt === null && (this.owed.owes(item.id) || item.routeChange !== null));
     if (owes && this.wordTimer === undefined) {
       this.wordTimer = setInterval(() => this.passWords(), this.options.wordPassMs ?? WORD_PASS_MS);
       this.wordTimer.unref();
@@ -942,13 +835,13 @@ export class WordSubject {
           if (tryDue(this.routeTries.get(id), { now, released, text: this.routingTextOf(held) ?? "", head: this.branches.get(id)?.head ?? null })) this.tryRoute(held);
         }
       }
-      if (!this.owes(id) || this.wordQueued.has(id) || this.wordRunning.has(id)) continue;
+      if (!this.owed.owes(id) || this.wordQueued.has(id) || this.wordRunning.has(id)) continue;
       if (tryHeld("words", this.whatRuns(held.item))) {
         this.wordHeld.add(id);
         continue;
       }
       const released = this.wordHeld.delete(id);
-      if (tryDue(this.wordTries.get(id), { now, released, text: owedTexts(this.owesWord(id) ? this.recordText(held) : null, this.routingTextOf(held)), head: this.branches.get(id)?.head ?? null })) this.tryWord(held);
+      if (tryDue(this.wordTries.get(id), { now, released, text: owedTexts(this.owed.owesWord(id) ? this.recordText(held) : null, this.routingTextOf(held)), head: this.branches.get(id)?.head ?? null })) this.tryWord(held);
     }
     this.armWordPass();
   }
