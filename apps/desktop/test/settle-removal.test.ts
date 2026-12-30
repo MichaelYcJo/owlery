@@ -12,7 +12,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setGitLimit } from "../src/daemon/bounded-git";
-import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
+import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_CHANGED_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
 import { endsRowsSays, settleBody } from "../src/daemon/release-settle";
 import { judgedBody } from "../src/daemon/release-settle-judgment";
 import { readSettledAt } from "../src/daemon/settle";
@@ -593,6 +593,23 @@ describe("the settle's commit", () => {
     await settleRecords(repo, plan.stamp);
     expect(git(repo, "diff", "--name-status", "--no-renames", commit, "HEAD")).toBe(`D\t${T}/1-a*/frame/design.md\n`);
     expect([existsSync(join(repo, `${T}/1-ab/decisions.md`)), status(repo)]).toEqual([true, ""]);
+  });
+
+  it.each<[string, (question: string) => string, string[]]>([
+    ["adds an open question to a directory it removes", (question) => `cp '${question}' ${T}/1-x/decisions.md && git add --all && git commit --quiet -m 'docs: a question'`, []],
+    ["switches the branch", () => "git switch --quiet -c other", [`${T}/1-x`]],
+  ])("is refused, with nothing removed, where the person %s while its plan is read (#2156)", async (_what, does, removes) => {
+    const { base, repo } = repository();
+    write(repo, `${T}/1-x/routing.md`, "# Routing\n");
+    commitAll(repo, "docs: the release's records");
+    const { stamp } = await planSettle(repo);
+    const [question, done] = [join(base, "question.md"), join(base, "done")];
+    writeFileSync(question, record(OPEN));
+    // The plan's last git: what the person does then changes no answer of the plan.
+    gitThat(cleanups, base, `[ ! -e '${done}' ] && case " $* " in *" status --porcelain=v1 "*) true ;; *) false ;; esac`, `echo > '${done}'\n${does(question)}`);
+    await expect(settleRecords(repo, stamp)).rejects.toThrow(SETTLE_CHANGED_SAYS);
+    expect([existsSync(done), git(repo, "log", "--format=%s", `--grep=${SETTLE_SUBJECT}`), status(repo), existsSync(join(repo, `${T}/1-x/routing.md`))]).toEqual([true, "", "", true]);
+    expect((await planSettle(repo)).removes).toEqual(removes);
   });
 
   it("is read as settled by the close's reader: at the settle's commit it names no directory that reads and that no row keeps, and each one it names is one the plan kept with the reader's reason (A3)", async () => {

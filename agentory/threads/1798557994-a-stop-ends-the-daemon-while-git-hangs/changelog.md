@@ -10,6 +10,7 @@ Issue #2156, its first three parts. Git can hang, as on a file it has to read th
 - **"Quit Owlery Completely…" can take longer.** Where something hangs, it takes up to fourteen seconds. Owlery waits 15 seconds before it says that the process did not stop, where it said so after five.
 - **A git that hangs while Owlery is open no longer holds up your work until you restart.** Owlery ends it after ten minutes at the latest, and what you had pressed has then failed and names the git command. Press it again once the folder answers. Before, some reads waited for good, as the one of a work item's records whose folder is gone.
 - **A git that hangs while Owlery reads the records of a settle or of a release no longer holds up everything else.** Your panes, the other work items and the window go on. The list of what a settle would remove, its commit and a carry from it then fail with the name of the git command, and nothing is removed or committed. A release whose close met such a git says so in its row, is read again, and is not merged, tagged or closed on that read.
+- **A settle no longer removes what you just committed.** Where a commit lands in the checkout, or its branch changes, while Owlery still reads the records for the removal, nothing is removed. Owlery says that the checkout changed, and you read the plan again. A commit that lands in the moment between that last look and git's removal is still not seen.
 
 ## What to know
 
