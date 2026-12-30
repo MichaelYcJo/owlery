@@ -342,6 +342,16 @@ describe("the press of Merge", () => {
     expect(await p.press(2)).toEqual({ type: "error", requestId: 2, message: "GitHub did not merge pull request #1: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)." });
   });
 
+  it("says in what it stores that a check runs, where GitHub lists none running and a workflow run of the head goes on, though GitHub refuses the merge (#2128)", async () => {
+    const p = await pressing();
+    const checks = () => p.c.workItem(p.a.id)?.pullRequest?.checks;
+    expect(checks()).toBe("none");
+    p.gh.answer("runs", { out: JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status: "queued", conclusion: null }] }) });
+    p.gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
+    expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
+    await p.c.until(() => (checks() === "pending" ? true : undefined));
+  });
+
   it("keeps what a press read while a read of the watch asked gh, and the watch reads the pull request again no sooner than its wait after that read, which it does not store", async () => {
     const p = await pressing();
     const views = (): number => p.gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;

@@ -220,12 +220,12 @@ case "$1 $2" in
     esac
     case "$*" in
       *"number=17 "*"query MergeReviews("*)
-        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}\n'
+        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]},"timelineItems":{"nodes":[]}}}}}\n'
         exit 0
         ;;
       *"query MergeReviews("*)
         # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
-        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
+        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]},"timelineItems":{"nodes":[]}}}}}\n'
         exit 0
         ;;
       *"query MergeMessage("*)

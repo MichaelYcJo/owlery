@@ -1,13 +1,14 @@
 // layer: logic
 // The runs of GitHub's Actions on a pull request's head (`src/daemon/head-runs.ts`,
-// #918's H3): whether the newest run of each workflow ended and passed, from
+// #918's H3): which run of the head holds a merge, from
 // answers of the form the frame's probe of #1326's head printed, and the one
 // call of the person's `gh` that reads them, given here as a function that
-// answers the call and notes it, so no case starts a command; and whether a
-// run of the head has still to end, which the turn of a base reads (#1903).
+// answers the call and notes it, so no case starts a command; which runs count
+// among the pull request's checks, and as what (#2128 H2); and whether a run
+// of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
+import { headRunsOf, readHeadRuns, readRuns, readRunUnended, runChecksOf, runUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -26,7 +27,7 @@ function gh(text: unknown): GhRead & { calls: string[][] } {
   return Object.assign(read as GhRead, { calls });
 }
 
-describe("whether every run of the head ended and passed (H3)", () => {
+describe("whether a run of the head holds the merge (H3)", () => {
   it("passes where each workflow's run is completed as success, neutral or skipped, and where the head has no run", () => {
     expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", "completed", "neutral"), run(3, 12, "docs", "completed", "skipped")]))).toEqual({ ended: true, why: null });
     expect(headRunsOf(answer([]))).toEqual({ ended: true, why: null });
@@ -51,7 +52,7 @@ describe("whether every run of the head ended and passed (H3)", () => {
     }
   });
 
-  it("reads only the newest run of one workflow for one event: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {
+  it("reads of one workflow's runs for one event that ended the newest alone: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {
     // The shape of #1326's head: the earlier `inspection` run cancelled, the later one succeeded.
     const replaced = answer([run(49560670630, 433517485, "inspection", "completed", "success", { created_at: "2026-12-15T14:16:07Z", run_started_at: "2026-12-15T14:16:07Z" }), run(49560659189, 433517485, "inspection", "completed", "cancelled", { created_at: "2026-12-15T14:16:04Z", run_started_at: "2026-12-15T14:16:04Z" })]);
     expect(headRunsOf(replaced)).toEqual({ ended: true, why: null });
@@ -84,7 +85,81 @@ describe("whether every run of the head ended and passed (H3)", () => {
   });
 });
 
+describe("the runs that count among the pull request's checks (#2128 H2)", () => {
+  const at = (id: number): string => `https://github.com/owner/project/actions/runs/${String(id)}`;
+  /** The checks an answer of these runs counts for, each as its name and state. */
+  const counted = (...runs: unknown[]): string[] | undefined => runChecksOf(answer(runs))?.map(({ name, state }) => `${name} ${state}`);
+
+  it("counts a run that has not ended as a check that runs, each status of one that has not among them, and one that ended without passing as a check that failed, one GitHub could not start among them", () => {
+    for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) expect(counted(run(1, 10, "check", status, null)), status).toEqual(["check pending"]);
+    for (const conclusion of ["startup_failure", "failure", "cancelled", "timed_out", "stale", null]) expect(counted(run(1, 10, "check", "completed", conclusion)), String(conclusion)).toEqual(["check failed"]);
+  });
+
+  it("counts none that passed, and none that waits for a person's approval, as its status or as its conclusion", () => {
+    expect(counted(run(1, 10, "check", "completed", "success"), run(2, 11, "docs", "completed", "neutral"), run(3, 12, "inspection", "completed", "skipped"))).toEqual([]);
+    expect(counted(run(1, 10, "check", "action_required", null), run(2, 11, "docs", "completed", "action_required"))).toEqual([]);
+    expect(counted()).toEqual([]);
+  });
+
+  it("counts of one workflow's runs for one event the newest alone as failed, and each that has not ended as one that runs, an older one among them (A21)", () => {
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "completed", "cancelled"))).toEqual([]);
+    expect(counted(run(2, 10, "check", "completed", "failure"), run(1, 10, "check", "completed", "cancelled"))).toEqual(["check failed"]);
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "in_progress", null))).toEqual(["check pending"]);
+    // Two events of one workflow are two runs that each say something.
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "completed", "failure", { event: "push" }))).toEqual(["check failed"]);
+  });
+
+  it("gives each the workflow's name, the run's address and the time its last attempt began, by which a run that failed twice at one address is told apart, and leaves out what GitHub does not give", () => {
+    expect(runChecksOf(answer([run(7, 10, "check", "completed", "startup_failure", { html_url: at(7), run_started_at: "2026-12-15T15:00:00Z", created_at: "2026-12-15T14:00:00Z" })]))).toEqual([{ name: "check", state: "failed", link: at(7), startedAt: "2026-12-15T15:00:00Z" }]);
+    expect(runChecksOf(answer([run(7, 10, "", "queued", null, { run_started_at: null })]))).toEqual([{ name: "workflow 10", state: "pending", link: null }]);
+  });
+
+  it("gives none, and says so apart from a head with no run, where the answer lists fewer runs than stand or is none Owlery reads (A15)", () => {
+    for (const bad of [undefined, {}, answer([], 101), answer([null]), { total_count: 0 }]) expect(runChecksOf(bad), JSON.stringify(bad)).toBeNull();
+  });
+});
+
+describe("a run GitHub leaves out of a pull request's checks (round 5's finding 1 of #2128)", () => {
+  const by = (event: string, path?: string) => (status: string, conclusion: string | null) => run(9, 11, "preview", status, conclusion, { event, ...(path === undefined ? {} : { path }) });
+  const passed = run(1, 10, "check", "completed", "success");
+
+  it("counts for no check, holds no merge and is waited for by nobody, whether it runs or failed: one by hand, by GitHub's API, by a schedule, and one GitHub made itself but for code scanning", async () => {
+    for (const each of [by("workflow_dispatch"), by("repository_dispatch"), by("schedule"), by("dynamic", "dynamic/agents/a-review")]) {
+      for (const beside of [each("in_progress", null), each("completed", "failure"), each("completed", "cancelled")]) {
+        const given = answer([beside, passed]);
+        expect([runChecksOf(given), headRunsOf(given), await runUnended(gh(given), HEAD)], JSON.stringify(beside)).toEqual([[], { ended: true, why: null }, false]);
+      }
+      // An older one of them that failed is no run a merge asks about, and one that runs holds nothing.
+      const older = answer([{ ...each("completed", "success"), id: 12 }, each("completed", "failure"), { ...each("queued", null), id: 8 }]);
+      expect(await readRuns(gh(older), HEAD)).toMatchObject({ runs: { ended: true }, replaced: [] });
+    }
+  });
+
+  it("is none of a pull request's event, of code scanning, of an event Owlery does not know, or of GitHub's own whose path it does not give, each of which counts and holds", () => {
+    for (const each of [by("pull_request", ".github/workflows/preview.yml"), by("dynamic", "dynamic/github-code-scanning/codeql"), by("a_new_event"), by("dynamic"), by("deployment")]) {
+      expect(runChecksOf(answer([each("in_progress", null), passed]))).toMatchObject([{ name: "preview", state: "pending" }]);
+      expect(headRunsOf(answer([each("completed", "failure"), passed]))).toMatchObject({ ended: false, reason: "failed" });
+    }
+  });
+
+  it("is counted by GitHub all the same, so an answer that leaves runs out does not read whichever they are", () => {
+    expect(headRunsOf(answer([by("workflow_dispatch")("completed", "failure")], 2))).toMatchObject({ reason: "unread" });
+  });
+});
+
 describe("the read of the runs through the person's gh (H3)", () => {
+  it("gives a merge's judgment and the checks the runs count for from one call, and no checks where the call fails or prints no JSON (#2128 H2, A15)", async () => {
+    const read = gh(answer([run(1, 10, "check", "queued", null)]));
+    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })], replaced: [], begun: [Date.parse("2026-12-15T14:11:00Z")] });
+    expect(read.calls).toHaveLength(1);
+    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null, replaced: [], begun: [] });
+  });
+
+  it("gives a merge the older runs that did not pass, and neither the newest of a workflow, which its judgment names, nor an older that passed or still runs (#2128 H3)", async () => {
+    const read = await readRuns(gh(answer([run(5, 11, "docs", "completed", "failure"), run(4, 10, "check", "completed", "success"), run(3, 10, "check", "completed", "cancelled"), run(2, 10, "check", "completed", "skipped"), run(1, 10, "check", "queued", null)])), HEAD);
+    expect(read.replaced).toEqual([{ name: "check", concluded: "cancelled", byFork: false }]);
+  });
+
   it("asks the runs of the head by its whole id, 100 to a page, and reads its answer", async () => {
     const read = gh(answer([run(1, 10, "check", "completed", "success")]));
     expect(await readHeadRuns(read, HEAD)).toEqual({ ended: true, why: null });
