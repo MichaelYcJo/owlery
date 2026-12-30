@@ -103,6 +103,12 @@ The repair gives a press made while a complete quit is under way that quit's own
 +  });
 ```
 
+```aicd
+verdict: fixed fef4b7b61
+answer: The control is repaired as the diff gives it: a press made while a complete quit waits for its stop is given that quit's answer, and only a quit clears its own mark. The three cases of the record stand in `apps/desktop/test/daemon-control.test.ts`, and the built app's case presses, closes the dialog, chooses the entry again and presses again. The replaced lines handled a press during a quit, whose sentence is dropped while the stop is waited for and kept once it has ended (the case "refuses a request for the daemon from the moment a complete quit begins"); a value that names neither, and one of `held` that names no process ("stops nothing and quits nothing at a request that names neither", "ends nothing and quits nothing at a request to end by force what is no process"); and a stop that failed ("does not quit where the stop of a complete quit failed"). Beside that, the dialog says from a press until its answer that Owlery waits, in the form the dialog of an answer has for its wait, and that closing the dialog does not take the press back (`apps/desktop/src/renderer/view/removal.ts#daemonWaits`). Seen red over copies: with "Owlery is quitting." given in place of the quit's answer both cases of the first title failed, and with a restart's failure clearing the mark the second case got a daemon in place of the refusal; c48166059 has that case say so and not time out. Cases that drive another program: `apps/desktop/test/held-daemon-app.test.ts` "is named at": the press at line 111 stands on the open dialog, shown reached by the wait at line 110; the press of "Cancel" at line 113 on the wait's words, by the wait at 112; the entry chosen at 115 on the closed dialog, by the wait at 114; the reads at 116 and 117 on the dialog's offer, by the wait in `asked`; the read of the ends at 121 on `untilGone`; none in `apps/desktop/test/daemon-control.test.ts`; `apps/desktop/test/view-removal.test.ts`: they call functions
+location: `apps/desktop/src/renderer/view/removal.ts`, `apps/desktop/src/renderer/index.html`, `apps/desktop/test/view-removal.test.ts`, `apps/desktop/test/held-daemon-app.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 2. The sentence of a start tells the person to "open Owlery again" while Owlery is open, which does nothing
 
 ```aicd
@@ -136,6 +142,12 @@ The search is a sample, by the sentence's words. It printed the places above, th
 +    named -->|"You eject the disk, quit Owlery and open it again"| open
 ```
 
+```aicd
+verdict: fixed fef4b7b61
+answer: The sentence says to eject or disconnect the disk or the folder, then to quit Owlery and open it again, in the code, both test files and the flow, and the policy says the same in both editions. The search of the finding still prints the second "and open Owlery again" of the sentence, which stands after a complete quit, in `apps/desktop/src/main/held-daemon.ts` and the two test files; the two sentences of `apps/desktop/src/main/single-instance.ts` and its case, which an app that ended says; S16 of `frame/design.md`, which the orchestrator writes; and this record. The sentence an app says where it cannot tell the process ("and try again") follows a press and stands. Cases that drive another program: none in `apps/desktop/test/daemon-client.test.ts`; `apps/desktop/test/held-daemon-app.test.ts`: the words of a sentence alone changed for this finding
+location: `apps/desktop/src/main/held-daemon.ts`, `apps/desktop/test/daemon-client.test.ts`, `apps/desktop/test/held-daemon-app.test.ts`, `agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs/user-flow.md`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. The dialog gives the cut of the running sessions as the price of the force alone, though they end after "Cancel" too
 
 ```aicd
@@ -167,6 +179,12 @@ The search printed the four places and the rule of `docs/architecture.md`, which
 +Eject or disconnect that disk or folder, and the process stops by itself, with the running sessions.
 ```
 
+```aicd
+verdict: fixed fef4b7b61
+answer: The texts are taken as given, the row of the dialog in `docs/design.md` and its Korean edition says it too, and both screenshots were taken again with the new sentence, committed in d071e89da. The search of the finding prints the places with the new words, the rule of `docs/architecture.md`, which says it rightly, the comment at the top of `apps/desktop/test/held-daemon-guards.test.ts`, which speaks of a daemon that is not signalled, and this record. Cases that drive another program: none in `apps/desktop/test/view-removal.test.ts`: its cases call functions
+location: `apps/desktop/src/renderer/view/removal.ts`, `apps/desktop/test/view-removal.test.ts`, `agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs/user-flow.md`, `agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs/changelog.md`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs/screenshots/`
+```
+
 ### 4. Two sentences of the release note say more than the tree holds
 
 ```aicd
@@ -190,6 +208,11 @@ Why it matters: the release note is what a person reads before they press "End I
 @@
 -Owlery says so after five seconds and stays open.
 +Owlery says so after about seven seconds and stays open.
+```
+
+```aicd
+verdict: fixed fef4b7b61
+answer: Both sentences are taken as given.
 ```
 
 ## Confirmations
