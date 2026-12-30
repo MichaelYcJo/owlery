@@ -20,7 +20,7 @@ import { join, relative, sep } from "node:path";
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
 
-// The path of the maps, computed, so that `scripts/import-closure.mjs` does not follow the import below.
+// The path of the maps, computed, with `@vite-ignore` at the import below, so that `scripts/import-closure.mjs` passes the import over.
 const MAPS = join(TOP, "scripts", "suite-reads.mjs");
 const { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } = (await import(/* @vite-ignore */ MAPS)) as typeof import("../../../scripts/suite-reads.mjs");
 

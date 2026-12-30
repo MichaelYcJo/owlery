@@ -20,10 +20,16 @@
 // The listing also names the case `WALK_READERS` of the same file gives for
 // a place a given path is or stands under: the case of the bound on a file's
 // size, which counts every file under the folders of `FOLDERS` of
-// `scripts/file-sizes.mjs`, and the case of the citations, which judges the
+// `scripts/file-sizes.mjs`, the case of the citations, which judges the
 // citations of the files at the places of `CASE_READS` of
-// `apps/desktop/scripts/citing.mjs`; those cases read text and run none of
+// `apps/desktop/scripts/citing.mjs`, and the case of the maps' own rows, which
+// reads every module of the suite; those cases read text and run none of
 // it, so no import of those places is followed.
+//
+// A given path may name a file the change removed. The listing names the test
+// files whose imports still name it, and where a row of a map still names it, as a
+// place or as a reader, the files it names for a change of the maps, among
+// them the case that refuses such a row.
 //
 // Vitest's Node API gives the projects of the configuration, with the files
 // and the setup files of each, and the listing reads the imports of each
@@ -74,6 +80,9 @@ import { filesByLayer } from "./layers.mjs";
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(DESKTOP, "..", "..");
 
+/** The maps' own file, from the repository's top. */
+const MAPS = "scripts/suite-reads.mjs";
+
 /** Whether `path` is `place` or stands under it as a folder, each from the same top. */
 const isUnder = (/** @type {string} */ path, /** @type {string} */ place) => path === place || path.startsWith(`${place}/`);
 
@@ -81,18 +90,25 @@ const isUnder = (/** @type {string} */ path, /** @type {string} */ place) => pat
  * The readers the maps name for the places `paths` reach, each from `top`,
  * once each: for each place of each map of `readers` that a path is or stands
  * under, or that is a module of `top` whose imports reach a path at any
- * depth, and for each place of `within` that a path is or stands under. Each
- * path, place and reader is from `top`. Where `readers` or `within` is not
+ * depth, and for each place of `within` that a path is or stands under. Where
+ * a path is or stands under a place or a reader that a row names and `top` no
+ * longer holds, the row is owed a change, so the maps' own file is read as one
+ * of the paths and stands among the readers given. Each path, place and reader
+ * is from `top`. Where `readers` or `within` is not
  * given, it is the command's own, as `testsReading` takes it. It reads the
  * modules it follows and nothing else. `cache` holds each module's direct
  * imports across calls.
  *
- * @param {readonly string[]} paths
+ * @param {readonly string[]} given
  * @param {{ top: string, readers?: readonly Readonly<Record<string, readonly string[]>>[], within?: Readonly<Record<string, readonly string[]>>, cache?: Map<string, string[]> }} where
  * @returns {Promise<string[]>}
  */
-export async function readersReached(paths, { top, readers = [SUITE_READERS, PATH_READERS], within = WALK_READERS, cache = new Map() }) {
+export async function readersReached(given, { top, readers = [SUITE_READERS, PATH_READERS], within = WALK_READERS, cache = new Map() }) {
   const fromTop = (/** @type {string} */ file) => relative(top, file).split(sep).join("/");
+  const rows = readers.flatMap((map) => Object.entries(map));
+  const gone = new Set([...rows, ...Object.entries(within)].flatMap(([place, files]) => [place, ...files]).filter((named) => !existsSync(resolve(top, named))));
+  const owed = given.some((path) => [...gone].some((named) => isUnder(path, named))) ? [MAPS] : [];
+  const paths = [...given, ...owed];
   /** Whether a path reaches `place`, a place of `readers`. */
   const reaches = async (/** @type {string} */ place) => {
     if (paths.some((path) => isUnder(path, place))) return true;
@@ -102,9 +118,9 @@ export async function readersReached(paths, { top, readers = [SUITE_READERS, PAT
   };
   /** @type {string[]} */
   const named = [];
-  for (const [place, files] of readers.flatMap((map) => Object.entries(map))) if (await reaches(place)) named.push(...files);
+  for (const [place, files] of rows) if (await reaches(place)) named.push(...files);
   const under = Object.entries(within).flatMap(([place, files]) => (paths.some((path) => isUnder(path, place)) ? files : []));
-  return [...new Set([...named, ...under])];
+  return [...new Set([...named, ...under, ...owed])];
 }
 
 /**

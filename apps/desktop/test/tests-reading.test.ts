@@ -153,6 +153,8 @@ describe("the test files that read given paths", () => {
     // The page no module imports, and a fixture no test file imports.
     for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(readersOf(path), path).toContain("apps/desktop/test/file-sizes.test.ts");
     expect(readersOf("docs/design.md")).not.toContain("apps/desktop/test/file-sizes.test.ts");
+    // The case of the maps' rows reads every module of the suite as text.
+    expect(readersOf("apps/desktop/test/fixtures/claude-stream.jsonl")).toContain("apps/desktop/test/reader-rows.test.ts");
     // The command prints a reader of `WALK_READERS` end to end: `heavy-runs.ts`, under `apps/desktop/src`, reaches it in the shared run.
     expect(sharedListing()).toContain("apps/desktop/test/file-sizes.test.ts");
   });
@@ -267,6 +269,41 @@ describe("the test files that read given paths", () => {
     expect(listing(["pkg/scripts/lib/deep.mjs"])).toBe("pkg/test/b.test.ts");
     expect(listing(["pkg/data/x.txt"])).toBe("pkg/test/d.test.ts");
     expect(listing(["pkg/data-old/x.txt"])).toBe("");
+  });
+
+  it("names for a path a change removed each test file whose imports still name it, and where a row still names it, as a place, a reader or the folder it stood under, the files it names for a change of the maps, and none of these for a removed path that nothing names", () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
+    cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+    const files: Record<string, string> = {
+      "scripts/suite-reads.mjs": "export const PATH_READERS = {};\n",
+      "pkg/vitest.config.mjs": 'export default { test: { include: ["test/**/*.test.ts"] } };\n',
+      "pkg/scripts/run.mjs": 'import "./lib/removed.mjs";\n',
+      "pkg/data/x.txt": "a place that stands\n",
+      "pkg/test/a.test.ts": 'import { gone } from "../src/gone";\nexport const a = gone;\n',
+      "pkg/test/b.test.ts": "export const b = 1;\n",
+      "pkg/test/maps.test.ts": 'import { PATH_READERS } from "../../scripts/suite-reads.mjs";\nexport const maps = PATH_READERS;\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), text);
+    }
+    // One process lists each path alone. b.test.ts runs the script by its path, and a row still names a test file, a script and a folder that are gone.
+    const groups = ["pkg/src/gone.ts", "pkg/scripts/lib/removed.mjs", "pkg/test/old.test.ts", "pkg/scripts/old.mjs", "pkg/old/x.txt", "pkg/data/removed.txt", "pkg/src/unnamed.ts"];
+    const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/old.test.ts"], "pkg/scripts/old.mjs": [] }], within: { "pkg/old": [] } });
+    const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = {};\nfor (const path of ${JSON.stringify(groups)}) listed[path] = await testsReading([path], ${given});\nprocess.stdout.write(JSON.stringify(listed));\n`;
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    const maps = ["pkg/test/maps.test.ts"];
+    expect(JSON.parse(ran.stdout)).toEqual({
+      "pkg/src/gone.ts": ["pkg/test/a.test.ts"],
+      "pkg/scripts/lib/removed.mjs": ["pkg/test/b.test.ts"],
+      "pkg/test/old.test.ts": maps,
+      "pkg/scripts/old.mjs": maps,
+      "pkg/old/x.txt": maps,
+      // The place stands and its row names no path of it, so the row is owed nothing.
+      "pkg/data/removed.txt": [],
+      "pkg/src/unnamed.ts": [],
+    });
   });
 });
 

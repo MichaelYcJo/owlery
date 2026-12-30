@@ -3,7 +3,9 @@
 // `ownFile` in the suite. A change of the maps runs the files the listing
 // names for them, and a test file is not named for a row of its own that the
 // change took out, so its own call would refuse the reach only at the next run
-// of every file. This file imports the maps, so each change of them runs it.
+// of every file. This file imports the maps, and `WALK_READERS` joins the
+// suite's folder to it, so the listing names it for each change of the maps
+// and of a module of the suite.
 //
 // It reads the text of every module under `apps/desktop/test` and runs none.
 // A call that writes its place as a literal and gives `__filename` or
@@ -12,9 +14,12 @@
 // the reader of a place it writes, as `pr-check-cases.ts#runsTheCheck` does.
 // A module that computes the place or the reader, or uses either helper in
 // any other way, stands among the readers of the maps themselves in
-// `PATH_READERS`, so a change of the maps runs it and its own call refuses.
-// A test file that imports the maps runs at each change of them too, and its
-// calls are not read.
+// `PATH_READERS`, so a change of the maps runs it and its own call refuses. A
+// function that is its module's default export is one of these, since a caller
+// gives it a name of its own.
+// A test file that imports the maps at run time runs at each change of them
+// too, and its calls are not read; an import of their types alone is dropped
+// before a run and does not count.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import ts from "typescript";
@@ -62,27 +67,29 @@ function identifiers(source: ts.SourceFile, wanted: (name: string) => boolean): 
   return found;
 }
 
-/** The function declaration right around `call`, with the place of the parameter that `call` hands on as its reader, or undefined where its reader is no parameter of one. */
+/** The function declaration right around `call`, with the place of the parameter that `call` hands on as its reader, or undefined where its reader is no parameter of one or the function is its module's default export, which a caller names as it likes. */
 function handsOn(call: ts.CallExpression): { name: ts.Identifier; at: number } | undefined {
   const reader = call.arguments[1];
   let around: ts.Node = call.parent;
   while (!ts.isSourceFile(around) && !ts.isFunctionLike(around)) around = around.parent;
-  if (reader === undefined || !ts.isIdentifier(reader) || !ts.isFunctionDeclaration(around) || around.name === undefined) return undefined;
+  if (reader === undefined || !ts.isIdentifier(reader) || !ts.isFunctionDeclaration(around) || around.name === undefined || around.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) return undefined;
   const at = around.parameters.findIndex(({ name }) => ts.isIdentifier(name) && name.text === reader.text);
   return at === -1 ? undefined : { name: around.name, at };
 }
 
-/** Whether `source` imports the maps, so a change of them runs each test file that imports it. */
-const importsMaps = (source: ts.SourceFile): boolean =>
-  source.statements.some((one) => ts.isImportDeclaration(one) && one.importClause?.isTypeOnly !== true && ts.isStringLiteral(one.moduleSpecifier) && one.moduleSpecifier.text.endsWith(`/${MAPS}`));
+/** Whether the module of `text` imports the maps once its types are dropped, so a change of them runs each test file that imports it. */
+function importsMaps(text: string): boolean {
+  if (!text.includes(MAPS)) return false;
+  const { outputText } = ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.Latest } });
+  return ts.createSourceFile("module.js", outputText, ts.ScriptTarget.Latest).statements.some((one) => ts.isImportDeclaration(one) && ts.isStringLiteral(one.moduleSpecifier) && one.moduleSpecifier.text.endsWith(`/${MAPS}`));
+}
 
 /** What each module of `texts`, by its path from the repository's top, reaches through the two helpers, but for the modules that import the maps. */
 function reachesOf(texts: Readonly<Record<string, string>>): { file: string; reach: Reach }[] {
   const parsed = (names: readonly string[]): [string, ts.SourceFile][] =>
     Object.entries(texts)
-      .filter(([file, text]) => file !== HELPERS && names.some((name) => text.includes(name)))
-      .map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)] as [string, ts.SourceFile])
-      .filter(([, source]) => !importsMaps(source));
+      .filter(([file, text]) => file !== HELPERS && names.some((name) => text.includes(name)) && !importsMaps(text))
+      .map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]);
   /** The functions that hand a parameter on as the reader of a place they write, by their names, with their own names and the calls inside them, which are no reach by themselves. */
   const passes = new Map<string, Handed[]>();
   const inside = new Set<string>();
@@ -153,10 +160,15 @@ describe("the reading of the suite's calls", () => {
       "reader.ts": `${imported}export const reach = (reader: string) => ownPath("scripts/a.mjs", reader);\n`,
       "renamed.test.ts": 'import { ownPath as reach } from "./own-repository";\nreach("scripts/a.mjs", __filename);\n',
       "value.test.ts": `${imported}(document ? ownFile : ownPath)("scripts/a.mjs", __filename);\n`,
-      "maps.test.ts": `import { PATH_READERS } from "../../../scripts/suite-reads.mjs";\n${imported}ownPath(place, __filename);\n`,
+      "maps.test.ts": `import { PATH_READERS } from "../../../scripts/suite-reads.mjs";\n${imported}for (const place of Object.keys(PATH_READERS)) ownPath(place, __filename);\n`,
       "types.test.ts": `import type { PATH_READERS } from "../../../scripts/suite-reads.mjs";\n${imported}ownPath(place, __filename);\n`,
+      "inline.test.ts": `import { type PATH_READERS } from "../../../scripts/suite-reads.mjs";\n${imported}ownPath(place, __filename);\n`,
+      "typeof.test.ts": `import { PATH_READERS } from "../../../scripts/suite-reads.mjs";\ntype Maps = typeof PATH_READERS;\n${imported}ownPath(place, __filename);\n`,
+      // A caller of a default export names it as it likes, so the module that hands its reader on is named itself.
+      "default.ts": `${imported}export default function runs(reader: string): void {\n  ownPath("scripts/a.mjs", reader);\n}\n`,
+      "caller.test.ts": 'import other from "./default";\nother(__filename);\n',
     };
-    const computing = ["place.test.ts", "reader.ts", "renamed.test.ts", "value.test.ts", "types.test.ts"];
+    const computing = ["place.test.ts", "reader.ts", "renamed.test.ts", "value.test.ts", "types.test.ts", "inline.test.ts", "typeof.test.ts", "default.ts"];
     expect(missing(texts, rows({}, {}))).toEqual(computing.map((name) => `${name} ${MAPS}`));
     expect(missing(texts, rows({}, { [MAPS]: computing.map((name) => `apps/desktop/test/${name}`) }))).toEqual([]);
   });

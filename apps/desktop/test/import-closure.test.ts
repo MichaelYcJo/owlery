@@ -4,7 +4,7 @@
 // files that read given paths reads the imports of every module by. The cases
 // write modules under a temporary folder and read the closure of one of them,
 // whose types a process of esbuild's drops.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -26,8 +26,11 @@ function folder(files: Record<string, string>): string {
   return root;
 }
 
-/** The closure of `start` under `root`, each file by its path from `root`, sorted. */
-const closureOf = async (root: string, start: string): Promise<string[]> => (await importClosure(join(root, start))).map((file: string) => relative(root, file).split(sep).join("/")).sort();
+/** Every place of the closure of `start` under `root`, each by its path from `root`, sorted. */
+const placesOf = async (root: string, start: string): Promise<string[]> => (await importClosure(join(root, start))).map((file: string) => relative(root, file).split(sep).join("/")).sort();
+
+/** The files of that closure that stand. */
+const closureOf = async (root: string, start: string): Promise<string[]> => (await placesOf(root, start)).filter((path) => existsSync(join(root, path)) && statSync(join(root, path)).isFile());
 
 describe("the files a module reaches through its imports", () => {
   it("follows a static import at any depth, a re-export, a dynamic import and a `require` with a literal specifier, each resolved as TypeScript resolves it, and holds the module itself (S1)", async () => {
@@ -45,7 +48,7 @@ describe("the files a module reaches through its imports", () => {
     expect(await closureOf(root, "scripts/gate.mjs")).toEqual(["lib/b.ts", "scripts/a.mjs", "scripts/again.mjs", "scripts/deeper/deep.mjs", "scripts/deeper/deepest.mjs", "scripts/gate.mjs", "scripts/later.mjs", "scripts/old.cjs"]);
   });
 
-  it("follows no bare specifier, no computed specifier, no file under a `node_modules` folder and no specifier that names no file, and ends on a cycle (S1)", async () => {
+  it("follows no bare specifier, no computed `require`, no computed `import()` marked `@vite-ignore` and no file under a `node_modules` folder, and ends on a cycle (S1)", async () => {
     const root = folder({
       "scripts/run.mjs": [
         'import ts from "typescript";',
@@ -55,9 +58,8 @@ describe("the files a module reaches through its imports", () => {
         'import { pkg } from "./node_modules/pkg/index.mjs";',
         // A file TypeScript does not resolve, under a `node_modules` folder.
         'import "./node_modules/pkg/style.css";',
-        'import { gone } from "./gone.mjs";',
         'import { cycle } from "./cycle.mjs";',
-        'const computed = () => import(join(import.meta.dirname, "computed.mjs"));',
+        'const computed = () => import(/* @vite-ignore */ join(import.meta.dirname, "computed.mjs"));',
         'const required = require(["./req", "uired.cjs"].join(""));',
         "",
       ].join("\n"),
@@ -68,7 +70,23 @@ describe("the files a module reaches through its imports", () => {
       "scripts/required.cjs": "module.exports = 1;\n",
       "scripts/cycle.mjs": 'import "./run.mjs";\nexport const cycle = 1;\n',
     });
-    expect(await closureOf(root, "scripts/run.mjs")).toEqual(["scripts/cycle.mjs", "scripts/run.mjs"]);
+    expect(await placesOf(root, "scripts/run.mjs")).toEqual(["scripts/cycle.mjs", "scripts/run.mjs"]);
+  });
+
+  it("holds the paths a specifier that resolves to no file could name, so a removed module is reached from each module that still imports it, by its name as written, with no extension, as `./x.js` for `x.ts`, and as the index of a folder removed whole", async () => {
+    const root = folder({ "src/main.ts": 'import "./next";\n', "src/next.ts": 'import "./gone.mjs";\nimport "./bare";\nimport "./source.js";\nimport "./lib";\nimport "./view.css";\nimport "./node_modules/pkg/gone.mjs";\n' });
+    const places = await placesOf(root, "src/main.ts");
+    expect(places).toEqual(expect.arrayContaining(["src/gone.mjs", "src/bare.ts", "src/source.ts", "src/lib/index.ts", "src/view.css"]));
+    expect(places.filter((path) => path.includes("node_modules"))).toEqual([]);
+    expect(await closureOf(root, "src/main.ts")).toEqual(["src/main.ts", "src/next.ts"]);
+  });
+
+  it("refuses a computed `import()` with no `@vite-ignore` and an `import.meta.glob`, by the file and the call, and not a text that spells one", async () => {
+    const forms = { "computed.mjs": "import(join(base, name))", "template.mjs": "import(`./t-${name}.mjs`)", "glob.mjs": 'import.meta.glob("./*.mjs")' };
+    const root = folder({ ...Object.fromEntries(Object.entries(forms).map(([name, call]) => [name, `export const later = () => ${call};\n`])), "text.mjs": 'export const text = "import(join(base, name))";\n', "run.mjs": 'import "./computed.mjs";\n' });
+    for (const [name, call] of Object.entries(forms)) await expect(importClosure(join(root, name)), name).rejects.toThrow(`${join(root, name)} imports modules the listing of the test files that read given paths cannot read: ${call}.`);
+    await expect(importClosure(join(root, "run.mjs"))).rejects.toThrow(join(root, "computed.mjs"));
+    expect(await closureOf(root, "text.mjs")).toEqual(["text.mjs"]);
   });
 
   it("follows the file a relative specifier names as written, as Node loads it, where TypeScript would take a source or a declaration file beside it (S1)", async () => {
@@ -155,6 +173,6 @@ describe("the files a module reaches through its imports", () => {
       "scripts/lib/a.mjs": "export const a = 1;\n",
       "notes.txt": 'import "./scripts/lib/a.mjs";\n',
     });
-    for (const start of ["scripts", "notes.txt", "scripts/gone.mjs"]) expect(await closureOf(root, start), start).toEqual([start]);
+    for (const start of ["scripts", "notes.txt", "scripts/gone.mjs"]) expect(await placesOf(root, start), start).toEqual([start]);
   });
 });

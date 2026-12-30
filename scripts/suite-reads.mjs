@@ -14,8 +14,9 @@
 // `apps/desktop/test/own-repository.ts#ownPath`, which throws for a place
 // `PATH_READERS` does not hold, and for a reader it does not name among that
 // place's readers. Two cases read every file under places a module of their
-// own lists, as text, and `WALK_READERS` joins those places to them, which
-// `ownPath` reads with `PATH_READERS`.
+// own lists, as text, and `apps/desktop/test/reader-rows.test.ts` reads every
+// module under `apps/desktop/test` so. `WALK_READERS` joins those places to
+// them, which `ownPath` reads with `PATH_READERS`.
 //
 // The setup of every test file loads these maps at run time, through
 // `own-repository.ts`, by a path the listing does not follow, so a change of
@@ -219,12 +220,13 @@ export const PATH_READERS = {
 };
 
 /**
- * Each place two cases read whole, as text and running none of it, with the
- * case that reads it, from the repository's top: the case of the bound on a
- * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, and
- * the case of the citations of a unit, for each place of `CASE_READS` of
- * `apps/desktop/scripts/citing.mjs`. The listing names a place's case for a
- * path that is the place or stands under it, and follows no import of it.
+ * Each place a case reads whole, as text and running none of it, with the
+ * cases that read it, from the repository's top: the case of the bound on a
+ * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, the
+ * case of the citations of a unit, for each place of `CASE_READS` of
+ * `apps/desktop/scripts/citing.mjs`, and the case of the rows of these maps,
+ * for the suite's folder. The listing names a place's cases for a path that is
+ * the place or stands under it, and follows no import of it.
  *
  * @type {Readonly<Record<string, readonly string[]>>}
  */
@@ -233,5 +235,6 @@ export const WALK_READERS = (() => {
   const walked = {};
   for (const folder of FOLDERS) (walked[folder] ??= []).push("apps/desktop/test/file-sizes.test.ts");
   for (const place of CASE_READS) (walked[place] ??= []).push("apps/desktop/test/citations.test.ts");
+  (walked["apps/desktop/test"] ??= []).push("apps/desktop/test/reader-rows.test.ts");
   return walked;
 })();

@@ -19,9 +19,16 @@
 // the file it names as written where one stands there, as Node loads it, such
 // as a module or a stylesheet, and otherwise as TypeScript's resolver resolves
 // it under the app's `moduleResolution`, with no declaration file in its
-// sight, since no runtime loads one. A bare specifier names a package and is
-// not followed, and neither is a file under a `node_modules` folder nor a
-// specifier no parser can read, such as a computed one.
+// sight, since no runtime loads one. A specifier that resolves to no file still
+// names places, each path the resolution asked for, so a removed module is
+// reached from each module that still imports it. A bare specifier names a
+// package and is not followed, and neither is a file under a `node_modules`
+// folder nor a computed `require`. A computed `import()` and an
+// `import.meta.glob` throw an error that names the file, since the modules
+// they load would be missed without a word. A computed `import()` that carries
+// `/* @vite-ignore */` is passed over: where it loads a file of the
+// repository, its writer names that file's readers in the maps of
+// `scripts/suite-reads.mjs`.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 import { transform } from "esbuild";
@@ -40,38 +47,53 @@ const isModule = (/** @type {string} */ file) => Object.hasOwn(LOADERS, extname(
 const isRelative = (/** @type {string} */ specifier) => specifier.startsWith(".") || specifier.startsWith("/");
 
 /**
- * The file `specifier`, imported by `from`, resolves to, as an absolute path,
- * or null where it is bare, under a `node_modules` folder, or names no file.
- * It is the file the specifier names as written where one stands there, as
- * Node loads it, and otherwise the file TypeScript's resolver gives with no
- * declaration file in its sight, since no runtime loads one.
+ * The places `specifier`, imported by `from`, names, each an absolute path and
+ * none under a `node_modules` folder; none where it is bare. It is the file
+ * the specifier names as written where one stands there, as Node loads it, and
+ * otherwise the file TypeScript's resolver gives with no declaration file in
+ * its sight, since no runtime loads one. Where neither stands, it is each path
+ * asked for, one of which a removed module stood at.
  */
-function resolved(/** @type {string} */ specifier, /** @type {string} */ from) {
-  if (!isRelative(specifier)) return null;
+function placesOf(/** @type {string} */ specifier, /** @type {string} */ from) {
+  if (!isRelative(specifier)) return [];
   const named = resolve(dirname(from), specifier);
+  const asked = [named];
   // TypeScript's resolver prefers a source or a declaration file beside the file a specifier names (`a.mts` or `a.d.mts` for `./a.mjs`), and a declaration file beside the module an extensionless specifier or a folder gives (`a.d.ts` beside `a.js` for `./a`).
   const declaration = [ts.Extension.Dts, ts.Extension.Dmts, ts.Extension.Dcts];
-  const host = { ...ts.sys, fileExists: (/** @type {string} */ path) => !declaration.some((end) => path.endsWith(end)) && ts.sys.fileExists(path) };
-  const file = existsSync(named) && statSync(named).isFile() ? named : (ts.resolveModuleName(specifier, from, OPTIONS, host).resolvedModule?.resolvedFileName ?? named);
-  if (file.split(/[\\/]/).includes("node_modules")) return null;
-  return existsSync(file) && statSync(file).isFile() ? resolve(file) : null;
+  const fileExists = (/** @type {string} */ path) => {
+    if (declaration.some((end) => path.endsWith(end))) return false;
+    asked.push(path);
+    return ts.sys.fileExists(path);
+  };
+  // Each folder is said to stand, since the resolver asks for no file under one that does not, such as a folder removed whole.
+  const host = { ...ts.sys, fileExists, directoryExists: () => true };
+  const file = existsSync(named) && statSync(named).isFile() ? named : ts.resolveModuleName(specifier, from, OPTIONS, host).resolvedModule?.resolvedFileName;
+  return (file === undefined ? asked : [file]).filter((path) => !path.split(/[\\/]/).includes("node_modules")).map((path) => resolve(path));
 }
 
 /**
  * The specifiers `file` imports at run time, in the order its text names
  * them: each of a static import, a re-export, an `import()` and a `require`
- * that is a literal, read from its text with its types dropped.
+ * that is a literal, read from its text with its types dropped. It throws
+ * for a computed `import()` without `@vite-ignore` and for an
+ * `import.meta.glob`, whose modules it cannot read.
  */
 async function specifiersOf(/** @type {string} */ file) {
   const { code } = await transform(readFileSync(file, "utf8"), { loader: LOADERS[extname(file)], sourcefile: file });
   /** @type {string[]} */
   const specifiers = [];
+  const written = (/** @type {import("typescript").Node} */ node) => code.slice(node.pos, node.end).trim();
+  const refuse = (/** @type {import("typescript").Node} */ node) => {
+    throw new Error(`${file} imports modules the listing of the test files that read given paths cannot read: ${written(node)}. Write each specifier as a literal, or mark a computed import() with /* @vite-ignore */ and, where it loads a file of the repository, name the test files that reach that file in PATH_READERS of scripts/suite-reads.mjs.`);
+  };
   const visit = (/** @type {import("typescript").Node} */ node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) specifiers.push(node.moduleSpecifier.text);
     if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
       const [named] = node.arguments;
       if (named !== undefined && ts.isStringLiteralLike(named)) specifiers.push(named.text);
+      else if (named !== undefined && node.expression.kind === ts.SyntaxKind.ImportKeyword && !written(named).includes("@vite-ignore")) refuse(node);
     }
+    if (ts.isCallExpression(node) && written(node.expression) === "import.meta.glob") refuse(node);
     ts.forEachChild(node, visit);
   };
   // Named `.js` whatever the file's extension, since esbuild leaves neither a type nor JSX in the text.
@@ -80,18 +102,18 @@ async function specifiersOf(/** @type {string} */ file) {
 }
 
 /**
- * The files `file` imports directly, each an absolute path, in the order its
- * text names them, as `specifiersOf` reads them. A file named twice stands
+ * The places `file` imports directly, each an absolute path, in the order its
+ * text names them, as `specifiersOf` reads them. A place named twice stands
  * twice; the closure reads it once.
  */
 async function directImports(/** @type {string} */ file) {
-  return (await specifiersOf(file)).map((specifier) => resolved(specifier, file)).filter((target) => target !== null);
+  return (await specifiersOf(file)).flatMap((specifier) => placesOf(specifier, file));
 }
 
 /**
  * Every file `file`, an absolute path, reaches through its imports at any
  * depth, `file` among them, each an absolute path, in the order the walk
- * meets them. Where `file` is no module or names no file, that is `file`
+ * meets them, and each path asked for an import that resolves to no file. Where `file` is no module or names no file, that is `file`
  * alone. `cache` holds each file's direct imports across calls, so modules
  * several closures share are read once. The modules a step of the walk meets
  * are read together.

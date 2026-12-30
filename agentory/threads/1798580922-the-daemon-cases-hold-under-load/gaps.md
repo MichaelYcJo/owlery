@@ -26,4 +26,5 @@ state: open
 ## Not done
 
 - A module the suite reaches only through an alias or a plugin that a later change adds to `apps/desktop/vitest.config.mts` is not followed by the listing. `frame/design.md` *Cases left out* defers it with nothing owed, and the first broad gate of each work item runs every file.
+- A module a test file reaches only by a form of import that vitest follows and the listing does not, such as `import {} from` or a `file:` address, is not listed. `frame/design.md` *Cases left out* names the forms and defers them with nothing owed.
 - A command that ends before any reading found its process keeps no memory. `frame/design.md` *Cases left out* defers it with nothing owed.
