@@ -58,7 +58,6 @@ export function showBack(workItem: WorkItem): void {
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
-  readStepRecordAgain(workItem.id, backAsked.recordsRequest);
   for (const [key, records] of recordsShown) for (const record of records) if (record.text === null && asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
@@ -103,6 +102,8 @@ function hideStepRecord(from: string): void {
  * person scrolled since.
  */
 function reachStep(workItem: WorkItem, sheet: Back | string): void {
+  // The record at the sheet's top is read again where the sheet's own records were asked for anew.
+  readStepRecordAgain(workItem.id, backAsked?.recordsRequest ?? 0);
   const answered = backAsked !== undefined && backShown(backAsked) !== BACK_READING;
   if (stepOwed !== null) {
     const line = typeof sheet === "string" ? null : stepLine(stepOwed.step, sheet);
