@@ -44,6 +44,11 @@ it("fails a list where a required store of large files fails by itself, as git a
 });
 ```
 
+```aicd
+verdict: deferred #2006
+answer: A `should` past the chain's third finding, so it takes no fix. The list then says git's words, and only a configuration with `clean` and no `process` meets it. The change stands in this record.
+```
+
 ### 2. Where the program at a full path is gone, the words a person reads speak of a version manager's shim
 
 ```aicd
@@ -68,6 +73,11 @@ The change was run: the first line then says that no program stands there. Git s
 /*/${program}) [ -x "$owlery_at" ] && exec "$owlery_at"${words}; echo "${program}: no program stands at $owlery_at" >&2; exit 127;;
 ```
 
+```aicd
+verdict: deferred #2006
+answer: A `should` past the chain's third finding, so it takes no fix. The missing path stands at the message's end, and the changelog says so. The change stands in this record.
+```
+
 ### 3. The case that a link and a submodule are not asked no longer can fail
 
 ```aicd
@@ -90,6 +100,11 @@ mkdirSync(join(on.repo, "z-sub.owl"));
 git(on.repo, "update-index", "--add", "--cacheinfo", `160000,${git(on.repo, "rev-parse", "HEAD").trim()},z-sub.owl`);
 ```
 
+```aicd
+verdict: deferred #2006
+answer: A `should` past the chain's third finding, so it takes no fix. No person meets it: the code is right, as the round ran it. The change stands in this record.
+```
+
 ### 4. A merge is refused for a filter that the base itself takes away
 
 ```aicd
@@ -110,6 +125,11 @@ It is the other side of the limit that `gaps.md` names for a filter that only th
 The choice left open: a limit, or attributes read from the base's commit where git is new enough. As a limit, in `gaps.md`, after the sentence "A filter that only the base's own `.gitattributes` names is not asked before either.":
 
 The other way round, a filter whose program is gone stops the merge also where the base's `.gitattributes` no longer names it, though git would merge without it. The person takes that filter out of git's configuration.
+```
+
+```aicd
+verdict: deferred #2006
+answer: A `should` past the chain's third finding, so it takes no fix. `gaps.md` says it and the way out, which the changelog gives too. The change stands in this record.
 ```
 
 ## Confirmations
