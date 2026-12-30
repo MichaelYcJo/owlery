@@ -56,6 +56,12 @@ The change says the answer there where the dialog is closed, before the look at 
 
 With it go the case of `daemonWaits` in `apps/desktop/test/view-removal.test.ts`, one of the new sentence beside it, and in `held-daemon-app.test.ts` a wait for the status line after a press whose dialog was closed and not opened again. The rows of the dialog in `docs/design.md` and `docs/design.ko.md` name the line too.
 
+```aicd
+verdict: fixed 08d7969c4
+answer: The texts are taken as given. The branch in `endDaemon` takes another shape than the diff: where the dialog is closed, or was opened again since the press, the answer goes to the status line and nothing else is done. In the diff's shape an answer that comes while the dialog stands open again was dropped, and a person who then presses Cancel was told nothing, which is this finding at one more path. The paths of the unit, each with its case. No choice made: the button stands in the dialog alone, which the entry opens with its choice, so no case reaches it. A press before an offer and one after it, by force: "is named at" of `apps/desktop/test/held-daemon-app.test.ts`, and the way the answer is told does not read which of the two it was. An end that came, after a restart and after a quit: the same case. A daemon that did not hear, with the dialog open, and with the dialog closed and not opened again: the same case. A refusal with the dialog opened again, the process with the dialog closed, and a refusal with the dialog open: the new case "stands in the status line", whose main process's answer is stood in for. Against the code before the fix both cases were red, the first at its wait for the status line behind the closed dialog and the second at its wait behind the dialog opened again. The place above the buttons holds the three lines of the longer sentence, so the dialog keeps its height at the press, and all four screenshots were taken after the change, in 04f335d7f. `hold` of `apps/desktop/test/held-daemon-app.test.ts` ends the daemon a failed case leaves, as the record gives it, and the red run left no process. The line of `changelog.md` on the end from the window names the status line. Cases that drive another program: `apps/desktop/test/held-daemon-app.test.ts` "is named at": the presses at lines 73 and 88 stand on the open dialog, shown reached by the waits at lines 72 and 86; the press of "Cancel" at line 79 on the wait's words or the offer, by the waits at lines 74 and 89; the entry chosen at line 134 on the answer of the quit, by the wait at line 133; the reads after it on the offer, by the wait at line 89; `apps/desktop/test/held-daemon-app.test.ts` "is named by the window": the entry chosen after line 161 on the window's sentence, by the wait at line 160, and the press at line 167 on the open dialog, by the wait at line 165; `apps/desktop/test/held-daemon-app.test.ts` "stands in the status line": the stand-in and the first press on the attached window, by the wait at line 177; each answer on the press's request, by the wait at line 182, and the first one also on the dialog opened again, by the wait at line 190; the reads of the dialog and the next acts on the answer told, by the waits at lines 192, 199 and 203; `apps/desktop/test/screenshots-daemon.ts`: each view's press on the open dialog and its picture on the dialog's words, by the waits in `pressed`; none in `apps/desktop/test/view-removal.test.ts`, `apps/desktop/test/screenshot-command.test.ts`, `apps/desktop/test/screenshots.ts`: calls of functions, and the names of the pictures
+location: `apps/desktop/src/renderer/removal.ts`, `apps/desktop/src/renderer/view/removal.ts`, `apps/desktop/src/renderer/index.html`, `apps/desktop/test/view-removal.test.ts`, `apps/desktop/test/held-daemon-app.test.ts`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798557994-a-stop-ends-the-daemon-while-git-hangs/changelog.md`
+```
+
 ### 2. The Korean policy says that the window looks for the daemon once "when it loads the daemon"
 
 ```aicd
@@ -70,6 +76,11 @@ Why it matters: the English rule says "a window asks for the daemon once, at its
 ```diff
 -창은 데몬을 불러올 때 한 번만 찾기 때문에 앱을 다시 열어야 합니다.
 +창은 페이지를 불러올 때 한 번만 데몬을 찾기 때문에 앱을 종료하고 다시 열어야 합니다.
+```
+
+```aicd
+verdict: fixed f909bb3fe
+answer: The sentence stands as the diff gives it. The search of the finding prints nothing any more.
 ```
 
 ## Confirmations
