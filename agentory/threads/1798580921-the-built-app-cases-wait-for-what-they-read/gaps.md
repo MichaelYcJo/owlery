@@ -42,7 +42,22 @@ state: closed
 closure: ran `agentic gate` at `060a2a83913f53a3cf266a9473e9573bc5fef9f9`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 6
+item: The repair after the inspection of f88eddd3e: the whole suite, and in it every built-app file whose hook still presses Escape and now goes on after one press that closed nothing
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: open
+```
+
 ## Not done
+
+Cases that drive another program:
+
+- `apps/desktop/test/built-app.test.ts`: none in its cases of the hook, which take a stand-in for the app and fake timers
+- `apps/desktop/test/file-edit.test.ts` "leaves the next case no unsaved edit and nothing that asks about it": its hook stands on the edit the daemon keeps, shown reached by the wait at line 945, and on the inbox in front, shown reached by line 962
+- `apps/desktop/test/unsaved-edit-kept.test.ts` "hands the text typed last over at the press of "Quit Owlery Completely…"": the app it starts stands on the one before it ended, read by `alive` at line 772; what it reads there stands on a screen in front, shown reached by line 774
+- `apps/desktop/test/work-item-form.test.ts` "is left at rest by the hook of a file that goes on in the same page": its hook stands on the list open, shown reached by the wait at line 732, and on the field with no list, shown reached by line 738
+- `apps/desktop/test/work-item-form.test.ts` "creates in one repository while a creation in another is held": its hook stands on the held creation at work, shown reached by `worktreeMade` at line 758
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.
 
