@@ -61,20 +61,21 @@ describe("the merge given to Owlery, held by the workflow runs of its head (#212
     expect(asked(w)).toEqual([1, 0]);
   });
 
-  it("is the person's while a pull request of another branch is open on the commit an older run failed on, and goes in once that one is closed, or once the run passed when it was run again (A25)", async () => {
-    for (const ends of [(w: World) => w.gh.set("pulls", pulls(w, "closed")), (w: World) => w.gh.set("runs", twoRuns("completed", "success"))]) {
-      const w = await world(twoRuns("in_progress", null));
-      await firstRead(w);
-      w.gh.set("pulls", pulls(w, "open"));
-      w.gh.set("runs", twoRuns("completed", "failure"));
-      const held = await readAgain(w, 1);
-      expect(held).toMatchObject({ ...PERSONS, checks: "passed", held: expect.stringMatching(/^An earlier run of the workflow check concluded failure .* the pull request #12 is open on the same commit/u) as string });
-      expect(await readAgain(w, 2)).toEqual(held);
-      expect(asked(w)[0]).toBe(0);
-      ends(w);
-      w.c.send({ type: "readLists", requestId: 3 });
-      await merged(w);
-    }
+  it.each([
+    ["that one is closed", (w: World) => w.gh.set("pulls", pulls(w, "closed"))],
+    ["the run passed when it was run again", (w: World) => w.gh.set("runs", twoRuns("completed", "success"))],
+  ] as const)("is the person's while a pull request of another branch is open on the commit an older run failed on, and goes in once %s (A25)", async (_, ends) => {
+    const w = await world(twoRuns("in_progress", null));
+    await firstRead(w);
+    w.gh.set("pulls", pulls(w, "open"));
+    w.gh.set("runs", twoRuns("completed", "failure"));
+    const held = await readAgain(w, 1);
+    expect(held).toMatchObject({ ...PERSONS, checks: "passed", held: expect.stringMatching(/^An earlier run of the workflow check concluded failure .* the pull request #12 is open on the same commit/u) as string });
+    expect(await readAgain(w, 2)).toEqual(held);
+    expect(asked(w)[0]).toBe(0);
+    ends(w);
+    w.c.send({ type: "readLists", requestId: 3 });
+    await merged(w);
   });
 
   it("goes in at its first read, with one call more, where an older run failed and no other pull request is open on the commit (A25)", async () => {
