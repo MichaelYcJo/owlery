@@ -27,7 +27,7 @@ import { DIRECTORY as CHAIN_DIRECTORY, head } from "./chain-work-item";
 import { CUTS, type Cut, cutStages, keptAt, nothingWritten, readsKept } from "./cut-stages";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { DIRECTORY, newest, working } from "./daemon-record-cases";
-import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
+import { type Client, NONE_RUNNING, cleanups, commitsEnded, itemOf } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { viewed } from "./merged-by-hand";
 import { commitFile, git } from "./repositories";
@@ -335,6 +335,7 @@ describe("a question of a kept commit that the person ended", () => {
     expect(await s.lists(c)).toEqual(OWED);
     await marks(c, s.id, 4, 5);
     await until(() => (git(s.worktree, "show", `HEAD:${DIRECTORY}/${RECORD_FILE}`).match(/state: taken/gu)?.length === 2 ? true : undefined), "the marks' commit");
+    await commitsEnded(d, s.worktree);
     git(s.worktree, "rm", "-r", "--quiet", DIRECTORY);
     git(s.worktree, "commit", "--quiet", "-m", "chore: settle the records");
     expect(await s.lists(c)).toEqual(NOTHING_OWED);

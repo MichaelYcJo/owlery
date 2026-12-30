@@ -502,6 +502,17 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
 }
 
 /**
+ * Waits until every commit the daemon was asked for in the worktree before
+ * this call has ended, by a turn of the worktree's own that comes after
+ * theirs. Git moves the branch before it writes the worktree's index and
+ * takes its lock away, so a commit that `git log` shows can still be under
+ * way: `git status` then names its files as changed, and a git that writes
+ * the index is refused. A case that waited for a commit in the log waits for
+ * this before it reads the status or writes the index.
+ */
+export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
+
+/**
  * Waits for the answer `done` to the request `requestId`, and gives the first
  * lists the daemon sent after it, which carry what the request changed: the
  * daemon answers a request before those lists. Lists it sent for something
