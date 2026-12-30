@@ -31,6 +31,7 @@ Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
 - A commit with more than 100 workflow runs ends the wait at 2, since one page of GitHub's answer holds 100 and the command reads one. The line says how many GitHub counts. It never passes there.
 - A check that a service outside GitHub's Actions has not posted yet is in no list and has no run, so the wait can pass before it where no `--check` names it.
 - While a failed job is run again, the wait may end at 1 on the failure of the earlier attempt. On #2168, run 52478716764, attempt 5 began at 09:58:10Z and its `check` at 10:30:20Z, and the newest check of that name before then was attempt 4's failure, read from GitHub's times on 2026-12-30. GitHub's pages on running jobs again and on check runs do not say what the list shows in between, and no list was read during a rerun. It never passes there. It costs one false end that names the old check, and the orchestrator starts the wait again, for as long as the rerun's other jobs take, about 32 minutes there.
+- A body edited, or a draft made ready, in the seconds before the wait starts gives the commit a new run of `inspection` that GitHub may not have made yet, and the wait can then pass on the run before it. And a pull request whose base was changed from a release branch to `main` keeps the `check` that judged it for the old base, without the suite. Both are read, not run, and each takes an act on GitHub beside the wait.
 
 Of phase 2, what the rule on the built-app files leaves to the first broad gate, or leaves as it was:
 
