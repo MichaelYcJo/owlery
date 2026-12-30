@@ -13,8 +13,8 @@ Issue #305. Now and then, Owlery's background process ended just as a program in
 Issues #2067, #2093, #2094, #2137 and #1219. Nothing changes in the app. Some tests that press the window failed now and then on a slow machine, although the app had done nothing wrong. They now wait for the state they read, or read what a person sees of it.
 
 - **A wait on a promise now fails, and says so.** `BuiltApp#until` took a promise for a state that holds, so such a wait ended at once and could never fail.
-- **A failed test says when Owlery's background process has ended under it, and how.** The failure used to name only what the window did not show.
-- **A test that starts the app has the time that a start and a stop may take.** Their limits are computed from the waits inside them, so the wait that ran out is the one the failure names.
+- **A wait, a press or a read of the window that fails says so where Owlery's background process has ended since the app's start.** It gives the line of the log that tells how, or says that none does yet. The failure used to speak of the window's page alone.
+- **A test that starts the app has the time that a start and a stop may take.** Where its limit was shorter than that, the limit is now computed from the waits inside it, so the wait that ran out is the one the failure names.
 - **A test that a view keeps your place compares where the text stands in the window.** It used to compare how far the view had scrolled, which changes when rows come in above the text, although the text stays where it was.
 - **The tests of the card over a link in a terminal take the pointer's move and the link's going in either order.** The browser gives the two in both orders.
 - **The tests of the Files tab ask which folders and files were read, and count no readings.** Owlery may read them twice for one change.
