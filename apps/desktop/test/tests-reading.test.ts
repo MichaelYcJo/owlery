@@ -281,19 +281,20 @@ describe("the test files that read given paths", () => {
       "pkg/data/x.txt": "a place that stands\n",
       "pkg/test/a.test.ts": 'import { gone } from "../src/gone";\nexport const a = gone;\n',
       "pkg/test/b.test.ts": "export const b = 1;\n",
+      "pkg/test/computes.test.ts": "export const c = 1;\n",
       "pkg/test/maps.test.ts": 'import { PATH_READERS } from "../../scripts/suite-reads.mjs";\nexport const maps = PATH_READERS;\n',
     };
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(top, path)), { recursive: true });
       writeFileSync(join(top, path), text);
     }
-    // One process lists each path alone. b.test.ts runs the script by its path, and a row still names a test file, a script and a folder that are gone.
+    // One process lists each path alone. b.test.ts runs the script by its path, computes.test.ts stands in the maps' own row, and a row still names a test file, a script and a folder that are gone.
     const groups = ["pkg/src/gone.ts", "pkg/scripts/lib/removed.mjs", "pkg/test/old.test.ts", "pkg/scripts/old.mjs", "pkg/old/x.txt", "pkg/data/removed.txt", "pkg/src/unnamed.ts"];
-    const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/old.test.ts"], "pkg/scripts/old.mjs": [] }], within: { "pkg/old": [] } });
+    const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/old.test.ts"], "pkg/scripts/old.mjs": [], "scripts/suite-reads.mjs": ["pkg/test/computes.test.ts"] }], within: { "pkg/old": [] } });
     const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = {};\nfor (const path of ${JSON.stringify(groups)}) listed[path] = await testsReading([path], ${given});\nprocess.stdout.write(JSON.stringify(listed));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
-    const maps = ["pkg/test/maps.test.ts"];
+    const maps = ["pkg/test/computes.test.ts", "pkg/test/maps.test.ts"];
     expect(JSON.parse(ran.stdout)).toEqual({
       "pkg/src/gone.ts": ["pkg/test/a.test.ts"],
       "pkg/scripts/lib/removed.mjs": ["pkg/test/b.test.ts"],
