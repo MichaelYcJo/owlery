@@ -260,12 +260,10 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app?.stop();
     made?.remove();
   }, STOP_MS);
-  // The cases start from the tree of the Files tab, over a free work item, in the window's own size and with every ask of the page sent. A failed case can leave each of these otherwise.
+  // The cases start from the tree of the Files tab, over a free work item, in the window's own size, which the debugging port sets and a new page keeps.
   afterEach(...atRestAfterFailure(() => app, async () => {
     feed("Stop");
     await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false });
-    await app.evaluate(`document.getElementById("in-page")?.remove()`);
-    await app.evaluate(`Boolean(window.heldAsks)`).then((holds) => (holds === true ? releaseAsks() : undefined));
     await viewFiles();
   }));
 

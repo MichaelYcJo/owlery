@@ -4,7 +4,7 @@
 // other file a later case opens, and the daemon gives it back after a reload,
 // so one failed case would fail every later one. It goes as a person lets it
 // go: another file of the tree is pressed, and "Discard" in the dialog that
-// asks. A reload of the page would take what the file's cases noted in it.
+// asks.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { UNSAVED_EDITS_FOLDER } from "../src/daemon/unsaved-edits";

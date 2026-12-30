@@ -44,10 +44,10 @@ import { slugFor } from "../src/daemon/worktrees";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { FIRST_WORDS, SECOND_WORDS } from "../src/shared/names";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, SCREEN, STOP_MS } from "./built-app";
 import { pause, STATE_MS, within } from "./waits";
 import { KEYS } from "./built-app-presses";
-import { answersOwed, commitRecordsPlace, ownRepositories, SCREEN, typeRepository, worktreeMade } from "./form-creations";
+import { commitRecordsPlace, ownRepositories, typeRepository, worktreeMade } from "./form-creations";
 import { RECEIVER } from "./korean-pane";
 import { expectInPlace, readingNow } from "./reading-place";
 import { pressRefresh } from "./refresh-press";
@@ -133,7 +133,6 @@ describe("the new work item form in the built app", () => {
   };
   /** The commit a worktree's HEAD stands at. A creation with no branch picked leaves it detached at the base. */
   const headOf = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
-  const creations = answersOwed(() => app);
   /** The form open on the clone `named`, as the case before leaves it, or opened here where that case failed and the hook closed it. */
   const namedForm = async (): Promise<void> => {
     if (await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)) return;
@@ -173,11 +172,9 @@ describe("the new work item form in the built app", () => {
     // The folder the form's plan names, which the creation makes.
     const worktree = await text("work-item-worktree");
     try {
-      await creations.owed(async () => {
-        await app.click("#work-item-create");
-        await worktreeMade(worktree, ms);
-        await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of the work item ${name}, once its worktree stood`);
-      });
+      await app.click("#work-item-create");
+      await worktreeMade(worktree, ms);
+      await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(name)}`, `the view of the work item ${name}, once its worktree stood`);
     } catch (error) {
       const disabled = await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`);
       throw new Error(
@@ -235,10 +232,8 @@ describe("the new work item form in the built app", () => {
     if (shared !== "") removeFolder(shared);
   }, STOP_MS);
 
-  // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(...atRestAfterFailure(() => app));
-  // Nor may the answer of a creation a failed case still waited for come under a later case.
-  afterEach(...creations.hook);
+  // Each case opens the form itself, so it starts from a page loaded anew, which no answer of a creation a failed case still waited for reaches.
+  afterEach(...atRestAfterFailure(() => app, () => undefined));
 
   it("offers a generated name, and shows the branch it gives, the remote's default branch as the base, and no branch picked in the Branch menu, which disables the branch the main checkout holds", async () => {
     await app.click("#new-work-item");
@@ -582,11 +577,9 @@ describe("the new work item form in the built app", () => {
     // With two issues picked Create hands both over, so the route's sentence of the models stands too, as the route is "Whole Owl Chain".
     expect(await app.evaluate<string>(`document.getElementById("work-item-route-models").textContent`)).toBe(ROUTE_MODELS_SAY);
     const lines = `[...document.querySelectorAll("#inbox-lines button.line .title")].map((title) => title.textContent)`;
-    await creations.owed(async () => {
-      await app.click("#work-item-create");
-      for (const title of [EXPORT.title, CLOSED.title]) await worktreeMade(worktreeOf(repo, slugFor(title)));
-      await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue, once both worktrees stood");
-    });
+    await app.click("#work-item-create");
+    for (const title of [EXPORT.title, CLOSED.title]) await worktreeMade(worktreeOf(repo, slugFor(title)));
+    await app.until(`!document.getElementById("work-item-dialog").open && ${lines}.includes(${JSON.stringify(EXPORT.title)}) && ${lines}.includes(${JSON.stringify(CLOSED.title)})`, "the form closed, and a line for each issue, once both worktrees stood");
     // No pane was opened, so no view of either work item came to the front.
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-view").hidden || ![${JSON.stringify(EXPORT.title)}, ${JSON.stringify(CLOSED.title)}].includes(document.getElementById("view-title").textContent)`)).toBe(true);
     for (const title of [EXPORT.title, CLOSED.title]) expect(git(worktreeOf(repo, slugFor(title)), "branch", "--show-current").trim()).toBe(`owlery/${slugFor(title)}`);
@@ -640,11 +633,9 @@ describe("the new work item form in the built app", () => {
       // The hand-over is created from the base that holds the records place: the form closes on the inbox with no view in front, and the new branch's routing names the framer and the crafter.
       await choose("work-item-kind", HAND_OVER_OPTION.value);
       await choose("work-item-base", "feature");
-      await creations.owed(async () => {
-        await app.click("#work-item-create");
-        await worktreeMade(worktreeOf(repo, slugFor(REDIRECT.title)));
-        await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed, once the worktree stood");
-      });
+      await app.click("#work-item-create");
+      await worktreeMade(worktreeOf(repo, slugFor(REDIRECT.title)));
+      await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed, once the worktree stood");
       const made = git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/owlery/").split("\n").filter((name) => name !== "");
       expect(made).toEqual([`owlery/${slugFor(REDIRECT.title)}`]);
       expect(git(repo, "show", made[0] ?? "")).toContain("\n+| Planning | framer |\n+| Implementation | crafter |\n");
@@ -729,19 +720,32 @@ describe("the new work item form in the built app", () => {
     expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view ") && !reads.includes(call))).toEqual([]);
   });
 
-  it("is left at rest by the hook after a case that failed with the Issue field's list open: Escape closes the list and then the form, and the next case opens the form", async () => {
+  it("is left at rest by the hook of a file that goes on in the same page, after a case that failed with the keyboard in the Issue field, its list open or, as gh refuses, none: Escape closes the list and then the form, and the next case opens the form", async () => {
+    // The hook as a file that gives no act to start from takes it, called as it is after a case that failed.
+    const failed = async (): Promise<boolean[]> => {
+      await app.evaluate("window.__sameWindowPage = true");
+      await atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
+      return app.evaluate<boolean[]>(`[window.__sameWindowPage === true, document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`);
+    };
     await openForm(quiet.repo);
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issue").getAttribute("aria-expanded") === "true"`, "the two open issues, listed under the field");
-    // The hook this file runs after each case, called as it is after a case that failed here.
-    await atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
-    expect(await app.evaluate<boolean[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`)).toEqual([false, true]);
+    expect(await failed()).toEqual([true, false, true]);
+    writeFileSync(join(ghFolder, "list.exit"), "4");
+    try {
+      await openForm(quiet.repo);
+      await app.click("#work-item-issue");
+      await app.until(`!document.getElementById("work-item-issue-again").hidden && ${ROWS}.length === 0`, "the field with no list, as gh refuses");
+      expect(await failed()).toEqual([true, false, true]);
+    } finally {
+      rmSync(join(ghFolder, "list.exit"));
+    }
     await openForm(quiet.repo);
     await app.click("#work-item-cancel");
     await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
   });
 
-  it("creates in one repository while a creation in another is held, and after the hooks of the case that failed on the held one its late answer leaves the form and the view of a later case as they are (issue #512)", async () => {
+  it("creates in one repository while a creation in another is held, and after the hook of the case that failed on the held one its late answer leaves the form and the view of a later case as they are (issue #512)", async () => {
     const held = await repositories.take("held");
     const next = await repositories.take("next");
     const released = join(held.base, "released");
@@ -749,16 +753,11 @@ describe("the new work item form in the built app", () => {
     standIn(join(held.repo, ".git", "hooks", "post-checkout"), `for each in $(seq 1200); do [ -e '${released}' ] && exit 0; sleep 0.1; done`);
     try {
       const { name: heldName, worktree } = await openForm(held.repo);
-      // The creation goes as in a case whose wait for the view runs out.
-      const failed = creations.owed(async () => {
-        await app.click("#work-item-create");
-        await worktreeMade(worktree);
-        throw new Error("the wait ran out");
-      });
-      await expect(failed).rejects.toThrow("the wait ran out");
-      // The hooks this file runs after each case, in the order they run in.
-      await creations.hook[0]();
-      await atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
+      // The case stops here, as one whose wait for the view runs out does.
+      await app.click("#work-item-create");
+      await worktreeMade(worktree);
+      // The hook this file runs after each case, called as it is after a case that failed here.
+      await atRestAfterFailure(() => app, () => undefined)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
       const { name } = await openForm(next.repo);
       await create(next.repo, name);
       expect(existsSync(released)).toBe(false);

@@ -8,18 +8,16 @@
 // waits for the worktree and then for the view, so a wait that runs out names
 // what did not come. A creation answered after its case failed would still
 // bring its own view to the front under the case then running, and close that
-// case's form where the case created nothing yet, so after such a failure the
-// window's page is loaded again (`answersOwed`).
+// case's form where the case created nothing yet, so the two files have the
+// window's page loaded anew after a failed case (`built-app.ts`,
+// `atRestAfterFailure`), and the answer goes to a connection that has gone.
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MARKER } from "../src/shared/protocol-repository";
-import { alive, type BuiltApp } from "./built-app";
+import type { BuiltApp } from "./built-app";
 import { git } from "./repositories";
-import { CASE_MS, STATE_MS, until } from "./waits";
+import { STATE_MS, until } from "./waits";
 import { world } from "./worlds";
-
-/** The page's expression that holds once a screen stands in front, as it does once the window has taken the daemon's lists. */
-export const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;
 
 /**
  * The repositories of a file's cases, each a copy of the one `build` makes
@@ -67,33 +65,4 @@ export async function typeRepository(app: BuiltApp, folder: string): Promise<voi
 /** Waits until the daemon has made a creation's worktree, `STATE_MS` unless the case names another bound: the file every repository of these cases starts with stands in it, and stays. */
 export async function worktreeMade(worktree: string, ms = STATE_MS): Promise<void> {
   await until(() => existsSync(join(worktree, "README.md")) || undefined, `the worktree ${worktree} with the files of its base, which the creation makes first`, { ms });
-}
-
-/**
- * Keeps a creation whose answer the window did not show from the cases after
- * it. `owed` runs a creation from its press to the last wait on its answer.
- * Where that failed or its case was ended, `hook`, which a file spreads into
- * an `afterEach`, loads the window's page again. The daemon then answers a
- * connection that has gone, and the new page learns of the work item from the
- * lists alone.
- */
-export function answersOwed(app: () => BuiltApp | undefined): { owed: <T>(creation: () => Promise<T>) => Promise<T>; hook: [hook: () => Promise<void>, limit: number] } {
-  let owing = false;
-  return {
-    owed: async (creation) => {
-      owing = true;
-      const answer = await creation();
-      owing = false;
-      return answer;
-    },
-    hook: [
-      async () => {
-        const started = app();
-        if (!owing || started === undefined || !alive(started.pid)) return;
-        owing = false;
-        await started.reload(SCREEN, "a screen in front, once the page was loaded again after a creation that was not answered");
-      },
-      CASE_MS,
-    ],
-  };
 }

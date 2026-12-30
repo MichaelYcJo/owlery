@@ -25,9 +25,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, REMEMBER_BOX, REMEMBERED_SAYS, SETTINGS_KEEP_FAILED, SETTINGS_LABEL, SETTINGS_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { slugFor } from "../src/daemon/worktrees";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, SCREEN, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
-import { answersOwed, commitRecordsPlace, ownRepositories, SCREEN, typeRepository, worktreeMade } from "./form-creations";
+import { commitRecordsPlace, ownRepositories, typeRepository, worktreeMade } from "./form-creations";
 import { RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
@@ -59,7 +59,6 @@ describe("the new work item form's question and remembered choice in the built a
   let shared = "";
   /** Ends the remotes that never answer, which cases made of their clones' own. */
   const unansweringEnds: (() => void)[] = [];
-  const creations = answersOwed(() => app);
   const CHOICE_FILE = (): string => join(app.userData, "create-choice.json");
   const ROWS = `[...document.querySelectorAll('#work-item-issues li[role="option"]')]`;
   const kind = (id: string): string => `document.getElementById(${JSON.stringify(id)})`;
@@ -107,11 +106,9 @@ describe("the new work item form's question and remembered choice in the built a
   /** Presses Create and waits for the worktree the form names, `heldMs` longer than for any state where the case itself holds the creation back so long, and then for the view of the work item the issue's title names. */
   const created = async (title: string, heldMs = 0): Promise<void> => {
     const worktree = await app.evaluate<string>(`document.getElementById("work-item-worktree").textContent`);
-    await creations.owed(async () => {
-      await app.click("#work-item-create");
-      await worktreeMade(worktree, STATE_MS + heldMs);
-      await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}, once its worktree stood`);
-    });
+    await app.click("#work-item-create");
+    await worktreeMade(worktree, STATE_MS + heldMs);
+    await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}, once its worktree stood`);
   };
   const cancel = async (): Promise<void> => {
     await app.click("#work-item-cancel");
@@ -151,9 +148,8 @@ describe("the new work item form's question and remembered choice in the built a
 
   // A case that failed can have left a choice kept, or the folder that keeps one from being written.
   beforeEach(() => rmSync(CHOICE_FILE(), { recursive: true, force: true }));
-  afterEach(...atRestAfterFailure(() => app));
-  // The answer of a creation a failed case still waited for may not come under a later case.
-  afterEach(...creations.hook);
+  // Each case opens the form itself, so it starts from a page loaded anew, which no answer of a creation a failed case still waited for reaches.
+  afterEach(...atRestAfterFailure(() => app, () => undefined));
 
   it("asks at a pick of one issue where no choice is remembered: Open stands on the question, its sentence and the unchecked box under it, Name and Branch stand; Create is refused, naming Open, and creates nothing; a choice made in Open keeps the box, and the question cannot be chosen back (scenarios S1 and S2)", async () => {
     await openForm(quiet);
