@@ -169,6 +169,11 @@ At `HELD_TIMES.endMs`, past the stop's own limit, the process still stands only 
   });
 ```
 
+```aicd
+verdict: fixed 37582dfe8
+answer: The second thread now asks whether the first thread runs, and not whether a wait of it is known. A timer of the first thread writes into memory both share, every 200 ms, how long after the stop's beginning it last ran. From 11 seconds on the second thread ends the process only where that note is a second old at least, and it looks again after its reading of the children, so a first thread that runs again by then is left to itself. The record's repair told the time of one wait; this one holds each way in which the first thread stands past its limit while it runs: a git that deletes, the 2 seconds after it, a second deletion after the first, and a timer that comes late on a loaded machine. Phase 3 adds no other: a git of a settle's plan or of a release's close no longer holds the thread, and the removal of a settle's worktree is a git that deletes. So the line "since a call held the daemon's thread" is written only where that thread had not run for a second. A held thread's `latestMs` and the wait for a git that deletes stand as they did. Replaced was the comparison that took the time alone for a held thread; what it handled is kept: a held thread with no deletion (`held-stop.test.ts` "ends the process with what it had started"), with a deletion ("waits for a git that removes a worktree", `stop-limit.test.ts` "waits while a reading holds a git that deletes"), past the latest time ("ends the process at its latest time"), and a thread that wakes as its program ends ("leaves the end to the second thread where"). New cases: `stop-limit.test.ts` "leaves the process to its first thread for as long as that one runs", and in a real process `held-stop.test.ts` "stores what became of a worktree's removal", whose branch removal goes on 1.5 seconds past the second thread's end; with the note taken out it failed with SIGKILL in place of the exit code 7. Mutants: six of `held-stop.ts`, five red, and the sixth, `stillMs` at 0, red since `stop-limit.test.ts` holds it past three notes. H3 of `frame/design.md` still says that the process stands past its limit only where the first thread did not run its timers; the words for it are in the hand-back. Cases that drive another program: `apps/desktop/test/held-stop.test.ts` "stores what became of a worktree's removal": the reads of the log and of the file stand on the process's end, awaited in the line before; `none in` `apps/desktop/test/stop-limit.test.ts`: notes, readings and ends the case gives; `none in` `apps/desktop/test/held-stop-process.ts`: the process the case runs
+```
+
 ### 2. No case notices where the listing holds every process of the machine in place of the daemon's own
 
 ```aicd
@@ -196,6 +201,11 @@ The case with these lines failed in `<wide>` with the numbers of this process, o
     expect(listed!.map(({ pid }) => pid).filter((pid) => [process.pid, process.ppid, below.pid()].includes(pid))).toEqual([]);
 ```
 
+```aicd
+verdict: fixed 230f7eb39
+answer: The case "holds its own children alone, without the reading's" starts a program that starts another, holds that the list has neither this process, nor what started it, nor the other program, and ends nothing by the list. `endChildren` takes the parent's id now and refuses a list that holds a process of another parent, and passes over such a list of its second reading, so a listing that lost its comparison ends no program of a stranger; the process alone is killed then. The case "is ended with what starts in the second after the signals" holds both. Seen red, with the comparison taken out in a copy of the sources that one file of one listing case read: the list held more than 700 programs. No run of that break ended anything, and none was `agentic mutate`. The refusal and the passing over, each taken out, turned the second case red. Cases that drive another program: `apps/desktop/test/held-stop.test.ts` "holds its own children alone": the list stands on both programs that run, shown reached by the `until` before it; "is ended with what starts in the second after the signals": the refusal stands on both programs, shown reached by the `until` before it, the later program on its own `until`, and the read of the stranger on the end of both others, shown reached by the last `until`; `none in` `apps/desktop/test/stop-limit.test.ts`: lists the case gives
+```
+
 ### 3. The end of the second thread takes a pane's shell its history, and leaves the shell's background programs at work
 
 ```aicd
@@ -219,6 +229,11 @@ With the hangup sent first, the same probe left no `sleep`, and the history stoo
 
 `CHILDREN_GRACE_MS`, the comment of `endChildren` and H4 of `frame/design.md` then say "SIGHUP and SIGTERM". A case beside "holds its own children alone" starts a program that notes a hangup, `trap 'echo > '<file>'; exit 0' HUP; trap '' TERM`, gives it to `endChildren` and reads the file.
 
+```aicd
+verdict: fixed b23c10005
+answer: `endChildren` sends SIGHUP to each process of the list before SIGTERM. The case "is sent a hangup before the end" gives it a program that ignores SIGTERM and notes a hangup, and failed with the SIGHUP taken out. An interactive zsh in a terminal was not run again: the round's probe holds it. Cases that drive another program: `apps/desktop/test/held-stop.test.ts` "is sent a hangup before the end": the signals stand on the program's traps, shown reached by the `until` before `endChildren`, and the read of the file on the program's end, shown reached by the `until` before it
+```
+
 ### 4. The case of the shared limit fails where the machine takes one second longer than the stand-ins
 
 ```aicd
@@ -238,6 +253,11 @@ The git after the reading has to last longer than what is left and shorter than 
 
 ```ts
     expect(said).toEqual(["origin did not answer in 8 seconds", "git did not answer in 8 seconds and was ended", "git ls-tree did not end in 8 seconds and was ended"]);
+```
+
+```aicd
+verdict: fixed 1529c3bc4
+answer: The case has a limit of 8 seconds with a reading of 5, so the machine has 3 seconds for the starts beside it, as the finding gives it. Its run with every program slowed passed. The same commit repairs a second case of the file, "is named to the daemon's stop too": it held that the size of the file left out was known when the reads were ended, and failed once in phase 3's run on a loaded machine, where that measure still ran. It holds now that the plan says no size of the whole. Cases that drive another program: `apps/desktop/test/read-limits.test.ts` "counts against the limit of a fetch": the reads after the three acts stand on their ends, awaited together; "is named to the daemon's stop too": the names and the end stand on the measure that hangs, shown reached by the `until` before them, and the reads after on the plan's end, awaited
 ```
 
 ## Confirmations
