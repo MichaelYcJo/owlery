@@ -3,18 +3,19 @@
 // (`src/daemon/daemon-panes.ts`), so a case that says that an event, an exit
 // or a close called it off would have to be ahead of it, which a loaded
 // machine does not grant.
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 /** The time as the daemon is given it, `silentStartMs`, by which its timer is told from every other one of the process. */
 const SILENT_START = 2_061_000_000;
 
 /**
- * Holds, from this call until the cleanup given to `cleanups` runs, the timer
- * a daemon started with `options` sets for each pane that reports a state.
- * `passes` lets the time pass: it calls each such timer that was not called
- * off, once, and throws where no pane set one.
+ * Holds, from this call until the case has ended, the timer a daemon started
+ * with `options` sets for each pane that reports a state. `passes` lets the
+ * time pass: it calls each such timer that was not called off, once, and
+ * throws where no pane set one. Vitest gives the timers back, also where a
+ * clean-up of the case throws and leaves the rest undone.
  */
-export function heldSilence(cleanups: (() => unknown)[]): { options: { silentStartMs: number }; passes: () => void } {
+export function heldSilence(): { options: { silentStartMs: number }; passes: () => void } {
   const [set, clear] = [globalThis.setTimeout, globalThis.clearTimeout];
   const held = new Map<unknown, () => void>();
   let timers = 0;
@@ -29,7 +30,7 @@ export function heldSilence(cleanups: (() => unknown)[]): { options: { silentSta
     held.delete(timer);
     clear(timer);
   });
-  cleanups.push(() => (setting.mockRestore(), clearing.mockRestore()));
+  onTestFinished(() => void (setting.mockRestore(), clearing.mockRestore()));
   return {
     options: { silentStartMs: SILENT_START },
     passes: () => {
