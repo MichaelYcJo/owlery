@@ -46,7 +46,7 @@ export async function letRowsIn(app: BuiltApp): Promise<void> {
 }
 
 /** A text of the column as a person reads it: its words, and how far its top stands below the window's, in CSS pixels. */
-export interface Reading {
+interface Reading {
   words: string;
   top: number;
 }
