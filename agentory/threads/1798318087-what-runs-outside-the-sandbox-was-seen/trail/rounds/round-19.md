@@ -113,7 +113,7 @@ What matched: each line of `node apps/desktop/scripts/case-candidates.mjs --new 
 
 | What differs | Location |
 |---|---|
-| "A setup that puts a relative folder on `PATH` again could still start one." The setup starts in `/private/var/empty`, so a relative folder leads there, and what the agent runs later runs in the sandbox. In the place of the last two sentences: "A setup that itself changes to the worktree could still start one." | `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md:125` |
+| "A setup that puts a relative folder on `PATH` again could still start one." The setup starts in an empty folder of the system, so a relative folder leads there, and what the agent runs later runs in the sandbox. In the place of the last two sentences: "A setup that itself changes to the worktree could still start one." | `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md:125` |
 | No row says what was not seen of Claude Code's own git later in a session. To add after that row: "**Whether Claude Code runs a `git status` of its own at a compaction, though the launch turns it off, was not seen.** The probes hold one command and one write. The program of 2.1.358 names a read of the state of git at a compaction. Where it ran one, a filter that the person's own configuration names would run as a stage left it." | `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md` *Not done* |
 | The row on a folder of `PATH` that opens with `~` names the person's hooks alone. A role's launch resolves it the same way, as #2207 says. To add: "A role session does not find a tool there either." | `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md:148` |
 
