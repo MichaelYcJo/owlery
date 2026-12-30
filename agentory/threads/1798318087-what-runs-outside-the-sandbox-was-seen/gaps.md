@@ -129,6 +129,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 17
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 6
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
@@ -136,14 +143,15 @@ state: open
 - **With the `git status`, a role loses all of Claude Code's own directions on git**, and `docs/architecture.md` *Role sessions run detached from the user's environment* names the request for the co-author line alone. No crafter's text repeats the direction not to commit a file that likely holds secrets, so a crafter can commit one that git does not ignore. #2207 of the same release mends both.
 - **A file of the worktree that git's configuration includes is refused a crafter's commands and not its file tools**, whose rule names `.git` and `.gitattributes` alone (`role-grants.ts#verdictOn`). A configuration has to name one linked worktree by its full path for it, as a row of `frame/design.md` *Cases left out* says, which names #2086.
 - **Four kinds of include are not among the files a crafter's commands are refused**: a path that opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads; one in a submodule's own configuration; one that a person adds while the session runs, since the files are read as it starts; and one whose path goes through a link in the git folder or the worktree, since a command can put its own folder or file in the link's place. #2207 of the same release takes the last.
-- **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
+- **The fresh checkout for a check (phases 4, 5, 14 and 15) is #2212's, of release 0.25.0.** Owlery runs each check's command in the work item's worktree, where a file that git ignores and a role's command changed is loaded. The check's record and the sentence of its failure say so.
+- **A check that passes says that it can have loaded such files, and not that it did.** Nothing watches what a command opens, so the line stands above a check that loads none too, as one that reads documents alone. A run block that stood before this release has no such line.
 - **A failure that the suite keeps for the daemon names no branch where `HEAD` is on none.** `apps/desktop/scripts/kept-failures.mjs` reads the branch from `HEAD`, and `scripts/gate-course.mjs` hands the suite no `OWLERY_GATE_BRANCH`. A check runs on the work item's branch today, so nothing is lost. In the checkout of #2212 the daemon's count of the branches a case failed on would miss each of its gates.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **A hook still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names the main checkout's `post-checkout`. A hook that the configuration names by a relative command runs there as the stage committed it. One of a hooks folder that a relative path names is the main checkout's. The row names #2086.
-- **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
+- **The two other rows of the table are about the checkout of #2212**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
 - **A command that git's configuration names in the place of the remote itself starts in the worktree**: `core.gitProxy` or `GIT_PROXY_COMMAND` of the environment, `remote.<name>.receivepack` or `uploadpack` of a remote in a folder of this machine, and an address of the form `ext::`. Where it is a file of the tree, it runs as a stage left it. It is a row of `frame/design.md` *Cases left out* and names #2086.
 - **A program whose file stands in the repository's git folder at a place a crafter's commands may write runs as a stage left it, at a commit of Owlery's too**, and so does a filter of a submodule's own configuration at an archive. They are the last two rows of `frame/design.md` *Cases left out* and name #2086. The policy names the first.
 - **A command that reaches a linked worktree through a link or by `..` is not given the main checkout's path** (`git-programs.ts`). Its program still starts in the main checkout. No installer read or run for the frame writes such a path.

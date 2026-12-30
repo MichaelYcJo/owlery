@@ -52,8 +52,10 @@ Issue #314 again. Before an agent built a phase or made a fix, Owlery told it wh
 
 A repository that names no such command sees no change.
 
-## A check that runs in the work item's worktree is told the branch
+## A check says that it ran in the work item's worktree, and is told the branch
 
-Issue #2028. Owlery runs a repository's checks, the broad gate among them, in the work item's worktree.
+Issue #2028. Owlery runs a repository's checks, the broad gate among them, in the work item's worktree. A check can load files there that git ignores, such as an installed package or the output of a build. A command of an agent can have changed such a file, and no diff and no review shows it.
 
+- **A check that passed says so in the work item's `trail/gate.md`**, in one line above its run: "This check ran in the work item's worktree, so any file it loaded at a path git ignores was loaded as it stood there, and no review is shown such a file."
+- **A check that failed says where it ran in the sentence you read**, for example "The broad gate failed: in the work item's worktree, with the files there that git ignores, the command exited with code 1." Where nothing in the change explains the failure, such a file can be why. A command that did not start, or that you stopped, says nothing of it.
 - **The command of a check gets the variable `OWLERY_GATE_BRANCH`**, which holds the name of the work item's branch. A script of yours that looks up something by the branch can read it from there, also where git stands on no branch. Today a check runs on that branch, so the variable names what git says too. A command that does not read the variable runs as before, and no agent gets it.
