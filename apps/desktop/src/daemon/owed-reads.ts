@@ -13,7 +13,7 @@
 import { join, relative } from "node:path";
 import { fileAt } from "./commit-reads";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory } from "./decision-record";
-import { type OwedWords, holdsWords, owedWords, readDecisionRecord } from "./decision-record-text";
+import { type OwedWords, holdsWords, mergeWords, owedWords, readDecisionRecord } from "./decision-record-text";
 import type { Held } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readsAsHead, writesName } from "./routing-again";
@@ -29,11 +29,15 @@ export function textIn(directory: string | null, file: string): string | null {
   }
 }
 
-/** What the daemon last read of the person's words in a work item's record that no commit holds: the record's text and the branch's head it asked git at, and what was owed there. */
+/** The words of the person's that a merge they gave Owlery waits for the commit of (`decision-record-text.ts#mergeWords`). */
+export type MergeWords = ReturnType<typeof mergeWords>;
+
+/** What the daemon last read of the person's words in a work item's record that no commit holds: the record's text and the branch's head it asked git at, what was owed there, and which of it a merge waits for. */
 interface OwedRead {
   text: string;
   head: string | null;
   words: OwedWords;
+  merge: MergeWords;
 }
 
 /** What the daemon last read of the branch's name in the `routing.md` of a work item's directory: the text the worktree holds and the branch's head it asked git at, whether the name was owed there (`word-commit.ts#nameOwed`), and the file, with the head's text of it. */
@@ -91,10 +95,12 @@ export class OwedReads {
     const head = this.headOf(id);
     const committed = (file: string): Promise<string | null> => fileAt(worktree, "HEAD", relative(worktree, join(directory ?? worktree, file)));
     let read: OwedRead | undefined;
-    if (text !== null && holdsWords(readDecisionRecord(text))) {
+    const record = readDecisionRecord(text ?? "");
+    if (text !== null && holdsWords(record)) {
       read = this.words.get(id);
       if (fresh || read?.text !== text || read.head !== head) {
-        read = { text, head, words: owedWords(await committed(RECORD_FILE), text) };
+        const words = owedWords(await committed(RECORD_FILE), text);
+        read = { text, head, words, merge: mergeWords(record.steps, words) };
         this.words.set(id, read);
       }
     } else {
@@ -118,6 +124,11 @@ export class OwedReads {
   /** The words of the person's in the work item's record that no commit holds, as last read, and none where nothing was. */
   wordsOf(workItemId: number): OwedWords {
     return this.words.get(workItemId)?.words ?? NO_WORDS;
+  }
+
+  /** Those of them that a merge the person gave Owlery waits for, by the rule that merge is judged by (`pull-request-watch.ts#unreadBeforeMerge`). */
+  mergeWordsOf(workItemId: number): MergeWords {
+    return this.words.get(workItemId)?.merge ?? NO_WORDS;
   }
 
   /** Whether the daemon last read a word of the person's in the work item's record that no commit holds. */

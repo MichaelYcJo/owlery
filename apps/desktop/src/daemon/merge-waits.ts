@@ -10,9 +10,11 @@
 // commit it is (`RefusedCommit`). The sentences of a merge the read cannot
 // judge stand here too, since the branch, its records or the route the person
 // chose are not where Owlery reads them.
-import type { PullRequest, RecordHold } from "../shared/protocol-github";
+import type { PullRequest } from "../shared/protocol-github";
 import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import { COMMIT_LAPSES, waitingWords } from "./chain/says";
+import type { OwedWords } from "./decision-record-text";
+import type { MergeWords } from "./owed-reads";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import { THREADS } from "./record-at-commit";
 
@@ -69,17 +71,16 @@ export const routeCommit = (route: string, why: string, word: boolean): RefusedC
 /**
  * The refused commit of what `daemon-word.ts` commits, or null where the merge
  * waits for nothing of it: of the branch's new name, `renamed`, without which
- * the head holds no inspection of the work item, and which leaves out no word
- * of the person's that waits beside it (`RefusedCommit.lapses`); or of the
- * person's words that the merge waits for the commit of (`counted`, as
- * `daemon-word.ts#WordSubject.refusedOf` counts them) and that wait for one
- * still (`words`), by the first of them. The merge waits for no commit of an answer to a question.
+ * the head holds no inspection of the work item, with whether one of the
+ * person's `words` waits beside it (`RefusedCommit.lapses`); or of the words the
+ * merge waits for (`waited`, or null where its hold is not on the record), by
+ * the first of them.
  */
-export function wordsRefused(why: string, renamed: string | null, words: { reversed: readonly number[]; taken: readonly number[] }, counted: RecordHold | undefined): RefusedCommit | null {
+export function wordsRefused(why: string, renamed: string | null, words: Pick<OwedWords, "reversed" | "taken">, waited: MergeWords | null): RefusedCommit | null {
   if (renamed !== null) return { of: `branch ${renamed}`, what: `the branch's new name ${renamed} in its routing.md`, why, ...(words.reversed.length + words.taken.length === 0 ? {} : { lapses: false }) };
-  const [reversed, marked] = [words.reversed.length === 0 ? 0 : (counted?.reversed ?? 0), words.taken.length === 0 ? 0 : (counted?.marked ?? 0)];
-  const waits = waitingWords({ reversed, marked });
-  return waits === null ? null : { of: reversed > 0 ? `decision ${String(words.reversed[0])}` : `step ${String(words.taken[0])}`, ...waits, why };
+  const { reversed, taken } = waited ?? { reversed: [], taken: [] };
+  const waits = waitingWords({ reversed: reversed.length, marked: taken.length });
+  return waits === null ? null : { of: reversed.length > 0 ? `decision ${String(reversed[0])}` : `step ${String(taken[0])}`, ...waits, why };
 }
 
 /** The sentence the lists carry of such a commit, and what ends that. Where a word of the person's is in no commit, it offers no merge on GitHub, which would go out without that word, and `lapses` adds what the refused commit costs. */
