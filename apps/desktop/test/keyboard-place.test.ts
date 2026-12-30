@@ -35,6 +35,7 @@ import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { issueText } from "./daemon-archive-cases";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
+import { expectInPlace, readingNow } from "./reading-place";
 import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -257,9 +258,10 @@ describe("the keyboard over a draw of the window in the built app", () => {
       // The list is made too low for its rows and scrolled to its end, away from the control at its top that has the keyboard.
       const scroll = await app.evaluate<number>(`(() => { const list = document.querySelector("${list}"); list.style.flex = "none"; list.style.height = "60px"; list.scrollTop = 10000; return list.scrollTop; })()`);
       expect(scroll).toBeGreaterThan(30);
+      const read = await readingNow(app, list);
       await redraw();
       expect(await on(selector)).toBe(true);
-      expect(await app.evaluate(`document.querySelector("${list}").scrollTop`), `the scroll of ${list}`).toBe(scroll);
+      await expectInPlace(app, read, `once ${list} was drawn again with the keyboard on a control out of sight`);
       await app.evaluate(`document.querySelector("${list}").removeAttribute("style")`);
     }
     const ring = `document.activeElement.matches(":focus-visible")`;

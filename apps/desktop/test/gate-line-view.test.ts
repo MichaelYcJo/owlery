@@ -17,12 +17,12 @@
 // `claude` runs: the chain stops at `lint`'s failure, before the inspection.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
 import { TODAY, commitAll, write } from "./chain-work-item";
 import { pressRefresh } from "./refresh-press";
@@ -119,6 +119,7 @@ describe("the gate's line in the built app, under a module whose checks are the 
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("names the check that runs, with its command and Stop, says Broad gate for the broad gate, and names the check that failed, with the failure's sentence and Show output, which shows what its command printed (acceptance row 13 of #768), and leaves the keyboard on Stop, the check's and a session's, over a draw of the same run, and on nothing where one draw puts the next check's Stop in its place (#1855's K6)", async () => {
     await app.until(says("Broad gate", "working"), "the broad gate's line at work");

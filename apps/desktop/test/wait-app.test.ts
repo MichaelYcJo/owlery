@@ -11,12 +11,12 @@
 // its build and no agent runs.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { crafterRouting, framedFiles } from "./chain-roles";
 import { OPEN_ISSUE } from "./chain-run";
@@ -126,6 +126,7 @@ describe("the wait of a chain in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("lists what the build waits for, and takes one issue out with grounds typed before another window took a second one, in one commit of the plan and the routing (S1, S2)", async () => {
     await openView(FREED);

@@ -3,10 +3,11 @@
 // issue #1318): a stop right after the start, whose daemon has written no
 // `daemon.json`, a stop of an app that is slow to end, which starts a daemon
 // in place of one that ended while it runs, and a start that fails once the
-// app was spawned. After each, no program of the app runs on its folder and
+// app was spawned. After each of these, no program of the app runs on its folder and
 // the folder is gone, removed once. The stop of a run that a signal ends
 // stands in `built-app-user-data.test.ts`, and the order with plain
-// processes in `built-app.test.ts`.
+// processes in `built-app.test.ts`. One case holds what a call of the harness
+// says where the app ended before it answered (#1636).
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,6 +70,16 @@ describe("the harness's stop of the built app", { timeout: 3 * STATE_MS + STOP_M
     await app.evaluateMain("(electron.app.once('before-quit', (event) => { event.preventDefault(); setTimeout(() => electron.app.quit(), 3000); }), true)");
     expect(await app.stop()).toEqual([]);
     nothingLeft();
+  });
+
+  it("fails a call the window had not answered as the app ended, and each call after it, and names the call (#1636)", async () => {
+    app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
+    userData = app.userData;
+    const closed = /^Runtime\.evaluate of ".+": the connection to the debugging port has closed/;
+    const unanswered = expect(app.evaluate("new Promise(() => {})")).rejects.toThrow(closed);
+    process.kill(app.pid, "SIGKILL");
+    await unanswered;
+    await expect(app.evaluate("1 + 1")).rejects.toThrow(closed);
   });
 
   it("ends the app and its daemon where the start fails once the app was spawned, and the start fails with its own error (S6)", async () => {

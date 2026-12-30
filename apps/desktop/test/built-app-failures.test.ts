@@ -6,8 +6,8 @@
 // page loaded anew stands in `built-app-navigation.test.ts`, and the reads
 // behind both clauses with stand-ins in `page-truth.test.ts` and
 // `daemon-ends.test.ts`.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, BuiltApp, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { readKeyboard } from "./keyboard-trail";
 import { STATE_MS, until } from "./waits";
@@ -20,6 +20,7 @@ describe("a failed call of the built app's harness", () => {
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   const RUNNING = `document.getElementById("status")?.textContent.startsWith("Daemon running")`;
   const failure = (call: Promise<unknown>): Promise<string> =>
