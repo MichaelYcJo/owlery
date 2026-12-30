@@ -43,7 +43,7 @@ Issue #2037: Owlery's chain runs an agent for each stage of a work item. Such an
 - **The commit of a step you marked is not pushed once you have changed the route.** Owlery used to push it where the changed route had just been committed. The next read of the pull request judges the branch as it then stands.
 - **The base is not merged into the branch where you took the merge back before Owlery began to merge it.**
 - **A commit you amended meanwhile is not pushed where Owlery sends the branch for a pull request.** Where you pressed "Open the pull request", press it again. The push of the Changes tab still sends the commit it read when you pressed.
-- **A route you changed is not committed under an agent that has just begun to work.** Owlery commits it once the agent has stopped, and starts no further step of the work item until then.
+- **A route you changed is not committed under an agent that has just begun to work.** Owlery commits it once the agent has stopped, and starts no further step of the work item until then. Where Owlery cannot commit your change, as where git refuses it, the chain stops and says why, and opens no pull request. Start the chain again once that is over. A chain that an agent in a pane runs still goes on at the old route: stop the agent first.
 - **A release is not merged where a work item came into it meanwhile,** as one you brought back from the archive, or where you changed whether Owlery settles its releases. The next read of the release says what it waits for.
 
 **What you see where a file is edited by hand:** an edit of `routing.md` that you make while no agent of the chain works takes effect once you commit it. Owlery no longer commits it with your next word.

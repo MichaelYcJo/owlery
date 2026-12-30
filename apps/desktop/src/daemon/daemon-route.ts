@@ -321,8 +321,8 @@ export class RouteSubject {
    * holds yet (`StoredWorkItem.routeChange`), in the worktree's turn
    * (`daemon-word.ts#WordSubject.inWorktree`, `routeCommitted`), and answers whether it made a commit.
    * It is called at the message (`changeRoute`), by the pass over the owed
-   * words (`tryRoute`) and, with `inChain`, by the work item's chain at the
-   * top of each turn (`daemon-chain-run.ts#ChainRunSubject.runChain`). After a commit it reads the branch again
+   * words (`tryRoute`) and, with `inChain`, for the work item's chain at the
+   * top of each turn (`commitForChain`). After a commit it reads the branch again
    * (`daemon-reads.ts#ReadsSubject.readBranchNow`) and sends every client the lists once that read has
    * ended, and after one made outside the chain's run it starts again a
    * chain that rests `rested` at the end of its route (`Chain.atEnd`,
@@ -358,6 +358,27 @@ export class RouteSubject {
       if (!inChain) void this.queueChange({ workItem: id }, () => this.resumeChain(id, "rested"));
     }
     return committed;
+  }
+
+  /**
+   * Commits the person's change of the route for the work item's chain, at the
+   * top of its turn (`daemon-chain-run.ts#ChainRunSubject.runChain`), and
+   * answers whether the chain goes on, reads its turn again, or stops, with
+   * the sentence, so no step is read at the route the head holds while a
+   * change waits. The turn is read again where a session works, where a later
+   * change was stored while this one was committed, and where the top of the
+   * turn ends the run. The chain stops too once it took a change to the direct
+   * route, which runs no chain and can come while the first turn reads.
+   */
+  async commitForChain(held: Held): Promise<{ is: "goes on" | "turns" } | { is: "stops"; says: string }> {
+    const waited = (this.store.workItem(held.item.id)?.item.routeChange ?? null) !== null;
+    const committed = await this.commitRouteChange(held, true);
+    const item = this.store.workItem(held.item.id)?.item;
+    if (item === undefined || item.routeChange === null) return waited && item?.route?.route === "direct" ? { is: "stops", says: "you changed the work item's route to the direct one, which runs no chain" } : { is: "goes on" };
+    if (committed || this.closed || this.works(item.id) || this.whyNoRun(item.id) !== null || item.pullRequest?.state === "merged") return { is: "turns" };
+    const waits = routeOwed(item, () => ({ chain: false, works: false, paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }));
+    const why = (waits?.why ?? "Owlery could not read the worktree").replace(/\.+$/u, "");
+    return { is: "stops", says: `your change of the work item's route was not committed: ${why}. Start the chain again once nothing holds the change` };
   }
 
   /**

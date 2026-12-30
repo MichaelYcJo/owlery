@@ -53,6 +53,7 @@ import { insideSays } from "./submodule-loose";
 import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
+import { ROUTE_WAIT_SAYS } from "./merge-waits";
 import { takenBackFolder } from "./taken-back-copies";
 import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
 import { readPhases } from "./plan-record";
@@ -391,6 +392,8 @@ export class ChainStartSubject {
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       // The person can take the merge back while the bring-up reads the base and while this start waits for the turn.
       if (takes !== null && !mergeChosen(held.item)) throw new StartRefused({ says: MERGE_TAKEN_BACK, ends: "itself" });
+      // The chain would stop over a change of the route no commit holds, and the merge waits for that commit anyway.
+      if (takes !== null && held.item.routeChange !== null) throw new StartRefused({ says: ROUTE_WAIT_SAYS, ends: "itself" });
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       dropsStood(this.options.runDir, workItemId);
@@ -572,7 +575,7 @@ export class ChainStartSubject {
    * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
    * merge would change under it and which the start's own reads do not see;
    * the start is refused as any start is (`whyNoChain`); and the person no
-   * longer chose the merge the base is taken for, read last in the start's turn (`beginChain`). The watch
+   * longer chose the merge the base is taken for, or a change of the route waits for its commit, both read last in the start's turn (`beginChain`). The watch
    * begins no read that merges for a work item already archived, though one
    * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that was archived meanwhile, is being

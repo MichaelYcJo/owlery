@@ -129,7 +129,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect([started, subjects(worktree), status(worktree)]).toEqual([[], ["feat: greet", DECLARED], [` M ${ROUTING}`]]);
   });
 
-  it("lets the chain go on at the route the head holds where it is a change of the route that waits instead, over a change Owlery did not write, with nothing of either committed (#2037 S18)", async () => {
+  it("stops the chain before any stage where it is a change of the route that waits instead, over a change Owlery did not write, naming the file, with nothing of either committed (#2037 S18)", async () => {
     const { c, id, repo, worktree, started } = await declared();
     onOwlChain(repo);
     const edited = `${atHead(worktree, ROUTING)}\nA pane's session wrote this.\n`;
@@ -139,11 +139,72 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
     await waits();
     expect(await c.startChain(id)).toBe("done");
-    await c.chain(id, "rested");
-    // The round ran, which the change leaves out and the head's route holds.
-    expect([started[0], subjects(worktree)]).toEqual([["feat: greet", DECLARED], ["feat: greet", DECLARED, ...TO_THE_VERDICT]]);
-    expect([atHead(worktree, ROUTING).includes("A pane's session"), readFileSync(join(worktree, ROUTING), "utf8")]).toEqual([false, edited]);
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: `The chain stopped: your change of the work item's route was not committed: ${why}. Start the chain again once nothing holds the change.`, stages: [] });
+    expect([started, subjects(worktree), readFileSync(join(worktree, ROUTING), "utf8")]).toEqual([[], ["feat: greet", DECLARED], edited]);
     await waits();
+  });
+
+  it("stops the chain at a cleared head where git refuses the commit of a change to leave the branch unmerged, or a broad gate of the worktree holds it, and opens no pull request; the next start commits it (#2037)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), wordPassMs: 60_000 });
+    const { c, d, gh, made } = stood;
+    const { id, worktree } = stood.workItems[0]!;
+    onOwlChain(made.repo);
+    const cleared = head(worktree);
+    const stops = async (why: string): Promise<void> => {
+      expect(await c.startChain(id)).toBe("done");
+      const says = `The chain stopped: your change of the work item's route was not committed: ${why}. Start the chain again once nothing holds the change.`;
+      await c.until(() => (c.workItem(id)?.chain?.state === "stopped" && c.workItem(id)?.chain?.says === says ? true : undefined));
+      expect([head(worktree), gh.calls()]).toEqual([cleared, []]);
+    };
+    const gone = refusing(made.repo);
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "whole", destination: "stop" }, grounds: "Keep the branch." })).toEqual({ type: "done", requestId: 71 });
+    await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
+    await stops(SIGNER_REFUSES);
+    gone();
+    const gate = await d.turnGiver().ask({ folder: worktree, name: "the broad gate", place: "gate", alone: true }).turn;
+    await stops("the worktree's broad gate is running or waits for its turn");
+    gate?.end();
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect([subjects(worktree).includes(ROUTE_CHANGE_SUBJECT), gh.calls()]).toEqual([true, []]);
+  });
+
+  it("commits a second change of the route the person made while the chain committed the first, before any stage, so no round of the first one's route runs (#2037)", async () => {
+    // The clock runs, since the store tells two changes apart by their time.
+    const { c, id, made, repo, worktree } = await declared({ wordPassMs: 60_000, now: Date.now });
+    onOwlChain(repo);
+    const gone = refusing(repo);
+    const change = (requestId: number, route: string, grounds: string) => c.asked({ type: "changeRoute", requestId, workItemId: id, route: { route, destination: "stop" }, grounds } as Parameters<typeof c.asked>[0]);
+    expect(await change(71, "whole", "Keep the branch.")).toEqual({ type: "done", requestId: 71 });
+    await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
+    gone();
+    const held = heldGit(cleanups, made.base, `case "$*" in *commit*"${ROUTE_CHANGE_SUBJECT}"*) true ;; *) false ;; esac`);
+    expect(await c.startChain(id)).toBe("done");
+    await c.until(() => (held.waiting() ? true : undefined));
+    expect(await change(72, "inspection", "One heading changes.")).toEqual({ type: "done", requestId: 72 });
+    held.release();
+    await c.chain(id, "rested");
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, ROUTE_CHANGE_SUBJECT, ROUTE_CHANGE_SUBJECT, ...TO_THE_VERDICT.slice(1)]);
+  });
+
+  it("stops the chain where the person changed the route to the direct one while the first turn read, and declares no directory (#2037)", async () => {
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), wordPassMs: 60_000 });
+    const { id, worktree } = workItems[0]!;
+    onOwlChain(made.repo);
+    // The turn is held where it asks for the commit of a change, as it is while GitHub answers before that.
+    const { route } = d["parts"];
+    const commits = route.commitForChain.bind(route);
+    let goes = (): void => undefined;
+    const held = new Promise<void>((resolve) => (goes = resolve));
+    let asked = false;
+    route.commitForChain = async (of) => ((asked = true), await held, commits(of));
+    expect(await c.startChain(id)).toBe("done");
+    await c.until(() => (asked ? true : undefined));
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "direct", destination: null }, grounds: "One word changes." })).toEqual({ type: "done", requestId: 71 });
+    const before = subjects(worktree);
+    goes();
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: "The chain stopped: you changed the work item's route to the direct one, which runs no chain.", stages: [] });
+    expect([subjects(worktree), existsSync(join(worktree, ROUTING))]).toEqual([before, false]);
   });
 
   it("is committed without a word of the person's that waits beside it, which the next stage's commit carries (#1959, C3)", async () => {
