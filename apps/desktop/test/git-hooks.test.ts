@@ -13,7 +13,7 @@
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
@@ -489,6 +489,22 @@ describe("the names of the hooks the configuration names", () => {
     expect(on.ran()).toEqual(["late"]);
   });
 
+  it("are read again once a file changed that the configuration includes by a `..` after a link, which git reads from where the link leads (#2207)", async () => {
+    const on = item();
+    mkdirSync(join(on.repo, "tools", "git"), { recursive: true });
+    symlinkSync("../tools/git", join(on.repo, ".git", "team"));
+    write(on.repo, "tools/included", "");
+    git(on.repo, "config", "include.path", "team/../included");
+    await settled();
+    await commits(on.worktree);
+    await commits(on.worktree);
+    write(on.repo, "tools/included", `[hook "late"]\n\tevent = pre-commit\n\tcommand = "${on.notes("late")}; true"\n`);
+    await commits(on.worktree);
+    expect(on.ran()).toEqual([]);
+    git(on.worktree, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["late"]);
+  });
+
   it("are read for each environment of its own, so a hook of the settings one names is off in it", async () => {
     const on = item();
     const global = join(on.base, "global");
@@ -562,5 +578,31 @@ describe("the files a repository's configuration comes from", () => {
       ...["config", "stands", "team/none", "for-the-other", "deep", "config.worktree", "worktrees/item/config.worktree", "worktrees/other/config.worktree", "worktrees/other/of-the-other"].map(real),
     ].sort());
     expect(existsSync(join(own, "config.worktree"))).toBe(false);
+  });
+
+  it("are one whose path git alone can read only where git reads a setting from it in the folder, where git names it (#2207)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    write(common, "read", "[owl]\n\tis = here\n");
+    write(common, "holds-none", "");
+    write(common, "holds-not", "[owl]\n\tis = elsewhere\n");
+    const prefixed = (name: string): string => `%(prefix)/${"../".repeat(12)}${join(common, name).slice(1)}`;
+    for (const name of ["read", "holds-none", "none"]) git(on.repo, "config", "--add", "include.path", prefixed(name));
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", prefixed("holds-not"));
+    const files = await configurationSources(on.worktree);
+    expect(files.map((file) => resolve(file)).filter((file) => file.startsWith(common))).toEqual(["config", "read", "config.worktree", "worktrees/item/config.worktree"].map((name) => join(common, name)));
+  });
+
+  it("are named as git finds them, with a `..` after a link left to the system, and end where files include each other by one (#2207)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    git(on.repo, "config", "include.path", "team/../here");
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", "round");
+    symlinkSync(".", join(common, "team"));
+    write(on.repo, "here", "[include]\n\tpath = beside\n[owl]\n\tis = here\n");
+    write(common, "round", "[include]\n\tpath = ../.git/round\n");
+    const files = await configurationSources(on.worktree);
+    const ofTheRepository = files.filter((file) => file.startsWith(common));
+    expect(ofTheRepository).toEqual(["config", "team/../here", "team/../beside", "round", "config.worktree", "worktrees/item/config.worktree", "../.git/round"].map((name) => `${common}/${name}`));
   });
 });
