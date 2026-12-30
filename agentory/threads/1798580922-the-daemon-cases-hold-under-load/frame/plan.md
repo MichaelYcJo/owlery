@@ -12,6 +12,13 @@
 | A wait for each case's own sign, in item 4 | A sign that never comes ends at the bound and names itself | chosen: no bound moves |
 | A list git could not give is no reading, in item 4b | A list that git can never give runs the wait out, whose message names it | chosen: git's list breaks while a worktree goes (F9), git stands outside the repository, and the wait polls that state already |
 | The race of `git worktree list` in the daemon is not changed here | A person's plan of a work item can fail once with git's words | chosen: no issue of this work holds it, and it is handed back as a finding |
+| The search for a commit's id in the case's own process, in a module of its own | The commit is written as git's plain object, so a repository that signs or that names its objects by SHA-256 would need more | chosen: no repository of the four files is one, and a search that starts gits has no longest run (F17) |
+| The two parts of the longest case of `merged-rounds.test.ts` as two cases | None: neither part reads what the other left | chosen: its room under the limit doubles, and a failure names its part (F16) |
+| The three cases of item 5b wait for the result of the daemon's own start | A start that never ends runs the wait out, whose message names what it last read | chosen: the case then passes only over what the daemon did, and no bound moves (F18) |
+| P1 over a probe the case gives, and a case beside it on the default probe | None found | chosen: the first fails each time the order goes, and the second is the one case that holds the default (F19) |
+| The three faults read from what the code asked its timers for | A wait made with no timer of this process would not be seen | chosen: each fault of #2206 fails a case, with no clock read from above (F21) |
+| How `signals-sent.ts` tells the timer that asked for a signal, and the names of its readings | | left to the build: the cases of two files alone read it, and S12 holds each reading |
+| How `commit-ids.ts` varies the commit's text | | left to the build: no case reads the text of such a commit, and S9 holds what stays the same |
 | How the maps are loaded at run time | | left to the build: H1 and S3 to S5 hold on any way, and no other program reads it |
 | The pauses between a run's first readings | | left to the build: no reader breaks, since the readings go on after one has found the process, and each pause stands above what one reading takes (F6) on a machine of ten cores |
 | Which sign each case of item 4 waits for | | left to the build: a case's own text alone reads it, and S8 holds the case |
@@ -19,19 +26,20 @@
 
 ## Phases
 
-Each phase merges on its own. They go in three pull requests, because each first gate runs the whole suite: phases 1 and 2, phases 3 and 4, and phase 5.
+Each phase merges on its own. They go in four pull requests, because each first gate runs the whole suite: phases 1 and 2, phases 3 and 4, phase 5, and phase 6.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
 | 1 | nothing | The command that says which test files read a change answers in seconds in place of most of a minute, so builds and gates stop waiting for it and its own test stops running out of time. *Scope* item 1, S1 and S2, H1 and H2, the first row of `## Rule changes`, R1, the first row of `## Removes` | `pnpm --filter @owlery/desktop run typecheck`; `node scripts/documents-check.mjs`; in `apps/desktop`, `node scripts/test-in-electron.mjs` with the files the phase changes and those the listing names for its paths, which are few before the gate, since the gate runs every file for a change under `apps/desktop/scripts`. The comparison of S1 over the repository, once, and the two timed starts of S2, in the phase's record. For #1009's first *Done when* item, the work's first broad gate, which the orchestrator runs: the file's time and the longest case's from the gate's kept times, with `uptime` before and after. Bound: 90 minutes, for the wait for seven of ten slots behind up to two other whole gates and one whole run, which took 26 to 30 minutes in the kept gates | 5770db7b0 |
 | 2 | H1 | A work item that adds a reader's row no longer runs the whole suite again for it. *Scope* item 2, S3 to S5, the second row of `## Rule changes`, the second row of `## Removes` | The commands of phase 1 over this phase's paths. F15 first. On the real path, the listing for `scripts/suite-reads.mjs` and for `scripts/file-sizes.mjs` in the tree, with the number of files each names, in the phase's record. A run of one built-app file, since the global setup loads the maps | 8b51aa637 |
 | 3 | nothing | A heavy command that ends within five seconds is kept with the memory it used. *Scope* item 3, S6 and S7, H3, R2. The release note's entry, `changelog.md` | The commands of phase 1 over this phase's paths, `ready-setup-run-pty.test.ts` once more under `OWLERY_TEST_SLOW=1`, and `test:app` of `Heavy commands` in `agentory/config.json`, since the diff holds a path of `apps/desktop/src/` | baffa9146 |
-| 4 | nothing | Five test files stop failing where the machine is slow, and two failures say what happened. *Scope* items 4a to 4e, S8 for them, H4, the last row of `## Rule changes`, R3 | The commands of phase 1 over this phase's paths, each changed file once more under `OWLERY_TEST_SLOW=1`, and for each letter the run S8 names | 910818bac |
+| 4 | nothing | Five test files stop failing where the machine is slow, and two failures say what happened. *Scope* items 4a to 4e, S8 for them, H4, the fourth row of `## Rule changes`, R3 | The commands of phase 1 over this phase's paths, each changed file once more under `OWLERY_TEST_SLOW=1`, and for each letter the run S8 names | 910818bac |
 | 5 | nothing of this work; the merges *Overlap with the release* names | The cases on the commits Owlery makes for the person hold on a slow machine. *Scope* items 4f to 4i, S8 for them, the third row of `## Rule changes` | As phase 4. The search of item 4g is run again on the merged base, since three other works change those files | e89edfc03 |
+| 6 | nothing of a handover; `apps/desktop/test/signals-sent.ts` of phase 5 | Three test files that failed once in a loaded gate hold on a slow machine, and three faults in how Owlery ends a git that hangs fail a test again. *Scope* items 5a to 5e, S9 to S13, the fifth row of `## Rule changes`, R4 and R5, the last two rows of `## Removes` | `pnpm --filter @owlery/desktop run typecheck`; `node scripts/documents-check.mjs`; in `apps/desktop`, `node scripts/test-in-electron.mjs` with the files the phase changes and those the listing names for its paths, and each changed file once more under `OWLERY_TEST_SLOW=1`. For each of S9 to S12, the fault its row names put in by hand in a copy of the tree, with the run red, and the run green without it. S13's search once, through the launcher, over the files F20 did not run. The phase changes no file the app loads, so it takes no run of the app, and the pull request's first broad gate runs every test file | |
 
 ## Overlap with the release
 
-Each read on 2026-12-30.
+The rows of phases 1 to 5 were read on 2026-12-30, and that of phase 6 on 2026-12-31.
 
 | Work item | Where both change | Merges first | Grounds |
 |---|---|---|---|
@@ -40,6 +48,7 @@ Each read on 2026-12-30.
 | #2048, later part | `daemon-word.test.ts` | #2048, before phase 5 | It is about to merge |
 | The built-app cases under load | `apps/desktop/test/remove-folder.ts` and `own-repository.ts`, which its files load; its polls of `git worktree list` in `menu-dialogs.test.ts` | either | This work takes `remove-folder.ts`; that work takes `menu-dialogs.test.ts`. Its frame was not written yet |
 | #2049, later part; #2156 and #2173; #2128 and #2025 | none found. The frame of #2128 was not written yet | either | Their changed paths meet none of this work's files. A row they add to `scripts/suite-reads.mjs` is a line this work leaves alone |
+| #2187 | Phase 6 and it each add to `docs/testing.md` and `docs/testing.ko.md` *Waits*, in paragraphs of their own | either | No test file or helper of phase 6 is in its pull request. No other open pull request into the release branch was found |
 
 ## Operational impact
 

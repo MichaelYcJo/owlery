@@ -1,10 +1,10 @@
 # Design: 1798580922-the-daemon-cases-hold-under-load
 
-The tree as read at `42d690a27`.
+The tree as read at `42d690a27` for *Scope* items 1 to 4, and at `4c0d95140` for item 5.
 
 ## Scope
 
-Five issues (#2061, #1670, #1644, #1009, #342) and the release run's list of files that failed under load name failures that passed when run again. `frame/grounding.md` *Facts* says what produces each. The work changes what produces a failure where that stands in the repository, and adds no wait time, retry or limit.
+Six issues (#2061, #1670, #1644, #1009, #342, #2206) and the release run's list of files that failed under load name failures that passed when run again. `frame/grounding.md` *Facts* says what produces each. The work changes what produces a failure where that stands in the repository, and adds no wait time, retry or limit.
 
 In:
 
@@ -21,11 +21,19 @@ In:
    - g. A case that runs a git that writes the index, such as `git add`, `git rm` or `git commit`, after it waited for a commit of the daemon's in git's log, waits for the end of that commit: two places in `daemon-unruled-questions.test.ts`, two in `daemon-word-own-routing.test.ts` and one in `daemon-late-reversals.test.ts`, whose count of the reads that a commit's end starts waits for that end too. A read of git's status needs no such wait after a commit of `commitPaths`, which stages its paths first.
    - h. `finding-step-merge.test.ts`'s case of a refused commit has the daemon read GitHub once the refused try has ended and no other is due.
    - i. Each case that reads a session or a pane at work keeps it at work until it has read it, in place of a timer in the stand-in, but for those that `gaps.md` *Not done* names with why; and three cases of `daemon-panes-agent-state.test.ts` show that their pane still runs, so that they cannot pass over one that ended by itself; and the case of a git hook that ignores SIGTERM reads the signals sent and the wait between them, in place of the time that passed.
+5. **Three files that failed once in a loaded gate stand on what they wait for, and three faults that no case read any more fail a case again** (#2206). Each of the three is a fault of its case, and the app does what it should (F16 to F20).
+   - a. **The search for a commit whose id sorts before or after another's runs in the case's own process.** A module of its own, `apps/desktop/test/commit-ids.ts`, takes the newest commit of a branch, tries texts until the id sorts as asked, and writes the one commit it found. The number of gits it starts does not grow with the tries. The commit keeps its tree, its parents, its author and its dates. The four files that amend a commit in a loop take it: `merged-rounds.test.ts`, `chain-command-shared-commits.test.ts`, `chain-test-runner.test.ts` and `pr-check-shared-commits.test.ts` (S9). In `merged-rounds.test.ts` the case "owes no round for a later part small by count or of the records alone" becomes a case for each of its two parts, so the file's longest case takes about half its time.
+   - b. **A case that starts a daemon over a chain stored as running waits for what that daemon's own start of the chain comes to, and not for the word `stopped`.** The store reads such a chain as stopped, with "The daemon ended while …", until the daemon starts it again. Three cases take that reading for the result: `chain-run-files-live.test.ts` "keeps the names and the reads before the session where the daemon ends while the session runs", `chain-stage-questions.test.ts` "get their ruling, and the next build its draft", and `daemon-merge-pass.test.ts` "takes back no merge a person started under way". Each waits for its own result: the refusal, whose sentence opens with "The chain did not start again after the daemon's end.", or the rest on the hold (S10).
+   - c. **`port-claims.test.ts`'s case of two makings at one moment (P1) reads the order of the two choices and no port of the machine.** It is for `apps/desktop/src/daemon/port-claims.ts` asking for one block at a time: two choices at once would each probe the same ports, meet the other's listen and leave a free block out. The case gives a probe of its own that notes each port asked and refuses one that is under a probe already. A second case says that the claims ask the machine where they are given no probe, over a block that holds a port the case itself listens on (S11). What a listen on the machine answers stays with `worktree-ports.test.ts`.
+   - d. **`apps/desktop/test/signals-sent.ts` also gives the waits the code asked for before the first signal, and the cases of a commit ended by SIGTERM read them** (S12). Phase 5 took their bounds on the clock away, and the three faults S12 names have failed no case since. The new readings compare what the code asked its timers for, and no clock.
+   - e. **The search for further cases of the shape of item 5b is run over the files F20 did not run**, and a case it finds is mended as item 5b mends its three (S13).
 
 Out:
 
+- **A higher limit for any of the three files of #2206.** The limit was not what failed them (F16 to F19).
+- **What a person sees in the moment before the daemon starts a cut chain again.** The window lists the chain as stopped for that moment, and a press then is answered in truth (F18). It is a convenience, handed back as a finding.
 - **#342.** Its cause is named by a run, and `b5b2fc223` (#2120) mended it (F13). Nothing is built.
-- **The two lists of files that timed out on 2026-12-27.** Two whole gates ran at once with one of them outside its slots. #2172 and #2175 ended that, and none of the listed files timed out in the eight whole gates kept since 2026-12-28 (F1, F2).
+- **The two lists of files that timed out on 2026-12-27**, but for `merged-rounds.test.ts`, which item 5a holds. Two whole gates ran at once with one of them outside its slots. #2172 and #2175 ended that, and none of the listed files timed out in the eight whole gates kept since 2026-12-28 (F1, F2).
 - **One wait over a whole chain**, as in `chain-judgments.test.ts`, `chain-inspection.test.ts` and `chain-branch-name.test.ts`. The longest took 13.2 s of its 30 s in those gates (F2).
 - **Files past their layer's budget**, but for `tests-reading.test.ts`. A budget blocks nothing, and their time is chains, git and stand-ins that their facts need (F14).
 - **The child left running of #604**: seen once, and what its line said was not kept (F12). Item 4e makes the next failure say it.
@@ -53,6 +61,11 @@ Out:
 | S6 a short heavy command | Given a heavy command that runs for less than five seconds, when the daemon's first reading finds its process with no memory or not at all, then a later reading within the run finds it, and the run is kept and shown with its memory | A case whose first reading finds nothing, red where the next comes only after `LOAD_EVERY_MS`. `apps/desktop/test/ready-setup-run-pty.test.ts` over the machine's own `ps` |
 | S7 the reading's cost | Given a run of any length, when it goes on, then the daemon makes at most six readings more in its first seconds and then one every five seconds, whether or not a reading found the process. When it is stopped or ends, then no further reading starts | A case that counts the readings of a run that goes on, one whose process is never found, and one after `stop` |
 | S8 the cases of item 4 | Given each case of item 4, when what it read too early comes late or in the other order, then the case waits and holds the same fact as before, and it is still red against the defect it guards | For each, the run of its file, and one run with what produced the failure held on purpose, as each letter of item 4 names it |
+| S9 a commit whose id sorts as a case asks | Given a commit whose id is among the first one in 65,536, when a case asks for a commit that sorts before it, then the search ends within the case's time and starts as many gits as for any other id, and the commit found holds the tree, the parents, the author and the dates of the one it takes the place of. The same holds for one that sorts after an id among the last | Cases of the module of item 5a against fixed ids that open `0000` and `ffff`. With the loop of `git commit --amend` in its place they run past the case limit. The cases of the four files hold what they held |
+| S10 a daemon over a cut chain | Given a chain stored as running, when the next daemon starts it again late, then each of the three cases of item 5b reads that start's own result and holds the same fact | Each case in a copy of the tree whose daemon waits 2 s before it starts a cut chain again, where each was red (F20). Each is still red against its own fault: the names of a cut stage's files dropped at the store's load, the hold not read by the next daemon, and a person's merge taken back |
+| S11 two choices of a block at once | Given two makings that choose at one moment, when each block is probed, then no port is asked while it is under a probe, and the two get the two lowest blocks. Given no probe, then the claims ask the machine: the only block of a pool that holds a port the case listens on is not given | Two cases of `port-claims.test.ts`. The first is red in each run where `apps/desktop/src/daemon/port-claims.ts` no longer waits for the choice before. The second is red where the default probe of `apps/desktop/src/daemon/worktree-ports.ts` refuses no port |
+| S12 three faults of a commit's end | Given a commit that never ends, when git's limit is asked for three times as long, when the end comes 3 s after the caller's signal, or when the daemon's close waits six times as long for the commit, then a case fails, on a machine of any speed | `worktree-stands.test.ts` and `daemon-word.test.ts`, each fault put in by hand: the timer set last before the first signal is no longer than the limit the case gives; SIGTERM is sent by the time the call that fires the caller's signal returns; the longest timer the close sets before its signal is the wait the case gives it (F21) |
+| S13 no fourth case of the shape | Given the files the words of F20 select, when that start is held for 2 s, then no case fails | The phase's record: the search of F20 over the files it did not run, each red read, with the files whose daemon held such a start |
 
 ## User flow
 
@@ -75,6 +88,8 @@ The work changes no flow a person follows: S6 fills a number the Machine dialog 
 | A change of the maps of `scripts/suite-reads.mjs` lists the files that read the maps, a case holds each literal call of `ownPath` and `ownFile` against them, and a module of the suite that computes the place or the reader stands among the readers of `scripts/suite-reads.mjs` in `PATH_READERS`, so its own call runs at a change of the maps. That case is listed for a change of any module of the suite too | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
 | A commit that git's log shows is no sign that the commit has ended: a case that runs a git that writes the index after it waits for the daemon's sign that the commit ended | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 | The error of a folder's removal names also each path written during the removal | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
+
+| The first lists of a daemon give a chain the store holds as running as stopped, with "The daemon ended while …", until that daemon starts it again: a case over such a chain waits for what the start came to, and not for the state `stopped` | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 
 ## Statements of a rewritten fact
 
@@ -130,6 +145,40 @@ git grep -nE 'did not stand before it|and did not before it|names what came late
 | `apps/desktop/test/remove-folder.test.ts`, "was not removed: a process the case did not wait for wrote into it" | `rewritten` where the words change, and a case for a path written during the removal joins it |
 | `docs/testing.md` *Waits*, "A case removes a folder once every process that writes in it has ended" | `rewritten` |
 | `docs/testing.ko.md`, the same paragraph under the same heading | `rewritten` |
+| `apps/desktop/test/built-app.ts`, "naming each path that came into it or was written meanwhile", which the search does not find | `stands`, since phase 5 rewrote it |
+
+### R4 What the cases of a commit's end read of a wait
+
+*Scope* item 5d.
+
+```
+git grep -nE 'no SIGKILL is waited|no kill was waited|longest wait asked|longest timer set|waits for no SIGKILL|within the wait and the grace|with the grace, and no later|with the grace and no later' -- docs apps/desktop
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/test/signals-sent.ts`, "So a case that says that no kill was waited for reads that none was sent" | `rewritten`, with what the waits before the first signal say |
+| `apps/desktop/test/signals-sent.ts`, "`longestWait` gives the longest timer set between the first of the signals and the last" | `stands`, since that reading stays as it is |
+| `apps/desktop/test/daemon-word.test.ts`, the title "the close resolves within the wait and the grace" | `stands`, since S12 has the case hold it again |
+| `apps/desktop/test/daemon-word.test.ts`, "SIGTERM ends the program, so the close waits for no SIGKILL" | `rewritten`, with the wait the close asked for |
+| `apps/desktop/test/daemon-word.test.ts`, "which the daemon's limit asked for: SIGTERM ends the program, so no SIGKILL is waited for" | `stands`, since the case goes on reading the signals alone |
+| `apps/desktop/test/worktree-stands.test.ts`, "SIGTERM ends this hook, so no SIGKILL is waited for" | `rewritten`, with the limit asked for |
+| `apps/desktop/test/worktree-stands.test.ts`, "The end is asked for as the signal fires, and SIGTERM ends the hook, so no SIGKILL is waited for" | `rewritten`, since the case reads the signal before it waits for the commit |
+| `apps/desktop/test/worktree-stands.test.ts`, "The kill is asked for with the grace, and no later" and "which is asked for with the grace and no later" | `stands`, since each speaks of the wait between the two signals |
+
+### R5 What the case of two makings stands on
+
+*Scope* item 5c.
+
+```
+git grep -nEi 'real probe' -- docs apps/desktop
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/test/port-claims.test.ts`, "two choices at once, over the real probe" and "The probe's case listens on the loopback and wildcard addresses of this machine" | `rewritten` |
+| `apps/desktop/test/port-claims.test.ts`, the title "since the real probe of one never meets the probe of the other (P1)" | `rewritten` |
+| `apps/desktop/test/worktree-ports.test.ts`, "The real probe reads the block that holds the port" | `stands`, since it speaks of that file's own case |
 
 ## Removes
 
@@ -138,10 +187,14 @@ git grep -nE 'did not stand before it|and did not before it|names what came late
 | In #2183: the listing's use of vitest's graph of a run's modules | `apps/desktop/scripts/tests-reading.mjs` | `apps/desktop/scripts/import-closure.mjs` reads the graph, which the listing already followed for the places of the maps |
 | In #2183: the import of the maps in the setup of every test file | `apps/desktop/test/own-repository.ts` | The same module loads them at run time |
 
+| In phase 6: the loops that amend a commit until its id sorts as the case asks | `apps/desktop/test/merged-rounds.test.ts`, `apps/desktop/test/chain-command-shared-commits.test.ts`, `apps/desktop/test/chain-test-runner.test.ts`, `apps/desktop/test/pr-check-shared-commits.test.ts` | `apps/desktop/test/commit-ids.ts` |
+| In phase 6: the two readings of the machine's free ports in P1 | `apps/desktop/test/port-claims.test.ts` | They go. The probe the case gives shows the order, which the readings passed over in one run of three (F19) |
+
 ## What the daemon could do beyond the issue
 
 1. The daemon runs the listing before each build and each fix pass. Phase 1 takes about 35 s off each of those stages in this repository, and nothing more is built for it.
 2. The daemon could tell a stage which test failed on one tree and passed on the same tree in the next run, with the number of branches it did so on. A fix pass would then not be spent on such a case. It takes a form of the check's record that a repository's runner writes, since only this repository's runner keeps one.
 3. The daemon could run its own list of a repository's worktrees again where another removal broke the first, so a person never reads git's words on it (`frame/grounding.md` F9).
+4. The lists could say that Owlery is about to start a cut chain again, in place of "stopped" for the moment before it does (F18). A person who opens the window right after Owlery came back would then see no start on offer that is refused a moment later.
 
 Framed 2026-12-30 by framer, before the build.
