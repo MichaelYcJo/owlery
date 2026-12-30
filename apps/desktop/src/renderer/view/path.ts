@@ -6,7 +6,7 @@
 // `path-short.ts`'s. Like every module of this folder, it draws nothing.
 import type { Back, StageLine } from "../../shared/inspection-sheet";
 import { everyNode, isLong, type PathNode, shortNodes } from "../../shared/path-short";
-import { counted, stepWords } from "../../shared/path-words";
+import { counted, shortened, stepWords } from "../../shared/path-words";
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -39,6 +39,10 @@ export function pathKey({ branch, branchHead, commits, recorded, baseBranch, bas
 
 /** The mark of a node, by the class the page's style draws it from: a state's, or one of the three shapes of the path alone. */
 export type PathMark = "finished" | "failed" | "waiting" | "question" | "return" | "stack";
+
+/** The most characters of a question and of its answer the strip draws, since a frame can ask in a whole paragraph and a node never grows for it. The whole line holds all of both. */
+const ASKS_DRAWN = 80;
+const ANSWER_DRAWN = 40;
 
 /** A node as the strip draws it. */
 export interface StripNode {
@@ -129,7 +133,7 @@ export function pathShown(workItem: WorkItem, read: PathRead, choice: PathChoice
     const name = (first && names.get(first)) ?? "";
     if (node.group === null && first !== undefined) {
       const answer = first.kind === "question" ? first.answer : null;
-      return { id: name, mark: markOf(first), keyword: node.keyword, note: answer === null ? node.note : null, answer, whole: node.whole, steps: node.steps, group: null };
+      return { id: name, mark: markOf(first), keyword: shortened(node.keyword, ASKS_DRAWN), note: answer === null ? node.note : null, answer: answer === null ? null : shortened(answer, ANSWER_DRAWN), whole: node.whole, steps: node.steps, group: null };
     }
     const id = `${node.group ?? "steps"} ${name}`;
     const open = choice.every !== choice.turned.has(id);

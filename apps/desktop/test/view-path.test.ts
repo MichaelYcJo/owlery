@@ -72,6 +72,15 @@ describe("the nodes of the strip", () => {
     expect(read(pathOf([question("Show it?", "On hover"), question("Which?", null)])).nodes.map(words)).toEqual(["question / Show it? / On hover", "question / Which? / no answer yet"]);
   });
 
+  it("cut a question that is a paragraph and an answer of a sentence, each at a word's end, and hold both whole in the step's line", () => {
+    const [asks, answer] = [`${"letters ".repeat(100)}shown?`, "Only where the pointer stands on the line of the file"];
+    const [node] = read(pathOf([question(asks, answer)])).nodes;
+    expect([node?.keyword, node?.answer]).toEqual([`${"letters ".repeat(9)}letters…`, "Only where the pointer stands on the…"]);
+    expect([node?.whole.includes(asks), node?.whole.includes(answer)]).toEqual([true, true]);
+    const [korean] = read(pathOf([question("가".repeat(841), null)])).nodes;
+    expect(korean?.keyword).toBe(`${"가".repeat(80)}…`);
+  });
+
   it("are the short form of a long path until the person shows every step, which opens each group too (S11)", () => {
     const path = heldPath(LONG_WORK);
     const short = read(path);

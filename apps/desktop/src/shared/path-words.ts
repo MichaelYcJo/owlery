@@ -128,14 +128,17 @@ function testsSay({ outcome, check, onBase, rerun, failedIn, answer, notes }: Te
 /** The most characters of an inspection's reason its whole line says. The press on the step opens the record, which holds all of it. */
 const REASON = 200;
 
-/** A reason as a whole line says it: ended as a sentence, and one past `REASON` cut there, at the end of a word where one ends near, with "…" after it. */
-function reasonSays(says: string): string {
-  const letters = [...says];
-  if (letters.length <= REASON) return ended(says);
-  const kept = letters.slice(0, REASON).join("");
-  const word = letters[REASON] === " " ? kept.length : kept.lastIndexOf(" ");
-  return `${(word > kept.length - 40 ? kept.slice(0, word) : kept).replace(/[\s.,;:]+$/u, "")}…`;
+/** A text of at most `most` characters whole, and a longer one cut there, at the end of a word where one ends in the last fifth, with "…" after it. */
+export function shortened(text: string, most: number): string {
+  const letters = [...text];
+  if (letters.length <= most) return text;
+  const kept = letters.slice(0, most).join("");
+  const word = letters[most] === " " ? kept.length : kept.lastIndexOf(" ");
+  return `${(word > kept.length - most / 5 ? kept.slice(0, word) : kept).replace(/[\s.,;:]+$/u, "")}…`;
 }
+
+/** A reason as a whole line says it: ended as a sentence, or cut past `REASON`. */
+const reasonSays = (says: string): string => ([...says].length > REASON ? shortened(says, REASON) : ended(says));
 
 /** What a step says, or null for a kind this build does not know, which a daemon of a later build sends. */
 export function stepWords(step: PathStep): StepWords | null {
