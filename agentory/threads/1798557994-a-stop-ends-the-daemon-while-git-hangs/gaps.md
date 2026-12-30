@@ -30,7 +30,8 @@ closure: ran `agentic gate` at `dd6550e0c0ac6f2cc000f499075cd678e4dee3cb`: exit 
 unverified: 4
 item: The whole suite over phase 4, the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-4.md names the files it ran
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `688db63e0d3ef6891a1f66d58e2f3176520f2157`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
