@@ -61,7 +61,7 @@ const PART_ONE = ["Plan: 2 phases", "Phase 1", "Review 1: 1 problem", "Fixes: 1 
 /** A copy of the first part, with the reading of its path. */
 async function given() {
   const { repo, from } = await partOne.copy(cleanups);
-  const item = { branch: BRANCH, baseBranch: "main", baseCommit: from };
+  const item: Parameters<typeof readWorkPath>[0] = { branch: BRANCH, baseBranch: "main", baseCommit: from };
   const read = (more: Partial<typeof item> = {}): Promise<WorkPath | null> => readWorkPath({ ...item, ...more }, { folder: repo, directory: join(repo, DIRECTORY) });
   /** Merges the branch into `main` by a squash, and `main` into the branch. */
   const squashed = (): void => {
@@ -141,6 +141,7 @@ describe("the path of a work item as git holds it", () => {
       const { repo, from, merge, read } = await behind();
       git(repo, "branch", "--quiet", "-D", "main");
       expect(await read()).toEqual([MERGED, []]);
+      expect(await read({ baseCommit: null })).toEqual([MERGED, []]);
       git(repo, "update-ref", "refs/remotes/origin/main", from);
       git(repo, "update-ref", "refs/remotes/main/other", merge);
       expect(await read()).toEqual([[], PART_ONE.slice(1)]);

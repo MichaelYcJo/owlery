@@ -52,12 +52,12 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, from);
 
   const reading = readPath({ head, texts, line });
-  if (reading.offLine.length === 0 || base === null) return reading.path();
+  if (reading.offLine.length === 0) return reading.path();
   // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.
   const copies = item.baseBranch === null ? [] : await baseCopies(folder, item.baseBranch);
   // A name with a line's end in it would be two of git's input.
   const paths = reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`));
-  const held = (copies.length === 0 ? [base] : copies).map((copy) => paths.map((path) => ({ path, name: `${copy}:${directory}/${path}` })));
+  const held = (copies.length > 0 ? copies : base === null ? [] : [base]).map((copy) => paths.map((path) => ({ path, name: `${copy}:${directory}/${path}` })));
   const merged = await bytesOf(folder, held.flat().map(({ name }) => name));
   return reading.path(held.map((asked) => new Map(asked.flatMap(({ path, name }) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const])))));
 }
