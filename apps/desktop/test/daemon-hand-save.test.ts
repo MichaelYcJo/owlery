@@ -20,6 +20,7 @@ import { readOf } from "../src/daemon/hand-save";
 import { stageWorld, standing } from "./chain-run";
 import { type Client, client, storedWorlds, withStoredWorkItems } from "./daemon-run";
 import { type Answer, asked, nextRequestId } from "./hand-git-cases";
+import { gitThat } from "./hanging-hook";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -72,18 +73,16 @@ function heldHook(worktree: string, folder: string): { holding: string; release:
 }
 
 /**
- * A file system monitor of the worktree's repository (`core.fsmonitor`) that
- * holds the `git status` whose words are those of the read of the paths no
- * commit holds (`commit-reads.ts#uncommittedPaths`), which the chain's start
- * makes among its checks: it notes that git's start in `holding` and waits
- * until `release` stands, or its folder is gone. It answers every git with a
- * failure, which has git read the worktree itself.
+ * A `git` before the real one on the daemon's `PATH` that holds the
+ * `git status` whose words are those of the read of the paths no commit holds
+ * (`commit-reads.ts#uncommittedPaths`), which the chain's start makes among
+ * its checks: it notes that git in `holding` once git has read, and waits
+ * until `release` stands, or its folder is gone.
  */
-function heldStatus(worktree: string, folder: string): { holding: string; release: () => void } {
+function heldStatus(cleanups: (() => Promise<void> | void)[], folder: string): { holding: string; release: () => void } {
   const holding = join(folder, "holding");
   const go = join(folder, "release");
-  const monitor = standIn(join(folder, "monitor"), [`case "$(ps -o args= -p "$PPID")" in`, `  *" status --no-renames --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done ;;`, "esac", "exit 1"].join("\n"));
-  git(worktree, "config", "core.fsmonitor", monitor);
+  gitThat(cleanups, folder, `case "$*" in *"status --no-renames --ignore-submodules=dirty --porcelain=v1 -z --untracked-files=all") true ;; *) false ;; esac`, `touch '${holding}'; while [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done; exit 0`);
   return { holding, release: () => writeFileSync(go, "") };
 }
 
@@ -193,7 +192,7 @@ describe("saves in the worktree's turn", () => {
     const { c, workItems } = await standing(cleanups, ["Held chain"], { world: heldWork, roleAdapter: fakeAdapter({ work: () => held }) });
     const { id, worktree } = workItems[0]!;
     expect(await c.until(() => (c.workItem(id)?.handHeld === null ? true : undefined))).toBe(true);
-    const status = heldStatus(worktree, folder);
+    const status = heldStatus(cleanups, folder);
     const started = c.startChain(id);
     // The start is inside its checks, held in its read of the paths no commit holds, with nothing stored running.
     await c.until(() => (existsSync(status.holding) ? true : undefined));

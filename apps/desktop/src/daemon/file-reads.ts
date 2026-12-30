@@ -18,17 +18,18 @@ import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { BINARY_PROBE_BYTES, commitOf, DIFF_FILE_BYTES, DIFF_FILES_LISTED, type DiffPlace, standing } from "./diff-reads";
+import { pastFailedFilters } from "./failed-filters";
 import { editOf } from "./hand-save";
 import { onIndexCopy } from "./index-copy";
 import { lookInside } from "./submodule-look";
 import { draftNamed } from "./workflow-draft";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
-/** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+/** Runs git in the worktree with paths read as they are, and gives what it printed. It throws git's words where git failed, with why as their `cause`. `env` is git's environment, the daemon's own where none is given. */
 function run(worktree: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
     execGit(["--literal-pathspecs", ...args], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, env }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
+      if (error) reject(new Error(stderr.trim() || error.message, { cause: error }));
       else resolve(stdout);
     });
   });
@@ -76,10 +77,10 @@ function joined(one: Change | null, other: Change): Change {
   return one === null || one === other ? other : "modified";
 }
 
-/** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. */
+/** The paths the worktree changed since `from`, with how each changed: the tracked ones from `git diff`, which counts what is committed, staged and not staged, and each untracked one git does not ignore, a repository of its own as its folder, as added. A file whose filter failed is compared as it stands on disk (`failed-filters.ts`), so it can carry a mark though nothing of it changed. */
 async function changedPaths(worktree: string, from: string, scope: string[]): Promise<{ path: string; change: Change }[]> {
-  const [diff, untracked] = await together([
-    onIndexCopy(worktree, (env) => run(worktree, ["diff", "--raw", "-z", from, "--", ...scope], env)),
+  const [{ value: diff }, untracked] = await together([
+    pastFailedFilters(worktree, (options) => onIndexCopy(worktree, (env) => run(worktree, [...options, "diff", "--raw", "-z", from, "--", ...scope], env))),
     run(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...scope]),
   ]);
   const parts = diff.split("\0");

@@ -101,6 +101,24 @@ describe("the reads of the Changes tab", () => {
     expect(await asked(c, "fileAt", { type: "readFileAt", workItemId: 1, commit: own, path: "base.txt" })).toMatchObject({ text: null, binary: false, tooLarge: false });
   });
 
+  it("lists the unstaged changes with git's words where a filter failed, and shows a file the filter converts, and has the filter run in the main checkout of a repository whose git directory stands apart (#314)", async () => {
+    const copied = await diffs.copy(cleanups);
+    git(copied.repo, "init", "--quiet", "--separate-git-dir", join(copied.base, "apart.git"));
+    git(copied.repo, "config", "filter.f.clean", "sh ./clean");
+    written(copied.repo, { clean: "sed 's/changed/stored/'\n" });
+    written(copied.worktree, { ".gitattributes": "own.txt filter=f\n" });
+    const { url } = await daemon({ runDir: copied.runDir, worktreesRoot: copied.root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    const list = () => asked(c, "diffFiles", { type: "readDiffFiles", workItemId: 1, source: { kind: "unstaged" } });
+    const file = async () => JSON.stringify(await asked(c, "diffFile", { type: "readDiffFile", workItemId: 1, source: { kind: "unstaged" }, path: "own.txt" }));
+    expect(await list()).not.toHaveProperty("filterFailed");
+    expect(await file()).toContain("own, stored");
+    rmSync(join(copied.repo, "clean"));
+    expect(await list()).toMatchObject({ filterFailed: expect.stringContaining("clean filter 'f' failed"), files: [{ path: ".gitattributes" }, { path: "new.txt" }, { path: "own.txt" }] });
+    expect(await file()).toContain("own, changed");
+  });
+
   it("leaves the index as it was where a file of it has another time and the same bytes, for the list of the unstaged source and one file of it (#1204)", async () => {
     const { c, worktree } = await standing();
     // The daemon's read of the branch as the client connects has ended once its lists came.

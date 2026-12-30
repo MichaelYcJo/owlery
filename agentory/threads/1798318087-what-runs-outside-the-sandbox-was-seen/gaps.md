@@ -42,20 +42,87 @@ state: closed
 closure: ran `agentic gate` at `bc89471b7a0cb1aa09d17d1d366328a5290efcc5`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 6
+item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 7
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 7
+item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 9 and the fix pass on round 12
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 8
+item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 12 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `62ad09d2ea4d3aeb99d9e94fefcc8f54bc571c42`: exit 0
+```
+
+```aicd
+unverified: 9
+item: Every built-app file but the seven whose window shows what the fix pass on round 12 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 10
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over the fix pass on round 13
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 11
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over the fix pass on round 14 and the merge of the base before it
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
-- **Phases 4 to 6 of `frame/plan.md`, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
+- **Phases 8 and 10 of `frame/plan.md`, on the other programs git's configuration names, are not built.** They are the next pull request.
+- **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **A hook still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names the main checkout's `post-checkout`. A hook of a hooks folder that a relative path names, and one the configuration names by a relative command, runs there as the stage committed it. The row names #2086.
 - **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
-- **A program that git's configuration names to sign, to filter, to merge, to watch the files for changes or to reach a remote, and whose command is a file of the tree or loads one, still runs the version a stage wrote**, and can do so before a round reads it (`trail/rounds/round-1.md` finding 1 and `trail/rounds/round-2.md` finding 1). The first four run at Owlery's commit of a record or its merge of the base, the watching one at its reads of the changes too, and the last at a push. A phase of its own closes it within #314, framed once this pull request has merged. The policy and the release note say that such a program still runs.
-- **Before a git in a worktree, the daemon reads a few of the worktree's own files itself, and that read has no limit.** Where the folder does not answer, the act that waits for it stays held, and a stop is cut at its ten seconds. Before this work the start of git held the daemon's thread there. #2173 names the folder that does not answer.
-- **The `git config` before a git that Owlery starts in a main checkout with no hook, as at the removal of a branch a creation left or the making of a settle's worktree, has no limit of its own.** The one before the removal of a worktree counts against that removal's limit. Where it hangs, the act stays held until the daemon stops, which ends it. The git after it then turns off the hooks folder, and not a hook the configuration names (`git-hooks.ts#withoutHooks`).
+- **A program that git's configuration names to reach a remote, and whose command is a file of the tree or loads one, still runs the version a stage wrote**, at a fetch and a push, and can do so before a round reads it. Phases 8 and 10 of `frame/plan.md` close it within #314. The policy and the release note say that such a program still runs.
+- **A program whose file stands in the repository's git folder at a place a crafter's commands may write runs as a stage left it, at a commit of Owlery's too**, and so does a filter of a submodule's own configuration at an archive. They are the last two rows of `frame/design.md` *Cases left out* and name #2086. The policy names the first.
+- **A command that reaches a linked worktree through a link or by `..` is not given the main checkout's path** (`git-programs.ts`). Its program still starts in the main checkout. No installer read or run for the frame writes such a path.
+- **A filter that fails still stops the reads that need its text, and some lists pass over it with no word.** The lists of the Changes tab, the marks of the Files tab, the loss before a deletion and the look for uncommitted changes pass over the failure, and the Changes tab alone says so. A comment on a line of a changed file, the check before a save with its commit, the plan of an archive, the chain command's look for dropped lines, a turn's snapshot and a removal with no force still fail with git's words. The person gives the program's full path or takes the filter out of git's configuration.
+- **A filter of the long-running kind (`process`) that the configuration does not mark `required`, and that offers one direction alone or answers `status=error` for a file, now fails git there**, since what it answers is known only once it runs. No such filter was found.
+- **Where the program of such a filter is not installed, the list of changes fails too**, `required` or not, as it does at git alone, since git then names no filter. The person installs the program or takes the filter out of git's configuration.
+- **A filter that opens the file by the name git gives it, in place of reading its input, gets the main checkout's file.** The person's edit is then missing from the list, or the commit holds the main checkout's text. Git's manual tells a filter not to open the file. `git-annex` and `git-lfs`, which ask the disk by that name, start in the worktree where the command is theirs alone, and a command that names one of them in any other way does not run. A script whose command names neither and which starts one of them inside, as `sh scripts/store clean %f` can, starts in the main checkout, and what it stores can be cut short. No command tells whether its program opens the file, so the release note names the limit.
+- **A filter that reads its settings from a file of the repository gets the main checkout's file.** On a branch that changed those settings, as a formatter's, the list names files that did not change, and a staging or a commit stores a file by the old settings with no word. No command tells whether its program reads such a file. The person stages and commits in a terminal until the main checkout holds the new settings, as the release note says.
+- **A filter whose own name goes on after `git-lfs` or `git-annex`, as `git-lfs-own`, does not run**, though it may start neither. Where it starts one of them, the person names that program itself in git's configuration. Another name for the script is no way out: it would then start in the main checkout and could store a file cut short. Only a script that starts neither can take another name.
+- **A script that stands in the place of `git-lfs` or `git-annex` by the program's own name, in a folder not named `shims`, starts in the worktree**, and what it reads there can decide what it runs. The path with its links followed tells a version manager's shim by the folder or by the name it leads to, and nothing tells such a script. The app of `git-annex` is one itself, and starts the program beside it. A program in a folder that a person named `shims` is refused, and the person names it by another path.
+- **A filter that works for the one file asked before a merge of the base, and fails at another, leaves the worktree half written.** Git then ends in its checkout with no merge under way: files the base changed stand as uncommitted changes, the file the filter failed at is gone, and the next merge is refused until the person puts back each file the merge brought with `git restore <file>` and removes the ones the base added. A `git restore .` would drop the uncommitted changes of a session or a person too. A filter that only the base's own `.gitattributes` names is not asked before either. The other way round, a filter whose program is gone stops the merge also where the base's `.gitattributes` no longer names it, though git would merge without it. The person takes that filter out of git's configuration. Owlery takes nothing back there, since a merge can begin with uncommitted changes of a session or a person in the worktree, and nothing tells those from what git wrote.
+- **A command that `git-annex` or `git-lfs` starts by its own configuration starts in the worktree**, such as `annex.freezecontent-command` and `lfs.extension.<name>.clean`. Where a person set it to a script of the tree, it runs as a stage left it. Neither tool sets one by itself.
+- **A filter that an include of git's configuration names for the new worktree alone, by its branch or its git directory, runs as the stage committed it when Owlery makes that worktree.** Before the worktree stands, the listing in the main checkout does not name it. Phase 8 rewrites how an include is read and takes the repair. The policy and the release note name the case.
+- **In a repository whose git directory stands apart, a filter that is a script of the repository fails at a git of the chain command's in a pane.** The daemon knows the main checkout from the repositories a person added. The chain command's process keeps none, so its git starts the program in `/`.
+- **A merge program that finds nothing of the tree, writes nothing to its error output and ends with 0 is taken to have merged the file where its command names no file or folder of the tree**, as git takes it. A command that names its script through a variable, by a path with a `\` in it or as a module, as `perl -I. -MStored`, and hides the failure in silence then loses the base's side of that file, with no conflict and no word. So does a program from outside the tree that reads its rules from a file of it, finds none and says so on its output alone. The release note says to merge the base in a terminal for one.
+- **A merge program from outside the repository that means to keep one side leaves a conflict where it writes a warning, or where a word of its command is also the name of a file or a folder at the tree's top**, unless git's own merge is the same. A script that was not found looks alike. The person or the merge pass keeps the side by hand.
+- **A repository whose merge program is a script of the tree gets a conflict at each of Owlery's merges in which both sides changed such a file**, until its configuration names the program by a full path outside the worktrees.
+- **A merge program that goes on after git was ended can leave a folder `owlery-merge-*` in the system's temporary folder**, with copies of the file's versions. The system empties that folder.
+- **Two small faults of the words on `git-lfs` and `git-annex`, put off by the stop at a chain's third finding (#2006).** Where the configuration marks one of them `required` and names a `clean` with no `process`, a list passes over its own failure too, as over a refusal of Owlery's, and says git's words. Where no program stands at the full path the configuration names, the message speaks of a version manager's shim first and gives the missing path at the end of its first line.
+- **The case that a link and a submodule are not asked before a merge of the base can no longer fail, since the last file of a filter is the one asked (#2006).** The code is right as round 15 ran it.
+- **Where git cannot read the configuration before a git that Owlery starts with no hook in a main checkout, or the daemon's close ends that reading, the git turns off the hooks folder, and neither a hook the configuration names nor its other programs** (`git-hooks.ts#withoutHooks`).
 - **A person who wants to keep a repository a stage left, and whose Continue is refused over an uncommitted change, commits that change in a terminal.** The commit in the window waits for the same record as every other git of Owlery's there, as S10 asks, and its sentence says so. The same holds where Owlery could not read which repositories stand in the worktree.
-- **A hook that comes into git's configuration after Owlery read the hooks' names, and before the git they are for starts, runs at that one git.** `git-hooks.ts#namesAt` says so, and a comment on #2086 names it.
+- **A hook, or another program, that comes into git's configuration after Owlery read it, and before the git the reading is for starts, runs at that one git as git has it.** `git-hooks.ts#namedAt` says so, and a comment on #2086 names it.
 - **On a file system that keeps the time of a change in whole seconds, a kept reading of the hooks' names misses a file of the configuration that was written again within the second, in place and at the same size.** Git's own writes make a new file, which it sees.
 
 The read of the range of that repair, at `4747871bb`:
@@ -65,3 +132,11 @@ The read of the range of that repair, at `4747871bb`:
 
 Cases that drive another program, of the repair after the inspection, which writes no close block:
 Cases that drive another program: `apps/desktop/test/git-hooks.test.ts` "are the worktree's own after a read of a submodule in it", its row "during the read of it": the write of the configuration at line 370 stands on a git held in the submodule, shown reached by the wait at line 369, and the commit at line 381 stands on the read's end, shown reached by the wait at line 373; `apps/desktop/test/git-hooks.test.ts` "are read again where a file of the configuration": the change of the file at line 476 stands on a `git config` that has read and is held, shown reached by the wait at line 475, and the commit at line 479 stands on the read's end, shown reached by the wait at line 478; `apps/desktop/test/worktree-loss.test.ts` "which git does not end": the reads of the worktree stand on the end of git and of the monitor, shown reached by the wait of each `removeWorktree` and, at lines 235 and 262, by `monitor.ended`; `apps/desktop/test/daemon-worktree-removal.test.ts` "is refused with the command and the limit": the removal of the program at line 41 stands on the refused delete, shown reached by the wait at line 37, and the second delete at line 46 on the program's end, shown reached by the wait at line 44; none in `apps/desktop/test/release-settle-worktree.test.ts`: a git each case waits for
+
+What a stop that comes at the reading before a removal or a making of a worktree leaves, judged after the broad gate at `4be209199` failed in `apps/desktop/test/held-stop.test.ts`:
+- The app is right, and the case was mended alone. Its stand-in hung at every git, and it ran in the suite's own folder, so in a linked worktree the stop met the `git config` this work asks before a removal, and never the removal. The stand-in now hangs at the removal, and the cases run in a folder of their own.
+- A stop ends that reading as any other read, five seconds after it began at the latest, or two seconds after the reading's own start where that is later, and git then does not start (`bounded-git.ts#environmentOf`). Nothing is deleted or made, and a worktree that a delete would remove stays listed. A git that removes counts as deleting from the turn of the process it starts in, and no timer runs between the end of the reading and that turn.
+- `apps/desktop/test/stop-reads.test.ts` "is ended with the reads as any other, so the worktree to remove stays whole and none is made" and `apps/desktop/test/held-stop.test.ts` "starts no removal of a worktree where its limit comes while git is still asked for its configuration before one" hold it. Both fail where the reading counts as a git that deletes, and the first where git starts after a reading the close ended.
+
+Cases that drive another program, of that repair, which writes no close block:
+Cases that drive another program: `apps/desktop/test/stop-reads.test.ts` "is ended with the reads as any other, so the worktree": the end of the reads at line 161 stands on both readings, shown reached by the wait at line 156, and the reads of the two folders at lines 163 and 164 on the end of both acts and of both programs, shown reached by the waits at lines 162 and 163; `apps/desktop/test/held-stop.test.ts` "starts no removal of a worktree where its limit comes": the read of the log at line 166 and of what git was asked at line 168 stand on the process's end, shown reached by the wait at line 165; `apps/desktop/test/held-stop.test.ts` "is ended at the latest time": the read of the log at line 153 stands on the process's end, shown reached by the wait at line 152
