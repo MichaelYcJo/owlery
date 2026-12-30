@@ -105,8 +105,8 @@ describe("the limit of a stop", () => {
     expect(lines[0]).toContain("the hooks did not close");
   });
 
-  it("kills the process at the limit where a step does not end, after what still runs, and names in one line what it ended before and what still ran, each once", async () => {
-    const { ends, lines, uses, over } = noted({ limitMs: 200 });
+  it("kills the process at the limit where a step does not end, after it asked the second thread and after what still runs, and names in one line what it ended before and what still ran, each once", async () => {
+    const { ends, lines, uses, over } = noted({ limitMs: 200, held: () => () => ends.push("unless taken") });
     own.under.begins(one("git check-ignore", ends))();
     const readsOver = [own.under.begins(one("git log", ends)), own.under.begins(one("git log", ends))];
     own.under.endReads();
@@ -114,7 +114,7 @@ describe("the limit of a stop", () => {
     own.under.begins(one("gh", ends));
     void own.stopWithin(hangs, 0, uses);
     await over;
-    expect(ends).toEqual(["end git log", "end git log", "kill gh", "kill"]);
+    expect(ends).toEqual(["end git log", "end git log", "unless taken", "kill gh", "kill"]);
     expect(lines).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(process.pid)} ended git log and was cut \\d+\\.\\d s after it began, with gh still under way,$`, "u"))]);
   });
 
