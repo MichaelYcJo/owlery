@@ -541,7 +541,8 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
-  it("asks for no merge of a release that took a work item back from the archive while the merge waited for its turn of main, and waits for that work (#2037)", async () => {
+  /** A release whose close waits for its turn of the merges into `main`, which the case holds until `goes`. */
+  async function waitingForMain() {
     const stored = releaseOf(1, "0.8.0", "owlery", { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } });
     const w = await closing([stored], { everyMs: 200, before: (gh) => gh.set("pending-80") });
     await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
@@ -555,10 +556,26 @@ describe("the daemon's close of a release", () => {
     };
     w.gh.drop("pending-80");
     await w.c.until(() => (taken.includes("main") ? true : undefined));
+    return { ...w, goes: () => held.end() };
+  }
+
+  it("asks for no merge of a release that took a work item back from the archive while the merge waited for its turn of main, and waits for that work (#2037)", async () => {
+    const w = await waitingForMain();
     expect(await answerTo(w.c, { type: "restoreWorkItem", id: 2 })).toMatchObject({ type: "done" });
-    held.end();
+    w.goes();
     const waits = await w.release("0.8.0", (release) => release.close?.says?.includes("Dropped work") === true || release.close?.says?.includes("feat/dropped") === true);
     expect([waits.state, w.gh.calls().filter((call) => call.startsWith("pr merge"))]).toEqual(["closing", []]);
+  });
+
+  it("asks for no merge at a read during which the person had Owlery settle its releases, and merges at the next read, which found nothing to settle (#2037)", async () => {
+    const w = await waitingForMain();
+    expect(await answerTo(w.c, { type: "setRepository", id: 1, settlesReleases: true })).toMatchObject({ type: "done" });
+    w.goes();
+    await w.release("0.8.0", (release) => release.state === "closed");
+    const calls = w.gh.calls();
+    const merges = calls.filter((call) => call.startsWith("pr merge"));
+    // The base is read again right before the last look, so the read that asked for no merge left one of these reads.
+    expect([merges.length, calls.slice(0, calls.indexOf(merges[0]!)).filter((call) => call === baseAgain(80)).length]).toEqual([1, 2]);
   });
 
   it("asks no merge where the read of the base again fails, with gh's words, or where GitHub names another base for the release's pull request, naming both, and merges at the first read after GitHub names main again (A13 and A14 of the frame of what remains of #1107)", async () => {
