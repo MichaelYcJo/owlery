@@ -18,8 +18,9 @@ In:
    - d. `apps/desktop/test/remove-folder.ts` also names a path that stood before the removal and was written during it, and says so where the late path went again, in place of an empty list.
    - e. `chain-gate.test.ts`'s case on a child left running compares the record's line on that child, so that a failure shows the line.
    - f. `daemon-route-commit-panes.test.ts` ends the pane's work only after the first try of the batch's answer has ended, and then holds the order (#2061).
-   - g. Every read of git's status, whose nearest `await` before it waits for a commit in git's log, waits for the end of that commit: four in `daemon-word.test.ts`, two in `daemon-route-commit.test.ts`, one each in `daemon-route-commit-panes.test.ts`, `daemon-branch-name.test.ts` and `daemon-word-questions.test.ts`. `workflow-edit.test.ts` waits for the window's own sentence and is none of them.
+   - g. A case that runs a git that writes the index, such as `git add`, `git rm` or `git commit`, after it waited for a commit of the daemon's in git's log, waits for the end of that commit: two places, both in `daemon-unruled-questions.test.ts`. A read of git's status needs no such wait, since the daemon stages before it commits.
    - h. `finding-step-merge.test.ts`'s case of a refused commit has the daemon read GitHub once the refused try has ended and no other is due.
+   - i. Each case that reads a session or a pane at work keeps it at work until it has read it, in place of a timer in the stand-in, and the case of a git hook that ignores SIGTERM reads the signals sent and the wait between them, in place of the time that passed.
 
 Out:
 
@@ -72,7 +73,7 @@ The work changes no flow a person follows: S6 fills a number the Machine dialog 
 |---|---|
 | The listing reads the imports of each module itself, once, with its types dropped, and takes only the projects and their files from vitest | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
 | A change of the maps of `scripts/suite-reads.mjs` lists the files that read the maps, a case holds each literal call of `ownPath` and `ownFile` against them, and a module of the suite that computes the place or the reader stands among the readers of `scripts/suite-reads.mjs` in `PATH_READERS`, so its own call runs at a change of the maps. That case is listed for a change of any module of the suite too | `docs/testing.md` and `docs/testing.ko.md`, the heading *The runs of a work item* |
-| A commit that git's log shows is no sign that the commit has ended: a case that reads git's status after it waits for the daemon's sign that the commit ended | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
+| A commit that git's log shows is no sign that the commit has ended: a case that runs a git that writes the index after it waits for the daemon's sign that the commit ended | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 | The error of a folder's removal names also each path written during the removal | `docs/testing.md` and `docs/testing.ko.md`, the heading *Waits* |
 
 ## Statements of a rewritten fact
