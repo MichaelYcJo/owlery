@@ -35,21 +35,21 @@ state: open
 
 ```aicd
 unverified: 5
-item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 9 and the fix pass on round 10
+item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 9 and the fix pass on round 12
 answerer: the broad run
 state: open
 ```
 
 ```aicd
 unverified: 6
-item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 10 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
+item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 12 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
 state: open
 ```
 
 ```aicd
 unverified: 7
-item: Every built-app file but the seven whose window shows what the fix pass on round 10 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
+item: Every built-app file but the seven whose window shows what the fix pass on round 12 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
 answerer: the broad run
 state: open
 ```
