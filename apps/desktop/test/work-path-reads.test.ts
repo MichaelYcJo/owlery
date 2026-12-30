@@ -40,7 +40,9 @@ function code(repo: string, text: string): string {
 const partOne = world(() => {
   const made = temporaryRepository();
   const { repo } = made;
-  const base = head(repo);
+  // Another work item's record, in a directory whose name is as long, which no path of this one holds.
+  write(repo, `${DIRECTORY.replace(/[^/]+$/u, (name) => `x${name.slice(1)}`)}/trail/rounds/round-9.md`, "# Review round 9: x\n");
+  const base = commitAll(repo, "docs: record another work item");
   git(repo, "checkout", "--quiet", "-b", BRANCH);
   record(repo, { [PLAN]: planOf("", "") });
   const phase = code(repo, "one");

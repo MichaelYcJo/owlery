@@ -50,8 +50,8 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, from);
 
   const reading = readPath({ head, texts, line });
-  if (reading.offLine.length === 0 || base === null) return reading.path();
-  // A name with a line's end in it would be two of git's input.
+  if (base === null) return reading.path();
+  // Where every step is on the line nothing is asked, and no git starts. A name with a line's end in it would be two of git's input.
   const asked = new Map(reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`)).map((path) => [path, `${base}:${directory}/${path}`]));
   const merged = await bytesOf(folder, asked.values());
   return reading.path(new Map([...asked].flatMap(([path, name]) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const]))));
