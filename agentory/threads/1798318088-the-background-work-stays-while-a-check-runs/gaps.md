@@ -22,28 +22,32 @@ closure: ran `agentic gate` at `648468af28a214ffa47869bf6d6ac7469e201992`: exit 
 unverified: 3
 item: the whole suite, the repository's lint and the typecheck over the tree phase 2 leaves, the files of the layer app that read the daemon's exit, a merge and a release's close among them
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `e7ac21c017766e580a69b6f8c872abab4366d7ca`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
 ```aicd
 unverified: 4
 item: the whole suite, the repository's lint and the typecheck over the tree phase 4 leaves, the files of the layer app that read the daemon's exit and its notices among them
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `e7ac21c017766e580a69b6f8c872abab4366d7ca`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
 ```aicd
 unverified: 5
 item: the whole suite, the repository's lint and the typecheck over the tree phase 5 leaves
 answerer: the broad run: the orchestrator's broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `e7ac21c017766e580a69b6f8c872abab4366d7ca`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
 ```aicd
 unverified: 6
 item: the whole suite, the repository's lint and the typecheck over the tree the fix pass over round 6 leaves, the files of the layer app that read the daemon's exit and its notices among them
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `e7ac21c017766e580a69b6f8c872abab4366d7ca`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
 ## Not done
