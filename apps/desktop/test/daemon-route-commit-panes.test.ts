@@ -70,6 +70,8 @@ describe("the commit of the person's change of the route in the work item's view
     await d.startRoleSession(a.id, "Quick?", PROOFER);
     await change(c, 3, a.id, { route: "whole", destination: "pull-request" }, "The whole chain after all.");
     await routeRests(c, a.id, WORKING);
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(before + 1);
     session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
@@ -149,9 +151,9 @@ describe("the commit of the person's change of the route in the work item's view
     await c.message("done", (m) => m.requestId === 2);
     await change(c, 3, a.id, { route: "review", destination: "stop" }, "A review is enough.");
     await routeRests(c, a.id, WORKING);
-    expect(commitsIn(a.worktree)).toBe(before);
-    // The first try of each has ended before the pane's work does, so the pass meets both, and holds their order.
+    // The first try of each has ended before the case reads the log and the pane's work ends, so the pass meets both, and holds their order.
     await commitsEnded(d, a.worktree);
+    expect(commitsIn(a.worktree)).toBe(before);
     d.agentEvent(pane, "Stop", {});
     await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
     // The change is committed first, over the batch's rewrite, and the record's answer after it, alone.

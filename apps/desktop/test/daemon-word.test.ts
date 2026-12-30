@@ -20,7 +20,7 @@ import { signalsSent } from "./signals-sent";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { RETURNED } from "./returned-record";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { cleanups, daemon, client, commitsEnded, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
 import { heldWork } from "./held-work";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
@@ -342,6 +342,8 @@ describe("the commit of a person's word", () => {
     const from = c.messages.length;
     await reversal(c, 1, a.id, 1);
     await carried(c, a.id, { waits: "session", why: "the work item's chain is running" }, from);
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(2);
     session.ends();
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));

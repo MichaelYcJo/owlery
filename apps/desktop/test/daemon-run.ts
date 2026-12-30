@@ -514,6 +514,8 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
  * `src/daemon/worktree-stands.ts#commitPaths`, which stages its paths before
  * the commit starts. After the save of a file (`src/daemon/hand-save.ts`),
  * which stages none, it does.
+ * A case that reads that no commit was made waits for this too: the lists say
+ * what a try waits for from what runs, before that try has ended.
  */
 export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
 
