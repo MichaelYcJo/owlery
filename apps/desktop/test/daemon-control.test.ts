@@ -135,6 +135,29 @@ describe("daemonControl", () => {
     expect(calls.slice(2)).toEqual(["force 7", ...(then === "quit" ? ["quit"] : [])]);
   });
 
+  it.each(["restart", "quit"])("gives a %s asked for while a complete quit waits the answer of that quit, whose daemon did not hear it", async (then) => {
+    const stop = gate();
+    const { calls, control } = recorded([stop.promise]);
+    const first = control.end("quit");
+    const second = control.end(then);
+    stop.fail(new DaemonHeld(7));
+    expect([await first, await second]).toEqual([{ held: 7 }, { held: 7 }]);
+    expect(calls).toEqual(["stop"]);
+  });
+
+  it("starts no daemon behind a complete quit asked for while a restart waited whose daemon did not hear it", async () => {
+    const [first, second] = [gate(), gate()];
+    const { calls, control } = recorded([first.promise, second.promise]);
+    const restarted = control.end("restart");
+    const ended = control.end("quit");
+    first.fail(new DaemonHeld(7));
+    expect(await restarted).toEqual({ held: 7 });
+    await expect(control.daemon()).rejects.toThrow(new Error("Owlery is quitting."));
+    second.open();
+    expect(await ended).toBeNull();
+    expect(calls.filter((call) => call === "start")).toEqual([]);
+  });
+
   it("does not quit where the process outlived its end by force, and answers with the sentence of that (S32)", async () => {
     const { calls, control } = recorded([Promise.reject(new Error("macOS still holds it."))]);
     expect(await control.end("quit", 7)).toBe("macOS still holds it.");

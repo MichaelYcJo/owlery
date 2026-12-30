@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
@@ -267,10 +267,17 @@ describe("daemonSilent", () => {
   it.each([["restart", "End It and Restart"], ["quit", "End It and Quit"]] as const)("words the dialog once the daemon did not hear a %s: the process, what can hold it, what a person can do instead, what an end by force loses and what stays, and its button (S26)", (chosen, button) => {
     expect(daemonSilent(chosen, 4242)).toEqual({
       head: "Owlery's background process does not answer",
-      says: "Owlery asked its background process, process 4242, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, and Owlery starts a new one.",
+      says: "Owlery asked its background process, process 4242, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too, and Owlery starts a new one.",
       loses: "You can also end the process now, by force. That cuts every running session and whatever Owlery is in the middle of, such as making a work item. It also loses any edit you have not saved that the process did not take. Every other work item, its folder and its branch stay as they are.",
       button,
     });
+  });
+});
+
+describe("daemonWaits", () => {
+  it("says from the press until the answer what Owlery waits for, and that closing the dialog takes nothing back", () => {
+    expect(daemonWaits(false)).toBe("Owlery is asking its background process to stop and waits for it. Closing this dialog does not take that back.");
+    expect(daemonWaits(true)).toBe("Owlery is ending its background process and waits until it is gone. Closing this dialog does not take that back.");
   });
 });
 

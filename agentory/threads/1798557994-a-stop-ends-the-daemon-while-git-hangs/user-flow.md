@@ -12,7 +12,7 @@ flowchart TD
     offer["Owlery says that the background process does not answer, with its process number, and that a disk or a network folder that does not answer can hold it up"]
     force{"Do you end it by force?"}
     kept["Nothing is ended by force, and Owlery stays open"]
-    freed["The disk or the network folder answers again, or you eject it, and the background process stops by itself"]
+    freed["The disk or the network folder answers again, or you eject it, and the background process stops by itself with its sessions"]
     killed["Owlery ends the background process with its sessions and what else it had started, but a git that removes or makes a folder"]
     gone{"Is the process gone within five seconds?"}
     stands["Owlery says that macOS still holds the process, and stays open until you eject the disk or restart the Mac"]
@@ -64,6 +64,6 @@ flowchart TD
     open --> up
     up -->|"Yes"| again
     up -->|"No"| named
-    named -->|"You eject the disk and open Owlery again"| open
+    named -->|"You eject the disk, quit Owlery and open it again"| open
     named -->|"Quit Owlery Completely…"| asks
 ```

@@ -42,11 +42,14 @@ const NO_PROCESS = "Owlery was asked to end no process it had named.";
  * moment it begins, a request for the daemon is refused and starts none, so
  * the load of a window whose daemon went away leaves no daemon behind the
  * app. Where its stop fails, or its daemon did not hear it, the app does not
- * quit, and requests are served again. A value that names neither stops
- * nothing, and one of `held` that names no process ends nothing.
+ * quit, and requests are served again. A press made while a complete quit
+ * waits for its stop, for a restart or for a quit, stops nothing anew and is
+ * given that quit's answer. A value that names neither stops nothing, and one of `held` that names no process ends nothing.
  */
 export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Found> {
   let quitting = false;
+  // The answer of the complete quit that waits for its stop. A person can press Cancel while the app waits and choose an entry again.
+  let under: Promise<DaemonEndAnswer> | undefined;
   let last: Promise<unknown> = Promise.resolve();
   /** Runs `act` once everything asked before it has ended, however it ended. */
   const inTurn = <T>(act: () => Promise<T>): Promise<T> => {
@@ -59,20 +62,28 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
       if (quitting) return Promise.reject(new Error(QUITTING));
       return inTurn(acts.start);
     },
-    async end(then, held) {
-      if (quitting) return QUITTING;
-      if (then !== "restart" && then !== "quit") return NEITHER;
-      if (held !== undefined && !(Number.isSafeInteger(held) && (held as number) > 0)) return NO_PROCESS;
-      quitting = then === "quit";
-      try {
-        await inTurn(held === undefined ? acts.stop : () => acts.force(held as number));
-      } catch (error) {
-        quitting = false;
-        if (error instanceof DaemonHeld) return { held: error.pid };
-        return error instanceof Error ? error.message : String(error);
-      }
-      if (then === "quit") acts.quit();
-      return null;
+    end(then, held) {
+      if (quitting) return under ?? Promise.resolve(QUITTING);
+      if (then !== "restart" && then !== "quit") return Promise.resolve(NEITHER);
+      if (held !== undefined && !(Number.isSafeInteger(held) && (held as number) > 0)) return Promise.resolve(NO_PROCESS);
+      const quits = then === "quit";
+      const answer = (async (): Promise<DaemonEndAnswer> => {
+        try {
+          await inTurn(held === undefined ? acts.stop : () => acts.force(held as number));
+        } catch (error) {
+          // A quit can have begun while a restart waited, and its mark is not the restart's to clear.
+          if (quits) [quitting, under] = [false, undefined];
+          if (error instanceof DaemonHeld) return { held: error.pid };
+          return error instanceof Error ? error.message : String(error);
+        }
+        if (quits) {
+          under = undefined;
+          acts.quit();
+        }
+        return null;
+      })();
+      if (quits) [quitting, under] = [true, answer];
+      return answer;
     },
   };
 }

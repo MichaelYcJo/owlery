@@ -14,7 +14,7 @@ import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
@@ -473,13 +473,15 @@ function openDaemonEnding(chosen: DaemonEnd): void {
   ending = chosen;
   silent = undefined;
   openings += 1;
+  byId("daemon-waits").textContent = "";
   showDaemonEnding();
   byId("daemon-cancel").focus();
 }
 
 /**
  * Asks the main process to end the daemon, at the press of the dialog's
- * button, which stays off until the answer, once the daemon answered the
+ * button, which stays off until the answer while the dialog says that Owlery
+ * waits, once the daemon answered the
  * hand-over of each unsaved edit the page holds, or the wait for it passed
  * (./file-edit, `handedOverBeforeEnd`). A refusal is shown in the
  * dialog. After a restart the window reloads at once: the load finds no
@@ -497,6 +499,7 @@ function endDaemon(): void {
   if (then === undefined) return;
   DAEMON.error.textContent = "";
   DAEMON.button.disabled = true;
+  byId("daemon-waits").textContent = daemonWaits(by !== undefined);
   void (by === undefined ? handedOverBeforeEnd() : Promise.resolve()).then(async () => {
     const answer = await window.owlery.endDaemon(then, by);
     if (answer === null) {
@@ -504,6 +507,7 @@ function endDaemon(): void {
       return;
     }
     if (opening !== openings) return;
+    byId("daemon-waits").textContent = "";
     if (typeof answer === "string") DAEMON.error.textContent = answer;
     else if (daemonDialog.open) {
       silent = answer.held;

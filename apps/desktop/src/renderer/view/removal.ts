@@ -255,10 +255,16 @@ export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; b
 export function daemonSilent(chosen: DaemonEnd, pid: number): { head: string; says: string; loses: string; button: string } {
   return {
     head: "Owlery's background process does not answer",
-    says: `Owlery asked its background process, process ${String(pid)}, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, and Owlery starts a new one.`,
+    says: `Owlery asked its background process, process ${String(pid)}, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too, and Owlery starts a new one.`,
     loses: "You can also end the process now, by force. That cuts every running session and whatever Owlery is in the middle of, such as making a work item. It also loses any edit you have not saved that the process did not take. Every other work item, its folder and its branch stay as they are.",
     button: chosen === "restart" ? "End It and Restart" : "End It and Quit",
   };
+}
+
+/** What the same dialog says from a press of its button until the answer, which can take seconds: that Owlery waits for the process to stop, or, after a press that ends it by force, to be gone, and that a person who closes the dialog does not take the press back. */
+export function daemonWaits(forced: boolean): string {
+  const waits = forced ? "Owlery is ending its background process and waits until it is gone." : "Owlery is asking its background process to stop and waits for it.";
+  return `${waits} Closing this dialog does not take that back.`;
 }
 
 /**

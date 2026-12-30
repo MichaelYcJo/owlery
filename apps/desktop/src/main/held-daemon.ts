@@ -50,7 +50,7 @@ export class DaemonHeld extends Error {
 export function silentSays(pid: number | undefined): string {
   const which = pid === undefined ? "" : ` It is process ${String(pid)}.`;
   const end = pid === undefined ? "restart the Mac" : 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again';
-  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and open Owlery again. If the process still does not answer, ${end}.`;
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, ${end}.`;
 }
 
 /** The rejection of a stop, or of an end by force, where a process holds the run folder and which one it is cannot be told, so nobody is signalled. */
