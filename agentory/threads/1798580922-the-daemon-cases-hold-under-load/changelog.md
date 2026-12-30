@@ -1,6 +1,23 @@
-# Changelog: the command that says which tests read a change answers in seconds, and a change of its maps no longer runs every test
+# Changelog: a heavy command that runs for a few seconds is listed with the memory it held
 
-Issue #1009: a change in how Owlery itself is built. Nothing changes in the app.
+Issues #1670 and #1009. The first part changes what the Machine dialog says. The second changes how Owlery itself is built, and nothing in the app.
+
+## The memory of a short heavy command
+
+The Machine dialog lists under "What ran" the heavy commands, such as a repository's broad gate, its other checks and the setup of a ready worktree, each with the most memory its runs held. Owlery read that memory as the command started and then every five seconds. So a command shorter than that was listed with what it held in its first moment, often "0 GB", or with "not read" where that one reading had missed it.
+
+- **Owlery reads the memory several times in the first five seconds of a run.** In a measurement on 2026-12-30, a two-second command that filled 300 MB of memory was kept with 1.3 MB before this change, and with 363 MB, its own program among them, after it. A run costs at most six more readings, each about 20 ms, however long it goes on.
+- **A memory under 1 GB is shown in MB**, as "412 MB", and never as "0 GB".
+
+**What to know:**
+
+- A command that ends before any reading found it still says "not read".
+- The figure is the most that one of the readings found. What a command held between two of them is not seen.
+- Each row keeps the most over all the runs Owlery has kept, so a run from before this change counts with the memory it was kept with.
+
+## The command that says which tests read a change
+
+Issue #1009. The command answers in seconds, and a change of its maps no longer runs every test.
 
 - **The command that lists the test files a change can break reads the imports itself.** `apps/desktop/scripts/tests-reading.mjs` had the test runner translate each file first, and on a busy machine the command's own test ran out of its 60 seconds. In a measurement on 2026-12-30 the processor's time for one start fell from 38.0 to 8.9 seconds. A test file that reaches the change only through an import of types is listed no more, since it does not load what changed.
 - **A change of `scripts/suite-reads.mjs` lists the test files that read its maps, 26 on 2026-12-30, and not every test file.** That file names the scripts and documents that tests open by their path. A new test, `reader-rows.test.ts`, fails where a test opens such a file and the maps do not say so.
