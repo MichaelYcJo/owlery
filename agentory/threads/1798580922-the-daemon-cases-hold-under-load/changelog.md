@@ -32,7 +32,7 @@ Issues #1644 and #1670. No test got a longer limit, and none that failed is run 
 
 ## Tests of Owlery's own commits on a busy machine
 
-Issue #2061. No test got a longer limit, and none that failed is run again.
+Issue #2061. No test that failed is run again, and one limit changed: a test of `daemon-word.test.ts` gave Owlery 8 seconds to start its second try of a commit, and now waits for that start under the 30 seconds that the suite gives a wait.
 
 - **A test that runs git after a commit of Owlery's waits until that commit has ended.** Git moves the branch before it takes its lock on the staged files away. So `git log` already showed the commit while git still refused the test's own `git add` or `git rm`. Two tests of `daemon-unruled-questions.test.ts` could fail there. They now wait for `commitsEnded` of `daemon-run.ts`, and `docs/testing.md` has the rule.
 - **A merge that the test expects is judged once the refused commit is known.** One row of `finding-step-merge.test.ts` could have its merge judged while Owlery was still trying a commit, and nothing in the test judged it again.
