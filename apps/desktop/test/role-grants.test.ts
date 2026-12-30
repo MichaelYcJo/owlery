@@ -452,8 +452,8 @@ describe("what stops a role session's start, and the folders its tools and comma
     expect(refused(git("link"))).toEqual([git("link"), git("led")]);
     // A command could move a folder that holds the file to a folder that does not stand, so that folder is refused.
     expect(refused(git("new/deep/none"), git("new/other"))).toEqual([git("new")]);
-    // The configuration and a worktree's own are refused already, no command writes the main checkout or the home, and a refusal of the git folder would stop each commit.
-    expect(refused(git("config"), git("worktrees/five/config.worktree"), join(main, "of-the-checkout"), join(main, "none"), "/home/person/.gitconfig", gitFolder, join(gitFolder, "refs", ".."))).toEqual([]);
+    // The configuration and a worktree's own are refused already, no command writes the main checkout or the home, and git reads no setting from a folder.
+    expect(refused(git("config"), git("worktrees/five/config.worktree"), join(main, "of-the-checkout"), join(main, "none"), "/home/person/.gitconfig", gitFolder, git("team"))).toEqual([]);
   });
 
   it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {
