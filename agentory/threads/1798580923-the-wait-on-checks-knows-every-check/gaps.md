@@ -14,7 +14,8 @@ closure: ran `node scripts/checks-wait.mjs 2182 2023fccf5aa9e3c20a1d2fa6d7962d7f
 unverified: 2
 item: The full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `e37e724f60c4a122e9bf3010cd4fa1acffcfba67`: exit 0, as `trail/gate.md` says, but for the test files a person runs, which it names
 ```
 
 ```aicd
