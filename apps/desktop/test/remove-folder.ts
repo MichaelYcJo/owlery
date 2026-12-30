@@ -44,8 +44,9 @@ function pathsUnder(folder: string, at = ""): [string, string][] {
 
 /**
  * Removes `folder` with every file in it, with one `rmSync`, or with the
- * `remove` a case gives in its place. Where a process wrote into it during
- * the removal (`ENOTEMPTY`), it throws an error and leaves what stands. The
+ * `remove` a case gives in its place. Where something a process wrote during
+ * the removal keeps the folder from going (`ENOTEMPTY`), it throws an error
+ * and leaves what stands. A write the removal still took raises nothing. The
  * error names each path, relative to the folder, that stands under it after
  * the removal and came into it or was written during the removal, and says
  * that none stands where what the process wrote went again. A folder that is

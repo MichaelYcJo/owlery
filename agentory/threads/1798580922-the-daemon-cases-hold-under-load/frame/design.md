@@ -63,7 +63,7 @@ The work changes no flow a person follows: S6 fills a number the Machine dialog 
 |---|---|---|
 | H1 | `apps/desktop/scripts/import-closure.mjs` follows, from a module's text with its types dropped, each static import and re-export, each `import()` and each `require` whose specifier is a literal, relative or absolute. It follows no bare specifier, no computed `require` and nothing under `node_modules`, passes over a computed `import()` marked `/* @vite-ignore */`, and throws for any other and for an `import.meta.glob`. For a specifier that resolves to no file it gives each path asked for | Phase 2, whose load of the maps is one the closure does not follow; `apps/desktop/scripts/tests-reading.mjs` |
 | H2 | `node apps/desktop/scripts/tests-reading.mjs <path>...` keeps its arguments, its output of one path a line from the repository's top, sorted, its line on the error stream for a path that names nothing, and its exit code; `testsReading` keeps its parameters and gives the same array | The daemon before a build and a fix pass, crafters, `scripts/gate-course.mjs`, the job `reading` |
-| H3 | A heavy run's peak memory is null only where the run ended before a reading found its process, or no process was started | The daemon's file of heavy runs, the turn socket, the Machine dialog |
+| H3 | A heavy run's peak memory is null only where the run ended before a reading found its process, no process was started, every reading failed, or the connection of a pane's runner closed before it said how its command ended | The daemon's file of heavy runs, the turn socket, the Machine dialog |
 | H4 | `removeFolder` throws, where a writer came late, an error that names each path that came into the folder during the removal and each path written during it, and says that none stands where the writer's file went again | A person or an agent who reads a failed run |
 
 ## Rule changes
@@ -134,8 +134,8 @@ git grep -nE 'did not stand before it|and did not before it|names what came late
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
-| The listing's use of vitest's graph of a run's modules | `apps/desktop/scripts/tests-reading.mjs` | `apps/desktop/scripts/import-closure.mjs` reads the graph, which the listing already followed for the places of the maps |
-| The import of the maps in the setup of every test file | `apps/desktop/test/own-repository.ts` | The same module loads them at run time |
+| In #2183: the listing's use of vitest's graph of a run's modules | `apps/desktop/scripts/tests-reading.mjs` | `apps/desktop/scripts/import-closure.mjs` reads the graph, which the listing already followed for the places of the maps |
+| In #2183: the import of the maps in the setup of every test file | `apps/desktop/test/own-repository.ts` | The same module loads them at run time |
 
 ## What the daemon could do beyond the issue
 

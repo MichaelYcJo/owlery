@@ -13,7 +13,7 @@
 | A list git could not give is no reading, in item 4b | A list that git can never give runs the wait out, whose message names it | chosen: git's list breaks while a worktree goes (F9), git stands outside the repository, and the wait polls that state already |
 | The race of `git worktree list` in the daemon is not changed here | A person's plan of a work item can fail once with git's words | chosen: no issue of this work holds it, and it is handed back as a finding |
 | How the maps are loaded at run time | | left to the build: H1 and S3 to S5 hold on any way, and no other program reads it |
-| The pause between two readings that found nothing | | left to the build: no reader breaks, since a run ends the repeats, and it stands above what one reading takes (F6) on a machine of ten cores |
+| The pauses between a run's first readings | | left to the build: no reader breaks, since the readings go on after one has found the process, and each pause stands above what one reading takes (F6) on a machine of ten cores |
 | Which sign each case of item 4 waits for | | left to the build: a case's own text alone reads it, and S8 holds the case |
 | The layer of `import-closure.test.ts` once its module starts esbuild's process | | left to the build: the guard of the layer `logic` refuses a start, and the listing and the gate read the file's own first line |
 
@@ -44,7 +44,7 @@ Each read on 2026-12-30.
 ## Operational impact
 
 - No migration, environment variable or new dependency. esbuild, TypeScript and vitest are dependencies already.
-- Phase 1 changes a path under `apps/desktop/scripts`, so every gate of its pull request runs every test file.
+- Phase 1, in #2183, changes a path under `apps/desktop/scripts`, so every gate of that pull request runs every test file.
 - This work carries no move of the version: the release's settle does.
 
 ## Judgments of the run

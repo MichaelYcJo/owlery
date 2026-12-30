@@ -25,7 +25,7 @@ Issue #1009. The command answers in seconds, and a change of its maps no longer 
 
 ## Tests that read too early on a busy machine
 
-Issues #1644 and #1670. No test got a longer limit or a second try.
+Issues #1644 and #1670. No test got a longer limit, and none that failed is run again.
 
-- **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. They now ask again after two of the three such failures seen so far. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
+- **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. Where git's error is one the helper `worktrees-listed.ts` knows for that moment, they now read the list again. Any other error still fails the test. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
 - **Two failures say more.** Where a program a test did not wait for writes into a folder as the test removes it, the error now also names a file that stood there before and was written meanwhile, and says so where nothing written is left. Where the test of a process that a check leaves running fails, its first line holds what the record says of that process.
