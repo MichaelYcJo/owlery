@@ -60,7 +60,8 @@ state: open
 unverified: 8
 item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 12 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `62ad09d2ea4d3aeb99d9e94fefcc8f54bc571c42`: exit 0
 ```
 
 ```aicd
