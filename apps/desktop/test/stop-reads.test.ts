@@ -16,6 +16,8 @@ import { commitRunner, setGitLimit } from "../src/daemon/bounded-git";
 import { runProcess } from "../src/daemon/github";
 import { closeEnded, endReads, killUnderWay, namesUnderWay, sinceDeletion, stoppedNames } from "../src/daemon/under-way";
 import { gitIn } from "../src/daemon/worktree-git";
+import { removeWorktree } from "../src/daemon/worktree-loss";
+import { addWorktree } from "../src/daemon/worktree-making";
 import { beginSetup, copyIncluded, COPY_ENDED, DAEMON_STOPPED } from "../src/daemon/worktree-setup";
 import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { heldGit } from "./daemon-run";
@@ -24,7 +26,7 @@ import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { STATE_MS, until } from "./waits";
-import { cleanups, repository } from "./worktrees-cases";
+import { cleanups, repository, worktrees } from "./worktrees-cases";
 
 /** How long a git that starts after the reads were ended may run in a case, which gives one that has to answer the suite's bound. */
 const late = vi.hoisted(() => ({ ms: 2000 }));
@@ -94,7 +96,8 @@ describe("a git under way at the end of the reads", () => {
 
     const making = join(base, "making");
     mkdirSync(making);
-    standIn(join(making, "git"), `trap 'echo begun > ending; while [ ! -e go ] && [ -e "$0" ]; do sleep 0.02; done; echo took > took; exit 5' TERM\necho begun > begun\nwhile [ -e "$0" ]; do sleep 0.02; done`);
+    // The configuration it is read for first names nothing.
+    standIn(join(making, "git"), `[ "$1" != config ] || exit 0\ntrap 'echo begun > ending; while [ ! -e go ] && [ -e "$0" ]; do sleep 0.02; done; echo took > took; exit 5' TERM\necho begun > begun\nwhile [ -e "$0" ]; do sleep 0.02; done`);
     const signal = new AbortController();
     const run = commitRunner({ limitMs: 60_000, graceMs: 60_000, ended: signal.signal, env: { PATH: `${making}:${process.env.PATH ?? ""}` } })(making, ["worktree", "add"]);
     await until(() => (existsSync(join(making, "begun")) ? true : undefined), "the making of a worktree");
@@ -140,6 +143,25 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
     killUnderWay();
     expect(await last).toMatchObject({ failed: true });
     expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([noted + 1, [], expect.arrayContaining(["git config"])]);
+  });
+});
+
+describe("the reading of the configuration before a git that removes or makes a worktree", () => {
+  it("is ended with the reads as any other, so the worktree to remove stays whole and none is made (#314)", async () => {
+    const { repo, base } = repository();
+    const [at, made] = [join(base, "linked"), join(base, "made")];
+    git(repo, "worktree", "add", "--quiet", at);
+    const { hung, ended } = gitThat(cleanups, base, '[ "$1" = config ]', "hang");
+    const acts = Promise.all([removeWorktree(repo, at, false).catch(String), addWorktree(repo, made, ["--detach"], "HEAD").catch(String)]);
+    await until(() => (hung().length === 2 ? true : undefined), "the two readings that hang");
+    // Neither puts the stop's limit off, since no git deletes yet.
+    expect([namesUnderWay(), sinceDeletion() === 0]).toEqual([["git config"], false]);
+    // The gits by which each act reads what stands have to answer after the end of the reads.
+    late.ms = STATE_MS;
+    endReads();
+    expect(await acts).toEqual([`Error: ${closedOn("worktree remove")}`, `Error: ${closedOn("worktree add")}`]);
+    expect([await ended(), readdirSync(at).sort(), existsSync(made)]).toEqual([2, [".git", "README.md"], false]);
+    expect(worktrees(repo)).toEqual({ [repo]: "refs/heads/main", [at]: "refs/heads/linked" });
   });
 });
 

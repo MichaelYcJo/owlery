@@ -3,7 +3,8 @@
 // unmerged in the worktree (`unmergedPaths`), and for each, the commits of
 // the base's side that changed it since the branch last shared a commit with
 // the base, with each work item's directory those commits changed
-// (`mergeSides`). The branch's side is the work item's own directory, which
+// (`mergeSides`), and which of the paths have a merge program
+// (`programPaths`). The branch's side is the work item's own directory, which
 // the pass's prompt names. The prompt is `merge-pass-stages.ts#mergePrompt`'s.
 //
 // The module writes nothing in the worktree and asks git alone.
@@ -31,6 +32,16 @@ const PATHS_AS_THEY_ARE = ["-c", "core.quotePath=false"];
 export async function unmergedPaths(worktree: string): Promise<string[]> {
   const printed = await onIndexCopy(worktree, (env) => git(worktree, [...PATHS_AS_THEY_ARE, "diff", "--name-only", "--diff-filter=U"], undefined, env));
   return printed.split("\n").filter((path) => path !== "");
+}
+
+/** The values of the attribute `merge` that name no program: git's own merges, and a path given none. */
+const GIT_MERGES = new Set(["unspecified", "set", "unset", "text", "binary", "union"]);
+
+/** The paths of `paths` that git's attributes give a merge program, in that order. It throws git's words where git cannot say. */
+export async function programPaths(worktree: string, paths: readonly string[]): Promise<string[]> {
+  // Three fields for each path: the path, the attribute's name and its value.
+  const printed = (await git(worktree, ["check-attr", "-z", "merge", "--", ...paths])).split("\0");
+  return paths.filter((_, at) => !GIT_MERGES.has(printed[at * 3 + 2] ?? "unspecified"));
 }
 
 /** What opens each commit's line in the log `mergeSides` reads: a byte no path or subject git prints holds. */

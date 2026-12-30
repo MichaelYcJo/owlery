@@ -64,10 +64,10 @@ describe("a git that a program of the repository holds", () => {
   });
 
   it("has the time its caller gives to take back what it wrote before it is killed, two seconds where it gives none, and what it started and left is ended two seconds after its exit (C3)", async () => {
-    /** A stand-in for a git that takes four seconds to end at a SIGTERM, and what the runner gives of it. */
+    /** A stand-in for a git that takes four seconds to end at a SIGTERM, whose configuration names nothing, and what the runner gives of it. */
     const ended = async (name: string, graceMs: number | undefined, traps = "sleep 4; echo took > took; exit 5") => {
       const { base } = repository(name);
-      standIn(join(base, "git"), `trap '${traps}' TERM\necho begun > begun\nwhile :; do sleep 0.05; done`);
+      standIn(join(base, "git"), `[ "$1" != config ] || exit 0\ntrap '${traps}' TERM\necho begun > begun\nwhile :; do sleep 0.05; done`);
       const given = await commitRunner({ limitMs: SHORT_LIMIT_MS, graceMs, env: { PATH: `${base}:${process.env.PATH ?? ""}` } })(base, ["worktree", "add"]);
       return { code: given.code, ended: given.ended, took: existsSync(join(base, "took")), begun: existsSync(join(base, "begun")) };
     };

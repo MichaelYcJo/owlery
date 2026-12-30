@@ -17,7 +17,7 @@ import { HELD_TIMES, type HeldTimes } from "../src/daemon/held-stop";
 import type { HeldCase } from "./held-stop-process";
 import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
-import { runs } from "./repositories";
+import { git, runs, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
@@ -62,12 +62,12 @@ function sleeping(base: string, name: string, body = ":"): { file: string; noted
   return { file, noted, pid };
 }
 
-/** A process that stops as the case has it, with its output in a file as the daemon's log is. */
-function stopping(base: string, given: Partial<HeldCase>) {
+/** A process that stops as the case has it, with its output in a file as the daemon's log is. It runs in the folder `cwd`, where a removal's git starts. */
+function stopping(base: string, given: Partial<HeldCase>, cwd = base) {
   const [pipe, log] = [join(base, "pipe"), join(base, "log")];
   execFileSync("mkfifo", [pipe]);
   const out = openSync(log, "a");
-  const child = spawn(process.execPath, [stops, JSON.stringify({ thread, times: SHORT, programs: [], after: [], step: "holds", pipe, ...given } satisfies HeldCase)], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", out, out] });
+  const child = spawn(process.execPath, [stops, JSON.stringify({ thread, times: SHORT, programs: [], after: [], step: "holds", pipe, ...given } satisfies HeldCase)], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", out, out] });
   closeSync(out);
   cleanups.push(() => void child.kill("SIGKILL"));
   let over = false;
@@ -147,10 +147,25 @@ describe("a stop that ends by itself beside the second thread", () => {
     const base = folder();
     const bin = join(base, "bin");
     mkdirSync(bin);
-    standIn(join(bin, "git"), `while [ -e "$0" ]; do sleep 0.05; done`);
+    standIn(join(bin, "git"), `case "$*" in "worktree remove "*) while [ -e "$0" ]; do sleep 0.05; done ;; esac`);
     const { ended, lines } = stopping(base, { step: "removes a worktree and its branch", bin, limitMs: 500, times: { ...SHORT, stillMs: HELD_TIMES.stillMs, latestMs: 2500 } });
     expect(await ended).toEqual([null, "SIGKILL"]);
     expect(lines().slice(1)).toEqual([expect.stringMatching(/since the removal or the making of a worktree was not over, at \S+Z$/u)]);
+  });
+
+  it("starts no removal of a worktree where its limit comes while git is still asked for its configuration before one, and the log names that question (#314)", async () => {
+    const { base, repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    // Git is asked first where the folder is a linked worktree.
+    const [linked, bin, asked] = [join(base, "linked"), join(base, "bin"), join(base, "asked")];
+    git(repo, "worktree", "add", "--quiet", linked);
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `echo "$*" >> '${asked}'\ncase "$1" in config) while [ -e "$0" ]; do sleep 0.05; done ;; esac`);
+    const { ended, lines } = stopping(base, { step: "removes a worktree and its branch", bin, limitMs: 500, times: { ...SHORT, stillMs: HELD_TIMES.stillMs } }, linked);
+    expect(await ended).toEqual([null, "SIGKILL"]);
+    expect(lines().slice(1)).toEqual([expect.stringMatching(/ was cut \d+\.\d s after it began, with git config still under way, at \S+Z$/u)]);
+    // The process can be ended before the program noted what it was asked.
+    expect(existsSync(asked) ? readFileSync(asked, "utf8") : "").not.toContain("worktree");
   });
 
   it("goes on where the thread cannot start, and the log says so with no path", async () => {

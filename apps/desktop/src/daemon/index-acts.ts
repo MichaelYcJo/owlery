@@ -7,8 +7,12 @@
 // applying it, as git printed it under its file's head, to the index with
 // `git apply --cached`, and unstaged by applying the staged hunk reversed, so
 // the index keeps whatever else the person, a shell or an agent staged. A
-// whole file is staged with `git add` and unstaged with `git reset`. Applying
-// a patch does not ask the ignore rules, so a stage asks them itself, and
+// whole file is staged with `git add` and unstaged with `git reset`. A
+// submodule is staged with `git update-index`, which reads the commit its
+// folder stands at and starts nothing. A `git add` runs a `git status` inside
+// a submodule whose commit is the index's, as where it went back since the act
+// read it, and with it what the submodule's own configuration names (#314).
+// Applying a patch does not ask the ignore rules, so a stage asks them itself, and
 // refuses every path they name, tracked or not. A path git lists as unmerged
 // is refused, since `git add` of it would resolve the conflict. No lock of
 // git's is removed: where another git holds the index, the act fails with
@@ -150,8 +154,10 @@ export async function changeIndex(worktree: string, act: IndexAct, path: string,
       if (indexed === undefined) throw refused(`\`${path}\` is a repository of its own inside the worktree, which Owlery does not stage.`);
       // The changes not staged list a file whose place a folder took as deleted: its removal is staged, and nothing of the folder.
       if (!indexed.startsWith("160000 ")) return run(["rm", "--cached", "--quiet", "--", path]);
+      // A registered submodule's link moves to the commit its folder holds, as its hunk's act moves it.
+      return run(["update-index", "--add", "--", path]);
     }
-    // A registered submodule's link moves to the commit its folder holds, as its hunk's act moves it.
+    // A submodule whose folder is gone has its link's removal staged, as a deleted file has its own.
     return run(["add", "--all", "--", path]);
   }
   const printed = await sourceDiff(worktree, act, path);
