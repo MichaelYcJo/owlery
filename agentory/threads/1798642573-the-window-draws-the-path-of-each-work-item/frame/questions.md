@@ -6,6 +6,7 @@ Judged from the tree, and not open:
 - How the steps are ordered, and what is set apart: `frame/design.md` *The order of the steps*, on the probe of `frame/grounding.md` *Facts*.
 - Whether the board may read the overlap table, which a policy forbids a build to wait on: `frame/grounding.md` *Policy clauses*.
 - How a rerun of a check is known: `frame/plan.md` *Alternatives considered*.
+- What the path says of a failed run that the gate's record tells beside its blocks, and where a question asked late stands: `frame/plan.md` *Alternatives considered*, on the counts of `frame/grounding.md` *Facts*.
 
 | # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
 |---|---|---|---|---|---|---|
