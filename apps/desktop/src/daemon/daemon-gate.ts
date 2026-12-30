@@ -24,7 +24,7 @@ import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
@@ -229,7 +229,8 @@ export class GateSubject {
    * and commits it. Each run is given a folder of its own outside the
    * worktree, made before it asks for its turn (`gate-folder.ts#gateFolder`):
    * the command is handed its file `notes.md` in `OWLERY_GATE_NOTES` and its
-   * folder `tmp` in `TMPDIR`. The text a passing run left in the notes file
+   * folder `tmp` in `TMPDIR`, beside the work item's branch in
+   * `OWLERY_GATE_BRANCH` (`gate.ts#GATE_BRANCH_VARIABLE`). The text a passing run left in the notes file
    * stands above its run block; a text the record's reader refuses fails the
    * stage with the reader's sentence. A folder that cannot be made fails the
    * stage before the run asks for its turn. Once the command has ended, and
@@ -429,7 +430,7 @@ export class GateSubject {
       if (!listing) throw new ChainStop("the daemon no longer keeps the work item");
       this.dropGateOutput(item.id);
       const startedAt = now();
-      const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables }, outputChars: this.options.gateOutputChars });
+      const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables, ...(item.branch === null ? {} : { [GATE_BRANCH_VARIABLE]: item.branch }) }, outputChars: this.options.gateOutputChars });
       const memory = watchMemory(started.pid);
       gate.process = started;
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);

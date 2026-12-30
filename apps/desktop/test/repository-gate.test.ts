@@ -522,6 +522,14 @@ describe("the check of the records (H3 of #1148)", () => {
     expect([stopped.status, stopped.pnpm]).toEqual([3, EVERY]);
     expect(stopped.stdout).toMatch(/\nThe records were not checked: The check stopped before it had judged the records: Traceback .* ValueError: a fault\nThe change since /u);
   });
+
+  it("judges the branch OWLERY_GATE_BRANCH names where HEAD is on none, and hands it to the check as a job of a pull request does (S23 of #2028)", async () => {
+    const copy = await checked("import os\nimport sys\nprint('refused', os.environ.get('GITHUB_HEAD_REF'))\nsys.exit(1)\n");
+    git(copy.repo, "checkout", "--quiet", "--detach");
+    const ran = gate(copy, [], { ...copy.env, OWLERY_GATE_BRANCH: "topic" });
+    expect(ran).toMatchObject({ status: 1, pnpm: [] });
+    expect(ran.stdout.startsWith(`${copy.before}refused topic\nThe check refuses these records`)).toBe(true);
+  });
 });
 
 describe("the load in the gate's line (R8 of #1011)", () => {

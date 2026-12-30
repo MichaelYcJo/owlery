@@ -51,7 +51,8 @@ function commitAll(repo: string, subject: string): string {
 }
 
 /**
- * The stand-in `pnpm`: it notes each call; the typecheck passes; the `n`-th
+ * The stand-in `pnpm`: it notes each call, and says on its error output that
+ * it was given `OWLERY_GATE_BRANCH`, where it was; the typecheck passes; the `n`-th
  * run of test files notes the record's path it was given, ends the gate by a
  * signal where it is the second and `PNPM_ENDS_GATE` is set, copies the
  * record `PNPM_RECORD_<n>` names where one is named, notes the paths of the
@@ -61,6 +62,7 @@ function commitAll(repo: string, subject: string): string {
  */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
+  'if [ -n "${OWLERY_GATE_BRANCH+given}" ]; then echo "pnpm was given the branch $OWLERY_GATE_BRANCH" >&2; fi',
   'if [ "$4" = "typecheck" ]; then exit 0; fi',
   'n=$(($(wc -l < "$PNPM_RECORDS") + 1))',
   'printf "%s\\n" "${OWLERY_TEST_FAILURES-unset}" >> "$PNPM_RECORDS"',
@@ -171,11 +173,11 @@ const A = "apps/desktop/test/a.test.ts";
 const B = "apps/desktop/test/b.test.ts";
 
 describe("the files that failed pass in the second run (R5, R6)", () => {
-  it("runs the files that failed once more, at once, from the app's folder, passes where the work item's change holds none of them, writes the line of each run where OWLERY_GATE_NOTES names, each with the line of the files that run skipped whole right below it, read from that run's own record (A3 of #1140), and leaves no record behind", async () => {
+  it("runs the files that failed once more, at once, from the app's folder, passes where the work item's change holds none of them, writes the line of each run where OWLERY_GATE_NOTES names, each with the line of the files that run skipped whole right below it, read from that run's own record (A3 of #1140), leaves no record behind, and hands no command of its own the branch it was given (S23 of #2028)", async () => {
     const copy = await changed();
     const notes = join(copy.base, "notes.md");
     const S = "apps/desktop/test/s.test.ts";
-    const ran = gate(copy, [{ ...failedOn({ [A]: ["a group > waits"], [B]: [] }), skipped: [S] }, { reason: "passed", unhandled: 0, files: [], skipped: [] }], { OWLERY_GATE_NOTES: notes });
+    const ran = gate(copy, [{ ...failedOn({ [A]: ["a group > waits"], [B]: [] }), skipped: [S] }, { reason: "passed", unhandled: 0, files: [], skipped: [] }], { OWLERY_GATE_NOTES: notes, OWLERY_GATE_BRANCH: "topic" });
     expect([ran.status, ran.stderr, ran.pnpm]).toEqual([0, "", [TYPECHECK, run(), run("test/a.test.ts", "test/b.test.ts")]]);
     const head = git(copy.repo, "rev-parse", "HEAD").trim().slice(0, 12);
     const first = `${firstLine(copy, `failed in \`${A}\`, \`${B}\``)}\nThe run at ${head} skipped 1 test file whole, so what each reaches stays unrun by this run: \`${S}\`, run by no script of \`apps/desktop/package.json\`.`;

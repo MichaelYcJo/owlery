@@ -31,7 +31,7 @@ import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/st
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
-import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
@@ -590,7 +590,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
  * is given a folder of its own outside the worktree, made once its turn has
  * come (`gate-folder.ts#gateFolder`): the command is handed its file
- * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, and
+ * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, beside
+ * the work item's branch in `OWLERY_GATE_BRANCH`, and
  * the folder is removed with all it holds once the run ends, whatever ended
  * it. A folder that cannot be made is refused before the command starts,
  * with why. Each making of a folder begins the removal of the folders
@@ -665,7 +666,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
   if (stops !== null) throw new Refusal(chainStoppedSays(stops));
   if (check === BROAD_GATE_CHECK.name && standing.testRunnerUnread !== null) context.say(runnerUnreadSays(standing.testRunnerUnread));
-  const first = await gateRun(context, at.worktree, place, standing, base, check, false);
+  const first = await gateRun(context, at, place, standing, base, check, false);
   let passed = first;
   let earlier: { says: string; left: string | null } | null = null;
   if (first.failure !== null) {
@@ -675,7 +676,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
     context.say(gateAgainSays(check, first.again.left));
     // What the first run left is said now too, since a second run that is refused or that a signal ends says nothing of the first.
     if (earlier.left !== null) context.say(earlier.left);
-    const second = await gateRun(context, at.worktree, place, standing, base, check, true);
+    const second = await gateRun(context, at, place, standing, base, check, true);
     if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure, first.again.left))}\n${second.output}`);
     passed = second;
   }
@@ -705,7 +706,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
  * held, so its caller releases it once the record that names what it left is
  * committed or refused; the hold of a run that failed has ended.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: Again | null; left: Leftovers; release: () => void }> {
+async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here, "worktree" | "branch">, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: Again | null; left: Leftovers; release: () => void }> {
   // A check takes its turn under its `config` name, which the standing read at the head; `gateOwed` refuses a check the module does not name once the turn has come.
   const name = standing.checks.find((each) => each.name === check)?.command.config ?? BROAD_GATE_NAME;
   const turn = await inTurn(context, { folder: worktree, name, place: "gate", alone });
@@ -733,7 +734,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     void removeLeftFolders(context.gateFolderParent, context.say);
-    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables } });
+    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables, [GATE_BRANCH_VARIABLE]: branch } });
     const ending = paneRunEnd(started, folder, context.say);
     held = context.signals?.hold(ending.atSignal);
     const memory = watchMemory(started.pid);

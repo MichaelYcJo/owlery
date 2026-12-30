@@ -269,6 +269,33 @@ describe("a gate after a run (R2, R4, R6)", () => {
     expect(gated).toMatchObject({ status: 0, pnpm: [run("test/a.test.ts")] });
     expect(gated.stdout).toContain(`, so the typecheck does not run, and the files the last run failed in run: apps/desktop/test/a.test.ts.\n${line(headOf(copy), "1 test file", SINCE_RUN(ran))}\n`);
   });
+
+  it("reads the last run of the work item whose branch OWLERY_GATE_BRANCH names where HEAD is on no branch, and runs the files that read the change since it with the one that run failed in, as on that branch; without the variable, or with an empty one, it runs every file there (S23 of #2028)", async () => {
+    const copy = await repository.copy(cleanups);
+    const ran = headOf(copy);
+    recorded(copy, [line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/b.test.ts`")]);
+    write(copy.repo, "apps/desktop/src/x.ts", "export const x = 3;\n");
+    commitAll(copy.repo, "feat: x");
+    git(copy.repo, "checkout", "--quiet", "--detach");
+    // A gate that finds no work item prints its line only, so the record is the same for each run but the last.
+    for (const env of [{}, { OWLERY_GATE_BRANCH: "" }] as Record<string, string>[]) {
+      const unnamed = gate(copy, env);
+      expect(unnamed, JSON.stringify(env)).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+      expect(unnamed.stdout).toContain("and the gate has no last run in this work item, so the typecheck and every test file run.\n");
+    }
+    const named = gate(copy, { OWLERY_GATE_BRANCH: "topic" });
+    expect(named).toMatchObject({ status: 0, pnpm: [TYPECHECK, run("test/a.test.ts", "test/b.test.ts")] });
+    expect(readFileSync(join(copy.repo, RECORD), "utf8")).toContain(line(headOf(copy), "the typecheck and 2 test files", SINCE_RUN(ran)));
+  });
+
+  it("reads the work item of the branch OWLERY_GATE_BRANCH names, and not the one HEAD's branch names (S23 of #2028)", async () => {
+    const copy = await repository.copy(cleanups);
+    const ran = headOf(copy);
+    recorded(copy, [line(ran, "the typecheck and every test file", SINCE_RELEASE(copy))]);
+    write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
+    expect(gate(copy, { OWLERY_GATE_BRANCH: "another" })).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+    expect(gate(copy)).toMatchObject({ status: 0, pnpm: [TYPECHECK] });
+  });
 });
 
 describe("the run of a pull request that no work item names (#1651)", () => {
