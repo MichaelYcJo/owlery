@@ -16,6 +16,7 @@ import { closesBlock, commitFix, fixes, givenFix, linedRecord, roundRecord, type
 import { type Cleanups, commitsAfterMain, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
+import { refusesSubject, signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
@@ -32,13 +33,8 @@ const passes = (crafter: CrafterWork, more: Partial<Cut["given"]> = {}): Cut => 
 const ignores = (...paths: string[]) => (worktree: string): void => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), `${paths.join("\n")}\n`);
 /** The decisions of the kind `local` the head's record holds, each by what it decided. */
 const decided = (worktree: string): string[] => recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says);
-/** Has a `commit-msg` hook refuse each commit of the subject until the function it gives is called. */
-function refuses(worktree: string, subject: string): () => void {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  writeFileSync(join(hooks, "refusing"), "");
-  standIn(join(hooks, "commit-msg"), `if [ -e '${join(hooks, "refusing")}' ] && head -n 1 "$1" | grep -qx "${subject}"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
-  return () => rmSync(join(hooks, "refusing"));
-}
+/** Has the program that signs commits refuse each one of the subject, until the function it gives is called. */
+const refuses = (worktree: string, subject: string): (() => void) => signsThrough(worktree, refusesSubject(subject));
 
 describe("a stage that leaves a file another program runs otherwise than it stood (#469)", () => {
   it("names each such file in one heavy decision of its own commit, beside the `.env` decision for a file of both, and sends it with the work item, with no name for a file that stood before the stage or for an empty folder another program makes (N1, N2, N9, M4, M7)", async () => {
@@ -140,7 +136,7 @@ describe("a stage that leaves a file another program runs otherwise than it stoo
     await starts();
     await c.chain(1, "stopped");
     expect(await c.startChain(1)).toBe("done");
-    // The second refusal runs the pass again in the same start, whose commit the hook refuses too.
+    // The second refusal runs the pass again in the same start, whose commit the signer refuses too.
     await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && under(worktree, CUT_STAGE_SUBJECT).length === 1 ? true : undefined));
     mended();
     expect(await c.startChain(1)).toBe("done");

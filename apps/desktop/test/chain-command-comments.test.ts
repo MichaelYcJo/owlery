@@ -161,14 +161,14 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(unnamed.err).toContain("`comments` takes `--by` with the id of the subagent that made the pass");
     expect(await on.run(["comments", "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `\`comments\` takes the file that holds the role's answer.\n${USAGE}` });
 
-    // A record commit the hook refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
+    // A record commit the signer refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
     const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
     refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1", `ln -sf nowhere '${file}'`);
-    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; Owlery could not write the batch's record at ${RECORD} back as committed (Owlery writes no record at ${RECORD}: a link stands at that path, and a record is a file of its own.), ${again}`);
+    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: error: the signer refuses; Owlery could not write the batch's record at ${RECORD} back as committed (Owlery writes no record at ${RECORD}: a link stands at that path, and a record is a file of its own.), ${again}`);
     rmSync(file);
     writeFileSync(file, text);
     refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1");
-    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, ${again}`);
+    await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: error: the signer refuses; the batch's record at ${RECORD} stands as committed again, ${again}`);
     expect([read(file), status(on.repo)]).toEqual([text, []]);
     // A closing memo that does not read is refused, and the same call records the pass once it reads (#1626 A2, A3 and A7).
     write(on.repo, `${DIRECTORY}/gaps.md`, OLD_FORM_MEMO);

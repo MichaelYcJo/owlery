@@ -98,7 +98,7 @@ describe("the kept commit of a stage", () => {
       expect(readKept(runDir, 7), text).toEqual({ is: "unread" });
     }
     // One of each shape a field takes, a block of each kind among them, reads.
-    const read: KeptCommit = { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses", blocks: [...KEPT.blocks, { is: "decision", id: 2, text: "z\n" }, { is: "question", id: 3, text: "q\n" }, { is: "ask", id: 4, text: "a\n" }] };
+    const read: KeptCommit = { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "error: the signer refuses", blocks: [...KEPT.blocks, { is: "decision", id: 2, text: "z\n" }, { is: "question", id: 3, text: "q\n" }, { is: "ask", id: 4, text: "a\n" }] };
     writeFileSync(fileIn(runDir), JSON.stringify({ form: 3, ...read }));
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: read });
   });
@@ -113,8 +113,8 @@ describe("the kept commit of a stage", () => {
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
     closed = false;
-    keeper.refused("the hook refuses");
-    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, refused: "the hook refuses" } });
+    keeper.refused("error: the signer refuses");
+    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, refused: "error: the signer refuses" } });
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
     expect(() => commitKeeper(undefined, 7, stage, () => false).keep(commit)).toThrow("the daemon was given no run folder");
@@ -166,8 +166,8 @@ describe("the commit of a stage's record with a keeper", () => {
       await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]], written: refusing })).rejects.toThrow(new CommitKept(`the disk is full; ${AGAIN}`));
       expect(events.splice(0)).toEqual([[second, [{ path: record, before: "one\n", after: "two\n" }], "one\n"], "the disk is full"]);
       refuseOnce(repo, KEPT.subject);
-      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow(new CommitKept(`${record} was written and not committed: the hook refuses; ${AGAIN}`));
-      expect(events.at(-1)).toBe("the hook refuses");
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow(new CommitKept(`${record} was written and not committed: error: the signer refuses; ${AGAIN}`));
+      expect(events.at(-1)).toBe("error: the signer refuses");
     } finally {
       remove();
     }

@@ -275,6 +275,19 @@ function beforeAbort(base: string, script: string): void {
   process.env.PATH = `${bin}:${path}`;
   cleanups.push(() => void (process.env.PATH = path));
 }
+/** Has `script`, a text of the shell whose git is the real one, run in the worktree after each git that wrote its index, until the answer is called or the case ends: a git first on the PATH, which hands everything on. */
+function afterIndexWrite(base: string, worktree: string, script: string): () => void {
+  const bin = join(base, "index-bin");
+  const path = process.env.PATH ?? "";
+  const index = resolve(worktree, git(worktree, "rev-parse", "--git-path", "index").trim());
+  mkdirSync(bin);
+  const written = `stat -f '%i %m' '${index}' 2>/dev/null || stat -c '%i %Y' '${index}'`;
+  standIn(join(bin, "git"), `export PATH='${path}'\nwrote() {\n${script}\n}\nbefore=$(${written})\ngit "$@"\ncode=$?\n[ "$before" = "$(${written})" ] || (cd '${worktree}' && wrote)\nexit $code`);
+  process.env.PATH = `${bin}:${path}`;
+  const gone = (): void => void (process.env.PATH = path);
+  cleanups.push(gone);
+  return gone;
+}
 /** The text of a path in each copy, in the order they were made. */
 const textsAt = (copies: readonly { folder: string }[], folder: string, path: string): (string | undefined)[] => copies.map((copy) => held(join(copy.folder, folder))[path]);
 
@@ -302,21 +315,21 @@ describe("a text written while the take-back runs (#1875)", () => {
   });
 
   it("keeps a text another git staged after the take-back staged what stood, which git would drop without a word", async () => {
-    const { worktree, repo, base, kept } = await merging();
-    // The hook runs once the take-back's own staging is written, and before it reads again.
-    standIn(join(repo, ".git", "hooks", "post-index-change"), `mkdir '${join(base, "once")}' 2>/dev/null || exit 0\nprintf 'staged\\n' > '${join(worktree, "c.txt")}'; git add -- c.txt`);
+    const { worktree, base, kept } = await merging();
+    // Another git stages once the take-back's own staging is written, and before it reads again.
+    afterIndexWrite(base, worktree, `mkdir '${join(base, "once")}' 2>/dev/null || return\nprintf 'staged\\n' > '${join(worktree, "c.txt")}'; git add -- c.txt`);
     const { failed, copies } = await takeMergeBack(worktree, kept);
     expect([failed, textsAt(copies, "files", "c.txt"), underWay(worktree)]).toEqual([null, ["staged\n"], false]);
   });
 
   it("leaves staged a text at a path in conflict that no copy and no file holds where the tries end", async () => {
-    const { worktree, repo, base, kept } = await merging();
+    const { worktree, base, kept } = await merging();
     const count = join(base, "count");
     writeFileSync(count, "0\n");
     // At each change of the index that leaves nothing in conflict, another git stages the next number, and the file is then saved with the same text again.
-    standIn(join(repo, ".git", "hooks", "post-index-change"), `[ -z "$STAGING" ] && ! git ls-files --unmerged | grep -q . || exit 0\nread n < '${count}'; echo $((n + 1)) > '${count}'; cp '${count}' '${join(worktree, "c.txt")}'; STAGING=1 git add -- c.txt; echo saved > '${join(worktree, "c.txt")}'`);
+    const writesNoMore = afterIndexWrite(base, worktree, `! git ls-files --unmerged | grep -q . || return\nread n < '${count}'; echo $((n + 1)) > '${count}'; cp '${count}' '${join(worktree, "c.txt")}'; git add -- c.txt; echo saved > '${join(worktree, "c.txt")}'`);
     const back = await takeMergeBack(worktree, kept);
-    rmSync(join(repo, ".git", "hooks", "post-index-change"));
+    writesNoMore();
     const last = readFileSync(count, "utf8");
     expect([back.failed, git(worktree, "show", ":c.txt"), textsAt(back.copies, "staged", "c.txt").includes(last)]).toEqual(["something went on writing in it, at `c.txt`", last, false]);
     expect(git(worktree, "diff", "--name-only", "--diff-filter=U", "-z")).toBe(`${ODD}\0`);
@@ -336,12 +349,12 @@ describe("a text written while the take-back runs (#1875)", () => {
   });
 
   it("leaves the merge under way and says so where something writes at every try, with the last text where it was written, the paths in conflict marked so, and no staged text lost", async () => {
-    const { worktree, repo, kept } = await merging();
+    const { worktree, base, kept } = await merging();
     write(worktree, "m.txt", "0\n");
     // Each change of the index has the file saved with the next number.
-    standIn(join(repo, ".git", "hooks", "post-index-change"), `read n < '${join(worktree, "m.txt")}'; echo $((n + 1)) > '${join(worktree, "m.txt")}'`);
+    const writesNoMore = afterIndexWrite(base, worktree, `read n < '${join(worktree, "m.txt")}'; echo $((n + 1)) > '${join(worktree, "m.txt")}'`);
     const back = await takeMergeBack(worktree, kept);
-    rmSync(join(repo, ".git", "hooks", "post-index-change"));
+    writesNoMore();
     expect([back.failed, underWay(worktree)]).toEqual(["something went on writing in it, at `m.txt`", true]);
     const standing = Number(readFileSync(join(worktree, "m.txt"), "utf8"));
     const copied = textsAt(back.copies, "files", "m.txt").map(Number);
@@ -431,12 +444,12 @@ describe("a take-back that fails (#1875's A6, A12)", () => {
   });
 
   it("keeps the copy where the index alone lost a text it holds, as where the take-back staged the file over it and git then failed", async () => {
-    const { worktree, repo, kept } = await merging();
+    const { worktree, base, kept } = await merging();
     write(worktree, "c.txt", "half\n");
     add(worktree, "c.txt");
     write(worktree, "c.txt", "more\n");
     // Another git takes the lock once nothing is in conflict, which the take-back's `git add` brings about.
-    standIn(join(repo, ".git", "hooks", "post-index-change"), `git ls-files --unmerged | grep -q . || touch '${lockOf(worktree)}'`);
+    afterIndexWrite(base, worktree, `git ls-files --unmerged | grep -q . || touch '${lockOf(worktree)}'`);
     const back = await takeMergeBack(worktree, kept);
     expect([back.failed, back.copies, underWay(worktree)]).toEqual([expect.stringContaining("index.lock': File exists."), [{ folder: join(kept, "1"), paths: ["c.txt"] }], true]);
     expect([readFileSync(join(worktree, "c.txt"), "utf8"), git(worktree, "show", ":c.txt"), held(join(kept, "1", "staged"))]).toEqual(["more\n", "more\n", { "c.txt": "half\n" }]);

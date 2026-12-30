@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BRANCH, CLOSING, NOW, OWLERY, T, WORK, addWork, named, openInto, pullLine, refusingGit, routing, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 
 /** What the close says while it waits for the work item 2 of `addWork`. */
 const WAITS_2 = "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open.";
@@ -142,10 +142,10 @@ describe("the settle the daemon starts in a release's close", () => {
 
     /** What the close says while it waits for the work item 2 once `renamed` gave its branch another name. */
     const WAITS_RENAMED = WAITS_2.replace("feat/work-2", "owlery/kept-work");
-    /** Has the window rename the work item's branch where a `pre-commit` hook refuses the commit of the new name, and returns once the hook has refused it. */
+    /** Has the window rename the work item's branch where the program that signs it refuses the commit of the new name, and returns once it has. */
     async function renamed({ w, run }: Beside): Promise<void> {
       const refused = join(w.base, "refused");
-      standIn(join(w.repo, ".git", "hooks", "pre-commit"), `: > '${refused}'\nexit 1`);
+      signsThrough(w.repo, `: > '${refused}'; ${REFUSES}`);
       run.c.send({ type: "renameWorkItem", requestId: 1, id: 2, title: "Kept work", branch: true });
       await run.c.message("done", (m) => m.requestId === 1);
       await run.c.until(() => (existsSync(refused) ? true : undefined));
@@ -158,7 +158,7 @@ describe("the settle the daemon starts in a release's close", () => {
       ["and its worktree's folder is gone", (worktree) => rmSync(worktree, { recursive: true })],
       ["and its worktree lacks the routing", (worktree) => rmSync(join(worktree, ROUTING))],
       ["and its worktree stands on another commit", (worktree) => git(worktree, "switch", "--quiet", "--force", "--detach", "main")],
-    ])("waits for the delegated work whose routing keeps its merge with the person and names it by its new branch, once the window renamed that branch and a hook refused the commit of the name, %s (#1837's A1, A2)", async (_, change) => {
+    ])("waits for the delegated work whose routing keeps its merge with the person and names it by its new branch, once the window renamed that branch and the signing program refused the commit of the name, %s (#1837's A1, A2)", async (_, change) => {
       const beside = await besideWork("the person");
       await beside.run.release((release) => release.close?.says === WAITS_2);
       await renamed(beside);

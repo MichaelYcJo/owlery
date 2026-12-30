@@ -6,6 +6,7 @@
 // measurement, which `pnpm run measure:memory` takes.
 import { describe, expect, it } from "vitest";
 import { footprints, heading, planOf, processRows, type Run, type Sample, splitProcesses, startOf, sums, tables, thrownAway, unread } from "./memory";
+import { type StayRun, stayTable } from "./memory-stay";
 
 describe("the memory measurement's functions", () => {
   // What `footprint --noCategories -f bytes <pid> <pid>` printed on macOS 26.5 for two processes, one of them with a space in its name.
@@ -162,7 +163,7 @@ describe("the memory measurement's functions", () => {
   });
 
   it("measures every scenario three times where the environment names neither", () => {
-    expect(planOf({})).toEqual({ scenarios: ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four", "changes-before", "changes-open", "changes-after", "changes-press"], runs: 3 });
+    expect(planOf({})).toEqual({ scenarios: ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four", "changes-before", "changes-open", "changes-after", "changes-press", "stay"], runs: 3 });
   });
 
   it("measures the scenarios and the count of runs the environment names, in the order it names them", () => {
@@ -170,7 +171,7 @@ describe("the memory measurement's functions", () => {
   });
 
   it("refuses a scenario it does not have, and names the ones it has", () => {
-    expect(() => planOf({ OWLERY_MEMORY_SCENARIOS: "one,nine" })).toThrow('OWLERY_MEMORY_SCENARIOS names "nine". The scenarios are inbox, one, eight-in-turn, four, four-dom, four-after-eight, inbox-after-four, changes-before, changes-open, changes-after, changes-press.');
+    expect(() => planOf({ OWLERY_MEMORY_SCENARIOS: "one,nine" })).toThrow('OWLERY_MEMORY_SCENARIOS names "nine". The scenarios are inbox, one, eight-in-turn, four, four-dom, four-after-eight, inbox-after-four, changes-before, changes-open, changes-after, changes-press, stay.');
   });
 
   it("refuses a count of runs that is no whole number above zero", () => {
@@ -263,6 +264,18 @@ describe("the memory measurement's functions", () => {
 
   it("prints no table of the Changes tab where no run is the tab's", () => {
     expect(tables([kept, tiles]).split("\n").some((line) => line.includes("Files in the tab"))).toBe(false);
+  });
+
+  it("prints for each run of the daemon that stays one row with its readings, and with the daemon as it was with the window", () => {
+    const sample = (seconds: number, daemon: number, below: number, reads: number) => ({ at: seconds, daemon: mb(daemon), below: mb(below), reads, load: 3.5 });
+    const stay: StayRun = { run: 1, start: "agent", withWindow: mb(17.04), samples: [sample(70, 15.5, 0, 2), sample(100, 16.26, 9.5, 3), sample(130, 15.9, 0, 4)], left: [] };
+    expect(stayTable([stay]).split("\n")).toEqual([
+      "| Scenario | Run | Start | Daemon with the window, MB | Daemon after the app quit, MB, at 70 s / 100 s / 130 s | Highest, MB | Processes below it, MB | Reads of the pull request since the quit | Load average, 1 min |",
+      "|---|---|---|---|---|---|---|---|---|",
+      "| stay | 1 | agent | 17.0 | 15.5 / 16.3 / 15.9 | 16.3 | 0.0 / 9.5 / 0.0 | 2 / 3 / 4 | 3.50 / 3.50 / 3.50 |",
+      "",
+      "The daemon stays for one pull request of which a check runs. 1 MB is 1,048,576 bytes. The processes below the daemon are summed apart, and are none but while a read of the pull request is under way.",
+    ]);
   });
 
   it("says over the tables the day, the versions and the commit of the tree it built, and whether that tree held changes the commit does not", () => {

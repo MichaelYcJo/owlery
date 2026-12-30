@@ -3,6 +3,7 @@
 // the daemon's keeper of fetches, `BaseFetches`.
 import { spawn } from "node:child_process";
 import { BASE_FETCH_MS, type BaseFetch } from "../shared/protocol-repository";
+import { hookEnvironment } from "./git-hooks";
 import { begins } from "./under-way";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
@@ -94,14 +95,20 @@ const FETCH_PRINTED_GRACE_MS = 300;
  * after the exit where the pipe is still open then, and a fetch whose git has
  * exited is not given up and its group is not signalled.
  */
-function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
+async function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
+  let env: NodeJS.ProcessEnv | undefined;
+  try {
+    env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0" }, { limitMs: waitMs, ended });
+  } catch (error) {
+    if (ended?.aborted !== true) return (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  }
   return new Promise((resolve) => {
     if (ended?.aborted) {
       resolve(`the fetch from ${remote} was ended`);
       return;
     }
     const args = ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", "--refmap=", remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`];
-    const child = spawn("git", args, { cwd: repo, detached: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    const child = spawn("git", args, { cwd: repo, detached: true, stdio: ["ignore", "ignore", "pipe"], env });
     let printed = "";
     let givenUp: string | null = null;
     let exited = false;

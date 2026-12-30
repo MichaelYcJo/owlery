@@ -111,8 +111,8 @@ describe("a build's phase whose commit was cut or refused", () => {
     const { c, runDir, worktree, starts } = await upTo(BUILD, { options: { roleAdapter: adapter } });
     refuseOnce(worktree, BUILD.subject);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toBe(`The build of phase 1 failed: ${PLAN} was written and not committed: the hook refuses; the chain's next start makes that commit again before it starts any session.`);
-    expect(readsKept(runDir)).toMatchObject({ refused: "the hook refuses" });
+    expect((await c.chain(1, "stopped")).says).toBe(`The build of phase 1 failed: ${PLAN} was written and not committed: error: the signer refuses; the chain's next start makes that commit again before it starts any session.`);
+    expect(readsKept(runDir)).toMatchObject({ refused: "error: the signer refuses" });
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect(started.map(({ role }) => role?.role)).toEqual(["crafter", ...BUILD.then]);
@@ -125,13 +125,13 @@ describe("a build's phase whose commit was cut or refused", () => {
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("stopped");
-    expect([started(), readsKept(runDir).refused, steps(worktree)]).toEqual([[], "the hook refuses", []]);
+    expect([started(), readsKept(runDir).refused, steps(worktree)]).toEqual([[], "error: the signer refuses", []]);
     refuseOnce(worktree, BUILD.subject);
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect(started()).toEqual(["crafter", ...BUILD.then]);
     expect([under(worktree, CUT_STAGE_SUBJECT).length, under(worktree, BUILD.subject).length, steps(worktree), status(worktree)]).toEqual([1, 1, STEP(), []]);
-    expect(recorded(worktree).decisions).toMatchObject([{ kind: "local", by: "owlery", decided: "The build of phase 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${from.slice(0, 7)}. The commit was refused: the hook refuses. It was refused again: the hook refuses.` }]);
+    expect(recorded(worktree).decisions).toMatchObject([{ kind: "local", by: "owlery", decided: "The build of phase 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${from.slice(0, 7)}. The commit was refused: error: the signer refuses. It was refused again: error: the signer refuses.` }]);
     expect(readsHead(worktree, PLAN)).toBe(closedBy(closing(worktree, 1), closing(worktree, 2)));
   });
 });

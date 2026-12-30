@@ -162,9 +162,9 @@ export class WaitWordSubject {
    * (`wait-word.ts#wordWritten`) and commits those two alone, with the trailer
    * that names the work item's directory. Where a write or the commit fails,
    * each file is put back as `route-change.ts#takenBack` gives it, so a name a
-   * rename of the branch wrote there meanwhile stays, and white space a hook
-   * changed goes back. A file that holds other words by then, a hook's or a
-   * person's, is left as it stands, and so is one the write back fails on. The
+   * rename of the branch wrote there meanwhile stays, and white space
+   * another program changed goes back. A file that holds other words by then,
+   * another program's or a person's, is left as it stands, and so is one the write back fails on. The
    * word takes no line of its own out of such a file, since nothing tells its
    * lines for sure from what another wrote. The refusal names the file with
    * the word's change in it, for the person to undo.
@@ -206,7 +206,7 @@ export class WaitWordSubject {
       for (const each of ["plan", "routing"] as const) {
         const [file, before] = [join(worktree, paths[each]), files[each].text];
         const now = textOrNone(file);
-        // Nothing was written yet, or a hook put the file back itself.
+        // Nothing was written yet, or another program put the file back.
         if (now === before) continue;
         const back = takenBack(before, texts[each], now);
         try {

@@ -18,6 +18,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { holdSays } from "../src/daemon/release-hold";
 import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import type { PullRequest } from "../src/shared/protocol-github";
+import type { DaemonOptions } from "../src/daemon/daemon";
+import type { IdleCause } from "../src/daemon/stay";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
@@ -26,6 +28,7 @@ import { HELD, RELEASE_PULL_REQUEST, closeOf, heldRelease, latestRelease, writeR
 import { OPEN, SETTLE_TITLE, T, named, pullLine, settleGh } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -42,7 +45,8 @@ const twoWork = world(() => broughtCleared(TITLES));
  * release given in `releases.json`; and `start`, which starts a daemon on
  * them that reads the release's close every 200 ms and each pull request at
  * its start and again only after a minute, at a `readLists` or once the
- * release's hold ends, with a client. Its `gh` answers the view of the
+ * release's hold ends, with the further options the case gives and with a
+ * client. Its `gh` answers the view of the
  * release's pull request #80 itself: open, closed while `closed-80` stands,
  * merged as the commit `merged-80` holds, or failing while `fails-80` stands;
  * and hands every other call to `turnGh`, whose merge moves the remote's
@@ -76,8 +80,8 @@ async function waiting(release: Release) {
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   writeRelease(stood.runDir, release);
-  const start = async () => {
-    const started = await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200 });
+  const start = async (more: Partial<DaemonOptions> = {}) => {
+    const started = await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200, ...more });
     const c = await client(started, cleanups);
     await c.message("ready");
     /** Waits until both work items are held by the release with the sentence given. */
@@ -107,7 +111,8 @@ async function waiting(release: Release) {
  * call, which runs in a work item's worktree, by `turnGh`. The next pull
  * request the close opens is #91. `start` starts a daemon that reads the
  * release's close every 200 ms, and each pull request and the repository's
- * open ones at its start and again after `restMs`, with a client.
+ * open ones at its start and again after `restMs`, with the further options
+ * the case gives and with a client.
  */
 async function beside(files: Record<string, string>, close: Release["close"], opened = true, late = false, by: "owlery" | "person" = "owlery") {
   const stood = await standing(cleanups, TITLES, { world: twoWork });
@@ -145,8 +150,8 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   const release = heldRelease({ state: "open", close });
   writeRelease(stood.runDir, { ...release, answers: { ...release.answers, releaseMerge: { by, words: releaseMergeWords(by, "main"), at: NOW } } });
-  const start = async (restMs = 60_000) => {
-    const c = await client(await stood.start({ gh: [gh], prPollMs: restMs, prRestPollMs: restMs, releaseClose: true, releaseCloseMs: 200 }), cleanups);
+  const start = async (restMs = 60_000, more: Partial<DaemonOptions> = {}) => {
+    const c = await client(await stood.start({ gh: [gh], prPollMs: restMs, prRestPollMs: restMs, releaseClose: true, releaseCloseMs: 200, ...more }), cleanups);
     await c.message("ready");
     return c;
   };
@@ -238,6 +243,32 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     c.send({ type: "readLists", requestId: 7 });
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(w.watchMerged()).toEqual(["merged 2"]);
+  });
+
+  it("keeps no daemon with no client for the merges it holds back while the release itself waits for the person's merge (#2049, S4 and S7)", async () => {
+    const w = await waiting(heldRelease());
+    const exits: IdleCause[] = [];
+    const { d, c, held } = await w.start({ idleExitMs: 50, onIdle: (cause) => exits.push(cause) });
+    await held(HELD);
+    c.socket.close();
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([exits, w.merged(), d["parts"].pullRequest.waits.waits()]).toEqual([["idle"], [], []]);
+  });
+
+  it("keeps a daemon with no client until the release is tagged and the delegated work item it held back is brought up to the settled base and merged (#2049, S3, S4 and S6)", async () => {
+    const w = await beside({ [`${T}/1-a/routing.md`]: "# Routing\n" }, closeOf({ pullRequest: null, holdsSince: NOW }));
+    // A check of the settle's pull request runs until the client has left.
+    w.set("pending-91");
+    const exits: IdleCause[] = [];
+    const c = await w.start(100, { idleExitMs: 50, onIdle: (cause) => exits.push(cause) });
+    await c.until(() => (latestRelease(c.messages)?.close?.says?.includes("#91") === true && c.workItem(w.second.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
+    c.socket.close();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it, many idle waits long.
+    await pause(600, "no exit while the release closes");
+    expect([exits, w.watchMerged()]).toEqual([[], []]);
+    w.unset("pending-91");
+    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    expect([exits, w.closeMerged(), w.watchMerged()]).toEqual([["idle"], ["merged 91", "merged 92"], ["merged 2"]]);
   });
 
   it("holds from the release's own pull request on where the close needs nothing of its settle's closed one, so a delegated work item whose pull request comes then waits for the tag (A6b)", async () => {

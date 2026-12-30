@@ -1,0 +1,43 @@
+# Closing memo: 1798580923-the-wait-on-checks-knows-every-check
+
+## Not verified
+
+```aicd
+unverified: 1
+item: Phase 1 on the real path: `scripts/checks-wait.mjs`, started within a minute of the opening or the push of another open pull request of this repository, ends at 0 with a line for `check` and one for the workflow `inspection`, or at 1 for a check that failed. Bound: 20 minutes
+answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run needs a pull request that opens during it
+state: closed
+closure: ran `node scripts/checks-wait.mjs 2182 2023fccf5aa9e3c20a1d2fa6d7962d7fa5ec252c --until 2026-12-30T11:47:35+09:00 --check check --check inspection` at `8094c55cc1c22ab2594278b8f23413c50c98e3e5`: exit 0 after 39 seconds. It was started at 11:27:35, seconds after the pull request opened, while the job `changes` still ran and `check`, which needs it, had not been listed. It printed a line for `check` and one for `inspection`, and each check it printed as passed was passed on GitHub
+```
+
+```aicd
+unverified: 2
+item: The full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate
+answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
+state: closed
+closure: ran `agentic gate` at `e37e724f60c4a122e9bf3010cd4fa1acffcfba67`: exit 0, as `trail/gate.md` says, but for the test files a person runs, which it names
+```
+
+```aicd
+unverified: 3
+item: Phase 2 on the real path: a session on the branch's tree, told that a phase changed `apps/desktop/src/renderer/view/line.ts` and asked, from `docs/testing.md` alone, which built-app files the phase runs before it hands back, names files by the view and no run of all of them. It runs nothing. Bound: 10 minutes
+answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run starts an agent
+state: closed
+closure: ran `bash verify-r3.sh` at `74ee54ac58f9645549b2e7f59891c57b82492ca5`: exit 0, over the answer a headless session of Claude Code gave in 59 seconds from a clone of the branch. It named 13 built-app files that read the line's second row, the search that found them and one command for them, and no run of all. The sentence on a file that holds many things came after it and does not speak of this change. The script reads the kept answer, in the orchestrator's scratch folder
+```
+
+## Not done
+
+Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
+
+- Two pull requests that stand on one commit share its workflow runs and its checks. Where a run of the one failed and a newer run of the same workflow, the other's, passed, the wait can pass, since GitHub's answer does not say which pull request a run belongs to and an older failed run is as a rule one that was run again.
+- A commit with more than 100 workflow runs ends the wait at 2, since one page of GitHub's answer holds 100 and the command reads one. The line says how many GitHub counts. It never passes there.
+- A check that a service outside GitHub's Actions has not posted yet is in no list and has no run, so the wait can pass before it where no `--check` names it.
+- While a failed job is run again, the wait may end at 1 on the failure of the earlier attempt. On #2168, run 52478716764, attempt 5 began at 09:58:10Z and its `check` at 10:30:20Z, and the newest check of that name before then was attempt 4's failure, read from GitHub's times on 2026-12-30. GitHub's pages on running jobs again and on check runs do not say what the list shows in between, and no list was read during a rerun. It never passes there. It costs one false end that names the old check, and the orchestrator starts the wait again, for as long as the rerun's other jobs take, about 32 minutes there.
+- A body edited, or a draft made ready, in the seconds before the wait starts gives the commit a new run of `inspection` that GitHub may not have made yet, and the wait can then pass on the run before it. And a pull request whose base was changed from a release branch to `main` keeps the `check` that judged it for the old base, without the suite. Both are read, not run, and each takes an act on GitHub beside the wait.
+
+Of phase 2, what the rule on the built-app files leaves to the first broad gate, or leaves as it was:
+
+- A built-app file fails for a change no search for the view finds: a view that changed through code far from it, or a helper of `apps/desktop/test/` the phase changed where no built-app file beside it changed. The gate then finds it after the rounds, and it costs one fix and one later gate, as `frame/plan.md` *Alternatives considered* accepts.
+- The search reads names, so a file that holds the name for another reason is run too, and a short class such as `.second` names more files than open the view.
+- A crafter that the Owl Chain runs in a pane on this repository is still told by its prompt to run `test:app`, against the rule of `docs/testing.md`, and may run every built-app file at the phase's end. `frame/design.md` *Cases left out* defers it to #2006.

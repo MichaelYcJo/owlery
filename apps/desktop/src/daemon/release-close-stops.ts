@@ -9,13 +9,14 @@
 // no git, no `gh`, no store and no clock.
 import type { ReleaseStop, ReleaseStopKind } from "../shared/protocol-release";
 
-/** What holds a close: its sentence; `heldForPerson`, where only a person's act ends it; `stops`, where it is a stop the person is told of, which is never one without that mark; `readFailed`, where git or `gh` failed or gave no answer that reads, so the close was not judged; and `undecided`, where a read says neither, as one of GitHub's merge queue that failed. */
+/** What holds a close: its sentence; `heldForPerson`, where only a person's act ends it; `stops`, where it is a stop the person is told of, which is never one without that mark; `readFailed`, where git or `gh` failed or gave no answer that reads, so the close was not judged; `undecided`, where a read says neither, as one of GitHub's merge queue that failed; and `othersOpen`, where it waits for a pull request open into the release's branch that no work item of it holds, which Owlery does not merge. */
 export interface CloseWait {
   says: string;
   heldForPerson?: true;
   stops?: ReleaseStop;
   readFailed?: true;
   undecided?: true;
+  othersOpen?: true;
 }
 
 /** Who ends a wait: `itself`, a later `read` once the one that failed comes through, the `person` with nobody told, or the person at a stop they are told of. */
@@ -29,8 +30,8 @@ export function closeWait(says: string, ends: WaitEnds, at: string): CloseWait {
 }
 
 /** The wait alone of an answer that holds more. */
-export function waitOf({ says, heldForPerson, stops, readFailed, undecided }: CloseWait): CloseWait {
-  return { says, ...(heldForPerson === undefined ? {} : { heldForPerson }), ...(stops === undefined ? {} : { stops }), ...(readFailed === undefined ? {} : { readFailed }), ...(undecided === undefined ? {} : { undecided }) };
+export function waitOf({ says, heldForPerson, stops, readFailed, undecided, othersOpen }: CloseWait): CloseWait {
+  return { says, ...(heldForPerson === undefined ? {} : { heldForPerson }), ...(stops === undefined ? {} : { stops }), ...(readFailed === undefined ? {} : { readFailed }), ...(undecided === undefined ? {} : { undecided }), ...(othersOpen === undefined ? {} : { othersOpen }) };
 }
 
 /** What one read of a close learnt before it ended, each absent until the read came to it: the head of the release's pull request, that this pull request has merged, that the close is owed, so no settle holds it, and that a merge was owed on every condition, the release's or its settle's; and `unjudged`, that the read ended with the close not judged. */

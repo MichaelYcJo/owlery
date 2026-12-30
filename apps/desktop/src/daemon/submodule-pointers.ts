@@ -25,10 +25,9 @@
 // `show` of a commit are told `--submodule=short`, git's own default.
 //
 // The rule stands here alone in the daemon. The starts of git that apply it
-// are `bounded-git.ts#start`, `release-close-github.ts#releaseGit` and
-// `chain-command-drops.ts#unstagedOf`, so no caller has to pass the option. A
-// git whose output says what changed starts through one of them. By the
-// command git runs:
+// are `bounded-git.ts#begin` and `release-close-github.ts#releaseGit`, so no
+// caller has to pass the option. A git whose output says what changed starts
+// through one of them. By the command git runs:
 //
 // - `diff-tree`, `log`, `show`, and `diff-index` with `--cached`: `none`.
 // - `diff` with `--cached` or `--staged`, two revisions, or a range with

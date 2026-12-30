@@ -316,7 +316,7 @@ export class ChainStageSubject {
    * (`planted-gitlinks-kept.ts`). Where the second read names one, the stage
    * ends as it would have, but for its commit, or the one of what it asked
    * where it failed (`recordFailed`), which is kept and not made,
-   * since a hook of it could enter the repository, and it throws a
+   * since its `git add` can enter the repository, and it throws a
    * `StageStopped` with the sentence that names it, over any hold on the usage
    * limit: only the person starts the chain again.
    */
@@ -587,7 +587,7 @@ export class ChainStageSubject {
    * start makes one the daemon's end cut and then stops with the stage's
    * failure, `stops`. That of a stage that ended at the usage limit is not
    * (`keep` is null): the chain rests on the limit, and the next start would
-   * stop it. A commit git or a hook refuses is logged and kept no longer:
+   * stop it. A commit git refuses is logged and kept no longer:
    * what it holds stands written in the record, for the next commit of it. It
    * stays kept, for the chain's next start to make and go on from, where the
    * worktree can take no commit, as with a merge under way, whose take-back
