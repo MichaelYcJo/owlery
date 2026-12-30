@@ -19,6 +19,7 @@ import {
   fileVerdicts,
   type FileTyped,
   NOTE,
+  openFile,
   type Place,
   replayActs,
   replayedItem,
@@ -50,7 +51,8 @@ describe.skipIf(TYPED)("Korean typed into the window's editor", () => {
     await place.app?.stop();
     repository?.remove();
   }, STOP_MS);
-  afterEach(...atRestAfterFailure(() => place.app));
+  // Each case types into the one file the start opened, so after a failed case the page is loaded anew and that file opened again.
+  afterEach(...atRestAfterFailure(() => place.app, () => openFile(place)));
 
   it("draws the file for editing, with the keyboard the case gives it", async () => {
     expect(await place.app.evaluate(`document.querySelector("#files .file-text .cm-content").getAttribute("contenteditable")`)).toBe("true");
