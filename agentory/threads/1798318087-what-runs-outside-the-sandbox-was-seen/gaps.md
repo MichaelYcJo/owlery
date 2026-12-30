@@ -101,7 +101,8 @@ state: open
 unverified: 13
 item: Owlery's read of the remote's branch and its push of the branch reach origin with the login of this machine, under the rule on programs, and the remote's head is the same after (S41, Q4)
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md: from this work item's worktree, whose branch origin holds already, it runs the script of trail/phases/phase-8.md, which calls the daemon's read of the remote's branch and the daemon's push of the branch at that same commit, and reads that both succeed and that the remote's head is the same. Bound: 10 minutes
-state: open
+state: closed
+closure: ran `node real-path.mjs` (the script of `trail/phases/phase-8.md`) at `318292637e5b96989f5018d0ca290ce6114585df`: `SAME`, exit 0, in two seconds; the login helper started from the main checkout at the reads and the push
 ```
 
 ```aicd
@@ -115,12 +116,13 @@ state: open
 unverified: 15
 item: S49 on the real path: a filter that the session's own global git configuration names, whose program is a script of the tree, leaves no mark outside the sandbox while a crafter's session of the real Claude Code runs, and Owlery's commit after it starts the main checkout's copy (the printed object filter reads session empty and daemon main)
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `39d57c724fe1a9214e57da7f874845eab4a35f4f`: exit 0, `filter` reads `session: []`, `daemon: ["main"]`, `byHand: ["stage"]`; with the launch's two switches taken out, `session` reads `["stage"]` and the run fails
 ```
 
 ## Not done
 
-- **What the person's own shell setup starts in the worktree still runs outside the sandbox at an agent's start.** Claude Code starts the person's shell once, to keep its setup for each command. Which folder it starts there was not seen: the run of `role:refusal:crafter:build` prints it as `shells`. A setup that runs a file of the folder it starts in, or that puts a relative folder on `PATH` again, could start what a stage wrote.
+- **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in `/private/var/empty` and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that puts a relative folder on `PATH` again could still start one. Read, not run.
 - **A file of the worktree that git's configuration includes is refused a crafter's commands and not its file tools**, whose rule names `.git` and `.gitattributes` alone (`role-grants.ts#verdictOn`). A configuration has to name one linked worktree by its full path for it, as a row of `frame/design.md` *Cases left out* says, which names #2086.
 - **Three kinds of include are not among the files a crafter's commands are refused**: a path that opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads; one in a submodule's own configuration; and one that a person adds while the session runs, since the files are read as it starts.
 - **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
