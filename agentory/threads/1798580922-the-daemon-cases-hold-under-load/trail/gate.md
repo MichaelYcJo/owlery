@@ -15,3 +15,11 @@ The run at f47945397f11 skipped 18 test files whole, so what each reaches stays 
 run: f47945397 against f52412a1f
 plugin: 0.69.9
 ```
+
+The gate at b404a664d2aa ran the typecheck and 127 test files for the change since its last run at f47945397f11: passed. The 1-minute load was 9.10 when the run started and 17.81 when it ended, on 10 cores.
+The run at b404a664d2aa skipped 6 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/editor-measurement.test.ts`, run by `measure:editors` with `OWLERY_MEASURE_EDITORS=1`; `apps/desktop/test/editor-typed.test.ts`, run by `editors:typed` with `OWLERY_EDITOR_TYPED=1`; `apps/desktop/test/launch.test.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`; `apps/desktop/test/memory.test.ts`, run by `measure:memory` with `OWLERY_MEASURE_MEMORY=1`; `apps/desktop/test/role-session-proposal-dialog.test.ts`, run by `role:run:proposal-dialog` with `OWLERY_ROLE_RUN=proposal-dialog`; `apps/desktop/test/screenshots.test.ts`, run by `screenshots` with `OWLERY_SCREENSHOTS=1`.
+
+```aicd
+run: b404a664d against c0d620d06
+plugin: 0.69.9
+```
