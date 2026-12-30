@@ -31,3 +31,11 @@ The run at 42da55be5037 skipped 18 test files whole, so what each reaches stays 
 run: 42da55be5 against 0be7aa1e4
 plugin: 0.69.9
 ```
+
+The gate at d2313ff55007 ran the typecheck and 272 test files for the change since its last run at 42da55be5037: passed. The 1-minute load was 64.58 when the run started and 27.56 when it ended, on 10 cores.
+The run at d2313ff55007 skipped 8 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/editor-measurement.test.ts`, run by `measure:editors` with `OWLERY_MEASURE_EDITORS=1`; `apps/desktop/test/editor-typed.test.ts`, run by `editors:typed` with `OWLERY_EDITOR_TYPED=1`; `apps/desktop/test/launch.test.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`; `apps/desktop/test/memory.test.ts`, run by `measure:memory` with `OWLERY_MEASURE_MEMORY=1`; `apps/desktop/test/role-session-proposal-dialog.test.ts`, run by `role:run:proposal-dialog` with `OWLERY_ROLE_RUN=proposal-dialog`; `apps/desktop/test/role-session-settle.test.ts`, run by `role:run:settle` with `OWLERY_ROLE_RUN=settle`; `apps/desktop/test/role-session-stopped.test.ts`, run by `role:stopped` with `OWLERY_ROLE_REFUSAL=stopped`; `apps/desktop/test/screenshots.test.ts`, run by `screenshots` with `OWLERY_SCREENSHOTS=1`.
+
+```aicd
+run: d2313ff55 against 4c0d95140
+plugin: 0.69.9
+```
