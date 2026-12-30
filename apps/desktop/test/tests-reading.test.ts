@@ -8,8 +8,9 @@
 // alone, and others run its listing over a folder of fixture files, whose
 // test files in one of them each write a file if they are ever loaded. A
 // later group reads the built-app files the listing names for the app's own
-// code, and the line it says for a path that names nothing, and the last
-// reads the files it names for a path a project's setup file reaches.
+// code, the files it names for the maps every test file's setup loads, and the
+// line it says for a path that names nothing, and the last reads the files it
+// names for a path a project's setup file reaches.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,7 +53,7 @@ let shared: string[] | undefined;
 
 /**
  * The listing's lines for the paths of the first four cases, from one start
- * of the command, which builds the whole import graph, made in this file's
+ * of the command, which reads the whole import graph, made in this file's
  * process at the first case that reads it and kept in memory for the others.
  * Each reader a case expects of this run for one path is reached by that path
  * alone: `themes.test.ts` by `docs/design.md`, `repository-gate.test.ts` by
@@ -94,11 +95,11 @@ const REACHED = [
 ];
 let reached: Record<string, string[]> | undefined;
 
-/** What `readersReached` gives for `path` alone, a path of `REACHED`. One process of its own reads every path's readers and starts no vitest, once in this file's process, and the answers are kept in memory. */
+/** What `readersReached` gives for `path` alone, a path of `REACHED`. One process of its own reads every path's readers, each module's imports once for them all, and starts no vitest, once in this file's process, and the answers are kept in memory. */
 function readersOf(path: string): string[] {
   if (reached === undefined) {
     handed("apps/desktop/src/renderer/index.html", "docs/design.md", ".github/workflows/check.yml", "apps/desktop/vitest.config.mts", "docs/architecture.md");
-    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(REACHED)}.map((path) => [path, readersReached([path], { top: ${JSON.stringify(TOP)} })]))));\n`;
+    const script = `import { readersReached } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst cache = new Map();\nconst reached = {};\nfor (const path of ${JSON.stringify(REACHED)}) reached[path] = await readersReached([path], { top: ${JSON.stringify(TOP)}, cache });\nprocess.stdout.write(JSON.stringify(reached));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     reached = JSON.parse(ran.stdout) as Record<string, string[]>;
@@ -152,6 +153,8 @@ describe("the test files that read given paths", () => {
     // The page no module imports, and a fixture no test file imports.
     for (const path of ["apps/desktop/src/renderer/index.html", "apps/desktop/test/fixtures/claude-stream.jsonl"]) expect(readersOf(path), path).toContain("apps/desktop/test/file-sizes.test.ts");
     expect(readersOf("docs/design.md")).not.toContain("apps/desktop/test/file-sizes.test.ts");
+    // The case of the maps' rows reads every module of the suite as text.
+    expect(readersOf("apps/desktop/test/fixtures/claude-stream.jsonl")).toContain("apps/desktop/test/reader-rows.test.ts");
     // The command prints a reader of `WALK_READERS` end to end: `heavy-runs.ts`, under `apps/desktop/src`, reaches it in the shared run.
     expect(sharedListing()).toContain("apps/desktop/test/file-sizes.test.ts");
   });
@@ -208,7 +211,7 @@ describe("the test files that read given paths", () => {
     expect(readdirSync(join(top, "pkg"), { recursive: true }).sort()).toEqual(["assets", "assets-old", "assets-old/x.txt", "assets/deep", "assets/deep/x.txt", "node_modules", "src", "src/a.ts", "src/b.ts", "test", "test/a.test.ts", "test/b.test.ts", "test/c.test.ts", "vitest.config.mjs"]);
   });
 
-  it("names for a `package.json` the files that read it, the imports of a given module beside it as they are, and no file for one that no file reads (S6 of #561)", () => {
+  it("names for a `package.json` the files that read it, the imports of a given module beside it as they are, and no file for one that no file reads (S6 of #561), and leaves no process of its own at work in the process that lists", () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
     cleanups.push(() => rmSync(top, { recursive: true, force: true }));
     const files: Record<string, string> = {
@@ -224,10 +227,11 @@ describe("the test files that read given paths", () => {
       mkdirSync(dirname(join(top, path)), { recursive: true });
       writeFileSync(join(top, path), text);
     }
-    // One process lists each group of paths: b.test.ts opens the package's file, which no import names.
+    // One process lists each group of paths: b.test.ts opens the package's file, which no import names. It prints once no process
+    // it started stands, such as the one esbuild drops the types in, and ends at this start's limit with none of it printed.
     const groups = [["pkg/package.json"], ["package.json"], ["package.json", "pkg/package.json", "pkg/src/a.ts"]];
     const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/package.json": ["pkg/test/b.test.ts"] }], within: {} });
-    const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = [];\nfor (const paths of ${JSON.stringify(groups)}) listed.push(await testsReading(paths, ${given}));\nprocess.stdout.write(JSON.stringify(listed));\n`;
+    const script = `import { spawnSync } from "node:child_process";\nimport { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = [];\nfor (const paths of ${JSON.stringify(groups)}) listed.push(await testsReading(paths, ${given}));\nwhile (spawnSync("pgrep", ["-P", String(process.pid)]).status === 0) await new Promise((done) => setTimeout(done, 50));\nprocess.stdout.write(JSON.stringify(listed));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     expect(JSON.parse(ran.stdout)).toEqual([["pkg/test/b.test.ts"], [], ["pkg/test/a.test.ts", "pkg/test/b.test.ts"]]);
@@ -266,11 +270,55 @@ describe("the test files that read given paths", () => {
     expect(listing(["pkg/data/x.txt"])).toBe("pkg/test/d.test.ts");
     expect(listing(["pkg/data-old/x.txt"])).toBe("");
   });
+
+  it("names for a path a change removed each test file whose imports still name it, and where a row still names it, as a place, a reader or the folder it stood under, the files it names for a change of the maps, and none of these for a removed path that nothing names", () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "owlery-tests-reading-")));
+    cleanups.push(() => rmSync(top, { recursive: true, force: true }));
+    const files: Record<string, string> = {
+      "scripts/suite-reads.mjs": "export const PATH_READERS = {};\n",
+      "pkg/vitest.config.mjs": 'export default { test: { include: ["test/**/*.test.ts"] } };\n',
+      "pkg/scripts/run.mjs": 'import "./lib/removed.mjs";\n',
+      "pkg/data/x.txt": "a place that stands\n",
+      "pkg/test/a.test.ts": 'import { gone } from "../src/gone";\nexport const a = gone;\n',
+      "pkg/test/b.test.ts": "export const b = 1;\n",
+      "pkg/test/computes.test.ts": "export const c = 1;\n",
+      "pkg/test/maps.test.ts": 'import { PATH_READERS } from "../../scripts/suite-reads.mjs";\nexport const maps = PATH_READERS;\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), text);
+    }
+    // One process lists each path alone. b.test.ts runs the script by its path, computes.test.ts stands in the maps' own row, and a row still names a test file, a script and a folder that are gone.
+    const groups = ["pkg/src/gone.ts", "pkg/scripts/lib/removed.mjs", "pkg/test/old.test.ts", "pkg/scripts/old.mjs", "pkg/old/x.txt", "pkg/data/removed.txt", "pkg/src/unnamed.ts"];
+    const given = JSON.stringify({ desktop: join(top, "pkg"), top, readers: [{ "pkg/scripts/run.mjs": ["pkg/test/b.test.ts"], "pkg/data": ["pkg/test/old.test.ts"], "pkg/scripts/old.mjs": [], "scripts/suite-reads.mjs": ["pkg/test/computes.test.ts"] }], within: { "pkg/old": [] } });
+    const script = `import { testsReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst listed = {};\nfor (const path of ${JSON.stringify(groups)}) listed[path] = await testsReading([path], ${given});\nprocess.stdout.write(JSON.stringify(listed));\n`;
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: top, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+    expect(ran.status, ran.stderr).toBe(0);
+    const maps = ["pkg/test/computes.test.ts", "pkg/test/maps.test.ts"];
+    expect(JSON.parse(ran.stdout)).toEqual({
+      "pkg/src/gone.ts": ["pkg/test/a.test.ts"],
+      "pkg/scripts/lib/removed.mjs": ["pkg/test/b.test.ts"],
+      "pkg/test/old.test.ts": maps,
+      "pkg/scripts/old.mjs": maps,
+      "pkg/old/x.txt": maps,
+      // The place stands and its row names no path of it, so the row is owed nothing.
+      "pkg/data/removed.txt": [],
+      "pkg/src/unnamed.ts": [],
+    });
+  });
 });
 
 describe("the built-app files and the paths that name nothing", () => {
   /** Every built-app file of this repository, from its top. */
   const builtApp = (): string[] => filesByLayer(APP_DIR).app.map((file) => `apps/desktop/${file}`);
+
+  it("names for the maps of `scripts/suite-reads.mjs` the files that import them, that start a script whose imports reach them, and that their own row names, and no built-app file and no file that reads none of them, though the setup of every file loads the maps (S3 of #2061)", () => {
+    const lines = listingOf(handed("scripts/suite-reads.mjs"));
+    // reader-rows.test.ts imports the maps, chain-gate.test.ts starts the gate, load-rule.test.ts computes what it gives `ownFile`, and suite-turn.test.ts imports a helper that computes what it gives `ownPath`.
+    expect(lines).toEqual(expect.arrayContaining(["reader-rows", "chain-gate", "load-rule", "suite-turn"].map((name) => `apps/desktop/test/${name}.test.ts`)));
+    expect(builtApp().filter((file) => lines.includes(file))).toEqual([]);
+    expect(lines).not.toContain("apps/desktop/test/heavy-run.test.ts");
+  });
 
   it("names every built-app file for a window module only the app's bundle reaches, and says on its error stream, in one line, a given path that names no file or folder of the repository, with what it prints and its exit code as before (A15 and A16)", () => {
     const app = builtApp();
@@ -286,6 +334,23 @@ describe("the built-app files and the paths that name nothing", () => {
     expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
   });
 
+  it("prints alone, on one line, why it failed, and exits with 1, so the first line the daemon quotes in a stage's prompt names the module at fault, for a computed `import()` with no mark and for a module that does not parse, also where a given path names nothing", () => {
+    const [gate = ""] = handed("scripts/gate.mjs");
+    const module = join(TOP, gate);
+    // The command's own process reads this text in place of the gate's, a module a place of the maps names, so no file of the repository changes.
+    const failed = (text: string): { status: number | null; stdout: string; lines: string[] } => {
+      const preload = `import fs from "node:fs";\nimport { syncBuiltinESMExports } from "node:module";\nconst read = fs.readFileSync;\nfs.readFileSync = (path, ...rest) => (path === ${JSON.stringify(module)} ? ${JSON.stringify(text)} : read(path, ...rest));\nsyncBuiltinESMExports();\n`;
+      const ran = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      // The daemon quotes the first line that is not empty.
+      return { status: ran.status, stdout: ran.stdout, lines: ran.stderr.split("\n").filter((line) => line.trim() !== "") };
+    };
+    const computed = failed("export const later = (name) => import(name);\n");
+    expect(computed).toEqual({ status: 1, stdout: "", lines: [expect.stringMatching(/ imports modules the listing .* cannot read: import\(name\)\. Write each specifier as a literal, or mark a computed import\(\) with /u)] });
+    expect(computed.lines[0]?.startsWith(`${module} `)).toBe(true);
+    const unread = failed("export const = 1;\n");
+    expect(unread).toEqual({ status: 1, stdout: "", lines: [expect.stringContaining(`${module}:1:`)] });
+  });
+
   it("names for the app's own `package.json` each test file `PATH_READERS` declares for it and every built-app file, whose run's app folder holds its copy, and no file that reads none of it (S6 of #561)", () => {
     const lines = listingOf(handed("apps/desktop/package.json"));
     const declared = PATH_READERS["apps/desktop/package.json"].filter((file) => file.endsWith(".test.ts"));
@@ -299,9 +364,9 @@ describe("the built-app files and the paths that name nothing", () => {
       reached: ["apps/desktop/src/renderer/press.ts", "apps/desktop/src/daemon/heavy-runs.ts", "apps/desktop/src/main/main.ts", "apps/desktop/src/preload/preload.ts", "apps/desktop/src/daemon/chain-main.ts", "apps/desktop/src/renderer", "apps/desktop/src/shared/"],
       unreached: ["docs/design.md", "scripts/gate.mjs", "apps/desktop/test/built-app.ts", "apps/desktop/scripts/layers.mjs"],
     };
-    // One process reads every path's answer, and starts no vitest.
+    // One process reads every path's answer, each module's imports once for them all, and starts no vitest.
     const all = [...paths.reached, ...paths.unreached];
-    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nprocess.stdout.write(JSON.stringify(${JSON.stringify(all)}.map((path) => builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)} }))));\n`;
+    const script = `import { builtAppReading } from ${JSON.stringify(pathToFileURL(SCRIPT).href)};\nconst cache = new Map();\nconst read = [];\nfor (const path of ${JSON.stringify(all)}) read.push(await builtAppReading([path], { desktop: ${JSON.stringify(APP_DIR)}, top: ${JSON.stringify(TOP)}, cache }));\nprocess.stdout.write(JSON.stringify(read));\n`;
     const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
     expect(ran.status, ran.stderr).toBe(0);
     const read = JSON.parse(ran.stdout) as string[][];
