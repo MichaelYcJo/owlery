@@ -26,6 +26,7 @@ import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, give
 import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
 import { DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
+import { headSorts } from "./commit-ids";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -230,8 +231,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     datedOn(repo, "main", given.newer === "base", () => {
       given.base?.(repo);
       setRunner(repo, "suite");
-      const common = git(repo, "rev-parse", "other").trim();
-      for (let tries = 1; given.first !== undefined && (head(repo) < common) !== (given.first === "base"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: name the check, try ${String(tries)}`);
+      if (given.first !== undefined) headSorts(repo, given.first === "base" ? "before" : "after", git(repo, "rev-parse", "other").trim());
     });
     write(repo, WORKFLOW, "name: check\n");
     commitAll(repo, "ci: change the check");

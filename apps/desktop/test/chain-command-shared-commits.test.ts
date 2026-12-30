@@ -21,6 +21,7 @@ import { clean, crafterRouting, framedFiles, givenRound, planOf } from "./chain-
 import { commitAll, head, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, type CommandWorld, MODULE_M, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, read } from "./chain-command-cases";
+import { headSorts } from "./commit-ids";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -119,7 +120,7 @@ const sharedWorld = (newer: Newer, clash?: Clash) => (): CommandWorld => {
       clash?.base(repo);
     });
     // Git's merge of the two holds the side of the one whose id is first at a binary file, so the other work item's is the first.
-    for (let tries = 1; clash !== undefined && git(repo, "rev-parse", "main") < git(repo, "rev-parse", "other"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: merge the side, try ${String(tries)}`);
+    if (clash !== undefined) headSorts(repo, "after", git(repo, "rev-parse", "other").trim());
     git(repo, "checkout", "--quiet", "other");
     write(repo, "other.txt", "The other work item's last file\n");
     commitAll(repo, "feat: the other work item's last commit");
