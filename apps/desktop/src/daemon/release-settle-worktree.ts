@@ -99,7 +99,7 @@ export async function makeSettleWorktree(reach: SettleReach, root: string, tip: 
   const folder = join(placeOf(root, reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
   mkdirSync(dirname(folder), { recursive: true });
   // The hooks are turned off through git's environment, so git's words of a failure name the command `git worktree`.
-  const hookless = { ...reach.cli, env: await withoutHooks(reach.folder, reach.cli.env) };
+  const hookless = { ...reach.cli, env: await withoutHooks(reach.folder, { limitMs: reach.cli.limitMs, ended: reach.cli.ended }, reach.cli.env) };
   await releaseGit(reach.folder, hookless)(["worktree", "add", "--quiet", "--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON, folder, tip]);
   return folder;
 }

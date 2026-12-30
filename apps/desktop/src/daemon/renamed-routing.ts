@@ -103,9 +103,7 @@ export async function routingFound({ repo, worktree, branch, archivedAway }: Ren
   if (only === undefined || elsewhere) {
     let names: string[];
     try {
-      // A plan and a rename ask git with no limit of their own, as `worktrees.ts#planBranchRename` does.
-      const { signal } = new AbortController();
-      const named = await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${branch}`, signal), signal);
+      const named = await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${branch}`));
       names = directoriesNaming(named, branch);
       for (const each of directoriesNaming(named, to)) taken.add(`${THREADS}/${each}`);
     } catch (error) {
@@ -238,8 +236,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
     if ("why" in here) return here;
     const naming = stands ? namingHere(worktree, to).map((directory) => relative(worktree, directory)) : [];
     if (here.file === null) {
-      const { signal } = new AbortController();
-      const named = await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${to}`, signal), signal);
+      const named = await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${to}`));
       const old = [...directoriesNaming(named, branch).map((name) => `${THREADS}/${name}`), ...(stands ? namingHere(worktree, branch).map((directory) => relative(worktree, directory)) : [])];
       const [path] = old;
       if (path !== undefined) {
@@ -273,8 +270,7 @@ export async function routingToFollow(of: Followed, to: string): Promise<RowFoun
  * item's branch is known to tell by. It throws where git cannot read the head.
  */
 export async function recordsTell({ repo, branch, baseCommit, baseBranch }: Pick<Followed, "repo" | "branch" | "baseCommit" | "baseBranch">, to: string): Promise<boolean> {
-  const { signal } = new AbortController();
-  const naming = directoriesNaming(await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${to}`, signal), signal), branch);
+  const naming = directoriesNaming(await branchesNamed(repo, await filesUnderThreads(repo, `refs/heads/${to}`)), branch);
   if (naming.length === 0) return false;
   const base = baseCommit === null ? null : await changesFrom(repo, baseCommit, baseBranch, `refs/heads/${to}`);
   const before = await Promise.all(naming.map((name) => (base === null ? null : fileAt(repo, base, `${THREADS}/${name}/${ROUTING_FILE}`))));

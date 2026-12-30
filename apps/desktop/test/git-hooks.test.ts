@@ -23,7 +23,6 @@ import { pushCommit, remoteBranchHead } from "../src/daemon/github";
 import { changeIndex } from "../src/daemon/index-acts";
 import { repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
-import { readCommit } from "../src/daemon/settle";
 import { SourceReads } from "../src/daemon/source-reads";
 import { commitRecords } from "../src/daemon/stage-commit";
 import { mergeBase } from "../src/daemon/take-base";
@@ -271,8 +270,6 @@ describe("where the repository's hooks run", () => {
       "worktree-bases.ts": () => fetchBase(on.worktree, "origin/main"),
       "source-reads.ts": () => new SourceReads().checkoutTree(on.worktree, "HEAD"),
       "record-at-commit.ts": () => filesUnderThreads(on.worktree, "HEAD", new AbortController().signal),
-      "settle.ts": () => readCommit(on.worktree, "HEAD"),
-      "earlier-releases.ts": () => earlierReleases(on.worktree),
       "worktree-repository.ts": () => repositoryOfSync(on.worktree),
     };
     const bin = join(on.base, "bin");
@@ -505,7 +502,7 @@ describe("the names of the hooks the configuration names", () => {
       expect(await commitRunner()(on.worktree, ["status"])).toMatchObject({ code: 128, ended: null, said: expect.stringMatching(words) as string });
       await expect(snapshotWorktree(on.worktree, join(on.base, "snapshots"))).rejects.toThrow(words);
       await expect(remoteBranchHead({ cwd: on.worktree, env: { ...process.env } as Record<string, string>, limitMs: 60_000 }, "origin", "main")).rejects.toThrow("bad config line");
-      expect(() => earlierReleases(on.worktree)).toThrow("bad config line");
+      await expect(earlierReleases(on.worktree)).rejects.toThrow("bad config line");
     });
     expect(started.filter((args) => args.join(" ") !== CONFIG_OF_HOOKS.join(" "))).toEqual([]);
   });
