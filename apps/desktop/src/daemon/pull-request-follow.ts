@@ -16,7 +16,7 @@ import { bodyUnwrittenSays } from "./chain/says";
 import { recordedRead } from "./chain/standing";
 import { commitNamed } from "./commit-reads";
 import { type CutStageFilesSubject, REWRITES } from "./cut-stage-files";
-import { workItemDirectory } from "./decision-record";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import type { ReadsSubject } from "./daemon-reads";
 import type { WordSubject } from "./daemon-word";
 import type { BranchReading } from "./daemon-work-items";
@@ -222,7 +222,7 @@ export class PullRequestFollow {
     const body = this.uses.pullRequestBodyFile(item.id);
     try {
       const { branches, from, composed } = await this.sending({ repository, item }, branch, join(item.worktree, directory), head);
-      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, local: branch, baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, inTheWay }));
+      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, local: branch, routing: join(directory, ROUTING_FILE), baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, inTheWay }));
       if (end?.is === "moved") return { by: "moved" };
       if (end === null || end.is === "in-the-way") return before?.persons === true ? held(before) : { by: end === null ? "busy" : end.by };
       this.sends.drop(item.id);

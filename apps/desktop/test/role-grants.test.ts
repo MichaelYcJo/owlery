@@ -412,14 +412,14 @@ describe("what stops a role session's start, and the folders its tools and comma
   };
   const OWN = "/r/.git/worktrees/four";
 
-  it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files (#470, A1, A3)", () => {
-    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir"].map((name) => `/r/.git/${name}`)];
+  it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files, and what Owlery takes its own judgment of the route by (#470, A1, A3; #2037 S17)", () => {
+    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir", "owlery-route-judgment.json"].map((name) => `/r/.git/${name}`)];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });
 
   it("refuses them the worktree's own places by their whole paths too, so those hold under a sandbox that reads no pattern (#470, A1)", () => {
     const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [] }, () => "/run/scratch/1-a");
-    expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`]));
+    expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`, `${OWN}/owlery-route-judgment.json`]));
   });
 
   it("refuses them those of a submodule and of one inside it, a `.git` that would make a folder a repository, and those of the repository's own checkout and of another work item's worktree (#470, A0)", () => {
@@ -428,7 +428,7 @@ describe("what stops a role session's start, and the folders its tools and comma
       ...["/w/four/lib/.git", "/w/four/lib/inner/.git", "/w/four/new/.git", "/w/four/new/.git/config"],
       ...[`${OWN}/modules/lib`, `${OWN}/modules/lib/modules/inner`, `${OWN}/modules/a/name/in/folders`].flatMap((folder) => control.map((name) => `${folder}/${name}`)),
       ...["/r/.git/modules/lib/config", "/r/.git/modules/lib"],
-      ...["commondir", "gitdir", "config.worktree"].map((name) => `/r/.git/worktrees/five/${name}`),
+      ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `/r/.git/worktrees/five/${name}`),
     ];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });

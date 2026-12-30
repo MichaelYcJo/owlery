@@ -75,7 +75,7 @@ describe("the commit of a renamed branch's new name", () => {
     await rests(c, a.id, null);
   });
 
-  it("is tried at once, before the wait after a failure is over, where the routing's text changed (#1873's B1)", async () => {
+  it("is tried at once, before the wait after a failure is over, where the routing's text changed, which a line of a person's makes wait for them, and commits once that line is gone (#1873's B1, #2037 S18)", async () => {
     const { c, made, a, directory } = await standing(WAITS);
     const signsNoMore = refusing(made.repo);
     await rename(c, a.id);
@@ -84,7 +84,11 @@ describe("the commit of a renamed branch's new name", () => {
     // A wait that measures time on purpose: a pass that did not wait would commit within it.
     await pause(10 * QUICK.wordPassMs, "ten turns of the pass in the wait after a failure");
     expect(subjects(a.worktree)).toEqual([]);
-    writeFileSync(join(directory, "routing.md"), `${readFileSync(join(directory, "routing.md"), "utf8")}\nA line of a person's.\n`);
+    const named = readFileSync(join(directory, "routing.md"), "utf8");
+    writeFileSync(join(directory, "routing.md"), `${named}\nA line of a person's.\n`);
+    await rests(c, a.id, { waits: "retry", why: `${ROUTING} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`, of: "branch" });
+    expect(subjects(a.worktree)).toEqual([]);
+    writeFileSync(join(directory, "routing.md"), named);
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
     await rests(c, a.id, null);
   });

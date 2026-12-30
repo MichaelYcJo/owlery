@@ -51,8 +51,9 @@ import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
-import { PULL_REQUEST_URL, client, standing } from "./chain-run";
+import { PULL_REQUEST_URL, client, heldGit, standing } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { onOwlChain } from "./daemon-route-commit-cases";
 import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
@@ -523,6 +524,46 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     c.send({ type: "readLists", requestId: 7 });
     const asked = await c.until(() => gh.calls().find(([group, call]) => group === "pr" && call === "merge"));
     expect(asked.slice(-2)).toEqual(["--match-head-commit", merged]);
+  });
+
+  it("merges nothing into the branch where the person took the merge back while the bring-up tested the base's merge (#2037)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    onOwlChain(stood.made, []);
+    git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const tests = heldGit(cleanups, stood.made.base, '[ "$1" = merge-tree ]');
+    const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
+    await c.message("ready");
+    await c.until(() => (tests.waiting() ? true : undefined));
+    expect(await c.asked({ type: "changeRoute", requestId: 5, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "I merge it myself." })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (head(a.worktree) !== at && c.workItem(a.id)?.routeOwed === null ? true : undefined));
+    const changed = head(a.worktree);
+    tests.release();
+    expect(await c.asked({ type: "readLists", requestId: 6 })).toEqual({ type: "done", requestId: 6 });
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([changed, [], null]);
+  });
+
+  it("starts no chain for the merge of the base while a change of the route waits for its commit, so none stops over it (#2037)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    onOwlChain(stood.made, []);
+    git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const tests = heldGit(cleanups, stood.made.base, '[ "$1" = merge-tree ]');
+    const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, wordPassMs: 60_000 }), cleanups);
+    await c.message("ready");
+    await c.until(() => (tests.waiting() ? true : undefined));
+    signsThrough(stood.made.repo, REFUSES);
+    expect(await c.asked({ type: "changeRoute", requestId: 5, workItemId: a.id, route: { route: "whole", destination: "merge" }, grounds: "Let it be reviewed." })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (c.workItem(a.id)?.routeOwed?.waits === "retry" ? true : undefined));
+    tests.release();
+    expect(await c.asked({ type: "readLists", requestId: 6 })).toEqual({ type: "done", requestId: 6 });
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, [], null]);
   });
 
   it("runs the broad gate at the merged head where the merge brought a path of its input, commits its run, and pushes the head that holds it, with no round and no inspection (A2)", async () => {

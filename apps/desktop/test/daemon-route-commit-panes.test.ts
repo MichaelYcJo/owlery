@@ -21,10 +21,11 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { git } from "./repositories";
 import { BUNDLE } from "./chain-command-run";
 import { chainCommand } from "../src/daemon/chain-command";
-import { client, PROOFER, withStoredWorkItems, storedWorlds, handedOver } from "./daemon-run";
+import { client, heldGit, PROOFER, withStoredWorkItems, storedWorlds, handedOver } from "./daemon-run";
+import { answerTo } from "./daemon-archive-cases";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
 import { signsThrough } from "./signing-program";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
 const stored = storedWorlds(["Worked in"], ["Staged"], ["Batched", "Asked later"], ["Broken"], ["Declared first"], ["Twice"], ["Shelved", "Deleted"]);
@@ -72,6 +73,30 @@ describe("the commit of the person's change of the route in the work item's view
     expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain(`Changed ${DAY} by the person, in the work item's view: "Whole Owl Chain" and "Open the pull request". Grounds: The whole chain after all.\n`);
     await routeRests(c, a.id, null);
     await c.until(() => (storedItems(runDir)[0]?.routeChange === null ? true : undefined));
+  });
+
+  it("commits nothing where a session began to work while git answered the commit's turn, and the pass commits the change once the session has stopped (#2037)", async () => {
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Worked in"]), QUICK);
+    const a = workItems[0]!;
+    const { place } = declared(made, a);
+    const before = commitsIn(a.worktree);
+    const pane = await workingPane(d, c, 1, a.id);
+    d.agentEvent(pane, "Stop", {});
+    // Once the store holds the change, its turn reads the head's routing after it read what runs, and before it writes.
+    const held = heldGit(made.base, `case "$*" in *'HEAD:${place}/routing.md') grep -q 'One file of copy' '${join(runDir, "repositories.json")}' ;; *) false ;; esac`);
+    const changed = change(c, 2, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    await until(() => (held.waiting() ? true : undefined), "the turn's read of the head's routing");
+    d.agentEvent(pane, "UserPromptSubmit", {});
+    held.release();
+    await changed;
+    // The press takes the worktree's turn after the change's, so its refusal says that the change's turn has ended.
+    expect(await answerTo(c, { type: "openPullRequest", workItemId: a.id })).toMatchObject({ type: "error" });
+    await routeRests(c, a.id, WORKING);
+    expect([commitsIn(a.worktree), status(a.worktree)]).toEqual([before, []]);
+    d.agentEvent(pane, "Stop", {});
+    await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
+    expect(newest(a.worktree)).toMatchObject({ subject: CHANGED, paths: [`${place}/routing.md`] });
+    await routeRests(c, a.id, null);
   });
 
   it("commits nothing while a pane's stage stands though the pane's session waits on the person, nor while a broad gate of the worktree holds its turn on the machine, and the pass commits it once the stage has ended or the gate has given its turn back (#393 scenario 16)", async () => {

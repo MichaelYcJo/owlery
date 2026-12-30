@@ -405,6 +405,20 @@ describe("the sending of a cleared head", () => {
     expect([named.gh.calls().map(heads), branchesOf(named.remote)]).toEqual([[`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`], [`${BRANCH} ${head(named.repo)}`, `main ${named.main}`, `person-named ${namedAt}`]]);
   });
 
+  it("pushes nothing where the person amended the head off the branch while GitHub answered, and says so (#2037)", async () => {
+    const w = await cleared();
+    w.pushedUnder("theirs");
+    const [at, before] = [head(w.repo), git(w.remote, "for-each-ref")];
+    // The list of the branch the upstream names is asked before the push.
+    w.gh.answer("list", { held: true, out: "[]" });
+    const sending = w.send();
+    await until(() => (w.gh.waits(1) ? true : undefined), "the list before the push");
+    git(w.repo, "commit", "--quiet", "--amend", "--message", "chore: another word for it");
+    w.gh.release("list");
+    expect(await sending).toBe(`the branch ${BRANCH} moved off ${at.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
+    expect([git(w.remote, "for-each-ref"), w.gh.calls().length]).toEqual([before, 1]);
+  });
+
   it("calls no gh where the push fails, and says why: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
     const refused = await cleared();
     standIn(join(refused.remote, "hooks", "pre-receive"), "echo 'the branch is refused here'\nexit 1");
