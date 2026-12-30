@@ -216,7 +216,8 @@ describe("the second thread of a stop", () => {
     const began = performance.now();
     let readMs = 0;
     await endOver([], { endMs: 200, uses: { children: async () => ((readMs ||= performance.now() - began), [READS]) } });
-    expect(readMs).toBeGreaterThanOrEqual(200);
+    // A timer can come a millisecond early, and without the wait the reading comes at about 20 ms.
+    expect(readMs).toBeGreaterThan(150);
   });
 
   it.each([["a git deletes", REMOVES], ["none does", READS]])("ends the process at the latest time also where its first thread still runs, and says that a removal was not over: %s (S23)", async (_what, child) => {
