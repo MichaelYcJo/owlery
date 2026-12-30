@@ -56,6 +56,11 @@ export type Start = "agent" | "person";
 export const SCENARIOS = ["inbox", "one", "eight-in-turn", "four", "four-dom", "four-after-eight", "inbox-after-four", "changes-before", "changes-open", "changes-after", "changes-press"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
+/** The scenario that measures the daemon alone, once the app has quit and a check of a pull request keeps the daemon (`memory-stay.ts`). It has no window, so its runs stand in a table of their own. */
+export const STAY = "stay";
+/** Every scenario `pnpm run measure:memory` can be asked for. */
+const MEASURED = [...SCENARIOS, STAY] as const;
+
 export interface ProcessRow {
   pid: number;
   ppid: number;
@@ -181,13 +186,13 @@ export function startOf(env: NodeJS.ProcessEnv): Start {
  * with commas between, and `OWLERY_MEMORY_RUNS`. Absent, every scenario is
  * measured three times.
  */
-export function planOf(env: NodeJS.ProcessEnv): { scenarios: Scenario[]; runs: number } {
-  const names = env.OWLERY_MEMORY_SCENARIOS === undefined ? [...SCENARIOS] : env.OWLERY_MEMORY_SCENARIOS.split(",").map((name) => name.trim());
-  const unknown = names.find((name) => !SCENARIOS.includes(name as Scenario));
-  if (unknown !== undefined) throw new Error(`OWLERY_MEMORY_SCENARIOS names "${unknown}". The scenarios are ${SCENARIOS.join(", ")}.`);
+export function planOf(env: NodeJS.ProcessEnv): { scenarios: (typeof MEASURED)[number][]; runs: number } {
+  const names = env.OWLERY_MEMORY_SCENARIOS === undefined ? [...MEASURED] : env.OWLERY_MEMORY_SCENARIOS.split(",").map((name) => name.trim());
+  const unknown = names.find((name) => !MEASURED.includes(name as Scenario));
+  if (unknown !== undefined) throw new Error(`OWLERY_MEMORY_SCENARIOS names "${unknown}". The scenarios are ${MEASURED.join(", ")}.`);
   const runs = env.OWLERY_MEMORY_RUNS ?? "3";
   if (!/^[1-9]\d*$/.test(runs)) throw new Error(`OWLERY_MEMORY_RUNS is "${runs}". It is a whole number above zero.`);
-  return { scenarios: names as Scenario[], runs: Number(runs) };
+  return { scenarios: names as (typeof MEASURED)[number][], runs: Number(runs) };
 }
 
 /** What the window measured at a run's last sample, in pixels of the page's layout. */
@@ -639,9 +644,12 @@ export interface Launched<T> {
  * given the app and its daemon's process id, then the stop, with the app, its
  * daemon and the panes' processes ended and the launch's folders removed
  * where a person stops the run with Ctrl-C. The editors' Korean replay and
- * typed run name no second, and take no sample.
+ * typed run name no second, and take no sample, and neither does the
+ * measurement of a daemon that stays (`memory-stay.ts`), which has `after` quit
+ * the app and reads the daemon there. `given` gives the further options of the
+ * app's start, from the launch's repository.
  */
-export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp, daemon: number) => Promise<T | undefined>, at: readonly number[] = SAMPLE_SECONDS): Promise<Launched<T>> {
+export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp, daemon: number) => Promise<T | undefined>, at: readonly number[] = SAMPLE_SECONDS, given: (repository: Repository) => Parameters<typeof BuiltApp.start>[1] = () => ({})): Promise<Launched<T>> {
   const repository = temporaryRepository("memory");
   let panes: number[] = [];
   let app: BuiltApp | undefined;
@@ -663,7 +671,7 @@ export async function launch<T>(steps: Step, start: Start, after: (app: BuiltApp
   let left: number[] = [];
   let read: T | undefined;
   try {
-    app = await BuiltApp.start({ SHELL: PRINTER, OWLERY_WORKTREES: repository.root }, { keepBackground: start === "person" });
+    app = await BuiltApp.start({ SHELL: PRINTER, OWLERY_WORKTREES: repository.root }, { keepBackground: start === "person", ...given(repository) });
     const started = app;
     // An agent's start has no focus of the system's, and its page may be hidden and draw nothing until it is told that it has the focus.
     if (start === "agent") await started.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });

@@ -116,6 +116,27 @@ describe("TerminalSession", () => {
     expect(out).toContain("40 100");
   });
 
+  it("takes a size that comes once its terminal has closed and before the exit is told, and throws nothing (#305)", async () => {
+    const session = TerminalSession.spawn({ command: "/usr/bin/true", args: [], cwd: process.cwd(), cols: 80, rows: 24 });
+    let told = false;
+    const exit = new Promise<number>((resolve) => session.onExit((code) => ((told = true), resolve(code))));
+    const proc = session["proc"] as unknown as { on: (event: "close", listener: () => void) => void; _socket: { destroyed: boolean } };
+    // node-pty emits "close" once it has closed the terminal, and the exit after it, so the size is set between the two however slow the machine is.
+    const set = await new Promise<{ told: boolean; closed: boolean; threw: string | null }>((resolve) => {
+      proc.on("close", () => {
+        const at = { told, closed: proc._socket.destroyed };
+        try {
+          session.resize(100, 40);
+          resolve({ ...at, threw: null });
+        } catch (error) {
+          resolve({ ...at, threw: String(error) });
+        }
+      });
+    });
+    expect(set).toEqual({ told: false, closed: true, threw: null });
+    expect(await exit).toBe(0);
+  });
+
   it("reports the exit code when the process ends", async () => {
     const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", "exit 3"], cwd: process.cwd(), cols: 80, rows: 24 });
     const code = await new Promise<number>((resolve) => session.onExit(resolve));

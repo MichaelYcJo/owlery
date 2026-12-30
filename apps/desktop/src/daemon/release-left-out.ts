@@ -5,7 +5,7 @@
 // each work item its hold would leave out by its stored route
 // (`release-hold.ts#heldBack`), since a routing can keep the merge with the
 // person whatever the window stored. A release that shipped without such work
-// cannot be taken back, so where a read fails, the close waits. A text that
+// cannot be taken back, so where a read fails, the close waits for the work. A text that
 // does not read as a routing is no failed read: it is no routing. The module
 // writes nothing, and it reads the working tree, git's objects and refs of
 // the clone alone, and no remote.
@@ -76,10 +76,12 @@ async function answering(named: ReadonlyMap<string, string>, branch: string, sha
  * worktree and at its branch's head, each read by itself (`answering`), gives
  * Owlery the merge, so also where none stands. Where one of them keeps the
  * merge with the person, it may not, and the close waits for the work item
- * and names it. So it does where a read fails: a call of git, a branch that
- * is gone among it, a routing of the worktree (`worktreeRoutings`), and,
- * where the routings the work brought are asked for, a head and a tip that
- * share no commit. The worktree is read before the branch's head: a rename
+ * and names it. So it may not where its branch is gone or a routing of its
+ * worktree does not read (`worktreeRoutings`), which only the person ends.
+ * Where another call of git fails, the answer is null: the close waits for
+ * the work item at this read, and a later one can say. A head and a tip that
+ * share no commit answer null at each read where the routings the work brought
+ * are asked for, since git's failure there reads as any other. The worktree is read before the branch's head: a rename
  * under way moves the branch before it rewrites the worktree's routing, so a
  * read that finds that routing under its new name finds no branch of the old
  * one.
@@ -94,11 +96,17 @@ async function answering(named: ReadonlyMap<string, string>, branch: string, sha
  * renamed, with its commit refused and a worktree that does not show the new
  * name. Nothing there tells it from another work's that the release holds.
  */
-export async function mayLeaveOut({ folder, git, tip }: { folder: string; git: ReleaseGit; tip: string }, { branch, worktree }: { branch: string | null; worktree: string }): Promise<boolean> {
+export async function mayLeaveOut({ folder, git, tip }: { folder: string; git: ReleaseGit; tip: string }, { branch, worktree }: { branch: string | null; worktree: string }): Promise<boolean | null> {
   if (branch === null) return true;
+  let routings: Map<string, RouteRows>;
   try {
-    const routings = worktreeRoutings(worktree);
-    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
+    routings = worktreeRoutings(worktree);
+  } catch {
+    return false;
+  }
+  const ref = `refs/heads/${branch}`;
+  try {
+    const head = (await git(["rev-parse", "--verify", `${ref}^{commit}`])).trim();
     let read: Promise<ReadonlyMap<string, string>[]> | undefined;
     const shared = () =>
       (read ??= git(["merge-base", "--all", head, tip]).then((printed) => Promise.all(printed.split("\n").flatMap((commit) => (commit === "" ? [] : [declaredAt(folder, commit, THREADS)])))));
@@ -111,6 +119,7 @@ export async function mayLeaveOut({ folder, git, tip }: { folder: string; git: R
     }
     return true;
   } catch {
-    return false;
+    const gone = await git(["for-each-ref", "--format=%(refname)", ref]).then((printed) => !printed.split("\n").includes(ref), () => false);
+    return gone ? false : null;
   }
 }
