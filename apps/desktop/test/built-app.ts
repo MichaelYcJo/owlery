@@ -847,8 +847,9 @@ const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
  * opens one. After a case that failed, it presses Escape, as a person closes
  * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
  * open, and it throws with what
- * stays open where a press closes nothing or its time has passed. After a case that passed it does
- * nothing: a passing case that leaves something open still fails the next.
+ * stays open where a press closes nothing or its time has passed. After a
+ * case that passed it does nothing: a passing case that leaves something open
+ * still fails the next.
  */
 export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
   const hook = async ({ task }: TestContext): Promise<void> => {

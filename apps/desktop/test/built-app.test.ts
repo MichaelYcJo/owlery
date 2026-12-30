@@ -1,5 +1,5 @@
 // layer: process
-// How the harness of the built app ends the app with its daemons and helpers, and ends processes at once, shown with plain processes in place of the app's. The stops of the app itself stand in `built-app-stop.test.ts` and `built-app-user-data.test.ts`.
+// How the harness of the built app ends the app with its daemons and helpers, and ends processes at once, shown with plain processes in place of the app's, and the limit of its hook that puts an app at rest, over a stand-in for the app on a clock the case moves. The stops of the app itself stand in `built-app-stop.test.ts` and `built-app-user-data.test.ts`.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

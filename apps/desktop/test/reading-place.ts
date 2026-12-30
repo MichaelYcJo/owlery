@@ -11,8 +11,8 @@
 // the page what the daemon read of the branch's workflow, and `letRowsIn` gives
 // it with the next refresh, as the daemon's next lists carry it. The daemon's
 // lists come as `ready` to a window that connects and as `inbox` from then on,
-// so both are read without it: a page's `ready` can come after the case has
-// begun to hold the rows, and it drops a refresh pressed before that.
+// so both reach the page without the rows: `ready` can come after the case
+// asked, and the window drops a refresh pressed before its `ready`.
 import { expect } from "vitest";
 import { type BuiltApp, FRAMES_PAST } from "./built-app";
 import { pressRefresh } from "./refresh-press";
