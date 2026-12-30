@@ -13,7 +13,7 @@
 | "Show the record" | Drew nothing until the answers came, so a second press took the first back | Shows it at once, and it stays shown |
 | A place of the approval line, whose press marks the sheet | Marked nothing until the answers came | Marks at once |
 
-The frame's S15 names the first alone. The build repaired the other three with it, since one cause makes all four, and *Scope* item 14 asks for the read.
+As this phase was built, the frame's S15 named the first alone. The build repaired the other three with it, since one cause makes all four, and *Scope* item 14 asks for the read.
 
 **What each press decides by, and what the step after it decides by:**
 
@@ -23,7 +23,7 @@ The frame's S15 names the first alone. The build repaired the other three with i
 | "Show the record" and "Hide the record" | Whether `recordsShown` holds the line's key, which is what the button's words are drawn from | The same map, at the next drawing |
 | A place of the approval line | The role of the place | `picked`, over `standing.sheet` |
 
-A record shown before the sheet asked anew goes as the answers come, as it did before, since the branch's head may hold another text. One the person pressed since then stays as the press left it (`outdated`).
+A record shown before the sheet asked anew goes as the answers come, as it did before, since the branch's head may hold another text. One the person pressed since then stays as the press left it (`outdated`). The fix pass over round 5 took this way out: every record that is open stays, and its text is read again.
 
 **#1614: one wait covered the gate, the inspector's session, its commit and the reading of it.** The stages stand in `apps/desktop/test/chain-stages.ts`. Each waits on what stays once the stage has passed: the gate's line that says "finished", the prompt the stand-in was asked, the inspection's words at the foot, and the chain's sentence. In `new-inspection-view.test.ts` the chain goes on to a pull request that has no `gh`, so its case waits for the inspection read again and not for the chain's rest. The first run showed this: a wait for the rest ran out there.
 
