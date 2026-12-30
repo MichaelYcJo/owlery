@@ -8,7 +8,7 @@
 // made once a run.
 import { longPath, pathScene } from "./path-scene";
 import { branchOf, git } from "./repositories";
-import { app, listed, openLine } from "./screenshots-app";
+import { app, listed, openLine, place } from "./screenshots-app";
 import { AT_REVIEW, WORK_ITEMS } from "./screenshots-scene";
 
 /** The views this file draws. */
@@ -17,6 +17,9 @@ export type PathView = "path" | "path-every";
 const ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
 const STRIP = "#view-detail .approval .path-strip";
 const nodes = (count: number): string => `document.querySelectorAll("${STRIP} > .path-nodes > .path-node").length === ${String(count)}`;
+
+/** Whether the lists the page holds say of the work item what the head with the records does, or, for none, what the scene's own does. The path is read at the branch's head as it stands, which the lists name a moment later. */
+const listsSay = (rounds: "4 rounds" | "Not started"): string => `document.querySelector('${place("proofer")} .note')?.textContent === "${rounds}"`;
 
 /** The worktree of the work item, the head the scene gave its branch, and the head with the records. */
 let made: { worktree: string; before: string; after: string } | undefined;
@@ -39,7 +42,7 @@ export const pathViews: { show: Record<PathView, () => Promise<void>>; leave: Pa
     path: async () => {
       await withRecords();
       await openLine(ID);
-      await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${nodes(9)}`, `the short form of the path of ${AT_REVIEW}`);
+      await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(AT_REVIEW)} && ${nodes(9)} && ${listsSay("4 rounds")}`, `the short form of the path of ${AT_REVIEW}`);
       await app.evaluate(`document.querySelector("#view-detail .approval").scrollIntoView({ block: "start" })`);
     },
     "path-every": async () => {
@@ -54,7 +57,7 @@ export const pathViews: { show: Record<PathView, () => Promise<void>>; leave: Pa
     "path-every": async () => {
       if (made === undefined) return;
       git(made.worktree, "reset", "--quiet", "--hard", made.before);
-      await app.until(`document.querySelector("${STRIP} .path-node") === null`, `${AT_REVIEW} with no records again`);
+      await app.until(`document.querySelector("${STRIP} .path-node") === null && ${listsSay("Not started")}`, `${AT_REVIEW} with no records again`);
     },
   },
 };
