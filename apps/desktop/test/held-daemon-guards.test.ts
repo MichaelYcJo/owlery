@@ -2,19 +2,19 @@
 // Whom the app's end of a daemon that does not answer never signals
 // (`src/main/held-daemon.ts`, and `src/main/daemon-client.ts#stopDaemon`,
 // which asks it): a process the hold's file of an ended daemon names, one that
-// got an ended daemon's id, one of another user, the daemon of another run
+// got an ended daemon's id, one of another user, one that is no daemon, the daemon of another run
 // folder, one that took the folder between the two looks or between the offer
 // and the press, and one that stops by itself. Every case here puts a list in
 // the place of `process.kill`, so nothing the module sends reaches a process,
 // also where a break takes a guard out, and reads that list. The cases whose
 // signals are sent stand in `held-daemon.test.ts`.
-import { appendFileSync, copyFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookAtHold } from "../src/daemon/run-folder-hold";
 import { stopLine } from "../src/daemon/stop-record";
 import { stopDaemon } from "../src/main/daemon-client";
-import { couldHaveWritten, endHeldDaemon, heldBy, KILLED_MS } from "../src/main/held-daemon";
+import { couldHaveWritten, endHeldDaemon, heldBy, KILLED_MS, runsDaemon } from "../src/main/held-daemon";
 import { endStarted, heldDaemon, runFolder, start } from "./held-daemon-process";
 import { leastSpan } from "./timer-bounds";
 
@@ -55,7 +55,9 @@ describe("whom a stop signals where no daemon answers", () => {
   it("signals nobody, and says that it cannot tell the process, where the file names a process that began after the file was written, as one that got an ended daemon's id did", async () => {
     const dir = runFolder();
     await heldDaemon(dir);
-    writeFileSync(join(dir, "daemon.lock"), `${String(bystander().pid)}\n`);
+    // The daemon of another run folder, so its start alone tells it from the one that wrote the file.
+    const { pid } = await heldDaemon(runFolder());
+    writeFileSync(join(dir, "daemon.lock"), `${String(pid)}\n`);
     const before = Date.now() / 1000 - 60;
     utimesSync(join(dir, "daemon.lock"), before, before);
     await expect(stopDaemon(dir)).rejects.toThrow(new Error(UNKNOWN));
@@ -63,8 +65,37 @@ describe("whom a stop signals where no daemon answers", () => {
   });
 
   it("takes no process of another user for the one that wrote the file", async () => {
-    // Process 1 is macOS's own, the superuser's, and began before every file a case writes. It is read and not signalled.
-    expect([await couldHaveWritten(1, Date.now()), await couldHaveWritten(1, Date.now(), 0)]).toEqual([false, true]);
+    const { pid } = await heldDaemon(runFolder());
+    const user = process.getuid?.() ?? 0;
+    expect([await couldHaveWritten(pid, Date.now(), user + 1), await couldHaveWritten(pid, Date.now(), user)]).toEqual([false, true]);
+  });
+
+  it("signals nobody, and says that it cannot tell the process, where the file names a program of the person's that is no daemon and began before the file was written, as on a folder two Macs share", async () => {
+    const dir = runFolder();
+    const { pid } = bystander();
+    await heldDaemon(dir);
+    writeFileSync(join(dir, "daemon.lock"), `${String(pid)}\n`);
+    await expect(stopDaemon(dir)).rejects.toThrow(new Error(UNKNOWN));
+    expect(sent).toEqual([]);
+  });
+
+  it("knows a daemon by a command line of any length, its script's path with spaces in it", async () => {
+    const folder = join(runFolder(), "home of a person", ...Array<string>(12).fill("Application Support"), "run", "builds", "0a".repeat(32));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "daemon.js"), "setTimeout(() => {}, 120_000);\n");
+    const { pid } = start(process.execPath, [join(folder, "daemon.js")], { ELECTRON_RUN_AS_NODE: "1" });
+    expect(await couldHaveWritten(pid, Date.now())).toBe(true);
+  });
+
+  it.each([
+    ["the packaged app's", `/Applications/Owlery.app/Contents/MacOS/Owlery /Users/a person/Library/Application Support/Owlery/run/builds/${"0a".repeat(32)}/daemon.js`, true],
+    ["one of a build before the copies", "/Applications/Owlery.app/Contents/MacOS/Owlery /Applications/Owlery.app/Contents/Resources/app/dist/daemon.js", true],
+    ["a checkout's", "/x/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /x/apps/desktop/dist/daemon.js", true],
+    ["another program's script of that name", "/usr/local/bin/node /x/server/daemon.js", false],
+    ["a program that takes the script as a file", "/usr/bin/vim /x/apps/desktop/dist/daemon.js.map", false],
+    ["the app's own", "/Applications/Owlery.app/Contents/MacOS/Owlery", false],
+  ])("tells a daemon's command line from another's: %s", (_what, command, is) => {
+    expect(runsDaemon(command)).toBe(is);
   });
 
   it("names neither of two daemons where the second took the folder between the two looks", async () => {

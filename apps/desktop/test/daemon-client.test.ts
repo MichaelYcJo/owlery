@@ -7,15 +7,16 @@
 // process of its own. The reads that start no process are
 // `daemon-client-reads.test.ts`'s.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery";
 import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
 import { alive } from "./built-app";
+import { asDaemonScript } from "./held-daemon-process";
 import { recordReading } from "./recorded-times";
 import { pause, STATE_MS, until } from "./waits";
 
@@ -29,6 +30,7 @@ function scratch(): string {
 /** Writes a script that stands in for the daemon's, and returns its path. */
 function script(dir: string, body: string, name = "daemon.cjs"): string {
   const file = join(dir, name);
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, body);
   return file;
 }
@@ -166,13 +168,13 @@ function holds(dir: string, held?: string): string {
        `const server = new WebSocketServer({ host: "127.0.0.1", port: 0 }, () => writeFileSync(at("daemon.json"), JSON.stringify({ port: server.address().port, token: "own", pid: process.pid })));
         server.on("connection", (socket) => socket.on("message", () => socket.send(JSON.stringify({ type: "ready" }))));`
      }`,
-    "holds.cjs",
+    "dist/daemon.js",
   );
 }
 
 /** Starts a process that holds the run folder and answers nobody (`fixtures/run-folder-holder.cjs`), and gives its id. */
 function silentHolder(dir: string, env: NodeJS.ProcessEnv = {}): Promise<number> {
-  return started(dir, join(__dirname, "fixtures", "run-folder-holder.cjs"), "held", env);
+  return started(dir, asDaemonScript(join(dir, "holder"), "run-folder-holder.cjs"), "held", env);
 }
 
 /** What a start says of a process that holds the folder and does not answer: which it is, what can hold it up, and the ways out. */

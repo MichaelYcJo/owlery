@@ -81,18 +81,29 @@ export async function doneBy(done: () => boolean, deadline: number): Promise<boo
 }
 
 /**
+ * Whether a process's whole command line is that of a daemon of Owlery's: its
+ * last argument is the script `daemon.js` in the folder a daemon is started
+ * from, which is `builds/<build>/` of a run folder for the packaged app, and
+ * the `dist/` of the app for one started from a checkout and for a packaged
+ * app of a build before the copies (./daemon-files, `wholeCopy`).
+ */
+export const runsDaemon = (command: string): boolean => /\/(?:dist|builds\/[0-9a-f]{64})\/daemon\.js$/u.test(command);
+
+/**
  * Whether the process `pid` can be the one that wrote its id into the hold's
- * file at `wroteAt`: it is this user's, and it began no later than that. The
- * system gives the id of a process that ended to a later one, and that one
- * began after the write. False where `/bin/ps` gives no such process or
- * nothing in the time. It signals nothing.
+ * file at `wroteAt`: it is this user's, it began no later than that, and it
+ * runs Owlery's daemon (`runsDaemon`). The system gives the id of a process
+ * that ended to a later one, and that one began after the write. A file on a
+ * folder two Macs share can name a process of the other Mac, whose id any
+ * process of this one can have. False where `/bin/ps` gives no such process
+ * or nothing in the time. It signals nothing.
  */
 export function couldHaveWritten(pid: number, wroteAt: number, uid = process.getuid?.()): Promise<boolean> {
   return new Promise((resolve) => {
-    execFile("/bin/ps", ["-o", "uid=,lstart=", "-p", String(pid)], { encoding: "utf8", timeout: IDENTITY_MS, killSignal: "SIGKILL", env: { LC_ALL: "C", TZ: "UTC" } }, (error, stdout) => {
-      const [, owner = "", began = ""] = error === null ? (/^\s*(\d+)\s+(\S.*?)\s*$/u.exec(stdout) ?? []) : [];
+    execFile("/bin/ps", ["-ww", "-o", "uid=,lstart=,command=", "-p", String(pid)], { encoding: "utf8", timeout: IDENTITY_MS, killSignal: "SIGKILL", env: { LC_ALL: "C", TZ: "UTC" } }, (error, stdout) => {
+      const [, owner = "", began = "", command = ""] = error === null ? (/^\s*(\d+)\s+(\S+ +\S+ +\d+ +[\d:]+ +\d{4}) +(.*)\n$/su.exec(stdout) ?? []) : [];
       const at = Date.parse(`${began} UTC`);
-      resolve(owner !== "" && Number(owner) === uid && at <= wroteAt);
+      resolve(owner !== "" && Number(owner) === uid && at <= wroteAt && runsDaemon(command));
     });
   });
 }

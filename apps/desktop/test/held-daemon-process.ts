@@ -5,10 +5,10 @@
 // started through the handle of the process and never by an id read from a
 // file.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -50,10 +50,18 @@ export function start(file: string, args: string[], env: NodeJS.ProcessEnv = {})
   return { pid: child.pid as number, over: () => over, ended, end: () => (child.kill("SIGKILL"), ended) };
 }
 
+/** Copies a stand-in of `fixtures/` to `dist/daemon.js` under the folder, the place of a daemon's script, since the app takes no process for a daemon whose command line names no such script, and gives the copy's path. */
+export function asDaemonScript(folder: string, fixture: string): string {
+  const script = join(folder, "dist", "daemon.js");
+  mkdirSync(dirname(script), { recursive: true });
+  copyFileSync(join(__dirname, "fixtures", fixture), script);
+  return script;
+}
+
 /** Starts the stand-in on the run folder, and waits until it holds it. */
 export async function heldDaemon(runDir: string, given: HeldDaemon = {}): Promise<Started & { children: number[] }> {
   const ws = createRequire(import.meta.url).resolve("ws");
-  const one = start(process.execPath, [join(__dirname, "fixtures", "held-daemon.cjs")], { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, HELD_CASE: JSON.stringify({ ws, ...given }) });
+  const one = start(process.execPath, [asDaemonScript(runDir, "held-daemon.cjs")], { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, HELD_CASE: JSON.stringify({ ws, ...given }) });
   await until(() => (existsSync(join(runDir, "held")) ? true : undefined), "the stand-in's hold");
   return { ...one, children: readFileSync(join(runDir, "children"), "utf8").split(" ").filter(Boolean).map(Number) };
 }
