@@ -29,6 +29,12 @@ import { onTestFinished, vi } from "vitest";
 
 The parameter `cleanups` then goes, with it the words "until the cleanup given to `cleanups` runs", which become "until the case has ended", and the four callers read `heldSilence()`. With these two lines the scratch file passes and its second case finds the timers restored. The four cases themselves were not run with it.
 
+```aicd
+verdict: fixed d53b78db5
+answer: ran `node scripts/test-in-electron.mjs test/daemon-panes-agent-state.test.ts test/test_tmp_silence.test.ts` over the tree that `d53b78db5ca6981c8fba27aa605566dbae5571bb` holds, with a scratch file of the round's shape beside it: the 27 cases of the first passed, and in the scratch file the helper gave the timers back and held again with its clean-ups lost, where the helper as the round read it failed both, the second with "Maximum call stack size exceeded". The helper takes the round's lines, and its parameter is gone at each caller. The class is each mock of the two timers under `apps/desktop/test`, listed by `spyOn(globalThis, "setTimeout"` and `"clearTimeout"`. The others, in `signals-sent.ts`, `daemon-drafts.test.ts`, `daemon-failing-cases.test.ts` and `daemon-release-milestones.test.ts`, note the calls and give the mock no body, so none can call itself. The same commit has "lists a pane that sent no event in the time after its start as waiting" let the time pass itself once it has set its clock. It is red, by `agentic mutate` of `daemon-panes.ts#silentStartOver`, where the silence gives no state, where it sends a second inbox and where it sets a timer anew (3 mutants, 3 red). Cases that drive another program: `apps/desktop/test/daemon-panes-agent-state.test.ts` "lists a pane that sent no event in the time after its start": the time passes, at line 264, on the pane having started, shown reached by the wait for `started`; the count of the inboxes stands on the daemon having sent what the second pass of the time asked for, shown reached by `settled` at line 269; its other changed cases changed in the call of the helper alone; none in `apps/desktop/test/held-silence.ts`: the timers of the case's own process
+location: `apps/desktop/test/held-silence.ts`, `apps/desktop/test/daemon-panes-agent-state.test.ts`
+```
+
 ## Confirmations
 
 ```aicd
