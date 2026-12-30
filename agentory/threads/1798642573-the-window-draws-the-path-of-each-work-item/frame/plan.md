@@ -60,3 +60,4 @@ No migration and no dependency is added. The stored pull request of `repositorie
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-31 | Which of *Cases left out* are decided, and what waits: the four rows of #1005 and of the overlap's words are deferred with nothing owed; the row on a release Owlery did not open, and where the path stands, wait for the owner (Q1 and Q2), who was asked that day. Phase 1 needs neither answer, so it is built now; phases 2 and 6 take the default where no answer came by then | `frame/questions.md`; `frame/design.md` *Cases left out* | `CLAUDE.md`, the bullet on every work item that can start |
