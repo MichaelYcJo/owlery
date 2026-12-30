@@ -100,7 +100,7 @@ describe("the theme and the appearance in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("opens a first run in Night watch, in the dark appearance, on that ground, and offers the three themes and the three choices of appearance", async () => {
     expect(existsSync(file())).toBe(false);

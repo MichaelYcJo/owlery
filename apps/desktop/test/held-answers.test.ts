@@ -172,7 +172,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
     expect(errors, "the errors the page's code threw").toEqual([]);
   });
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     socket?.close();

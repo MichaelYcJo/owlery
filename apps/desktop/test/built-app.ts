@@ -3,7 +3,7 @@
 // reads the window as a person sees it starts here, and so does one that
 // reads what the main process holds, through that process's inspector.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -13,8 +13,10 @@ import { WINDOW_SIZE } from "../src/main/window-size";
 import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
+import { DAEMON_ENDED, DaemonEnds, daemonPidIn } from "./daemon-ends";
 import { PageDocuments } from "./page-documents";
 import { scaleOf, scaleSwitch } from "./page-scale";
+import { held, type Truth, truthOf } from "./page-truth";
 import { removeFolder } from "./remove-folder";
 import { buildInto, runApp, runAppDist } from "./run-app";
 import { slowingOf, slowPage } from "./slowed-page";
@@ -122,6 +124,15 @@ const KILLED_MS = 5_000;
 
 /** The longest a stop takes, and a margin: what a hook or a case that awaits it gives itself. It is `APP_END_MS`, a wait for the app it killed and one for the daemons it killed, and 5 s for the rest, such as the list of the processes and the folder's removal. Vitest gives a hook 10 s unless it names another time. */
 export const STOP_MS = APP_END_MS + 2 * KILLED_MS + 5_000;
+
+/**
+ * The bounds of a start and of a stop of the app together: the start's wait for the window and its page, `STATE_MS`, and
+ * `STOP_MS`, which a start that fails takes too, since it ends the app it spawned. A hook that starts an app takes it as its
+ * least limit, and a case that starts one takes it beside `CASE_MS`, the time for what the case does with the app, so that a
+ * start or a stop past its own bound fails with that bound's message and not at the case's limit. A start with `inspectMain`
+ * waits `STATE_MS` more, for the inspector.
+ */
+export const START_STOP_MS = STATE_MS + STOP_MS;
 
 /** An expression for `evaluate` that settles two frames after it starts. An observer's callback, a `ResizeObserver`'s among them, runs at the frame after the layout that changed what it observes, after that frame's `requestAnimationFrame` callbacks: a case that awaits this before it acts, as a person would, acts after the window's own answer to a change it made or saw, and a case that awaits it after a drawing reads what that answer left. */
 export const FRAMES_PAST = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
@@ -441,6 +452,8 @@ export class BuiltApp {
     private readonly page: DebugSession,
     /** The marks of the window's documents, which the start sets and each `reload` sets again. A document that loaded under the case in any other way carries none. */
     private readonly documents: PageDocuments,
+    /** The daemons of the app's run folder that ended since the start spawned the app (`daemon-ends.ts`). */
+    private readonly daemons: DaemonEnds,
     /** The session of the main process's inspector, where the start opened it. */
     private readonly main: DebugSession | undefined,
     /** The window's debugging port. */
@@ -552,6 +565,8 @@ export class BuiltApp {
     if (!keepBackground) appEnv.OWLERY_BACKGROUND = "1";
     // The inspector's switch is the binary's own, so it stands before the app's folder.
     const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), appFolder, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`, scaleSwitch(scale)];
+    // Read before the app is spawned, so what an earlier app's daemons left in the folder counts for no end under this one.
+    const daemons = new DaemonEnds(join(userData, "run"), alive);
     // The app runs in its own folder, as `electron .` runs it in `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`).
     const child = spawn(process.execPath, args, { cwd: appFolder, env: appEnv, stdio: "ignore" });
     try {
@@ -561,7 +576,7 @@ export class BuiltApp {
       const documents = new PageDocuments({ evaluate: (expression) => page.evaluate(expression), navigated: (error) => error instanceof PortError && error.navigated }, realpathSync(join(appFolder, "dist", "index.html")));
       const focused = await documents.untilOwnPage(Math.max(0, windowBy - Date.now()));
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
-      const started = new BuiltApp(child, page, documents, main, port, userData, madeUserData);
+      const started = new BuiltApp(child, page, documents, daemons, main, port, userData, madeUserData);
       started.focused = focused;
       const slowing = slowingOf();
       if (slowing !== null) await slowPage((method, params) => page.call(method, params), slowing);
@@ -629,14 +644,25 @@ export class BuiltApp {
     return (expression) => this.evaluate(expression);
   }
 
-  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the app's start or the case's last reload, the message says so, and how the new page came (`page-documents.ts#PageDocuments.loadedAnew`). */
+  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the app's start or the case's last reload, the message says so, and how the new page came (`page-documents.ts#PageDocuments.loadedAnew`), and then where the daemon ended (`sayingEnd`). */
   async evaluate<T>(expression: string): Promise<T> {
     try {
       return await this.page.evaluate<T>(expression);
     } catch (error) {
-      const loaded = await this.documents.loadedAnew();
-      if (loaded === "" || !(error instanceof Error)) throw error;
-      throw new Error(error.message + loaded, { cause: error });
+      const clauses = (await this.documents.loadedAnew()) + this.daemons.clause();
+      if (clauses === "" || !(error instanceof Error)) throw error;
+      throw new Error(error.message + clauses, { cause: error });
+    }
+  }
+
+  /** A call of the app, whose failure says too that a daemon of the app's run folder ended since the app's start, and how, where one did (`daemon-ends.ts#DaemonEnds.clause`) and the failure does not say it yet. */
+  private async sayingEnd<T>(call: Promise<T>): Promise<T> {
+    try {
+      return await call;
+    } catch (error) {
+      const clause = error instanceof Error && !error.message.includes(DAEMON_ENDED) ? this.daemons.clause() : "";
+      if (clause === "" || !(error instanceof Error)) throw error;
+      throw new Error(error.message + clause, { cause: error });
     }
   }
 
@@ -652,10 +678,11 @@ export class BuiltApp {
    * document has loaded and `shown` holds in it, `ms` at most counted from the
    * call (`page-documents.ts#PageDocuments.reload`). A navigation the case did
    * not ask for fails the call that meets it, in every other call of the app.
-   * `what` names `shown` in the message of a wait that ran out.
+   * `what` names `shown` in the message of a wait that ran out. It fails
+   * where `shown` is a promise (`page-truth.ts`).
    */
   async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
-    await this.documents.reload(shown, what, ms, async () => `the window never showed ${what}${await missedPress(this.read)}`);
+    await this.sayingEnd(this.documents.reload(shown, what, ms, async () => `the window never showed ${what}${await missedPress(this.read)}`));
   }
 
   /**
@@ -684,7 +711,9 @@ export class BuiltApp {
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
-   * the message says that too, and how the new page came. The wait is `waits.ts#until`'s, which reads the
+   * the message says that too, and how the new page came, and then where the
+   * daemon ended (`sayingEnd`). A wait on a promise fails at its first
+   * reading, since a promise is always true (`page-truth.ts`). The wait is `waits.ts#until`'s, which reads the
    * page every `PAGE_POLL_MS`. Each call of `BuiltApp` that reaches the app,
    * this one and the presses among them, fails at once where the body of a
    * case Vitest has ended makes it (`endedCall`).
@@ -692,7 +721,8 @@ export class BuiltApp {
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
     const refused = endedCall(`BuiltApp#until of ${JSON.stringify(what)}`);
     if (refused !== undefined) throw refused;
-    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.documents.loadedAnew()}` });
+    const fails = async (): Promise<string> => `the window never showed ${what}${await missedPress(this.read)}${await this.documents.loadedAnew()}`;
+    await this.sayingEnd(until(async () => (held(await this.evaluate<Truth>(truthOf(expression)), what, expression) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails }));
   }
 
   /**
@@ -709,28 +739,28 @@ export class BuiltApp {
   click(selector: string, press: MousePress = {}, ms = STATE_MS): Promise<Point> {
     const refused = endedCall(`BuiltApp#click of ${JSON.stringify(selector)}`);
     if (refused !== undefined) return Promise.reject(refused);
-    return pressElement(this.send, this.read, selector, press, ms);
+    return this.sayingEnd(pressElement(this.send, this.read, selector, press, ms));
   }
 
   /** A press of the main button at the middle of the element a selector finds, waited for and noted as `click`'s, whose release the case sends later with the answer's `release` (`built-app-held-press.ts#holdPress`). */
   press(selector: string, ms = STATE_MS): Promise<HeldPress> {
     const refused = endedCall(`BuiltApp#press of ${JSON.stringify(selector)}`);
     if (refused !== undefined) return Promise.reject(refused);
-    return holdPress(this.send, this.read, selector, ms);
+    return this.sayingEnd(holdPress(this.send, this.read, selector, ms));
   }
 
   /** A press and a release of a key, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#pressKey`). */
   key(holder: string, stroke: KeyStroke, ms = STATE_MS): Promise<void> {
     const refused = endedCall(`BuiltApp#key of ${JSON.stringify(stroke.key)} at ${JSON.stringify(holder)}`);
     if (refused !== undefined) return Promise.reject(refused);
-    return pressKey(this.send, this.read, holder, stroke, ms);
+    return this.sayingEnd(pressKey(this.send, this.read, holder, stroke, ms));
   }
 
   /** Words typed as an input method commits them, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#typeText`). */
   type(holder: string, text: string, ms = STATE_MS): Promise<void> {
     const refused = endedCall(`BuiltApp#type at ${JSON.stringify(holder)}`);
     if (refused !== undefined) return Promise.reject(refused);
-    return typeText(this.send, this.read, holder, text, ms);
+    return this.sayingEnd(typeText(this.send, this.read, holder, text, ms));
   }
 
   /**
@@ -741,13 +771,7 @@ export class BuiltApp {
    * the new daemon's id. `stop` does not read it (`outliving`).
    */
   daemonPid(): number | undefined {
-    try {
-      const pid = (JSON.parse(readFileSync(join(this.userData, "run", "daemon.json"), "utf8")) as { pid?: unknown }).pid;
-      if (typeof pid === "number") return pid;
-    } catch {
-      // The run folder holds no daemon's file.
-    }
-    return undefined;
+    return daemonPidIn(join(this.userData, "run"));
   }
 
   /**
@@ -804,9 +828,21 @@ export class BuiltApp {
  */
 const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [role="combobox"][aria-expanded="true"]')].map((part) => part.tagName === "DIALOG" ? "the dialog " + (part.id || "with no id") : part.getAttribute("role") === "combobox" ? "the list of " + (part.id || "a field with no id") : "the menu " + JSON.stringify(part.getAttribute("aria-label") ?? part.id))`;
 
+/** How many times the hook that puts an app at rest presses Escape: a press closes one thing at most, a submenu before its menu among them, and the window holds a few at once. */
+const REST_PRESSES = 10;
+
+/** How long that hook waits for a press to close something. A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing by then ends the presses. */
+const CLOSES_MS = 2_000;
+
+/** The bound of all the presses together: the waits for what each closed, and one `STATE_MS` that the presses share, each of which waits until the page takes a key. */
+const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
+
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
- * `app` gives. The window opens no dialog and no menu while one stands
+ * `app` gives, and the hook's limit: the bound of its presses, the last
+ * press's wait past it and 3 s for the reads between. A file spreads both into
+ * its `afterEach`, since Vitest's own 10 s for a hook end before the presses
+ * do and name none of them. The window opens no dialog and no menu while one stands
  * open, so a case that fails with one open would fail every later case that
  * opens one. After a case that failed, it presses Escape, as a person closes
  * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
@@ -814,29 +850,29 @@ const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [
  * stays open where a press closes nothing. After a case that passed it does
  * nothing: a passing case that leaves something open still fails the next.
  */
-export function atRestAfterFailure(app: () => BuiltApp | undefined): (context: TestContext) => Promise<void> {
-  return async ({ task }) => {
+export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
+  const hook = async ({ task }: TestContext): Promise<void> => {
     const started = app();
     if (task.result?.state !== "fail" || started === undefined) return;
     let open = await started.evaluate<string[]>(LEFT_OPEN);
-    // A press closes one thing at most, a submenu before its menu among them, and the window holds a few at once.
-    for (let press = 0; open.length > 0 && press < 10; press += 1) {
+    const by = Date.now() + REST_MS;
+    for (let press = 0; open.length > 0 && press < REST_PRESSES; press += 1) {
       const before = JSON.stringify(open);
       // Escape goes to whatever holds the keyboard, which the page's body holds.
-      await started.key("body", KEYS.Escape);
-      // A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing in 2 s ends the presses, so a failed case's hook ends inside vitest's 10 s for a hook where one thing stays open.
+      await started.key("body", KEYS.Escape, Math.min(STATE_MS, Math.max(0, by - Date.now())));
       const changed = await within(
         async () => {
           const now = await started.evaluate<string[]>(LEFT_OPEN);
           return JSON.stringify(now) === before ? undefined : now;
         },
-        { ms: 2_000, poll: PAGE_POLL_MS },
+        { ms: CLOSES_MS, poll: PAGE_POLL_MS },
       );
       if (changed === undefined) break;
       open = changed;
     }
     if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
   };
+  return [hook, REST_MS + CLOSES_MS + 3_000];
 }
 
 /**

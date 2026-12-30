@@ -133,7 +133,7 @@ describe("the new work item form's question and remembered choice in the built a
     clone?.remove();
   }, STOP_MS);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("asks at a pick of one issue where no choice is remembered: Open stands on the question, its sentence and the unchecked box under it, Name and Branch stand; Create is refused, naming Open, and creates nothing; a choice made in Open keeps the box, and the question cannot be chosen back (scenarios S1 and S2)", async () => {
     await openForm();

@@ -191,7 +191,7 @@ describe("the new work item form in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("offers a generated name, and shows the branch it gives, the remote's default branch as the base, and no branch picked in the Branch menu, which disables the branch the main checkout holds", async () => {
     await app.click("#new-work-item");
@@ -645,7 +645,7 @@ describe("the new work item form in the built app", () => {
     await app.click("#work-item-issue");
     await app.until(`${ROWS}.length === 2 && document.getElementById("work-item-issue").getAttribute("aria-expanded") === "true"`, "the two open issues, listed under the field");
     // The hook this file runs after each case, called as it is after a case that failed here.
-    await atRestAfterFailure(() => app)({ task: { result: { state: "fail" } } } as unknown as TestContext);
+    await atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
     expect(await app.evaluate<boolean[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`)).toEqual([false, true]);
     await openForm();
     await app.click("#work-item-cancel");

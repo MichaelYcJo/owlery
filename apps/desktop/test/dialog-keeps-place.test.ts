@@ -103,7 +103,7 @@ describe("the two dialogs that open before their plan, in the built app", () => 
     await value(HOLD_ASKS);
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

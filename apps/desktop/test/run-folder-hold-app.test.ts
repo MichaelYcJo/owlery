@@ -16,12 +16,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
 import { HELD_EXIT, HOLD_FILE } from "../src/daemon/run-folder-hold";
 import { answers, DaemonEnded, ensureDaemon } from "../src/main/daemon-client";
-import { alive, BuiltApp, untilGone } from "./built-app";
+import { alive, BuiltApp, START_STOP_MS, untilGone } from "./built-app";
 import { openReceiverPane, RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
-import { pause, STATE_MS, until } from "./waits";
+import { CASE_MS, pause, STATE_MS, until } from "./waits";
 
 const daemonScript = (): string => join(runAppDist(), "daemon.js");
 /** The lines of the run folder's log that hold the words. */
@@ -154,7 +154,8 @@ describe("two starts of the built daemon on one run folder", () => {
   });
 });
 
-describe("a killed daemon of the built app", () => {
+// The case starts an app of its own.
+describe("a killed daemon of the built app", { timeout: CASE_MS + START_STOP_MS }, () => {
   let app: BuiltApp | undefined;
   let repository: ReturnType<typeof temporaryRepository> | undefined;
   let pane: number | undefined;

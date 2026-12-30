@@ -109,7 +109,7 @@ describe("a click on a notification in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("raises nothing of the system's in the background, and a click on the notification the page kept opens the view of the work item that waits, with the pane that waits in front, from the view of another work item", async () => {
     expect(await recorded()).toEqual([]);

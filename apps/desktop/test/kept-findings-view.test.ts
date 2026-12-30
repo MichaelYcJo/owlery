@@ -126,7 +126,7 @@ describe("the findings a stage met outside its work, in the built app", () => {
     for (const [row, step] of [[".steps .step", files], [".kept .step", kept]] as const) {
       await press(`#view-detail ${row} button.copy-issue`);
       const issue = issueText(findingIssue(step, branch, [worktree])!);
-      // A wait of the page takes a promise as come, so the clipboard is read through one the case awaits.
+      // The clipboard is read with a promise, which a wait of the page refuses, so the case awaits it at each reading.
       await until(async () => ((await app.evaluate<string>("window.owlery.clipboardText()")) === issue ? true : undefined), `the issue of ${step.does}`, { poll: PAGE_POLL_MS });
       await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(FINDING_COPIED_SAYS)})`, "the status line's sentence");
       expect(issue).not.toContain(worktree);

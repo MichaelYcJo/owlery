@@ -72,6 +72,7 @@ import {
 import { approveInApp } from "./approve-in-app";
 import { commitFile, git } from "./repositories";
 import { CASE_MS, until } from "./waits";
+import { worktreesListed } from "./worktrees-listed";
 
 describe("the menus in the built app", () => {
   startApp();
@@ -102,6 +103,8 @@ describe("the menus in the built app", () => {
   const rowWords = (id: number): Promise<string[]> => value(`[...document.querySelectorAll('${repository(id)} .fold > span')].map((part) => part.textContent)`);
   /** What git holds of a repository: its branches and its worktrees. */
   const held = (repo: string): string[] => [git(repo, "for-each-ref"), git(repo, "worktree", "list", "--porcelain")];
+  /** Whether git lists the ready worktree of the repository of `second`, or nothing where the daemon's git was adding or removing it at the reading. */
+  const readyListed = (): boolean | undefined => worktreesListed(second.repo)?.includes("locked owlery ready worktree");
 
   /** Opens a repository's menu from its "…" button, and presses the item that says `label`. */
   async function fromMenu(id: number, label: string): Promise<void> {
@@ -228,11 +231,11 @@ describe("the menus in the built app", () => {
       await openSettings();
       await app.until(state(true), "the box ticked and the ready worktree's state again");
       // The settings say "Waiting to be set up" before the daemon's git adds the worktree, so the listing is waited for.
-      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
+      await until(() => (readyListed() === true ? true : undefined), "the ready worktree listed");
       await app.click("#settings-ready");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
-      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed");
+      await until(() => (readyListed() === false ? true : undefined), "the ready worktree removed");
       await openSettings();
       await app.until(`document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)}`, "the settings saying keeping is off");
       expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
@@ -243,11 +246,11 @@ describe("the menus in the built app", () => {
       await openSettings();
       await app.until(state(true), "the dialog opened again ticked, with the ready worktree's state");
       // The worktree is listed before the turn-off, so the wait for its removal below reads a removal and not a worktree not yet added.
-      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed again");
+      await until(() => (readyListed() === true ? true : undefined), "the ready worktree listed again");
       await app.click("#settings-ready");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
-      await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed again");
+      await until(() => (readyListed() === false ? true : undefined), "the ready worktree removed again");
     } finally {
       rmSync(join(second.repo, ".worktreesetup"), { force: true });
     }
@@ -277,12 +280,12 @@ describe("the menus in the built app", () => {
     await dialogClosed("settings-dialog");
     await openSettings();
     await app.until(`document.getElementById("settings-ready").checked && document.getElementById("settings-own-command").value === "make mine" && document.getElementById("settings-ready-command").textContent === "Your setup command: make mine"`, "the setup kept and keeping on");
-    await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
+    await until(() => (readyListed() === true ? true : undefined), "the ready worktree listed");
     await typeOwn("");
     await app.click("#settings-ready");
     await app.click("#settings-submit");
     await dialogClosed("settings-dialog");
-    await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed");
+    await until(() => (readyListed() === false ? true : undefined), "the ready worktree removed");
   });
 
   it("settles a repository's releases from its settings: the box stands clear with its sentence, a Save with it ticked keeps the setting on in the daemon's store and the dialog opened again stands ticked, and a Save with it cleared takes the setting out of the store (A1 of #239)", async () => {

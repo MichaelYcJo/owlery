@@ -143,7 +143,7 @@ describe("a decision reversed after the merge, in the built app", () => {
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelectorAll("#view-detail .decision").length === 3`, "the view with its three decisions");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();
