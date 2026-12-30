@@ -127,6 +127,11 @@ describe("the read of the runs through the person's gh (H3)", () => {
     for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null, replaced: [], begun: [] });
   });
 
+  it("gives a merge the older runs that did not pass, and neither the newest of a workflow, which its judgment names, nor an older that passed or still runs (#2128 H3)", async () => {
+    const read = await readRuns(gh(answer([run(5, 11, "docs", "completed", "failure"), run(4, 10, "check", "completed", "success"), run(3, 10, "check", "completed", "cancelled"), run(2, 10, "check", "completed", "skipped"), run(1, 10, "check", "queued", null)])), HEAD);
+    expect(read.replaced).toEqual([{ name: "check", concluded: "cancelled", byFork: false }]);
+  });
+
   it("asks the runs of the head by its whole id, 100 to a page, and reads its answer", async () => {
     const read = gh(answer([run(1, 10, "check", "completed", "success")]));
     expect(await readHeadRuns(read, HEAD)).toEqual({ ended: true, why: null });
