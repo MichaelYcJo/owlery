@@ -104,9 +104,25 @@ answerer: before the preflight: the orchestrator, by the section Orchestrator: t
 state: open
 ```
 
+```aicd
+unverified: 14
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 10
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 15
+item: S49 on the real path: a filter that the session's own global git configuration names, whose program is a script of the tree, leaves no mark outside the sandbox while a crafter's session of the real Claude Code runs, and Owlery's commit after it starts the main checkout's copy (the printed object filter reads session empty and daemon main)
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
+state: open
+```
+
 ## Not done
 
-- **Phase 10 of `frame/plan.md`, on what Claude Code's own process starts before a role session's first command, is not built.**
+- **What the person's own shell setup starts in the worktree still runs outside the sandbox at an agent's start.** Claude Code starts the person's shell once, to keep its setup for each command. Which folder it starts there was not seen: the run of `role:refusal:crafter:build` prints it as `shells`. A setup that runs a file of the folder it starts in, or that puts a relative folder on `PATH` again, could start what a stage wrote.
+- **A file of the worktree that git's configuration includes is refused a crafter's commands and not its file tools**, whose rule names `.git` and `.gitattributes` alone (`role-grants.ts#verdictOn`). A configuration has to name one linked worktree by its full path for it, as a row of `frame/design.md` *Cases left out* says, which names #2086.
+- **Three kinds of include are not among the files a crafter's commands are refused**: a path that opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads; one in a submodule's own configuration; and one that a person adds while the session runs, since the files are read as it starts.
 - **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
