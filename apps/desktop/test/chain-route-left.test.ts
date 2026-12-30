@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
-import { routingText } from "../src/daemon/chain/routing";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { PARKED_SAYS, reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { issueRecordText } from "../src/daemon/issue-record";
@@ -131,6 +131,36 @@ describe("a judgment of the route the daemon's end cut before its commit", () =>
   });
 });
 
+/** A judgment of the route as Owlery itself writes one over the routing given, which the orchestrator did not make. */
+const forged = (text: string): string => judgedRoutingText(text, { route: "whole", grounds: "Another's.", look: null }, null, TODAY);
+const OVER = `${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
+
+describe("a judgment of the route written into the routing by somebody else, in the very form Owlery writes one", () => {
+  it("stops the chain before a session of the orchestrator starts, and is neither committed nor written over (#2037 S17)", async () => {
+    const { c, worktree, id, routed, orchestrators } = await left("direct");
+    const text = forged(routingOf(worktree));
+    write(worktree, ROUTING, text);
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "stopped")).says).toContain(OVER);
+    expect([orchestrators(), head(worktree), routingOf(worktree)]).toEqual([0, routed, text]);
+  });
+
+  it("stops the chain of the next daemon where it stands in place of the one whose commit a hook refused, which that daemon commits once it stands there again (#2037 S17)", async () => {
+    const stood = await left("direct");
+    const routing = await cut(stood);
+    const text = forged(atHead(stood.worktree, ROUTING));
+    write(stood.worktree, ROUTING, text);
+    const { c, orchestrators } = await stood.next();
+    expect((await c.chain(stood.id, "stopped")).says).toContain(OVER);
+    expect([orchestrators(), head(stood.worktree), routingOf(stood.worktree)]).toEqual([0, stood.routed, text]);
+    write(stood.worktree, ROUTING, routing);
+    c.messages.length = 0;
+    expect(await c.startChain(stood.id)).toBe("done");
+    expect((await c.chain(stood.id, "rested")).says).toBe(reviewedSays(0));
+    expect([orchestrators(), judgments(stood.worktree), atHead(stood.worktree, ROUTING), status(stood.worktree)]).toEqual([0, 1, routing, []]);
+  });
+});
+
 describe("a judgment of the route whose commit a hook refused", () => {
   it("stops the chain with git's reason, and a person's start then commits it and starts no session of the orchestrator (S3)", async () => {
     const { c, worktree, id, orchestrators } = await left("direct");
@@ -240,6 +270,17 @@ describe("a judgment of the route in a pane, where the worktree's routing holds 
     const kept = await handed.refused();
     expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}`, left: [] });
     expect([atHead(handed.repo, PANE_ROUTING), judgments(handed.repo), status(handed.repo)]).toEqual([kept, 1, []]);
+  });
+
+  it("is somebody else's where the orchestrator did not make it: `owed` and `route` refuse with that sentence and leave the file (#2037 S17)", async () => {
+    const on = await pane();
+    const text = forged(readFileSync(on.routing, "utf8"));
+    writeFileSync(on.routing, text);
+    const before = head(on.repo);
+    for (const call of [["owed"], ["route"], ["route", on.answered("inspection")]]) {
+      expect(await on.run(call), call.join(" ")).toMatchObject({ code: 1, out: "", err: expect.stringContaining(`${PANE_ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`) as string });
+    }
+    expect([head(on.repo), readFileSync(on.routing, "utf8")]).toEqual([before, text]);
   });
 
   it("is a person's where they edited it or the routing alone: `owed` refuses with the sentence the daemon's chain stops with, writes no prompt and leaves the edit, and hands the prompt once the edit is taken back (S14)", async () => {

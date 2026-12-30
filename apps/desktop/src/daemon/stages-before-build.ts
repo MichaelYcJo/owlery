@@ -39,8 +39,9 @@ import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prereq
 import type { Release } from "../shared/protocol-release";
 import { releaseOrderSays, versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
-import { type LeftRoute, judgmentOf, lookOwed, routingLeft } from "./route-left";
+import { type LeftRoute, judgmentOf, lookOwed, routingLeft, waitingJudgment } from "./route-left";
 import type { PickedIssue } from "./issues";
+import { heldJudgment, holdJudgment, judgmentWaitsFile, letJudgmentGo } from "./judgment-waits";
 import { framerQuestions } from "./frame-questions";
 import { writeRecordFile } from "./record-writer";
 import { rootOf } from "./records-place";
@@ -337,7 +338,10 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * edit of the routing (`docs/aicd.md` *A work item's route*), and an edit
  * not committed yet is the person's word on its way. It compares the two
  * again in the worktree's turn, before it writes, so an edit saved while
- * the commit waited is refused the same way. A change outside the
+ * the commit waited is refused the same way. Before it writes the routing it
+ * writes that this judgment waits and what it says (`judgment-waits.ts`), by
+ * which the next run knows it for Owlery's, and removes that once the commit
+ * stands. A change outside the
  * work item's directory is no refusal: the judgment made after a creation
  * runs while the person builds, and the commit holds the records alone.
  *
@@ -404,20 +408,23 @@ export async function recordRouteJudgment(place: Place, standing: Standing, skel
   let wrote = false;
   // The person's look is a step only where something stands to look at.
   const step = judged.route === "direct" && owed.built ? lookStep({ route: "direct", grounds: judged.grounds, look: judged.look }) : null;
+  const [held, waits] = [await judgmentWaitsFile(worktree), waitingJudgment(stood, text)];
   // Read again in the worktree's turn: an edit saved, or committed, while the commit waited for its turn is neither written over nor committed with the judgment.
   const write = (): void => {
     if (repositoryFileText(file) !== stood) throw new Error(overEditSays(worktree, file));
     // The record's text is made before anything is written, so a record that takes neither refuses the commit with the routing as it stood.
     const owes = asks.length === 0 && step === null ? null : routeOwes(directory, asks, () => step);
     wrote = owes?.asked === true;
+    holdJudgment(held, waits);
     writeRecordFile(worktree, file, text);
     if (owes !== null && owes.text !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), owes.text);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write, refused }, inTurn);
+  letJudgmentGo(held);
   return wrote;
 }
 
-/** Why nothing is written into or committed of a routing that holds a person's change no commit holds. */
+/** Why nothing is written into or committed of a routing that holds a change no commit holds which Owlery's own judgment is not. */
 function overEditSays(worktree: string, file: string): string {
   return `${relative(worktree, file)} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
 }
@@ -454,15 +461,17 @@ function routeOwes(directory: string, asks: readonly NewBatchQuestion[], step: (
 
 /**
  * The judgment of the route an earlier run wrote into the worktree's
- * `routing.md` and did not commit (`route-left.ts#routingLeft`), with the
+ * `routing.md` and did not commit (`route-left.ts#routingLeft`), by what the
+ * worktree holds of it (`judgment-waits.ts`), with the
  * file's text, or null where the file holds what the head's does. It throws
- * a `ChainStop` where the file holds any other change, which is a person's.
+ * a `ChainStop` where the file holds any other change, a judgment somebody
+ * else wrote there among them.
  * It writes nothing.
  */
 export async function leftRoute(place: Pick<Place, "worktree" | "directory">, standing: Pick<Standing, "head">): Promise<{ judgment: LeftRoute; text: string } | null> {
   const file = join(place.directory, ROUTING_FILE);
   const text = repositoryFileText(file);
-  const left = routingLeft((await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "", text);
+  const left = routingLeft((await fileAt(place.worktree, standing.head, relative(place.worktree, file))) ?? "", text, await heldJudgment(place.worktree));
   if (left.is === "same") return null;
   if (left.is === "edit" || text === null) throw new ChainStop(overEditSays(place.worktree, file));
   return { judgment: left.judgment, text };
@@ -504,6 +513,7 @@ export async function commitLeftRoute(place: Place, standing: Standing, skeleton
     if (owes.text !== null) writeRecordFile(worktree, join(directory, RECORD_FILE), owes.text);
   };
   await commitRecords(place, [file], ROUTE_SUBJECT, { write }, inTurn);
+  letJudgmentGo(await judgmentWaitsFile(worktree));
   return { route: left.judgment.route, asked };
 }
 

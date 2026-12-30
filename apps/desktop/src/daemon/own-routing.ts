@@ -3,16 +3,17 @@
 // anything somebody else wrote there, so the file waits. Owlery writes the
 // file for a renamed branch, for its judgment of the route, for a change of
 // the route in the work item's view, and for the route and the models the
-// person's answers in the batch chose. The text decides, as `route-left.ts`
-// reads a judgment: the change is Owlery's where those writers give that very
-// text, byte for byte, from the head's, with the values read back from the
-// worktree's own text, and a text no writer gives again reads as another's.
+// person's answers in the batch chose. The text decides: the change is
+// Owlery's where those writers give that very text, byte for byte, from the
+// head's, with the values read back from the worktree's own text, and a text
+// no writer gives again reads as another's.
 //
 // The values are held against what Owlery keeps, where it keeps them: a change
 // in the view counts only while the store holds one (`StoredWorkItem.routeChange`,
 // which stands until a commit holds the change), and a route or a model of the
-// batch only as the record answers it. A judgment of the route is kept nowhere
-// but in this file, so the bytes of one read as Owlery's, whoever wrote them.
+// batch only as the record answers it. A judgment of the route counts only as
+// the one Owlery holds that waits to be committed (`judgment-waits.ts`), so one
+// a hand or a pane's session wrote reads as another's, whatever its bytes.
 //
 // The line the person's word on a wait adds (`daemon-wait-word.ts`) is none
 // of these: that word is refused over a loose file and is committed at once,
@@ -30,7 +31,8 @@ import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import { owedWords, readDecisionRecord } from "./decision-record-text";
 import { textAsCommitted } from "./given-back";
 import { repositoryFileText } from "./repository-file";
-import { judgmentOf, judgmentWritten } from "./route-left";
+import { heldJudgment } from "./judgment-waits";
+import { type JudgmentWaits, isHeldJudgment, judgmentOf, judgmentWritten } from "./route-left";
 import { chosenModels, routeRows, withBranch, withModels } from "./routing-declaration";
 
 /** What the person's answers of the batch set, each by its option's label: the route, or null for none, and the model of each stage. */
@@ -115,14 +117,15 @@ function routeWrites(head: string, worktree: string, answered: string | null, vi
  * since a change of the route takes out models a judgment put in. `record` is
  * the work item's record of decisions in the worktree, which holds the answers
  * those writes come from, `committed` the head's, and `viewed` whether the
- * store holds a change of the route in the view that no commit holds.
+ * store holds a change of the route in the view that no commit holds. `waits`
+ * is what Owlery holds of a judgment of the route that waits, or null for none.
  *
  * A stage's model is written as the worktree's text holds it: the answered one
  * named, or the stage left out, as Owlery leaves out a model the stage runs on
  * without a row. A stage left out whose answer a commit holds already, and
  * which the text before named on that very model, is somebody's change.
  */
-export function ownRouting(head: string, worktree: string, record: string | null, committed: string | null, viewed: boolean): boolean {
+export function ownRouting(head: string, worktree: string, record: string | null, committed: string | null, viewed: boolean, waits: JudgmentWaits | null): boolean {
   if (worktree === head) return true;
   const rows = routeRows(worktree);
   if (rows === null) return false;
@@ -137,7 +140,7 @@ export function ownRouting(head: string, worktree: string, record: string | null
     }
     return withModels(text, choice);
   };
-  const judgment = judgmentOf(rows);
+  const judgment = isHeldJudgment(waits, head, worktree) ? judgmentOf(rows) : null;
   const named = rows.models.reads ? [...rows.models.choice.keys()] : [];
   // An answer that left a judged stage out took its model from the row and not from the judgment's `applies:` lines, so the judgment is read with that stage named and without.
   const judges: Write[] = judgment === null ? [] : [named, [...named, ...models.map(({ stage }) => stage)]].map((stages) => (text) => judgmentWritten(text, worktree, judgment, rows.left?.judged?.day ?? "", new Set(stages)));
@@ -175,7 +178,8 @@ export async function routingStands(worktree: string, directory: string, viewed:
   if (now === head && staged === head) return { is: "same", head, text };
   const record = repositoryFileText(join(directory, RECORD_FILE));
   const committed = answersOf(record).models.length === 0 ? null : await fileAt(worktree, "HEAD", recordPath);
-  if (staged === null || ![now, staged].every((each) => ownRouting(head, each, record, committed, viewed))) return { is: "other", head, text };
+  const waits = await heldJudgment(worktree);
+  if (staged === null || ![now, staged].every((each) => ownRouting(head, each, record, committed, viewed, waits))) return { is: "other", head, text };
   return { is: now === head ? "same" : "own", head, text };
 }
 

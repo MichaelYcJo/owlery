@@ -1,16 +1,19 @@
 // Whose change a work item's `routing.md` holds where its worktree and the
 // branch's head hold different texts of it: a judgment of the route Owlery
 // wrote and no commit holds, because the daemon ended before the commit or
-// because git or a hook refused it, or a person's edit. The text alone
-// decides. It is Owlery's where the writer of a judgment
-// (`stages-before-build.ts#recordRouteJudgment`) gives that very text from
-// the head's and from what the `route` block says, and a person's otherwise.
+// because git or a hook refused it, or somebody else's change. It is Owlery's
+// where Owlery holds that a judgment of its own waits to be committed over that
+// head and says what this one says (`judgment-waits.ts`), and where the writer
+// of a judgment (`stages-before-build.ts#recordRouteJudgment`) gives that very
+// text from the head's and from what the `route` block says. A judgment nobody
+// at Owlery made is somebody else's change in whatever form it stands.
 // The module also reads whether a record of decisions holds the step to look
 // at the change that such a judgment owes.
 //
 // The module takes texts and gives values. It reads no file, runs no git and
 // writes nothing. `stages-before-build.ts` reads the files and commits what
 // is found.
+import { createHash } from "node:crypto";
 import { type OrchestratorRoute, lookStep } from "./chain/judgments";
 import { JUDGED_ROWS, judgedRoutingText, modelQuestions } from "./chain/routing";
 import { oneLine, readDecisionRecord } from "./decision-record-text";
@@ -25,29 +28,57 @@ export interface LeftRoute {
   read: string | null;
 }
 
-/** What the worktree's routing holds beside the head's: the same text, a judgment Owlery left, or a person's change. */
+/** What Owlery holds of a judgment of the route that waits to be committed (`judgment-waits.ts`): the hash of the head's routing it was written over, and what it says (`judgmentSays`). */
+export interface JudgmentWaits {
+  over: string;
+  says: string;
+}
+
+/** What the judgment of a routing says, as one line of JSON: the route its rows name, and its block's day, commit read, grounds and lines of models. Null where the text holds no judgment (`judgmentOf`). The rest of the file is no part of it, so it stays what it was where the branch's name or an answer's model is written into the file after it. */
+export function judgmentSays(text: string): string | null {
+  const rows = routeRows(text);
+  const judgment = rows === null ? null : judgmentOf(rows);
+  if (judgment === null) return null;
+  const recommends = routeRecommends(text).map(({ stage, model, grounds }) => [stage, model, grounds]);
+  const applies = routeApplies(text).map(({ stage, model, from, grounds }) => [stage, model, from, grounds]);
+  return JSON.stringify({ ...judgment, day: rows?.left?.judged?.day, recommends, applies });
+}
+
+/** What Owlery holds of the judgment it writes over the head's routing, from the head's text and the judged one. It throws where the judged one holds no judgment. */
+export function waitingJudgment(head: string, judged: string): JudgmentWaits {
+  const says = judgmentSays(judged);
+  if (says === null) throw new Error("the routing holds no judgment of the route");
+  return { over: hashOf(head), says };
+}
+
+/** Whether the judgment in the worktree's text is the one Owlery holds: it waits over the very routing the head holds, and it says the same. */
+export function isHeldJudgment(waits: JudgmentWaits | null, head: string, worktree: string): boolean {
+  return waits !== null && waits.over === hashOf(head) && waits.says === judgmentSays(worktree);
+}
+
+const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+/** What the worktree's routing holds beside the head's: the same text, a judgment Owlery left, or somebody else's change. */
 export type RoutingLeft = { is: "same" } | { is: "judgment"; judgment: LeftRoute } | { is: "edit" };
 
 /**
- * What the worktree's text of a routing is beside the head's. It is a
- * judgment Owlery left where its `route` block holds a judgment, its `Review`
+ * What the worktree's text of a routing is beside the head's, `waits` being
+ * what Owlery holds of a judgment that waits, or null for none. It is a
+ * judgment Owlery left where it is the one Owlery holds (`isHeldJudgment`): its
+ * `route` block holds that judgment, its `Review`
  * and `Inspection` rows name a route the orchestrator judges, and the whole
  * text equals, byte for byte, the head's with that judgment written in: the
  * block's day, commit read, grounds and `recommends:` lines as it says them,
  * its `applies:` lines after those of the head it keeps, and the models of
  * the lines the judgment added in the `Models` row, which names none of
  * their stages at the head. Every other text that differs from the head's
- * is a person's change, a worktree that holds no routing among them.
- *
- * Those values are read back from the worktree's own text, the route from
- * its two rows, since the block does not name it. So a person's edit of such
- * a value alone in a judgment left there, to one the writer could have
- * written, as of the two rows to another route or of the grounds, reads as
- * the judgment Owlery left, with the person's value.
+ * is somebody else's change: a worktree that holds no routing, a judgment
+ * Owlery holds none of, and one of Owlery's with a value of it edited, the
+ * route in the two rows among them.
  */
-export function routingLeft(head: string, worktree: string | null): RoutingLeft {
+export function routingLeft(head: string, worktree: string | null, waits: JudgmentWaits | null): RoutingLeft {
   if (worktree === head) return { is: "same" };
-  if (worktree === null) return { is: "edit" };
+  if (worktree === null || !isHeldJudgment(waits, head, worktree)) return { is: "edit" };
   const rows = routeRows(worktree);
   const judgment = rows === null ? null : judgmentOf(rows);
   if (judgment === null) return { is: "edit" };

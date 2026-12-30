@@ -13,7 +13,7 @@
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changedInView, routingText } from "../src/daemon/chain/routing";
+import { changedInView, judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { routeRows, withBranch } from "../src/daemon/routing-declaration";
@@ -47,11 +47,13 @@ const TAKES_OUT: [string, (worktree: string, file: string, own: string) => void]
 
 const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
 const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
-/** The directory of a work item with a routing of the whole Owl Chain and the record given, both committed. */
-function recorded(workItem: WorkItem, name: string, record: string) {
+/** A judgment of the route as Owlery itself writes one over a routing that leaves the route to the orchestrator, which nobody at Owlery made. */
+const forged = (text: string): string => judgedRoutingText(text, { route: "inspection", grounds: "One file.", look: null }, null, DAY);
+/** The directory of a work item with a routing of the whole Owl Chain, or of the route given, and the record given, both committed. */
+function recorded(workItem: WorkItem, name: string, record: string, route: "whole" | "left" = "whole") {
   const directory = withDirectory(workItem, name);
   const file = join(directory, "routing.md");
-  writeFileSync(file, routingText(name, branchOf(workItem), DAY, null, { route: "whole", destination: "stop", answered: DAY }));
+  writeFileSync(file, routingText(name, branchOf(workItem), DAY, null, { route, destination: "stop", answered: DAY }));
   writeFileSync(join(directory, RECORD_FILE), record);
   git(workItem.worktree, "add", "agentory");
   git(workItem.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
@@ -60,13 +62,14 @@ function recorded(workItem: WorkItem, name: string, record: string) {
 }
 
 describe("a word of the person's beside a change of the routing Owlery did not write", () => {
-  it.each<[string, (text: string) => string]>([
+  it.each<[string, (text: string) => string, ("whole" | "left")?]>([
     ["a route and a note of its own", (text) => `${text.replace("| Review | through the review chain |", "| Review | straight to the PR |")}${NOTE}`],
     ["the very text a change in the view writes, which nobody made there", (text) => changedInView(text, { route: "inspection", destination: "pull-request" }, "One file.", DAY)],
-  ])("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it: %s (#2037 S17)", async (_left, edits) => {
+    ["the very text of a judgment of the route, which the orchestrator did not make", forged, "left"],
+  ])("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it: %s (#2037 S17)", async (_left, edits, route) => {
     const { c, workItems } = await withStoredWorkItems(stored(["Reversed"]), WAITS);
     const a = workItems[0]!;
-    const of = recorded(a, "1-reversed", withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }));
+    const of = recorded(a, "1-reversed", withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), route);
     writeFileSync(of.file, edits(of.text));
     const left = readFileSync(of.file, "utf8");
     const before = commitsIn(a.worktree);
@@ -75,6 +78,18 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect(newest(a.worktree)).toMatchObject({ subject: "chore: record the person's reversal of decision 1", paths: [of.record] });
     await rests(c, a.id, null);
     expect([atHead(a.worktree, of.routing), readFileSync(of.file, "utf8"), status(a.worktree)]).toEqual([of.text, left, [` M ${of.routing}`]]);
+  });
+
+  it("is refused where it is an answer that would change a file that holds a judgment of the route the orchestrator did not make, with nothing written (#2037 S18)", async () => {
+    const given = await withStoredWorkItems(stored(["Answered", "Beside"]), WAITS);
+    const [b, a] = given.workItems as [WorkItem, WorkItem];
+    const of = recorded(a, "1-answered", withBatchQuestion("", ROUTE), "left");
+    const { c } = await handedOver(given, [[a.id, b.id]], WAITS);
+    writeFileSync(of.file, forged(of.text));
+    const [bytes, before] = [bytesIn(of.directory), commitsIn(a.worktree)];
+    c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Whole Owl Chain" }] });
+    expect(await c.message("error", (m) => m.requestId === 1)).toMatchObject({ message: `Nothing was written: your answer changes ${of.routing}, which holds a change Owlery did not write. Commit the file, or take out that change alone, and answer again.` });
+    expect([bytesIn(of.directory), commitsIn(a.worktree)]).toEqual([bytes, before]);
   });
 
   it("is refused where it is an answer that would change the file, with nothing written in any work item of the request, and taken once the change is committed; an answer that changes nothing there is taken beside it (#2037 S18)", async () => {
@@ -339,6 +354,18 @@ describe("a word of the person's beside a change of the routing Owlery did not w
 });
 
 describe("a change Owlery writes into a routing that holds another", () => {
+  it("waits where it is a change of the route in the view over a judgment of the route the orchestrator did not make, which stands as it stood (#2037 S18)", async () => {
+    const { c, workItems, made } = await withStoredWorkItems(stored(["Rerouted"]), WAITS);
+    const a = workItems[0]!;
+    onOwlChain(made, [a.worktree]);
+    const of = recorded(a, "1-rerouted", "# Decisions\n", "left");
+    writeFileSync(of.file, forged(of.text));
+    const before = commitsIn(a.worktree);
+    await change(c, 1, a.id, { route: "review", destination: "stop" }, "Two files.");
+    await routeRests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
+    expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, forged(of.text)]);
+  });
+
   it("waits where it is a change of the route in the view, saying which file and leaving it as it stood, and is committed once the change is committed (#2037 S18)", async () => {
     const { c, made, runDir, workItems } = await withStoredWorkItems(stored(["Rerouted"]), WAITS);
     const a = workItems[0]!;

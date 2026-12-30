@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { type BatchRoute, changedInView, judgedRoutingText, rerouted, routingText } from "../src/daemon/chain/routing";
 import { withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import { answersMove, answersOf, ownRouting } from "../src/daemon/own-routing";
+import { type JudgmentWaits, judgmentSays, waitingJudgment } from "../src/daemon/route-left";
 import { withBranch, withModels, withWordInView } from "../src/daemon/routing-declaration";
 import { modelsWritten } from "../src/daemon/word-taken";
 import { JUDGED_LABEL } from "../src/shared/protocol-route";
@@ -55,6 +56,10 @@ const WRITES = {
 } as const;
 type WriteName = keyof typeof WRITES;
 const names = Object.keys(WRITES) as WriteName[];
+/** What Owlery holds where it wrote the judgment the text holds, if any, over that head. */
+const wrote = (head: string, text: string): JudgmentWaits | null => (judgmentSays(text) === null ? null : waitingJudgment(head, text));
+/** `ownRouting` where a judgment in the text is Owlery's own. */
+const own = (head: string, text: string, record: string | null, committed: string | null, viewed: boolean): boolean => ownRouting(head, text, record, committed, viewed, wrote(head, text));
 /** Two of them, one after the other, where the first leaves what the second is made over: a judgment needs a route left to the orchestrator. */
 const pairs = names.flatMap((one) => names.filter((other) => other !== one && (other !== "judgment" || !["view", "route in the batch"].includes(one))).map((other): [WriteName, WriteName] => [one, other]));
 
@@ -64,17 +69,17 @@ describe("a change of the routing that no commit holds", () => {
       for (const name of names) {
         const text = WRITES[name](head);
         expect(text, name).not.toBe(head);
-        expect(ownRouting(head, text, ANSWERED, null, true), name).toBe(true);
+        expect(own(head, text, ANSWERED, null, true), name).toBe(true);
       }
     }
   });
 
   it("is Owlery's own where it says a change in the view only while the store holds one, and each other write without (#2037 S17)", () => {
-    for (const name of names) expect(ownRouting(HEAD, WRITES[name](HEAD), ANSWERED, null, false), name).toBe(!["view", "left in the view"].includes(name));
+    for (const name of names) expect(own(HEAD, WRITES[name](HEAD), ANSWERED, null, false), name).toBe(!["view", "left in the view"].includes(name));
   });
 
   it.each(pairs)("is Owlery's own where two of its writers made it: %s, then %s (#2037 S17)", (one, other) => {
-    for (const head of [HEAD, JUDGED]) expect(ownRouting(head, WRITES[other](WRITES[one](head)), ANSWERED, null, true)).toBe(true);
+    for (const head of [HEAD, JUDGED]) expect(own(head, WRITES[other](WRITES[one](head)), ANSWERED, null, true)).toBe(true);
   });
 
   it("is Owlery's own for each choice of the view and each route of the batch, whatever the grounds and the day (#2037 S17)", () => {
@@ -82,25 +87,25 @@ describe("a change of the routing that no commit holds", () => {
       for (const destination of ["stop", "pull-request", "merge"] as const) {
         if (route === "review" && destination !== "stop") continue;
         const text = changedInView(HEAD, { route, destination }, "Why? Grounds: it is \"small\" and\nstays so", "2027-01-31");
-        expect(ownRouting(HEAD, text, null, null, true), `${route} ${destination}`).toBe(true);
+        expect(own(HEAD, text, null, null, true), `${route} ${destination}`).toBe(true);
         // A second change over the first, whose line stands under the first's.
-        expect(ownRouting(HEAD, changedInView(text, { route: "whole", destination: "stop" }, "Two files.", NEXT), null, null, true), `${route} ${destination}, then another`).toBe(true);
+        expect(own(HEAD, changedInView(text, { route: "whole", destination: "stop" }, "Two files.", NEXT), null, null, true), `${route} ${destination}, then another`).toBe(true);
       }
     }
     // A change the head holds the very line of already, the same choice made again that day after another one.
     const [first, back] = [changedInView(HEAD, { route: "whole", destination: "stop" }, GROUNDS, DAY), (text: string): string => changedInView(changedInView(text, { route: "left", destination: "merge" }, GROUNDS, DAY), { route: "whole", destination: "stop" }, GROUNDS, DAY)];
-    expect(ownRouting(first, back(first), null, null, true)).toBe(true);
+    expect(own(first, back(first), null, null, true)).toBe(true);
     const stops = HEAD.replace("open the pull request", "stop before the pull request");
-    for (const route of ["whole", "inspection", "review", "direct"] as const) expect(ownRouting(stops, rerouted(stops, route, NEXT), record({ route: JUDGED_LABEL[route] }), null, true), route).toBe(true);
+    for (const route of ["whole", "inspection", "review", "direct"] as const) expect(own(stops, rerouted(stops, route, NEXT), record({ route: JUDGED_LABEL[route] }), null, true), route).toBe(true);
   });
 
   it("is Owlery's own where an answer took a stage's model out of the row, of a judgment no commit holds too (#2037 S17)", () => {
     const kept = record({ models: { build: "Sonnet" } });
     const out = choose(JUDGED, { build: "sonnet" }, ["build"]);
     expect(out).not.toContain("| Models |");
-    expect([ownRouting(JUDGED, out, kept, null, true), ownRouting(HEAD, out, kept, null, true)]).toEqual([true, true]);
+    expect([own(JUDGED, out, kept, null, true), own(HEAD, out, kept, null, true)]).toEqual([true, true]);
     // The answer stands in a commit, and the head's row still names the stage on the model it answered: nothing of Owlery's takes it out any more.
-    expect(ownRouting(JUDGED, out, kept, kept, true)).toBe(false);
+    expect(own(JUDGED, out, kept, kept, true)).toBe(false);
   });
 
   it.each(names)("is somebody else's where a change stands beside Owlery's: %s (#2037 S17)", (name) => {
@@ -115,22 +120,35 @@ describe("a change of the routing that no commit holds", () => {
       };
       for (const [what, changed] of Object.entries(besides)) {
         expect(changed, what).not.toBe(text);
-        expect(ownRouting(head, changed, ANSWERED, null, true), `${name}, ${what}`).toBe(false);
+        expect(own(head, changed, ANSWERED, null, true), `${name}, ${what}`).toBe(false);
       }
     }
   });
 
   it("is somebody else's where it says an answer the record does not hold, a choice no window offers, or declares no route (#2037 S17)", () => {
     const answered = record({ route: JUDGED_LABEL.whole, models: { round: "Haiku" } });
-    for (const none of [answered, null]) expect([ownRouting(HEAD, WRITES["route in the batch"](HEAD), none, null, true), ownRouting(HEAD, WRITES["models in the batch"](HEAD), none, null, true)]).toEqual([false, false]);
+    for (const none of [answered, null]) expect([own(HEAD, WRITES["route in the batch"](HEAD), none, null, true), own(HEAD, WRITES["models in the batch"](HEAD), none, null, true)]).toEqual([false, false]);
     const view = WRITES.view(HEAD);
-    expect(ownRouting(HEAD, view.replace('"Stop at the branch"', '"Go on"'), ANSWERED, null, true)).toBe(false);
-    expect([ownRouting(HEAD, "", ANSWERED, null, true), ownRouting("", HEAD, ANSWERED, null, true)]).toEqual([false, false]);
+    expect(own(HEAD, view.replace('"Stop at the branch"', '"Go on"'), ANSWERED, null, true)).toBe(false);
+    expect([own(HEAD, "", ANSWERED, null, true), own("", HEAD, ANSWERED, null, true)]).toEqual([false, false]);
     // The rows alone, with no line that says who changed them.
-    expect(ownRouting(HEAD, HEAD.replace("| Merge | the person |", "| Merge | Owlery |"), ANSWERED, null, true)).toBe(false);
+    expect(own(HEAD, HEAD.replace("| Merge | the person |", "| Merge | Owlery |"), ANSWERED, null, true)).toBe(false);
   });
 
-  it("is no change where the texts are one", () => expect(ownRouting(HEAD, HEAD, null, null, true)).toBe(true));
+  it("is somebody else's where it holds a judgment of the route that Owlery holds none of, or another of, whatever its bytes, alone and beside a write of Owlery's (#2037 S17)", () => {
+    for (const head of [HEAD, JUDGED]) {
+      const forged = judge(head, "review");
+      const held: [string, JudgmentWaits | null][] = [["none", null], ["another route", waitingJudgment(head, judge(head, "inspection"))], ["other grounds", waitingJudgment(head, forged.replace(GROUNDS, "Two files."))], ["over another head", waitingJudgment(withBranch(head, "owlery/other"), forged)]];
+      for (const [what, waits] of held) {
+        for (const text of [forged, WRITES.name(forged), WRITES["models in the batch"](forged)]) expect(ownRouting(head, text, ANSWERED, null, true, waits), what).toBe(false);
+      }
+      expect(ownRouting(head, forged, ANSWERED, null, true, waitingJudgment(head, forged))).toBe(true);
+      // No judgment stands in these, so none has to be held.
+      for (const name of names.filter((each) => each !== "judgment")) expect(ownRouting(head, WRITES[name](head), ANSWERED, null, true, null), name).toBe(true);
+    }
+  });
+
+  it("is no change where the texts are one", () => expect(own(HEAD, HEAD, null, null, true)).toBe(true));
 });
 
 describe("whether answers would be lost by a commit without the routing", () => {

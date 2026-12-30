@@ -276,8 +276,8 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * (`handed`). The judgment of the route is handed the same way, but where
  * the worktree's routing holds one an earlier run left uncommitted
  * (`stages-before-build.ts#leftRoute`): it then prints `left`, the route
- * that one names, with `LEFT_ROUTE_SAYS`, and writes no prompt; and over a
- * person's change of the routing no commit holds it refuses with the
+ * that one names, with `LEFT_ROUTE_SAYS`, and writes no prompt; and over any
+ * other change of the routing no commit holds it refuses with the
  * sentence the daemon's chain stops with, and writes none either. For the step `fix-pass` it also prints `chains`: each open
  * finding of the round at a chain's third finding, as the chain's findings
  * oldest first, each `round-<N>#<n>` and the open finding last
