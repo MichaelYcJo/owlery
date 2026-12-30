@@ -36,5 +36,5 @@ Issue #2061. No test got a longer limit, and none that failed is run again.
 
 - **A test that runs git after a commit of Owlery's waits until that commit has ended.** Git moves the branch before it takes its lock on the staged files away. So `git log` already showed the commit while git still refused the test's own `git add` or `git rm`. Two tests of `daemon-unruled-questions.test.ts` could fail there. They now wait for `commitsEnded` of `daemon-run.ts`, and `docs/testing.md` has the rule.
 - **A merge that the test expects is judged once the refused commit is known.** One row of `finding-step-merge.test.ts` could have its merge judged while Owlery was still trying a commit, and nothing in the test judged it again.
-- **Tests that read a session at work keep it at work until they have read it.** Nine test files gave the session a fraction of a second, which a busy machine could use up first.
-- **The tests of a commit that never ends read which signals were sent, not how long the end took.** They are in `worktree-stands.test.ts` and `daemon-word.test.ts`.
+- **Tests that read a session at work keep it at work until they have read it.** A session, a pane or a gate's command worked there for a set time, from a fraction of a second to a few seconds, which a busy machine could use up first. In four more tests, the session's own time limit could end it before the test did.
+- **The tests of a commit that never ends read which signals were sent, and no longer fail where the end took long.** They are in `worktree-stands.test.ts` and `daemon-word.test.ts`.
