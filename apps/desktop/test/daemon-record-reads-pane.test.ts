@@ -20,7 +20,8 @@ describe("the decisions made without asking", () => {
     // The session of the other work item stays at work until the case has read what the decision sent.
     let goesOn = (): void => {};
     const read = new Promise<void>((resolve) => (goesOn = resolve));
-    const { d, url, c, workItems, sessions } = await withWorkItems(["Decided for", "Goes on"], { now: () => 1234, roleAdapter: fakeAdapter({ work: () => read }) });
+    // The daemon's own read of git stays away, since its lists would carry the decision too.
+    const { d, url, c, workItems, sessions } = await withWorkItems(["Decided for", "Goes on"], { now: () => 1234, commitPollMs: 60_000, roleAdapter: fakeAdapter({ work: () => read }) });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
