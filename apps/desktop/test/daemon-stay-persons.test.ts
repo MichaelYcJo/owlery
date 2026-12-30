@@ -21,7 +21,7 @@ import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { branchOf, git } from "./repositories";
 import { REFUSES, signsThrough } from "./signing-program";
-import { exit, leaves, NO_EXIT, pullRequests, type Run, RUNS, stored, staying, waits } from "./stay-merges";
+import { exit, leaves, mergeWaits, NO_EXIT, pullRequests, type Run, RUNS, staying, stored, waits } from "./stay-merges";
 import { pause, until } from "./waits";
 import { BASE, checkRun, cleanups, delegated, urlOf, watching } from "./watch-merge-cases";
 
@@ -69,10 +69,12 @@ describe("a daemon with no client and a merge the lists show as held for the per
     onOwlChain({ repo }, []);
     git(repo, "update-ref", "refs/remotes/origin/main", "main");
     git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-    await until(() => (JSON.stringify(waits(w)) === JSON.stringify([{ is: "merge", workItemId: w.first.id }]) ? true : undefined), "the wait for the first merge", { read: () => waits(w) });
+    await until(() => (JSON.stringify(mergeWaits(w)) === JSON.stringify([{ is: "merge", workItemId: w.first.id }]) ? true : undefined), "the wait for the first merge", { read: () => waits(w) });
     signsThrough(w.first.worktree, REFUSES);
     expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toMatchObject({ type: "done" });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.personHold === "commit" ? true : undefined));
+    // The workflow run counts as a check that runs, so the daemon ends only once it has ended too.
+    w.gh.unset("runs");
     w.c.socket.close();
     await exit(exits);
     expect([exits, stored(w), pullRequests(w)[0]?.personHold, pullRequests(w)[0]?.heldForPerson]).toEqual([["idle"], ["open", "open"], undefined, undefined]);
@@ -138,8 +140,13 @@ describe("a daemon with no client and a merge whose inspection the base alone la
     await leaves(run, id);
     expect(anew()).toBe(0);
     base(after);
+    await until(() => (mergeWaits(run).length === 0 && program.said().length > 0 ? true : undefined), "the end of the wait for the merge, and the notice of the lapse", { read: () => [waits(run), program.said()] });
+    // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
+    w.gh.unset("runs");
     await exit(exits);
-    expect([exits, stored(run), pullRequests(run)[0]?.personHold, program.said()]).toEqual([["idle"], ["open", "open"], undefined, [[{ title, body: "Inspection lapsed" }]]]);
+    // The second work item's own checks passed once its run ended, which finishes it.
+    await until(() => (program.said().length >= 2 ? true : undefined), "the notice of each work item", { read: () => program.said() });
+    expect([exits, stored(run), pullRequests(run)[0]?.personHold, program.said()]).toEqual([["idle"], ["open", "open"], undefined, [[{ title, body: "Inspection lapsed" }], [{ title: w.workItems[1]!.title, body: "Finished" }]]]);
     // The reads of the pull request go on in the process of the case, and none of them has the branch read again.
     const [times, read] = [anew(), views()];
     await until(() => (views() > read + 2 ? true : undefined), "three more reads of the pull request");

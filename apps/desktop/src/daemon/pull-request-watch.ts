@@ -19,7 +19,7 @@ import type { PersonHold, PullRequest, RecordHold } from "../shared/protocol-git
 import type { RouteChoice } from "../shared/protocol-route";
 import type { MergeOwed, MergeReads } from "./chain/pull-request";
 import { type HeadBeside, type UnreadCounts, headApartSays } from "./chain/says";
-import { ASKED_OPEN_SAYS, LET_GO_SAYS, type MergeCall, type OpenAfter, TOOK_SAYS, UNKNOWN_SAYS, askedBefore, asksAt } from "./merge-end";
+import { ASKED_OPEN_SAYS, LET_GO_SAYS, type MergeCall, type OpenAfter, TOOK_SAYS, UNKNOWN_SAYS, askedAt, askedBefore, asksAt } from "./merge-end";
 import type { QueueRead } from "./merge-queue";
 import type { BranchReading } from "./daemon-work-items";
 import { owedWords, readDecisionRecord } from "./decision-record-text";
@@ -271,7 +271,7 @@ export interface MergeAsk extends Pick<OpenAfter, "personHold" | "took"> {
 /** The merge GitHub took that the stored pull request (`stored`) says, for a daemon that started since and holds none of its own asks, or null where it says none at the address and the base the read gave: the hold it stores says that GitHub took the merge or let it go, and its head and checks are those the merge was asked at, as each later read at others would have judged the merge anew. So a daemon that starts again asks no second merge of a pull request that stands in a merge queue. */
 export function tookBefore(stored: PullRequest | null, viewed: Pick<PullRequest, "url" | "base">): MergeAsk | null {
   if (stored === null || stored.url !== viewed.url || stored.base !== viewed.base) return null;
-  const asked = asksAt(stored.head, stored);
+  const asked = askedAt(stored);
   if (stored.personHold === "queue") return { asked, held: LET_GO_SAYS, personHold: "queue", took: true };
   return stored.held?.startsWith(TOOK_SAYS) === true ? { asked, held: TOOK_SAYS, took: true } : null;
 }
@@ -351,7 +351,7 @@ export function endedBefore({ oneHead, listed, facts, read }: { oneHead: boolean
   return ["folder", "branch", ...(read ? BEFORE_READS : facts ? BEFORE_CHECKS : [...(oneHead ? ["head" as const] : []), ...(listed !== undefined && listed <= 1 ? ["several" as const] : [])])];
 }
 
-/** The holds the reads of GitHub for a merge found ended, each by a read of its own that came through, whatever became of the others: the reviews hold nothing, a merge method is allowed, the head holds the base's tip, and every workflow run of the head has ended and passed, which ends a hold on a check, or the one GitHub does not list still holds it (`unlisted`). */
+/** The holds the reads of GitHub for a merge found ended, each by a read of its own that came through, whatever became of the others: the reviews hold nothing, a merge method is allowed, the head holds the base's tip, and nothing of the head's workflow runs holds the merge, which ends a hold on a check, or the one GitHub does not list still holds it (`unlisted`). */
 export function readsEnded({ reviews, method, tip, runs }: MergeReads, unlisted: boolean): readonly Ended[] {
   return [...(reviews.holds ? [] : ["changes" as const]), ...(method.method === null ? [] : ["method" as const]), ...(tip.holds ? ["local" as const, "base" as const, "start" as const] : []), ...(runs.ended && !unlisted ? ["check" as const] : [])];
 }
@@ -404,7 +404,7 @@ function holdKept(before: PullRequest, read: PullRequest, past: Past): boolean {
   if (personHold === "head") return read.head === before.head;
   if (personHold === "several" || personHold === "body") return read.pushed !== read.head;
   if (personHold === "check") return checksStand(before, read);
-  if (personHold === "queue") return asksAt(read.head, read) === asksAt(before.head, before) && read.base === before.base;
+  if (personHold === "queue") return askedAt(read) === askedAt(before) && read.base === before.base;
   if (personHold === "call" || personHold === "base") return read.head === before.head && read.base === before.base;
   return !(personHold === "into" || personHold === "local" || personHold === "method" || personHold === "start") || read.base === before.base;
 }

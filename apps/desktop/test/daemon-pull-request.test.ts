@@ -82,7 +82,7 @@ describe("the watch of an open pull request", () => {
     return newest?.workItems[0]?.pullRequest;
   };
 
-  it("reads the pull request at a client's hello and again while its checks run, with one call of gh and no agent, and holds neither the Mac nor a session for it", async () => {
+  it("reads the pull request at a client's hello and again while its checks run, with one gh pr view and no agent, and holds neither the Mac nor a session for it", async () => {
     const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")]));
     const c = await client(w.url);
     const pending = await c.until(() => (pullRequestIn(c)?.checks === "pending" ? pullRequestIn(c) : undefined));
@@ -91,7 +91,7 @@ describe("the watch of an open pull request", () => {
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     const passed = await c.until(() => (pullRequestIn(c)?.checks === "passed" ? pullRequestIn(c) : undefined));
     expect(passed?.list).toEqual([{ name: "inspection", state: "passed", link: "https://github.com/owner/project/runs/inspection" }]);
-    // Each read is the one call, and none started a session or held the Mac.
+    // Each read is the one call, beside the read of the head's workflow runs once the check passed (`GhStandIn#runReads`), and none started a session or held the Mac.
     for (const call of w.gh.calls()) expect(call).toEqual(VIEW);
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
     expect((await c.message("ready")).headless).toEqual([]);
@@ -885,7 +885,7 @@ describe("the watch of an open pull request", () => {
     return { before: inbox?.type === "inbox" ? inbox.workItems[0]?.pullRequest : inbox?.type, last };
   };
 
-  it("reads the pull request again at a `readLists` with one call of gh, though its next read is a minute off, and answers with what that call gave once it ended", async () => {
+  it("reads the pull request again at a `readLists` with one gh pr view, though its next read is a minute off, and answers with what that call gave once it ended", async () => {
     // An answer that waited for the bound and not for the call's end would come after the case's wait for `done`.
     const w = await watched({ listsWaitMs: 60_000 });
     // The read at the daemon's start takes the stand-in's answer where none is set, the pull request open with no check, so the hello's read of the check passed changes the lists, whose inbox says that read ended.

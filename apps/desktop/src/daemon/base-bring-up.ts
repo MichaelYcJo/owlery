@@ -94,8 +94,8 @@ export function behindSays(base: string, ahead: string): string {
  * `given`, whether the read could judge the merge and found that the routing
  * at the branch's head and the person's choice in the window still give
  * Owlery the merge into that base; and where it did, `cleared`, whether the
- * inspection is cleared at the head, and `checks`, the checks GitHub gave for
- * the pull request.
+ * inspection is cleared at the head, and `checks`, what the lists say
+ * of the pull request's checks (`PullRequest.checks`).
  */
 export type TurnRead = { given: false } | { given: true; cleared: boolean; checks: PullRequest["checks"] };
 

@@ -218,9 +218,9 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | ({ owed: fals
  * base's rules allow (#918's H1), only where the reviews were read and no
  * request for changes stands among them (#1436's *Scope* item 1,
  * `merge-reviews.ts`), the head holds the base's tip (H4) or lacks only
- * commits of it that change nothing (`base-adds-nothing.ts`, #1696), and every
- * newest run of each workflow of GitHub's Actions at the head ended and passed
- * (H3). Where it does not, `says` is the first that fails. A request for
+ * commits of it that change nothing (`base-adds-nothing.ts`, #1696), and no
+ * run of GitHub's Actions at the head can still judge the merge
+ * (`merge-runs.ts#runsForMerge`). Where it does not, `says` is the first that fails. A request for
  * changes waits for a person's answer on GitHub, so it is the first of the
  * holds of `reads`, as in a work item's merge
  * (`chain/pull-request.ts#mergeOwed`), and its sentence is the close's own
@@ -254,7 +254,7 @@ export function closeMergeOwed({ defaultBranch, number, pullRequest, opened, uns
   if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? held(closeSays.changesHeld(pullRequest.number, reads.reviews.changes), "changes") : held(reads.reviews.why, "read");
   if (reads.method.method === null) return held(reads.method.why, reads.method.disallowed === true ? "held" : "read");
   if (!reads.tip.holds) return held(reads.tip.why, reads.tip.behind === null ? "read" : "held");
-  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "failed" ? "check" : reads.runs.reason === "unread" ? "read" : "itself");
+  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "running" ? "itself" : reads.runs.reason === "unread" ? "read" : "check");
   return { owed: true, method: reads.method.method };
 }
 

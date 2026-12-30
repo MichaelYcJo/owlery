@@ -46,14 +46,16 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     w.gh.set(`checks-${String(w.second.id)}`, "[]");
     w.gh.unset("runs");
     clock.now += STAY_LIMIT_MS;
-    await until(() => (program.runs().length > 0 ? true : undefined), "the program's run as the daemon ends");
+    await until(() => (program.runs().length > 0 && stored(w)[0] === "merged" ? true : undefined), "the last read's merge, and the program's run as the daemon ends", { read: () => [stored(w), program.said()] });
     // A wait that measures time on purpose: an exit that waits for no program would have come within it.
     await pause(NO_EXIT, "no exit while the program shows the notice");
     expect([exits, stored(w)]).toEqual([[], ["merged", "open"]]);
     writeFileSync(join(folder, "shown"), "");
     await exit(exits);
-    expect([exits, program.said()]).toEqual([["wait limit"], [[{ title: w.second.title, body: STOPPED_WAITING.merge }]]]);
-    expect(program.runs()[0]!.map(({ id }) => id.split(":")[3])).toEqual([`work-item/${String(w.second.id)}`]);
+    // The last read also finds the workflow run of each head over, which finishes both, and says so beside the wait that stopped.
+    const told = program.runs().flat().filter(({ body }) => body !== "Finished");
+    expect([exits, told.map(({ title, body }) => ({ title, body }))]).toEqual([["wait limit"], [{ title: w.second.title, body: STOPPED_WAITING.merge }]]);
+    expect(told.map(({ id }) => id.split(":")[3])).toEqual([`work-item/${String(w.second.id)}`]);
   });
 
   /** Ends the daemon's stay for the merges of both work items at the limit, with the program for notifications given, the first work item muted where the case says, and gives the lines the daemon wrote to its log of what was not shown. */

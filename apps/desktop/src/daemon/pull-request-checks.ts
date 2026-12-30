@@ -138,13 +138,8 @@ const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pen
  * `statusCheckRollup`, with the events of their workflow runs `events` gives
  * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, and read
  * pending where it reads failed and `unplaced-checks.ts#waitingForRerun`
- * names it for the jobs `unplaced` gives, which no runner took; the
- * result `none` where the list is empty, `failed` where one check failed, `pending` where
- * none failed and one is pending, and `passed` otherwise, a neutral or a
- * skipped check counting with the passed ones. `CHECKS_KEPT` of them are kept,
- * the failed ones first, then the pending, the neutral, the skipped and the
- * passed ones, each kind in the order GitHub lists them, with the count of
- * them all.
+ * names it for the jobs `unplaced` gives, which no runner took; with what
+ * `checksRead` makes of them.
  */
 export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>, unplaced: Unplaced = NONE_UNPLACED): Pick<PullRequest, "checks" | "list" | "listCount"> {
   const kept = newestRuns(rollup, events);
@@ -153,10 +148,23 @@ export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string,
     const check = checkOf(entry, place);
     return check.state === "failed" && waiting.has(entry) ? { ...check, state: "pending" } : check;
   });
+  return checksRead(all, all.length);
+}
+
+/**
+ * The result, the kept list and the count of a pull request's checks: the
+ * result `none` where the list is empty, `failed` where one check failed, `pending` where
+ * none failed and one is pending, and `passed` otherwise, a neutral or a
+ * skipped check counting with the passed ones. `CHECKS_KEPT` of them are kept,
+ * the failed ones first, then the pending, the neutral, the skipped and the
+ * passed ones, each kind in the order given, with `listCount` the count of
+ * them all.
+ */
+export function checksRead(all: readonly PullRequestCheck[], listCount: number): Pick<PullRequest, "checks" | "list" | "listCount"> {
   const has = (state: PullRequestCheck["state"]): boolean => all.some((check) => check.state === state);
   const checks = all.length === 0 ? "none" : has("failed") ? "failed" : has("pending") ? "pending" : "passed";
   const list = all.map((check, index) => ({ check, index })).sort((a, b) => LISTED_FIRST[a.check.state] - LISTED_FIRST[b.check.state] || a.index - b.index);
-  return { checks, list: list.slice(0, CHECKS_KEPT).map(({ check }) => check), listCount: all.length };
+  return { checks, list: list.slice(0, CHECKS_KEPT).map(({ check }) => check), listCount };
 }
 
 

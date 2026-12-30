@@ -27,7 +27,7 @@ import { testRunnerAt } from "./test-runner";
 import type { WatchWaits } from "./watch-waits";
 
 /** What the stage takes of the daemon and of the pull request's subject, each by name, as `daemon-pull-request.ts` states each. */
-export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "ledger" | "isClosed" | "chainSet" | "pullRequestDue" | "workItems">, Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "unreadOf" | "storeRead"> {
+export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "ledger" | "isClosed" | "chainSet" | "pullRequestDue" | "workItems">, Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "runs" | "unreadOf" | "storeRead"> {
   options: Pick<PullRequestOptions, "now" | "prPollMs">;
   mergedMeanwhile: Pick<MergedMeanwhile, "beforeCreate">;
   replaced: PullRequestCommentsSubject["replaced"];
@@ -142,9 +142,10 @@ export class PullRequestStage {
       body = this.uses.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
       const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.uses.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.uses.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), runner, this.uses.unreadOf(item.id)) });
+      const { read, ofRuns } = await this.uses.runs.reader(cli, item.id).among(viewed);
       if (this.uses.isClosed()) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
-      this.uses.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
+      this.uses.storeRead(item.id, { ...read, pushed: head, readAt: now(), failure: null }, ofRuns);
       this.uses.replaced(item.id);
       // GitHub lists the checks a push starts some seconds after it, so the watch reads the pull request again after the shorter wait, whatever this read gave.
       this.uses.pullRequestDue.set(item.id, Date.now() + (this.uses.options.prPollMs ?? PR_POLL_MS));
