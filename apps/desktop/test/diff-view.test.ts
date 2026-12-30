@@ -23,12 +23,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { PAGE_POLL_MS, until } from "./waits";
 import { NOTHING_READ } from "./answered-acts";
 import { KEYS } from "./built-app-presses";
@@ -156,6 +156,7 @@ describe("the Changes tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines and a line holding a carriage return as the file holds them and says where a file lost its last newline, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
     // The view is opened once its line shows the inspection the daemon read at the branch's head, so it opens to its sheet.
@@ -275,13 +276,16 @@ describe("the Changes tab in the built app", () => {
     await app.evaluate(`window.holdOfDiff = ${JSON.stringify(refused)}`);
     await app.click("#back .finding .places .open");
     await app.until(`window.heldOfDiff.length === ${String(refused.length)} && ${fileRefused ? "document.querySelector('#changes .finding-reading')" : file}`, "the reads the folder goes under held back, and each other one answered");
-    renameSync(shown.worktree, away);
-    await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
     const says = `[...document.querySelectorAll("#changes .finding-refused, #changes .fix-refused")].map((said) => said.textContent)`;
-    // Each is asked for once more, since a list told that the folder is gone while the first ask was on its way, and then waits for the next change.
-    await app.until(`${says}.length === ${fileRefused ? "2" : "1"} && window.sentOfDiff.every(({ requestId }) => window.answeredOfDiff.has(requestId))`, "the refusals in their halves, with no read on its way");
-    expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
-    renameSync(away, shown.worktree);
+    renameSync(shown.worktree, away);
+    try {
+      await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
+      // Each is asked for once more, since a list told that the folder is gone while the first ask was on its way, and then waits for the next change.
+      await app.until(`${says}.length === ${fileRefused ? "2" : "1"} && window.sentOfDiff.every(({ requestId }) => window.answeredOfDiff.has(requestId))`, "the refusals in their halves, with no read on its way");
+      expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
+    } finally {
+      renameSync(away, shown.worktree);
+    }
     await app.until(`${file} && ${fix} && ${says}.length === 0`, "the finding's file and the fix's diff once the folder is back");
     const after = await sent();
     // A refusal of a read that a later ask took the place of is said nowhere.

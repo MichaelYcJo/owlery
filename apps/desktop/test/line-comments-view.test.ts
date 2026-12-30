@@ -17,13 +17,13 @@
 // commented on, and last a file of four hundred lines.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { looseSays } from "../src/daemon/comment-send";
 import { sentSays, spanSays } from "../src/renderer/view/line-comments";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, FRAMES_PAST, START_STOP_MS, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, START_STOP_MS, STOP_MS } from "./built-app";
 import { NOTHING_READ } from "./answered-acts";
 import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
@@ -203,6 +203,7 @@ describe("the line comments of the Changes tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("comments on a line and on a span by pointer, a removed line at the span's start among it, and on a line and a span by keyboard, draws each under its last line and counts it, edits one from its card, shows another window's edit in its card, and removes one from the list, asks once at two presses of Save or Remove, gives the button back where a removal is refused, gives a screen reader each line's control, takes each file's controls as one stop of Tab that the arrows move within, and shows the daemon's sentence where a send meets uncommitted work (acceptance rows 1, 2, 4 and 9)", async () => {
     await openChanges("story.txt");

@@ -22,11 +22,13 @@ import { findingOpening } from "./view/diff";
 let backDrawn: string | undefined;
 // What the back asked the daemon while it is in front, and the answers: the work item, the key it was asked at (./view/inspection, `backKey`), what held the work item then, each request, each answer, and the daemon's refusal of either. The answers are let go when a pane comes in front or the view is left.
 export let backAsked: { workItemId: number; key: string; hold: HoldAtAsk; recordsRequest: number; ledgerRequest: number; records: BackRecords | null; ledger: { entries: LedgerEntry[]; unread: number } | null; refusal: string | null } | undefined;
+// The sheet as it stands on the screen: its work item, the back and the large inspection it is drawn from, and the records they were composed from. It stays while the back asks for its answers anew, and a press on it acts on what it shows, so no press waits for the answers and none meets what came since. None stands before both readings first answered, where either was refused, and once a pane comes in front or the view is left.
+let standing: { workItemId: number; sheet: Back; place: InspectionShown; records: BackRecords } | null = null;
 // The role whose place of the approval line the person pressed last in the view on screen: the sheet marks its stages and the right column lights its commits' marks. It is kept until another place is pressed, a pane comes in front or the view is left.
 export let picked: Role | null = null;
-// Whether the sheet scrolls to the first part it marks once both readings have answered: a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
+// Whether the sheet owes the scroll to the first part it marks (`showBack`): a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
 let scrollOwed = false;
-// The records the person asked to see under the sheet's lines, by each line's key (`stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and when the sheet is asked for again, since the head they were read at may say otherwise now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
+// The records the person asked to see under the sheet's lines, by each line's key (`stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet. Once a standing sheet is drawn from answers asked for anew, they stay and are read again (`readShownAgain`), since the head they were read at may hold another text now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
 const recordsShown = new Map<string, RecordShown[]>();
 const recordAsks = new Map<number, { key: string; path: string } | null>();
 export const back = byId("back");
@@ -38,26 +40,38 @@ export const back = byId("back");
  * work item yet, a later list gives another key, or either was refused and
  * what holds the work item has changed since (./shared, `asksAgain`), as it
  * asks again for each record shown under a line that was refused. While a
- * second ask waits, the back drawn from the first answers stays, and a list
- * that changes nothing the back draws draws nothing again. The sheet marks the
- * picked role's stages, or says at its head that it holds none, and once both
- * readings have answered after a press of a place it scrolls to the first
- * part it marks, once.
+ * second ask waits, the back stands as the first answers gave it
+ * (`standing`), so only a press changes it, and a list that changes nothing
+ * the back draws draws nothing again. The sheet marks the picked role's
+ * stages, or says at its head that it holds none, and after a press of a
+ * place it scrolls to the first part it marks, once: at once where a sheet
+ * stands, and with the answers where none stands yet or the one that stands
+ * holds no stage of the role.
  */
 export function showBack(workItem: WorkItem): void {
   const key = backKey(workItem);
   if (backAsked?.workItemId !== workItem.id || backAsked.key !== key || asksAgain(workItem.id, backAsked.hold, backAsked.refusal !== null)) {
     backAsked = { workItemId: workItem.id, key, hold: holdAtAsk(workItem.id), recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
-    dropRecords();
+    if (standing?.workItemId !== workItem.id) {
+      standing = null;
+      dropRecords();
+    }
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
-  for (const [key, records] of recordsShown) for (const record of records) if (record.text === null && asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
-  const shown = backShown(backAsked);
-  if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
-  const place = placeShown(workItem);
-  const noStage = picked === null || typeof shown === "string" || backAsked.records === null ? null : noStageSays(shown, backAsked.records.head, picked);
-  const drawn = JSON.stringify([workItem.id, shown, place, picked, noStage, [...recordsShown]]);
+  for (const [key, records] of recordsShown) for (const record of records) if (asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
+  const answered = backShown(backAsked);
+  if (answered !== BACK_READING) {
+    const stood = standing?.records;
+    standing = typeof answered === "string" || backAsked.records === null ? null : { workItemId: workItem.id, sheet: answered, place: placeShown(workItem), records: backAsked.records };
+    if (standing !== null && standing.records !== stood) readShownAgain(workItem.id, standing.sheet, backAsked.recordsRequest);
+  } else if (standing === null && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
+  const shown = standing?.sheet ?? answered;
+  const place = standing?.place ?? placeShown(workItem);
+  const noStage = picked === null || standing === null ? null : noStageSays(standing.sheet, standing.records.head, picked);
+  // What a record shows, and not when it was asked for, so one read again to the same text is drawn no second time and a selection in it stays.
+  const texts = [...recordsShown].map(([line, records]) => [line, records.map(({ path, text, cut, refusal }) => [path, text, cut, refusal])]);
+  const drawn = JSON.stringify([workItem.id, shown, place, picked, noStage, texts]);
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
@@ -65,7 +79,8 @@ export function showBack(workItem: WorkItem): void {
     // A drawing keeps the keyboard on a line's "Show the record" and on a finding's place, as when a record's text arrives.
     keepKeyboard(back, () => back.replaceChildren(...parts));
   }
-  if (scrollOwed && typeof shown !== "string") {
+  // A sheet that stands and holds no stage of the role may hold one once the answers it waits for come, so its scroll waits for them.
+  if (scrollOwed && standing !== null && (answered !== BACK_READING || noStage === null)) {
     scrollOwed = false;
     back.querySelector(".marked, .no-stage")?.scrollIntoView({ block: "start" });
   }
@@ -77,13 +92,47 @@ function dropRecords(): void {
   for (const requestId of recordAsks.keys()) recordAsks.set(requestId, null);
 }
 
+/** Lets go of the records shown under the line of the key `key` and of the answers that wait for them. */
+function hideRecord(key: string): void {
+  recordsShown.delete(key);
+  for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
+}
+
 /** Asks the daemon for the text of a record shown under the line of the key `key`, in place of its request that waits. */
 function askRecord(workItemId: number, key: string, record: RecordShown): void {
   for (const [requestId, asked] of recordAsks) if (asked?.key === key && asked.path === record.path) recordAsks.set(requestId, null);
   const requestId = request();
   recordAsks.set(requestId, { key, path: record.path });
   record.hold = holdAtAsk(workItemId);
+  record.asked = requestId;
   send({ type: "readRecordFile", requestId, workItemId, path: record.path });
+}
+
+/** A record of a line whose text was not asked for yet. */
+function unread(workItemId: number, path: string): RecordShown {
+  return { path, hold: holdAtAsk(workItemId), asked: 0, text: null, cut: false, refusal: null };
+}
+
+/**
+ * Reads again each record shown under a line of a sheet drawn from new
+ * answers, whose first request was `since`: each path the line names now is
+ * asked for, but one asked for after `since`, whose answer is no older than
+ * the sheet. The text on the screen stays until its new one comes. The
+ * records of a line that names none now, or that the sheet no longer holds,
+ * go.
+ */
+function readShownAgain(workItemId: number, sheet: Back, since: number): void {
+  const paths = new Map([...sheet.before, ...sheet.rounds.flatMap((round) => round.stages), ...sheet.after].map((line) => [stageKey(line), line.record]));
+  for (const [key, records] of [...recordsShown]) {
+    const named = paths.get(key) ?? [];
+    if (named.length === 0) {
+      hideRecord(key);
+      continue;
+    }
+    const now = named.map((path) => records.find((record) => record.path === path) ?? unread(workItemId, path));
+    recordsShown.set(key, now);
+    for (const record of now) if (record.asked < since) askRecord(workItemId, key, record);
+  }
 }
 
 /**
@@ -94,11 +143,9 @@ function askRecord(workItemId: number, key: string, record: RecordShown): void {
  */
 function showRecord(workItemId: number, line: StageLine): void {
   const key = stageKey(line);
-  if (recordsShown.has(key)) {
-    recordsShown.delete(key);
-    for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
-  } else {
-    const records: RecordShown[] = line.record.map((path) => ({ path, hold: holdAtAsk(workItemId), text: null, cut: false, refusal: null }));
+  if (recordsShown.has(key)) hideRecord(key);
+  else {
+    const records: RecordShown[] = line.record.map((path) => unread(workItemId, path));
     recordsShown.set(key, records);
     for (const record of records) askRecord(workItemId, key, record);
   }
@@ -114,16 +161,15 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   recordAsks.delete(requestId);
   if (asked === undefined || asked === null) return true;
   const records = recordsShown.get(asked.key);
-  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut, refusal: null })));
+  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, text: null, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut, refusal: null })));
   const workItem = viewed();
   if (placeInFront === "back" && workItem !== undefined) showBack(workItem);
   return true;
 }
 
-/** A press of a finding's place on the sheet: the Changes tab comes in front on the finding's file, as the round's records the sheet holds name it (./view/diff, `findingOpening`). */
+/** A press of a finding's place on the sheet: the Changes tab comes in front on the finding's file, as the records the sheet on the screen was composed from name it (./view/diff, `findingOpening`), also while the sheet waits for its answers anew, so the press opens the finding the person saw. */
 function openPlace(workItemId: number, round: number, finding: number, place: number): void {
-  const records = backAsked?.workItemId === workItemId ? backAsked.records : null;
-  const opening = records === null ? null : findingOpening(records, round, finding, place);
+  const opening = standing?.workItemId === workItemId ? findingOpening(standing.records, round, finding, place) : null;
   if (opening === null) return;
   openFinding(workItemId, opening);
 }
@@ -141,6 +187,7 @@ export function pickPlace(role: Role): void {
 export function dropBack(): void {
   backAsked = undefined;
   backDrawn = undefined;
+  standing = null;
   scrollOwed = false;
   dropRecords();
   delete back.dataset.workItem;
@@ -182,10 +229,11 @@ export function setPicked(role: Role | null): void {
   picked = role;
 }
 
-/** A record's text as the sheet shows it under a stage's line: its path, what held the work item as it was last asked for, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+/** A record's text as the sheet shows it under a stage's line: its path, what held the work item as it was last asked for, that request's number, or 0 before the first, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
 interface RecordShown {
   path: string;
   hold: HoldAtAsk;
+  asked: number;
   text: string | null;
   cut: boolean;
   refusal: string | null;

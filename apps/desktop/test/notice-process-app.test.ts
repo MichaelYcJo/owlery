@@ -8,10 +8,10 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { noticeId, notifierOf } from "../src/daemon/notifier";
 import { notifierText } from "../src/main/notice-process";
-import { alive, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
+import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
 import { runApp, runAppDist } from "./run-app";
@@ -53,6 +53,7 @@ describe("the app's own program that shows notices, beside the app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   /** Says to the main process what Electron says at the start a click made, and in the running app at a click. */
   const click = (opens: string, folder = runDir): string => `electron.app.emit("ready", {}, ${JSON.stringify({ identifier: noticeId(folder, opens) })})`;

@@ -19,11 +19,12 @@
 // an agent.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MARKER } from "../src/shared/protocol-repository";
 import { answered, listDrawnAt } from "./answered-acts";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
+import { chainClears, chainStopsAtInspector } from "./chain-stages";
 import { commitAll, write } from "./chain-work-item";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { type RoleStandIn, roleStandIn } from "./role-stand-in";
@@ -170,6 +171,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("shows New inspection after the lapsed inspection's words, keeps the sentence of a refused press under the button with no chain started, and starts the chain at the next press, which takes the sentence away (acceptance rows 1 and 9)", async () => {
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapsed inspection and its control at the view's foot");
@@ -189,7 +191,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     // With the change gone, the press starts the chain, which stops at its first stage that starts an agent. The stopped chain leaves the inspection lapsed, so the button stands again, on, with no sentence under it.
     rmSync(join(worktree, "notes.txt"));
     await press("#view-inspection .new-inspection button");
-    await app.until(`document.getElementById("inspection-says").textContent !== "" && !document.querySelector("#view-inspection .new-inspection").hidden`, "the stopped chain's sentence and the control at the view's foot");
+    await chainStopsAtInspector(app);
     expect(await drawn()).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "" });
   });
 
@@ -248,7 +250,8 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app.until(`document.querySelector("${BAR} .new-inspection").hidden && document.querySelector("#view-inspection .new-inspection").hidden && document.querySelector(${JSON.stringify(BAR)}).hidden === false`, "no control in the bar's place or at the foot while the chain runs, and the place still saying the lapse");
     expect({ head: git(twice, "rev-parse", "HEAD").trim(), sessions: roles.prompts.length }).toEqual({ head: handHead, sessions: 0 });
     letGo();
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "the inspection cleared again, and no control in the bar or at the foot");
+    await chainClears(app, roles);
+    await app.until(`document.querySelector(${JSON.stringify(BAR)}).hidden && document.querySelector("#view-inspection .new-inspection").hidden`, "no control in the bar's place or at the foot, once the inspection cleared again");
     // The inspector's session alone ran, and its verdict clears the head the two commits by hand left.
     expect(roles.prompts.length).toBe(1);
     expect(git(twice, "show", `HEAD:agentory/threads/${TWICE_RECORDS}/inspection.md`)).toContain(`target: ${handHead} against`);
@@ -290,7 +293,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     expect(await until(() => (storedChain()?.stages.length === 2 ? storedChain() : undefined), "the chain stored with a second stage")).toEqual({ state: "running", stages: [["gate", "failed"], ["gate", "working"]] });
     letGo();
     // The gate passes, and the inspector's session fails, so the chain stops again and the same way on stands again.
-    await app.until(`!document.querySelector("#view-inspection .new-inspection").hidden`, "the control at the foot once the chain stopped again");
+    await chainStopsAtInspector(app);
     expect(await drawn()).toMatchObject({ ...stands, refusal: "" });
     expect(storedChain()).toEqual({ state: "stopped", stages: [["gate", "failed"], ["gate", "finished"], ["inspection", "failed"]] });
   });
