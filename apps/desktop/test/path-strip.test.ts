@@ -205,6 +205,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     };
     const at = (says: string): number[] => words.flatMap((each, index) => (each.endsWith(says) ? [index + 1] : []));
     const [withheld, cleared] = read;
+    expect([withheld!.gate, withheld!.inspection, cleared!.gate, cleared!.inspection].map((commit) => commit.slice(0, 7)).filter((commit, each, all) => all.indexOf(commit) === each)).toHaveLength(4);
     // The sheet holds more below each of the earlier two, so each comes to its very top.
     await linesOf(at("Tests passed")[0]!, withheld!.gate);
     await linesOf(at("Inspection withheld")[0]!, withheld!.inspection);
@@ -270,14 +271,20 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.until(nodesAre(MOVED), "the path at the head the branch is at");
     // A list that changes neither the head nor the records asks for nothing and draws nothing: the nodes are the same elements.
     await value(`document.querySelector("${NODES} > .press").focus()`);
-    await value(`window.__late.stood = document.activeElement`);
+    await value(`window.__late.left = 0; window.__late.stood = document.activeElement; document.activeElement.addEventListener("blur", () => (window.__late.left += 1))`);
     await value(`window.__late.stands = window.__late.lists`);
     await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(LONG.id)} ? { ...each, title: "Another title" } : each)) }))(JSON.parse(window.__late.lists))))`);
     await app.until(viewOf("Another title"), "the list taken");
-    expect(await value(`[document.activeElement === window.__late.stood, window.__late.stood.isConnected]`)).toEqual([true, true]);
+    expect(await value(`[document.activeElement === window.__late.stood, window.__late.left]`)).toEqual([true, 0]);
     expect(await sent("readPath")).toHaveLength(2);
     await value(`window.__late.hand(window.__late.stands)`);
     await app.until(viewOf(LONG.title), "the work item's own title again");
+    // The step that has the keyboard goes into a group as the path grows, and the keyboard goes with it.
+    await keep();
+    await app.click(await node("Review 3 1 problem"));
+    for (const number of [7, 8]) scene(LONG).review(number);
+    await app.until(`[...document.querySelectorAll("${NODES}")].at(-1).textContent === "Review 8 no problem"`, "the eighth review");
+    expect(await value(KEYBOARD)).toBe("Reviews 3–4 1 problem");
   });
 
   it("says why no record is read where the folder and the branch are gone, and takes the daemon's next answer after a refusal (S33)", async () => {
@@ -346,8 +353,10 @@ describe("the path of a work item under its approval line, in the built app", ()
       await app.until(at(id), "the next line");
     }
     await keptBack(1);
+    // The answer for a line the person has left says nothing of the one they stopped at.
     await hand("path");
     await keptBack(1);
+    expect(await value(`document.querySelector("${PREVIEW}")?.hidden ?? true`)).toBe(true);
     expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).toEqual([lines[1], lines.at(-1)]);
     await hand("path");
   });
@@ -372,7 +381,7 @@ describe("the path of a work item under its approval line, in the built app", ()
         await openView(each);
         await app.until(`document.querySelector("${NODES}")`, `the strip of ${each.title}`);
         if (each === LONG) {
-          await showEvery(18);
+          await showEvery(20);
         }
         for (const width of [1440, 900, 720]) {
           await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: width === 720 ? 2 : 1, mobile: false });
