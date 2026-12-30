@@ -3,9 +3,10 @@
 // A daemon that ends takes every pane with it and has the window load anew, so
 // a failure that named the page alone hid what had ended: the hosted failure
 // of issue #305 did, and its daemon's log was not kept. The daemons of one run
-// folder append to one `daemon.log` (`src/main/daemon-client.ts#startOne`),
-// each writes there how it stopped, and one that starts after a daemon that
-// wrote no stop of its own names that one (`src/daemon/stop-record.ts`).
+// folder append to one `daemon.log` (`src/main/daemon-client.ts#startOne`). A
+// daemon that stops writes there why, and one that starts while `daemon.json`
+// still names a daemon that no longer answers names that one there
+// (`src/daemon/stop-record.ts`).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -59,7 +60,8 @@ export class DaemonEnds {
    * daemon has ended, and none for a daemon whose process still runs, as one
    * that wrote its stop and has not finished it. A daemon that was killed
    * leaves no line until the next one starts, and `daemon.json` still names
-   * it, so the clause then gives its id and says that no line tells how.
+   * it, so the clause then gives its id and says that no line tells how. A
+   * daemon killed before it wrote `daemon.json` left neither, and is not seen.
    */
   clause(): string {
     const lines = this.log().subarray(this.from).toString("utf8").split("\n");

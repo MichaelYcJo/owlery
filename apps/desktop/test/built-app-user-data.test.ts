@@ -14,7 +14,7 @@ import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
 import { CASE_MS } from "./waits";
 
-// Each case starts an app of its own, and most of them stop it.
+// Each case makes a start of the app, and stops the app where the start succeeds.
 describe("the user data folder the built app's harness removes", { timeout: CASE_MS + START_STOP_MS }, () => {
   let app: BuiltApp | undefined;
   const cleanups: (() => void)[] = [];
