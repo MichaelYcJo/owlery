@@ -188,11 +188,13 @@ describe("the second thread of a stop", () => {
   });
 
   it("waits while a reading holds a git that deletes, takes one that gives nothing for no end of it, and ends the rest its time after the last that held it (S23)", async () => {
-    const did = await endOver([[REMOVES], null, [REMOVES, READS], [READS]]);
+    // The readings that give nothing last longer than the wait for a git that deletes no more.
+    const nothing = Array.from({ length: 5 }, () => null);
+    const did = await endOver([[REMOVES], ...nothing, [REMOVES, READS], [READS]]);
     const reads = did.indexOf("ends 3");
     expect(did.slice(0, reads).every((one) => one === "reads")).toBe(true);
-    // The three that held it or gave nothing, and at least one after them.
-    expect(reads).toBeGreaterThanOrEqual(4);
+    // The ones that held it or gave nothing, and at least one after them.
+    expect(reads).toBeGreaterThanOrEqual(nothing.length + 3);
     expect(did.at(-1)).toBe("kill");
   });
 
