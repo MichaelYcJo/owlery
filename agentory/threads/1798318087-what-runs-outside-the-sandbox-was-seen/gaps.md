@@ -133,7 +133,8 @@ state: open
 unverified: 17
 item: Whether the real Claude Code refuses a crafter's command a link on the way to an included file, at the link's own place (#2207): four links that lead into the main checkout, to a folder, to a link and to a file that does not stand
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes: exit 0, and the printed object includeLinks reads told and after as-it-stood for main, folder and chain, and nothing for nothing
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `42d1b0b24eb3318d4eaa29100e1f4aaecfa09d49`: exit 0, `includeLinks` reads `as-it-stood` for `main`, `folder` and `chain` and `nothing` for `nothing`, so Claude Code refuses a link at its own place
 ```
 
 ## Not done
