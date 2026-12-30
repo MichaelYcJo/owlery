@@ -1,0 +1,47 @@
+# Grounding: 1798580922-the-daemon-cases-hold-under-load
+
+## Policy clauses
+
+| Policy clause | What it fixes for this work |
+|---|---|
+| `CLAUDE.md` *Framing and research*, the bullet on what produces a symptom | Each item changes the producer, and a longer wait, a retry or a higher limit is a row of *Alternatives dropped* |
+| `CLAUDE.md` *Work items across sessions and machines*, the bullet on a unit of work | Five phases in three pull requests, each of which merges alone |
+| `docs/testing.md` *Waits* | A case waits on a state it can read (item 4), and a bound for a state stops a hang alone, so no bound moves |
+| `docs/testing.md` *The budget* | A file past its budget blocks nothing and is not split, so the files of F14 stay |
+| `docs/testing.md` *The runs of a work item* | The listing's answer stays, since the daemon, the gate and the records stand on it (H2) |
+| `docs/roadmap.md` *How a finding becomes an issue* | The race of `git worktree list` in the daemon (F9) is handed back as a finding and not built here |
+
+## Facts
+
+"Kept gates" are the eight whole gates whose times and results the clone's shared git folder kept, from 2026-12-28T14:52Z to 2026-12-29T21:04Z, at loads of 4 to 16 on the owner's Mac of ten cores. The kept failures are the records of the last 14 days beside them.
+
+- F1, executed (kept failures and times, `gate.md` of two work items). The whole gates of #2071 and #2073 ran at the same time on 2026-12-26 from 19:09Z to 20:46Z. Each asks for seven of the machine's ten slots, so one ran without its slots. A third run of 14 files overlapped them at a load of 44. The two lists of files that timed out are those runs' failures. #2170 describes that state, and #2172 and #2175 ended it on 2026-12-29.
+- F2, executed (kept gates). Six of the eight passed. The other two failed in `daemon-route-commit-panes.test.ts` (F7) and in `chain-handover-cut.test.ts`, which the work on #2156 failed in and mended on its branch. No file of the two lists timed out in any. The longest wait over a whole chain took 13.2 s of its bound of 30 s, and 11.0 s at the median.
+- F3, executed (probes at `42d690a27`). One start of `tests-reading.mjs` took 39 s of processor time and 37 to 45 s of the clock, because vitest transforms the modules of 958 test files once for each of five projects. `tests-reading.test.ts` starts it five times: 103 s at the median and 165 s at most in the kept gates, with its longest case at 37.0 s and 56.1 s of the limit of 60 s. A reading that transforms each of 1,763 modules once with esbuild took 2 s of processor time and 3.5 to 4.7 s of the clock. Its answer was vitest's for each of the 958 files, but for `apps/desktop/test/pty-guard.ts`, the target of the one alias, which the setup rule lists for the three projects that take the alias (read). TypeScript's own transform gave the same answer in 17 s of processor time. The imports read with no transform named 77 per cent more pairs of a file and a module, by imports of types alone.
+- F4, executed (kept failures). The press case of `tests-reading.test.ts` failed eight whole gates on six branches in 14 days, more than any other case. Each cost a second run.
+- F5, executed (the listing at `42d690a27`, times of the kept gates). A change of `scripts/suite-reads.mjs` lists all 958 test files, 11,008 s of file time. The setup file `reach-guard.ts` imports `own-repository.ts`, which imports the maps. With that import gone it lists eight files, 297 s. With only the list of declared places moved to a module of its own it would list 322, 4,571 s, since the built app's global setup reads the maps too. For `scripts/file-sizes.mjs`, which the maps import, it falls to ten files. 49 of the 340 commits since 2026-12-10 changed the maps, and 14 of the 49 also changed a path that runs every file anyway. A work item's first gate runs every file whatever changed, so the saving comes at each later gate, at each phase's listing and in the job `reading`.
+- F6, executed (probe: 150 starts of a shell in a pty, at loads of 26 to 29). One of 150 first readings found the process just started with a memory of 0, which `heavy-runs.ts` drops (read), and the next reading comes after 5 s. A reading took 21 ms at the median and 36 ms at most. A person meets it: the run is kept and shown without its memory.
+- F7, read, with the kept failures of four whole gates on four branches (#2061). The commit of the batch's answer comes before the change's where the answer's first try still runs as the pane's work ends. `daemon-word.ts` makes the change's commit first only in a pass that finds no such try. Both commits hold what they should in either order, so a person loses nothing.
+- F8, read, with the kept failure of 2026-12-19 (#1644). `daemon-accounts.ts` answers `done` and then sends the lists, on purpose, and the case reads the lists as soon as `done` is there. A person's window takes the lists when they come.
+- F9, executed (probe: git's list read while worktrees are made and removed). 3 of 1,965 lists failed, with "Invalid path", "failed to read … commondir" and "failed to read … locked", the first two the words of the cases' failures. So git's list is not whole while a worktree goes. The daemon runs the same command, and where the list of a creation's plan fails so, the person reads git's words (read).
+- F10, executed (probe: a commit held after its `HEAD` moved). `git log` showed the commit while `index.lock` stood and `git status` still showed the file as changed. The nine places of item 4g were found by a search of each read of the status and of the `await` before it. No kept failure is one of them.
+- F11, read (`finding-step-merge.test.ts`, `merge-ask.ts`). The case's daemon tries a refused commit again every 200 ms, and a merge that finds the worktree held asks nothing until the next read of GitHub, which the case sets to come after 60 s. It failed in both gates of F1 and once in a run of 107 files. In the app the person reads that something was under way, and the next read merges.
+- F12, read, but for the child of #604. `daemon-record-reads-pane.test.ts` reads a session as at work that works for 100 ms. `remove-folder.ts` leaves out each path that stood before the removal, so a late write into one leaves the list empty. What the line of #604's child said in its one failure was not kept. A probe of 1,750 readings of the processes showed that child as one process each time, so a second one seen before its program starts is not shown to be the cause.
+- F13, executed (probe: 60 signals each way) (#342). A signal sent before the shell had set its `trap` ended 58 of 60 processes, and none of 60 where the shell first said that it stood. `b5b2fc223` waits for that word. The case has passed in the kept gates, and each earlier failure known of it is older than that commit.
+- F14, executed (kept gates). The layer `daemon` sums to about 6,900 s of file time and `process` to about 2,450 s. The longest files are `chain-judgments` 247 s, `daemon-prerequisites` 234 s, `daemon-bring-up` 185 s, `watch-marks` 180 s and `watch-merge-unread` 136 s, each spread over many cases. `watch-merge-unread.test.ts` starts the stand-in for `gh` through the reads of an hour of failures, and its limit stands past the bounds of its waits (read).
+- F15, read, a structural assumption: a module can load the maps at run time in each layer and in the global setup, in a form H1 does not follow. The build shows it by S3 and S4 before anything else of phase 2.
+
+## Alternatives dropped
+
+| Approach | Failure scenario | Why dropped |
+|---|---|---|
+| A higher limit for the listing's cases, or fewer starts of the listing in the file | A gate at a load of 26 needs more than any limit set from a calm one, and every build and gate still waits 39 s | The producer is the listing's reading of the graph (F3) |
+| The module's imports read with no transform | A change of a file that others import for its types lists files that never run it | 77 per cent more pairs (F3) |
+| TypeScript's transform in place of esbuild's | The listing takes 17 s of processor time | esbuild gives the same answer in 2 s, and is a dependency already |
+| The rows of the maps derived from the text of the calls | A path a case computes has no row, `scripts/gate.mjs` cannot read them in a job with Node alone, and the maps' reasons are lost | 27 of the 149 places a search for the calls finds hold no literal path |
+| Only the list of declared places in a module of its own | A new reader's row still runs every built-app file | 322 files where eight are enough (F5) |
+| The first reading of the memory made later, or #1670's case with no claim on the memory | A command that ends sooner than the delay has no memory; or the case passes while a person's run shows none | The daemon drops the reading (F6) |
+| #2061's case with no claim on the order | The daemon could commit the change after the answer in one pass and no case would fail | The daemon does promise the order within a pass (F7) |
+| A bound for each wait over a chain that begins anew at each stage | A chain that crawls holds a gate for its whole limit | No such wait came near its bound since the cause went (F2) |
+| A longer wait in `finding-step-merge.test.ts` | The case waits a minute for the next read of GitHub in each run | The case can keep its own two events apart |
+| A module of its own for the reading of the import graph | Two modules read a module's imports, each by its own rule | `import-closure.mjs` answers for that subject already |

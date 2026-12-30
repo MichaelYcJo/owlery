@@ -40,7 +40,7 @@ import { recorded } from "./recorded-times";
 import { awaitedLines } from "./waits";
 
 const vitestRequire = createRequire(createRequire(__filename).resolve("vitest/package.json"));
-const { getFn, setFn } = (await import(pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getFn" | "setFn">;
+const { getFn, setFn } = (await import(/* @vite-ignore */ pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getFn" | "setFn">;
 
 /** The opening of the message of the error Vitest ends a case with at its limit. */
 const CUT = "Test timed out in ";
