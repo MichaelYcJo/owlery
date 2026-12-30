@@ -14,7 +14,7 @@ const phases = (count: number): PathStep[] => Array.from({ length: count }, (_, 
 const review = (number: number, problems = 0): PathStep => reviewStep(number, { should: problems, open: problems, problems: Array.from({ length: problems }, () => "a problem") });
 const fixes = (round: number, fixed: number): PathStep => fixesStep(round, fixed);
 const TESTS = testsStep();
-const inspection = (outcome: "cleared" | "withheld" | "undecided"): PathStep => ({ kind: "inspection", record, outcome, says: null });
+const inspection = (outcome: "cleared" | "withheld" | "undecided"): PathStep => ({ kind: "inspection", record, outcome, says: null, commit: "1" });
 const plan = (count: number): PathStep => ({ kind: "plan", record, phases: count });
 const changed = (round: number): PathStep => ({ kind: "plan-changed", record, round });
 const question = (asks: string): PathStep => ({ kind: "question", record, asks, answer: "Yes", fallback: null, others: [] });

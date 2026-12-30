@@ -42,9 +42,9 @@ const KINDS: [PathStep, keyword: string, note: string | null][] = [
   [testsStep({ outcome: "failed", check: "lint" }), "Check", "failed"],
   [testsStep({ outcome: "failed", onBase: true, notes: true }), "Tests", "no new failure"],
   [testsStep({ outcome: "failed", check: "lint", onBase: true }), "Check", "no new failure"],
-  [{ ...of, kind: "inspection", outcome: "cleared", says: null }, "Inspection", "cleared"],
-  [{ ...of, kind: "inspection", outcome: "withheld", says: "It lacks a case." }, "Inspection", "withheld"],
-  [{ ...of, kind: "inspection", outcome: "undecided", says: "Which?" }, "Inspection", "undecided"],
+  [{ ...of, kind: "inspection", outcome: "cleared", says: null, commit: "1" }, "Inspection", "cleared"],
+  [{ ...of, kind: "inspection", outcome: "withheld", says: "It lacks a case.", commit: "1" }, "Inspection", "withheld"],
+  [{ ...of, kind: "inspection", outcome: "undecided", says: "Which?", commit: "1" }, "Inspection", "undecided"],
 ];
 
 describe("the keyword and the note of a step", () => {
@@ -107,9 +107,9 @@ describe("the whole line of a step", () => {
     [testsStep({ outcome: "failed", onBase: true, failedIn: 2 }), "The broad gate, the run of all the tests, failed in 2 test files, only in tests that fail without this work too."],
     [testsStep({ check: "lint" }), "The check “lint” passed."],
     [testsStep({ outcome: "failed", check: "lint", onBase: true }), "The check “lint” failed, only in tests that fail without this work too."],
-    [{ ...of, kind: "inspection", outcome: "withheld", says: "it lacks a case" }, "The inspection did not clear the work: it lacks a case."],
-    [{ ...of, kind: "inspection", outcome: "withheld", says: null }, "The inspection did not clear the work."],
-    [{ ...of, kind: "inspection", outcome: "undecided", says: "Which of the two?" }, "The inspection could not decide, and asks: Which of the two?"],
+    [{ ...of, kind: "inspection", outcome: "withheld", says: "it lacks a case", commit: "1" }, "The inspection did not clear the work: it lacks a case."],
+    [{ ...of, kind: "inspection", outcome: "withheld", says: null, commit: "1" }, "The inspection did not clear the work."],
+    [{ ...of, kind: "inspection", outcome: "undecided", says: "Which of the two?", commit: "1" }, "The inspection could not decide, and asks: Which of the two?"],
     [{ ...of, kind: "plan-changed", round: 3 }, "The plan was changed after review round 3."],
     [{ ...of, kind: "plan-changed", round: null }, "The plan was changed, and its record names no review it was changed after."],
   ])("says what its short words leave out: %j (S36, S46)", (step, line) => {

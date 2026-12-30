@@ -151,6 +151,8 @@ export interface TestsStep extends OfRecord {
   failedIn: number | null;
   answer: "fixed" | "rejected" | "open" | null;
   notes: boolean;
+  /** The commit it ran on, as its record names it, whole or shortened. One record holds every run, so a client finds the run's own line of the inspection sheet by it. No word of a step says it. */
+  commit: string;
 }
 
 /** An inspection: its outcome, with the reason of a withheld one and the question of an undecided one, and null for a cleared one. */
@@ -158,6 +160,8 @@ export interface InspectionStep extends OfRecord {
   kind: "inspection";
   outcome: "cleared" | "withheld" | "undecided";
   says: string | null;
+  /** The commit it ran on, as its record names it, whole or shortened. One record holds every run, so a client finds the run's own line of the inspection sheet by it. No word of a step says it. */
+  commit: string;
 }
 
 /** One step of the path. */

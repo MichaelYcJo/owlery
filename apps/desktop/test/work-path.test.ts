@@ -230,6 +230,11 @@ describe("a failed run of the tests", () => {
     expect(shown(of("It hung once.", block(commit(3))).steps)[0]).toBe("Tests: passed, with notes");
   });
 
+  it("names the commit it ran on, as each run of a passed gate and each inspection does, whichever record tells of it", () => {
+    const path = pathOf({ ...failureAt(commit(2)), [GATE]: `# Broad gate: x\n\n${ranAt(commit(3), ["a"])}\n\n\`\`\`aicd\nrun: ${commit(5)} against ${commit(999)}\n\`\`\`\n`, ...inspectionsOf([commit(5), "withheld reason: No."], [commit(7), "cleared"]) });
+    expect(path.steps.map((step) => "commit" in step && [step.kind, step.commit])).toEqual([["tests", commit(2)], ["tests", commit(3).slice(0, 12)], ["tests", commit(5)], ["inspection", commit(5)], ["inspection", commit(7)]]);
+  });
+
   it("told by lines alone belongs to the part that merged where the base's record tells of it too", () => {
     const records = { [GATE]: `# Broad gate: x\n\n${ranAt(commit(900), ["a"])}\n` };
     expect([shown(pathOf(records, records).earlier), shown(pathOf(records).unplaced)]).toEqual([["Tests: failed"], ["Tests: failed"]]);
