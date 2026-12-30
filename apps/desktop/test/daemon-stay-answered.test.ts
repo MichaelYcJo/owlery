@@ -140,7 +140,8 @@ describe("a merge beside a word of the person's that git refused the commit of, 
     await w.takes(2);
     await w.refused();
     await w.takes(1);
-    await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.every(({ state }) => state === "taken") === true ? true : undefined));
+    // The refused commit is named by its first word once the lists know of both marks.
+    await w.c.until(() => (w.shown()?.refusedCommit === "step 1" ? true : undefined));
     await w.waitsFor("your mark of 1 step as taken", false);
     expect([w.shown()?.personHold, w.shown()?.heldForPerson]).toEqual(["commit", true]);
     await w.leaves();
