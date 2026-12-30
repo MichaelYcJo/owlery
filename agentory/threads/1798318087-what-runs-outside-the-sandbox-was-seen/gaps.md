@@ -102,7 +102,7 @@ unverified: 13
 item: Owlery's read of the remote's branch and its push of the branch reach origin with the login of this machine, under the rule on programs, and the remote's head is the same after (S41, Q4)
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md: from this work item's worktree, whose branch origin holds already, it runs the script of trail/phases/phase-8.md, which calls the daemon's read of the remote's branch and the daemon's push of the branch at that same commit, and reads that both succeed and that the remote's head is the same. Bound: 10 minutes
 state: closed
-closure: ran `node real-path.mjs` (the script of `trail/phases/phase-8.md`) at `318292637e5b96989f5018d0ca290ce6114585df`: `SAME`, exit 0, in two seconds; the login helper started from the main checkout at the reads and the push
+closure: ran `node real-path.mjs` at `318292637e5b96989f5018d0ca290ce6114585df`: the script of `trail/phases/phase-8.md`, which printed `SAME` and exited 0 in two seconds; the login helper started from the main checkout at the reads and the push
 ```
 
 ```aicd
