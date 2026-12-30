@@ -60,6 +60,11 @@ async function lineOf(folder: string, head: string, outside: string | null): Pro
   });
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: The line is listed with `--date-order`. What `--topo-order` gave and the fix keeps: parents before children, held by the cases of `apps/desktop/test/work-path-reads.test.ts` that stood before, which pass under both; what it drops: one whole line after the other, which is the defect. The round's case holds the change and is red with `--topo-order`. Of the 417 paths of the round only those of #1818, #1819 and #1317 order a phase, a review or an inspection otherwise than before, the third by finding 9. Cases that drive another program: none in `apps/desktop/test/work-path-reads.test.ts`.
+```
+
 ### 2. A problem that stands where an earlier review already found one shows no link to it
 
 ```aicd
@@ -88,6 +93,11 @@ back nor that its fix made this one.
 
 The first costs one value, one line of the reader and one sentence. H1, H2, S1
 and the edges phase 2 and phase 3 draw follow it.
+```
+
+```aicd
+verdict: fixed fcf8b0c7f
+answer: `PathReturn` holds each link with the number of its problem, and `how` is `same-place` for a `recurs:` line. The words ask for each kind by its name, say a shared place where no other link of that problem names the review, and say of a kind they do not know that they do not know it. S37's cases and the fixture hold it. Over the 417 work items the paths hold 86, 329 and 218 links of the three kinds, as a count of the lines gives for each work item by itself. Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-words.test.ts`, `apps/desktop/test/path-records.ts`.
 ```
 
 ### 3. The fixes made after a failed run of the tests, and after comments were sent back, are no step, and what they answered stays unsaid
@@ -120,6 +130,11 @@ The choice: what a fix pass answers in H1.
 docs/design.md asks of the words.
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: `FixesStep` says what it answers, with its number and its commits, for a review, a failed run and comments sent back, and `SentBackStep` counts how each comment ended. The run says whether a fix, an answer without a change or nothing answered it. `unverified` names such fixes too. S20, S39 and S40 have their cases in `apps/desktop/test/work-path.test.ts`. Both editions of docs/architecture.md say it. No real work item holds either record yet, so no real path shows it. Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-words.test.ts`.
+```
+
 ### 4. A record of the tests or of an inspection that holds no block leaves no step, and the path does not say that it could not read it
 
 ```aicd
@@ -142,6 +157,11 @@ Either file stands only once a run or an inspection was recorded, so a text with
 // test/work-path.test.ts, two rows of the table of "gives no step and is named, and every other step stands: %s (S7)"
     [GATE, () => "# Broad gate: x\n\nThe run failed.\n", ["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Inspection: cleared"]],
     ["inspection.md", () => "# Inspection: x\n\nWithheld.\n", ["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Tests: passed"]],
+```
+
+```aicd
+verdict: fixed fcf8b0c7f
+answer: A gate record that gives no run and an inspection with no verdict's block are named in `unread`, each also where the file is empty, and so is a file of the three numbered folders under another name. The rows of S7 hold each. A gate record whose lines give a run is read, so it is named only where words stand below its last block. Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`.
 ```
 
 ### 5. A run of all the tests that failed is drawn nowhere where the record tells it in words, so the path shows "Tests passed" alone
@@ -175,6 +195,11 @@ The choice: what the path says of a failed run that only words tell of.
   단계로 서지 않습니다."
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: The new module `apps/desktop/src/daemon/gate-lines.ts` reads the lines the gate and the chain leave, and nothing in another form. S41 and S42 have their cases in `apps/desktop/test/gate-lines.test.ts`, which hands the reader what `scripts/gate-record.mjs`, `scripts/gate-skipped.mjs` and `chain/says.ts` write, and in `apps/desktop/test/work-path.test.ts`. The 417 paths hold 113 runs that passed on a rerun, 44 that failed, 14 with no new failure and 4 with notes, as the framer's own count of the records does. Mutants that survived the first runs were closed: of the module, by the cases "belong to one block at most" and "are words where they stand in a fence" and by taking out a fallback and a condition that no input could turn red; and one of the text a run is known by on the base, by the last lines of "told by lines alone belongs to the part that merged". The change went to `docs/testing.md`, its Korean edition and the head of `scripts/gate-record.mjs` too (R5). Cases that drive another program: none in `apps/desktop/test/gate-lines.test.ts`, `apps/desktop/test/work-path.test.ts`.
+```
+
 ### 6. The line of a review says that its problem was fixed where a later review found the same problem again
 
 ```aicd
@@ -200,6 +225,11 @@ The word cannot be repaired from the step alone, since a step knows nothing of a
 
 // path-words.ts#reviewSays, after the sentence that counts the fixed ones, and the same on the fixes
     ...(cameBackIn.length === 0 ? [] : [`${all === 1 ? "It" : "A problem of it"} came back in ${cameBackIn.length === 1 ? "round" : "rounds"} ${inProse(cameBackIn.map(String))}.`]),
+```
+
+```aicd
+verdict: fixed fcf8b0c7f
+answer: `cameBack` stands on the review and on the fixes, one entry for each `reopens:` line of a later review with the number of the problem, and both lines say "It came back in round 8." The short note of the fixes says it too. A problem that was turned down and came back is said by its review alone. S38's cases and the fixture hold it. A mutant that let a review name itself survived the first run and is red since the case holds a `reopens:` of the same review. Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-words.test.ts`.
 ```
 
 ### 7. "Not taken" lists the option that was taken, where the answer is written in other words
@@ -236,6 +266,11 @@ function others(answer: string | null, options: readonly { label: string }[]): s
   });
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: The rule of the stage's question serves the three places, as the round wrote it. The replaced comparison dropped the option equal to the whole answer, which the new rule keeps, and `decisions.md`'s cases hold; what it drops is every option of an answer in other words. #1018, #439 and #423 are the only work items whose lists changed. A Status cell that opens with `open` in any letters is an open question (S46). Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`.
+```
+
 ### 8. "It came from the fixes of round 9" is said where round 9 had nothing to fix
 
 ```aicd
@@ -255,6 +290,11 @@ A change made after a review is what every such link says, so the words below ar
     // in place of the line of `byFix`
     ...part(byFix.length, `came from the fixes of ${roundsOf(byFix)}.`),
     ...part(since.length, `came from a change made after ${roundsOf(since)}.`),
+```
+
+```aicd
+verdict: fixed fcf8b0c7f
+answer: A link with no number is said to come "from a change made after round 9", and the type's comment says the same. A case holds both sentences beside each other. Cases that drive another program: none in `apps/desktop/test/path-words.test.ts`.
 ```
 
 ### 9. A phase stands after the review that read it, where its Status cell names a later fix too
@@ -288,6 +328,11 @@ With the change below that path reads Plan, Phase 1, Review 1, Fixes, and no oth
   });
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: A phase stands at the latest commit of its cell that closes no problem, and at the latest where each of them closes one. S45's case holds both. #1317 is the one work item it changes. Cases that drive another program: none in `apps/desktop/test/work-path.test.ts`.
+```
+
 ### 10. A question asked after the reviews is drawn right after the plan, before the first phase
 
 ```aicd
@@ -311,6 +356,11 @@ The choice: where a row of the frame's table stands.
 - After the plan as today, as a row of *Cases left out*.
 ```
 
+```aicd
+verdict: fixed fcf8b0c7f
+answer: A row of the frame's table stands at the first commit of the line that added a row of its number, read by one git and only where the table holds a person's row. The replaced rule put every row after the plan, which the new one keeps for a row of the frame's own commit; it moves a row added later (17 of the 417 paths) and puts one no commit of the line added in "Earlier part" (5). Mutants that survived a first run over the git that finds the rows are red since, with the cases of a row two lines added, of one a merge of the base brings in and of one the base held before, and the options `git-past-settings.ts` gives every git are gone. S43's cases hold each, with a row worded anew, moved, taken away and given back, brought in by a merge, and added on two lines. Cases that drive another program: none in `apps/desktop/test/work-path-reads.test.ts`, `apps/desktop/test/path-short.test.ts`, `apps/desktop/test/work-path.test.ts`.
+```
+
 ### 11. "The plan was changed after a review" is said of a change that came before any review
 
 ```aicd
@@ -328,6 +378,11 @@ Why it matters: the last line of #1018's design reads "after round 0", which say
 ```
 
 The comment of `PlanChangedStep` then reads "A change of the plan, with the review it came after, or null where the record names none by its number."
+
+```aicd
+verdict: fixed fcf8b0c7f
+answer: The words read "The plan was changed, and its record names no review it was changed after.", and the type's comment says so. A case holds the line. Cases that drive another program: none in `apps/desktop/test/path-words.test.ts`.
+```
 
 ## Confirmations
 
