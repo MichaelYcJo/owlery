@@ -108,7 +108,7 @@ flowchart TD
     which -- "yes" --> refused
     refused --> clear
     which -- "no" --> pending
-    committed -. "unless git refuses to commit a route or a name, or a broad gate in the worktree holds a route" .-> held
+    committed -. "but where git refuses the commit of a route or a name, or a broad gate in the worktree holds a route" .-> held
     pending --> clear
     pending -. "you start the chain meanwhile" .-> stopped
     held -. "you start the chain meanwhile" .-> stopped
