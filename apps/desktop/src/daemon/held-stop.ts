@@ -9,7 +9,9 @@
 // timers or a git deletes a worktree's files. It waits for such a
 // git, and otherwise ends what the process had started (`daemon-children.ts`),
 // writes one line to the log and kills the process. A process that ends sooner
-// ends the thread with it and keeps its exit code.
+// ends the thread with it and keeps its exit code. The end of what held the
+// first thread lets that one run again, so from the moment the second ends the
+// first program, the first thread leaves the end of the process to it.
 //
 // The thread runs the build's `held-stop.js` (`held-stop-main.ts`), which
 // stands beside the daemon's script.
@@ -38,10 +40,11 @@ export interface HeldTimes {
 /** The thread's own times. The latest one stands past the limit of a git that deletes (`bounded-git.ts#GIT_LIMIT_MS`) that started while the stop still ran, so such a git ends at its own limit where the first thread runs. */
 export const HELD_TIMES: HeldTimes = { endMs: STOP_LIMIT_MS + PAST_MS, deletedWaitMs: DELETED_WAIT_MS + PAST_MS, latestMs: GIT_LIMIT_MS + 30_000, lookMs: 500 };
 
-/** What the thread is told: when the stop began, on the clock every thread of the process shares (`now`), and its times. */
+/** What the thread is told: when the stop began, on the clock every thread of the process shares (`now`), and its times. `taken` is memory both threads read, whose one number is 1 once the second thread has begun the end. */
 export interface HeldStop {
   beganMs: number;
   times: HeldTimes;
+  taken: Int32Array<SharedArrayBuffer>;
 }
 
 /** The time, in milliseconds, on the one clock of the process: that of `performance` begins anew in each thread. */
@@ -50,10 +53,13 @@ const now = (): number => Number(process.hrtime.bigint() / 1_000n) / 1000;
 /**
  * Starts the thread with the build's `held-stop.js`, for a stop that begins
  * now. Where it cannot start, the log says so in one line and the stop goes on
- * by its own limit alone.
+ * by its own limit alone. What it gives is called by the first thread right
+ * before that one ends the process: it returns at once, and never where the
+ * second thread has begun the end, so nothing the daemon would do then comes
+ * before the process is killed.
  */
-export function startHeldStop(script: string, log: (line: string) => void, times: HeldTimes = HELD_TIMES): void {
-  const told: HeldStop = { beganMs: now(), times };
+export function startHeldStop(script: string, log: (line: string) => void, times: HeldTimes = HELD_TIMES): () => void {
+  const told: HeldStop = { beganMs: now(), times, taken: new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)) };
   const unstarted = (error: unknown): void => log(heldUnstartedLine(process.pid, new Date(), (error as NodeJS.ErrnoException).code ?? "an error with no code"));
   try {
     const thread = new Worker(script, { workerData: told });
@@ -61,6 +67,7 @@ export function startHeldStop(script: string, log: (line: string) => void, times
   } catch (error) {
     unstarted(error);
   }
+  return () => void Atomics.wait(told.taken, 0, 1);
 }
 
 /** What the thread's end does with the process, and what a case gives in its place. */
@@ -85,7 +92,7 @@ const OF_PROCESS: HeldUses = {
  * `LIST_LIMIT_MS` together. Where the first gives nothing in it, the process
  * alone is ended.
  */
-export async function endHeld({ beganMs, times }: HeldStop, uses: HeldUses = OF_PROCESS): Promise<void> {
+export async function endHeld({ beganMs, times, taken }: HeldStop, uses: HeldUses = OF_PROCESS): Promise<void> {
   const since = (): number => now() - beganMs;
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   const deletes = (children: readonly DaemonChild[] | null): boolean => children?.some((child) => child.deletes) === true;
@@ -104,6 +111,7 @@ export async function endHeld({ beganMs, times }: HeldStop, uses: HeldUses = OF_
         if (children === null || deletes(children)) seen = asked;
       }
     }
+    Atomics.store(taken, 0, 1);
     if (children !== null) {
       const left = LIST_LIMIT_MS - (since() - asked);
       ended = await uses.end(children, () => uses.children(left));

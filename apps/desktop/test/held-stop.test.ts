@@ -99,6 +99,16 @@ describe("a stop that began and whose thread a call then holds", () => {
     expect(said).toEqual([expect.stringMatching(/^the stop of owlery daemon \d+ was cut \d+\.\d s after it began, since a call held the daemon's thread, and ended sleep, at \S+Z$/u)]);
   });
 
+  it.each(["waits for a program, then ends", "waits for a program, then hangs"] as const)("leaves the end to the second thread where the end of what held the first lets that one run again, so a program that ignores SIGTERM goes too: %s", async (step) => {
+    const base = folder();
+    const deaf = sleeping(base, "a-deaf-one", "trap '' TERM");
+    // The stop's own limit is long over once the first thread runs again.
+    const { ended, lines } = stopping(base, { programs: [{ file: deaf.file, args: [], leads: false }], after: [deaf.noted], step, limitMs: SHORT.endMs / 2 });
+    expect(await ended).toEqual([null, "SIGKILL"]);
+    await until(() => (runs(deaf.pid()!) ? undefined : true), "the end of the program that ignores SIGTERM");
+    expect(lines().slice(1)).toEqual([expect.stringMatching(/since a call held the daemon's thread, and ended sleep, at \S+Z$/u)]);
+  });
+
   it("waits for a git that removes a worktree, and ends the process once that one has ended (S23)", async () => {
     const base = folder();
     const [go, removes] = [join(base, "go"), join(base, "git")];

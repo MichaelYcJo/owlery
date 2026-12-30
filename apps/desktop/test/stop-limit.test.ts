@@ -58,10 +58,10 @@ describe("the limit of a stop", () => {
     expect(STOP_WAIT_MS).toBeGreaterThan(HELD_TIMES.endMs + LIST_LIMIT_MS + CHILDREN_GRACE_MS);
   });
 
-  it("starts the second thread before its first step, and once (S24)", async () => {
-    const { ends, uses } = noted({ held: () => ends.push("second thread") });
+  it("starts the second thread before its first step, and once, and asks it right before the process ends (S24)", async () => {
+    const { ends, uses } = noted({ held: () => (ends.push("second thread"), () => ends.push("unless taken")) });
     await own.stopWithin(async () => void ends.push("step"), 0, uses);
-    expect(ends).toEqual(["second thread", "step", "exit 0"]);
+    expect(ends).toEqual(["second thread", "step", "unless taken", "exit 0"]);
   });
 
   it("ends the process with the stop's code once its steps have ended, and writes no line where nothing was ended", async () => {
@@ -166,21 +166,22 @@ describe("the second thread of a stop", () => {
   /** Runs the thread's end over the readings, whose last one stands for each after it, and gives what it did, in order. */
   async function endOver(readings: (DaemonChild[] | null)[], more: { latestMs?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
     const did: string[] = [];
+    const taken = new Int32Array(new SharedArrayBuffer(4));
     let at = 0;
     const uses: HeldUses = {
-      children: async () => (did.push("reads"), readings[Math.min(at++, readings.length - 1)] ?? null),
+      children: async () => (did.push(taken[0] === 1 ? "reads, taken" : "reads"), readings[Math.min(at++, readings.length - 1)] ?? null),
       end: async (children, again) => (did.push(`ends ${children.map(({ pid }) => String(pid)).join(" ")}`), await again(), ["git", "gh"]),
       log: (line) => did.push(line.replace(/^.*(?=since)| at \S+Z$/gu, "")),
       kill: () => did.push("kill"),
       ...more.uses,
     };
     // The clock every thread of the process shares.
-    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 } }, uses);
+    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 }, taken }, uses);
     return did;
   }
 
   it("reads what the process had started once more after it ended that, writes the line and kills the process", async () => {
-    expect(await endOver([[READS]])).toEqual(["reads", "ends 3", "reads", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
+    expect(await endOver([[READS]])).toEqual(["reads", "ends 3", "reads, taken", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
   });
 
   it("kills the process alone where the reading gives nothing, and says so", async () => {

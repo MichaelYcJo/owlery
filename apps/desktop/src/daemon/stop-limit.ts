@@ -49,8 +49,8 @@ export interface StopUses {
   kill?: () => void;
   /** Whether a file request is under way that `exit` would wait for. */
   filesAtWork?: () => boolean;
-  /** Starts the thread that ends the process where a call holds this one (`held-stop.ts#startHeldStop`), before the first step. Without it nothing does. */
-  held?: () => void;
+  /** Starts the thread that ends the process where a call holds this one (`held-stop.ts#startHeldStop`), before the first step, and gives what is called right before this thread ends the process, which leaves the end to that thread where it has begun it. Without it nothing does. */
+  held?: () => () => void;
   limitMs?: number;
   deletedWaitMs?: number;
 }
@@ -71,7 +71,7 @@ export interface StopUses {
 export async function stopWithin(steps: () => Promise<void>, code: number, uses: StopUses): Promise<void> {
   const { log, exit = (with_) => process.exit(with_), kill = () => process.kill(process.pid, "SIGKILL"), filesAtWork = threadsAtWork, limitMs = STOP_LIMIT_MS, deletedWaitMs = DELETED_WAIT_MS } = uses;
   const began = performance.now();
-  uses.held?.();
+  const unlessTaken = uses.held?.();
   const tells = (cutAfterMs: number | null): void => {
     const stopped = stoppedNames();
     if (stopped.length > 0 || cutAfterMs !== null) log(stopLimitLine(process.pid, new Date(), { stopped, cut: cutAfterMs === null ? null : { afterMs: cutAfterMs, still: namesUnderWay() } }));
@@ -83,6 +83,7 @@ export async function stopWithin(steps: () => Promise<void>, code: number, uses:
     // A git that deletes can start before the wait is over or run on past it, so the look is taken again then.
     if (waits > 0) timer = setTimeout(look, waits);
     else {
+      unlessTaken?.();
       tells(performance.now() - began);
       killUnderWay();
       kill();
@@ -99,6 +100,7 @@ export async function stopWithin(steps: () => Promise<void>, code: number, uses:
   clearTimeout(timer);
   const until = Math.min(performance.now() + FILES_WAIT_MS, began + limitMs);
   while (filesAtWork() && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+  unlessTaken?.();
   // Last, in the turn the process ends in: what starts during the wait above is killed too, and nothing starts after.
   killUnderWay();
   tells(null);
