@@ -40,6 +40,13 @@ answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
 state: open
 ```
 
+```aicd
+unverified: 6
+item: Phase 4: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files of the layers `process`, `pty` and `app` that the listing prints for the phase's changed paths, but for those of `process` and `pty` that `trail/phases/phase-4.md` names as run
+answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
+state: open
+```
+
 ## Not done
 
 Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
@@ -67,3 +74,13 @@ Of phase 3, what the daemon's word of a pull request's checks does not know, or 
 - A press of "Merge" that GitHub refuses stores a run that failed among the checks, and its event and notification come with the watch's next read.
 - A read of a pull request with no check listed whose merge Owlery owes can ask for the runs a second time, where it looks for a wait for an approval. Those two calls are not shared.
 - Where GitHub took a merge into a queue, the pull request lists more than 50 checks, a workflow run stands among them, and Owlery starts again, it can ask for that merge a second time, since the list it stored is cut one check shorter. Read, not run.
+
+Of phase 4, where a merge given to Owlery waits though it need not, or goes in where a check may still come:
+
+- In the seconds after a pull request was opened again, GitHub may not list the new runs yet. Where Owlery reads the pull request in those seconds, the runs from before stand alone, all passed, and the merge goes in before the new base's checks ran. `frame/design.md` A27 lets a reopened pull request go. Read, not run.
+- A failed run of another branch of the same repository on the same commit holds the merge while that branch's pull request is open, though GitHub names the branch of each run. It costs one rerun on GitHub or the close of the other.
+- A base changed away and back holds the merge as one that stayed changed, since Owlery reads the last change alone. It costs one reopening.
+- A commit with more than 100 workflow runs, or with 100 pull requests on GitHub's one page and no other open one among them, is never merged by Owlery. The line says what it could not read, and the person merges it.
+- GitHub names no pull request of a fork by its commit. Where the pull requests of two forks stand on one commit, a failed run of the one behind a newer run of the other holds nothing, so the merge can go in past it.
+- An earlier run that hangs holds the merge until it ends or a person cancels it, as the line says. No notification comes for it.
+- A pull request whose base was changed, and whose head has no run for a pull request's event, is not held: a repository that runs its workflows at a push alone starts none for a new base.
