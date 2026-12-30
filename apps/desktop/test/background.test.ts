@@ -120,8 +120,14 @@ describe("the window past every display (#2060, S12)", () => {
     for (const size of SIZES) expect(displays.filter((display) => shows(display, { x: x as number, y: y as number, ...size }))).toEqual([]);
   });
 
+  it("chooses a place that a display put beside the others later does not cover", () => {
+    const place = windowPlace([MAIN], true) as { x: number; y: number };
+    for (const size of SIZES) expect([RIGHT, LEFT, ABOVE].filter((display) => shows(display, { ...place, ...size }))).toEqual([]);
+  });
+
   it("names a place where the system names no display", () => {
-    expect(windowPlace([], true)).toEqual({ frame: false, x: expect.any(Number) as number, y: expect.any(Number) as number });
+    const { x, y } = windowPlace([], true);
+    expect([Number.isInteger(x), Number.isInteger(y)]).toEqual([true, true]);
   });
 
   it("puts the window past the displays again where one is added over its place, and where the system moved it onto one, and leaves it where it stands otherwise", () => {
@@ -137,9 +143,13 @@ describe("the window past every display (#2060, S12)", () => {
     for (const size of SIZES) expect([MAIN, over].filter((display) => shows(display, { ...stands.place(), ...size }))).toEqual([]);
     expect(stands.moves).toBe(1);
 
-    stands.win.setPosition(200, 100);
-    standPastDisplays(stands.win, [MAIN, over], true);
-    for (const size of SIZES) expect([MAIN, over].filter((display) => shows(display, { ...stands.place(), ...size }))).toEqual([]);
+    // A move along one edge alone counts too.
+    const past = stands.place();
+    for (const moved of [{ x: 200, y: 100 }, { ...past, x: 200 }, { ...past, y: 100 }]) {
+      stands.win.setPosition(moved.x, moved.y);
+      standPastDisplays(stands.win, [MAIN, over], true);
+      expect([moved, stands.place()]).toEqual([moved, past]);
+    }
   });
 
   it("asks nothing of a person's window: neither a place nor its frame at the start, and no move where the displays change", () => {

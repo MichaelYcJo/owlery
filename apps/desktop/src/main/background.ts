@@ -35,8 +35,10 @@ const PAST = 100;
  * stands: right of the display that reaches furthest right, and below the one
  * that reaches furthest down. A window grows to the right and down from that
  * corner, so no display shows a part of it at any size, however the displays
- * stand to each other. Where the system names no display, the main one's
- * origin stands for them all.
+ * stand to each other. Past them in both directions, it also stays clear of
+ * most displays that come later, which stand beside the others and not off
+ * their corner. Where the system names no display, the main one's origin
+ * stands for them all.
  */
 function pastDisplays(displays: readonly Area[]): { x: number; y: number } {
   const past = (edges: number[]): number => Math.max(0, ...edges) + PAST;
