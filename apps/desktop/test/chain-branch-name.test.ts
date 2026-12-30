@@ -196,6 +196,29 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
   });
 
+  it("holds a change of the route for a session that began to work once the chain's turn had opened, with no stage started, and commits it before the first one once that session has ended (#2037)", async () => {
+    // No pass turns here, so only the chain's turn commits the change.
+    const { c, d, id, made, repo, worktree, started, end } = await declared({ wordPassMs: 60_000 });
+    onOwlChain(repo);
+    const gone = refusing(repo);
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
+    await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
+    gone();
+    // The chain is held where it reads the head's routing for the change, after the turn's check of the sessions.
+    const held = heldGit(cleanups, made.base, `case "$*" in "show "*"HEAD:${ROUTING}") true ;; *) false ;; esac`);
+    expect(await c.startChain(id)).toBe("done");
+    await c.until(() => (held.waiting() ? true : undefined));
+    await d.startRoleSession(id, WORKS, { role: "proofer", stage: "round" });
+    held.release();
+    await c.until(() => (started.length > 0 || c.workItem(id)?.chain?.says === paneWorksSays() ? true : undefined));
+    expect([started, subjects(worktree), c.workItem(id)?.chain?.state]).toEqual([[], ["feat: greet", DECLARED], "running"]);
+    // Nothing starts the chain again but the session's end.
+    end();
+    await c.chain(id, "rested");
+    // The change leaves the round out, so none ran at the route the head held before it.
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, ROUTE_CHANGE_SUBJECT, ...TO_THE_VERDICT.slice(1)]);
+  });
+
   it("is committed by the chain of the next daemon where the first one ended during that commit, before any read of the lists there and with no failed try counted (#1959, C7)", async () => {
     const { c, d, id, repo, worktree, started, start } = await declared({ commitCloseWaitMs: 50 });
     const gone = refusing(repo);

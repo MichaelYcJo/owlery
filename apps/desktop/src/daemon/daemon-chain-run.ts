@@ -244,7 +244,7 @@ export class ChainRunSubject {
    * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then waits, before any commit of the turn, for a git an earlier daemon
    * left that holds the worktree's index (`left-git.ts#leftGitEnds`), for as long as one commit may take. It then finishes the commit of a stage's record that the daemon's end cut or that was refused once, where the daemon kept one
    * (`cut-commit.ts#finishCut`), with no session, and reads the records again. One it cannot finish it takes back, and commits the decision that says why, before the stage runs again. It then commits the person's change of the route in
-   * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
+   * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`), or waits for a session that began to work meanwhile,
    * and the branch's new name that none holds yet (`daemon-word.ts#WordSubject.commitName`), whose refusal stops the chain,
    * and tells what a stage left that the daemon's end cut
    * (`cut-stage-files.ts#CutStageFilesSubject.beforeStage`),
@@ -413,6 +413,8 @@ export class ChainRunSubject {
         }
         // The person's change of the route in the work item's view is committed between two stages, before the head is read, so this turn's step follows it.
         await this.route.commitRouteChange(opened.held, true);
+        // A session that began to work while git answered holds the change, so the turn waits for it and opens again.
+        if ((this.store.workItem(workItemId)?.item.routeChange ?? null) !== null && this.workItems.works(workItemId)) continue;
         // Then the branch's new name no commit holds, so no stage and no pull request starts at a head whose routing names the old branch.
         const named = await this.word.commitName(workItemId);
         if (named.is === "stops") throw new ChainStop(named.says);
