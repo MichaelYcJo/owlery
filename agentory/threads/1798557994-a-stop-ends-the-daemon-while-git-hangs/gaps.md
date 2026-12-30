@@ -9,15 +9,22 @@ answerer: the broad run: the broad gate
 state: open
 ```
 
+```aicd
+unverified: 2
+item: The whole suite over phase 2, the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-2.md names the files it ran
+answerer: the broad run: the broad gate
+state: open
+```
+
 ## Not done
 
-The three cases of `frame/design.md` *Cases left out*, none of which the first pull request handles:
+The three cases of `frame/design.md` *Cases left out*, as the phases built so far leave them:
 
-- **A folder that does not answer the daemon itself**, as on a network drive that is gone. The daemon's thread stands still, runs no timer, and so does not come to the stop's bound. The second pull request takes it, with #2173. `changelog.md` names it as a limit.
+- **A folder that does not answer the daemon itself**, as on a network drive that is gone. Where it holds the thread once a stop began, phase 2 ends the process. A daemon whose thread it held before hears no signal and stays, which phase 4 takes with #2173. `changelog.md` names it as a limit.
 - **A git that removes a worktree when the stop comes.** The stop waits for it for up to ten minutes, as before, and the app says after 15 seconds that the process did not stop. A removal cut in its middle leaves a folder that no git command removes. The case is deferred with nothing owed.
 - **A daemon of a build before this work**, as at the first start after the update. It hangs as it did, and is gone after the first restart on the new build. The case is deferred with nothing owed.
 
-What the second part of the work item takes beside that, phases 2 and 3 of `frame/plan.md`: a limit for the reads of git that have none, and the reads of a settle and of a release that closes off the daemon's thread. Until then the first kind is left at work where it hangs at the stop, and the second kind holds the stop.
+What phase 3 of `frame/plan.md` takes beside that: the reads of a settle and of a release that closes, off the daemon's thread. Until then one that hangs holds everything the daemon does, and a stop asked for after it began does not come.
 
 The repair of the first inspection's verdict:
 
