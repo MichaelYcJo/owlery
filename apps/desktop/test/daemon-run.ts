@@ -14,6 +14,7 @@ import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { CONFIG_OF_HOOKS } from "../src/daemon/git-hooks";
 import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -153,8 +154,10 @@ export async function approveSetup(c: Awaited<ReturnType<typeof client>>, comman
  * Puts a `git` before the real one on the path the daemon runs git from: it
  * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
  * the runs of the command, whatever options of git's own stand before its
- * name, and `noted` gives each run's arguments, joined by spaces. The cases' own git goes through it too, until
- * `stop`.
+ * name, and `noted` gives each run's arguments, joined by spaces. Neither
+ * holds the reading of the hooks' names that `git-hooks.ts` makes beside a
+ * git, whose count `git-hooks.test.ts` holds. The cases' own git goes through
+ * it too, until `stop`.
  */
 export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
   const bin = join(base, "bin");
@@ -167,7 +170,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
     process.env.PATH = path;
   };
   cleanups.push(stop);
-  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []);
+  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "" && line !== CONFIG_OF_HOOKS.join(" ")) : []);
   return {
     calls: (command) => lines().map((line) => line.split(" ")).filter((words) => words[commandAt(words)] === command).length,
     noted: lines,

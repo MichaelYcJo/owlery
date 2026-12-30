@@ -1,7 +1,7 @@
 // Whose change a work item's `routing.md` holds where its worktree and the
 // branch's head hold different texts of it: a judgment of the route Owlery
 // wrote and no commit holds, because the daemon ended before the commit or
-// because git or a hook refused it, or somebody else's change. It is Owlery's
+// because git refused it, or somebody else's change. It is Owlery's
 // where Owlery holds that a judgment of its own waits to be committed over that
 // head and says what this one says (`judgment-waits.ts`), and where the writer
 // of a judgment (`stages-before-build.ts#recordRouteJudgment`) gives that very

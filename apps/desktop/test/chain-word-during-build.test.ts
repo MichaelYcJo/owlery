@@ -279,7 +279,7 @@ describe("a word of the person's that still reads as owed after the chain commit
   });
 });
 
-describe("a word of the person's whose commit a hook refuses before a build (#2026)", () => {
+describe("a word of the person's whose commit a signing program refuses before a build (#2026)", () => {
   it("lets the build go on, stands marked as not committed with git's reason while the session works, and is carried by the commit of the build's record, a framer's answer with its row (S16)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const batch = batchAtFrame("", ROWS, "") ?? "";
@@ -301,7 +301,7 @@ describe("a word of the person's whose commit a hook refuses before a build (#20
       await until(() => (d["branches"].get(a.id)?.head === head(a.worktree) ? true : undefined), "the daemon's read of the branch's head");
       await duringStart(stood, () => says(c, a.id, word));
       await roundOne(c, a.id);
-      expect(seen.owed).toEqual({ waits: "retry", why: expect.stringContaining("the hook refuses") as string });
+      expect(seen.owed).toEqual({ waits: "retry", why: expect.stringContaining("error: the signer refuses") as string });
       const recorded = "chore: record phase 1 of the build";
       expect(upTo(subjects(a.worktree), "chore: record review round 1")).toEqual([FRAMED, "feat: build part 1", recorded, "chore: record review round 1"]);
       expect(commitOf(a.worktree, recorded)?.paths).toEqual([...carries, `${DIRECTORY}/frame/plan.md`, phaseRecord(1)].sort());

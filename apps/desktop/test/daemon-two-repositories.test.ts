@@ -17,6 +17,7 @@ import { FIRST_BLOCK, NONE_RUNNING, NO_GH, PORTS_FREE, SECOND_BLOCK, TOKEN, bran
 import { lossOf, silent } from "./daemon-work-items-cases";
 import { hangingProgram } from "./hanging-hook";
 import { git, temporaryRepository } from "./repositories";
+import { signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -146,14 +147,16 @@ describe("the changes of two repositories", () => {
       return { runs: () => until(() => (existsSync(runs) ? true : undefined), `the hook of the ${name}`), goes: () => writeFileSync(goes, "") };
     };
     const [other, rename] = [waits(hookOf(two), "creation"), waits(join(one, ".git", "hooks", "reference-transaction"), "rename")];
-    const commit = hangingProgram(cleanups, join(one, ".git", "hooks", "pre-commit"), join(base, "hung-commits.txt"));
+    // A commit of Owlery's in the worktree runs no hook, and it runs the program that signs it.
+    const commit = hangingProgram(cleanups, join(base, "signer"), join(base, "hung-commits.txt"));
+    signsThrough(one, `'${join(base, "signer")}'`);
     creates(two, "Held");
     await other.runs();
     c.send({ type: "renameWorkItem", requestId: 50, id: item.id, title: "Second name", branch: true });
     await rename.runs();
     const closing = d.close();
     rename.goes();
-    await until(() => (commit.hung().length === 1 ? true : undefined), "the hook of the commit of the branch's name");
+    await until(() => (commit.hung().length === 1 ? true : undefined), "the signing of the commit of the branch's name");
     const lock = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index.lock").trim();
     expect(existsSync(lock)).toBe(true);
     other.goes();

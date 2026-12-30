@@ -4,11 +4,14 @@
 // hook of git's rename, removal and making of a branch
 // (`src/daemon/config-turns.ts`), which git calls at each phase of each
 // change of a ref, so a case picks the point git is ended at (`hangingHook`).
-// What Owlery takes back runs no hook, so a `git` before the real one on the
-// path refuses such a command or hangs after it (`gitThat`).
+// Where Owlery takes back a worktree or a branch no hook runs, and neither does
+// one at a git of Owlery's in a linked worktree (`src/daemon/git-hooks.ts`), so a `git` before the real one
+// on the path refuses such a command or hangs after it (`gitThat`), and one
+// stops the switch that makes a branch at the point a case picks
+// (`switchThat`).
 // Each program that hangs writes its process id, and its cleanup ends each
 // that still runs, so a case that failed before git was ended leaves none.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -73,6 +76,30 @@ export function gitThat(cleanups: (() => Promise<void> | void)[], base: string, 
     process.env.PATH = path;
   });
   return made;
+}
+
+/**
+ * Puts a `git` before the real one on the case's `PATH`, until its cleanup or
+ * the call of `gone`, which does a `git switch --quiet -c <name>` in the
+ * worktree given as far as `point` names, with the real git (`real`): nothing
+ * at `begun`, the branch alone at `made`, and the whole switch at `on`. It
+ * then runs `body`, and refuses with the words `refused by the stand-in`, or
+ * hangs. A switch `when` does not hold for, a test of the shell, and every
+ * other call is the real git's.
+ */
+export function switchThat(cleanups: (() => Promise<void> | void)[], base: string, worktree: string, point: "begun" | "made" | "on", act: "refuse" | "hang", { when = "true", body = ":" } = {}): Hanging & { gone: () => void } {
+  const bin = mkdtempSync(join(base, "switch-bin-"));
+  const path = process.env.PATH ?? "";
+  const does = { begun: ":", made: 'real branch --quiet "$4"', on: 'real "$@"' }[point];
+  const here = `[ "$1" = switch ] && [ "$(pwd -P)" = "$(cd '${worktree}' && pwd -P)" ]`;
+  const made = hangingProgram(cleanups, join(bin, "git"), join(bin, "hung.txt"), {
+    body: `real() { PATH='${path}' git "$@"; }\nif ${here} && ${when}; then\n${does}\n${body}${act === "refuse" ? '\necho "refused by the stand-in" >&2; exit 3' : ""}\nelse PATH='${path}' exec git "$@"; fi`,
+  });
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => {
+    process.env.PATH = path;
+  });
+  return { ...made, gone: () => rmSync(join(bin, "git")) };
 }
 
 /** The test `gitThat` is given for the removal of a branch. */

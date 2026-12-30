@@ -102,7 +102,7 @@ export async function pushWorkItem(place: PushPlace, bounds: PushBounds): Promis
   const run = { cwd: worktree, env: bounds.env, limitMs: bounds.limitMs, ...(bounds.ended === undefined ? {} : { ended: bounds.ended }) };
   // The list runs under the push's own bounds, so the daemon's close and the push's limit end it as they end the push.
   const name = await nameOf(place, remote, () => ({ ...bounds.github(), limitMs: run.limitMs, ...(run.ended === undefined ? {} : { ended: run.ended }) }));
-  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${name}`], { ...run, env: { ...bounds.env, GIT_TERMINAL_PROMPT: "0" } });
+  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${name}`], { ...run, hooks: "kept", env: { ...bounds.env, GIT_TERMINAL_PROMPT: "0" } });
   if (ended.stopped) throw new Error(`${NOT_PUSHED}: git push did not end in ${String(bounds.limitMs / 1000)} seconds and was ended.`);
   if (ended.error !== null) throw new Error(`${NOT_PUSHED}: git push did not start: ${ended.error}.`);
   if (ended.code !== 0) {

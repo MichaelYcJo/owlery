@@ -277,7 +277,7 @@ describe("a worktree that stands elsewhere than on the work item's branch as the
     onOwlChain(made.repo);
     refuseOnce(worktree, PASS);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(1, "stopped")).says).toContain("error: the signer refuses");
     git(worktree, "checkout", "--quiet", "HEAD", "--", ".");
     const [at, why] = [head(worktree), `${DECISIONS} stands as the chain's last stage committed it, and the chain gives it back first when you start it again`];
     for (const act of [{ stepId: 2 }, { questionId: 4 }]) expect(await presses(c, 40, act)).toMatchObject({ requestId: 40, message: `Nothing was written: ${why}. Send it again after that start.` });

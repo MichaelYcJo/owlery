@@ -405,8 +405,8 @@ export class Daemon {
    * written, and waits for each to end, a commit that began during the close
    * among them. A creation's read of its issue is
    * ended as the close begins. `readsWaitMs` after that wait it ends each git
-   * of `bounded-git.ts` and `worktree-snapshot.ts` that still runs, a read
-   * that hangs among them, and the copying of a new worktree's files
+   * of `bounded-git.ts`, `git-hooks.ts` and `worktree-snapshot.ts` that still
+   * runs, a read that hangs among them, and the copying of a new worktree's files
    * (`under-way.ts#endReads`), and each act then ends as one whose git
    * failed. The removal of a worktree is not ended, since git may be deleting
    * its files, and the close waits for it within `gitLimitMs`. A git or a `gh`

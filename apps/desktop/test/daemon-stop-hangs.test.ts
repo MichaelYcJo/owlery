@@ -9,7 +9,7 @@
 // is `stop-limit.test.ts`'s, and what the daemon's close leaves of each act
 // `daemon-stop-reads.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
@@ -170,20 +170,24 @@ describe("a stop of the built daemon over what it cannot end by itself", () => {
     writeFileSync(join(stood.worktree, "staged.txt"), "staged\n");
     git(stood.worktree, "add", "staged.txt");
     const path = process.env.PATH;
-    // The archive reads each staged file by a git that no part of the daemon names to the stop.
-    const reads = gitThat(cleanups, stood.base, '[ "$1" = cat-file ] && [ "$2" = blob ]', "hang");
+    // The daemon reads this file of the worktree's git directory itself before each git there (`src/daemon/git-hooks.ts`). A pipe nobody writes to takes its place once the archive's read of the staged file ended, so the read before the archive's next git never ends, and no part of the daemon names it to the stop.
+    const pointer = join(git(stood.worktree, "rev-parse", "--absolute-git-dir").trim(), "commondir");
+    const common = readFileSync(pointer, "utf8");
+    gitThat(cleanups, stood.base, '[ "$1" = cat-file ] && [ "$2" = blob ]', `rm '${pointer}'; mkfifo '${pointer}'; exit 0`);
     const first = await stood.started();
     process.env.PATH = path;
     const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
     await c.message("ready");
     const plan = await archivePlanOf(c, 1);
     c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } });
-    await until(() => (reads.hung().length > 0 ? true : undefined), "the archive's read of a staged file");
     const store = join(stood.runDir, ARCHIVES_FOLDER, "1");
-    expect(existsSync(store)).toBe(true);
+    await until(() => (existsSync(join(store, "staged", "0")) ? true : undefined), "the staged file in the archive's store");
     await stopDaemon(stood.runDir);
     expect([alive(first.pid), existsSync(store)]).toEqual([false, true]);
-    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, with work it cannot name still under way, at \\S+Z$`, "u"))]);
+    rmSync(pointer);
+    writeFileSync(pointer, common);
+    // A git that began before the pipe stood reads it too, and is ended by its name.
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} (ended git [a-z-]+(, git [a-z-]+)* and )?was cut 1\\d\\.\\d s after it began, with work it cannot name still under way, at \\S+Z$`, "u"))]);
     const next = await stood.started();
     const later = await client(`ws://127.0.0.1:${String(next.port)}`, next.token);
     expect(await later.message("ready")).toMatchObject({ workItems: [{ id: 1 }], archived: [] });

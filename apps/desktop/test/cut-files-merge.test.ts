@@ -4,7 +4,7 @@
 // #2031): by the watch, for a merge the person gave Owlery, and by a person's
 // press of "Merge", each of which then asks no merge, with what the pull
 // request or the press's answer says, what a later read or press does, and
-// what a worktree that can take no commit or a hook that refuses it leaves.
+// what a worktree that can take no commit or a signing program that refuses it leaves.
 // So does a press after a stage whose commit was held with nothing written,
 // which tells what that commit holds. The other cases put the read of an
 // earlier daemon into the run folder. Each runs a daemon on a world of real
@@ -29,7 +29,7 @@ import { pressing } from "./merge-pull-request-cases";
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { asRole, commitsUnsigned, inheritsNoSigning, signs } from "./signed-repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { cleanups, delegated, urlOf } from "./watch-merge-cases";
 
 inheritsNoSigning();
@@ -110,10 +110,10 @@ describe("a merge the person gave Owlery, after a cut stage (#2031)", () => {
     expect([w.merges(), told(w.item, w.from)]).toEqual([[], { decided: [TASKS], commits: [TOLD] }]);
   });
 
-  it("asks no merge where the chain told it while GitHub answered the merge's reads, in a decision whose commit a hook refused, so the head did not move, and the person has not read it", async () => {
+  it("asks no merge where the chain told it while GitHub answered the merge's reads, in a decision whose commit the program that signs it refused, so the head did not move, and the person has not read it", async () => {
     const w = await watched(({ worktree }, gh) => {
       gh.set("compare-held");
-      standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+      signsThrough(worktree, REFUSES);
     });
     await w.c.until(() => (w.gh.calls().some((call) => call.includes("/compare/")) ? true : undefined));
     expect(await w.c.startChain(w.item.id)).toBe("done");
@@ -166,10 +166,10 @@ describe("a press of Merge after a cut stage (#2031)", () => {
     expect([await p.press(2), told(p.item, p.at), p.merges()]).toEqual([{ type: "error", requestId: 2, message: RECORDED }, { decided: [TASKS], commits: [TOLD] }, []]);
   });
 
-  it("refuses the press where a hook refuses the commit, whose decision stands written, and the next press merges at the head that did not move (T10)", async () => {
-    const p = await pressed((worktree) => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1'));
+  it("refuses the press where the program that signs the commit refuses it, whose decision stands written, and the next press merges at the head that did not move (T10)", async () => {
+    const p = await pressed((worktree) => void signsThrough(worktree, REFUSES));
     const first = await p.press(1);
-    expect(first).toMatchObject({ type: "error", message: expect.stringMatching(/^Owlery wrote what a stage .* and git did not commit it: .*the hook refuses, so it did not merge the pull request\./u) as unknown });
+    expect(first).toMatchObject({ type: "error", message: expect.stringMatching(/^Owlery wrote what a stage .* and git did not commit it: .*the signer refuses, so it did not merge the pull request\./u) as unknown });
     expect([p.merges(), told(p.item, p.at), kept(p.runDir, p.item)]).toEqual([[], { decided: [TASKS], commits: [] }, false]);
     expect(await p.press(2)).toMatchObject({ type: "pullRequestMerged" });
     expect(p.merges().length).toBe(1);

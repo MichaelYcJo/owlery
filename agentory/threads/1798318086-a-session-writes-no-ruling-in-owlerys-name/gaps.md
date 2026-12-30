@@ -60,7 +60,6 @@ The first pull request holds phases 1 and 2, and the second phases 3 and 4 (`fra
 - **After a stage that ended with nothing put back, a rename of the branch stops the chain once over the row Owlery wrote itself.** The rename writes the new name into `routing.md` and leaves its commit to a try that waits for the chain's next start, and that start names the file as a change no commit holds. Committing the row goes on. Round 3's finding 3, put off to #2006.
 - **A person who commits a record before the chain's next start, with no stop before it, is not told that the session had committed a change of it too.** The stage's failure says to read the records first, and the stop names such a record only where a change of it stands with no commit.
 - **A session in a pane is held back by none of these states.** It commits by its own hand (`frame/design.md` *Scope*, what is out), and so does the person in the Changes tab.
-- **A repository's hook that runs `git add` can take a person's loose change of `routing.md` into Owlery's commit.** The decision and the documents no longer say that the change stands without a commit. Owlery runs the repository's hooks and does not read what they stage.
 
 What phase 3 leaves, in the second pull request:
 

@@ -634,7 +634,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
  * nothing is written or committed. Where the record's commit is refused
- * after Owlery wrote its text, git or a hook refusing it among the causes,
+ * after Owlery wrote its text, git refusing it among the causes,
  * and the daemon's chain keeps that commit, everything Owlery wrote stays in
  * the worktree, and it throws the `stage-commit.ts#CommitKept` that says the
  * chain's next start makes the commit again. Where none is kept, as in a

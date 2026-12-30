@@ -64,7 +64,7 @@ describe("a routing the person's answers rewrote, taken back whole", () => {
 
   it.each<[string, (of: ReturnType<typeof takenBack>) => Promise<string | null>]>([
     ["no try failed", ({ repo, directory }) => answersAgain(repo, directory, { is: "same", head: HEAD, text: HEAD }, undefined, () => Promise.resolve(inspects))],
-    ["the last try was refused for another reason, by when the file held Owlery's own change alone", (of) => of.again(undefined, { ...of.tried, said: "the hook says no" })],
+    ["the last try was refused for another reason, by when the file held Owlery's own change alone", (of) => of.again(undefined, { ...of.tried, said: "error: the signer refuses" })],
     ["the daemon had read no head by that try", (of) => of.again(undefined, { ...of.tried, head: null })],
     ["a commit changed the routing since", (of) => {
       const later = `${HEAD}A later word.\n`;

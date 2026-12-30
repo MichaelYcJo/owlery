@@ -218,7 +218,7 @@ describe("the plan of a settle", () => {
     const path = process.env.PATH;
     process.env.PATH = `${shims}:${path ?? "/usr/bin:/bin"}`;
     cleanups.push(() => void (process.env.PATH = path));
-    const failed = (directory: string, object: string): string => `${T}/${directory}/decisions.md cannot be read: git cannot read its object ${object}: Command failed: git -C ${repo} cat-file blob ${object}`;
+    const failed = (directory: string, object: string): string => `${T}/${directory}/decisions.md cannot be read: git cannot read its object ${object}: Command failed: git cat-file blob ${object}`;
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
       [`${T}/3-d`],

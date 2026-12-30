@@ -23,7 +23,7 @@ import { BUNDLE } from "./chain-command-run";
 import { chainCommand } from "../src/daemon/chain-command";
 import { client, PROOFER, withStoredWorkItems, storedWorlds, handedOver } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
@@ -208,10 +208,10 @@ describe("the commit of the person's change of the route in the work item's view
     await turnsOfThePass();
     expect(commitsIn(a.worktree)).toBe(before + 1);
 
-    // The third change's commit waits in its hook until the case releases it, and the fourth is stored meanwhile.
+    // The third change's commit waits in the program that signs it until the case releases it, and the fourth is stored meanwhile.
     const released = join(made.base, "released");
     const arrived = join(made.base, "arrived");
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    signsThrough(made.repo, `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     await change(c, 4, a.id, { route: "whole", destination: "pull-request" }, "The third change.");
     await c.until(() => (existsSync(arrived) ? true : undefined));
     await change(c, 5, a.id, { route: "inspection", destination: "stop" }, "The fourth change.");

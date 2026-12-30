@@ -3,8 +3,9 @@
 // refuses a commit whichever record it changes, and the commit of that record
 // alone. The commit is made as every
 // commit of Owlery's on a branch is (`worktree-stands.ts#commitPaths`), with
-// the person's git identity and the repository's hooks, under the daemon's
-// bounds, and nothing is pushed. The carry of a decision
+// the person's git identity, under the daemon's bounds, and nothing is pushed.
+// The repository's hooks run at it in a main checkout and not in a linked
+// worktree (`git-hooks.ts`). The carry of a decision
 // (`decision-carry-checkout.ts`) and the press on a row that keeps a directory
 // at a settle (`kept-row-act.ts`) both write through it, so both refuse the
 // same states of git and put a record back the same way. Which change is made,
@@ -91,12 +92,12 @@ export interface RecordCommit {
  * checkout last writes over nothing that changed since but within the read
  * itself. Where the commit fails or is ended, and where git made none, the
  * record is put back as it stood, its permissions among it, and the error
- * says why, a hook's output among git's words. It is put back only while the
+ * says why, with what a program of the commit printed among git's words. It is put back only while the
  * file holds what this call wrote: a record that another party wrote or
- * removed since, as a person who edits it while a hook runs, is left as that
+ * removed since, as a person who edits it while such a program runs, is left as that
  * party left it, and the error says so (`editedSays`). Either way the change
- * is left out of the index. A commit ended in a hook that
- * runs after it, such as `post-commit`, was made, and stands.
+ * is left out of the index. A commit ended in a hook of
+ * a main checkout that runs after it, such as `post-commit`, was made, and stands.
  */
 export async function commitRecord(folder: string, { branch, path, change, holds, subject, trailer }: RecordCommit, bounds: CommitBounds = {}): Promise<void> {
   const file = join(folder, path);

@@ -19,10 +19,10 @@ import { declaredBranch } from "../src/daemon/routing-declaration";
 import { roundRecord } from "./chain-roles";
 import { client } from "./chain-run";
 import { head } from "./chain-work-item";
-import { type World, committed, hookOf } from "./heavy-merge-cases";
+import { type World, committed } from "./heavy-merge-cases";
 import { noticeStandIn } from "./notice-stand-in";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
 import { BASE, cleanups } from "./watch-merge-cases";
 
@@ -40,13 +40,13 @@ async function readUntil(c: Window, is: () => boolean): Promise<void> {
 describe("a delegated merge over a decision the person reversed that is not heavy (#2048)", () => {
   it("waits while no commit holds the reversal, for the person only where git refuses that commit, and then for the inspection the commit lapsed (S13)", async () => {
     const w = await committed(["running-2"], (record) => writeFileSync(record, MADE));
-    standIn(hookOf(w.at.folder), "echo no >&2; exit 1");
+    const signsNoMore = signsThrough(w.at.folder, REFUSES);
     writeFileSync(w.at.record, REVERSED);
     const c = await w.window();
     await c.until(() => (w.hold(c).personHold === "commit" || w.merges().length > 0 ? true : undefined));
     expect(w.merges()).toEqual([]);
-    expect(w.hold(c).held).toContain("waits for the commit of your reversal of 1 decision, which was not made: no.");
-    rmSync(hookOf(w.at.folder));
+    expect(w.hold(c).held).toContain(`waits for the commit of your reversal of 1 decision, which was not made: ${SIGNER_REFUSES}.`);
+    signsNoMore();
     await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
     await readUntil(c, () => w.hold(c).held === LAPSED);
     expect([w.hold(c).personHold, w.merges()]).toEqual([undefined, []]);

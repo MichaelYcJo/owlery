@@ -80,7 +80,7 @@ export interface LooseEnding {
 /** The ending of the daemon's start. */
 export const START_ENDING: LooseEnding = { who: "the chain", then: "start again" };
 
-/** The ending of the chain command, whose own command can have left the record: one whose commit a hook refused is made again by that command, and by no commit of the session's. */
+/** The ending of the chain command, whose own command can have left the record: one whose commit was refused is made again by that command, and by no commit of the session's. */
 export const COMMAND_ENDING: LooseEnding = { who: "the chain", then: "run this command again. Where a command of this chain wrote it and its commit was refused, run that command again instead" };
 
 /** The ending of the send of comments. */

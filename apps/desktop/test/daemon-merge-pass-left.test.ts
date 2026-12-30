@@ -18,11 +18,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LOSS_CHANGED_SAYS, UNFORCED_SAYS } from "../src/daemon/archive-delete";
 import { limitHoldsSays } from "../src/daemon/base-bring-up";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
+import { whyNoGit } from "../src/daemon/planted-gitlinks-kept";
 import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE, TIP, baseMoved } from "./bring-up-world";
 import type { client } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, resolves } from "./merge-pass-world";
+import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -112,6 +114,23 @@ describe("a merge of the base that stands under way once the pass on it ended (#
     await c.until(() => (w.crafted.length === 2 ? true : undefined));
     expect(w.crafted[1]).toContain("ended so: the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: the greetings disagree. Read why");
     expect(w.crafted[1]).not.toContain("taken-back");
+  });
+
+  it("leaves the merge, and the record of a repository the pass planted, as they stood where a person continues the chain while the merge stands under way (#314, S12)", async () => {
+    const made = ready(cleanups);
+    const w = await conflictingWork(cleanups, handedWork, (cwd, prompt) => {
+      if (!mergesPrompt(prompt)) return undefined;
+      made.plants(cwd, "vendor/x");
+      return ["```aicd", "no-merge: the greetings disagree.", "```", ""].join("\n");
+    });
+    const c = await w.start();
+    const stopped = await c.chain(w.a.id, "stopped");
+    expect([stopped.says.includes("ended with `vendor/x` in the worktree"), mergeUnderWay(w.a.worktree)]).toEqual([true, true]);
+    expect(await c.startChain(w.a.id)).toBe(YOURS);
+    expect([c.workItem(w.a.id)?.chain, mergeUnderWay(w.a.worktree), await whyNoGit(w.a.worktree), made.ran()]).toEqual([stopped, true, expect.stringContaining("`vendor/x` did not stand in the worktree"), false]);
+    rmSync(join(w.a.worktree, "vendor"), { recursive: true });
+    git(w.a.worktree, "merge", "--abort");
+    expect([await c.startChain(w.a.id), existsSync(join(w.runDir, "inner-repositories", `${String(w.a.id)}.json`))]).toEqual(["done", false]);
   });
 
   it.each([

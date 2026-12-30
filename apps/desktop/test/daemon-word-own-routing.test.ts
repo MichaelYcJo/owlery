@@ -10,7 +10,7 @@
 // `own-routing-stands.test.ts`, and a build that starts over such a file in
 // `chain-word-during-build.test.ts`. Every daemon runs on the fake adapter, on
 // a temporary repository, and no case starts an agent.
-import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { changedInView, judgedRoutingText, routingText } from "../src/daemon/chain/routing";
@@ -24,7 +24,7 @@ import { bytesIn, handedOver, storedWorlds, withDirectory, withStoredWorkItems }
 import { CHANGED, DAY, change, declared, onOwlChain, routeRests, storedItems } from "./daemon-route-commit-cases";
 import { QUICK, commitsIn, newest, rests, reversal } from "./daemon-word-cases";
 import { branchOf, git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
 const stored = storedWorlds(["Reversed"], ["Answered", "Beside"], ["Edited meanwhile"], ["Rerouted"], ["First name"]);
@@ -123,14 +123,13 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
     const a = given.workItems[0]!;
     const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
-    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(given.made.repo, REFUSES);
     const { c } = await handedOver(given, [[a.id]], WAITS);
     const before = commitsIn(a.worktree);
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    rmSync(refusing);
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
+    signsNoMore();
     const own = readFileSync(of.file, "utf8");
     // The next try follows the file's new text and not the minute of the retry.
     writeFileSync(of.file, `${own}${NOTE}`);
@@ -143,14 +142,13 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await rests(c, a.id, null);
   });
 
-  /** A work item whose answer chose "Inspection only" while a hook refused its commit, the hook that refuses, what the file then held, and the act that puts somebody else's change into it and waits until the view names the file. */
+  /** A work item whose answer chose "Inspection only" while a signing program refused its commit, the repository, what turns the signing off, what the file then held, and the act that puts somebody else's change into it and waits until the view names the file. */
   async function answeredBeside(waits: { wordPassMs: number; wordRetryMs: number; commitPollMs?: number } = WAITS) {
     const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
     const a = given.workItems[0]!;
     onOwlChain(given.made, [a.worktree]);
     const of = recorded(a, "1-edited", withDecision(withDecision(withBatchQuestion("", ROUTE), DECIDED), DECIDED));
-    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(given.made.repo, REFUSES);
     const { c } = await handedOver(given, [[a.id]], waits);
     const before = commitsIn(a.worktree);
     const answers = async (requestId: number, questionId: number, answer: string): Promise<void> => {
@@ -158,23 +156,23 @@ describe("a word of the person's beside a change of the routing Owlery did not w
       expect(await c.message("done", (m) => m.requestId === requestId)).toEqual({ type: "done", requestId });
     };
     await answers(1, 1, "Inspection only");
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     const own = readFileSync(of.file, "utf8");
     const edited = async (text = `${own}${NOTE}`): Promise<void> => {
       writeFileSync(of.file, text);
-      rmSync(refusing);
+      signsNoMore();
       await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
     };
     const takesBack = (): string => git(a.worktree, "checkout", "--quiet", "--", of.file);
     /** What the review row read at each commit since, the oldest first. */
     const reviews = (): (string | undefined)[] => git(a.worktree, "log", "--reverse", "--format=%H", `-${String(commitsIn(a.worktree) - before)}`).trim().split("\n").map((commit) => routeRows(git(a.worktree, "show", `${commit}:${of.routing}`))?.review);
-    return { a, of, c, before, own, refusing, answers, edited, takesBack, reviews };
+    return { a, of, c, before, own, made: given.made, signsNoMore, answers, edited, takesBack, reviews };
   }
 
   it("is committed without the route it chose where the person took the file back while it held Owlery's own change alone, which was the route itself (#2037 S18)", async () => {
-    const { a, of, c, before, refusing, takesBack, reviews } = await answeredBeside();
-    // The next try follows the file's new text, by when no hook refuses it.
-    rmSync(refusing);
+    const { a, of, c, before, signsNoMore, takesBack, reviews } = await answeredBeside();
+    // The next try follows the file's new text, by when git signs no more.
+    signsNoMore();
     takesBack();
     await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));
     await rests(c, a.id, null);
@@ -192,14 +190,14 @@ describe("a word of the person's beside a change of the routing Owlery did not w
 
   it("is committed without the route it chose where the person took the file back once more after Owlery had written the route there again (#2037 S18)", async () => {
     // A try that wrote the route again was made over the file as it was taken back, so the next one is the retry's.
-    const { a, of, c, before, own, refusing, edited, takesBack, reviews } = await answeredBeside(QUICK);
+    const { a, of, c, before, own, made, signsNoMore, edited, takesBack, reviews } = await answeredBeside(QUICK);
     await edited();
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    signsThrough(made.repo, REFUSES);
     takesBack();
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     expect([commitsIn(a.worktree), readFileSync(of.file, "utf8")]).toEqual([before, own]);
     takesBack();
-    rmSync(refusing);
+    signsNoMore();
     await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));
     await rests(c, a.id, null);
     expect([reviews(), status(a.worktree)]).toEqual([["through the review chain"], []]);
@@ -255,9 +253,9 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     [" over another change of it that waits", true, { route: "inspection", destination: "stop" }, "straight to the PR"],
   ])("leaves the route to the one the person chooses in the view between the take-back and the next try%s (#2037 S18)", async (_over, waits, chosen, review) => {
     // The pass comes once a minute, so the tries are those the person's acts make.
-    const { a, of, c, own, refusing, answers, takesBack } = await answeredBeside({ wordPassMs: 60_000, wordRetryMs: 60_000, commitPollMs: 50 });
+    const { a, of, c, own, signsNoMore, answers, takesBack } = await answeredBeside({ wordPassMs: 60_000, wordRetryMs: 60_000, commitPollMs: 50 });
     writeFileSync(of.file, `${own}${NOTE}`);
-    rmSync(refusing);
+    signsNoMore();
     const record = join(of.directory, RECORD_FILE);
     writeFileSync(record, withBatchQuestion(readFileSync(record, "utf8"), BASE));
     await answers(2, 4, "main");
@@ -274,18 +272,18 @@ describe("a word of the person's beside a change of the routing Owlery did not w
   });
 
   it("leaves the route to a change of it in the view since where the branch's new name went with the file too, and the name alone is written again before that change is committed (#2037 S18)", async () => {
-    const { a, of, c, refusing, edited, takesBack, reviews } = await answeredBeside(QUICK);
+    const { a, of, c, made, signsNoMore, edited, takesBack, reviews } = await answeredBeside(QUICK);
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
     expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
     await edited(`${readFileSync(of.file, "utf8")}${NOTE}`);
     await change(c, 3, a.id, { route: "whole", destination: "pull-request" }, "The change grew.");
     await routeRests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    signsThrough(made.repo, REFUSES);
     takesBack();
-    await routeRests(c, a.id, { waits: "retry", why: "the hook says no" });
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    await routeRests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     expect(readFileSync(of.file, "utf8")).toBe(withBranch(of.text, "owlery/second-name"));
-    rmSync(refusing);
+    signsNoMore();
     await routeRests(c, a.id, null);
     await rests(c, a.id, null);
     expect([new Set(reviews()), routeRows(atHead(a.worktree, of.routing))?.branch, status(a.worktree)]).toEqual([new Set(["through the review chain"]), "owlery/second-name", []]);
@@ -335,19 +333,18 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     const given = await withStoredWorkItems(stored(["Edited meanwhile"]), QUICK);
     const a = given.workItems[0]!;
     const of = recorded(a, "1-edited", withBatchQuestion("", ROUTE));
-    const refusing = join(given.made.repo, ".git", "hooks", "pre-commit");
-    standIn(refusing, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(given.made.repo, REFUSES);
     const { c } = await handedOver(given, [[a.id]], WAITS);
     const before = commitsIn(a.worktree);
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
     c.send({ type: "renameWorkItem", requestId: 2, id: a.id, title: "Second name", branch: true });
     expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     const own = readFileSync(of.file, "utf8");
     expect([routeRows(own)?.review, routeRows(own)?.branch]).toEqual(["straight to the PR", "owlery/second-name"]);
     writeFileSync(of.file, `${own}${NOTE}`);
-    rmSync(refusing);
+    signsNoMore();
     await rests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
     git(a.worktree, "checkout", "--quiet", "--", of.file);
     await c.until(() => (commitsIn(a.worktree) > before ? true : undefined));

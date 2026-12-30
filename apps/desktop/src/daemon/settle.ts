@@ -47,7 +47,7 @@
 // `frame/design.md` H2), and the removal reads through it what it removes
 // (issue #139), a directory an earlier release shipped whole and that no row
 // keeps now among them, so the two read one rule of what keeps a directory.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";
@@ -59,6 +59,8 @@ import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./dec
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, heldIn } from "./earlier-releases";
+import { execGit } from "./bounded-git";
+import { HooksUnread, hookEnvironmentSync } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
@@ -109,9 +111,9 @@ const PULL_REQUEST = /\(#([1-9][0-9]*)\)$/;
 /** What git prints for those arguments in the folder, given what `git-past-settings.ts` states for its command beside them. Throws where git exits other than 0, with what git said. */
 function git(folder: string, ...args: string[]): string {
   try {
-    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"], env: hookEnvironmentSync(folder) });
   } catch (error) {
-    const said = String((error as { stderr?: unknown }).stderr ?? "").trim();
+    const said = error instanceof HooksUnread ? error.message : String((error as { stderr?: unknown }).stderr ?? "").trim();
     throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);
   }
 }
@@ -451,10 +453,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     objects.length === 0
       ? Buffer.alloc(0)
       : await new Promise<Buffer | null>((resolve) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
-          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
-          child.stdin?.on("error", () => undefined);
-          child.stdin?.end(`${objects.join("\n")}\n`);
+          execGit(["cat-file", "--batch"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${objects.join("\n")}\n` }, (error, stdout) => resolve(error ? null : stdout));
         });
   /** Each object's text where git holds it as a file, and otherwise why it is no record. */
   const texts = new Map<string, string>();
@@ -463,7 +462,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     for (const object of objects) {
       // At the batch's own limit, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
       const one = await new Promise<{ text: string } | { said: string }>((resolve) => {
-        execFile("git", ["-C", folder, "cat-file", "blob", object], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
+        execGit(["cat-file", "blob", object], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
           resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
         );
       });

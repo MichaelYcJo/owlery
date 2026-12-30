@@ -197,8 +197,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * directories name the branch, where the directory holds an `issue.md`
  * already, where the new directory's name is taken, where a write is
  * refused or the record of decisions that stands cannot be read, and where
- * the commit fails, with git's first words, a hook's
- * among them: the files then stand written and not committed, and the
+ * the commit fails, with git's first words: the files then stand written and not committed, and the
  * caller removes the worktree.
  */
 export async function recordIssue(worktree: string, branch: string, issue: PickedIssue, now: number, bounds: CommitBounds = {}, route: RouteAnswer | null = null, handedOver = false, release: string | null = null): Promise<string> {

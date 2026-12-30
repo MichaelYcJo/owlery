@@ -287,7 +287,7 @@ export class ReadsSubject {
     const owing = await Promise.all(open.map((held) => this.word.readOwedAt(held)));
     const held = open.map((each) => this.heldTold.moved(each));
     // An archived work item is read too, until one read of it succeeded, since its preview says that the merged commit does not hold a reversal, or may not.
-    // What a merged work item's record owes the person is written in a commit whose hooks may take minutes, so the pass does not wait for it, and the act sends the lists itself.
+    // What a merged work item's record owes the person is written in a commit that may take minutes, so the pass does not wait for it, and the act sends the lists itself.
     for (const each of open) void this.unruled.tell(each);
     const late = await Promise.all(this.store.workItems().map((each) => this.lateReversals.read(each)));
     if (moved.includes(true) || placed.includes(true) || owing.includes(true) || held.includes(true) || late.includes(true)) this.broadcastInbox();

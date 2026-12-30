@@ -377,10 +377,10 @@ describe("the orchestrator's judgment of a route left to it", () => {
   describe("one an earlier run left in the worktree", () => {
     const SUBJECT = "chore: record the orchestrator's judgment of the work item's route";
     type Made = ReturnType<typeof routed>;
-    /** Has a hook refuse the commit of the judgment given, so it stands written, and gives the two files as the worktree then holds them. */
+    /** Has a signing program refuse the commit of the judgment given, so it stands written, and gives the two files as the worktree then holds them. */
     const leaves = async (made: Made, judged: Parameters<typeof recordRouteJudgment>[3]) => {
       refuseOnce(made.repo, SUBJECT);
-      await expect(recordRouteJudgment(made.place, await made.read(), OWL_CHAIN_SKELETON, judged, NOW)).rejects.toThrow("was written and not committed: the hook refuses");
+      await expect(recordRouteJudgment(made.place, await made.read(), OWL_CHAIN_SKELETON, judged, NOW)).rejects.toThrow("was written and not committed: error: the signer refuses");
       const text = (path: string): string | null => (existsSync(join(made.repo, path)) ? readFileSync(join(made.repo, path), "utf8") : null);
       return { routing: text(ROUTING), record: text(RECORD) };
     };
