@@ -222,8 +222,7 @@ describe("a branch that shares two newest commits with its base", () => {
       const standing = await standingOf(build.repo, directory, head(build.repo), "main", "head");
       const step = stepOwed(standing);
       if (step.is !== "build") throw new Error(`the order owes ${step.is}, and no build`);
-      const lists = () => Promise.reject(new Error("the records root names no listing"));
-      const { shown } = await buildStage({ worktree: build.repo, branch: BRANCH, directory }, standing, step, { named: "main", commit: null, reads: "main", branch: "main" }, lists);
+      const { shown } = await buildStage({ worktree: build.repo, branch: BRANCH, directory }, standing, step, { named: "main", commit: null, reads: "main", branch: "main" });
       const start = /^- The phase starts after: `([0-9a-f]{40})`$/mu.exec(shown)?.[1] ?? "";
       expect(git(build.repo, "show", "-s", "--format=%P", start).trim().split(" ").sort(), newer).toEqual([one, two]);
       expect(git(build.repo, "log", "--first-parent", "--reverse", "--no-merges", "--format=%s", `${start}..HEAD`).trim().split("\n"), newer).toEqual(["feat: greet", "chore: record the frame of the work item"]);

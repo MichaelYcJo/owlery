@@ -148,7 +148,8 @@ are committed, the fix pass runs the set the *Review rounds
 1..n* row of `skills/verify/SKILL.md` *Scope: cheap and often, broad and
 once* names, as one command through the repository's runner. Before it hands
 back, it also runs the command of `Fast checks`, where the prompt names one,
-as that section states.
+and the line of `Tests reading paths`, where the prompt gives one, as that
+section states.
 
 Where a phase's *Verified by* cell in `frame/plan.md` names a run on the
 real path for a promise, and that run covers a path the fixes changed, the

@@ -18,7 +18,6 @@ export function wireChain(root: Wiring): void {
     store: parts.store,
     chainStaged: root.chainStaged,
     closes: root.closes,
-    ending: root.ending,
     isClosed: root.isClosed,
     workflowOf: root.workflowOf,
     roleSessions: parts.roleSessions,
