@@ -119,6 +119,34 @@ describe("the runs that count among the pull request's checks (#2128 H2)", () =>
   });
 });
 
+describe("a run GitHub leaves out of a pull request's checks (round 5's finding 1 of #2128)", () => {
+  const by = (event: string, path?: string) => (status: string, conclusion: string | null) => run(9, 11, "preview", status, conclusion, { event, ...(path === undefined ? {} : { path }) });
+  const passed = run(1, 10, "check", "completed", "success");
+
+  it("counts for no check, holds no merge and is waited for by nobody, whether it runs or failed: one by hand, by GitHub's API, by a schedule, and one GitHub made itself but for code scanning", async () => {
+    for (const each of [by("workflow_dispatch"), by("repository_dispatch"), by("schedule"), by("dynamic", "dynamic/agents/a-review")]) {
+      for (const beside of [each("in_progress", null), each("completed", "failure"), each("completed", "cancelled")]) {
+        const given = answer([beside, passed]);
+        expect([runChecksOf(given), headRunsOf(given), await runUnended(gh(given), HEAD)], JSON.stringify(beside)).toEqual([[], { ended: true, why: null }, false]);
+      }
+      // An older one of them that failed is no run a merge asks about, and one that runs holds nothing.
+      const older = answer([{ ...each("completed", "success"), id: 12 }, each("completed", "failure"), { ...each("queued", null), id: 8 }]);
+      expect(await readRuns(gh(older), HEAD)).toMatchObject({ runs: { ended: true }, replaced: [] });
+    }
+  });
+
+  it("is none of a pull request's event, of code scanning, of an event Owlery does not know, or of GitHub's own whose path it does not give, each of which counts and holds", () => {
+    for (const each of [by("pull_request", ".github/workflows/preview.yml"), by("dynamic", "dynamic/github-code-scanning/codeql"), by("a_new_event"), by("dynamic"), by("deployment")]) {
+      expect(runChecksOf(answer([each("in_progress", null), passed]))).toMatchObject([{ name: "preview", state: "pending" }]);
+      expect(headRunsOf(answer([each("completed", "failure"), passed]))).toMatchObject({ ended: false, reason: "failed" });
+    }
+  });
+
+  it("is counted by GitHub all the same, so an answer that leaves runs out does not read whichever they are", () => {
+    expect(headRunsOf(answer([by("workflow_dispatch")("completed", "failure")], 2))).toMatchObject({ reason: "unread" });
+  });
+});
+
 describe("the read of the runs through the person's gh (H3)", () => {
   it("gives a merge's judgment and the checks the runs count for from one call, and no checks where the call fails or prints no JSON (#2128 H2, A15)", async () => {
     const read = gh(answer([run(1, 10, "check", "queued", null)]));

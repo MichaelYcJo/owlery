@@ -131,7 +131,7 @@ export interface PullRequest {
   pushed: string;
   /** The result of the checks in `list` and of those it was cut before, the newest run of each check read alone: `none` where there is none, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
-  /** Its checks, 50 at most. Where the pull request is open and none that GitHub lists runs or failed, the workflow runs of its head that have not ended, or ended without passing, stand among them (`daemon/run-checks.ts`). */
+  /** Its checks, 50 at most. Where the pull request is open and none that GitHub lists runs or failed, the workflow runs of its head that count for a pull request (`daemon/head-runs.ts`) and have not ended, or ended without passing, stand among them (`daemon/run-checks.ts`). */
   list: PullRequestCheck[];
   /** How many checks GitHub listed in all, with the workflow runs that stand in `list`, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check, nor a check run of `INSPECTION_CHECK` where a commit status of that name stands (`daemon/pull-request-checks.ts#newestRuns`). */
   listCount: number;

@@ -45,6 +45,8 @@ export function timeOf(value: unknown): number | null {
 interface Run {
   id: number;
   key: string;
+  /** Whether the run counts for a pull request of the head (`counts`). */
+  counted: boolean;
   /** Whether a pull request's event started it: `pull_request`, `pull_request_target` or an event of its reviews. */
   pulled: boolean;
   /** Whether GitHub names the repository itself as the one the run's branch stands in, and not a fork, nor none, as once a fork was deleted. */
@@ -69,10 +71,25 @@ function runOf(entry: unknown): Run | null {
   if (workflow === null || typeof entry.event !== "string") return null;
   const [started = null, created = null] = [entry.run_started_at, entry.created_at].map(timeOf);
   const [repository, from] = [entry.repository, entry.head_repository].map((value) => (isRecord(value) && typeof value.id === "number" ? value.id : null));
-  return { id: entry.id, key: `${workflow} ${entry.event}`, pulled: entry.event.startsWith("pull_request"), own: from !== null && from === repository, name: typeof entry.name === "string" && entry.name !== "" ? entry.name : `workflow ${workflow}`, status: entry.status, conclusion: typeof entry.conclusion === "string" ? entry.conclusion : null, at: started ?? created ?? 0, created, startedAt: typeof entry.run_started_at === "string" ? entry.run_started_at : null, link: typeof entry.html_url === "string" ? entry.html_url : null };
+  return { id: entry.id, key: `${workflow} ${entry.event}`, counted: counts({ event: entry.event, path: entry.path }), pulled: entry.event.startsWith("pull_request"), own: from !== null && from === repository, name: typeof entry.name === "string" && entry.name !== "" ? entry.name : `workflow ${workflow}`, status: entry.status, conclusion: typeof entry.conclusion === "string" ? entry.conclusion : null, at: started ?? created ?? 0, created, startedAt: typeof entry.run_started_at === "string" ? entry.run_started_at : null, link: typeof entry.html_url === "string" ? entry.html_url : null };
 }
 
-/** The runs an answer of `gh api` lists, or, as text, why Owlery does not read it: it is no list of runs, a run of it lacks a field the decision reads, or it lists fewer runs than its `total_count` says stand. */
+/** The events that start a run whose jobs GitHub shows on the commit and leaves out of a pull request's checks: a person's hand, a call of GitHub's API and a schedule. */
+const BESIDE: ReadonlySet<string> = new Set(["workflow_dispatch", "repository_dispatch", "schedule"]);
+
+/**
+ * Whether a run of the head counts for its pull request, wherever Owlery says
+ * how the checks stand and wherever it merges, as GitHub counts it: the jobs of
+ * a run of `BESIDE` stand in no list of the pull request's checks, and hold no
+ * merge on GitHub. Of the runs GitHub makes itself (`dynamic`), it lists the
+ * ones of code scanning alone, told by their `path`, and not a review or a
+ * session of its agent. A run of any other event counts, one GitHub adds later
+ * among them, and so does one made by GitHub whose `path` it does not give,
+ * since a merge that waits for nothing costs less than one that did not wait.
+ */
+const counts = ({ event, path }: { event: string; path: unknown }): boolean => !BESIDE.has(event) && (event !== "dynamic" || typeof path !== "string" || path.startsWith("dynamic/github-code-scanning/"));
+
+/** The runs an answer of `gh api` lists that count for a pull request (`counts`), or, as text, why Owlery does not read it: it is no list of runs, a run of it lacks a field the decision reads, or it lists fewer runs than its `total_count` says stand. */
 function runsIn(answer: unknown): Run[] | string {
   if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number") return "gh api printed no runs Owlery reads";
   const runs: Run[] = [];
@@ -81,7 +98,7 @@ function runsIn(answer: unknown): Run[] | string {
     if (run === null) return "gh api printed a run with no id, workflow, event or status";
     runs.push(run);
   }
-  return answer.total_count > runs.length ? `GitHub lists ${String(answer.total_count)} runs of the head and gave ${String(runs.length)}` : runs;
+  return answer.total_count > runs.length ? `GitHub lists ${String(answer.total_count)} runs of the head and gave ${String(runs.length)}` : runs.filter(({ counted }) => counted);
 }
 
 /** Of the runs of each workflow for each event, the one whose last attempt began last, the run created last where two began together. */
@@ -105,9 +122,9 @@ const unreadSays = (detail: string): HeadRuns => ({ ended: false, reason: "unrea
 
 /**
  * Whether the runs an answer of `gh api repos/{owner}/{repo}/actions/runs?head_sha=<head>`
- * let a merge go. Of the runs of one workflow for one event, the newest is the
- * one whose last attempt began last, the run created last where two began
- * together. It holds the merge until it has ended and passed: it is
+ * let a merge go, of those that count for a pull request (`counts`). Of the
+ * runs of one workflow for one event, the newest is the one whose last attempt
+ * began last, the run created last where two began together. It holds the merge until it has ended and passed: it is
  * `completed` and its conclusion is `success`, `neutral` or `skipped`. The
  * sentence names the workflow, its status and its conclusion, and before any
  * other the one whose status or conclusion is `action_required`, which GitHub
@@ -179,13 +196,11 @@ export function runChecksOf(answer: unknown): PullRequestCheck[] | null {
 /** What `gh api` prints of the runs of GitHub's Actions on `head`, the newest page of them. It throws where the call fails. */
 const runsText = (read: GhRead, head: string): Promise<string> => read("api", `repos/{owner}/{repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${String(PAGE)}`, []);
 
-/** Whether a workflow run of `head` has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. Null where the call fails and where the answer is no whole list of runs, since neither says. */
+/** Whether a workflow run of `head` that counts for a pull request (`counts`) has not ended, whichever workflow and attempt it is of: a run listed with a status other than `completed`. Null where the call fails and where the answer is no whole list of runs, since neither says. */
 export async function runUnended(read: GhRead, head: string): Promise<boolean | null> {
   try {
-    const answer = JSON.parse(await runsText(read, head)) as unknown;
-    if (!isRecord(answer) || !Array.isArray(answer.workflow_runs) || typeof answer.total_count !== "number" || answer.total_count > answer.workflow_runs.length) return null;
-    const runs = answer.workflow_runs as unknown[];
-    return runs.every(isRecord) ? runs.some(({ status }) => status !== "completed") : null;
+    const runs = runsIn(JSON.parse(await runsText(read, head)) as unknown);
+    return typeof runs === "string" ? null : runs.some(({ status }) => status !== "completed");
   } catch {
     return null;
   }
