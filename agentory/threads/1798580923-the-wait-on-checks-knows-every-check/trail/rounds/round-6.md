@@ -140,6 +140,11 @@ gaps.md:89, in place of the bullet: After a reopening a merge waits a minute at 
 merge-runs.ts, the end of REBASED_SAYS, which says what the person does and not what follows: ", and GitHub starts them. Owlery then judges the merge again."
 ```
 
+```aicd
+verdict: fixed d43df71a9a6237314047037046879ab2822e787d
+answer: The merge waits by itself while a reopening is less than a minute old and GitHub lists no run of a pull request's event created since, judged in `runsForMerge`, which all three merges share. One thing differs from the record's change: the minute counts either side of the reopening, `Math.abs(now - reopenedAt)`, since a Mac whose clock stands hours behind GitHub's would otherwise hold the merge for those hours. Such a clock now makes no merge wait, and `gaps.md` says so. The clock is a parameter the cases of `merge-runs.test.ts` give, and the comment of `REOPENED_WAIT_MS` names the delay as GitHub's own with the reopenings this round measured. The replaced code handled no event, a change of base, a reopening and an answer that does not say: the first two stand, the third gains its time, and a reopening with no time is now an answer that does not say. The sentence of the changed base ends with "Owlery then judges the merge again." Item 7 of `docs/aicd.md` and its Korean edition, the changelog and `gaps.md` say it, and `gaps.md` has a line for the release's stop that a closed pull request takes off. Eleven breaks by hand of the added code and of the reads beside it are red, and so is the daemon's case with the clock taken out of the merge's read. `frame/design.md` A27 and H3 are the orchestrator's. Cases that drive another program: `watch-merge-runs.test.ts` "is the person's where the base was changed": the read at 114 and the answer at 115 stand on a judged read shown at 112, the reads at 116 and 117 and the answer at 120 on an answered `readLists` shown at 116, the reads at 121 and 122 and the answer at 123 on one shown at 121, and the read at 126 on the merge shown at 125; none in `merge-runs.test.ts` and `merge-reviews.test.ts`, functions called with values.
+```
+
 ### 2. No case holds a base's change against a head where one workflow ran before it and another since
 
 ```aicd
@@ -156,6 +161,11 @@ Why it matters: this is the ordinary shape of the hold, and the one this reposit
     const since = { workflow_id: 11, name: "inspection", created_at: "2026-12-30T12:00:03Z", run_started_at: "2026-12-30T12:00:03Z" };
     expect(await held([run(2, since), run(1)], { rebasedAt: CHANGED })).toEqual({ says: { ended: false, reason: "base", why: REBASED }, asked: [] });
   });
+```
+
+```aicd
+verdict: fixed 70ae6146f97c9268825d7bb23ec7e22e041476c4
+answer: The case stands in `merge-runs.test.ts` as the record gives it. With the hold broken to ask that every run was created before the change, that case alone of the file is the first to fail.
 ```
 
 ### 3. A workflow that failed to start and passed when run again is still offered for a fix while another check stands failed
@@ -196,6 +206,11 @@ test/run-checks.test.ts: a failed run, then a listed check that failed and an an
 ```
 
 Where the orchestrator would rather not spend a call on it, the finding closes `deferred #2006` with a line in `gaps.md`.
+
+```aicd
+verdict: fixed edad4dabfce1c934467dbb8a7b0e55301fd6cfbf
+answer: A read of an open pull request that lists a check that runs or failed asks for the runs once where the last answer at that head holds a run that failed, and a run that passed since then ends its event. The replaced line handled each list that owes no run by asking nothing: that stands for a merged or closed pull request, for another head and for an answer with no failed run. `daemon-stay.md` names the added call, and the counts of its table stand, as `daemon-stay-calls.test.ts` shows. `run-checks.test.ts` holds the calls, and `watch-run-checks.test.ts` the events the daemon stores, red with the added call taken out. One break survived, a read that asks twice while the run goes on failing, and got its case at `3fa9e2ee2`. `daemon-pull-request.ts` has no line more. `frame/design.md` A16 is the orchestrator's. Cases that drive another program: `watch-run-checks.test.ts` "has its event end": the list set at 255 stands on the stored failure shown at 254, the answer at 257 on both events shown at 256, the read at 259 on the one event left, shown at 258; none in `run-checks.test.ts`, functions called with values.
+```
 
 ## Confirmations
 
