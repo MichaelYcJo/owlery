@@ -45,6 +45,12 @@ What still starts in the main checkout is a path with `\ ` in it, `env git-lfs`,
 Under another program, as in `sh -c 'git-lfs clean %f'` or `/usr/bin/git lfs clean %f`, after a variable, beside a second command or by a path with `\` in it, they start in the main checkout as each other filter does.
 ```
 
+```aicd
+verdict: fixed b4f3297cb
+answer: The wider pattern is in as proposed. The class ends at `stopped`: a command that names git-lfs, git lfs or git-annex in any way the pattern does not take, by the letters a shell reads, does not run and says how to write it. The lists pass over that failure also where the configuration marks the filter `required`, and a `process` answers as a filter that can do nothing, because git otherwise ends with no filter's name and the list fails. A name that is only a folder on the program's path is left alone; a program named `git-lfs-own` is refused, since it most likely starts git-lfs. A script that names neither and starts one inside is a row of gaps.md. With the real git-lfs 3.6.1, a quoted path with a space stored the whole size, and `env git-lfs` and `git-lfs ... || cat` stored nothing. The words on the picture and git's words without Owlery's `cd` are in, with both shots taken anew. The test file of this commit alone does not parse, since its hunks were split wrongly; eb3352a3e holds it whole. Cases that drive another program: test/git-programs.test.ts, git and stand-ins in the case's own folders; test/failed-filters.test.ts, git.
+location: `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/src/daemon/failed-filters.ts`, `apps/desktop/src/renderer/view/diff.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/changelog.md`
+```
+
 ### 2. A merge program of the tree that the command asks for first loses the base's side of the file, with no conflict and no word
 
 ```aicd
@@ -92,6 +98,12 @@ In `docs/architecture.ko.md:168`, in the place of "머지한 것처럼 끝났지
 
 The row of `gaps.md` that opens "A merge program that finds nothing of the tree, prints nothing and ends with 0" then holds only for a command that names its script in no word of its own, as through a variable.
 
+```aicd
+verdict: fixed eb3352a3e
+answer: As proposed, and wider in two ways: a folder of the tree counts as well as a file, for `cd scripts && sh merge`, and so does a path between quotes that holds a space. What is left is a command that names its script through a variable, by a path with a backslash or as a module, and hides the failure in silence, which gaps.md names. Cases that drive another program: test/git-programs.test.ts, git and stand-ins in the case's own folders.
+location: `apps/desktop/src/daemon/git-programs.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
+
 ### 3. A merge program that prints a notice leaves a conflict where nothing clashes and git's own merge gives the very same file
 
 ```aicd
@@ -125,6 +137,11 @@ it("is taken at its word where it warns and leaves one side, and git's own merge
 });
 ```
 
+```aicd
+verdict: fixed eb3352a3e
+answer: As proposed. Two more cases hold the other side: a program that crashed, and one that warned and left either side, are not believed where git's own merge is clean and differs. Cases that drive another program: test/git-programs.test.ts, git and stand-ins in the case's own folders.
+```
+
 ### 4. The release note names a lock file as what a merge program is for, and does not say that the usual program for one now ends in conflict each time
 
 ```aicd
@@ -149,6 +166,11 @@ In the place of the bullet "A file whose merge program is a script of the reposi
 - A merge program that writes a warning and leaves one side as it was, or an empty file, now counts as failed, unless git's own merge gives the same. The file ends in conflict in the same way. Before, git took what the program left as the merge.
 ```
 
+```aicd
+verdict: fixed e63c13c82
+answer: The three texts are in as proposed, with the second bullet also naming a command that names a file of the repository, as finding 2 has it.
+```
+
 ### 5. No case holds that a merge program which warns and leaves the base's side is not believed
 
 ```aicd
@@ -164,6 +186,11 @@ A row for "leaves a conflict with both sides marked where it %s". The probe ran 
 
 ```ts
 ["took the base's side and then needed the tree, whose failure the command hides", "cp %B %A; sh scripts/merge %O %A %B || true"],
+```
+
+```aicd
+verdict: fixed eb3352a3e
+answer: The row is in. With the look at the base's side taken out it failed alone. Cases that drive another program: test/git-programs.test.ts, git and stand-ins in the case's own folders.
 ```
 
 ## Confirmations
