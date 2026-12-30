@@ -1,0 +1,58 @@
+# Grounding: the window draws the path of each work item
+
+## Policy clauses
+
+| Policy clause | What it fixes for this work |
+|---|---|
+| `docs/product.md` *The inspection*, "An approval line per work item" | The line holds the four places whatever the route, and is drawn from records, the chain's state and the pane's stage. *Scope* item 5 keeps the places and adds the strip under them |
+| `docs/architecture.md` *State lives in three places*, "The inspection sheet is composed from the committed records and the ledger each time it is opened, and nothing of it is stored" | The path is composed the same way at each ask, and H1 stands in no file |
+| `docs/architecture.md` *Memory design*, "a feature costs nothing while nobody uses it" | The path is asked for by a view, a preview or a board that shows it, and let go with it (S27, S34) |
+| `docs/architecture.md` *Overall layout*, "Each subject of the code stands in a module of its own" | The modules of *Scope* |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges*, "The daemon's code reads that block and no word of the table beside it" | A policy outranks an issue, and #1004 asks for the table to be read. The rule's ground is that a build must not wait on a guess, so the frame changes the rule for the picture alone, reads only a cell in the form the template asks for, and lets no chain read it |
+| `docs/design.md` *Principles* and *The voice of the window's words* | Words stand beside each mark, a state is two words at most, and a label is in sentence case (H2, S14) |
+| `docs/design.md` *A pull request that changes the window carries its screenshots* | Phases 2, 5, 6 and 7 commit shots, and the views of the run grow by three |
+| `docs/testing.md` *The layers* | Each row of the acceptance table names the lightest layer that shows it |
+
+## Facts
+
+- The order by git gives the true order on five work items of this repository. A probe read the records at each branch's head on origin and placed each step by the commit its record names among the commits the head reaches and `origin/release/next` does not. For `1798318086` it gave phase 3, phase 4, review 6 with its fixes, review 7 with its fixes, review 8, tests, withheld, review 9, tests, withheld, review 10 with its fixes, review 11 with its fixes and review 12, and set apart phases 1 and 2, reviews 1 to 5, two runs of the tests and the cleared inspection of the part that merged. Each closed problem's commit stood on the line. `executed`, `node <scratch>/test_tmp_order4.mjs <branch> <work item>`, 2026-12-31.
+- The first-parent line does not give that order. The same probe over `git log --first-parent` set reviews 7 to 11 apart as not held, since the branch had merged itself from another checkout. `executed`, the probe's first form.
+- An order by number is false. The AgenticSeal plugin's own drawing of `1798318086` put phases 3 and 4 before review 1. `executed`, `agentic path`, 2026-12-30.
+- A squash leaves no order between the reviews, the tests and the inspections of the part it merged. The commits those records name are not reachable from the head, as `git merge-base --is-ancestor` said of the cleared inspection's target of `1798318086`. `executed`.
+- One path takes four processes of git, 119 to 170 ms for them and the composing on the owner's Mac, over 81 to 477 KB of records. `executed`, the probe. Thirty lanes read two at a time take about two and a half seconds by that number, and each lane is drawn as it answers.
+- `apps/desktop/src/daemon/record-at-commit.ts` reads every file under the records at a commit with one process and their bytes with another, so the reads need no new way into git.
+- The chain's reader refuses a plan written by hand. `apps/desktop/src/daemon/plan-record.ts` takes a Status cell as a commit between backticks alone, and `apps/desktop/src/daemon/plan-parts.ts` reads the hand-written forms too and refuses none. The path stands on the second.
+- `apps/desktop/src/daemon/chain/standing.ts` throws on a record it refuses, since a chain must not go on over it. A picture must show the rest, so the path does not stand on it.
+- `apps/desktop/src/daemon/inspection-sheet-records.ts` gives the sheet its stages grouped by review. It holds the newest run of the tests and the newest inspection's stage alone, no fold, no question, no count of phases and no order between a phase and a review. It is no source for the path as it stands.
+- What the pictures lack today: the approval line counts commits and reviews, and says no phase of how many, no problem, no return and no wait; the sheet lists what was done and not in what order; the pull request's body holds the sheet's text; and no surface shows two work items' waits together.
+- A failure of a check goes from the daemon's store once the check runs again (`apps/desktop/src/daemon/check-failures.ts`), so nothing at the base tells a person that a check ran more than once.
+- GitHub gives the count of attempts in the answer the daemon already reads. `apps/desktop/src/daemon/head-runs.ts` asks for the workflow runs of a head, and each run in that answer holds `run_attempt`. Of the last 100 runs of this repository that a pull request started, 5 had run more than once, up to 5 times. `executed`, `gh api 'repos/<owner>/<repo>/actions/runs?per_page=100&event=pull_request'`, 2026-12-31.
+- The daemon asks for those runs once no listed check runs or failed (`apps/desktop/src/daemon/run-checks.ts`), so the count is read once a rerun passed. A merge on GitHub before that read is the state S22 answers with one more call. `apps/desktop/test/daemon-stay-calls.test.ts` holds how many calls a read makes.
+- The ring's sentence is said at the step of the build alone: `apps/desktop/src/daemon/prerequisite-hold.ts` composes it, and `apps/desktop/src/daemon/daemon-prerequisites.ts` asks for it for a chain that rests there or comes there. A chain that waits for a person's answers after its frame does not come there, so its ring stays unnamed.
+- A release's pull request opens only once the branch reads settled (`apps/desktop/src/daemon/release-close.ts`), so a close that holds a pull request says that the settle ended. The lane reads that.
+- The real *Merges first* cells of this repository's plans hold one number, "either", "this work" and sentences side by side. `executed`, a print of the third column of each table under *Overlap with the release* at the commit read.
+- The limit of a file is 1,000 lines (`scripts/file-sizes.mjs`). At the commit read `apps/desktop/src/renderer/renderer.ts` has 981, `apps/desktop/src/daemon/github.ts` 963, `apps/desktop/src/daemon/daemon-pull-request.ts` 996 and `apps/desktop/test/screenshots-views.ts` 969. `executed`, `wc -l`.
+- The numbers 12, 6 and 14 of H3 come from the width of the right column, `--facts-width` of 488 px in `docs/design.md` *The layout's measures*, where about three nodes stand in a row, so the short form keeps to about five rows. They come from no run, and no limit outside the repository bounds them.
+- GitHub's limit of a body is 65,536 characters, which `apps/desktop/src/daemon/github.ts` holds. How long a Mermaid drawing GitHub still draws is `unverified`. The 60 steps of H4 stand far under what the longest of this repository's work items would write, and the run on the real path of phase 3 answers for a long one.
+- `docs/` holds no `README.md`, so no index names its documents. The documents of `## Rule changes` were picked from the tree.
+
+## Alternatives dropped
+
+| Approach | Failure scenario | Why dropped |
+|---|---|---|
+| Order the steps by their numbers, phases before reviews | A second part's phases stand before the first part's reviews | It draws a false order, as the plugin's own drawing does |
+| Order by the time of each commit | A rebase and a cherry-pick give a commit a later or an equal time | Git's own order says which step a later one stands on, and a clock does not |
+| Draw an earlier part's steps in a guessed order | The three inspections of the part of #314 that merged stood among eleven reviews, and no record says where | A group that says it has no order is true |
+| Stand the path on the chain's standing | A record by hand makes the whole path go | The picture is then missing where a person needs it most |
+| Widen the records the inspection sheet is sent | Each opening of the sheet reads what the path alone needs, and the sheet's groups by review fix a second order | The sheet lists work done and its cost, the path the way it took. They share the readers of the records |
+| Store the path in the daemon and send it with each list | Every list carries every work item's path, and memory grows with the work items left open | *Memory design* forbids it |
+| Replace the four places by the path | A person no longer sees whose turn it is without reading the last node, and the preview loses the role that failed | The places answer who has it now, and the path how it came there. Q1 offers it to the owner |
+| A tab of its own for the path | One more press before the picture is seen | The owner's scope of 2026-12-07 improves the display that stands. Q1 offers it |
+| One lane for each role, with time from left to right | Twelve reviews go from side to side past the column's width | The strip wraps, and a bent arrow says the return |
+| Names of the method as keywords: "Gate", "Frame", "Round" | A person who has not read the method does not know them at first look | The whole line names the method's word where a person needs it |
+| Mermaid in the window too | The window loads a renderer of some megabytes for a strip of boxes, and its drawing is no list to a screen reader | The strip is the window's own elements |
+| Keep each failed run of a check as an event | A run that fails and starts again between two reads is not seen, so the count is wrong with no sign of it | GitHub's own count is exact |
+| Read every row of the overlap table by an agent | Each frame costs a judgment more, for an arrow | A cell in the form is read, and the rest is counted in words |
+| Name a ring only where the daemon's own frame stage ends | A frame committed by hand or in a pane closes the ring in silence | The read of the branch covers each of them |
+| The board as a group of the inbox | The inbox lists by who must act, and a lane needs the whole width | A screen of its own, as the questions have |
+| A unit for the board in `apps/desktop/src/renderer/renderer.ts` | The file passes its limit | Modules of its own |
