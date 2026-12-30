@@ -333,7 +333,7 @@ describe("the path of a work item as git holds it", () => {
   it("is null where the head holds no directory of the work item, and is refused where the branch is gone, in the words that name it (S8)", async () => {
     const { repo, read } = await given();
     expect(await readWorkPath({ branch: "main", baseBranch: null, baseCommit: null }, { folder: repo, directory: join(repo, DIRECTORY) })).toBeNull();
-    await expect(read({ branch: "feat/gone" })).rejects.toThrow("Owlery cannot read the head of the branch feat/gone.");
+    await expect(read({ branch: "feat/gone" })).rejects.toThrow("Owlery has no records to read for this work item, since it cannot read the head of the branch feat/gone.");
   });
 
   it("names a record past the size Owlery reads as not read, and draws the other steps", async () => {

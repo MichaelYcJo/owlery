@@ -55,6 +55,9 @@ async function rowsAdded(folder: string, head: string, outside: string | null, f
   return first;
 }
 
+/** What a client is told of a work item whose head cannot be read, `of` naming the branch or the worktree it would be the head of: no commit stands to read a record at. */
+export const noRecordsSays = (of: string): string => `Owlery has no records to read for this work item, since it cannot read the head of ${of}.`;
+
 /** The path of a work item whose records stand at `place`, read at the head of its branch, or null where that head holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
 export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace): Promise<WorkPath | null> {
   const { folder } = place;
@@ -63,7 +66,7 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   const bases = [...(item.baseBranch === null ? [] : basePatterns(item.baseBranch)), ...(item.baseCommit === null ? [] : [item.baseCommit])];
   const named = await commitsNamed(folder, [branch, ...bases]);
   const head = named.get(branch) ?? null;
-  if (head === null) throw new Error(`Owlery cannot read the head of the branch ${item.branch ?? ""}.`);
+  if (head === null) throw new Error(noRecordsSays(`the branch ${item.branch ?? ""}`));
   const base = bases.map((name) => named.get(name) ?? null).find((commit) => commit !== null) ?? null;
   const from = item.baseCommit === null ? null : (named.get(item.baseCommit) ?? null);
 
