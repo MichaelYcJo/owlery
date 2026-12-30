@@ -71,6 +71,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 10
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over the fix pass on round 13
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Phases 8 and 10 of `frame/plan.md`, on the other programs git's configuration names, are not built.** They are the next pull request.
@@ -86,12 +93,13 @@ state: open
 - **A command that reaches a linked worktree through a link or by `..` is not given the main checkout's path** (`git-programs.ts`). Its program still starts in the main checkout. No installer read or run for the frame writes such a path.
 - **A filter that fails still stops the reads that need its text, and some lists pass over it with no word.** The lists of the Changes tab, the marks of the Files tab, the loss before a deletion and the look for uncommitted changes pass over the failure, and the Changes tab alone says so. A comment on a line of a changed file, the check before a save with its commit, the plan of an archive, the chain command's look for dropped lines, a turn's snapshot and a removal with no force still fail with git's words. The person gives the program's full path or takes the filter out of git's configuration.
 - **A filter of the long-running kind (`process`) that the configuration does not mark `required`, and that offers one direction alone or answers `status=error` for a file, now fails git there**, since what it answers is known only once it runs. No such filter was found.
-- **A filter that opens the file by the name git gives it, in place of reading its input, gets the main checkout's file.** The person's edit is then missing from the list, or the commit holds the main checkout's text. Git's manual tells a filter not to open the file. `git-annex` and `git-lfs`, which ask the disk by that name, start in the worktree where the command is theirs alone. Under another program, as in `sh -c 'git-lfs clean %f'`, they start in the main checkout as each other filter does. No command tells whether its program opens the file, so the release note names the limit.
+- **A filter that opens the file by the name git gives it, in place of reading its input, gets the main checkout's file.** The person's edit is then missing from the list, or the commit holds the main checkout's text. Git's manual tells a filter not to open the file. `git-annex` and `git-lfs`, which ask the disk by that name, start in the worktree where the command is theirs alone, and a command that names one of them in any other way does not run. A script whose command names neither and which starts one of them inside, as `sh scripts/store clean %f` can, starts in the main checkout, and what it stores can be cut short. No command tells whether its program opens the file, so the release note names the limit.
+- **A filter whose own name goes on after `git-lfs` or `git-annex`, as `git-lfs-own`, does not run**, though it may start neither. The person names the program itself in git's configuration, or gives the script another name.
 - **A command that `git-annex` or `git-lfs` starts by its own configuration starts in the worktree**, such as `annex.freezecontent-command` and `lfs.extension.<name>.clean`. Where a person set it to a script of the tree, it runs as a stage left it. Neither tool sets one by itself.
 - **A filter that an include of git's configuration names for the new worktree alone, by its branch or its git directory, runs as the stage committed it when Owlery makes that worktree.** Before the worktree stands, the listing in the main checkout does not name it. Phase 8 rewrites how an include is read and takes the repair. The policy and the release note name the case.
 - **In a repository whose git directory stands apart, a filter that is a script of the repository fails at a git of the chain command's in a pane.** The daemon knows the main checkout from the repositories a person added. The chain command's process keeps none, so its git starts the program in `/`.
-- **A merge program that finds nothing of the tree, prints nothing and ends with 0 is taken to have merged the file**, as git takes it. A command such as `sh tools/merge.sh %O %A %B 2>/dev/null || true` then loses the base's side of that file, with no conflict and no word. Nothing of what it leaves tells it from a program that meant to keep one side.
-- **A merge program from outside the repository that writes a warning and means to keep one side now leaves a conflict**, since a script that was not found looks the same. The person or the merge pass keeps the side by hand.
+- **A merge program that finds nothing of the tree, prints nothing and ends with 0 is taken to have merged the file where its command names no file or folder of the tree**, as git takes it. A command that names its script through a variable, by a path with a `\` in it or as a module, as `perl -I. -MStored`, and hides the failure in silence then loses the base's side of that file, with no conflict and no word.
+- **A merge program from outside the repository that means to keep one side leaves a conflict where it writes a warning, or where a word of its command is also the name of a file or a folder at the tree's top**, unless git's own merge is the same. A script that was not found looks alike. The person or the merge pass keeps the side by hand.
 - **A repository whose merge program is a script of the tree gets a conflict at each of Owlery's merges in which both sides changed such a file**, until its configuration names the program by a full path outside the worktrees.
 - **A merge program that goes on after git was ended can leave a folder `owlery-merge-*` in the system's temporary folder**, with copies of the file's versions. The system empties that folder.
 - **Before a git in a worktree, the daemon reads a few of the worktree's own files itself, and that read has no limit.** Where the folder does not answer, the act that waits for it stays held, and a stop is cut at its ten seconds. Before this work the start of git held the daemon's thread there. #2173 names the folder that does not answer.
