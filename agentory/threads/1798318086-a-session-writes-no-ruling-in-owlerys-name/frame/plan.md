@@ -55,6 +55,7 @@ No migration, no new variable and no new dependency. The work goes out as two pu
 - **The kept commit of a stage, in the run folder, can name the records that commit gives back.** A daemon of an earlier build that finishes such a commit reads no such name and gives nothing back, and this build finishes a commit that an earlier build kept as that build would have.
 - **The store of the work items can say that a stage's session left its records for the chain's next start to look at** (`frame/design.md`, H4). A daemon of an earlier build drops the field and holds no word back.
 - **A branch on which an earlier build left a build's commit of a record now starts its phase again** (`frame/design.md` *Cases left out*).
+- **A judgment of the route that an earlier build wrote and could not commit reads as somebody else's change**: the chain stops and names `routing.md`, and the person commits it or takes it back.
 
 The work carries no version move.
 

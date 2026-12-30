@@ -34,6 +34,11 @@ The code at the target has the right order. Probe P put a folder at the memory's
 
 ```
 
+```aicd
+verdict: deferred #2006
+answer: The code writes the two in the right order, and the case alone is owed. The chain of findings that ends at round-8#1 stops the fixes, so a `should` is put off (`frame/plan.md` *Judgments of the run*). A line of #2006 holds the case, which this record gives ready to paste and shown red.
+```
+
 ## Confirmations
 
 What matched: the inspection's second ground, its probe J written anew. The route was left to the orchestrator, the text of a judgment "Inspection only" was written into `routing.md` by hand, and a decision was reversed. The commit held `decisions.md` alone, and the head held no judgment. The chain then stopped, named the file and asked no orchestrator. Once the file was taken back, the next start asked the orchestrator and committed its judgment.
