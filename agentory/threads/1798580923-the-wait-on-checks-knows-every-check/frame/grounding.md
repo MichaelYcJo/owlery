@@ -46,7 +46,7 @@
 
 | Approach | Failure scenario | Why dropped |
 |---|---|---|
-| The wait asks for `check` and `inspection` by name, or for names the repository's configuration gives | A workflow or a job is renamed or added, and the wait passes before it or never ends | A list beside the workflows that somebody has to keep |
+| The wait asks for the names alone and reads no workflow run | A job nobody named, one added later among them, is still to come, and the wait passes before it | The names say that a check is missing and the runs say that one may still come, so the script reads both (`frame/plan.md` *Alternatives considered*) |
 | The wait reads the workflow files at the commit for the jobs to come | A path filter, a condition or a job's matrix is read otherwise than GitHub reads it | It would hold a second reading of GitHub's workflow syntax, and the script imports nothing outside Node |
 | The wait reads the list once more some seconds after it was green | A queue of GitHub's longer than those seconds passes early | A wait answers the symptom. The gap comes from the list lacking a job that GitHub has not made yet, and the runs say whether one can still come |
 | `gh pr checks --required`, with `check` made required in the ruleset | The ruleset of the release branches requires `inspection` alone (`executed`, 2026-12-30), and a repository without rules has none | The ruleset is the owner's and stands outside the tree |

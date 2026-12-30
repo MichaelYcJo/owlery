@@ -27,9 +27,10 @@ state: open
 
 Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
 
-- Two pull requests that stand on one commit share its workflow runs, and the wait counts only the newest run of a workflow for an event. While that newest run belongs to the other pull request and has ended, the wait can pass before a check of the first one is listed. The rule is the one `frame/design.md` H1 states and `apps/desktop/src/daemon/head-runs.ts` judges the merges by.
+- Two pull requests that stand on one commit share its workflow runs and its checks. Where a run of the one failed and a newer run of the same workflow, the other's, passed, the wait can pass, since GitHub's answer does not say which pull request a run belongs to and an older failed run is as a rule one that was run again.
 - A commit with more than 100 workflow runs ends the wait at 2, since one page of GitHub's answer holds 100 and the command reads one. The line says how many GitHub counts. It never passes there.
-- A check that a service outside GitHub's Actions has not posted yet is in no list and has no run, so the wait can pass before it, as `frame/plan.md` *Alternatives considered* says in its first row.
+- A check that a service outside GitHub's Actions has not posted yet is in no list and has no run, so the wait can pass before it where no `--check` names it.
+- While a failed job is run again, the wait may end at 1 on the failure of the earlier attempt. On #2168, run 52478716764, attempt 5 began at 09:58:10Z and its `check` at 10:30:20Z, and the newest check of that name before then was attempt 4's failure, read from GitHub's times on 2026-12-30. GitHub's pages on running jobs again and on check runs do not say what the list shows in between, and no list was read during a rerun. It never passes there. It costs one false end that names the old check, and the orchestrator starts the wait again, for as long as the rerun's other jobs take, about 32 minutes there.
 
 Of phase 2, what the rule on the built-app files leaves to the first broad gate, or leaves as it was:
 
