@@ -30,21 +30,24 @@ closure: ran `agentic gate` at `f2d1bed89eb12ed3bf39c566cc646f1372f87525`: exit 
 unverified: 4
 item: The whole suite and the typecheck of the whole tree over phase 3's change, whose readings of a heavy command's memory each run of a daemon's check takes
 answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
-state: open
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 5
 item: The built-app files (test:app of Heavy commands) over phase 3's change of apps/desktop/src, but for machine-dialog.test.ts and release-dialog.test.ts, which phase 3 ran
 answerer: the broad run: the first broad gate of this pull request, which runs the layer app and which the orchestrator runs
-state: open
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 6
 item: The whole suite and the typecheck of the whole tree over phase 4's change of the test helper remove-folder.ts, which nearly every test file loads
 answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
-state: open
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
