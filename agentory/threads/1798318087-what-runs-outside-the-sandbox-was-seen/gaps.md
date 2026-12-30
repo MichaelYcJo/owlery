@@ -40,6 +40,20 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 6
+item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 10 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
+state: open
+```
+
+```aicd
+unverified: 7
+item: Every built-app file but the seven whose window shows what the fix pass on round 10 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Phases 3 to 6, 8 and 10 of `frame/plan.md` are not built.** Phases 7 and 9 are one pull request, and 8 and 10, on the other programs git's configuration names, are one more. Phase 3, the listing of the test files (S13 to S15), is a pull request of its own, and phases 4 to 6, where a check runs (S16 to S31), are another. Until those merge, Owlery still runs the command of `Tests reading paths` and each check's command in the work item's worktree.
@@ -50,9 +64,12 @@ state: open
 - **A program that git's configuration names to reach a remote, and whose command is a file of the tree or loads one, still runs the version a stage wrote**, at a fetch and a push, and can do so before a round reads it. Phases 8 and 10 of `frame/plan.md` close it within #314. The policy and the release note say that such a program still runs.
 - **A program whose file stands in the repository's git folder at a place a crafter's commands may write runs as a stage left it, at a commit of Owlery's too**, and so does a filter of a submodule's own configuration at an archive. They are the last two rows of `frame/design.md` *Cases left out* and name #2086. The policy names the first.
 - **A command that reaches a linked worktree through a link or by `..` is not given the main checkout's path** (`git-programs.ts`). Its program still starts in the main checkout. No installer read or run for the frame writes such a path.
-- **A filter whose program fails or is not installed fails each read of the changes in a worktree too**, where git passed over it before, as `frame/plan.md` *Alternatives considered* chose. The person installs the program or takes the filter out of git's configuration. The release note says so.
-- **A filter of the long-running kind (`process`) that offers one direction alone, and that the configuration does not mark `required`, now fails git in the other**, since the script that says which directions it offers is known only once it runs. No such filter was found.
-- **A filter that opens the file named by its `%f`, in place of reading its input, gets the main checkout's file.** Git gives a filter the content on its input, and `%f` for its name.
+- **A filter that fails still stops the reads that need its text, and some lists pass over it with no word.** The lists of the Changes tab, the marks of the Files tab, the loss before a deletion and the look for uncommitted changes pass over the failure, and the Changes tab alone says so. A comment on a line of a changed file, the check before a save with its commit, the plan of an archive, the chain command's look for dropped lines, a turn's snapshot and a removal with no force still fail with git's words. The person gives the program's full path or takes the filter out of git's configuration.
+- **A filter of the long-running kind (`process`) that the configuration does not mark `required`, and that offers one direction alone or answers `status=error` for a file, now fails git there**, since what it answers is known only once it runs. No such filter was found.
+- **A filter that opens the file by the name git gives it, in place of reading its input, gets the main checkout's file.** The person's edit is then missing from the list, or the commit holds the main checkout's text. Git's manual tells a filter not to open the file. `git-annex` and `git-lfs`, which ask the disk by that name, start in the worktree where the command is theirs alone. Under another program, as in `sh -c 'git-lfs clean %f'`, they start in the main checkout as each other filter does. No command tells whether its program opens the file, so the release note names the limit.
+- **A command that `git-annex` or `git-lfs` starts by its own configuration starts in the worktree**, such as `annex.freezecontent-command` and `lfs.extension.<name>.clean`. Where a person set it to a script of the tree, it runs as a stage left it. Neither tool sets one by itself.
+- **A filter that an include of git's configuration names for the new worktree alone, by its branch or its git directory, runs as the stage committed it when Owlery makes that worktree.** Before the worktree stands, the listing in the main checkout does not name it. Phase 8 rewrites how an include is read and takes the repair. The policy and the release note name the case.
+- **In a repository whose git directory stands apart, a filter that is a script of the repository fails at a git of the chain command's in a pane.** The daemon knows the main checkout from the repositories a person added. The chain command's process keeps none, so its git starts the program in `/`.
 - **A merge program that finds nothing of the tree, prints nothing and ends with 0 is taken to have merged the file**, as git takes it. A command such as `sh tools/merge.sh %O %A %B 2>/dev/null || true` then loses the base's side of that file, with no conflict and no word. Nothing of what it leaves tells it from a program that meant to keep one side.
 - **A merge program from outside the repository that writes a warning and means to keep one side now leaves a conflict**, since a script that was not found looks the same. The person or the merge pass keeps the side by hand.
 - **A repository whose merge program is a script of the tree gets a conflict at each of Owlery's merges in which both sides changed such a file**, until its configuration names the program by a full path outside the worktrees.
