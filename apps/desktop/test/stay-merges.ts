@@ -18,7 +18,7 @@ const IDLE = 50;
 export const NO_EXIT = 600;
 /** A time between two reads of a pull request that no case reaches, so the only reads are the ones something asks for. */
 export const NO_READ = 600_000;
-/** The answer that says a workflow run of the head has not ended, though every check of the pull request passed, so the merge alone waits. */
+/** The answer that says a workflow run of the head has not ended, though every check of the pull request passed, so the merge waits for the run, which counts as a check that runs (#2128). */
 export const RUNS = JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status: "in_progress", conclusion: null, run_started_at: "2026-12-16T10:00:00Z" }] });
 
 /** The options of a daemon whose clock the case moves, and `exits`, why it asked to exit, each time. */
@@ -31,10 +31,12 @@ export function staying(more: Partial<DaemonOptions> = {}) {
 export type Run = { d: Awaited<ReturnType<typeof standing>>["d"]; c: Awaited<ReturnType<typeof client>>; runDir: string };
 /** What the daemon's watch waits for now. */
 export const waits = ({ d }: Run): Wait[] => d["parts"].pullRequest.waits.waits();
-/** Waits until the watch waits for the merge of each work item given, and for nothing else, and has the only client leave. */
+/** What it waits for now of the merges a person gave Owlery, the checks of their pull requests left out. */
+export const mergeWaits = (run: Run): Wait[] => waits(run).filter(({ is }) => is === "merge");
+/** Waits until the watch waits for the merge of each work item given and of no other, whatever checks it waits for beside them, and has the only client leave. */
 export async function leaves(run: Run, ...ids: number[]): Promise<void> {
   const wanted = JSON.stringify(ids.map((workItemId) => ({ is: "merge", workItemId })));
-  await until(() => (JSON.stringify(waits(run)) === wanted ? true : undefined), "the wait for each merge alone", { read: () => waits(run) });
+  await until(() => (JSON.stringify(mergeWaits(run)) === wanted ? true : undefined), "the wait for each merge", { read: () => waits(run) });
   run.c.socket.close();
   await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
 }

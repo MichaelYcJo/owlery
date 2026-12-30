@@ -64,10 +64,13 @@ describe("the watch's merge of a pull request the person delegated", () => {
     const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
     await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
-    // The reviews, the rules, the runs and the base's tip are read at once, so their calls come in any order.
+    // The reviews, the rules, the runs (`GhStandIn#runReads`) and the base's tip are read at once, so their calls come in any order.
     // The adoption writes the inspection into the body, as the branch's list and the edit, before the merge's reads (#1463). The base is read again last, before the merge (#918).
-    const asked = stood.gh.calls().slice(0, 12).map((call) => call.slice(0, 2).join(" "));
-    expect([asked.slice(0, 5), asked.slice(5, 9).sort(), asked.slice(9)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["api graphql", "pr view", "pr merge"]]);
+    const asked = stood.gh.calls().slice(0, 11).map((call) => call.slice(0, 2).join(" "));
+    expect([asked.slice(0, 5), asked.slice(5, 8).sort(), asked.slice(8)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["api graphql", "pr view", "pr merge"]]);
+    // The merge's read of the runs says what the checks are as well, so the adoption that made it asked for them once (#2128).
+    const everyCall = stood.gh.everyCall();
+    expect(everyCall.slice(0, everyCall.findIndex(([group, call]) => group === "pr" && call === "merge")).filter((call) => call[1]?.includes("/actions/runs?"))).toEqual([["api", `repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`]]);
     expect(stood.gh.calls().filter(isReviewsRead)).toEqual([["api", "graphql", ...reviewsArgs(PULL_REQUEST_URL, 1, null)]]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
     const late = await client({ url, d }, cleanups);

@@ -401,6 +401,8 @@ describe("what a read of the watch does with the merge's answer", () => {
       expect(tookBefore(stored, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${TOOK_SAYS} It gave its turn away.` }, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${LET_GO_SAYS}${LAST_READ_FAILED}no.`, personHold: "queue" }, at)).toEqual(LET_GO);
+      // A workflow run of the head that stands among the stored checks is none of the checks the merge was asked with (#2128 A22).
+      for (const state of ["pending", "failed"] as const) expect(tookBefore({ ...stored, checks: state, list: [{ name: "check", state, link: null }, ...stored.list], listCount: stored.listCount + 1 }, at)).toEqual(TOOK);
       expect([tookBefore(null, at), tookBefore({ ...stored, held: "A check runs." }, at), tookBefore({ ...stored, held: "Refused.", personHold: "call" }, at), tookBefore(stored, { ...at, url: `${stored.url}2` }), tookBefore(stored, { ...at, base: "main" })]).toEqual([null, null, null, null, null]);
     });
   });
@@ -466,6 +468,11 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
   ] as [string, PullRequest, Partial<PullRequest>][])("lets the hold go at %s, which the read learnt before it failed", (_, before, now) => {
     const read = { ...READ, ...now };
     expect(withFailedRead(before, read, failed(), null)).toBe(read);
+  });
+
+  it("keeps the hold of a merge the queue let go where a workflow run of the head began or ended since the stored read, though it stands among the checks (#2128 A22)", () => {
+    const run = (state: "pending" | "failed"): Partial<PullRequest> => ({ checks: state, list: [{ name: "check", state, link: null }], listCount: 1 });
+    for (const [before, now] of [[{}, run("pending")], [run("pending"), {}], [run("pending"), run("failed")]] as const) expect(withFailedRead(held("queue", before), { ...READ, ...now }, failed(), null).personHold).toBe("queue");
   });
 
   it("keeps a draft that is still one, and a branch no read of the clone found", () => {

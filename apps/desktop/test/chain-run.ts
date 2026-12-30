@@ -31,6 +31,7 @@ import { NOW, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChange
 import { clean, roles } from "./chain-roles";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
+import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { described, STATE_MS, until } from "./waits";
@@ -185,7 +186,7 @@ export function isMessageRead(args: readonly string[]): boolean {
 }
 
 /** What the stand-in answers the reviews read with where the case set no answer: a pull request on which no review stands, on one page. */
-export const NO_REVIEWS = JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
+export const NO_REVIEWS = JSON.stringify(reviewsPage([]));
 
 /** What the stand-in answers the comments read with where the case set no answer: the viewer `person` and a pull request on which nothing was written. */
 export const NO_WRITING = JSON.stringify({ data: { viewer: { login: "person" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:00:00Z", comments: { nodes: [] }, reviews: { nodes: [] }, reviewThreads: { nodes: [] } } } } });
@@ -205,12 +206,16 @@ export function callKind(args: readonly string[]): (typeof GH_CALLS)[number] | n
 export interface GhStandIn {
   /** The command a daemon's `gh` option names. */
   gh: [string];
-  /** Each call's arguments, in the order the calls came, the read of the draft releases (the call of `DRAFTS_ARGS` alone), the comments reads (`isCommentsRead`) and the reads of an issue a build waits for (`isIssueRead`) left out. It throws where a call was none of the kinds of `GH_CALLS` (`callKind`) and those reads. */
+  /** Each call's arguments, in the order the calls came, the read of the draft releases (the call of `DRAFTS_ARGS` alone), the comments reads (`isCommentsRead`), the reads of an issue a build waits for (`isIssueRead`) and the reads of a commit's workflow runs (`runReads`) left out, since the daemon makes the last at each read of an open pull request whose listed checks all passed or that lists none (`src/daemon/run-checks.ts`), so a case whose fact they are not holds as before them. It throws where a call was none of the kinds of `GH_CALLS` (`callKind`) and those reads. */
   calls: () => string[][];
   /** Each comments read's arguments, in the order the reads came. */
   commentReads: () => string[][];
   /** Each read of an issue a build waits for, by its arguments, in the order the reads came. */
   issueReads: () => string[][];
+  /** Each read of a commit's workflow runs, by its arguments, in the order the reads came. */
+  runReads: () => string[][];
+  /** Each call by its arguments, whichever kind it is, in the order the calls came. */
+  everyCall: () => string[][];
   /** The text of the file each call's `--body-file` named, or of its standard input where it named `-`, read when the call came, and null for a call that named none. */
   bodies: () => (string | null)[];
   /** The values of `GH_PROMPT_DISABLED` and `NO_COLOR` each call ran with, joined by a space. */
@@ -351,24 +356,26 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const count = (): number => (existsSync(join(folder, "count")) ? Number(readFileSync(join(folder, "count"), "utf8").trim()) : 0);
   // The built app's daemon reads each repository's draft releases through the call of `DRAFTS_ARGS` (`src/daemon/draft-releases.ts`), which no case of the calls below asks of it, so the calls the cases read leave it out; the stand-in answers it with a repository that holds no release.
   const raw = (): string[][] => Array.from({ length: count() }, (_, index) => readFileSync(join(folder, `call-${String(index + 1)}`), "utf8").replace(/\n$/u, "").split("\n"));
-  // Each call that is no read of the draft releases with its number, counted from 1, from one reading of the folder: `environments` and `bodies` list the calls `calls` lists, in its order.
-  // Only the one call of the read is left out: any other call of `gh api graphql`, a mutation among them, is a call the case's guard reads.
+  // Each call that `calls` leaves in with its number, counted from 1, from one reading of the folder: `environments` and `bodies` list the calls `calls` lists, in its order.
+  // Of the read of the draft releases only the one call is left out: any other call of `gh api graphql`, a mutation among them, is a call the case's guard reads.
   const isDraftsRead = (args: readonly string[]): boolean => args.length === DRAFTS_ARGS.length && args.every((arg, index) => arg === DRAFTS_ARGS[index]);
-  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (isDraftsRead(args) || isCommentsRead(args) || isIssueRead(args) ? [] : [{ args, number: index + 1 }]));
+  const listed = (): { args: string[]; number: number }[] => raw().flatMap((args, index) => (isDraftsRead(args) || isCommentsRead(args) || isIssueRead(args) || callKind(args) === "runs" ? [] : [{ args, number: index + 1 }]));
   const asked = (): number[] => listed().map(({ number }) => number);
   const noted = (): string[][] => listed().map(({ args }) => args);
   const calls = (): string[][] => {
     const all = noted();
     const other = all.find((args) => callKind(args) === null);
-    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch, and the gh api graphql of a pull request's reviews or of a merge's message`);
+    if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules or of a commit's comparison with a branch, and the gh api graphql of a pull request's reviews or of a merge's message`);
     return all;
   };
   cleanups.push(() => void calls());
   return {
     gh: [script],
     calls,
+    everyCall: raw,
     commentReads: () => raw().filter(isCommentsRead),
     issueReads: () => raw().filter(isIssueRead),
+    runReads: () => raw().filter((args) => callKind(args) === "runs"),
     environments: () => asked().map((number) => readFileSync(join(folder, `env-${String(number)}`), "utf8")),
     bodies: () => asked().map((number) => (existsSync(join(folder, `body-${String(number)}`)) ? readFileSync(join(folder, `body-${String(number)}`), "utf8") : null)),
     answer: (call, answer) => {

@@ -48,7 +48,7 @@ export interface RepositoryFacts {
   methods: RepositoryMethods;
 }
 
-/** What the watch, for a work item's merge, and the close of a release, for the release's merge, read of GitHub for a merge owed on every other condition, and the watch also for a pull request in conflict with its base that only a needed check GitHub does not list, or both of them, holds back (`mergeOwed`), through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359 and *Scope* item 1 of #1436), the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip, which for the release's merge reads so too where the commits of the base the head lacks change nothing (`release-merge.ts#delegatedMerge`, #1696). Both merges take this one type, so a read added to it is read for both. */
+/** What the watch, for a work item's merge, and the close of a release, for the release's merge, read of GitHub for a merge owed on every other condition, and the watch also for a pull request in conflict with its base that only a needed check GitHub does not list, or both of them, holds back (`mergeOwed`), through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359 and *Scope* item 1 of #1436), the method the base's rules allow, whether a run of GitHub's Actions on the head, or a base changed since GitHub started one, holds the merge (`merge-runs.ts#runsForMerge`, H3 of #2128), and whether the head holds the base's tip, which for the release's merge reads so too where the commits of the base the head lacks change nothing (`release-merge.ts#delegatedMerge`, #1696). Both merges take this one type, so a read added to it is read for both. */
 export interface MergeReads {
   reviews: MergeReviews;
   method: MergeMethodRead;
@@ -145,9 +145,9 @@ export const UNINSPECTED_MERGE_SAYS = "The work item's route takes no inspection
  * stands among them (`merge-reviews.ts`), such a method stands, the head
  * holds the base's tip as GitHub holds it, since GitHub runs no check again
  * when a base moves
- * (`base-tip.ts`), and the newest run of each workflow of GitHub's Actions on
- * the head has ended and passed, since a run that has listed no job yet
- * stands in no list of checks (`head-runs.ts`). Where it
+ * (`base-tip.ts`), and no run of GitHub's Actions on the head can still judge
+ * the merge (`merge-runs.ts#runsForMerge`), since a run that has listed no job
+ * yet stands in no list of checks. Where it
  * does not, `why` is the first of those that fails, as a sentence the window
  * shows, which at the base names the default branch or the patterns that
  * match the base. A request for changes waits for a person's answer on
@@ -184,7 +184,8 @@ export const UNINSPECTED_MERGE_SAYS = "The work item's route takes no inspection
  * otherwise Owlery's next try ends it. A
  * check that failed is marked and names nothing, since the line says that check
  * itself. One that ended without judging names `check`, and so do two bases that
- * name different checks, and a workflow that failed. A check GitHub does not list
+ * name different checks, a workflow that failed, and a base changed after GitHub
+ * had started workflows of the head. A check GitHub does not list
  * is marked, since a repository that runs no
  * such check never lists it, though GitHub lists the check of a new push a
  * moment after it and the read between them is marked too, and `unlisted` names
@@ -309,6 +310,6 @@ export function mergeOwed(given: {
   if (reads.method.method === null) return reads.method.disallowed === true ? held(`${reads.method.why} Allow one on GitHub, and Owlery judges the merge again.`, "method") : unread(reads.method.why);
   if (!reads.tip.holds) return reads.tip.behind === null ? unread(reads.tip.why) : { owed: false, why: reads.tip.why, tip: true };
   if (missing !== null) return unlisted(missing.why, missing.check);
-  if (!reads.runs.ended) return reads.runs.reason === "unread" ? unread(reads.runs.why) : held(reads.runs.why, reads.runs.reason === "failed" ? "check" : "itself");
+  if (!reads.runs.ended) return reads.runs.reason === "unread" ? unread(reads.runs.why) : held(reads.runs.why, reads.runs.reason === "running" ? "itself" : "check");
   return { owed: true, method: reads.method.method };
 }

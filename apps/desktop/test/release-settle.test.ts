@@ -193,7 +193,7 @@ describe("whether Owlery merges the settle's pull request", () => {
     expect(settleMergeOwed({ ...given, reads: { ...reads, runs: { ended: false, reason: "unread", why: "unread" } } })).toEqual({ owed: false, says: "unread", readFailed: true });
     // Of one read, what a later read may answer otherwise and what only a person changes (#2017, round 3).
     expect(settleMergeOwed({ ...given, reads: { ...reads, method: { method: null, why: "no method", disallowed: true } } })).toEqual({ owed: false, says: "no method", heldForPerson: true, stops: { is: "held", at: TIP } });
-    expect(settleMergeOwed({ ...given, reads: { ...reads, runs: { ended: false, reason: "failed", why: "failed" } } })).toEqual({ owed: false, says: "failed", heldForPerson: true, stops: { is: "check", at: HEAD } });
+    for (const reason of ["failed", "base"] as const) expect(settleMergeOwed({ ...given, reads: { ...reads, runs: { ended: false, reason, why: reason } } })).toEqual({ owed: false, says: reason, heldForPerson: true, stops: { is: "check", at: HEAD } });
   });
 });
 

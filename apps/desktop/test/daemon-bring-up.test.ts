@@ -823,15 +823,24 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect([w.c.workItem(w.first.id)?.pullRequest?.state, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", []]);
   });
 
-  it("frees the turn at the read that finds the holder's checks passed and holds its merge on a workflow run of its head, and merges the base into the other at that read (A12)", async () => {
+  it("keeps the turn while every check listed of the holder's merged head passed and a workflow run of that head goes on, which counts as a check that runs, and frees it once the run ended and the holder merged (#2128 A12, A14)", async () => {
     const w = await waiting("false", { "other.txt": "Other work\n" });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
     await w.c.chain(w.first.id, "rested");
     w.gh.set("running-1");
+    const running = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.";
     w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === running ? true : undefined));
+    for (const requestId of [8, 9]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+      expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest?.held)).toEqual([running, BEHIND]);
+    }
+    expect([w.c.workItem(w.first.id)?.pullRequest?.checks, w.merged(w.second)]).toEqual(["pending", undefined]);
+    w.gh.unset("running-1");
+    w.c.send({ type: "readLists", requestId: 10 });
     await w.c.until(() => w.merged(w.second));
-    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
-    expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.", []]);
+    expect([w.merged(w.second)?.[0], w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([w.at.second, ["merged 1"]]);
   });
 
   it("frees the turn at the read that finds the holder's routing no longer delegating the merge, and merges the base into the other at that read (A12)", async () => {

@@ -231,6 +231,29 @@ describe("a merge GitHub took (H1's queue, S10, S11)", () => {
     expect(merges(w)).toHaveLength(1);
   });
 
+  it("is asked no second time where a workflow run of the head began since and stands among the checks the lists hold, by a daemon that starts again either, whether the queue holds it or let it go (#2128 A22)", async () => {
+    const w = await watching((gh) => (gh.set("took-1"), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
+    await firstRead(w);
+    expect([line(w).held, merges(w).length]).toEqual([TOOK_SAYS, 1]);
+    w.gh.set("runs", runsOf("in_progress", null));
+    expect(await readAgain(w, 1)).toMatchObject(ALL);
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ checks: "pending", listCount: 2 });
+    /** Has another daemon start on what the one before stored, and read each pull request once. */
+    const restarted = async (d: World["d"]) => {
+      await d.close();
+      const begun = await w.start({ gh: w.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...WHOLE });
+      const next = { ...w, ...begun, c: await client(begun, cleanups) };
+      await next.c.message("ready");
+      return { next, gives: await readAgain(next, 1) };
+    };
+    const { next, gives } = await restarted(w.d);
+    expect(gives).toMatchObject(ALL);
+    w.gh.set("queue", QUEUE.letGo);
+    expect(await readAgain(next, 2)).toMatchObject({ ...LET_GO, why: expect.any(String) as string });
+    expect((await restarted(next.d)).gives).toMatchObject({ held: LET_GO_SAYS, personHold: "queue" });
+    expect(merges(w)).toHaveLength(1);
+  });
+
   it("ends as the person's once they merged the pull request on GitHub, and the line then says that it merged", async () => {
     const w = await watching((gh) => (gh.set("took-1"), gh.set("queue", QUEUE.letGo), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
     await firstRead(w);

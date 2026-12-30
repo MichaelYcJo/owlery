@@ -255,7 +255,7 @@ describe("whether the close merges the release's pull request", () => {
     // Of one read, what a later read may answer otherwise and what only a person changes (#2017, round 3).
     expect(held({ method: { method: null, why: "no method", disallowed: true } })).toEqual({ owed: false, says: "no method", heldForPerson: true, stops: { is: "held", at: HEAD } });
     expect(held({ tip: { holds: false, behind: null, why: "unread" } })).toEqual({ owed: false, says: "unread", readFailed: true });
-    expect(held({ runs: { ended: false, reason: "failed", why: "failed" } })).toEqual({ owed: false, says: "failed", heldForPerson: true, stops: { is: "check", at: HEAD } });
+    for (const reason of ["failed", "base"] as const) expect(held({ runs: { ended: false, reason, why: reason } })).toEqual({ owed: false, says: reason, heldForPerson: true, stops: { is: "check", at: HEAD } });
   });
 
   it("waits for a request for changes before the method, the base's tip and the runs, with the close's own sentence, for a read of the reviews that failed with that read's sentence, and for no review where a condition judged before the reads holds (#1436 A1, A5, A6)", () => {

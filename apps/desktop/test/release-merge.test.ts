@@ -20,6 +20,7 @@ import { MergeTurns } from "../src/daemon/merge-turns";
 import { type Lacked, type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
 import { messageAnswer, messageArgs } from "./merge-message-answer";
 import { runs } from "./repositories";
+import { baseEvent, reviewsPage } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
@@ -59,7 +60,7 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * or a failure where `repo-fails` stands; the reviews of the pull request,
  * none; whether its merge queue has it, as `queue` holds GitHub's answer, or an
  * answer that does not read where it is absent; the rules on `main` that `rules` holds, or ones that allow a merge commit alone; no workflow run at
- * the head; a head that lacks as many commits of the base as `behind` holds,
+ * the head, or those `runs` holds, and the pull requests of the head `pulls` holds, or a failure; the reviews `reviews` holds, or none; a head that lacks as many commits of the base as `behind` holds,
  * none where it is absent, of a base whose tip is named `tip-of-main`, or a failure where `compare-fails` stands; the base read again as
  * the name `base` holds, `main` where it is absent, or a failure with the
  * words `base-fails` holds; the merge's message as `message` holds it, one that
@@ -79,7 +80,6 @@ function mergeGh() {
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const folder = join(base, "gh");
   mkdirSync(folder);
-  const reviews = JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
   const viewed = (state: string, commit: string) => `{"number":80,"url":"${URL}","state":"${state}","isDraft":false,"headRefOid":"${HEAD}","baseRefName":"main","mergedAt":null,"mergeCommit":${commit},"statusCheckRollup":[]}`;
   const gh = standIn(
     join(folder, "gh"),
@@ -89,7 +89,7 @@ function mergeGh() {
       'case "$1 $2" in',
       '  "repo view") if [ -e "$d/repo-fails" ]; then echo $$ > "$d/pid.new-repo"; mv "$d/pid.new-repo" "$d/pid-repo"; echo "HTTP 502: Bad Gateway" >&2; exit 1; fi',
       '    echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
-      `  "api graphql") case "$*" in *"query MergeQueue("*) cat "$d/queue" 2>/dev/null || echo "{}" ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) echo '${reviews}' ;; esac ;;`,
+      `  "api graphql") case "$*" in *"query MergeQueue("*) cat "$d/queue" 2>/dev/null || echo "{}" ;; *"query MergeMessage("*) if [ -e "$d/message-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) cat "$d/reviews" 2>/dev/null || echo '${JSON.stringify(reviewsPage([]))}' ;; esac ;;`,
       '  "pr view") if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-fails" ]; then cat "$d/base-fails" >&2; exit 1; fi',
       '      printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base" 2>/dev/null || echo main)"',
@@ -100,7 +100,8 @@ function mergeGh() {
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '      echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '      cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */commits/*/pulls\\?*) cat "$d/pulls" 2>/dev/null || exit 1 ;;',
       '    */compare/*) if [ -e "$d/compare-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi; printf \'{"behind_by":%s,"base_commit":{"sha":"tip-of-main"}}\\n\' "$(cat "$d/behind" 2>/dev/null || echo 0)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -168,6 +169,22 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     expect(await delegatedMerge({ stands: () => true, folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: () => ({ owed: false, says: "A person's.", heldForPerson: true, stops: { is: "changes", at: HEAD } }) })).toEqual({ asked: false, says: "A person's.", heldForPerson: true, stops: { is: "changes", at: HEAD } });
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("judges the workflow runs as a work item's merge does: holds with the sentence of a base changed since a run began, and asks for the pull requests of the head only where an older run failed (#2128, A28)", async () => {
+    const run = (id: number, conclusion: string) => ({ id, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion, created_at: `2026-12-16T08:0${String(id)}:00Z`, run_started_at: `2026-12-16T08:0${String(id)}:00Z` });
+    const merge = async (conclusion: string, set: [string, string][]) => {
+      const w = mergeGh();
+      w.set("runs", JSON.stringify({ total_count: 2, workflow_runs: [run(2, "success"), run(1, conclusion)] }));
+      for (const [name, text] of set) w.set(name, text);
+      const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: ({ runs }) => (runs.ended ? { owed: true, method: "merge" } : { owed: false, says: runs.why }) });
+      return { end, asked: w.calls().filter((call) => call.includes(`/commits/${HEAD}/pulls?`)).length };
+    };
+    const other: [string, string] = ["pulls", JSON.stringify([{ number: 81, state: "open", head: { sha: HEAD } }])];
+    expect(await merge("success", [other])).toMatchObject({ end: { asked: true }, asked: 0 });
+    expect(await merge("failure", [other])).toMatchObject({ end: { asked: false, says: expect.stringContaining("the pull request #81 is open on the same commit") as string }, asked: 1 });
+    expect(await merge("failure", [["pulls", "[]"]])).toMatchObject({ end: { asked: true }, asked: 1 });
+    expect(await merge("success", [["reviews", JSON.stringify(reviewsPage([], { event: baseEvent("BaseRefChangedEvent", "2026-12-16T09:00:00Z") }))]])).toMatchObject({ end: { asked: false, says: expect.stringContaining("The base of the pull request was changed") as string }, asked: 0 });
   });
 
   it("asks what the commits of the base the head lacks change only where GitHub says the head lacks some, of the tip GitHub names, goes on where they change nothing, and holds with the sentence given where they do, or with the comparison's where none is asked (#1696)", async () => {
