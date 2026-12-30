@@ -104,6 +104,12 @@ describe("a workflow run that failed by the last answer, beside a check GitHub l
     for (const more of [{ head: LATER }, { state: "merged" }, { state: "closed" }] as const) await failedOne.next().among(listed([check("unit", "failed")], more));
     await running.next().among(listed([check("unit", "failed")]));
     expect([failedOne.calls.length, running.calls.length]).toEqual([1, 1]);
+    // One that failed again is asked for once by a read, and again by the next.
+    const again = failedOne.next();
+    for (const [read, calls] of [[again, 2], [again, 2], [failedOne.next(), 3]] as const) {
+      await read.among(listed([check("unit", "failed")]));
+      expect(failedOne.calls).toHaveLength(calls);
+    }
   });
 });
 
