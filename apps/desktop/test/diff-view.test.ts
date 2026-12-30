@@ -23,12 +23,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { PAGE_POLL_MS, until } from "./waits";
 import { NOTHING_READ } from "./answered-acts";
 import { KEYS } from "./built-app-presses";
@@ -156,6 +156,7 @@ describe("the Changes tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("holds nothing and asks nothing until its tab is in front, then asks for the branch's list and draws the Korean file's lines and a line holding a carriage return as the file holds them and says where a file lost its last newline, and lets everything go when a pane comes in front (scenarios 1 and 14)", async () => {
     // The view is opened once its line shows the inspection the daemon read at the branch's head, so it opens to its sheet.

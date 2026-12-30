@@ -9,8 +9,8 @@
 // lines into the same file after it types into the terminal pane, under its
 // variable. The cases of the functions stand in `korean-file-edit-run.test.ts`.
 // The typed run keeps its record item by item through `typed-record.ts`.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STOP_MS } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, STOP_MS } from "./built-app";
 import { documentOf } from "./editor-korean";
 import {
   barFor,
@@ -50,6 +50,7 @@ describe.skipIf(TYPED)("Korean typed into the window's editor", () => {
     await place.app?.stop();
     repository?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => place.app));
 
   it("draws the file for editing, with the keyboard the case gives it", async () => {
     expect(await place.app.evaluate(`document.querySelector("#files .file-text .cm-content").getAttribute("contenteditable")`)).toBe("true");

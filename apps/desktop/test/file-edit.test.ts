@@ -16,13 +16,14 @@
 // of its turn, by handing the daemon the hook's events, as the hook's own
 // command does. The last case deletes the work item.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import { UNSAVED_EDITS_FOLDER } from "../src/daemon/unsaved-edits";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { RECEIVER } from "./korean-pane";
@@ -207,6 +208,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("takes typing, undo and redo in a file of a free work item, takes copy, cut and paste, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
     await open("notes.txt");
@@ -881,6 +883,40 @@ describe("the edit of a file in the Files tab in the built app", () => {
     renameSync(`${item.worktree}.away`, item.worktree);
     await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]') && document.querySelector("${CHANGED}:not([hidden])")`, "the tree listed again and the change on disk said, with no press");
     expect(await lines()).toEqual(typed);
+  });
+
+  it("leaves the next case no unsaved edit and nothing that asks about it after a case that failed with one, by the hook this file runs after each case, with the view of the work item in front or another screen (#1636, #512)", async () => {
+    /** What the daemon keeps of unsaved edits, as its run folder holds it. */
+    const kept = (): string[] => {
+      const folder = join(app.userData, "run", UNSAVED_EDITS_FOLDER);
+      return existsSync(folder) ? readdirSync(folder).filter((name) => name === `${String(item.id)}.json`) : [];
+    };
+    const typed = async (): Promise<void> => {
+      await ((await head()).unsaved ? openOver("mixed.txt") : open("mixed.txt"));
+      await open("notes.txt");
+      const [first = ""] = await lines();
+      await caretAtEnd(first);
+      await app.type(CONTENT, " left by a failed case");
+      await until(() => kept().length === 1 || undefined, "the daemon keeping the unsaved edit");
+    };
+    // The hook, called as it is after a case that failed here.
+    const failed = (): Promise<void> => atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
+
+    await typed();
+    await app.click('#files .tree-row[data-path="long.txt"]');
+    await app.until(`document.querySelector("${DISCARD_DIALOG}").open`, "the dialog that asks before the file opens");
+    await failed();
+    expect([await app.evaluate(`document.querySelector("${DISCARD_DIALOG}").open`), (await head()).tab, kept()]).toEqual([false, false, []]);
+    // The next case opens a file with no dialog.
+    await open("notes.txt");
+    expect((await lines())[0]).not.toContain("left by a failed case");
+
+    await typed();
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("work-item-view").hidden`, "the view left for the inbox");
+    await failed();
+    expect([(await head()).tab, kept()]).toEqual([false, []]);
+    await open("notes.txt");
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {

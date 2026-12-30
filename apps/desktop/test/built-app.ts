@@ -21,6 +21,7 @@ import { removeFolder } from "./remove-folder";
 import { buildInto, runApp, runAppDist } from "./run-app";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
+import { letUnsavedEditsGo } from "./unsaved-edits-left";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
 import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
 
@@ -837,24 +838,31 @@ const CLOSES_MS = 2_000;
 /** The time past which that hook starts no press: the waits for what each closed, and one `STATE_MS` that the presses share, each of which waits until the page takes a key. */
 const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
 
+/** The time that hook lets the unsaved edits go in (`unsaved-edits-left.ts`), which its steps share: a failed case leaves one work item's edit, and each step comes in a moment where the window works. */
+const EDITS_MS = 2 * STATE_MS;
+
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
  * `app` gives, and the hook's limit: the time its presses start in, the last
- * press's wait past it and 3 s for the reads between. A file spreads both into
+ * press's wait past it, the time the unsaved edits go in and 3 s for the
+ * reads between. A file spreads both into
  * its `afterEach`, since Vitest's own 10 s for a hook end before the presses
  * do and name none of them. The window opens no dialog and no menu while one stands
  * open, so a case that fails with one open would fail every later case that
  * opens one. After a case that failed, it presses Escape, as a person closes
  * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
  * open, and it throws with what
- * stays open where a press closes nothing or its time has passed. After a
+ * stays open where a press closes nothing or its time has passed. Then it
+ * lets go the unsaved edits of the Files tab, over which the window asks
+ * before each other file (`letUnsavedEditsGo`). After a
  * case that passed it does nothing: a passing case that leaves something open
- * still fails the next.
+ * still fails the next. Nor does it where the app has ended, as in a file
+ * whose last cases quit it.
  */
 export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
   const hook = async ({ task }: TestContext): Promise<void> => {
     const started = app();
-    if (task.result?.state !== "fail" || started === undefined) return;
+    if (task.result?.state !== "fail" || started === undefined || !alive(started.pid)) return;
     let open = await started.evaluate<string[]>(LEFT_OPEN);
     const by = Date.now() + REST_MS;
     for (let press = 0; open.length > 0 && press < REST_PRESSES && Date.now() < by; press += 1) {
@@ -872,8 +880,9 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (con
       open = changed;
     }
     if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
+    await letUnsavedEditsGo(started, Date.now() + EDITS_MS);
   };
-  return [hook, REST_MS + CLOSES_MS + 3_000];
+  return [hook, REST_MS + CLOSES_MS + EDITS_MS + 3_000];
 }
 
 /**

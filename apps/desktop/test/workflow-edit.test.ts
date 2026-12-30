@@ -22,14 +22,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { MENU_ASK_MS } from "../src/renderer/press";
 import { codeParts } from "../src/renderer/view/inspection";
 import { DRAFT_PAUSE_MS } from "../src/renderer/view/workflow-edit";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { RECEIVER } from "./korean-pane";
@@ -239,6 +239,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("says what the loaders read, then, as a person types a refused model and saves nothing, the loader's own sentence with the key's line alone marked, and clears both at the fix, the keyboard in the drawing throughout (S1, S2)", async () => {
     await open(TEAM);

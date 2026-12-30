@@ -23,7 +23,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { HAND_OVER_BEFORE_END_MS } from "../src/renderer/view/unsaved-edits";
-import { alive, APP_END_MS, BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { alive, APP_END_MS, atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
@@ -251,6 +251,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     if (firstUserData !== "") rmSync(firstUserData, { recursive: true, force: true });
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   // A case that fails while the page holds its sends, as at a read between a hold and its release, would leave them held under the cases after it, which would then fail at a wait and name themselves in its place (#1581). After a failed case the page sends what it held. A case whose app has quit leaves no page to ask. A page that holds no list, as one loaded anew or one no hold reached, fails the release, and the `catch` takes that failure, since the case has failed already.
   afterEach(async ({ task }) => {

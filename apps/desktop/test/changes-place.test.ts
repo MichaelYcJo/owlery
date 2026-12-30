@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -188,6 +188,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   // A case that failed while it held reads back leaves none held for the next.
   afterEach(async () => {

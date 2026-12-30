@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UNSAVED_EDITS_FOLDER } from "../src/daemon/unsaved-edits";
 import { type BuiltApp, alive, atRestAfterFailure, endApp, endAppNow, endNow, untilGone } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS, until } from "./waits";
@@ -197,6 +198,7 @@ describe("the hook that puts an app at rest", () => {
     let presses = 0;
     // What stands in for the app: it takes a key 100 ms inside the bound it is given, and closes one thing 1.8 s later.
     const app = {
+      pid: process.pid,
       evaluate: async () => [...open],
       key: async (_selector: string, _key: unknown, ms: number) => {
         presses += 1;
@@ -214,5 +216,42 @@ describe("the hook that puts an app at rest", () => {
     const { at, says } = await ended;
     expect(at).toBeLessThan(limit);
     expect(says).toBe(`Escape did not close what the failed case left open: ${Array.from({ length: left - presses }, (_, nth) => `the dialog ${String(presses + nth)}`).join(", ")}`);
+  });
+
+  it("ends inside its own limit over an unsaved edit whose steps each come just inside their bound and which the daemon never lets go, and names it", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const userData = mkdtempSync(join(tmpdir(), "owlery-rest-hook-"));
+    try {
+      const kept = join(userData, "run", UNSAVED_EDITS_FOLDER);
+      mkdirSync(kept, { recursive: true });
+      writeFileSync(join(kept, "7.json"), JSON.stringify({ path: "notes.txt" }));
+      // What stands in for the app: nothing stands open, the work item's view and its Files tab stand in front, and each click and each wait takes the bound it is given but for 100 ms.
+      const steps: string[] = [];
+      const step = async (what: string, ms: number): Promise<void> => {
+        steps.push(what);
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - 100)));
+      };
+      const app = {
+        pid: process.pid,
+        userData,
+        evaluate: async (expression: string) => (expression.startsWith("[...") ? [] : expression.startsWith("Number(") ? 0 : expression.startsWith("(()") ? "other.txt" : true),
+        until: (_expression: string, what: string, ms: number) => step(what, ms),
+        click: (selector: string, _press: unknown, ms: number) => step(selector, ms),
+      } as unknown as BuiltApp;
+      const [hook, limit] = atRestAfterFailure(() => app);
+      const began = Date.now();
+      const ended = hook({ task: { result: { state: "fail" } } } as unknown as TestContext).then(
+        () => ({ at: Date.now() - began, says: "nothing" }),
+        (error: Error) => ({ at: Date.now() - began, says: error.message }),
+      );
+      await vi.advanceTimersByTimeAsync(2 * limit);
+      const { at, says } = await ended;
+      expect(at).toBeLessThan(limit);
+      expect(says).toContain("waiting for the daemon keeping no unsaved edit of the work item 7");
+      expect(steps).toContain("#discard-edit-confirm");
+    } finally {
+      vi.useRealTimers();
+      removeFolder(userData);
+    }
   });
 });
