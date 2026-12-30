@@ -34,8 +34,8 @@ function write(repo: string, path: string, text: string): void {
  * A repository whose `main`, its tip, holds the policy root `docs` with three
  * documents, `1-a`, a work item's directory with a memo and a design, and
  * `work.txt`, and ignores each `.log` file; its checkout stands on `main` with
- * a file not tracked; and its `post-checkout` hook writes the file `hooked`
- * beside the repository.
+ * a file not tracked; and its `post-checkout` hook, and one its configuration
+ * names, each write the file `hooked` beside the repository.
  */
 const repository = world(() => {
   const { base, repo, root } = temporaryRepository();
@@ -50,6 +50,8 @@ const repository = world(() => {
   git(repo, "commit", "--quiet", "-m", "the release's work");
   write(repo, "loose.txt", "not tracked\n");
   standIn(join(repo, ".git/hooks/post-checkout"), `touch '${join(base, "hooked")}'`);
+  git(repo, "config", "hook.named.event", "post-checkout");
+  git(repo, "config", "hook.named.command", `touch '${join(base, "hooked")}'`);
   return { base, repo, root };
 });
 
