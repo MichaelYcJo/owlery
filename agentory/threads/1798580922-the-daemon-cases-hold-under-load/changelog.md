@@ -1,6 +1,6 @@
 # Changelog: a heavy command that runs for a few seconds is listed with the memory it held
 
-Issues #1670 and #1009. The first part changes what the Machine dialog says. The second changes how Owlery itself is built, and nothing in the app.
+Issues #1670, #1009 and #1644. The first part changes what the Machine dialog says. The other two are for whoever works on Owlery's code, and change nothing in the app.
 
 ## The memory of a short heavy command
 
@@ -22,3 +22,10 @@ Issue #1009. The command answers in seconds, and a change of its maps no longer 
 - **The command that lists the test files a change can break reads the imports itself.** `apps/desktop/scripts/tests-reading.mjs` had the test runner translate each file first, and on a busy machine the command's own test ran out of its 60 seconds. In a measurement on 2026-12-30 the processor's time for one start fell from 38.0 to 8.9 seconds. A test file that reaches the change only through an import of types is listed no more, since it does not load what changed.
 - **A change of `scripts/suite-reads.mjs` lists the test files that read its maps, 26 on 2026-12-30, and not every test file.** That file names the scripts and documents that tests open by their path. A new test, `reader-rows.test.ts`, fails where a test opens such a file and the maps do not say so.
 - **Fewer tests are left out of the list.** A test that names a file the change removed is listed now, and so is the test of the maps where a removed test file still stands in them. Where the command meets an import whose file it cannot read from the text, it stops and says what to write there.
+
+## Tests that read too early on a busy machine
+
+Issues #1644 and #1670. No test got a longer limit or a second try.
+
+- **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. They now ask again after two of the three such failures seen so far. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
+- **Two failures say more.** Where a program a test did not wait for writes into a folder as the test removes it, the error now also names a file that stood there before and was written meanwhile, and says so where nothing written is left. Where the test of a process that a check leaves running fails, its first line holds what the record says of that process.
