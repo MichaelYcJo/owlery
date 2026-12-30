@@ -86,7 +86,8 @@ Of phase 3, what the daemon's word of a pull request's checks does not know, or 
 
 Of phase 4, where a merge given to Owlery waits though it need not, or goes in where a check may still come:
 
-- In the seconds after a pull request was opened again, GitHub may not list the new runs yet. Where Owlery reads the pull request in those seconds, the runs from before stand alone, all passed, and the merge goes in before the new base's checks ran. `frame/design.md` A27 lets a reopened pull request go. Read, not run.
+- After a reopening a merge waits a minute at most for the first run GitHub starts for it. Where GitHub lists that run and not yet another of the same reopening, or starts the first later than a minute, the merge can go in before the other judged. So it can where the Mac's clock stands a minute or more from GitHub's, since the wait is counted on the Mac's.
+- A release's close stops while its settle's or its own pull request is held for a base that was changed, and closing that pull request, as the sentence asks, takes the stop off until it is open again. A person who closes it and does not open it again reads another sentence of the close, which asks to reopen it. Read, not run.
 - A failed run of another branch of the same repository on the same commit holds the merge while that branch's pull request is open, though GitHub names the branch of each run. It costs one rerun on GitHub or the close of the other.
 - A base changed away and back holds the merge as one that stayed changed, since Owlery reads the last change alone. It costs one reopening.
 - A commit with more than 100 workflow runs, or with 100 pull requests on GitHub's one page and no other open one among them, is never merged by Owlery. The line says what it could not read, and the person merges it.

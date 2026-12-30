@@ -40,15 +40,16 @@ describe("one page of the reviews read", () => {
       ],
       next: "c1",
       rebasedAt: null,
+      reopenedAt: null,
     });
-    expect(mergeReviewsOf(page([]))).toEqual({ reviews: [], next: null, rebasedAt: null });
+    expect(mergeReviewsOf(page([]))).toEqual({ reviews: [], next: null, rebasedAt: null, reopenedAt: null });
   });
 
-  it("gives when the base was last changed, by a person or by GitHub, and none where the pull request was opened again since, and does not read an answer that does not say (#2128 H3, A27)", () => {
+  it("gives when the base was last changed, by a person or by GitHub, and where the pull request was opened again since, when that was and no change of base, and does not read an answer that does not say (#2128 H3, A27)", () => {
     const at = "2026-12-30T12:00:00Z";
-    for (const [event, rebasedAt] of [["BaseRefChangedEvent", Date.parse(at)], ["AutomaticBaseChangeSucceededEvent", Date.parse(at)], ["ReopenedEvent", null]] as const) expect(mergeReviewsOf(page([], null, baseEvent(event, at))), event).toMatchObject({ rebasedAt });
+    for (const [event, rebasedAt, reopenedAt] of [["BaseRefChangedEvent", Date.parse(at), null], ["AutomaticBaseChangeSucceededEvent", Date.parse(at), null], ["ReopenedEvent", null, Date.parse(at)]] as const) expect(mergeReviewsOf(page([], null, baseEvent(event, at))), event).toMatchObject({ rebasedAt, reopenedAt });
     const without = { data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
-    for (const bad of [without, page([], null, null), page([], null, baseEvent("BaseRefChangedEvent", "soon")), page([], null, { __typename: "ClosedEvent", createdAt: at })]) expect(mergeReviewsOf(bad), JSON.stringify(bad)).toEqual({ unread: "the answer does not say whether the pull request's base was changed" });
+    for (const bad of [without, page([], null, null), page([], null, baseEvent("BaseRefChangedEvent", "soon")), page([], null, baseEvent("ReopenedEvent", "soon")), page([], null, { __typename: "ClosedEvent", createdAt: at })]) expect(mergeReviewsOf(bad), JSON.stringify(bad)).toEqual({ unread: "the answer does not say whether the pull request's base was changed" });
   });
 
   it("does not read an answer with GitHub's errors, naming the first, nor one with no reviews of a pull request, a next page with no cursor, or a counted review with no id or no time", () => {
@@ -84,11 +85,12 @@ describe("the reviews read through the person's gh", () => {
     expect(await readMergeReviews(gh(page([node("lee", "CHANGES_REQUESTED", 2), node("dana", "CHANGES_REQUESTED", 1), node("dana", "COMMENTED", 3)])), URL, 12)).toEqual({ holds: true, changes: ["dana", "lee"], why: changesHeldSays(["dana", "lee"]) });
   });
 
-  it("gives beside no standing request when the base was last changed, as the last page says it, and asks for it in the call of the reviews (#2128 H3)", async () => {
+  it("gives beside no standing request when the base was last changed or the pull request opened again, as the last page says it, and asks for it in the call of the reviews (#2128 H3)", async () => {
     const event = baseEvent("BaseRefChangedEvent", "2026-12-30T12:00:00Z");
     const read = gh(page([node("dana", "APPROVED", 1)], "c1"), page([], null, event));
     expect(await readMergeReviews(read, URL, 12)).toEqual({ holds: false, why: null, rebasedAt: Date.parse("2026-12-30T12:00:00Z") });
     expect(read.calls).toHaveLength(2);
+    expect(await readMergeReviews(gh(page([], null, baseEvent("ReopenedEvent", "2026-12-30T12:00:00Z"))), URL, 12)).toEqual({ holds: false, why: null, reopenedAt: Date.parse("2026-12-30T12:00:00Z") });
     expect(REVIEWS_QUERY).toContain("timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT, AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT, REOPENED_EVENT])");
   });
 

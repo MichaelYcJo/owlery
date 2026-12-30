@@ -2,9 +2,9 @@
 // What a merge of Owlery's waits for of the workflow runs of a pull request's
 // head (`src/daemon/merge-runs.ts`, #2128 H3), over the read of the runs
 // (`src/daemon/head-runs.ts#readRuns`): an older run that still runs, a base
-// changed after GitHub had started runs of the head, and an older run that did
-// not pass while another pull request stands on the commit, with the one
-// question of GitHub it takes. `gh` is a function here that answers and notes
+// changed after GitHub had started runs of the head, a reopening GitHub lists
+// no run for yet, and an older run that did not pass while another pull request
+// stands on the commit, with the one question of GitHub it takes. `gh` is a function here that answers and notes
 // its calls, so no case starts a command. How the merges take the answer
 // stands in `watch-merge-runs.test.ts`, `daemon-release-close.test.ts` and
 // `daemon-release-settle.test.ts`.
@@ -15,7 +15,7 @@ import { othersOn, runsForMerge } from "../src/daemon/merge-runs";
 
 const HEAD = "b".repeat(40);
 const CHANGED = Date.parse("2026-12-30T12:00:00Z");
-const REBASED = "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them.";
+const REBASED = "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them. Owlery then judges the merge again.";
 const PULLS = `api repos/{owner}/{repo}/commits/${HEAD}/pulls?per_page=100`;
 
 /** A run of the workflow `check`, created at the minute given of the hour before the base's change, passed where `more` says nothing else. */
@@ -30,8 +30,8 @@ const FAILED = { conclusion: "failure" };
 const from = (id: number) => ({ repository: { id: 7 }, head_repository: { id } });
 const [OWN, FORK] = [from(7), from(8)];
 
-/** What holds the merge of the pull request #1 over the runs given, with the base last changed at `rebasedAt`, and the calls it made after the one of the runs. `pulls` answers the pull requests of the commit, or fails where it is an `Error`. */
-async function held(runs: unknown[], { rebasedAt, pulls = [], reviews }: { rebasedAt?: number; pulls?: unknown; reviews?: MergeReviews } = {}): Promise<{ says: HeadRuns; asked: string[] }> {
+/** What holds the merge of the pull request #1 over the runs given, with the base last changed at `rebasedAt`, and the calls it made after the one of the runs. `pulls` answers the pull requests of the commit, or fails where it is an `Error`. `now` is the Mac's clock, the change's time where none is given. */
+async function held(runs: unknown[], { rebasedAt, pulls = [], reviews, now = CHANGED }: { rebasedAt?: number; pulls?: unknown; reviews?: MergeReviews; now?: number } = {}): Promise<{ says: HeadRuns; asked: string[] }> {
   const asked: string[] = [];
   const read = await readRuns(async () => JSON.stringify({ total_count: runs.length, workflow_runs: runs }), HEAD);
   const says = await runsForMerge(
@@ -43,6 +43,7 @@ async function held(runs: unknown[], { rebasedAt, pulls = [], reviews }: { rebas
     read,
     reviews ?? { holds: false, why: null, ...(rebasedAt === undefined ? {} : { rebasedAt }) },
     { number: 1, head: HEAD },
+    now,
   );
   return { says, asked };
 }
@@ -108,6 +109,20 @@ describe("the workflow runs a merge of Owlery's waits for (#2128 H3)", () => {
     for (const event of ["pull_request", "pull_request_target"]) expect(await held([run(1, { event }), run(59, { workflow_id: 11, event: "push" })], { rebasedAt: CHANGED })).toEqual({ says: { ended: false, reason: "base", why: REBASED }, asked: [] });
     // A run started again after the change was created before it, for the base that stood then.
     expect((await held([run(1, { run_started_at: "2026-12-30T12:30:00Z" })], { rebasedAt: CHANGED })).says).toMatchObject({ reason: "base" });
+  });
+
+  it("waits by itself for the first run GitHub creates after a reopening, for a minute at most, and before it asks for the pull requests of the commit (round 6's finding 1 of #2128)", async () => {
+    const [reviews, at] = [{ holds: false, why: null, reopenedAt: CHANGED } as const, (seconds: number) => CHANGED + seconds * 1000];
+    const waits = { says: { ended: false, reason: "running", why: "The pull request was opened again less than a minute ago, and GitHub lists no workflow run it started on the head since, so Owlery judges the merge again at a later read." }, asked: [] };
+    // A clock behind GitHub's by less than the wait reads a reopening still to come.
+    for (const now of [at(2), at(59.999), at(-59.999)]) expect(await held([run(1)], { reviews, now })).toEqual(waits);
+    // A run GitHub gives no time of is none it says it created since.
+    for (const runs of [[run(1, { created_at: null })], [run(2), run(1, FAILED)]]) expect(await held(runs, { reviews, now: at(2), pulls: [pull(12)] })).toEqual(waits);
+  });
+
+  it("goes in after a reopening once GitHub lists a run created since, once a minute passed, where the clock stands that far from GitHub's, and where no pull request's event started a run of the head (round 6's finding 1 of #2128)", async () => {
+    const [reviews, at] = [{ holds: false, why: null, reopenedAt: CHANGED } as const, (seconds: number) => CHANGED + seconds * 1000];
+    for (const [runs, now] of [[[run(1)], at(60)], [[run(1)], at(-60)], [[run(1), run(2, { created_at: "2026-12-30T12:00:00Z" })], at(20)], [[run(1, { event: "push" })], at(2)], [[], at(2)]] as const) expect(await held([...runs], { reviews, now }), JSON.stringify([runs, now])).toEqual(GOES);
   });
 
   it("lets the merge go where the base was never changed or the pull request was opened again since, where each such run was created after the change, and where the head has none (A27)", async () => {

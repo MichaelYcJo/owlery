@@ -106,17 +106,22 @@ describe("the merge given to Owlery, held by the workflow runs of its head (#212
     await until(() => (stored(w)[0] === "merged" ? true : undefined), "the merge in the store");
   });
 
-  it("is the person's where the base was changed after a run of the head was created, by a person or by GitHub, and goes in once the pull request was opened again (A27)", async () => {
-    const rebased = (event: Parameters<typeof baseEvent>[0]) => JSON.stringify(reviewsPage([], { event: baseEvent(event, "2026-12-27T10:30:00Z") }));
+  it("is the person's where the base was changed after a run of the head was created, by a person or by GitHub, waits by itself once the pull request was opened again until GitHub lists a run created since, and then goes in (A27)", async () => {
+    const rebased = (event: Parameters<typeof baseEvent>[0], at = "2026-12-27T10:30:00Z") => JSON.stringify(reviewsPage([], { event: baseEvent(event, at) }));
     const w = await world(twoRuns("completed", "success"), (gh) => gh.set("reviews", rebased("BaseRefChangedEvent")));
     await firstRead(w);
-    const held = { ...PERSONS, checks: "passed", held: "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them." };
+    const held = { ...PERSONS, checks: "passed", held: "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them. Owlery then judges the merge again." };
     expect(line(w)).toEqual(held);
     w.gh.set("reviews", rebased("AutomaticBaseChangeSucceededEvent"));
     expect(await readAgain(w, 1)).toEqual(held);
     expect(asked(w)).toEqual([0, 0]);
-    w.gh.set("reviews", rebased("ReopenedEvent"));
-    w.c.send({ type: "readLists", requestId: 2 });
+    // The wait is a minute either side of the reopening, so one 50 s ahead of the clock leaves the read on a loaded machine 110 s.
+    const at = new Date(Date.now() + 50_000).toISOString();
+    w.gh.set("reviews", rebased("ReopenedEvent", at));
+    expect(await readAgain(w, 2)).toMatchObject({ held: expect.stringMatching(/^The pull request was opened again less than a minute ago/u) as string, personHold: undefined, heldForPerson: undefined });
+    expect(asked(w)).toEqual([0, 0]);
+    w.gh.set("runs", JSON.stringify({ total_count: 1, workflow_runs: [{ id: 3, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion: "success", created_at: at, run_started_at: at }] }));
+    w.c.send({ type: "readLists", requestId: 3 });
     await merged(w);
     expect(asked(w)).toEqual([1, 0]);
   });

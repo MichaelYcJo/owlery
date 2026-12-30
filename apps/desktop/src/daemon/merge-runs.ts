@@ -7,7 +7,8 @@
 // starts the workflows of a new base at a new commit or a reopening, and not
 // at the change. The second is an older run that did not pass while another
 // pull request stands on the same commit, since the two share its runs and the
-// failed one can be this one's own. GitHub is asked for the pull requests of
+// failed one can be this one's own. A reopening GitHub lists no run for yet
+// holds the merge too, for a minute at most and with nobody called. GitHub is asked for the pull requests of
 // the commit only where such a run stands and nothing else of the runs holds
 // the merge. An answer that does not read holds it as a read that failed. It
 // stores nothing and never throws.
@@ -22,7 +23,20 @@ const PAGE = 100;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The hold of a merge whose base was changed after GitHub had started runs of the head. */
-const REBASED_SAYS = "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them.";
+const REBASED_SAYS = "The base of the pull request was changed after GitHub had started workflows on its head, and GitHub may not have started each workflow it runs for the new base, so Owlery does not merge the pull request. Close the pull request and open it again, or push a new commit to its branch, and GitHub starts them. Owlery then judges the merge again.";
+
+/**
+ * How long a merge waits, as milliseconds, for the first workflow run GitHub
+ * creates once a pull request was opened again. The delay is GitHub's own and
+ * no answer of it gives one: of the reopenings of public pull requests round 6
+ * of #2128 read on 2026-12-30, five had their first run 3 or 4 seconds after,
+ * one in the second before, and each its last within 6 seconds. Where no
+ * workflow answers a reopening GitHub creates none, so the wait has an end.
+ */
+export const REOPENED_WAIT_MS = 60_000;
+
+/** The hold of a merge whose pull request was just opened again, while GitHub lists no run it created since. */
+const REOPENED_SAYS = "The pull request was opened again less than a minute ago, and GitHub lists no workflow run it started on the head since, so Owlery judges the merge again at a later read.";
 
 /** The hold of a read that did not say what the merge is judged by, with why. */
 const unread = (why: string): HeadRuns => ({ ended: false, reason: "unread", why });
@@ -82,18 +96,23 @@ async function sharedHold(ask: GhRead, replaced: ReplacedRun, { number, head }: 
  * `number`, from one read of them and from the reviews' read, which gives when
  * the base was last changed (`merge-reviews.ts`). In this order: what
  * `headRunsOf` holds; a base changed later than GitHub created a run that a
- * pull request's event started; and an older run that did not pass, where the
+ * pull request's event started; a reopening less than `REOPENED_WAIT_MS` from
+ * `now`, the Mac's clock, where the head has runs of a pull request's event
+ * and none GitHub created since; and an older run that did not pass, where the
  * newer is of a fork's branch, or where GitHub names another open pull request
  * whose head is `head`. Where the reviews hold the merge themselves, which is
- * judged before the runs, their read says nothing of the base here.
+ * judged before the runs, their read says nothing of the base here. A clock
+ * that stands further from GitHub's than that wait makes no merge wait.
  */
-export async function runsForMerge(ask: GhRead, { runs, replaced, begun }: RunsRead, reviews: MergeReviews, at: { number: number; head: string }): Promise<HeadRuns> {
+export async function runsForMerge(ask: GhRead, { runs, replaced, begun }: RunsRead, reviews: MergeReviews, at: { number: number; head: string }, now: number = Date.now()): Promise<HeadRuns> {
   if (!runs.ended) return runs;
   const rebasedAt = reviews.holds ? undefined : reviews.rebasedAt;
   if (rebasedAt !== undefined) {
     if (begun.some((created) => created !== null && created < rebasedAt)) return { ended: false, reason: "base", why: REBASED_SAYS };
     if (begun.includes(null)) return unread("Owlery could not read when GitHub started the workflow runs of the pull request's head, and the pull request's base was changed, so it does not merge it: gh api printed a run with no time.");
   }
+  const reopenedAt = reviews.holds ? undefined : reviews.reopenedAt;
+  if (reopenedAt !== undefined && Math.abs(now - reopenedAt) < REOPENED_WAIT_MS && begun.length > 0 && !begun.some((created) => created !== null && created >= reopenedAt)) return { ended: false, reason: "running", why: REOPENED_SAYS };
   const byFork = replaced.find((run) => run.byFork);
   if (byFork !== undefined) return { ended: false, reason: "failed", why: forkSays(byFork) };
   const [first] = replaced;
