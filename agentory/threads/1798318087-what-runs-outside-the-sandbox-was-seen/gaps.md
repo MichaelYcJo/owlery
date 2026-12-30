@@ -94,7 +94,8 @@ closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 
 unverified: 12
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 8
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `970a65c4606cbdb90725e79eb3684de3e546950b`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -109,7 +110,8 @@ closure: ran `node real-path.mjs` at `318292637e5b96989f5018d0ca290ce6114585df`:
 unverified: 14
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 10 and the fix pass on round 18
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `970a65c4606cbdb90725e79eb3684de3e546950b`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
