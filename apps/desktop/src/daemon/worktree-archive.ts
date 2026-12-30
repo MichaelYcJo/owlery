@@ -29,6 +29,7 @@ import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-w
 import { commitRunner, endedAtClose, execGit, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
+import { pathAt } from "./git-hooks";
 import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
@@ -122,7 +123,8 @@ function measured(cwd: string, paths: readonly string[]): Promise<Map<string, nu
   return new Promise((resolve) => {
     if (paths.length === 0) return resolve(new Map());
     // `du` measures what it can and exits with 1 where one path failed, so its output is read either way.
-    const child = execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL" }, (_error, stdout) => {
+    // It starts in the worktree, so a folder `PATH` names by a relative path is for it the one it is for git (`git-programs.ts#leadingNowhere`).
+    const child = execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL", env: { ...process.env, PATH: pathAt(cwd, process.env) } }, (_error, stdout) => {
       over();
       const sizes = new Map<string, number>();
       for (const line of String(stdout ?? "").split("\n")) {

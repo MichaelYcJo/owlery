@@ -6,7 +6,7 @@
 // grants stand what stops a role session's start, and the folders its file
 // tools and its commands write in and are refused by its grant, which the
 // roles' subject (`daemon-role-sessions.ts#RoleSessionsSubject`) calls.
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
@@ -278,6 +278,55 @@ const OWN_CONTROL = [...GIT_REDIRECTS, JUDGMENT_WAITS_FILE];
 /** What decides which program git runs, by its name in a submodule's git directory. */
 const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECTS];
 
+/** The most links of one path that are followed, as many as Linux follows and more than macOS does, so a cycle of links ends. */
+const MOST_LINKS = 40;
+
+/**
+ * The places at which a command could put another file where git finds one at
+ * `file`. Each link on the way is one, by its own name in the folder it really
+ * stands in, since a command can put its own link, folder or file there. The
+ * last is what the way ends at: the file, or the first name on it that does
+ * not stand, since a command would else move a folder there that holds the
+ * file already. A way that ends at a folder gives its links alone: git reads
+ * no setting from a folder, and its refusal could take in all a commit writes.
+ * The way is the system's: a `..` after a link goes up from where the link leads.
+ */
+function waysTo(file: string): string[] {
+  const names = (path: string): string[] => path.split(sep).filter((name) => name !== "" && name !== ".");
+  const places: string[] = [];
+  const left = names(file);
+  let at: string = sep;
+  for (let name = left.shift(); name !== undefined; name = left.shift()) {
+    const place = join(at, name);
+    try {
+      const is = name === ".." ? null : lstatSync(place);
+      if (is?.isSymbolicLink() === true) {
+        places.push(place);
+        if (places.length > MOST_LINKS) break;
+        const to = readlinkSync(place);
+        if (isAbsolute(to)) at = sep;
+        left.unshift(...names(to));
+      } else if (is === null || is.isDirectory() || left.length > 0) at = realLocation(place) ?? place;
+      else places.push(place);
+    } catch (error) {
+      // No file can stand at a path longer than the system reads.
+      if ((error as NodeJS.ErrnoException).code !== "ENAMETOOLONG") places.push(place);
+      break;
+    }
+  }
+  return places;
+}
+
+/**
+ * The places of `waysTo` for each file of git's configuration that a command
+ * could write, which are those in one of `folders`, each folder by its real
+ * path. A place elsewhere, as in the person's home or the main checkout, is
+ * left out, since no command of a role writes there.
+ */
+function refusedSources(files: readonly string[], folders: readonly string[]): string[] {
+  return [...new Set(files.flatMap(waysTo).filter((place) => folders.some((folder) => place.startsWith(`${folder}${sep}`))))];
+}
+
 /**
  * The places that decide what a git run in the worktree runs, or in another
  * checkout of the repository, and what Owlery takes a judgment of the route
@@ -297,6 +346,9 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  *   worktree's.
  * - `OWN_CONTROL` of the git folder and of each worktree's git directory,
  *   the other work items' among them.
+ * - Each file of git's configuration that stands or would stand in the
+ *   worktree or the git folder, and each link there on the way to such a file
+ *   (`refusedSources`).
  * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
  *   among them. The rest of a submodule's git directory is not refused, so a
  *   commit inside it is made.
@@ -304,8 +356,8 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  * A move of a folder, a link to one and a commit write no such place, so a
  * command still brings in a submodule by them.
  */
-function gitControl(worktree: string, gitFolder: string, gitDirectory: string): string[] {
-  return [
+function gitControl(worktree: string, gitFolder: string, gitDirectory: string, configured: readonly string[]): string[] {
+  const places = [
     join(worktree, ".git"),
     join(worktree, "**", ".git"),
     ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...OWN_CONTROL].map((name) => join(gitFolder, name)),
@@ -313,25 +365,28 @@ function gitControl(worktree: string, gitFolder: string, gitDirectory: string): 
     ...OWN_CONTROL.map((name) => join(gitFolder, "worktrees", "**", name)),
     ...SUBMODULE_CONTROL.map((name) => join(gitDirectory, "modules", "**", name)),
   ];
+  const named = (place: string): boolean => places.includes(place) || (place.startsWith(join(gitFolder, "worktrees", sep)) && OWN_CONTROL.includes(basename(place)));
+  return [...places, ...refusedSources(configured, [worktree, gitFolder]).filter((place) => !named(place))];
 }
 
 /**
  * The places a role session's commands write in and are refused, by the
  * role's grant, from the worktree's real path, the repository's git folder,
  * the worktree's own git directory in it and the places the commands may not
- * read (`unread`), which it passes on whole for every role, with the scratch folder `scratch` makes, which it
- * calls only for a grant that names one. A grant that writes the worktree
+ * read (`unread`), which it passes on whole for every role, and the files
+ * git's configuration comes from or would include (`configured`), with the
+ * scratch folder `scratch` makes, which it calls only for a grant that names one. A grant that writes the worktree
  * writes it, the git folder, which a commit in a linked worktree writes, and
  * the scratch folder, and is refused what `gitControl` names in them.
  * A grant of the scratch folder writes it alone, and one of no folder writes
  * none; each of those is refused the worktree and the git folder.
  */
-export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
-  const { worktree, gitFolder, gitDirectory, unread } = places;
+export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[]; configured: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
+  const { worktree, gitFolder, gitDirectory, unread, configured } = places;
   const { commands } = grantOf(role);
   if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
   const made = scratch();
-  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: gitControl(worktree, gitFolder, gitDirectory), unread }, scratch: made };
+  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: gitControl(worktree, gitFolder, gitDirectory, configured), unread }, scratch: made };
   return { commands: { write: [made], refuse: [worktree, gitFolder], unread }, scratch: made };
 }
 

@@ -124,7 +124,7 @@ async function environmentOf(args: readonly string[], options: Pick<Start, "cwd"
   if (hooks === "given") return { env: options.env };
   const bounds = { limitMs: options.waitMs, ended: options.ended };
   try {
-    if (hooks === "none") return { env: await withoutHooks(options.cwd, bounds, options.env) };
+    if (hooks === "none") return { env: await withoutHooks(options.cwd, bounds, options.env, args) };
     return { env: await hookEnvironment(typeof hooks === "object" ? hooks.of : options.cwd, options.env, bounds, { args, ...(hooks === "kept" ? { hooks } : {}) }) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
@@ -288,14 +288,15 @@ function begin(args: readonly string[], options: Start, done: (over: Over) => vo
  * the limit passes or `ended` fires while it runs. A git whose turn comes
  * after `ended` fired is not started, nor is one `holds` gives a reason
  * against, which it then gives as why it was ended, and one whose turn comes
- * after the limit is ended as it starts.
+ * after the limit is ended as it starts. A git given `as` runs with that
+ * environment and those hooks in the place of the act's.
  */
-export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string) => Promise<BoundedGit> {
+export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: string[], input?: string, as?: Pick<Start, "env" | "hooks">) => Promise<BoundedGit> {
   const limitMs = bounds.limitMs ?? COMMIT_LIMIT_MS;
   const until = Date.now() + limitMs;
   const { ended, env, holds, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
-  return async (cwd, args, input) => {
-    const run: Start = { cwd, input, env, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false, hooks: bounds.hooks };
+  return async (cwd, args, input, as = { env, hooks: bounds.hooks }) => {
+    const run: Start = { cwd, input, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false, ...as };
     // The hooks are read before `holds` is asked, so nothing stands between its answer and git's start.
     const given = ended?.aborted ? null : await environmentOf(args, run);
     const held = (await holds?.(cwd)) ?? null;

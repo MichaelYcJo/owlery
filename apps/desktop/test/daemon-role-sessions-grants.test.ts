@@ -7,7 +7,7 @@
 // daemon runs on the fake adapter, on a temporary repository, and no case
 // starts an agent. The answer to each kind of request, by a call of the
 // rule, stands in `role-grants.test.ts`.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -18,6 +18,7 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import { routingText } from "../src/daemon/chain/routing";
 import { verdictOn } from "../src/daemon/role-grants";
 import { cleanups, client, PROOFER, withScratch } from "./daemon-run";
+import { git } from "./repositories";
 import { withWorkItem, FRAMED, withFramedWorkItem, watched } from "./daemon-role-sessions-cases";
 
 describe("headless sessions", () => {
@@ -95,6 +96,15 @@ describe("headless sessions", () => {
         expect(seen.started).toEqual([]);
         expect(existsSync(join(worktree, ROOT, "threads", NAME, "frame"))).toBe(false);
       });
+    });
+
+    it("refuses a crafter's commands the files git's configuration includes in the repository's git folder (S48 of #314)", async () => {
+      const { adapter, seen } = watched(fakeAdapter());
+      const { daemon: d, c, workItem, repo } = await withWorkItem({ roleAdapter: adapter });
+      git(repo, "config", "include.path", "team/filters");
+      const { id } = await d.startRoleSession(workItem.id, "Q", CRAFTER);
+      await c.message("headless", (m) => m.headless.id === id && m.headless.state === "finished");
+      expect(seen.started[0]?.commands?.refuse).toContain(join(realpathSync(repo), ".git", "team"));
     });
 
     it("takes back nothing at a request its session withdrew: the grant answered the request as it arrived, and the session goes on to its answer", async () => {
