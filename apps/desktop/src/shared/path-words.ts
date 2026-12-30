@@ -10,7 +10,7 @@
 // says the rest, and names a review and the run of the tests as the window's
 // other places do too: "round" and "broad gate". The one keyword that is not
 // chosen here is a question's: its own words.
-import type { PathReturn, PathStep, ReviewStep } from "./protocol-path";
+import type { CameBack, FixesStep, PathReturn, PathStep, ReviewStep, SentBackStep, TestsStep } from "./protocol-path";
 
 /** How a step is said: its keyword, its note, or null where the keyword says all, and its whole line. */
 export interface StepWords {
@@ -32,32 +32,97 @@ const ended = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${tex
 const ofAll = (count: number, all: number): string => (count === all ? (all === 1 ? "It" : "All") : String(count));
 const was = (count: number): string => (count === 1 ? "was" : "were");
 
-/** The reviews that problems go back to, each once, the lowest first: "round 6" or "rounds 6 and 8". */
-function roundsOf(returns: readonly PathReturn[]): string {
-  const rounds = [...new Set(returns.map(({ round }) => round))].sort((a, b) => a - b);
+/** The reviews that links name, each once, the lowest first: "round 6" or "rounds 6 and 8". */
+function roundsOf(links: readonly { round: number }[]): string {
+  const rounds = [...new Set(links.map(({ round }) => round))].sort((a, b) => a - b);
   return `${rounds.length === 1 ? "round" : "rounds"} ${inProse(rounds.map(String))}`;
 }
 
 /** Titles as a sentence's end quotes them. */
 const quoted = (titles: readonly string[]): string => titles.map((title) => `“${title}”`).join(", ");
 
+/** How many problems the links are of, a problem of two links once. */
+const problemsOf = (links: readonly { problem: number }[]): number => new Set(links.map(({ problem }) => problem)).size;
+
+/** The sentence of `count` of `all`, or none where the count is 0. */
+const part = (count: number, all: number, says: string): string[] => (count === 0 ? [] : [`${ofAll(count, all)} ${says}`]);
+
+/** How `all` of what was asked for ended, a sentence for each way. */
+const endedSays = ({ fixed, putOff, putOffTo, rejected, open }: Pick<ReviewStep, "fixed" | "putOff" | "putOffTo" | "rejected" | "open">, all: number): string[] => [
+  ...part(fixed, all, `${was(fixed)} fixed.`),
+  ...part(putOff, all, `${was(putOff)} put off${putOffTo.length === 0 ? "" : ` to ${inProse(putOffTo)}`}.`),
+  ...part(rejected, all, `${was(rejected)} turned down.`),
+  ...part(open, all, `${open === 1 ? "is" : "are"} still open.`),
+];
+
+/** The sentence of the problems a later review found again. */
+const cameBackSays = (cameBack: readonly CameBack[], all: number): string[] => part(problemsOf(cameBack), all, `came back in ${roundsOf(cameBack)}.`);
+
+/** The links of a review's problems back to earlier ones, a sentence for each kind. A kind this build does not know is said to be one it does not know, and never as one of the others, which would say something false. */
+function returnsSay(returns: readonly PathReturn[], all: number): string[] {
+  const of = (how: PathReturn["how"]): PathReturn[] => returns.filter((link) => link.how === how);
+  const [byFix, since] = [of("by-fix").filter(({ number }) => number !== null), of("by-fix").filter(({ number }) => number === null)];
+  // Where another link of the problem names that review, the place it shares with one of its problems tells nothing new.
+  const place = of("same-place").filter(({ problem, round }) => !returns.some((other) => other.how !== "same-place" && other.problem === problem && other.round === round));
+  const unknown = returns.filter(({ how }) => !["again", "by-fix", "same-place"].includes(how));
+  const [places, unknowns] = [problemsOf(place), problemsOf(unknown)];
+  return [
+    ...part(problemsOf(of("again")), all, `came back from ${roundsOf(of("again"))}.`),
+    ...part(problemsOf(byFix), all, `came from the fixes of ${roundsOf(byFix)}.`),
+    ...part(problemsOf(since), all, `came from a change made after ${roundsOf(since)}.`),
+    ...part(places, all, `${places === 1 ? "is in the same place as a problem" : "are in the same place as problems"} of ${roundsOf(place)}.`),
+    ...part(unknowns, all, `${unknowns === 1 ? "goes" : "go"} back to ${roundsOf(unknown)} in a way this version of Owlery does not know.`),
+  ];
+}
+
 /** The whole line of a review. */
-function reviewSays({ number, must, fixed, putOff, putOffTo, rejected, open, problems, returns }: ReviewStep): string {
+function reviewSays(step: ReviewStep): string {
+  const { number, must, problems, returns, cameBack } = step;
   const all = problems.length;
   if (all === 0) return `Review round ${String(number)} found no problem.`;
   const grave = must === 0 ? "" : all === 1 ? ", which must be fixed" : must === all ? ", which must all be fixed" : `, ${String(must)} of which must be fixed`;
-  const [again, byFix] = [returns.filter(({ how }) => how === "again"), returns.filter(({ how }) => how !== "again")];
-  const part = (count: number, says: string): string[] => (count === 0 ? [] : [`${ofAll(count, all)} ${says}`]);
-  return [
-    `Review round ${String(number)} found ${counted(all, "problem")}${grave}.`,
-    ...part(again.length, `came back from ${roundsOf(again)}.`),
-    ...part(byFix.length, `came from the fixes of ${roundsOf(byFix)}.`),
-    ...part(fixed, `${was(fixed)} fixed.`),
-    ...part(putOff, `${was(putOff)} put off${putOffTo.length === 0 ? "" : ` to ${inProse(putOffTo)}`}.`),
-    ...part(rejected, `${was(rejected)} turned down.`),
-    ...part(open, `${open === 1 ? "is" : "are"} still open.`),
-    `${all === 1 ? "The problem" : "The problems"}: ${quoted(problems)}.`,
-  ].join(" ");
+  return [`Review round ${String(number)} found ${counted(all, "problem")}${grave}.`, ...returnsSay(returns, all), ...endedSays(step, all), ...cameBackSays(cameBack, all), `${all === 1 ? "The problem" : "The problems"}: ${quoted(problems)}.`].join(" ");
+}
+
+/** How fixes are said. A failure's record may name no case, and a count of none would read as nothing fixed. */
+function fixesSay({ answers, number, fixed, problems, cameBack }: FixesStep): Pick<StepWords, "note" | "whole"> {
+  const back = problemsOf(cameBack);
+  const note = fixed === 0 ? null : `${String(fixed)} fixed${back === 0 ? "" : back === fixed ? ", came back" : `, ${String(back)} came back`}`;
+  const titles = problems.length === 0 ? "." : `: ${quoted(problems)}.`;
+  const what = {
+    review: `${counted(fixed, "problem")} of review round ${String(number)} ${was(fixed)} fixed${titles}`,
+    tests: fixed === 0 ? "A failed run was answered with a fix." : `${counted(fixed, "case")} of a failed run ${was(fixed)} fixed${titles}`,
+    "sent-back": `Of the comments sent back, ${String(fixed)} ${was(fixed)} fixed${titles}`,
+  }[answers];
+  return { note, whole: [what, ...cameBackSays(cameBack, fixed)].join(" ") };
+}
+
+/** How comments sent back are said, with the failed checks among them. */
+function sentBackSays(step: SentBackStep): Pick<StepWords, "note" | "whole"> {
+  const { from, count, checks, open } = step;
+  const comments = count - checks;
+  const spoken = (check: string): string[] => [...(comments === 0 && checks > 0 ? [] : [counted(comments, "comment")]), ...(checks === 0 ? [] : [counted(checks, check)])];
+  const sent = `${inProse(spoken("failed check"))} ${from === "person" ? "from the person" : "from the pull request"} ${was(count)} sent back to be answered.`;
+  return { note: [...spoken("check"), ...(open === 0 ? ["answered"] : [])].join(", "), whole: [sent, ...endedSays(step, count)].join(" ") };
+}
+
+/** How a run of the tests is said. */
+function testsSay({ outcome, check, onBase, rerun, failedIn, answer, notes }: TestsStep): Pick<StepWords, "note" | "whole"> {
+  // "Failed" beside an inspection that cleared would read as a mistake of the inspection, where the work brought none of the failures.
+  const note = onBase ? "no new failure" : outcome === "failed" ? outcome : rerun ? "passed on a rerun" : notes ? "passed, with notes" : outcome;
+  const files = failedIn === null ? "" : ` in ${counted(failedIn, "test file")}`;
+  const ends = outcome === "failed" ? `failed${files}${onBase ? ", only in tests that fail without this work too" : ""}.` : "passed.";
+  const atFirst = files === "" ? "It failed at first, and passed when it ran again." : `It failed at first${files}, which passed when ${failedIn === 1 ? "it" : "they"} ran again.`;
+  const answered = { fixed: "A fix answered it.", rejected: "The answer to it made no change of the work.", open: "Nothing has answered it yet." };
+  return {
+    note,
+    whole: [
+      `${check === null ? "The broad gate, the run of all the tests," : `The check “${check}”`} ${ends}`,
+      ...(rerun ? [atFirst] : []),
+      ...(outcome === "passed" || onBase ? [] : [answer === null ? "Its record does not say what was done about it." : answered[answer]]),
+      ...(notes ? ["Its record holds words about the run that Owlery does not read."] : []),
+    ].join(" "),
+  };
 }
 
 /** What a step says, or null for a kind this build does not know, which a daemon of a later build sends. */
@@ -73,30 +138,20 @@ export function stepWords(step: PathStep): StepWords | null {
     case "plan":
       return { keyword: "Plan", note: step.phases === 0 ? null : counted(step.phases, "phase"), whole: step.phases === 0 ? "The plan of the work was written." : `The plan of the work was written, in ${counted(step.phases, "phase")}.` };
     case "plan-changed":
-      return { keyword: "Plan changed", note: step.round === null ? null : `after review ${String(step.round)}`, whole: step.round === null ? "The plan was changed after a review." : `The plan was changed after review round ${String(step.round)}.` };
+      return { keyword: "Plan changed", note: step.round === null ? null : `after review ${String(step.round)}`, whole: step.round === null ? "The plan was changed, and its record names no review it was changed after." : `The plan was changed after review round ${String(step.round)}.` };
     case "phase":
       return { keyword: `Phase ${String(step.number)}`, note: null, whole: `Phase ${String(step.number)}, built${step.says === null ? "." : `: ${ended(step.says)}`}` };
     case "review":
       return { keyword: `Review ${String(step.number)}`, note: step.problems.length === 0 ? "no problem" : counted(step.problems.length, "problem"), whole: reviewSays(step) };
     case "fixes":
-      return { keyword: "Fixes", note: `${String(step.fixed)} fixed`, whole: `${counted(step.fixed, "problem")} of review round ${String(step.round)} ${was(step.fixed)} fixed: ${quoted(step.problems)}.` };
-    case "sent-back": {
-      const comments = step.count - step.checks;
-      const what = [...(comments === 0 && step.checks > 0 ? [] : [counted(comments, "comment")]), ...(step.checks === 0 ? [] : [counted(step.checks, "check")])];
-      const failed = step.checks === 0 ? [] : [`${String(step.checks)} failed ${step.checks === 1 ? "check" : "checks"}`];
-      const whole = [...(comments === 0 && step.checks > 0 ? [] : [counted(comments, "comment")]), ...failed];
-      return { keyword: "Sent back", note: what.join(", "), whole: `${inProse(whole)} ${step.from === "person" ? "from the person" : "from the pull request"} ${was(step.count)} sent back to be answered.` };
-    }
-    case "tests": {
-      // "Failed" beside an inspection that cleared would read as a mistake of the inspection, where the work brought none of the failures.
-      const note = step.onBase ? "no new failure" : step.outcome;
-      const ended = `${step.outcome}${step.onBase ? ", only in tests that fail without this work too" : ""}.`;
-      if (step.check !== null) return { keyword: "Check", note, whole: `The check “${step.check}” ${ended}` };
-      return { keyword: "Tests", note, whole: `The broad gate, the run of all the tests, ${ended}` };
-    }
+      return { keyword: "Fixes", ...fixesSay(step) };
+    case "sent-back":
+      return { keyword: "Sent back", ...sentBackSays(step) };
+    case "tests":
+      return { keyword: step.check === null ? "Tests" : "Check", ...testsSay(step) };
     case "inspection": {
-      const says = step.says === null ? "" : ` ${ended(step.says)}`;
-      const outcome = { cleared: "The inspection cleared the work.", withheld: `The inspection did not clear the work.${says}`, undecided: `The inspection could not decide, and asks:${says}` }[step.outcome];
+      const says = step.says === null ? null : ended(step.says);
+      const outcome = { cleared: "The inspection cleared the work.", withheld: `The inspection did not clear the work${says === null ? "." : `: ${says}`}`, undecided: `The inspection could not decide${says === null ? "." : `, and asks: ${says}`}` }[step.outcome];
       return { keyword: "Inspection", note: step.outcome, whole: outcome };
     }
     default:

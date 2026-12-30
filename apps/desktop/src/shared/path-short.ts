@@ -62,7 +62,7 @@ function phasesNode(steps: readonly PathStep[]): PathNode[] {
   return joined(steps, `${numbers.length === 1 ? "Phase" : "Phases"} ${rangesOf(numbers)}`, null);
 }
 
-/** The node of reviews joined with their fixes and their runs of the tests: "Reviews 1–8" with the sum of their problems. Steps with no review among them take the words of the last of them, which is where they left the work. */
+/** The node of reviews joined with the fixes, the runs of the tests and the comments sent back among them: "Reviews 1–8" with the sum of their problems. Steps with no review among them take the words of the last of them, which is where they left the work. */
 function reviewsNode(steps: readonly PathStep[]): PathNode[] {
   const reviews = steps.flatMap((step) => (step.kind === "review" ? [step] : []));
   if (reviews.length === 0) {
@@ -82,17 +82,21 @@ function betweenNodes(steps: readonly PathStep[]): PathNode[] {
 }
 
 /** The node of the part of the work that merged before, whose steps have no order between two kinds, or none. */
-const earlierNode = ({ earlier }: WorkPath): PathNode[] => (earlier.length === 0 ? [] : [{ keyword: "Earlier part", note: "merged", whole: `An earlier part of this work merged. The records do not say in which order its phases, reviews, tests and inspections stood to each other. ${wholeOf(earlier)}`, steps: earlier, group: "earlier" }]);
+const earlierNode = ({ earlier }: WorkPath): PathNode[] => (earlier.length === 0 ? [] : [{ keyword: "Earlier part", note: "merged", whole: `An earlier part of this work merged. The records do not say in which order its steps of different kinds stood to each other. ${wholeOf(earlier)}`, steps: earlier, group: "earlier" }]);
 
 /** The node of the steps whose order is not known, or none. */
 const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length === 0 ? [] : [{ keyword: "Order unknown", note: counted(unplaced.length, "step"), whole: `Owlery does not know when these steps happened, since it found no commit of this branch for them. ${wholeOf(unplaced)}`, steps: unplaced, group: "unplaced" }]);
 
-/** The steps of the path up to the plan with the questions it left, where the part that merged before stands after, and those that follow. */
-function atPlan({ steps }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
+/** The frame's table of questions, whose rows stand where git first shows them. */
+const FRAME_TABLE = "frame/questions.md";
+
+/** The steps of the path up to the plan with the questions it left, where the part that merged before stands after, and those that follow. A question of the frame's table that stands on the branch was asked after that part merged. */
+function atPlan({ steps, earlier }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
   let at = steps.findIndex(({ kind }) => kind === "plan") + 1;
   if (at === 0) at = steps.findIndex(({ kind }) => kind !== "route" && kind !== "question");
   if (at < 0) at = steps.length;
-  while (steps[at]?.kind === "question") at += 1;
+  const left = (step: PathStep | undefined): boolean => step?.kind === "question" && (earlier.length === 0 || step.record !== FRAME_TABLE);
+  while (left(steps[at])) at += 1;
   return { upTo: steps.slice(0, at), after: steps.slice(at) };
 }
 

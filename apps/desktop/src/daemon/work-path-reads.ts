@@ -5,7 +5,9 @@
 // one git more names the copies the clone holds of the base branch
 // (`worktree-bases.ts#baseCopies`), and one reads those steps' records at each
 // of them: a local base nobody pulled does not hold a part that merged on the
-// remote. Nothing is fetched. The count grows with no phase and no review.
+// remote. Where a step is a question of the frame's table, one git finds the
+// commits that added the table's rows. Nothing is fetched. The count grows with
+// no phase and no review.
 //
 // Every record is read at the one head the first git resolved, so a commit
 // made meanwhile gives no path of two heads. The gits are started through
@@ -14,19 +16,45 @@ import type { WorkPath } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { commitsNamed } from "./commit-reads";
 import { cutText } from "./daemon-text";
+import { numberOfLine } from "./frame-questions";
 import { bytesOf, filesUnderThreads } from "./record-at-commit";
 import { type RecordPlace, placePath } from "./record-source";
-import { type PathTexts, pathReads, readPath } from "./work-path";
+import { type PathTexts, QUESTIONS_PATH, pathReads, readPath } from "./work-path";
 import { baseCopies, basePatterns } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** The most commits of the line that are read, the newest first. A line is the commits of one branch, which are far fewer, but for a work item whose base names no commit any more. A step older than them has no known order. */
 const LINE_COMMITS = 20_000;
 
-/** The commits `head` reaches and `outside` does not, or every one it reaches where `outside` is null, parents before children. */
+/** The commits `head` reaches and `outside` does not, or every one it reaches where `outside` is null: parents before children, and by the time of their commits between two lines a merge joined, which git gives no order. */
 async function lineOf(folder: string, head: string, outside: string | null): Promise<string[]> {
-  const printed = await git(folder, ["rev-list", "--topo-order", "--reverse", `--max-count=${String(LINE_COMMITS)}`, head, ...(outside === null ? [] : [`^${outside}`]), "--"], BRANCH_OUTPUT_BYTES);
+  const printed = await git(folder, ["rev-list", "--date-order", "--reverse", `--max-count=${String(LINE_COMMITS)}`, head, ...(outside === null ? [] : [`^${outside}`]), "--"], BRANCH_OUTPUT_BYTES);
   return printed.split("\n").filter((commit) => commit !== "");
+}
+
+/** What opens the line that names a commit in the output of `rowsAdded`, which no line of a diff opens with. */
+const COMMIT_MARK = "\0";
+
+/**
+ * The first commit of the line that added a row of each number to the table
+ * of the frame's questions at `file`, by the number. A commit that takes a row
+ * of the number away and gives one words it anew, or moves it, and adds none.
+ * A merge adds none either, since git shows no change of a merge here: what it
+ * brings in is the base's, or another commit's of the line.
+ */
+async function rowsAdded(folder: string, head: string, outside: string | null, file: string, line: readonly string[]): Promise<Map<string, string>> {
+  const format = ["--format=%x00%H", "--patch", "--unified=0", "--full-history", "--no-merges", "--no-renames", "--no-follow", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature"];
+  const printed = await git(folder, ["log", ...format, head, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,literal)${file}`], BRANCH_OUTPUT_BYTES);
+  const places = new Map(line.map((commit, at) => [commit, at]));
+  const first = new Map<string, number>();
+  for (const change of printed.split(COMMIT_MARK).slice(1)) {
+    const [commit = "", ...diff] = change.split("\n");
+    const place = places.get(commit);
+    const rows = (sign: "+" | "-"): Set<string> => new Set(diff.flatMap((each) => (each.startsWith(sign) ? (numberOfLine(each.slice(1)) ?? []) : [])));
+    const gone = rows("-");
+    for (const row of place === undefined ? [] : rows("+")) if (!gone.has(row)) first.set(row, Math.min(place ?? 0, first.get(row) ?? Infinity));
+  }
+  return new Map([...first].map(([row, at]) => [row, line[at] ?? ""]));
 }
 
 /** The path of a work item whose records stand at `place`, read at the head of its branch, or null where that head holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
@@ -47,19 +75,22 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   const objects = await bytesOf(folder, [...files].flatMap(([path, object]) => (pathReads(path) ? [object] : [])));
   const texts: PathTexts = new Map([...files].map(([path, object]) => [path, pathReads(path) ? (objects.get(object)?.toString("utf8") ?? null) : undefined]));
 
-  let line = await lineOf(folder, head, base);
+  let outside = base;
+  let line = await lineOf(folder, head, outside);
   // A base that holds the head itself, as after a merge that keeps the branch's commits, leaves none of them, and their order is still git's to say.
-  if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, from);
+  if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, (outside = from));
 
   const reading = readPath({ head, texts, line });
-  if (reading.offLine.length === 0) return reading.path();
+  const added = reading.asks ? await rowsAdded(folder, head, outside, `${directory}/${QUESTIONS_PATH}`, line) : undefined;
+  if (reading.offLine.length === 0) return reading.path({ added });
   // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.
   const copies = item.baseBranch === null ? [] : await baseCopies(folder, item.baseBranch);
   // A name with a line's end in it would be two of git's input.
   const paths = reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`));
   const held = (copies.length > 0 ? copies : base === null ? [] : [base]).map((copy) => paths.map((path) => ({ path, name: `${copy}:${directory}/${path}` })));
   const merged = await bytesOf(folder, held.flat().map(({ name }) => name));
-  return reading.path(held.map((asked) => new Map(asked.flatMap(({ path, name }) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const])))));
+  const onBase = held.map((asked) => new Map(asked.flatMap(({ path, name }) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const]))));
+  return reading.path({ onBase, added });
 }
 
 /** The value with each text in it cut at `daemon-text.ts#STATE_TEXT_CHARS`. */

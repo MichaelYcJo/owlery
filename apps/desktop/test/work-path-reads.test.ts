@@ -7,13 +7,13 @@
 // many gits one reading takes.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pathSent, readWorkPath } from "../src/daemon/work-path-reads";
 import type { WorkPath } from "../src/shared/protocol-path";
 import { gateRecord } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
 import { planOf } from "./part-records";
-import { inspectionsOf, reviewOf, shown } from "./path-records";
+import { inspectionsOf, reviewOf, reviewStep, shown } from "./path-records";
 import { git, temporaryRepository, traced } from "./repositories";
 import { world } from "./worlds";
 
@@ -174,6 +174,96 @@ describe("the path of a work item as git holds it", () => {
     });
   });
 
+  it("draws two lines the branch merged in the order their commits were made, whichever line the merge names first (S44)", async () => {
+    const { repo, read } = await given();
+    /** Runs `act` with each commit it makes dated on the day given. */
+    const on = <T>(day: number, act: () => T): T => {
+      vi.stubEnv("GIT_COMMITTER_DATE", `2099-01-0${String(day)}T00:00:00Z`);
+      try {
+        return act();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    };
+    const from = head(repo);
+    const early = on(1, () => code(repo, "the first part"));
+    on(2, () => record(repo, reviewOf(2, early)));
+    git(repo, "checkout", "--quiet", "-b", "second", from);
+    const late = on(3, () => {
+      write(repo, "other.txt", "the second part");
+      return commitAll(repo, "feat: other code");
+    });
+    on(4, () => record(repo, reviewOf(3, late)));
+    const later = head(repo);
+    on(5, () => git(repo, "merge", "--quiet", "--no-edit", BRANCH));
+    git(repo, "branch", "--quiet", "--force", BRANCH);
+    expect(shown((await read())!.steps).slice(-2)).toEqual(["Review 2: no problem", "Review 3: no problem"]);
+    git(repo, "checkout", "--quiet", "--detach", `${BRANCH}^2`);
+    on(5, () => git(repo, "merge", "--quiet", "--no-edit", later));
+    git(repo, "branch", "--quiet", "--force", BRANCH);
+    expect(shown((await read())!.steps).slice(-2)).toEqual(["Review 2: no problem", "Review 3: no problem"]);
+  });
+
+  describe("a question of the frame's table", () => {
+    const ASKED = "frame/questions.md";
+    /** The table with a row for each number, asked in the words given. */
+    const table = (rows: Record<string, string>, who = "a person"): Record<string, string> => ({
+      [ASKED]: ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...Object.entries(rows).map(([number, asks]) => `| ${number} | ${asks} | x | ${who} | x | x | open |`), ""].join("\n"),
+    });
+    /** A branch whose frame asked Q1, and whose Q2 came after its second review. */
+    async function asking(who?: string) {
+      const { repo, squashed, read } = await given();
+      git(repo, "reset", "--quiet", "--hard", `${BRANCH}~6`);
+      record(repo, { [PLAN]: planOf("", ""), ...table({ Q1: "One" }, who) });
+      const phase = code(repo, "one");
+      record(repo, { [PLAN]: planOf(phase, "") });
+      for (const round of [1, 2]) record(repo, reviewOf(round, head(repo)));
+      record(repo, table({ Q1: "One", Q2: "Two" }, who));
+      return { repo, squashed, read, phase };
+    }
+    const STOOD = ["Plan: 2 phases", "One: no answer yet", "Phase 1", "Review 1: no problem", "Review 2: no problem", "Two: no answer yet"];
+
+    it("stands where git first shows its row, for one git more, and none where no row is a person's (S43)", async () => {
+      const { read } = await asking();
+      let steps: string[] = [];
+      const gits = await traced(async () => {
+        steps = shown((await read())!.steps);
+      });
+      expect(steps).toEqual(STOOD);
+      expect(gits.filter((args) => !args.includes("config"))).toHaveLength(5);
+      const other = await asking("the work");
+      const less = await traced(async () => {
+        await other.read();
+      });
+      expect(less.filter((args) => !args.includes("config"))).toHaveLength(4);
+    });
+
+    it("stays there once a later commit words its row anew, moves it, or a merge brings the table in again (S43)", async () => {
+      const { repo, read } = await asking();
+      record(repo, table({ Q2: "Two", Q1: "One, in other words" }));
+      record(repo, reviewOf(3, head(repo)));
+      const words = [STOOD[0], "One, in other words: no answer yet", ...STOOD.slice(2), "Review 3: no problem"];
+      expect(shown((await read())!.steps)).toEqual(words);
+      git(repo, "checkout", "--quiet", "main");
+      write(repo, "main.txt", "x");
+      commitAll(repo, "feat: main");
+      git(repo, "checkout", "--quiet", BRANCH);
+      git(repo, "merge", "--quiet", "--no-edit", "main");
+      git(repo, "config", "log.follow", "true");
+      expect(shown((await read())!.steps)).toEqual(words);
+    });
+
+    it("stands in the part that merged where the base held its row, though a later commit words it anew (S43)", async () => {
+      const { repo, squashed, read } = await asking();
+      squashed();
+      code(repo, "two");
+      record(repo, table({ Q1: "One, in other words", Q2: "Two", Q3: "Three" }));
+      const path = await read();
+      expect(shown(path!.earlier)).toEqual(["One, in other words: no answer yet", "Two: no answer yet", "Phase 1", "Review 1: no problem", "Review 2: no problem"]);
+      expect(shown(path!.steps)).toEqual(["Plan: 2 phases", "Three: no answer yet"]);
+    });
+  });
+
   it("gives no order to steps whose commits a rewritten branch holds no more and whose records the base lacks (S5)", async () => {
     const { repo, from, read } = await given();
     git(repo, "reset", "--quiet", "--soft", from);
@@ -224,7 +314,7 @@ describe("the path as a client is sent it", () => {
   it("holds each text of a record cut at 2000 characters, whatever step or list it stands in", () => {
     const long = "가".repeat(3000);
     const cut = "가".repeat(2000);
-    const path: WorkPath = { head: "h", steps: [{ kind: "review", record: "r", number: 1, must: 0, should: 0, fixed: 0, putOff: 0, putOffTo: [], rejected: 0, open: 1, problems: [long], returns: [] }], earlier: [{ kind: "phase", record: "p", number: 1, says: long }], unplaced: [], unread: [], phases: [{ number: 1, state: "built", says: long }], unverified: null, buildAfter: [3], order: [{ issue: 1, first: "it" }], orderInWords: 0 };
+    const path: WorkPath = { head: "h", steps: [reviewStep(1, { open: 1, problems: [long] })], earlier: [{ kind: "phase", record: "p", number: 1, says: long }], unplaced: [], unread: [], phases: [{ number: 1, state: "built", says: long }], unverified: null, buildAfter: [3], order: [{ issue: 1, first: "it" }], orderInWords: 0 };
     expect(pathSent(path)).toEqual({ ...path, steps: [{ ...path.steps[0], problems: [cut] }], earlier: [{ ...path.earlier[0], says: cut }], phases: [{ number: 1, state: "built", says: cut }] });
   });
 });

@@ -6,14 +6,14 @@
 import { describe, expect, it } from "vitest";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import { type PathNode, everyNode, isLong, rangesOf, shortNodes } from "../src/shared/path-short";
-import { LONG_WORK, SHORT_WORK, heldPath } from "./path-records";
+import { LONG_WORK, SHORT_WORK, fixesStep, heldPath, reviewStep, testsStep } from "./path-records";
 
 const record = "x.md";
 const phase = (number: number): PathStep => ({ kind: "phase", record, number, says: `It does ${String(number)}.` });
 const phases = (count: number): PathStep[] => Array.from({ length: count }, (_, at) => phase(at + 1));
-const review = (number: number, problems = 0): PathStep => ({ kind: "review", record, number, must: 0, should: problems, fixed: 0, putOff: 0, putOffTo: [], rejected: 0, open: problems, problems: Array.from({ length: problems }, () => "a problem"), returns: [] });
-const fixes = (round: number, fixed: number): PathStep => ({ kind: "fixes", record, round, fixed, problems: [] });
-const TESTS: PathStep = { kind: "tests", record, outcome: "passed", check: null, onBase: false };
+const review = (number: number, problems = 0): PathStep => reviewStep(number, { should: problems, open: problems, problems: Array.from({ length: problems }, () => "a problem") });
+const fixes = (round: number, fixed: number): PathStep => fixesStep(round, fixed);
+const TESTS = testsStep();
 const inspection = (outcome: "cleared" | "withheld" | "undecided"): PathStep => ({ kind: "inspection", record, outcome, says: null });
 const plan = (count: number): PathStep => ({ kind: "plan", record, phases: count });
 const changed = (round: number): PathStep => ({ kind: "plan-changed", record, round });
@@ -33,8 +33,13 @@ describe("every step", () => {
     expect(everyNode(given).at(-1)?.whole).toBe("Owlery does not know when these steps happened, since it found no commit of this branch for them. Review round 9 found no problem.");
   });
 
+  it("puts a question of the frame's table that stands on the branch after the part that merged, since it was asked later", () => {
+    const late = { ...question("Late?"), record: "frame/questions.md" };
+    expect(drawn(everyNode(path([plan(2), question("Two?"), late, phase(2)], { earlier: [phase(1)] })))).toEqual(["Plan: 2 phases", "Two?: Yes", "▣ Earlier part: merged", "Late?: Yes", "Phase 2"]);
+  });
+
   it("reads a run whose failures the base has too as no new failure, beside the inspection that cleared after it, and still says that it failed (S36)", () => {
-    const nodes = everyNode(path([{ ...TESTS, outcome: "failed", onBase: true } as PathStep, inspection("cleared")]));
+    const nodes = everyNode(path([testsStep({ outcome: "failed", onBase: true }), inspection("cleared")]));
     expect(drawn(nodes)).toEqual(["Tests: no new failure", "Inspection: cleared"]);
     expect(nodes[0]?.whole).toBe("The broad gate, the run of all the tests, failed, only in tests that fail without this work too.");
   });
@@ -63,7 +68,7 @@ describe("the short form", () => {
   });
 
   it("gives the drawing of a merged work item of this repository whole, and of one of twelve reviews in twelve nodes after the route", () => {
-    expect(drawn(shortNodes(heldPath(SHORT_WORK)))).toEqual(["Route: Whole Owl Chain", "Plan: 1 phase", "Phase 1", "Review 1: 4 problems", "Fixes: 4 fixed", "Review 2: no problem", "Tests: passed", "Inspection: cleared"]);
+    expect(drawn(shortNodes(heldPath(SHORT_WORK)))).toEqual(["Route: Whole Owl Chain", "Plan: 1 phase", "Phase 1", "Review 1: 4 problems", "Fixes: 4 fixed", "Review 2: no problem", "Tests: passed on a rerun", "Inspection: cleared"]);
     expect(drawn(shortNodes(heldPath(LONG_WORK)))).toEqual([
       ...["Route: Whole Owl Chain", "Plan: 4 phases", "▣ Earlier part: merged", "▣ Phases 3–4", "▣ Reviews 6–8: 8 problems", "Inspection: withheld", "▣ Review 9: 1 problem", "Inspection: withheld"],
       ...["Review 10: 2 problems", "Fixes: 1 fixed", "Review 11: 2 problems", "Fixes: 2 fixed", "Review 12: 1 problem"],

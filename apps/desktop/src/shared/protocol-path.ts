@@ -13,11 +13,35 @@ interface OfRecord {
   record: string;
 }
 
-/** What of an earlier review a problem goes back to: that review, the number of its problem there, or null where the record names the review alone, and how. `again` says that the earlier problem itself came back though it was closed, and `by-fix` that a fix of it made this new one. */
+/**
+ * A link of a review's problem back to an earlier review: `problem`, its
+ * number in its own review, and the review and the problem it goes back to,
+ * `number` null where the record names that review alone. `how` is `again`
+ * for a problem that came back though it was closed, `by-fix` for a new one
+ * that a change made after that review brought, and `same-place` for one that
+ * stands where the earlier one stood and says neither of the two. A daemon of
+ * a later build may send another word, which a client says it does not know.
+ */
 export interface PathReturn {
-  how: "again" | "by-fix";
+  problem: number;
+  how: "again" | "by-fix" | "same-place";
   round: number;
   number: number | null;
+}
+
+/** A problem that a later review found again though it was closed: its number in its own review, and that later review. */
+export interface CameBack {
+  problem: number;
+  round: number;
+}
+
+/** How what a person or a review asked for ended: `fixed`, `putOff`, `rejected` and `open` sum to all there was, and `putOffTo` names each place one was put off to, once. */
+interface Ended {
+  fixed: number;
+  putOff: number;
+  putOffTo: string[];
+  rejected: number;
+  open: number;
 }
 
 /** The route the work item takes, by the words the window names a route with. */
@@ -31,8 +55,8 @@ export interface RouteStep extends OfRecord {
  * `fallback` is the option the record names as its default, or null where it
  * names none. `others` holds the options not taken: every option but the
  * answer once the question is answered, and none while it is open. It is
- * empty too where a ruling in free words answers the question, since the
- * record then does not say which option that is.
+ * empty too where the answer neither is nor opens with an option's name,
+ * since the record then does not say which option that is.
  */
 export interface QuestionStep extends OfRecord {
   kind: "question";
@@ -48,7 +72,7 @@ export interface PlanStep extends OfRecord {
   phases: number;
 }
 
-/** A change of the plan after a review, or null where the record names the review by no number. */
+/** A change of the plan, with the review it came after, or null where the record names none by its number. */
 export interface PlanChangedStep extends OfRecord {
   kind: "plan-changed";
   round: number | null;
@@ -64,48 +88,69 @@ export interface PhaseStep extends OfRecord {
 /**
  * A review. `must` and `should` count its problems by how grave the record
  * says they are, and a problem whose record says another word counts in
- * neither. `fixed`, `putOff`, `rejected` and `open` count them by how each
- * ended and sum to the count of `problems`, their titles in the record's
- * order. `putOffTo` names each place a problem was put off to, once.
- * `returns` holds a member for each problem that goes back to an earlier
- * review.
+ * neither. The counts of `Ended` say how each ended and sum to the count of
+ * `problems`, their titles in the record's order. `returns` holds a member
+ * for each link of a problem back to an earlier review, and `cameBack` one
+ * for each link of a later review that says that a problem of this one came
+ * back.
  */
-export interface ReviewStep extends OfRecord {
+export interface ReviewStep extends OfRecord, Ended {
   kind: "review";
   number: number;
   must: number;
   should: number;
-  fixed: number;
-  putOff: number;
-  putOffTo: string[];
-  rejected: number;
-  open: number;
   problems: string[];
   returns: PathReturn[];
+  cameBack: CameBack[];
 }
 
-/** The fixes of a review's problems, with the titles of the problems fixed. */
+/** Which kind of step fixes answer: a review, a failed run of a check, or what was sent back. */
+export type Answers = "review" | "tests" | "sent-back";
+
+/**
+ * Fixes: what they answer, with `number` the review's, or the number in the
+ * name of the failure's or the batch's record; how many were fixed, with the
+ * title of each, which are the failing cases for a failed run; the commits
+ * that closed them, which no word of a step says; and, for a review, which of
+ * them a later review found again.
+ */
 export interface FixesStep extends OfRecord {
   kind: "fixes";
-  round: number;
+  answers: Answers;
+  number: number;
   fixed: number;
   problems: string[];
+  commits: string[];
+  cameBack: CameBack[];
 }
 
-/** Comments, or failed checks of the pull request, sent back to be answered: who they came from, how many, and how many of them are failed checks. */
-export interface SentBackStep extends OfRecord {
+/** Comments, or failed checks of the pull request, sent back to be answered: who they came from, how many, how many of them are failed checks, and how each ended. */
+export interface SentBackStep extends OfRecord, Ended {
   kind: "sent-back";
   from: "person" | "pull request";
   count: number;
   checks: number;
 }
 
-/** A run of the tests. `check` is null for the run of all the tests, the broad gate, and names another check of the work item's workflow. `onBase` says that the run failed only in tests that fail on the base branch too. */
+/**
+ * A run of the tests. `check` is null for the run of all the tests, the broad
+ * gate, and names another check of the work item's workflow. `onBase` says
+ * that the run failed only in tests that fail on the base branch too, and
+ * `rerun` that it passed once what had failed at first ran again. `failedIn`
+ * is how many test files it failed in, at first for a `rerun`, or null where
+ * no record says. `answer` is how the record of a failed run was closed, or
+ * null for a run no such record tells of. `notes` says that the record holds
+ * words above the run that are in no form Owlery reads.
+ */
 export interface TestsStep extends OfRecord {
   kind: "tests";
   outcome: "passed" | "failed";
   check: string | null;
   onBase: boolean;
+  rerun: boolean;
+  failedIn: number | null;
+  answer: "fixed" | "rejected" | "open" | null;
+  notes: boolean;
 }
 
 /** An inspection: its outcome, with the reason of a withheld one and the question of an undecided one, and null for a cleared one. */
@@ -137,16 +182,16 @@ export interface WorkPath {
   head: string;
   /** The steps whose order is known, in the order the work took. */
   steps: PathStep[];
-  /** The steps of a part of the work that merged before: phases, then reviews, tests and inspections, each kind by its number, with no order between two kinds. The fixes of a review among them stand in no step of their own, since the review counts them. */
+  /** The steps of a part of the work that merged before: questions, phases, reviews, tests, inspections and comments sent back, each kind by its number, with no order between two kinds. Fixes among them stand in no step of their own, since the step they answer says what was fixed. */
   earlier: PathStep[];
   /** The steps for which no commit of the branch is found, so no order is known. */
   unplaced: PathStep[];
-  /** The records that stand and do not read whole, each by its path from the work item's directory. None of them gives a step, but for the plan, which gives the phases that read. */
+  /** The records that stand and do not read whole, each by its path from the work item's directory. None of them gives a step, but for the plan, which gives the phases that read, and a gate record with words below its last run, whose runs stand. */
   unread: string[];
   /** Each phase of the plan, in the plan's order. */
   phases: PathPhase[];
-  /** The newest review with fixes that neither a later review nor a cleared inspection read, or null. */
-  unverified: number | null;
+  /** The newest fixes that neither a later review nor a cleared inspection read, by what they answer, or null, which it also is where a later review or a cleared inspection of no known order may have read them. */
+  unverified: { answers: Answers; number: number } | null;
   /** The issues whose work the build waits for: none where the plan says so, and null where it says nothing of it, or where that does not read. */
   buildAfter: number[] | null;
   /** The orders of two merges the plan names by number. */

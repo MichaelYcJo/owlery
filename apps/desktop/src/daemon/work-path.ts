@@ -7,12 +7,19 @@
 //
 // - A step stands at its commit on the line, the commits the head reaches and
 //   the base does not, parents before children. Where two steps name one
-//   commit, the order is phase, fixes, review, tests, inspection, and last the
-//   comments sent back, which were sent on what that commit held.
+//   commit, the order is a question of the frame's table, phase, fixes,
+//   review, tests, inspection, and last the comments sent back, which were
+//   sent on what that commit held.
+// - Fixes answer a review, a failed run of a check or comments sent back. They
+//   never stand before the step they answer.
+// - A phase stands at the latest commit its Status cell names that closes no
+//   problem, since a cell may name a later fix beside the commit that built it.
 // - The route comes first, then the questions asked at the outset, the plan,
 //   and the questions the plan left. A stage's question stands after the step
 //   it was asked at, and a changed plan after the fixes of its review, or
-//   after that review where it has none.
+//   after that review where it has none. A question of the frame's table stands
+//   at the commit that added its row, since a run adds rows late, and with the
+//   part that merged where no commit of the line did.
 // - A step whose commit the line does not hold, and whose record a copy of the
 //   base holds with the same answer, belongs to a part that merged before (`earlier`).
 // - Any other step has no known order (`unplaced`).
@@ -20,11 +27,15 @@
 // A record its reader refuses gives no step and is named, as the readers of
 // the chain take none of its other lines: a picture that drew the rest of an
 // inspection could show the work cleared where the unread verdict withheld it.
+// A record that stands and gives nothing is named too: a gate record with no
+// run, an inspection with no verdict, and a file of the numbered folders under
+// a name no reader knows. A gate record with words below its last run is named
+// beside its runs (`gate-lines.ts`).
 // The chain's own reading of the records (`chain/standing.ts`) throws there
 // instead, since a chain must not go on over such a record.
 //
 // It reads no file and no git (`work-path-reads.ts` does).
-import type { InspectionStep, PathStep, QuestionStep, ReviewStep, WorkPath } from "../shared/protocol-path";
+import type { Answers, CameBack, FixesStep, PathReturn, PathStep, QuestionStep, ReviewStep, TestsStep, WorkPath } from "../shared/protocol-path";
 import { JUDGED_LABEL } from "../shared/protocol-route";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, PHASES_FOLDER, ROUNDS_FOLDER, batchNumber, failureNumber, frameFoot, phaseFile, roundNumber } from "./chain/record-names";
 import { routeChoiceOf } from "./chain/routing";
@@ -35,6 +46,7 @@ import { type AskingStage, type DecisionRecord, oneLine, readDecisionRecord } fr
 import { QUESTIONS_FILE } from "./frame-answers";
 import { tableRows } from "./frame-questions";
 import { readFailureRecord } from "./gate-failure-record";
+import { readGateLines } from "./gate-lines";
 import { GATE_FILE, INSPECTION_FILE, readGate, readInspection } from "./inspection-records";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type PathPlan, readPathPlan, unmarked } from "./path-plan";
@@ -45,7 +57,8 @@ import { BROAD_GATE_CHECK } from "./workflow";
 
 const slashed = (path: string): string => path.split("\\").join("/");
 const DESIGN_PATH = `${FRAME_FOLDER}/${DESIGN_FILE}`;
-const QUESTIONS_PATH = `${FRAME_FOLDER}/${QUESTIONS_FILE}`;
+/** The frame's table of questions, from the work item's directory. */
+export const QUESTIONS_PATH = `${FRAME_FOLDER}/${QUESTIONS_FILE}`;
 const GATE_PATH = slashed(GATE_FILE);
 /** The folders whose records the path reads, each with what says that a file's name is a record of it. */
 const NUMBERED = [
@@ -64,15 +77,25 @@ export function pathReads(path: string): boolean {
 export type PathTexts = ReadonlyMap<string, string | null | undefined>;
 
 /** The order of the steps at one commit. */
-const RANK = { phase: 1, fixes: 2, review: 3, tests: 4, inspection: 5, "sent-back": 6 } as const;
+const RANK = { question: 0, phase: 1, fixes: 2, review: 3, tests: 4, inspection: 5, "sent-back": 6 } as const;
 
-/** A step as its record gives it: the commits it names, its order at one commit, its number among the steps of its kind, and the words by which a record of the base is known to say the same. A step with no commit names none. */
+/** A step as its record gives it: how a step that stands after it names it (`named`), the commits it names, its order at one commit, its number among the steps of its kind, and the words by which a record of the base is known to say the same. A step with no commit names none. */
 interface Placed {
   step: PathStep;
+  name: string;
   commits: string[];
   rank: number;
   number: number;
   same: string;
+  /** The name of the step fixes answer, and the numbers of the problems of a review they closed. */
+  answers?: string;
+  closes?: number[];
+}
+
+/** A question of the frame's table, by the number of its row, or null where the table numbers none. */
+interface Asked {
+  step: QuestionStep;
+  row: string | null;
 }
 
 /** A step that stands after another: a question of a stage, or a changed plan. `after` names the steps it can stand after, the first of them that is on the path. */
@@ -86,8 +109,10 @@ interface PathRecords {
   /** The route and the questions asked at the outset. */
   outset: PathStep[];
   plan: PathStep | null;
-  /** The questions the plan left. */
+  /** The questions the plan left, as the record of decisions holds them. */
   left: QuestionStep[];
+  /** The questions of the frame's table a person answers. */
+  asked: Asked[];
   placed: Placed[];
   following: Following[];
   /** The steps whose record names nothing they stand at. */
@@ -96,11 +121,18 @@ interface PathRecords {
   planned: PathPlan | null;
 }
 
-/** How a step is named to one that stands after it. */
-const named = (kind: PathStep["kind"], number: number): string => `${kind} ${String(number)}`;
+/** How a step is named to one that stands after it: by its kind and its number, and fixes by what they answer. */
+const named = (kind: Exclude<PathStep["kind"], "fixes"> | `fixes ${Answers}`, number: number): string => `${kind} ${String(number)}`;
 
-/** A question's options but the one its answer names, and none while it is open. */
-const others = (answer: string | null, options: readonly { label: string }[]): string[] => (answer === null ? [] : options.map(({ label }) => label).filter((label) => label !== answer));
+/** The option an answer is, or opens with, the longest of them, or undefined for an open question and for an answer in other words, whose record does not say which option that is. */
+const optionOf = (answer: string | null, options: readonly { label: string }[]): string | undefined =>
+  answer === null ? undefined : options.map(({ label }) => label).filter((label) => answer === label || (answer.startsWith(label) && /^[\s:.,;]/u.test(answer.slice(label.length)))).sort((a, b) => b.length - a.length)[0];
+
+/** The options an answer passes over: every option but the one it is or opens with, and none where it is or opens with none of them. */
+function others(answer: string | null, options: readonly { label: string }[]): string[] {
+  const taken = optionOf(answer, options);
+  return taken === undefined ? [] : options.map(({ label }) => label).filter((label) => label !== taken);
+}
 
 /** The answer of a stage's question whose ruling holds no words: the person took the step that asked them to decide. */
 const DECIDED_ELSEWHERE = "Decided, and not written here";
@@ -119,107 +151,145 @@ function decisionSteps(record: DecisionRecord): Pick<PathRecords, "outset" | "le
     else if (by === "framer") steps.left.push(step);
     else steps.outset.push(step);
   }
-  const standsAfter = ({ stage, number }: AskingStage): string[] => (stage === "build" ? [named("phase", number)] : stage === "round" ? [named("review", number)] : [named("fixes", number), named("review", number)]);
+  const standsAfter = ({ stage, number }: AskingStage): string[] => (stage === "build" ? [named("phase", number)] : stage === "round" ? [named("review", number)] : [named("fixes review", number), named("review", number)]);
   for (const { id, asks, options, default: fallback, at } of record.stageQuestions) {
     const ruling = rulingOn(record, id);
     const says = ruling === null ? null : (ruling.says ?? DECIDED_ELSEWHERE);
-    // A ruling is prose. Where it opens with an option's name that option is the answer, and otherwise the record does not say which were passed over.
-    const taken = says === null ? undefined : options.map(({ label }) => label).filter((label) => says === label || (says.startsWith(label) && /^[\s:.,;]/u.test(says.slice(label.length)))).sort((a, b) => b.length - a.length)[0];
-    steps.following.push({ step: { kind: "question", record: RECORD_FILE, asks, answer: taken ?? says, fallback, others: taken === undefined ? [] : others(taken, options) }, after: standsAfter(at) });
+    steps.following.push({ step: { kind: "question", record: RECORD_FILE, asks, answer: optionOf(says, options) ?? says, fallback, others: others(says, options) }, after: standsAfter(at) });
   }
   return steps;
 }
 
-/** The answer a row's Status cell gives: null while it is `open`, and otherwise the name it writes in bold, or its words after who answered. */
+/** The answer a row's Status cell gives: null while it is empty or opens with `open`, in any letters, and otherwise the name it writes in bold, or its words after who answered. */
 function rowAnswer(status: string): string | null {
-  if (status === "" || status === "open") return null;
+  if (status === "" || /^open\b/iu.test(status)) return null;
   const bold = /\*\*(.+?)\*\*/u.exec(status)?.[1];
   return unmarked(bold ?? status.replace(/^answered\b[^:]*:\s*/u, ""));
 }
 
 /** The questions a person answers in the tables of the frame, but for those `known` holds, which the record of decisions tells of. Where that record stands and does not read, no open row is given, since its answer may stand there. It throws what the reader of the tables throws. */
-function tableQuestions(text: string, known: ReadonlySet<string> | null): QuestionStep[] {
-  return tableRows(text).flatMap(({ answerer, status, summary, question, options, fallback }) => {
+function tableQuestions(text: string, known: ReadonlySet<string> | null): Asked[] {
+  return tableRows(text).flatMap(({ number, answerer, status, summary, question, options, fallback }) => {
     const answer = rowAnswer(status);
     const asks = oneLine(summary === "" ? question : summary);
     if (answerer !== "a person" || asks === "" || (known === null ? answer === null : known.has(asks) || known.has(oneLine(question)))) return [];
     const labels = [...options.matchAll(/\*\*(.+?)\*\*/gu)].map(([, label]) => ({ label: unmarked(label ?? "") }));
     const taken = /^\*\*(.+?)\*\*/u.exec(fallback)?.[1];
-    return [{ kind: "question", record: QUESTIONS_PATH, asks: unmarked(asks), answer, fallback: taken === undefined ? null : unmarked(taken), others: others(answer, labels) }];
+    return [{ row: number, step: { kind: "question", record: QUESTIONS_PATH, asks: unmarked(asks), answer, fallback: taken === undefined ? null : unmarked(taken), others: others(answer, labels) } }];
   });
 }
 
 /** The title of a finding as a person reads it: its heading after its number. */
-const titleOf = ({ heading }: Finding): string => unmarked(heading.replace(/^### [0-9]+\. /u, ""));
+const titleOf = ({ heading }: Pick<Finding, "heading">): string => unmarked(heading.replace(/^### [0-9]+\. /u, ""));
+
+/** What closed something a record asks for: how, at which commit and where it was put off to. */
+interface Closed {
+  close: { verdict: "fixed" | "rejected" | "deferred"; commit: string | null; home: string | null } | null;
+}
+
+/** How each of the things a record asks for ended, and those that were fixed. */
+function endedOf<T extends Closed>(asked: readonly T[]): { ended: Pick<ReviewStep, "fixed" | "putOff" | "putOffTo" | "rejected" | "open">; fixed: T[]; commits: string[] } {
+  const as = (verdict: "fixed" | "deferred" | "rejected"): T[] => asked.filter(({ close }) => close?.verdict === verdict);
+  const [fixed, putOff] = [as("fixed"), as("deferred")];
+  return {
+    ended: { fixed: fixed.length, putOff: putOff.length, putOffTo: [...new Set(putOff.flatMap(({ close }) => (close?.home ? [unmarked(close.home)] : [])))], rejected: as("rejected").length, open: asked.filter(({ close }) => close === null).length },
+    fixed,
+    commits: [...new Set(fixed.flatMap(({ close }) => close?.commit ?? []))],
+  };
+}
+
+/** The fixes of the step `answered`, as its record's closes give them. */
+function fixesOf(answered: Placed, answers: Answers, number: number, problems: string[], commits: string[]): Placed {
+  const step: FixesStep = { kind: "fixes", record: answered.step.record, answers, number, fixed: problems.length, problems, commits, cameBack: [] };
+  const name = named(`fixes ${answers}`, number);
+  return { step, name, commits, rank: RANK.fixes, number, same: `${name} ${commits.join(" ")}`, answers: answered.name };
+}
+
+/** The links of a problem back to earlier reviews, in the order the record's form gives their lines. */
+const linksOf = ({ number: problem, reopens, regression, recurs }: Finding): PathReturn[] =>
+  ([["again", reopens], ["by-fix", regression], ["same-place", recurs]] as const).flatMap(([how, to]) => (to === null ? [] : [{ problem, how, round: to.round, number: to.finding }]));
 
 /** A review and its fixes, as the record of round `number` gives them, or null where its reader refuses a line of it. */
 function roundSteps(record: string, number: number, text: string): Placed[] | null {
   const { target, findings, refusals } = readRoundRecord(text);
   if (target === null || refusals.length > 0) return null;
-  const ended = (verdict: "fixed" | "deferred" | "rejected"): Finding[] => findings.filter(({ close }) => close?.verdict === verdict);
-  const fixed = ended("fixed");
-  const review: ReviewStep = {
-    kind: "review",
-    record,
-    number,
-    must: findings.filter(({ severity }) => severity === "must").length,
-    should: findings.filter(({ severity }) => severity === "should").length,
-    fixed: fixed.length,
-    putOff: ended("deferred").length,
-    putOffTo: [...new Set(ended("deferred").flatMap(({ close }) => (close?.home ? [close.home] : [])))],
-    rejected: ended("rejected").length,
-    open: findings.filter(({ close }) => close === null).length,
-    problems: findings.map(titleOf),
-    returns: findings.flatMap(({ reopens, regression }) => [...(reopens === null ? [] : [{ how: "again" as const, round: reopens.round, number: reopens.finding }]), ...(regression === null ? [] : [{ how: "by-fix" as const, round: regression.round, number: regression.finding }])]),
-  };
-  const commits = fixed.flatMap(({ close }) => close?.commit ?? []);
-  return [
-    { step: review, commits: [target.commit], rank: RANK.review, number, same: `${named("review", number)} ${target.commit}` },
-    ...(fixed.length === 0 ? [] : [{ step: { kind: "fixes" as const, record, round: number, fixed: fixed.length, problems: fixed.map(titleOf) }, commits, rank: RANK.fixes, number, same: `${named("fixes", number)} ${commits.join(" ")}` }]),
-  ];
+  const { ended, fixed, commits } = endedOf(findings);
+  const grave = (word: string): number => findings.filter(({ severity }) => severity === word).length;
+  const step: ReviewStep = { kind: "review", record, number, must: grave("must"), should: grave("should"), ...ended, problems: findings.map(titleOf), returns: findings.flatMap(linksOf), cameBack: [] };
+  const name = named("review", number);
+  const review: Placed = { step, name, commits: [target.commit], rank: RANK.review, number, same: `${name} ${target.commit}` };
+  return [review, ...(fixed.length === 0 ? [] : [{ ...fixesOf(review, "review", number, fixed.map(titleOf), commits), closes: fixed.map(({ number: each }) => each) }])];
 }
 
-/** Comments sent back, as the record of batch `number` gives them, or null where its reader refuses a line of it. */
+/** Comments sent back with their fixes, as the record of batch `number` gives them, or null where its reader refuses a line of it. */
 function batchSteps(record: string, number: number, text: string): Placed[] | null {
   const { batch, comments, refusals } = readBatchRecord(text);
   if (batch === null || refusals.length > 0) return null;
-  const step: PathStep = { kind: "sent-back", record, from: comments.some(({ handed }) => handed) ? "pull request" : "person", count: comments.length, checks: comments.filter(({ check }) => check !== null).length };
-  return [{ step, commits: [batch.head], rank: RANK["sent-back"], number, same: `${named("sent-back", number)} ${batch.head}` }];
+  const { ended, fixed, commits } = endedOf(comments);
+  const step: PathStep = { kind: "sent-back", record, from: comments.some(({ handed }) => handed) ? "pull request" : "person", count: comments.length, checks: comments.filter(({ check }) => check !== null).length, ...ended };
+  const name = named("sent-back", number);
+  const sent: Placed = { step, name, commits: [batch.head], rank: RANK["sent-back"], number, same: `${name} ${batch.head}` };
+  return [sent, ...(fixed.length === 0 ? [] : [fixesOf(sent, "sent-back", number, fixed.map(titleOf), commits)])];
 }
 
-/** A failed run of a check, as its failure's record gives it, or null where its reader refuses a line of it. */
+/** The number of a failure's run among the runs at one commit: before every run of a gate record, whose numbers start at 0. A failure is handed to a pass before the check runs again. */
+const beforeRuns = (failure: number): number => failure - 1_000_000;
+
+/** A failed run of a check with the fixes that answered it, as its failure's record gives them, or null where its reader refuses a line of it. */
 function failureSteps(record: string, number: number, text: string): Placed[] | null {
-  const { failure, refusals } = readFailureRecord(text);
+  const { failure, close, refusals } = readFailureRecord(text);
   if (failure === null || refusals.length > 0) return null;
   const check = failure.check === BROAD_GATE_CHECK.name ? null : failure.check;
-  // A failure is handed to a pass before the check runs again, so it stands before a run at the same commit.
-  return [{ step: { kind: "tests", record, outcome: "failed", check, onBase: false }, commits: [failure.head], rank: RANK.tests, number: number - Number.MAX_SAFE_INTEGER, same: `failure ${String(number)} ${failure.head}` }];
+  const step: TestsStep = { kind: "tests", record, outcome: "failed", check, onBase: false, rerun: false, failedIn: null, answer: close?.verdict ?? "open", notes: false };
+  const run: Placed = { step, name: `failure ${String(number)}`, commits: [failure.head], rank: RANK.tests, number: beforeRuns(number), same: `failure ${String(number)} ${failure.head}` };
+  return [run, ...(close?.verdict === "fixed" ? [fixesOf(run, "tests", number, close.cases.map(unmarked), [close.commit])] : [])];
 }
 
-/** The runs a gate record holds, or null where its reader refuses a line of it. */
-function gateSteps(text: string): Placed[] | null {
-  const { runs, refusals } = readGate(text);
+/** The runs a gate record holds, of its blocks and of its lines, with whether words stand below the last of them, or null where its reader refuses a line of it or it holds no run. A run the records of `failures` tell of too is the one step they give, which takes the count of the files from it. */
+function gateSteps(text: string, failures: readonly Placed[]): { steps: Placed[]; wordsBelow: boolean } | null {
+  const { runs: blocks, refusals } = readGate(text);
   if (refusals.length > 0) return null;
-  return runs.map(({ commit, check, failedAtBase }, at) => ({
-    step: { kind: "tests", record: GATE_PATH, outcome: failedAtBase === null ? "passed" : "failed", check, onBase: failedAtBase !== null },
-    commits: [commit],
-    rank: RANK.tests,
-    number: at,
-    same: `run ${commit} ${check ?? ""} ${failedAtBase ?? ""}`,
-  }));
+  const { runs, wordsBelow } = readGateLines(text, blocks);
+  if (runs.length === 0) return null;
+  const told = new Set(failures.filter(({ step }) => step.kind === "tests" && step.check === null));
+  const steps = runs.flatMap((run, at): Placed[] => {
+    const { block, failedIn } = run;
+    const commit = block === null ? run.commit : block.commit;
+    const known = block === null ? [...told].find(({ commits: [head = ""] }) => head.startsWith(commit) || commit.startsWith(head)) : undefined;
+    if (known !== undefined) {
+      told.delete(known);
+      (known.step as TestsStep).failedIn = failedIn;
+      return [];
+    }
+    const [check, base] = [block?.check ?? null, block?.failedAtBase ?? null];
+    const failed = block === null || base !== null;
+    const step: TestsStep = { kind: "tests", record: GATE_PATH, outcome: failed ? "failed" : "passed", check, onBase: base !== null, rerun: block !== null && run.rerun, failedIn, answer: null, notes: block !== null && run.notes };
+    return [{ step, name: `run ${String(at)}`, commits: [commit], rank: RANK.tests, number: at, same: `run ${commit} ${check ?? ""} ${base ?? ""}${block === null ? "failed" : ""}` }];
+  });
+  return { steps, wordsBelow };
 }
 
-/** The verdicts an inspection holds, or null where its reader refuses a line of it. */
+/** The verdicts an inspection holds, or null where its reader refuses a line of it or it holds none. */
 function inspectionSteps(text: string): Placed[] | null {
   const { verdicts, refusals } = readInspection(text);
-  if (refusals.length > 0) return null;
-  return verdicts.map(({ commit, is, says }, at) => ({ step: { kind: "inspection", record: INSPECTION_FILE, outcome: is, says: says === null ? null : unmarked(says) }, commits: [commit], rank: RANK.inspection, number: at, same: `inspection ${commit} ${is}` }));
+  if (verdicts.length === 0 || refusals.length > 0) return null;
+  return verdicts.map(({ commit, is, says }, at) => ({ step: { kind: "inspection", record: INSPECTION_FILE, outcome: is, says: says === null ? null : unmarked(says) }, name: `inspection ${String(at)}`, commits: [commit], rank: RANK.inspection, number: at, same: `inspection ${commit} ${is}` }));
+}
+
+/** Says on each review, and on the fixes that closed the problem, which later review found a problem of it again. A link that names no problem of the review says of none. */
+function cameBack(placed: readonly Placed[]): void {
+  const reviews = placed.flatMap(({ step }) => (step.kind === "review" ? [step] : []));
+  for (const { step, closes } of placed) {
+    if (step.kind !== "review" && !(step.kind === "fixes" && closes !== undefined)) continue;
+    const back = reviews.flatMap(({ number: round, returns }) => returns.flatMap(({ how, round: to, number }): CameBack[] => (how === "again" && to === step.number && round > step.number && number !== null ? [{ problem: number, round }] : [])));
+    step.cameBack = back.filter(({ problem }) => closes === undefined || closes.includes(problem)).sort((a, b) => a.round - b.round);
+  }
 }
 
 /** What the records of a work item say of its path. */
 function readPathRecords(texts: PathTexts): PathRecords {
   const unread = new Set<string>();
-  const records: PathRecords = { outset: [], plan: null, left: [], placed: [], following: [], nowhere: [], unread: [], planned: null };
+  const records: PathRecords = { outset: [], plan: null, left: [], asked: [], placed: [], following: [], nowhere: [], unread: [], planned: null };
   /** What `read` gives of a record that stands, and null, with the record named as not read, where its text could not be read or `read` gives null or throws. */
   const taken = <T>(path: string, read: (text: string) => T | null): T | null => {
     const text = texts.get(path);
@@ -249,7 +319,7 @@ function readPathRecords(texts: PathTexts): PathRecords {
     records.nowhere.push(...nowhere);
   }
   const known = decided === null && texts.has(RECORD_FILE) ? null : new Set((decided?.questions ?? []).map(({ asks }) => asks));
-  records.left.push(...(taken(QUESTIONS_PATH, (text) => tableQuestions(text, known)) ?? []));
+  records.asked.push(...(taken(QUESTIONS_PATH, (text) => tableQuestions(text, known)) ?? []));
 
   const planned = taken(PLAN_PATH, (text) => readPathPlan(text, readIssueRecord(texts.get(ISSUE_FILE) ?? "")?.number ?? null));
   if (planned?.unread) unread.add(PLAN_PATH);
@@ -259,22 +329,28 @@ function readPathRecords(texts: PathTexts): PathRecords {
   for (const { number, says, state, commits } of planned?.phases ?? []) {
     if (state !== "built") continue;
     const left = `${slashed(PHASES_FOLDER)}/${phaseFile(number)}`;
-    records.placed.push({ step: { kind: "phase", record: texts.has(left) ? left : PLAN_PATH, number, says }, commits, rank: RANK.phase, number, same: `${named("phase", number)} ${commits.join(" ")}` });
+    records.placed.push({ step: { kind: "phase", record: texts.has(left) ? left : PLAN_PATH, number, says }, name: named("phase", number), commits, rank: RANK.phase, number, same: `${named("phase", number)} ${commits.join(" ")}` });
   }
   for (const { round } of design === null ? [] : frameFoot(design).reframes) {
     const after = /^[1-9][0-9]*$/u.test(round) ? Number(round) : null;
-    records.following.push({ step: { kind: "plan-changed", record: DESIGN_PATH, round: after }, after: after === null ? [] : [named("fixes", after), named("review", after)] });
+    records.following.push({ step: { kind: "plan-changed", record: DESIGN_PATH, round: after }, after: after === null ? [] : [named("fixes review", after), named("review", after)] });
   }
 
   for (const { folder, number } of NUMBERED) {
     const read = folder === NUMBERED[0].folder ? roundSteps : folder === NUMBERED[1].folder ? batchSteps : failureSteps;
     const files = [...texts.keys()].flatMap((path) => {
-      const at = path.startsWith(`${folder}/`) ? number(path.slice(folder.length + 1)) : null;
+      if (!path.startsWith(`${folder}/`)) return [];
+      const at = number(path.slice(folder.length + 1));
+      // Each file there stands since something was recorded, and under another name no reader says what.
+      if (at === null) unread.add(path);
       return at === null ? [] : [{ path, at }];
     });
     for (const { path, at } of files.sort((a, b) => a.at - b.at)) records.placed.push(...(taken(path, (text) => read(path, at, text)) ?? []));
   }
-  records.placed.push(...(taken(GATE_PATH, gateSteps) ?? []), ...(taken(INSPECTION_FILE, inspectionSteps) ?? []));
+  const gate = taken(GATE_PATH, (text) => gateSteps(text, records.placed));
+  if (gate?.wordsBelow) unread.add(GATE_PATH);
+  records.placed.push(...(gate?.steps ?? []), ...(taken(INSPECTION_FILE, inspectionSteps) ?? []));
+  cameBack(records.placed);
   records.unread = [...unread].sort();
   return records;
 }
@@ -291,15 +367,14 @@ function placesOn(line: readonly string[]): (name: string) => number | null {
   };
 }
 
-/** The newest review whose fixes neither a later review nor a cleared inspection read, or null. Only fixes that stand on the line are asked for, since of the others nothing says what came after them. A later review or a cleared inspection that has no place may have read them, so none is named then, but for one of the part that merged before, `earlier`. */
-function unverifiedOf(records: readonly Placed[], at: ReadonlyMap<Placed, number>, earlier: readonly Placed[]): number | null {
-  const reviews = records.filter(({ step }) => step.kind === "review");
-  const cleared = records.filter(({ step }) => step.kind === "inspection" && (step as InspectionStep).outcome === "cleared");
-  for (const fixes of records.filter(({ step }) => step.kind === "fixes").sort((a, b) => b.number - a.number)) {
-    const place = at.get(fixes);
-    if (place === undefined) continue;
-    const later = reviews.some((review) => review.number > fixes.number && (at.get(review) ?? place) >= place);
-    if (!later && !cleared.some((inspection) => (at.get(inspection) ?? (earlier.includes(inspection) ? -1 : place)) >= place)) return fixes.number;
+/** The newest fixes that neither a later review nor a cleared inspection read, by what they answer, or null. Only fixes that stand on the line are asked for, since of the others nothing says what came after them. A later review or a cleared inspection that has no place may have read them, so none is named then, but for one of the part that merged before, `earlier`. */
+function unverifiedOf(held: readonly Placed[], records: readonly Placed[], at: ReadonlyMap<Placed, number>, earlier: readonly Placed[]): WorkPath["unverified"] {
+  for (const placed of held.toReversed()) {
+    const { step: fixes } = placed;
+    if (fixes.kind !== "fixes") continue;
+    const own = at.get(placed) ?? 0;
+    const reads = records.filter(({ step }) => (step.kind === "review" && (fixes.answers !== "review" || step.number > fixes.number)) || (step.kind === "inspection" && step.outcome === "cleared"));
+    if (!reads.some((each) => (at.get(each) ?? (earlier.includes(each) ? -1 : own)) >= own)) return { answers: fixes.answers, number: fixes.number };
   }
   return null;
 }
@@ -312,61 +387,81 @@ export interface PathRead {
 }
 
 /** The order of the kinds in the group of a part that merged. */
-const KIND_ORDER: readonly PathStep["kind"][] = ["phase", "review", "fixes", "tests", "inspection", "sent-back"];
+const KIND_ORDER: readonly PathStep["kind"][] = ["question", "phase", "review", "fixes", "tests", "inspection", "sent-back"];
 
-/** A reading of the records at the head. `offLine` names, by their paths from the work item's directory, the records that give a step whose commit the line does not hold: their texts on the base say whether the step belongs to a part that merged, and `path` takes those texts, once for each copy of the base. It is empty where every step has its place. */
+/** What git says besides the line: the texts of `PathReading.offLine` at each copy of the base, and the commit of the line that added each row of the frame's table, by the row's number. */
+export interface PathGit {
+  onBase?: readonly PathTexts[];
+  added?: ReadonlyMap<string, string>;
+}
+
+/** A reading of the records at the head. `offLine` names, by their paths from the work item's directory, the records that give a step whose commit the line does not hold: their texts on the base say whether the step belongs to a part that merged, and `path` takes those texts, once for each copy of the base. It is empty where every step has its place. `asks` says that a step is a question of the frame's table, whose rows `path` takes the commits of. */
 export interface PathReading {
   offLine: string[];
-  path: (onBase?: readonly PathTexts[]) => WorkPath;
+  asks: boolean;
+  path: (git?: PathGit) => WorkPath;
 }
 
 /** Reads the path of the work item (`shared/protocol-path.ts#WorkPath`) from its records and the line. */
 export function readPath({ head, texts, line }: PathRead): PathReading {
   const records = readPathRecords(texts);
   const placeOf = placesOn(line);
+  const placesOf = ({ commits }: Placed): number[] => commits.flatMap((commit) => placeOf(commit) ?? []);
+  const closing = new Set(records.placed.filter(({ step }) => step.kind === "fixes").flatMap(placesOf));
   const at = new Map<Placed, number>();
   for (const placed of records.placed) {
-    const places = placed.commits.flatMap((commit) => placeOf(commit) ?? []);
-    if (places.length > 0) at.set(placed, Math.max(...places));
+    const places = placesOf(placed);
+    const built = placed.step.kind === "phase" ? places.filter((place) => !closing.has(place)) : [];
+    if (places.length > 0) at.set(placed, Math.max(...(built.length > 0 ? built : places)));
   }
   const off = records.placed.filter((placed) => !at.has(placed));
   // What says that a phase was built is the plan, whose Status cell names its commit, and not the file the phase left.
   const offLine = [...new Set(off.filter(({ commits }) => commits.length > 0).map(({ step }) => (step.kind === "phase" ? PLAN_PATH : step.record)))];
-  return { offLine, path: (onBase = []) => composed(head, records, at, new Set(onBase.flatMap((texts) => readPathRecords(texts).placed.map(({ same }) => same)))) };
+  const path = ({ onBase = [], added = new Map() }: PathGit = {}): WorkPath => {
+    const asked = records.asked.map(({ step, row }, number): Placed => ({ step, name: named("question", number), commits: row === null ? [] : [added.get(row) ?? []].flat(), rank: RANK.question, number, same: "" }));
+    const all = new Map([...at, ...asked.flatMap((each) => placesOf(each).map((place) => [each, place] as const))]);
+    // A row no commit of the line added is older than the line, as one of a part that merged. A row with no number is one git cannot be asked for.
+    const older = asked.filter((each, index) => !all.has(each) && records.asked[index]?.row !== null);
+    const merged = new Set(onBase.flatMap((texts) => readPathRecords(texts).placed.map(({ same }) => same)));
+    const placed = [...asked, ...records.placed];
+    return composed(head, { ...records, placed }, all, new Set(placed.filter((each) => older.includes(each) || (!all.has(each) && each.commits.length > 0 && merged.has(each.same)))));
+  };
+  return { offLine, asks: records.asked.some(({ row }) => row !== null), path };
 }
 
-/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` the steps the records of any copy of the base give, each as `Placed.same` spells it. */
-function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, number>, merged: ReadonlySet<string>): WorkPath {
-  // Fixes never stand before the review whose problems they close, though a problem can be closed by a commit the review had read.
-  const review = (fixes: Placed): Placed | undefined => records.placed.find(({ step, number }) => step.kind === "review" && number === fixes.number);
-  const place = (placed: Placed): readonly [number, number, number] => {
+/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` those of a part that merged before. */
+function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, number>, merged: ReadonlySet<Placed>): WorkPath {
+  // Fixes never stand before the step they answer, though a problem can be closed by a commit its review had read. Fixes that share a commit stand in the order of what they answer.
+  const byName = new Map(records.placed.map((placed) => [placed.name, placed]));
+  const place = (placed: Placed): readonly number[] => {
     const own = at.get(placed) ?? 0;
-    const found = placed.step.kind === "fixes" ? at.get(review(placed) ?? placed) : undefined;
-    return found !== undefined && found >= own ? [found, RANK.review, placed.number + 0.5] : [own, placed.rank, placed.number];
+    const answered = placed.answers === undefined ? undefined : byName.get(placed.answers);
+    const found = answered === undefined ? undefined : at.get(answered);
+    if (answered === undefined || found === undefined) return [own, placed.rank, placed.number];
+    return found >= own ? [found, answered.rank, answered.number, 1] : [own, placed.rank, found, placed.number];
   };
   const byPlace = (a: Placed, b: Placed): number => {
     const [one, other] = [place(a), place(b)];
-    return one[0] - other[0] || one[1] - other[1] || one[2] - other[2];
+    return one.map((part, index) => part - (other[index] ?? 0)).find((apart) => apart !== 0) ?? one.length - other.length;
   };
   const held = [...at.keys()].sort(byPlace);
   const off = records.placed.filter((placed) => !at.has(placed));
-  const earlier = off.filter(({ commits, same }) => commits.length > 0 && merged.has(same)).sort((a, b) => KIND_ORDER.indexOf(a.step.kind) - KIND_ORDER.indexOf(b.step.kind) || a.number - b.number);
+  const earlier = off.filter((placed) => merged.has(placed)).sort((a, b) => KIND_ORDER.indexOf(a.step.kind) - KIND_ORDER.indexOf(b.step.kind) || a.number - b.number);
   const apart = off.filter((placed) => !earlier.includes(placed));
 
-  /** The steps of a group, each with those that stand after it. The fixes of a review of the part that merged give their place to the review, which counts them. */
+  /** The steps of a group, each with those that stand after it. Fixes in the part that merged give their place to the step they answer, which counts them. */
   const waiting = new Set(records.following);
   const withFollowing = (group: readonly Placed[], leavesOut: (placed: Placed) => boolean = () => false): PathStep[] =>
     group.flatMap((placed) => {
-      const name = named(placed.step.kind, placed.number);
-      const after = [...waiting].filter(({ after }) => after.find((each) => records.placed.some(({ step, number }) => named(step.kind, number) === each)) === name);
+      const after = [...waiting].filter(({ after }) => after.find((each) => byName.has(each)) === placed.name);
       for (const each of after) waiting.delete(each);
       return [...(leavesOut(placed) ? [] : [placed.step]), ...after.map(({ step }) => step)];
     });
-  const counted = (placed: Placed): boolean => placed.step.kind === "fixes" && earlier.some(({ step, number }) => step.kind === "review" && number === placed.number);
+  const counted = ({ answers }: Placed): boolean => earlier.some(({ name }) => name === answers);
   const steps = [...records.outset, ...(records.plan === null ? [] : [records.plan]), ...records.left, ...withFollowing(held)];
   const group = withFollowing(earlier, counted);
   const unplaced = [...withFollowing(apart), ...[...waiting].map(({ step }) => step), ...records.nowhere];
-  const unverified = unverifiedOf(records.placed, at, earlier);
+  const unverified = unverifiedOf(held, records.placed, at, earlier);
   const { phases = [], buildAfter = null, order = [], orderInWords = 0 } = records.planned ?? {};
   return { head, steps, earlier: group, unplaced, unread: records.unread, phases: phases.map(({ number, state, says }) => ({ number, state, says })), unverified, buildAfter, order, orderInWords };
 }
