@@ -699,7 +699,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // A folder the shell's `PATH` names relatively is the main checkout's, since Claude Code finds its own git by it, outside the sandbox.
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { HOME: home, PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
