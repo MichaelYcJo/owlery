@@ -18,9 +18,10 @@ export const CHILDREN_GRACE_MS = 1000;
 /** How much `/bin/ps` may print: every process of the machine with its whole command line. */
 const PRINTED_BYTES = 64 * 1024 * 1024;
 
-/** One process a daemon's process started: its id; whether it leads a process group; the name of its program alone, as the system keeps it; and whether it is a git that deletes a worktree's files. */
+/** One process a daemon's process started: its id; its parent's, which is the daemon's; whether it leads a process group; the name of its program alone, as the system keeps it; and whether it is a git that deletes a worktree's files. */
 export interface DaemonChild {
   pid: number;
+  parent: number;
   leads: boolean;
   name: string;
   deletes: boolean;
@@ -73,7 +74,7 @@ export async function childrenOf(parent: number, limitMs = LIST_LIMIT_MS): Promi
     if (Number(ppid) !== parent || state.startsWith("Z") || [listed.own, named.own].includes(Number(pid))) return [];
     // One that started between the two readings has no name here, and its end is the same.
     const name = names.get(Number(pid));
-    return [{ pid: Number(pid), leads: pid === group, name: name ?? "a program", deletes: deletesFiles(name ?? "git", command) }];
+    return [{ pid: Number(pid), parent: Number(ppid), leads: pid === group, name: name ?? "a program", deletes: deletesFiles(name ?? "git", command) }];
   });
 }
 
@@ -88,16 +89,23 @@ function signals({ pid, leads }: DaemonChild, name: NodeJS.Signals): void {
 }
 
 /**
- * Ends the processes of a list but the gits that delete: SIGTERM to each, to
- * its process group where it leads one, and `CHILDREN_GRACE_MS` later SIGKILL,
- * also to what `again` lists then. It gives the names of what it ended, each
- * once.
+ * Ends the processes that the process `parent` started, as `childrenOf` lists
+ * them, but the gits that delete: SIGTERM to each, to its
+ * process group where it leads one, and `CHILDREN_GRACE_MS` later SIGKILL,
+ * also to what `again` lists then. It gives the names of what it ended, each once.
+ *
+ * It throws and signals nothing where the list holds a process of another
+ * parent, and passes over such a list of `again`, so a fault in the listing
+ * ends no program that is not the daemon's.
  */
-export async function endChildren(children: readonly DaemonChild[], again: () => Promise<DaemonChild[] | null> = () => Promise.resolve(null)): Promise<string[]> {
+export async function endChildren(parent: number, children: readonly DaemonChild[], again: () => Promise<DaemonChild[] | null> = () => Promise.resolve(null)): Promise<string[]> {
+  const its = (list: readonly DaemonChild[]): boolean => list.every((child) => child.parent === parent);
+  if (!its(children)) throw new Error("the list of what a process started holds a process of another parent");
   const ended = children.filter(({ deletes }) => !deletes);
   for (const child of ended) signals(child, "SIGTERM");
   await new Promise((resolve) => setTimeout(resolve, CHILDREN_GRACE_MS));
-  ended.push(...((await again()) ?? []).filter(({ pid, deletes }) => !deletes && !ended.some((one) => one.pid === pid)));
+  const later = (await again()) ?? [];
+  ended.push(...(its(later) ? later : []).filter(({ pid, deletes }) => !deletes && !ended.some((one) => one.pid === pid)));
   for (const child of ended) signals(child, "SIGKILL");
   return [...new Set(ended.map(({ name }) => name))];
 }

@@ -81,7 +81,7 @@ export interface HeldUses {
 
 const OF_PROCESS: HeldUses = {
   children: (limitMs) => childrenOf(process.pid, limitMs),
-  end: endChildren,
+  end: (children, again) => endChildren(process.pid, children, again),
   log: (line) => void writeSync(1, `${line}\n`),
   kill: () => process.kill(process.pid, "SIGKILL"),
 };

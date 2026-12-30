@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { childrenOf, deletesFiles, endChildren } from "../src/daemon/daemon-children";
+import { type DaemonChild, childrenOf, deletesFiles, endChildren } from "../src/daemon/daemon-children";
 import { HELD_TIMES, type HeldTimes } from "../src/daemon/held-stop";
 import type { HeldCase } from "./held-stop-process";
 import { ownPath } from "./own-repository";
@@ -140,26 +140,40 @@ describe("a stop that ends by itself beside the second thread", () => {
 });
 
 describe("what a process has started", () => {
-  it("holds its own children alone, without the reading's, and is ended with what starts in the second after SIGTERM", async () => {
+  const starts = ({ file }: { file: string }): number => {
+    const { pid } = spawn(file, [], { stdio: "ignore" });
+    return pid!;
+  };
+  /** A program this process started, as the listing gives it. */
+  const child = (pid: number, parent = process.pid): DaemonChild => ({ pid, parent, leads: false, name: "sleep", deletes: false });
+
+  // This case ends nothing by the listing, so a listing that holds every program of the machine turns it red and ends none.
+  it("holds its own children alone, without the reading's", async () => {
     const base = folder();
-    const [first, later] = [sleeping(base, "first"), sleeping(base, "later")];
-    const starts = ({ file }: { file: string }): number => {
-      const { pid } = spawn(file, [], { stdio: "ignore" });
-      return pid!;
-    };
+    const below = sleeping(base, "below");
+    const first = sleeping(base, "first", `'${below.file}' &`);
     const one = starts(first);
-    await until(first.pid, "the first program");
+    await until(() => first.pid() && below.pid(), "the first program and the one it started");
     const listed = await childrenOf(process.pid);
-    expect(listed!.filter(({ pid }) => pid === one)).toEqual([{ pid: one, leads: false, name: "sleep", deletes: false }]);
+    expect(listed!.filter(({ pid }) => pid === one)).toEqual([child(one)]);
     expect(listed!.map(({ name }) => name)).not.toContain("ps");
+    // Neither this process, nor what started it, nor what its own child started.
+    expect(listed!.map(({ pid }) => pid).filter((pid) => [process.pid, process.ppid, below.pid()].includes(pid))).toEqual([]);
+  });
+
+  it("is ended with what starts in the second after SIGTERM, and nothing of a list is that holds a process of another parent", async () => {
+    const base = folder();
+    const [below, later] = [sleeping(base, "below"), sleeping(base, "later")];
+    const first = sleeping(base, "first", `'${below.file}' &`);
+    const one = starts(first);
+    const strange = child((await until(() => first.pid() && below.pid(), "the first program and the one it started"))!, one);
+    await expect(endChildren(process.pid, [child(one), strange])).rejects.toThrow("a process of another parent");
     let other = 0;
-    const names = await endChildren([{ pid: one, leads: false, name: "sleep", deletes: false }], async () => {
-      other = starts(later);
-      await until(later.pid, "the later program");
-      return (await childrenOf(process.pid))!.filter(({ pid }) => pid === other);
-    });
-    expect(names).toEqual(["sleep"]);
+    expect(await endChildren(process.pid, [], async () => ((other = starts(later)), await until(later.pid, "the later program"), [child(other), strange]))).toEqual([]);
+    expect([one, strange.pid, other].map(runs)).toEqual([true, true, true]);
+    expect(await endChildren(process.pid, [child(one)], async () => [child(other)])).toEqual(["sleep"]);
     await until(() => ([one, other].some(runs) ? undefined : true), "the end of both");
+    expect(runs(strange.pid)).toBe(true);
   });
 
   it.each<[string, string, boolean]>([

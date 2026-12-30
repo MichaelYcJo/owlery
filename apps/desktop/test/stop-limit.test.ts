@@ -160,8 +160,8 @@ describe("the limit of a stop", () => {
 });
 
 describe("the second thread of a stop", () => {
-  const REMOVES: DaemonChild = { pid: 2, leads: true, name: "git", deletes: true };
-  const READS: DaemonChild = { pid: 3, leads: true, name: "git", deletes: false };
+  const REMOVES: DaemonChild = { pid: 2, parent: 1, leads: true, name: "git", deletes: true };
+  const READS: DaemonChild = { pid: 3, parent: 1, leads: true, name: "git", deletes: false };
 
   /** Runs the thread's end over the readings, whose last one stands for each after it, and gives what it did, in order. */
   async function endOver(readings: (DaemonChild[] | null)[], more: { latestMs?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
