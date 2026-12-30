@@ -5,11 +5,13 @@
 // the repository's hooks: neither those of the hooks folder, nor those the
 // configuration names, which git 2.54 and later run beside them. A read runs
 // a hook too, since `git diff` writes the index it refreshed. A git in a main
-// checkout runs its hooks as git does, but for one: a `git worktree remove`
-// that is not forced starts a `git status` in the linked worktree, which is
-// that worktree's git, so it runs with the environment one there has
-// (`worktree-loss.ts#removeWorktree`). A `git worktree add` keeps the hooks,
-// but for a settle's worktree, which no person works in: a repository's
+// checkout runs its hooks as git does, but for two. One that undoes an
+// act of Owlery's that did not finish runs none (`withoutHooks`). A
+// `git worktree remove` that is not forced starts a `git status` in the
+// linked worktree, which is that worktree's git, so it runs with the
+// environment one there has (`worktree-loss.ts#removeWorktree`). A
+// `git worktree add` keeps the hooks, but for a settle's worktree, which no
+// person works in: a repository's
 // `post-checkout` prepares a new worktree. The hooks a configuration names,
 // and those of a hooks folder named by a relative path, can then be files of
 // the commit the worktree is made from. No other git Owlery starts in a main
