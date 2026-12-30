@@ -20,7 +20,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
-import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
+import { type CommitBounds, commitRunner, execGit, gitWith } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
@@ -241,8 +241,10 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
  * git identity and the repository's hooks, under `bounds` as
  * `bounded-git.ts#commitRunner` states, and nothing is pushed. Where the
  * removal or the commit fails or is ended, each path is taken back into the
- * index and the working tree as the planned commit holds it, and the error
- * holds git's words, a hook's output among them. A commit ended in a hook
+ * index, and each file that is gone into the working tree, as the checkout's
+ * commit holds it; a file that stands stays as it is, with what the person
+ * wrote into it after the plan was read. The error holds git's words, a
+ * hook's output among them. A commit ended in a hook
  * that runs after it, such as `post-commit`, was made, and stands.
  */
 export async function settleRecords(folder: string, stamp: string, bounds: CommitBounds = {}): Promise<void> {
@@ -266,9 +268,11 @@ export async function settleRecords(folder: string, stamp: string, bounds: Commi
       if ((await git(folder, ["diff", "--cached", "--quiet", "--", ...paths])).code !== 0) throw new Error(committed.ended);
     } else if (committed.code !== 0) throw new Error(committed.said || "git commit failed");
   } catch (error) {
-    // The plan found each path in the checkout as the commit holds it, so the commit's is what is put back.
+    // The index holds each path again first, since git names a file as gone, and writes it, by the index alone.
     await git(folder, ["reset", "--quiet", "--", ...paths]).catch(() => undefined);
-    await git(folder, ["checkout", plan.commit, "--", ...paths]).catch(() => undefined);
+    const gone = await git(folder, ["ls-files", "--deleted", "-z", "--", ...paths]).then(({ stdout }) => stdout, () => "");
+    // Without `--force` git writes over no file that stands, so what the person wrote since the plan was read stays.
+    await gitWith(folder, ["checkout-index", "--quiet", "--index", "-z", "--stdin"], gone);
     throw error;
   }
 }

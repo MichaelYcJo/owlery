@@ -612,6 +612,19 @@ describe("the settle's commit", () => {
     expect((await planSettle(repo)).removes).toEqual(removes);
   });
 
+  it("keeps what the person wrote after its plan was read, where git then refuses the removal, and puts back a file that is gone (#2156)", async () => {
+    const { base, repo } = repository();
+    const [edited, gone] = [`${T}/1-x/routing.md`, `${T}/1-x/frame/design.md`];
+    write(repo, edited, "# Routing\n");
+    write(repo, gone, "# Design\n");
+    const commit = commitAll(repo, "docs: the release's records");
+    const { stamp } = await planSettle(repo);
+    const done = join(base, "done");
+    gitThat(cleanups, base, `[ ! -e '${done}' ] && case " $* " in *" status "*) true ;; *) false ;; esac`, `echo > '${done}'\necho 'a line of the person' >> ${edited}\nrm ${gone}\nexit 0`);
+    await expect(settleRecords(repo, stamp)).rejects.toThrow("local modifications");
+    expect([head(repo), readFileSync(join(repo, edited), "utf8"), readFileSync(join(repo, gone), "utf8")]).toEqual([commit, "# Routing\na line of the person\n", "# Design\n"]);
+  });
+
   it("is read as settled by the close's reader: at the settle's commit it names no directory that reads and that no row keeps, and each one it names is one the plan kept with the reader's reason (A3)", async () => {
     const { repo } = repository();
     released(repo);
