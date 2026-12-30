@@ -229,6 +229,13 @@ describe("the heavy commands in the Machine dialog", () => {
       { title: "scratch · test", detail: "1 run · longest less than a minute · most memory not read · highest load not read" },
     ]);
   });
+
+  it("says a memory under 1 GB in whole megabytes, so the little that a short command was found with never reads as 0 (S6 of #1670)", () => {
+    const row = { repo: "/r/project", repoName: "project", name: "lint", runs: 1, longestMs: 3_000, highestLoad: 2 };
+    const says = (bytes: number): string | undefined => /most memory (.+?) ·/u.exec(heavyRanRows([{ ...row, mostMemory: bytes }])[0]?.detail ?? "")?.[1];
+    const MIB = 1024 ** 2;
+    expect([MIB / 4, 1.6 * MIB, 412.4 * MIB, 1023.4 * MIB, 1023.6 * MIB, 1024 * MIB].map(says)).toEqual(["less than 1 MB", "2 MB", "412 MB", "1023 MB", "1 GB", "1 GB"]);
+  });
 });
 
 describe("the line of a work item whose heavy command waits for the machine", () => {

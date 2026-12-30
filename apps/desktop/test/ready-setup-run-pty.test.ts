@@ -113,7 +113,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect([stands(-job), stands(child)]).toEqual([true, true]);
     expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
-    // The memory is read at the command's start and every 5 s after, so a run of 3 s holds the first reading, where a run ended at once may end before it.
+    // The memory is read at the command's start, and again within the 3 s of the run where that reading did not find the shell (`heavy-run-memory.test.ts`), where a run ended at once may end before any reading does.
     expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
   });
 

@@ -103,30 +103,49 @@ export function treeMemory(listed: string, pid: number): number {
   return total;
 }
 
+/** The pause after a first reading that found nothing, in milliseconds. A reading took 21 ms at the median and 36 ms at most on a Mac of ten cores. */
+const AGAIN_MS = 100;
+
 /**
- * Reads the resident memory of the process and its descendants at once and
- * every `everyMs` after, with `/bin/ps`, and keeps the highest, handing
- * each reading that found the process to `onRead` once it is kept. `stop`
- * ends the reading and gives the highest, or null where no reading found
- * the process.
+ * Reads the resident memory of the process and its descendants with
+ * `/bin/ps`, at once and every `everyMs` after, and keeps the highest,
+ * handing each reading that found the process to `onRead` once it is kept.
+ * A process just started can be missing from the first reading, or stand in
+ * it with no memory yet. So a reading that found nothing is followed by
+ * another after `AGAIN_MS`, and by the next after twice the pause before,
+ * until one has found the process or the pause would reach `everyMs`: a
+ * process that is never found costs six readings more than one found at once,
+ * however long it runs. `stop` starts no further reading and gives the
+ * highest, or null where no reading found the process.
  */
 export function watchMemory(pid: number | undefined, everyMs = LOAD_EVERY_MS, onRead?: (memory: number) => void): { stop(): number | null } {
   let peak: number | null = null;
   if (pid === undefined) return { stop: () => null };
-  const read = (): void => {
+  let stopped = false;
+  let again: NodeJS.Timeout | undefined;
+  const read = (then?: () => void): void => {
     execFile("/bin/ps", ["-axo", "pid=,ppid=,rss="], (error, listed) => {
-      if (error !== null) return;
-      const memory = treeMemory(listed, pid);
-      if (memory <= 0) return;
-      peak = Math.max(peak ?? 0, memory);
-      onRead?.(memory);
+      const memory = error === null ? treeMemory(listed, pid) : 0;
+      if (memory > 0) {
+        peak = Math.max(peak ?? 0, memory);
+        onRead?.(memory);
+      }
+      then?.();
     });
   };
-  read();
-  const every = setInterval(read, everyMs);
+  const find = (pause: number): void =>
+    read(() => {
+      if (peak !== null || stopped || pause >= everyMs) return;
+      again = setTimeout(() => find(pause * 2), pause);
+      again.unref();
+    });
+  find(AGAIN_MS);
+  const every = setInterval(() => read(), everyMs);
   every.unref();
   return {
     stop: () => {
+      stopped = true;
+      clearTimeout(again);
       clearInterval(every);
       return peak;
     },
