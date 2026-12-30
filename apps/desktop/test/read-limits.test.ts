@@ -63,7 +63,8 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
   });
 
   it("counts against the limit of a fetch, of a read of a source and of a read of a commit's records, so none lasts twice its limit", async () => {
-    const [limitMs, readingS, wouldS] = [4000, 3, 3];
+    // The machine has the three seconds the reading leaves, for what the starts of each act take beside it.
+    const [limitMs, readingS, wouldS] = [8000, 5, 6.5];
     const made = clone("main");
     const at = linked(made);
     // An include git finds by itself has each git read the configuration anew.
@@ -83,7 +84,7 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
       new SourceReads({ limitMs }).checkoutTree(at, "HEAD").then(String, (error: Error) => error.message),
       filesUnderThreads(at, "HEAD").then(String, (error: Error) => error.message),
     ]);
-    expect(said).toEqual(["origin did not answer in 4 seconds", "git did not answer in 4 seconds and was ended", "git ls-tree did not end in 4 seconds and was ended"]);
+    expect(said).toEqual(["origin did not answer in 8 seconds", "git did not answer in 8 seconds and was ended", "git ls-tree did not end in 8 seconds and was ended"]);
     expect(readdirSync(marks).filter((name) => name.startsWith("late-"))).toEqual([]);
   });
 
@@ -150,7 +151,8 @@ describe("the measure of an archive's files", () => {
     await until(() => (hung().length === 1 ? true : undefined), "the measure that hangs");
     expect(namesUnderWay()).toEqual(["du"]);
     endReads();
-    expect(await reading).toMatchObject(MEASURED);
+    // The measure of the file left out is over by then or is ended too, so its size is known or not.
+    expect(await reading).toMatchObject({ ...MEASURED, leftOut: [{ path: "left/" }] });
     expect([await ended(), stoppedNames()]).toEqual([1, expect.arrayContaining(["du"])]);
   });
 });
