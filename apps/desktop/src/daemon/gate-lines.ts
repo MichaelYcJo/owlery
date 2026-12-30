@@ -113,8 +113,8 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
     if (line.trim() === "" || (kinds[at] === "live" && line.startsWith("# "))) continue;
     const told = kinds[at] === "live" ? toldIn(line) : null;
     if (told === null) {
-      // What stands in a fence is no line the gate or the chain writes.
-      words ||= kinds[at] !== "live" || !SKIPPED_LINE.test(line);
+      // What stands in a fence is no line the gate or the chain writes, and the fence itself is words.
+      words ||= !SKIPPED_LINE.test(line);
       continue;
     }
     const { again, ...run } = told;

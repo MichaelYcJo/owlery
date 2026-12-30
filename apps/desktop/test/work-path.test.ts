@@ -234,7 +234,8 @@ describe("a failed run of the tests", () => {
     const records = { [GATE]: `# Broad gate: x\n\n${ranAt(commit(900), ["a"])}\n` };
     expect([shown(pathOf(records, records).earlier), shown(pathOf(records).unplaced)]).toEqual([["Tests: failed"], ["Tests: failed"]]);
     // A run that passed at the same commit is another run.
-    expect(shown(pathOf(records, gateAt(commit(900))).unplaced)).toEqual(["Tests: failed"]);
+    const passed = { [GATE]: `\`\`\`aicd\nrun: ${commit(900).slice(0, 12)} against ${commit(999)}\n\`\`\`\n` };
+    expect(shown(pathOf(records, passed).unplaced)).toEqual(["Tests: failed"]);
   });
 });
 
@@ -344,6 +345,9 @@ describe("a question on the path", () => {
     const path = pathOf({ "frame/questions.md": TABLE(...rows), [PLAN]: planOf(commit(2), commit(4)), ...reviewOf(1, commit(3)) }, {}, lineOf(20), { Q1: commit(1), Q2: commit(4), Q3: commit(900) });
     expect(shown(path.steps)).toEqual(["Plan: 2 phases", "One?: no answer yet", "Phase 1", "Review 1: no problem", "Two?: no answer yet", "Phase 2"]);
     expect([shown(path.earlier), shown(path.unplaced)]).toEqual([["Three?: no answer yet"], ["Four?: no answer yet"]]);
+    // A table with no such column names no row, whatever its first cell holds.
+    const unnamed = TABLE(row("One?", "open", "a person", "Q1")).replace("| # |", "| Name |");
+    expect(shown(pathOf({ "frame/questions.md": unnamed }, {}, lineOf(20), { Q1: commit(1) }).unplaced)).toEqual(["One?: no answer yet"]);
   });
 
   it("names no option as passed over where the answer neither is nor opens with one, and has no answer while its status opens with open in any letters (S46)", () => {

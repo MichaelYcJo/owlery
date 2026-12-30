@@ -75,6 +75,16 @@ async function given() {
   return { repo, from, read, squashed };
 }
 
+/** Runs `act` with each commit it makes dated on the day given. */
+const on = <T>(day: number, act: () => T): T => {
+  vi.stubEnv("GIT_COMMITTER_DATE", `2099-01-0${String(day)}T00:00:00Z`);
+  try {
+    return act();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+};
+
 describe("the path of a work item as git holds it", () => {
   it("stands in the order of the branch's commits, read at its head and from no file of the worktree, by four gits (S1)", async () => {
     const { repo, read } = await given();
@@ -176,15 +186,6 @@ describe("the path of a work item as git holds it", () => {
 
   it("draws two lines the branch merged in the order their commits were made, whichever line the merge names first (S44)", async () => {
     const { repo, read } = await given();
-    /** Runs `act` with each commit it makes dated on the day given. */
-    const on = <T>(day: number, act: () => T): T => {
-      vi.stubEnv("GIT_COMMITTER_DATE", `2099-01-0${String(day)}T00:00:00Z`);
-      try {
-        return act();
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    };
     const from = head(repo);
     const early = on(1, () => code(repo, "the first part"));
     on(2, () => record(repo, reviewOf(2, early)));
@@ -206,9 +207,9 @@ describe("the path of a work item as git holds it", () => {
 
   describe("a question of the frame's table", () => {
     const ASKED = "frame/questions.md";
-    /** The table with a row for each number, asked in the words given. */
+    /** The table with a row for each number, asked in the words given, below a line of prose that is a number and no row. */
     const table = (rows: Record<string, string>, who = "a person"): Record<string, string> => ({
-      [ASKED]: ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...Object.entries(rows).map(([number, asks]) => `| ${number} | ${asks} | x | ${who} | x | x | open |`), ""].join("\n"),
+      [ASKED]: ["# Questions", "", "Q2", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...Object.entries(rows).map(([number, asks]) => `| ${number} | ${asks} | x | ${who} | x | x | open |`), ""].join("\n"),
     });
     /** A branch whose frame asked Q1, and whose Q2 came after its second review. */
     async function asking(who?: string) {
@@ -249,8 +250,41 @@ describe("the path of a work item as git holds it", () => {
       commitAll(repo, "feat: main");
       git(repo, "checkout", "--quiet", BRANCH);
       git(repo, "merge", "--quiet", "--no-edit", "main");
-      git(repo, "config", "log.follow", "true");
       expect(shown((await read())!.steps)).toEqual(words);
+      // A row that is taken away and given back was asked when it first stood.
+      record(repo, table({ Q2: "Two" }));
+      record(repo, table({ Q1: "One, in other words", Q2: "Two" }));
+      expect(shown((await read())!.steps)).toEqual(words);
+    });
+
+    it("stands with the part that merged where a merge of the base brings its row in, and at the earlier of two lines that both added it (S43)", async () => {
+      const { repo, from, read } = await given();
+      git(repo, "checkout", "--quiet", "main");
+      record(repo, table({ Q1: "One" }));
+      git(repo, "checkout", "--quiet", "-B", BRANCH, from);
+      record(repo, { [PLAN]: planOf("") });
+      git(repo, "merge", "--quiet", "--no-edit", "main");
+      expect([shown((await read())!.earlier), shown((await read())!.steps)]).toEqual([["One: no answer yet"], ["Plan: 1 phase"]]);
+
+      record(repo, reviewOf(1, head(repo)));
+      const apart = head(repo);
+      on(1, () => record(repo, table({ Q1: "One", Q2: "Two" })));
+      const early = head(repo);
+      git(repo, "checkout", "--quiet", "-B", BRANCH, apart);
+      on(2, () => record(repo, reviewOf(2, code(repo, "more"))));
+      on(3, () => record(repo, table({ Q1: "One", Q2: "Two" })));
+      on(4, () => git(repo, "merge", "--quiet", "--no-edit", early));
+      expect(shown((await read())!.steps)).toEqual(["Plan: 1 phase", "Review 1: no problem", "Two: no answer yet", "Review 2: no problem"]);
+    });
+
+    it("stands where the branch added its row though the base holds the branch's own commits, or held a row of its number before (S43)", async () => {
+      const { repo, read } = await asking();
+      git(repo, "branch", "--force", "main", BRANCH);
+      expect(shown((await read())!.steps)).toEqual(STOOD);
+      record(repo, { [ASKED]: "# Questions\n" });
+      git(repo, "branch", "--force", "main", BRANCH);
+      record(repo, table({ Q1: "One" }));
+      expect(shown((await read())!.steps)).toEqual(["Plan: 2 phases", "One: no answer yet"]);
     });
 
     it("stands in the part that merged where the base held its row, though a later commit words it anew (S43)", async () => {

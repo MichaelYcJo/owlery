@@ -40,21 +40,19 @@ const COMMIT_MARK = "\0";
  * of the frame's questions at `file`, by the number. A commit that takes a row
  * of the number away and gives one words it anew, or moves it, and adds none.
  * A merge adds none either, since git shows no change of a merge here: what it
- * brings in is the base's, or another commit's of the line.
+ * brings in is the base's, or another commit's of the line. Each side of a
+ * merge is read whole, in the order of the line, from its end.
  */
-async function rowsAdded(folder: string, head: string, outside: string | null, file: string, line: readonly string[]): Promise<Map<string, string>> {
-  const format = ["--format=%x00%H", "--patch", "--unified=0", "--full-history", "--no-merges", "--no-renames", "--no-follow", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature"];
-  const printed = await git(folder, ["log", ...format, head, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,literal)${file}`], BRANCH_OUTPUT_BYTES);
-  const places = new Map(line.map((commit, at) => [commit, at]));
-  const first = new Map<string, number>();
+async function rowsAdded(folder: string, head: string, outside: string | null, file: string): Promise<Map<string, string>> {
+  const printed = await git(folder, ["log", "--date-order", "--format=%x00%H", "--patch", "--full-history", "--no-merges", head, ...(outside === null ? [] : [`^${outside}`]), "--", `:(top,literal)${file}`], BRANCH_OUTPUT_BYTES);
+  const first = new Map<string, string>();
   for (const change of printed.split(COMMIT_MARK).slice(1)) {
     const [commit = "", ...diff] = change.split("\n");
-    const place = places.get(commit);
     const rows = (sign: "+" | "-"): Set<string> => new Set(diff.flatMap((each) => (each.startsWith(sign) ? (numberOfLine(each.slice(1)) ?? []) : [])));
     const gone = rows("-");
-    for (const row of place === undefined ? [] : rows("+")) if (!gone.has(row)) first.set(row, Math.min(place ?? 0, first.get(row) ?? Infinity));
+    for (const row of rows("+")) if (!gone.has(row)) first.set(row, commit);
   }
-  return new Map([...first].map(([row, at]) => [row, line[at] ?? ""]));
+  return first;
 }
 
 /** The path of a work item whose records stand at `place`, read at the head of its branch, or null where that head holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
@@ -81,7 +79,7 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, (outside = from));
 
   const reading = readPath({ head, texts, line });
-  const added = reading.asks ? await rowsAdded(folder, head, outside, `${directory}/${QUESTIONS_PATH}`, line) : undefined;
+  const added = reading.asks ? await rowsAdded(folder, head, outside, `${directory}/${QUESTIONS_PATH}`) : undefined;
   if (reading.offLine.length === 0) return reading.path({ added });
   // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.
   const copies = item.baseBranch === null ? [] : await baseCopies(folder, item.baseBranch);

@@ -91,11 +91,11 @@ const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length ==
 const FRAME_TABLE = "frame/questions.md";
 
 /** The steps of the path up to the plan with the questions it left, where the part that merged before stands after, and those that follow. A question of the frame's table that stands on the branch was asked after that part merged. */
-function atPlan({ steps, earlier }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
+function atPlan({ steps }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
   let at = steps.findIndex(({ kind }) => kind === "plan") + 1;
   if (at === 0) at = steps.findIndex(({ kind }) => kind !== "route" && kind !== "question");
   if (at < 0) at = steps.length;
-  const left = (step: PathStep | undefined): boolean => step?.kind === "question" && (earlier.length === 0 || step.record !== FRAME_TABLE);
+  const left = (step: PathStep | undefined): boolean => step?.kind === "question" && step.record !== FRAME_TABLE;
   while (left(steps[at])) at += 1;
   return { upTo: steps.slice(0, at), after: steps.slice(at) };
 }
