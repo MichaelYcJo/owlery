@@ -30,6 +30,11 @@ With the sentence reworded in the app, the first case's failure opened with "Onc
     expect(says, says).toMatch(new RegExp(`^${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.$`, "u"));
 ```
 
+```aicd
+verdict: fixed 76ba0bf8b
+answer: The pane's case compares the paragraph above the run block by itself, with the record's text, so its failure opens with the whole sentence.
+```
+
 ### 2. The rule on removing a folder says that the removal throws where a process wrote into the folder, and it throws only where such a write kept the folder from going
 
 ```aicd
@@ -63,6 +68,11 @@ In the doc comment of `removeFolder`:
  * and leaves what stands. A write the removal still took raises nothing. The
 ```
 
+```aicd
+verdict: fixed 76ba0bf8b
+answer: Both editions and the doc comment take the record's text.
+```
+
 ### 3. The changelog says that no test got a second try, and two lines later that three files ask git again
 
 ```aicd
@@ -78,6 +88,11 @@ Why it matters: the release note takes this text. "No test got a longer limit or
 No test got a longer limit, and none that failed is run again.
 
 - **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. Where git's error is one the helper `worktrees-listed.ts` knows for that moment, they now read the list again. Any other error still fails the test. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
+```
+
+```aicd
+verdict: fixed 76ba0bf8b
+answer: The changelog takes the record's text, which holds with git's third wording too.
 ```
 
 ## Confirmations
