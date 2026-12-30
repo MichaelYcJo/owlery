@@ -219,9 +219,9 @@ describe("the Claude adapter's role launch", () => {
     // Git reads no configuration of the repository from here on.
     appendFileSync(join(repo, ".git", "config"), "[broken\n");
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT], "exit 0", ['printf "%s" "$PATH" > "$HOME/path"']);
-    const shell = script(folder, "shell-with-relative-folders", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${join(folder, "cli")}' './bin:/usr/bin::/bin'`);
+    const shell = script(folder, "shell-with-relative-folders", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${join(folder, "cli")}' './bin:/usr/bin::~/bin:/bin'`);
     await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), worktree, PROOFER);
-    expect(readFileSync(join(folder, "path"), "utf8")).toBe([join(repo, "bin"), "/usr/bin", repo, "/bin"].join(":"));
+    expect(readFileSync(join(folder, "path"), "utf8")).toBe([join(repo, "bin"), "/usr/bin", repo, join(env.HOME!, "bin"), "/bin"].join(":"));
   });
 
   it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of what `again` names, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285, S9 of #2011), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {

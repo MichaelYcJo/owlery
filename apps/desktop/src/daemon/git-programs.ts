@@ -59,7 +59,8 @@
 // text conversion of a diff is turned off by an option (`git-past-settings.ts`).
 // Three things of the environment would lead git past the settings, and
 // `leadingNowhere` takes them out: a folder that `PATH` names by a relative
-// path, where git, `gh` and each program named alone are looked for, and
+// path, where git, `gh` and each program named alone are looked for, but for
+// one that opens with `~`, which is the person's home's as `bash` reads it; and
 // `GIT_CONFIG` and `GIT_CONFIG_PARAMETERS`, the first of which hides the
 // configuration from the listing and the second of which stands over the
 // settings given.
@@ -359,13 +360,15 @@ const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
 /** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
 export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));
 
-/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names by a relative path is the one below `main`, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
+/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names by a relative path is the one below `main`, or below the person's home where it opens with `~`, as `bash` reads such a folder, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
 export function leadingNowhere(env: NodeJS.ProcessEnv, main: string): NodeJS.ProcessEnv {
   if (!namesRelative(env) && env.GIT_CONFIG === undefined && env.GIT_CONFIG_PARAMETERS === undefined) return env;
   const made = { ...env };
   delete made.GIT_CONFIG;
   delete made.GIT_CONFIG_PARAMETERS;
-  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => (isAbsolute(folder) ? folder : resolve(main, folder))).join(":");
+  const home = env.HOME !== undefined && isAbsolute(env.HOME) ? env.HOME : null;
+  const at = (folder: string): string => (isAbsolute(folder) ? folder : home !== null && /^~(?:\/|$)/u.test(folder) ? join(home, folder.slice(1)) : resolve(main, folder));
+  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map(at).join(":");
   return made;
 }
 
