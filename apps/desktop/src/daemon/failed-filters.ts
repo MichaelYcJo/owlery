@@ -11,8 +11,9 @@
 // stages one reads this way.
 import type { ExecFileException } from "node:child_process";
 import { hookEnvironment } from "./git-hooks";
+import { asConfigured } from "./git-programs";
 
-/** What a list read, and git's words where a filter failed at it, null where none did. */
+/** What a list read, and git's words where a filter failed at it, without what Owlery put before the filter's command, null where none did. */
 export interface Listed<T> {
   value: T;
   failed: string | null;
@@ -46,6 +47,6 @@ export async function pastFailedFilters<T>(folder: string, read: (options: strin
     const strict = await strictHere(folder).catch((): string[] => []);
     if (!strict.some((driver) => failed.includes(`'${driver}'`))) throw error;
     const value = await read(strict.flatMap((driver) => ["-c", `filter.${driver}.required=false`])).catch(() => Promise.reject(error as Error));
-    return { value, failed };
+    return { value, failed: asConfigured(failed) };
   }
 }

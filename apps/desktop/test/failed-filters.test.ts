@@ -128,6 +128,12 @@ describe("the second read", () => {
     expect(await reads(worktree, { ...filter, code: null })).toEqual({ calls: [[]], ended: filter.said });
   });
 
+  it("gives git's words with the filter's command as the configuration has it", async () => {
+    const { worktree } = await item();
+    const said = (command: string): string => `${command}: owl: command not found\nerror: external filter '${command}' failed 127\nfatal: a.md: ${FAILED}`;
+    expect(await reads(worktree, { code: 128, said: said("cd '/the owl'\\''s/project' || exit 1; owl %f") })).toEqual({ calls: [[], passes], ended: { value: "read", failed: said("owl %f") } });
+  });
+
   it("gives the first one's words where it fails too", async () => {
     const { worktree } = await item();
     expect(await reads(worktree, filter, { code: 128, said: "another" })).toEqual({ calls: [[], passes], ended: filter.said });

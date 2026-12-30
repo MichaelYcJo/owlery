@@ -101,7 +101,7 @@ function filterSays(words: string | undefined): string {
   if (words === undefined) return "";
   const lines = words.split("\n").map((line) => line.trim()).filter((line) => line !== "");
   const [first = "", last = ""] = [lines[0], lines.length > 1 ? lines.at(-1) : ""];
-  return ` A filter failed, a program that converts some files when git stores them. Those files are compared as they stand on disk, so one may be listed unchanged, and none can be staged. Install the program, or write its full path in git's configuration. Git says: ${[first, last].filter((line) => line !== "").join(" ... ")}`;
+  return ` A filter failed, a program that converts some files when git stores them. Those files are compared as they stand on disk, so a file can be listed though it did not change, and none of them can be staged. Install the program, or write its full path in git's configuration. Git says: ${[first, last].filter((line) => line !== "").join(" ... ")}`;
 }
 
 /** The bar's sentence for the source `turn`. */

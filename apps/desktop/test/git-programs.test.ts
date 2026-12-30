@@ -525,6 +525,7 @@ describe("a program outside the tree", () => {
     put(on.worktree, "README.md", "plain and more\n");
     await changeIndex(on.worktree, "stage", "README.md", null).catch(() => undefined);
     expect(on.ran()).not.toContain("stage");
+    ["git-lfs, by its full path in quotes", "git-lfs", (bin) => `"${bin}/git-lfs" clean -- %f`],
     const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", "git-lfs filter-process"]], { main: on.repo, worktrees: [on.worktree] }, "/home/owl").settings;
     expect(() => execFileSync("/bin/dash", ["-c", String(value)], { cwd: on.worktree, encoding: "utf8", stdio: "pipe" })).toThrow("git-lfs: no full path of PATH holds it");
     expect(on.ran()).toEqual([]);
@@ -537,6 +538,16 @@ describe("a program outside the tree", () => {
     expect(await of(on.worktree, env)).toEqual([["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", "/dev/null"]]);
     expect(await hookEnvironment(on.worktree, env, {}, { hooks: "kept" })).toBe(env);
     expect(await hookEnvironment(on.repo, env, {}, { args: ["worktree", "add", "--quiet", "x"] })).toBe(env);
+  it.each([["clean", "false"], ["clean", "true"], ["process", "false"], ["process", "true"]])("does not run by its `%s` where the command names it beside another program and `required` is %s: nothing is staged, the list goes past it, and git's words say how to write it", async (direction, required) => {
+    const on = await item({ [`filter.f.${direction}`]: "env git-lfs clean -- %f", "filter.f.required": required });
+    onPath(join(on.base, "bin"), "git-lfs", `echo ran >> "$OWLERY_CASE_MARKS"; cat`);
+    put(on.worktree, "README.md", "plain and more\n");
+    const tells = "Owlery cannot tell where to start this filter, since its command names git-lfs";
+    await expect(changeIndex(on.worktree, "stage", "README.md", null)).rejects.toThrow(tells);
+    const { files, failed } = await sourceFiles(place(on), { kind: "unstaged" });
+    expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(tells), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
+  });
+
   });
 
   it("runs as git has it at a git in the main checkout, which reads no configuration for the rule", async () => {
@@ -677,6 +688,9 @@ describe("a command that names a worktree by its full path", () => {
     expect(runs(command)).toBe("//bin/x");
   });
 
+/** What a filter says that names one of the two stores in a way Owlery does not know. */
+const TELLS = (store: string): string => `Owlery cannot tell where to start this filter, since its command names ${store} in a way Owlery does not know. In git'\\''s configuration, write ${store} or its full path, then its own arguments, and nothing before or after them.`;
+
   it.each<[string, string, string]>([
     ["after an option's letters", "x -I/plain/item/lib", "x -I%/lib"],
     ["in a list of folders", "PYTHONPATH=/lib:/plain/item:/usr/lib x", "PYTHONPATH=/lib:%:/usr/lib x"],
@@ -692,17 +706,35 @@ describe("a command that names a worktree by its full path", () => {
 
   it.each<[string, string]>([
     ["by a relative path", "./git-lfs clean -- %f"],
-    ["by its full path in a worktree", "/plain/item/git-lfs clean -- %f ; true"],
+    ["by its full path in a worktree, before another command", "/plain/item/git-lfs clean -- %f ; true"],
+    ["by a path that marks a space without quotes", "/opt/My\\ Tools/git-lfs clean -- %f"],
+    ["in quotes of its own", `g"it-l"fs clean -- %f`],
     ["beside another command", "git-lfs clean -- %f; sh scripts/clean"],
     ["on a line before another", "git-lfs clean -- %f\nsh scripts/clean"],
     ["with a word a shell reads", "git-lfs clean -- $(sh scripts/name)"],
     ["with a variable before it", "PATH=.:$PATH git-lfs clean -- %f"],
     ["under another program", "env git-annex smudge --clean -- %f"],
     ["with a path among its words", "git-annex smudge --clean -- ../%f"],
-    ["by another name", "git-lfs-own clean -- %f"],
-  ])("starts in the main checkout where a store that opens the file by its name is named %s", (_, command) => {
+    ["by a name that goes on", "git-lfs-own clean -- %f"],
+  ])("does not run where a store that opens the file by its name is named %s, and says how to write it", (_, command) => {
+    for (const direction of ["clean", "process"]) {
+      const [[, value] = ["", ""]] = startedElsewhere([[`filter.f.${direction}`, command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+      expect(value).toBe(`echo '${TELLS(command.includes("annex") ? "git-annex" : "git-lfs")}' >&2; ${direction === "clean" ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; cat >/dev/null`}`);
+    }
+  });
+
+  it.each<[string, string]>([
+    ["a folder", "/opt/git-lfs-store/bin/encrypt %f"],
+    ["another command's word", "git show HEAD:key | sed s/lfs/x/"],
+    ["a part of a word of git's", "git -C /lfs/keys lfsx"],
+  ])("starts in the main checkout where such a store's name is only %s", (_, command) => {
     const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
-    expect(value).toBe(`cd '/main' || exit 1; ${command.replace("/plain/item", "/main")}`);
+    expect(value).toBe(`cd '/main' || exit 1; ${command}`);
+  });
+
+  it.each(["/opt/bin/git-lfs clean -- %f", `"/opt/My Tools/git-lfs" clean -- %f`, "'/opt/도구 (2)/git-annex' smudge --clean -- %f", "~/bin/git-lfs clean -- %f", `"$HOME/My Tools/git-lfs" clean -- %f`])("starts in the worktree as it is written where it is %s", (command) => {
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.clean", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+    expect(value).toBe(command);
   });
 
   it("is the main checkout's for such a store too, which then starts in the worktree", () => {
@@ -716,10 +748,14 @@ describe("a command that names a worktree by its full path", () => {
     const main = `'/the main/it'\\''s "100%"'`;
     expect(of("process")).toBe(`cd ${main} || exit 1; x ${main}/y %f`);
     expect(of("clean")).toBe(`cd ${main} || exit 1; x ${main}/y %f`.replaceAll("100%", "100%%"));
+    ["before a command for its failure", "git lfs clean -- %f || cat"],
   });
 });
 
 describe("the script git starts the program that signs by", () => {
+    ["in the text of a shell of its own", "sh -c 'git-lfs clean -- %f'"],
+    ["as a command of a git named by its path", "/usr/bin/git lfs clean -- %f"],
+    ["as a command of git's after an option", "git -C . lfs clean -- %f"],
   const program = (value: string, home?: string) => {
     const { settings, variables } = startedElsewhere([["gpg.program", value]], { main: "/main", worktrees: ["/plain/item"] }, home);
     return { file: settings[0]?.[1] ?? null, runs: variables.OWLERY_PROGRAM_OPENPGP ?? null };

@@ -19,9 +19,11 @@
 //   checkout, whose file can be another or none. No command says whether its
 //   program does. Two that do are known, `git-annex` and `git-lfs`, and load
 //   no program from the folder they start in, so each starts in the worktree
-//   (`BY_NAME`). A command that the configuration has one of them start, such
-//   as an `annex.freezecontent-command` or an `lfs.extension.<name>.clean`,
-//   starts there with it.
+//   (`BY_NAME`). A command that names one of them in any other way does not
+//   run: it fails and says how to write it (`stopped`). A command that the
+//   configuration has one of them start, such as an
+//   `annex.freezecontent-command` or an `lfs.extension.<name>.clean`, starts
+//   there with it.
 // - `gpg.program`, `gpg.<format>.program` and `gpg.ssh.defaultKeyCommand` start
 //   there too. Git starts the first two with no shell, by a path alone, so what
 //   it starts is a script of Owlery's own (`starterOf`), which goes to the
@@ -75,8 +77,11 @@ export interface Elsewhere {
   variables: Record<string, string>;
 }
 
-/** The command of a filter that asks the working tree for the file it converts, by the name git gives it: `git-annex`, which reads the file there, and `git-lfs`, which reads its size there. Each word after the program is a name, an option or git's `%f`, so the command starts nothing else. The program is named alone or by its full path. */
-const BY_NAME = /^[ \t]*(?:(\/[\w./+@-]+\/git-)|git[- ])(annex|lfs)((?:[ \t]+(?:%f|[\w-]+))+)[ \t]*$/u;
+/** The command of a filter that asks the working tree for the file it converts, by the name git gives it: `git-annex`, which reads the file there, and `git-lfs`, which reads its size there. Each word after the program is a name, an option or git's `%f`, so the command starts nothing else. The program is named alone or by its full path, in quotes or not, which can open with the person's home. */
+const BY_NAME = /^[ \t]*(?:(?<at>(?:~|\$HOME)?\/[\w./+@-]+\/git-|(?<quote>["'])(?:\$HOME)?\/[\p{L}\p{N}_ ./+@()-]+\/git-)|git[- ])(?<store>annex|lfs)\k<quote>(?<words>(?:[ \t]+(?:%f|[\w-]+))+)[ \t]*$/u;
+
+/** Whether a command names one of the two programs of `BY_NAME` at any place but as a folder, by the letters a shell reads. A program whose name goes on after theirs counts, since it most likely starts one of them. */
+const NAMES_ONE = /git-(lfs|annex)(?![^\s"';|&]*\/)|\bgit["']?\s(?:[^;|&\n]*\s)?["']?(lfs|annex)(?![\w./-])/iu;
 
 /** A text as one word of `sh`. */
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
@@ -165,12 +170,38 @@ function moved(command: string, place: ProgramPlace, home: string | undefined, p
 
 /** The command `command` of a filter where it is one of `BY_NAME`, which starts in the worktree, or null for any other. A program named alone is the one `PATH` finds from the main checkout, by a full path, so a `PATH` that names a folder by a relative path finds none of the tree. `percent` is that of `moved`, which gave the command. */
 function byName(command: string, main: string, percent: boolean): string | null {
-  const [, at, store = "", words = ""] = BY_NAME.exec(command) ?? [];
+  const { at, store = "", words = "" } = BY_NAME.exec(command)?.groups ?? {};
   if (store === "") return null;
   if (at !== undefined) return command;
   const program = `git-${store}`;
   return `owlery_at=$(cd ${quoted(percent ? main.replaceAll("%", "%%") : main)} && command -v ${program}); case $owlery_at in /*) exec "$owlery_at"${words};; esac; echo '${program}: no full path of PATH holds it' >&2; exit 127`;
 }
+
+/**
+ * The command that stands in the place of a filter's that names `git-lfs` or
+ * `git-annex` in a way `BY_NAME` does not take, or null for one that names
+ * neither. It fails, and says how to write the filter: in the main checkout
+ * the program would read another file by the name and could store that one, or
+ * a file cut to its size, with no word, and in the worktree whatever else the
+ * command names would run as a stage left it. For a `process`, git ends with
+ * no filter's name where it gets no answer, so that one answers as a filter
+ * that can do nothing, and git then fails at the file with the filter's name.
+ */
+function stopped(command: string, percent: boolean): string | null {
+  const [, one, other] = NAMES_ONE.exec(lettersOf(command, percent).map(({ is }) => is).join("")) ?? [];
+  const named = one ?? other;
+  if (named === undefined) return null;
+  const program = `git-${named.toLowerCase()}`;
+  return `echo ${quoted(`Owlery cannot tell where to start this filter, since its command names ${program} in a way Owlery does not know. In git's configuration, write ${program} or its full path, then its own arguments, and nothing before or after them.`)} >&2; ${percent ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; cat >/dev/null`}`;
+}
+
+/** What `startedElsewhere` puts before the command of a filter that starts in the main checkout. */
+const goesTo = (main: string): string => `cd ${quoted(main)} || exit 1; `;
+/** The text `goesTo` gives, wherever it stands in what git or a shell says of a filter. */
+const GONE_TO = /cd '(?:[^']|'\\'')*' \|\| exit 1; /gu;
+
+/** What git said, with each filter's command as the configuration has it, but for a worktree's path in it (`moved`). */
+export const asConfigured = (said: string): string => said.replace(GONE_TO, "");
 
 /** Whether git reads a value as true, null where it is no boolean to git. */
 function booleanOf(value: string | null): boolean | null {
@@ -290,7 +321,7 @@ export function makesWorktree(args: readonly string[]): boolean {
 export function startedElsewhere(settings: readonly Setting[], place: ProgramPlace, home: string | undefined): Elsewhere {
   const last = new Map(settings);
   const given: Elsewhere = { settings: [], variables: {} };
-  const there = (command: string, percent: boolean): string => `cd ${quoted(percent ? place.main.replaceAll("%", "%%") : place.main)} || exit 1; ${moved(command, place, home, percent)}`;
+  const there = (command: string, percent: boolean): string => `${goesTo(percent ? place.main.replaceAll("%", "%%") : place.main)}${moved(command, place, home, percent)}`;
 
   const drivers = new Set(settings.map(([key]) => /^filter\.(.*)\.[a-z]+$/su.exec(key)?.[1]).filter((driver) => driver !== undefined));
   for (const driver of drivers) {
@@ -300,11 +331,13 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
     // Git asks a driver's `process` in the place of the two others, an empty one among them, which turns the driver off.
     const commands = process === undefined ? (["clean", "smudge"] as const).map((name) => [name, of(name) ?? ""] as const) : [["process", process ?? ""] as const];
     if (commands.every(([, command]) => command === "")) continue;
-    const marked = required !== undefined && booleanOf(required) === true;
+    // Where Owlery itself stops a filter, the failure is Owlery's own, and a list passes over it whatever the configuration marks (`failed-filters.ts`).
+    const marked = required !== undefined && booleanOf(required) === true && !commands.some(([name, command]) => stopping(command, name !== "process") !== null);
+  const stopping = (command: string, percent: boolean): string | null => (byName(moved(command, place, home, percent), place.main, percent) === null ? stopped(command, percent) : null);
     // Git writes a path for a `%f` of `clean` and `smudge`, and reads `process` as it stands.
     for (const [name, command] of commands) {
       const percent = name !== "process";
-      if (command !== "") given.settings.push([`filter.${driver}.${name}`, byName(moved(command, place, home, percent), place.main, percent) ?? there(command, percent)]);
+      if (command !== "") given.settings.push([`filter.${driver}.${name}`, stopping(command, percent) ?? byName(moved(command, place, home, percent), place.main, percent) ?? there(command, percent)]);
       else if (!marked) given.settings.push([`filter.${driver}.${name}`, "cat"]);
     }
     if (!marked) given.settings.push([`filter.${driver}.required`, "true"]);
