@@ -192,7 +192,7 @@ function byName(command: string, main: string, percent: boolean): string | null 
   const program = `git-${store}`;
   const found = at === undefined ? `$(cd ${quoted(percent ? main.replaceAll("%", "%%") : main)} && command -v ${program})` : command.trim().slice(0, -words.length);
   const says = `${NOT_STARTED}${store} through a version manager's shim, since a file of the worktree can say what a shim starts. In git's configuration, write the full path of ${program} itself, as "mise which ${program}" or "asdf which ${program}" prints it.`;
-  return `owlery_at=${found}; owlery_is=$(/usr/bin/readlink -f "$owlery_at" 2>/dev/null || echo "$owlery_at"); case $owlery_at:$owlery_is in */shims/*) ;; /*/${program}) exec "$owlery_at"${words};; [!/]*) echo '${program}: no full path of PATH holds it' >&2; exit 127;; esac; ${fails(says, percent)}`;
+  return `owlery_at=${found}; owlery_is=$(/usr/bin/readlink -f "$owlery_at" 2>/dev/null || echo "$owlery_at"); case $owlery_at:$owlery_is in */shims/*) ;; /*/${program}) [ -x "$owlery_at" ] && exec "$owlery_at"${words}; echo "${program}: no program stands at $owlery_at" >&2; exit 127;; [!/]*) echo '${program}: no full path of PATH holds it' >&2; exit 127;; esac; ${fails(says, percent)}`;
 }
 
 /**

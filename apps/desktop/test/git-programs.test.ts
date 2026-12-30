@@ -553,6 +553,22 @@ describe("a program outside the tree", () => {
     expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(tells), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
   });
 
+  it("says first that no program stands at the full path git's configuration names, as after an upgrade of it", async () => {
+    const on = await item();
+    const gone = join(realpathSync(tmpdir()), "installs/3.6.0/git-lfs");
+    on.sets({ "filter.f.clean": `${gone} clean -- %f` });
+    put(on.worktree, "README.md", "plain and more\n");
+    const said = await changeIndex(on.worktree, "stage", "README.md", null).then(() => "", (error: unknown) => (error as Error).message);
+    expect(said.split("\n")[0]).toBe(`git-lfs: no program stands at ${gone}`);
+  });
+
+  it("fails a list where a required store of large files fails by itself, as git alone does (S35)", async () => {
+    const on = await item({ "filter.f.required": "true", "filter.f.clean": "git-lfs clean -- %f" });
+    onPath(join(on.base, "stores"), "git-lfs", "echo 'its own trouble' >&2; exit 2");
+    put(on.worktree, "README.md", "plain and more\n");
+    await expect(sourceFiles(place(on), { kind: "unstaged" })).rejects.toThrow("its own trouble");
+  });
+
   it.each<[string, "clean" | "process", (shims: string) => string]>([
     ["by its name", "clean", () => "git-lfs clean -- %f"],
     ["by its full path", "clean", (shims) => `${shims}/git-lfs clean -- %f`],
@@ -727,9 +743,9 @@ describe("a filter that cannot write a file the merge of the base brings", () =>
     git(on.worktree, "add", "own.txt");
     git(on.worktree, "commit", "--quiet", "-m", "ours");
     for (const name of ["a.txt", "b.owl", "c.owl"]) put(on.repo, name, "theirs\n");
-    symlinkSync("nowhere", join(on.repo, "a-link.owl"));
-    mkdirSync(join(on.repo, "a-sub.owl"));
-    git(on.repo, "update-index", "--add", "--cacheinfo", `160000,${git(on.repo, "rev-parse", "HEAD").trim()},a-sub.owl`);
+    symlinkSync("nowhere", join(on.repo, "z-link.owl"));
+    mkdirSync(join(on.repo, "z-sub.owl"));
+    git(on.repo, "update-index", "--add", "--cacheinfo", `160000,${git(on.repo, "rev-parse", "HEAD").trim()},z-sub.owl`);
     const base = commits(on.repo, "theirs");
     put(on.repo, ".git/info/attributes", "*.owl filter=own\n");
     const status = (): string => git(on.worktree, "-c", "filter.own.process=", "-c", "filter.own.required=false", "status", "--porcelain", "--untracked-files=no");

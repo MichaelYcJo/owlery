@@ -26,11 +26,13 @@ export interface Listed<T> {
 async function strictHere(folder: string, failed: string): Promise<string[]> {
   const own = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
   const given = (await hookEnvironment(folder, undefined, { limitMs: gitLimitMs() })) ?? {};
+  // Git quotes the command of a filter that failed, and the words stand in it, so the filter said them only where they open a line.
+  const stopped = failed.split("\n").some((line) => line.startsWith(NOT_STARTED));
   const drivers = Object.entries(given).flatMap(([name, key]): string[] => {
     const at = /^GIT_CONFIG_KEY_(\d+)$/u.exec(name)?.[1];
     const [, driver, sets] = /^filter\.(.*)\.([a-z]+)$/su.exec(key ?? "") ?? [];
     if (at === undefined || Number(at) < own || driver === undefined) return [];
-    return sets === "required" || (failed.includes(NOT_STARTED) && given[`GIT_CONFIG_VALUE_${at}`]?.includes(NOT_STARTED) === true) ? [driver] : [];
+    return sets === "required" || (stopped && given[`GIT_CONFIG_VALUE_${at}`]?.includes(NOT_STARTED) === true) ? [driver] : [];
   });
   return [...new Set(drivers)];
 }
