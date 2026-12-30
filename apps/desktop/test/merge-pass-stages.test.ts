@@ -109,6 +109,15 @@ const ACCOUNT_LINES = ["account: 1", "resolved: docs/notes.md", "how: Keeps both
 const opened = (noted: string): string => `the crafter's pass on the merge of \`main\` at ${noted.slice(0, 7)}, which stopped in conflict at \`docs/notes.md\` and \`src/greet.ts\`, ended so: `;
 
 describe("the stage of the pass on a merge of the base (#920)", () => {
+  it("names the paths in conflict that git's attributes give a merge program, which Owlery starts outside the worktree, and how the pass has it run (#314)", async () => {
+    const { repo, place, base, onto } = await conflicted();
+    write(repo, ".gitattributes", "*.ts merge=own\n*.md merge=union\n");
+    const shown = async (): Promise<string> => (await mergeStage(place, base, { onto, drafts: [] })).prompt.shown;
+    expect(await shown()).toContain("\n\nGit's attributes give `src/greet.ts` a program that merges it, which Owlery starts outside the worktree. Where the program is a file of this repository, or needs one, it did not merge there, and the file holds git's own merge of the text. `git checkout --merge -- <path>` has git merge the path again with the program started in the worktree.\n\nRead what each side's records say");
+    write(repo, ".gitattributes", "* merge=own\n");
+    expect(await shown()).toContain("Git's attributes give `docs/notes.md` and `src/greet.ts` a program that merges them, which");
+  });
+
   it("hands the crafter the merge under way, each path in conflict with the base's commits that changed it and the records they changed, or that the base's side names none, and numbers the record after those the head holds (A2)", async () => {
     const { repo, place, base, onto, korean, louder, noted } = await conflicted();
     // A change of a file the merge does not touch, which git lets stand beside it, is no path in conflict.
@@ -116,6 +125,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const { prompt, merge } = await mergeStage(place, base, { onto, drafts: [] });
     expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
     expect(prompt.diff).toBe("");
+    expect(prompt.shown).not.toContain("a program that merges");
     for (const line of [
       `- The base: \`main\`, at the commit \`${noted}\`, which Owlery started to merge into the branch's head \`${onto}\`.`,
       `- The work item's own directory: \`${DIRECTORY}\`, whose records say what this branch's work means.`,

@@ -272,7 +272,8 @@
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
 // which stands in ./screenshots-wait.ts, those of a submodule whose files
-// changed, which stand in ./screenshots-submodule.ts, and the update's, which stand in
+// changed, which stand in ./screenshots-submodule.ts, that of a filter that
+// failed, which stands in ./screenshots-filter.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
 // what its shot shows, and the run then takes the shot once each pane on
@@ -297,6 +298,7 @@ import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure, readsTheInspectionFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
+import { filterViews } from "./screenshots-filter";
 import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
 import { releaseHoldViews } from "./screenshots-release";
@@ -315,8 +317,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const update = updateViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...behind.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>

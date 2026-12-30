@@ -17,11 +17,11 @@ import { execGit } from "./bounded-git";
  */
 export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
 
-/** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+/** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed, with why as their `cause`. `env` is git's environment, the daemon's own where none is given. */
 export function gitSaying(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     execGit(args, { cwd, encoding: "utf8", maxBuffer, env }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
+      if (error) reject(new Error(stderr.trim() || error.message, { cause: error }));
       else resolve({ stdout, stderr });
     });
   });

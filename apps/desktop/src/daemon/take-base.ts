@@ -15,10 +15,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
-import { type CommitBounds, commitRunner } from "./bounded-git";
+import { type CommitBounds, commitRunner, gitLimitMs } from "./bounded-git";
 import { holdsCommit, worktreeHead } from "./commit-reads";
+import { hookEnvironment } from "./git-hooks";
+import { asConfigured, leftByPrograms } from "./git-programs";
 import { unmergedPaths } from "./merge-sides";
-import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
+import { gitBytes, type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { copySays } from "./taken-back-copies";
 import type { BaseFetches } from "./worktree-bases";
 import { gitIn } from "./worktree-git";
@@ -80,11 +82,43 @@ function takenSubject(base: string, branch: string): string {
   return `Merge branch '${base}' into ${branch}`;
 }
 
-/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. */
-function conflictSays(base: string, paths: readonly string[], back: TakenBack | null): string {
+/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. `programs` are the paths whose merge program did not merge them outside the worktree, where the daemon's git starts it (`git-programs.ts`), and where a next try meets the same conflict. */
+function conflictSays(base: string, paths: readonly string[], back: TakenBack | null, programs: readonly string[]): string {
   const at = paths.map((path) => `\`${path}\``).join(", ");
-  if (back !== null && (back.failed !== null || back.copies.length > 0)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}`;
-  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again`;
+  const apart = programs.length === 0 ? "" : `. The program that git's configuration names to merge ${programs.map((path) => `\`${path}\``).join(", ")} did not merge ${programs.length === 1 ? "it" : "them"} outside the worktree, where Owlery starts one: merge the base in a terminal to have it run in the worktree`;
+  if (back !== null && (back.failed !== null || back.copies.length > 0)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}${apart}`;
+  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again${apart}`;
+}
+
+/**
+ * What git says of a filter that cannot write a file the merge brings, asked
+ * for one file of each filter, or null where each can and where git cannot be
+ * asked, which the merge then says. Git fails at such a file in the middle of
+ * its checkout and notes no merge as under way, so what it wrote before cannot
+ * be taken back by the merge, and the file itself is gone. In a main checkout
+ * git starts its filters as it is configured to, and nothing is asked.
+ */
+async function failingFilter(worktree: string, head: string, commit: string, bounds: CommitBounds): Promise<string | null> {
+  // One file of each filter, by the name of its driver.
+  const asks = new Map<string, string>();
+  try {
+    if ((await hookEnvironment(worktree, undefined, { limitMs: gitLimitMs(), ended: bounds.ended })) === undefined) return null;
+    const changed = (await gitBytes(worktree, ["diff", "--raw", "-z", "--no-renames", "--diff-filter=AMT", `${head}...${commit}`])).toString("utf8").split("\0");
+    // A filter converts a file alone, and no link and no submodule.
+    const files = changed.flatMap((entry, at) => (at % 2 === 0 && /^:\d+ 100/u.test(entry) ? [`${changed[at + 1] ?? ""}\0`] : []));
+    if (files.length === 0) return null;
+    const said = (await gitBytes(worktree, ["check-attr", "-z", "--stdin", "filter"], files.join(""))).toString("utf8").split("\0");
+    for (let at = 0; at + 2 < said.length; at += 3) if (!["unspecified", "set", "unset"].includes(said[at + 2] ?? "")) asks.set(said[at + 2] ?? "", said[at] ?? "");
+  } catch {
+    return null;
+  }
+  for (const path of asks.values()) {
+    const asked = await commitRunner(bounds)(worktree, ["cat-file", "--filters", `${commit}:${path}`]);
+    // The merge says itself that it was ended.
+    if (bounds.ended?.aborted === true) return null;
+    if (asked.ended !== null || asked.code !== 0) return asked.ended ?? asked.said;
+  }
+  return null;
 }
 
 /**
@@ -94,7 +128,9 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * stands on that branch. Git runs with the person's identity and none
  * of the repository's hooks (`git-hooks.ts`), under `bounds`, as `bounded-git.ts#commitRunner`
  * states, and nothing is pushed. Before the merge it throws the reason
- * `worktree-stands.ts#whyNoCommit` gives, with nothing merged. Where git stops
+ * `worktree-stands.ts#whyNoCommit` gives, with nothing merged, and a
+ * `ChainStop` where a filter cannot write a file the merge brings
+ * (`failingFilter`). Where git stops
  * in conflict and `conflict` is `takes back`, the merge is taken back, with a
  * copy of what was written in it kept in `kept`, the work item's folder of
  * copies (`merge-take-back.ts#takeMergeBack`), and it throws a `ChainStop` with `conflictSays`, naming
@@ -102,8 +138,8 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * `conflict` is `leaves`, the merge stays under way with each path as git
  * marked it, for the crafter's pass on it (`merge-pass-stages.ts#mergeStage`),
  * and it gives the head before the merge, whole. Where git fails otherwise, a
- * merge under way is taken back the same way, as one a merge driver or a
- * signing program refused, and it throws one with git's words. Either sentence
+ * merge under way is taken back the same way, as one a signing program
+ * refused, and it throws one with git's words. Either sentence
  * names the copy where one stands, and says why where the merge could not be
  * taken back. A merge commit that stands once git ended, as one the bounds
  * ended between its commit and its exit, is given as made, and the merge git
@@ -114,6 +150,8 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const why = await whyNoCommit(worktree, branch);
   if (why !== null) throw new Error(why);
   const before = await worktreeHead(worktree);
+  const fails = await failingFilter(worktree, before, base.commit, bounds);
+  if (fails !== null) throw new ChainStop(`Owlery did not merge \`${base.name}\` into the branch, since a filter of git's configuration cannot write a file the merge brings: ${asConfigured(fails)}`);
   const merged = await commitRunner(bounds)(worktree, ["merge", "--no-ff", "--no-edit", "-m", takenSubject(base.name, branch), "-m", trailers.join("\n"), base.commit]);
   if (merged.code === 0 && merged.ended === null) return null;
   const head = await worktreeHead(worktree);
@@ -125,7 +163,7 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const unmerged = await unmergedPaths(worktree).catch((): string[] => []);
   if (unmerged.length > 0 && conflict === "leaves" && merged.ended === null && (await underWay(worktree)) === "a merge") return before;
   const back = (await underWay(worktree)) === "a merge" ? await takeMergeBack(worktree, kept) : null;
-  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back));
+  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back, leftByPrograms(merged.said).filter((path) => unmerged.includes(path))));
   const failed = `Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`;
   throw new ChainStop(back === null || (back.failed === null && back.copies.length === 0) ? failed : `${failed}; Owlery ${takenBackSays(back)}`);
 }
