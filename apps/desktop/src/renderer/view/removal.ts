@@ -267,7 +267,7 @@ export function daemonWaits(forced: boolean): string {
   return `${waits} Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.`;
 }
 
-/** What the status line says where the daemon did not hear the end and the person closed the dialog that asked for it: the process, what did not come of the press, and the entry that offers the end by force. */
+/** What the status line says where the daemon did not hear the end and the person closed the dialog that asked for it, or opened it again since: the process, what did not come of the press, and the entry that offers the end by force. */
 export function silentBehindDialog(chosen: DaemonEnd, pid: number): string {
   const [not, entry] = chosen === "restart" ? ["restart it", "Restart Daemon…"] : ["quit", "Quit Owlery Completely…"];
   return `Owlery's background process, process ${String(pid)}, does not answer, so Owlery did not ${not}. Choose "${entry}" again to end the process.`;

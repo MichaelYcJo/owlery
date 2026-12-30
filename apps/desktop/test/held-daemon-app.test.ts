@@ -4,11 +4,13 @@
 // of `src/renderer/removal.ts`), in the built app, started in the background:
 // the dialog that names the process and offers its end, Cancel, which ends
 // nothing, and the end with the pane's process, after a restart and before a
-// quit; and what an app says that finds a daemon held at its start. The
-// daemon is the app's own, held by a named pipe: `fixtures/held-at-pipe.cjs`
-// opens one on its thread once its window stands, and at a start its own read
-// of an archive's `manifest.json` does. Each pane's process is the receiver of
-// ./fixtures, so no shell of the person's starts.
+// quit; what an app says that finds a daemon held at its start; and where the
+// answer to a press stands once its dialog was closed, with the main process's
+// answer stood in for. The held daemon is the app's own, held by a named pipe:
+// `fixtures/held-at-pipe.cjs` opens one on its thread once its window stands,
+// and at a start its own read of an archive's `manifest.json` does. Each
+// pane's process is the receiver of ./fixtures, so no shell of the person's
+// starts.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
