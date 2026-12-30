@@ -95,8 +95,8 @@ describe("a stop of a daemon that is slow or at work", () => {
     const dir = runFolder();
     const daemon = await heldDaemon(dir, { named: true, stays: true });
     process.kill(daemon.pid, "SIGTERM");
-    await until(() => (heardSignals(dir) === 1 ? true : undefined), "the stop the daemon began");
-    expect(existsSync(join(dir, "daemon.json"))).toBe(false);
+    // It takes its file away last, once it noted the signal and wrote the line of its stop.
+    await until(() => (existsSync(join(dir, "daemon.json")) ? undefined : true), "the stop the daemon began");
     const said = await refusal(dir, 1500);
     expect(said).not.toBeInstanceOf(DaemonHeld);
     expect(said).toEqual(new Error(`Owlery's background process did not stop. It is process ${String(daemon.pid)}.`));

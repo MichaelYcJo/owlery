@@ -152,9 +152,10 @@ describe("daemonControl", () => {
     const ended = control.end("quit");
     first.fail(new DaemonHeld(7));
     expect(await restarted).toEqual({ held: 7 });
-    await expect(control.daemon()).rejects.toThrow(new Error("Owlery is quitting."));
+    const asked = control.daemon().catch((error: unknown) => error);
     second.open();
     expect(await ended).toBeNull();
+    expect(await asked).toEqual(new Error("Owlery is quitting."));
     expect(calls.filter((call) => call === "start")).toEqual([]);
   });
 
