@@ -276,13 +276,16 @@ describe("the Changes tab in the built app", () => {
     await app.evaluate(`window.holdOfDiff = ${JSON.stringify(refused)}`);
     await app.click("#back .finding .places .open");
     await app.until(`window.heldOfDiff.length === ${String(refused.length)} && ${fileRefused ? "document.querySelector('#changes .finding-reading')" : file}`, "the reads the folder goes under held back, and each other one answered");
-    renameSync(shown.worktree, away);
-    await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
     const says = `[...document.querySelectorAll("#changes .finding-refused, #changes .fix-refused")].map((said) => said.textContent)`;
-    // Each is asked for once more, since a list told that the folder is gone while the first ask was on its way, and then waits for the next change.
-    await app.until(`${says}.length === ${fileRefused ? "2" : "1"} && window.sentOfDiff.every(({ requestId }) => window.answeredOfDiff.has(requestId))`, "the refusals in their halves, with no read on its way");
-    expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
-    renameSync(away, shown.worktree);
+    renameSync(shown.worktree, away);
+    try {
+      await app.evaluate(`(() => { window.holdOfDiff = []; for (const each of window.heldOfDiff.splice(0)) each(); })()`);
+      // Each is asked for once more, since a list told that the folder is gone while the first ask was on its way, and then waits for the next change.
+      await app.until(`${says}.length === ${fileRefused ? "2" : "1"} && window.sentOfDiff.every(({ requestId }) => window.answeredOfDiff.has(requestId))`, "the refusals in their halves, with no read on its way");
+      expect(await app.evaluate(`[...new Set(${says})]`)).toEqual([`The worktree ${shown.worktree} is gone, so Owlery cannot read its changes.`]);
+    } finally {
+      renameSync(away, shown.worktree);
+    }
     await app.until(`${file} && ${fix} && ${says}.length === 0`, "the finding's file and the fix's diff once the folder is back");
     const after = await sent();
     // A refusal of a read that a later ask took the place of is said nowhere.

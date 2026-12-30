@@ -855,6 +855,9 @@ const NEXT_MS = 6 * STATE_MS;
 /** The page's expression that holds once a screen stands in front, as it does once the window has taken the daemon's lists. */
 export const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;
 
+/** Empties the search above the sidebar, which filters the lines and the lists while it holds a letter. */
+const EMPTY_SEARCH = `(() => { const field = document.getElementById("search-field"); if (field.value === "") return; field.value = ""; field.dispatchEvent(new Event("input")); })()`;
+
 /**
  * Presses Escape, as a person closes a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands open, and
  * throws with what stays open where the presses close nothing more or their time has passed. One press that closes nothing
@@ -901,7 +904,8 @@ async function closeLeftOpen(app: BuiltApp): Promise<void> {
  * A file that gives none goes on in the page as it stands, since what it put
  * there before its first case, or the view it opened then, is what its later
  * cases read. The hook presses Escape until nothing stands open
- * (`closeLeftOpen`), and what else the case changed in the page stays.
+ * (`closeLeftOpen`) and empties the search above the sidebar, and what else
+ * the case changed in the page stays.
  *
  * In both, the hook lets go the unsaved edits of the Files tab, over which the
  * window asks before each other file and which a new page takes back from the
@@ -914,8 +918,10 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined, start?: () =
   const hook = async ({ task }: TestContext): Promise<void> => {
     const started = app();
     if (task.result?.state !== "fail" || started === undefined || !alive(started.pid)) return;
-    if (start === undefined) await closeLeftOpen(started);
-    else await started.reload(SCREEN, "a screen in front, once the page was loaded again after a failed case");
+    if (start === undefined) {
+      await closeLeftOpen(started);
+      await started.evaluate(EMPTY_SEARCH);
+    } else await started.reload(SCREEN, "a screen in front, once the page was loaded again after a failed case");
     await letUnsavedEditsGo(started, Date.now() + EDITS_MS);
     await start?.();
   };

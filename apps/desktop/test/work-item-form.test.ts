@@ -720,11 +720,13 @@ describe("the new work item form in the built app", () => {
     expect(calls.filter((call) => !call.startsWith("issue list ") && !call.startsWith("issue view ") && !reads.includes(call))).toEqual([]);
   });
 
-  it("is left at rest by the hook of a file that goes on in the same page, after a case that failed with the keyboard in the Issue field, its list open or, as gh refuses, none: Escape closes the list and then the form, and the next case opens the form", async () => {
+  it("is left at rest by the hook of a file that goes on in the same page, after a case that failed with the keyboard in the Issue field, its list open or, as gh refuses, none, and words in the search: Escape closes the list and then the form, the search is emptied, and the next case opens the form", async () => {
     // The hook as a file that gives no act to start from takes it, called as it is after a case that failed.
     const failed = async (): Promise<boolean[]> => {
-      await app.evaluate("window.__sameWindowPage = true");
+      await app.evaluate(`(() => { window.__sameWindowPage = true; const field = document.getElementById("search-field"); field.value = "no such work item"; field.dispatchEvent(new Event("input")); })()`);
+      await app.until(`document.querySelectorAll("#repositories button[data-work-item]").length === 0`, "no line in the sidebar, as the search holds words that none does");
       await atRestAfterFailure(() => app)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
+      await app.until(`document.querySelectorAll("#repositories button[data-work-item]").length > 0`, "the sidebar's lines again, with the search empty");
       return app.evaluate<boolean[]>(`[window.__sameWindowPage === true, document.getElementById("work-item-dialog").open, document.getElementById("work-item-issue-list").hidden]`);
     };
     await openForm(quiet.repo);
