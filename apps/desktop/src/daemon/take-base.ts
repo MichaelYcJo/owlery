@@ -15,11 +15,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
-import { type CommitBounds, commitRunner } from "./bounded-git";
+import { type CommitBounds, commitRunner, gitLimitMs } from "./bounded-git";
 import { holdsCommit, worktreeHead } from "./commit-reads";
-import { leftByPrograms } from "./git-programs";
+import { hookEnvironment } from "./git-hooks";
+import { asConfigured, leftByPrograms } from "./git-programs";
 import { unmergedPaths } from "./merge-sides";
-import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
+import { gitBytes, type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { copySays } from "./taken-back-copies";
 import type { BaseFetches } from "./worktree-bases";
 import { gitIn } from "./worktree-git";
@@ -90,13 +91,44 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
 }
 
 /**
+ * What git says of a filter that cannot write a file the merge brings, asked
+ * for one file of each filter, or null where each can and where git cannot be
+ * asked, which the merge then says. Git fails at such a file in the middle of
+ * its checkout and notes no merge as under way, so what it wrote before cannot
+ * be taken back by the merge, and the file itself is gone. In a main checkout
+ * git starts its filters as it is configured to, and nothing is asked.
+ */
+async function failingFilter(worktree: string, head: string, commit: string, bounds: CommitBounds): Promise<string | null> {
+  const first = new Map<string, string>();
+  try {
+    if ((await hookEnvironment(worktree, undefined, { limitMs: gitLimitMs(), ended: bounds.ended })) === undefined) return null;
+    const changed = (await gitBytes(worktree, ["diff", "--raw", "-z", "--no-renames", "--diff-filter=AMT", `${head}...${commit}`])).toString("utf8").split("\0");
+    // A filter converts a file alone, and no link and no submodule.
+    const files = changed.flatMap((entry, at) => (at % 2 === 0 && /^:\d+ 100/u.test(entry) ? [`${changed[at + 1] ?? ""}\0`] : []));
+    if (files.length === 0) return null;
+    const said = (await gitBytes(worktree, ["check-attr", "-z", "--stdin", "filter"], files.join(""))).toString("utf8").split("\0");
+    for (let at = 0; at + 2 < said.length; at += 3) if (!["unspecified", "set", "unset", ...first.keys()].includes(said[at + 2] ?? "")) first.set(said[at + 2] ?? "", said[at] ?? "");
+  } catch {
+    return null;
+  }
+  for (const path of first.values()) {
+    const asked = await commitRunner(bounds)(worktree, ["cat-file", "--filters", `${commit}:${path}`]);
+    if (bounds.ended?.aborted === true) return null;
+    if (asked.ended !== null || asked.code !== 0) return asked.ended ?? asked.said;
+  }
+  return null;
+}
+
+/**
  * Merges the base, at the commit given, into the work item's branch in one
  * commit of its own, `--no-ff`, with `takenSubject` as its first paragraph
  * and the trailers as the lines of its second, in the worktree given, which
  * stands on that branch. Git runs with the person's identity and none
  * of the repository's hooks (`git-hooks.ts`), under `bounds`, as `bounded-git.ts#commitRunner`
  * states, and nothing is pushed. Before the merge it throws the reason
- * `worktree-stands.ts#whyNoCommit` gives, with nothing merged. Where git stops
+ * `worktree-stands.ts#whyNoCommit` gives, with nothing merged, and a
+ * `ChainStop` where a filter cannot write a file the merge brings
+ * (`failingFilter`). Where git stops
  * in conflict and `conflict` is `takes back`, the merge is taken back, with a
  * copy of what was written in it kept in `kept`, the work item's folder of
  * copies (`merge-take-back.ts#takeMergeBack`), and it throws a `ChainStop` with `conflictSays`, naming
@@ -116,6 +148,8 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const why = await whyNoCommit(worktree, branch);
   if (why !== null) throw new Error(why);
   const before = await worktreeHead(worktree);
+  const fails = await failingFilter(worktree, before, base.commit, bounds);
+  if (fails !== null) throw new ChainStop(`Owlery did not merge \`${base.name}\` into the branch, since a filter of git's configuration cannot write a file the merge brings: ${asConfigured(fails)}`);
   const merged = await commitRunner(bounds)(worktree, ["merge", "--no-ff", "--no-edit", "-m", takenSubject(base.name, branch), "-m", trailers.join("\n"), base.commit]);
   if (merged.code === 0 && merged.ended === null) return null;
   const head = await worktreeHead(worktree);

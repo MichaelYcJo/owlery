@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitRunner } from "../src/daemon/bounded-git";
+import { type CommitBounds, commitRunner } from "../src/daemon/bounded-git";
 import { sourceFile, sourceFiles } from "../src/daemon/diff-reads";
 import { checkoutsFrom, hookEnvironment } from "../src/daemon/git-hooks";
 import { type ProgramPlace, type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
@@ -713,6 +713,50 @@ describe("the main checkout a program starts in", () => {
     expect(await startsIn(on.worktree)).toBe(on.repo);
     checkoutsFrom(() => [other.repo]);
     expect(await startsIn(on.worktree)).toBe("/");
+  });
+});
+
+describe("a filter that cannot write a file the merge of the base brings", () => {
+  /** A worktree and a base that both went on, the base with new text of a file with no filter, of two with the filter `own`, and a new submodule and a new link that the filter's pattern takes too. */
+  async function brought() {
+    const on = await item();
+    for (const name of ["a.txt", "b.owl", "c.owl"]) put(on.repo, name, "base\n");
+    commits(on.repo, "the files");
+    git(on.worktree, "merge", "--quiet", "--ff-only", "main");
+    put(on.worktree, "own.txt", "own\n");
+    git(on.worktree, "add", "own.txt");
+    git(on.worktree, "commit", "--quiet", "-m", "ours");
+    for (const name of ["a.txt", "b.owl", "c.owl"]) put(on.repo, name, "theirs\n");
+    symlinkSync("nowhere", join(on.repo, "a-link.owl"));
+    mkdirSync(join(on.repo, "a-sub.owl"));
+    git(on.repo, "update-index", "--add", "--cacheinfo", `160000,${git(on.repo, "rev-parse", "HEAD").trim()},a-sub.owl`);
+    const base = commits(on.repo, "theirs");
+    put(on.repo, ".git/info/attributes", "*.owl filter=own\n");
+    const status = (): string => git(on.worktree, "-c", "filter.own.process=", "-c", "filter.own.required=false", "status", "--porcelain", "--untracked-files=no");
+    return { ...on, stood: status(), status, reads: () => readFileSync(join(on.worktree, "b.owl"), "utf8"), merges: (...more: [CommitBounds?]) => mergeBase(on.worktree, BRANCH, { name: "main", commit: base }, [TRAILER], ...more) };
+  }
+
+  it.each<[string, Record<string, string>, string]>([
+    ["is not installed", { "filter.own.smudge": "owl-is-not-there %f" }, "owl-is-not-there"],
+    ["is not installed, and is required", { "filter.own.smudge": "owl-is-not-there %f", "filter.own.required": "true" }, "owl-is-not-there"],
+    ["names a store in a way Owlery does not know", { "filter.own.process": "env git-lfs filter-process" }, "Owlery cannot tell where to start this filter"],
+  ])("has nothing merged where it %s, and the merge is made once it works", async (_, settings, words) => {
+    const on = await brought();
+    on.sets(settings);
+    const said = await on.merges().then(() => "", (error: unknown) => (error as Error).message);
+    expect(said).toMatch(/^Owlery did not merge `main` into the branch, since a filter of git's configuration cannot write a file the merge brings: /u);
+    expect([said.includes(words), said.includes("|| exit 1;"), on.status(), on.reads()]).toEqual([true, false, on.stood, "base\n"]);
+    for (const key of Object.keys(settings)) git(on.repo, "config", "--unset", key);
+    on.sets({ "filter.own.smudge": "cat" });
+    expect([await on.merges(), on.reads()]).toEqual([null, "theirs\n"]);
+  });
+
+  it("is asked for one file, whose length is no matter, and not in a merge that was ended before", async () => {
+    const on = await brought();
+    on.sets({ "filter.own.smudge": 'echo "asked" >> "$OWLERY_CASE_MARKS.each"; cat; head -c 300000 /dev/zero' });
+    const asked = (): number => readFileSync(`${process.env.OWLERY_CASE_MARKS ?? ""}.each`, "utf8").trim().split("\n").length;
+    await expect(on.merges({ ended: AbortSignal.abort() })).rejects.toThrow("Owlery's merge of `main` into the branch failed: the commit was ended");
+    expect([await on.merges(), asked()]).toEqual([null, 3]);
   });
 });
 
