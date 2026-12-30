@@ -6,7 +6,8 @@
 unverified: 1
 item: Phase 1 on the real path: `scripts/checks-wait.mjs`, started within a minute of the opening or the push of another open pull request of this repository, ends at 0 with a line for `check` and one for the workflow `inspection`, or at 1 for a check that failed. Bound: 20 minutes
 answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run needs a pull request that opens during it
-state: open
+state: closed
+closure: ran `node scripts/checks-wait.mjs 2182 2023fccf5aa9e3c20a1d2fa6d7962d7fa5ec252c --until 2026-12-30T11:47:35+09:00 --check check --check inspection` at `8094c55cc1c22ab2594278b8f23413c50c98e3e5`: exit 0 after 39 seconds. It was started at 11:27:35, seconds after the pull request opened, while the job `changes` still ran and `check`, which needs it, had not been listed. It printed a line for `check` and one for `inspection`, and each check it printed as passed was passed on GitHub
 ```
 
 ```aicd
