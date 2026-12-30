@@ -12,7 +12,16 @@
 //   would otherwise take the content unchanged and say nothing. Where the
 //   configuration names one direction of a driver alone, the other is given a
 //   program that changes nothing, since git fails a `required` driver at a
-//   direction it has no program for.
+//   direction it has no program for. A read that only lists what changed
+//   passes over the failure (`failed-filters.ts`).
+// - A filter gets the file's content on its input, and the file's name for
+//   `%f`. One that asks the disk for the file by that name asks the main
+//   checkout, whose file can be another or none. No command says whether its
+//   program does. Two that do are known, `git-annex` and `git-lfs`, and load
+//   no program from the folder they start in, so each starts in the worktree
+//   (`BY_NAME`). A command that the configuration has one of them start, such
+//   as an `annex.freezecontent-command` or an `lfs.extension.<name>.clean`,
+//   starts there with it.
 // - `gpg.program`, `gpg.<format>.program` and `gpg.ssh.defaultKeyCommand` start
 //   there too. Git starts the first two with no shell, by a path alone, so what
 //   it starts is a script of Owlery's own (`starterOf`), which goes to the
@@ -65,6 +74,9 @@ export interface Elsewhere {
   settings: [key: string, value: string][];
   variables: Record<string, string>;
 }
+
+/** The command of a filter that asks the working tree for the file it converts, by the name git gives it: `git-annex`, which reads the file there, and `git-lfs`, which reads its size there. Each word after the program is a name, an option or git's `%f`, so the command starts nothing else. The program is named alone or by its full path. */
+const BY_NAME = /^[ \t]*(?:(\/[\w./+@-]+\/git-)|git[- ])(annex|lfs)((?:[ \t]+(?:%f|[\w-]+))+)[ \t]*$/u;
 
 /** A text as one word of `sh`. */
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
@@ -149,6 +161,15 @@ function moved(command: string, place: ProgramPlace, home: string | undefined, p
     at += hit[0].length - 1;
   }
   return `${made}${command.slice(done)}`;
+}
+
+/** The command `command` of a filter where it is one of `BY_NAME`, which starts in the worktree, or null for any other. A program named alone is the one `PATH` finds from the main checkout, by a full path, so a `PATH` that names a folder by a relative path finds none of the tree. `percent` is that of `moved`, which gave the command. */
+function byName(command: string, main: string, percent: boolean): string | null {
+  const [, at, store = "", words = ""] = BY_NAME.exec(command) ?? [];
+  if (store === "") return null;
+  if (at !== undefined) return command;
+  const program = `git-${store}`;
+  return `owlery_at=$(cd ${quoted(percent ? main.replaceAll("%", "%%") : main)} && command -v ${program}); case $owlery_at in /*) exec "$owlery_at"${words};; esac; echo '${program}: no full path of PATH holds it' >&2; exit 127`;
 }
 
 /** Whether git reads a value as true, null where it is no boolean to git. */
@@ -282,7 +303,8 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
     const marked = required !== undefined && booleanOf(required) === true;
     // Git writes a path for a `%f` of `clean` and `smudge`, and reads `process` as it stands.
     for (const [name, command] of commands) {
-      if (command !== "") given.settings.push([`filter.${driver}.${name}`, there(command, name !== "process")]);
+      const percent = name !== "process";
+      if (command !== "") given.settings.push([`filter.${driver}.${name}`, byName(moved(command, place, home, percent), place.main, percent) ?? there(command, percent)]);
       else if (!marked) given.settings.push([`filter.${driver}.${name}`, "cat"]);
     }
     if (!marked) given.settings.push([`filter.${driver}.required`, "true"]);

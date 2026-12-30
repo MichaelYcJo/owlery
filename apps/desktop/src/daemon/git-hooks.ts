@@ -178,7 +178,9 @@ function* repositoryAt(own: string): Steps<{ linked: boolean; repository: Reposi
  * linked worktree, the folder itself first, so a submodule and any other
  * repository inside a linked worktree count as in it, since a session writes
  * there. Git marks a linked worktree by a `.git` file that names a git
- * directory with a `commondir`; a submodule's names one without.
+ * directory with a `commondir`; a submodule's names one without. A `.git` that
+ * is a link to such a directory marks one too, which `git-annex` puts in the
+ * file's place.
  */
 function* standsAt(folder: string): Steps<Stands> {
   const real = yield* take(realOf(folder));
@@ -189,11 +191,13 @@ function* standsAt(folder: string): Steps<Stands> {
     if (dirname(at) === at) break;
   }
   const pointers = yield* take(textsOf(above.map((at) => join(at, ".git"))));
+  const links = yield* take(textsOf(above.map((at) => join(at, ".git", "commondir"))));
   let own: Repository | null = null;
   for (const [index, text] of pointers.entries()) {
-    const named = /^gitdir: (.*?)[\r\n]*$/su.exec(text ?? "")?.[1];
+    const at = above[index] ?? real;
+    const named = /^gitdir: (.*?)[\r\n]*$/su.exec(text ?? "")?.[1] ?? (links[index] === null ? undefined : ((yield* take(realOf(join(at, ".git")))) ?? undefined));
     if (named === undefined) continue;
-    const { linked, repository } = yield* repositoryAt(resolve(above[index] ?? real, named));
+    const { linked, repository } = yield* repositoryAt(resolve(at, named));
     if (index === 0) own = repository;
     if (linked) return { folder: real, shares: repository.common, repository: own };
   }

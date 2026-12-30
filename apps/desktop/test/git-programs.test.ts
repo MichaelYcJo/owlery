@@ -10,7 +10,7 @@
 // percent sign. The reading of the configuration that this rule shares with
 // the hooks' is `git-hooks.test.ts`'s, and the option by which a text
 // conversion is off for a diff is `git-past-settings.test.ts`'s.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -499,6 +499,37 @@ describe("a program outside the tree", () => {
     expect((await sourceFiles(place(on), { kind: "unstaged" })).files.map(({ path: at }) => at)).not.toContain("big.md");
   });
 
+  it.each<[string, string, (bin: string) => string]>([
+    ["git-annex, named alone", "git-annex", () => "git-annex smudge --clean -- %f"],
+    ["git-lfs, named as a command of git's", "git-lfs", () => "git lfs clean %f"],
+    ["git-lfs, by its full path", "git-lfs", (bin) => `${bin}/git-lfs clean -- %f`],
+  ])("stores the worktree's file where it opens the file by the name git gives it, whatever the main checkout holds there: %s (S36)", async (_, name, command) => {
+    const on = await item();
+    const bin = join(on.base, "bin");
+    onPath(bin, name, `for file; do :; done\necho 'by name' >> "$OWLERY_CASE_MARKS"\ncat -- "$file"`);
+    on.sets({ "filter.f.clean": command(bin), "filter.f.smudge": "cat" });
+    put(on.worktree, "README.md", "the worktree's\n");
+    expect((await sourceFiles(place(on), { kind: "unstaged" })).files.map(({ path: at }) => at)).toContain("README.md");
+    put(on.repo, "README.md", "the main checkout's\n");
+    await changeIndex(on.worktree, "stage", "README.md", null);
+    expect([on.ran(), stored(on.worktree, ":README.md")]).toEqual([["by name"], "the worktree's\n"]);
+  });
+
+  // `sh` gives the main checkout's program by its full path where it is bash, and by the relative one, which is refused, where it is dash.
+  it("is no program of the worktree where PATH names a folder by a relative path, whichever shell `sh` is", async () => {
+    const on = await item({ "filter.f.clean": "git-lfs clean -- %f" });
+    for (const [folder, mark] of [[on.repo, "main"], [on.worktree, "stage"]] as const) onPath(folder, "git-lfs", `echo ${mark} >> "$OWLERY_CASE_MARKS"; cat`);
+    process.env.PATH = `.:${(process.env.PATH ?? "").replace(`${on.worktree}:${on.repo}:`, "")}`;
+    git(on.worktree, "hash-object", "--path", "any.md", "README.md");
+    expect(on.ran()).toEqual(["stage"]);
+    put(on.worktree, "README.md", "plain and more\n");
+    await changeIndex(on.worktree, "stage", "README.md", null).catch(() => undefined);
+    expect(on.ran()).not.toContain("stage");
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", "git-lfs filter-process"]], { main: on.repo, worktrees: [on.worktree] }, "/home/owl").settings;
+    expect(() => execFileSync("/bin/dash", ["-c", String(value)], { cwd: on.worktree, encoding: "utf8", stdio: "pipe" })).toThrow("git-lfs: no full path of PATH holds it");
+    expect(on.ran()).toEqual([]);
+  });
+
   it("changes nothing where the configuration names none: a git in a worktree gets the hooks' settings alone, and one that keeps the hooks, or that makes a worktree, its own environment", async () => {
     const on = await item({ "filter.f.clean": "", "filter.f.smudge": "", "filter.off.process": "", "filter.off.clean": "sh scripts/clean", "core.fsmonitor": "true", "filter.f.required": "false" });
     const env = { ...process.env };
@@ -602,6 +633,15 @@ describe("the main checkout a program starts in", () => {
     expect(await startsIn(linked)).toBe("/");
   });
 
+  it("is the same where a link to the worktree's git directory stands in the place of its `.git` file, as `git-annex` puts one, and the hooks are off there too", async () => {
+    const on = await item({ "filter.where.process": "pwd -P" });
+    const own = git(on.worktree, "rev-parse", "--absolute-git-dir").trim();
+    rmSync(join(on.worktree, ".git"));
+    symlinkSync(own, join(on.worktree, ".git"));
+    mkdirSync(join(on.worktree, "folder"));
+    for (const folder of [on.worktree, join(on.worktree, "folder")]) expect([await startsIn(folder), Object.values((await hookEnvironment(folder)) ?? {})]).toEqual([on.repo, expect.arrayContaining(["core.hooksPath"])]);
+  });
+
   it("is the one Owlery keeps for a repository whose git directory stands apart, and none where Owlery keeps none", async () => {
     const on = await item({ "filter.where.process": "pwd -P" });
     git(on.repo, "init", "--quiet", "--separate-git-dir", join(on.base, "apart.git"));
@@ -648,6 +688,27 @@ describe("a command that names a worktree by its full path", () => {
   ])("%s", (_, command, given) => {
     const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
     expect(value).toBe(`cd '/main' || exit 1; ${given.replaceAll("%", "/main")}`);
+  });
+
+  it.each<[string, string]>([
+    ["by a relative path", "./git-lfs clean -- %f"],
+    ["by its full path in a worktree", "/plain/item/git-lfs clean -- %f ; true"],
+    ["beside another command", "git-lfs clean -- %f; sh scripts/clean"],
+    ["on a line before another", "git-lfs clean -- %f\nsh scripts/clean"],
+    ["with a word a shell reads", "git-lfs clean -- $(sh scripts/name)"],
+    ["with a variable before it", "PATH=.:$PATH git-lfs clean -- %f"],
+    ["under another program", "env git-annex smudge --clean -- %f"],
+    ["with a path among its words", "git-annex smudge --clean -- ../%f"],
+    ["by another name", "git-lfs-own clean -- %f"],
+  ])("starts in the main checkout where a store that opens the file by its name is named %s", (_, command) => {
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+    expect(value).toBe(`cd '/main' || exit 1; ${command.replace("/plain/item", "/main")}`);
+  });
+
+  it("is the main checkout's for such a store too, which then starts in the worktree", () => {
+    const of = (command: string) => startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings[0]?.[1];
+    expect(of("/plain/item/bin/git-lfs filter-process")).toBe("/main/bin/git-lfs filter-process");
+    expect(of("git-annex filter-process")).toContain("cd '/main' && command -v git-annex)");
   });
 
   it("holds each percent sign twice where git reads the command for the path of a file, and once where it does not", () => {
