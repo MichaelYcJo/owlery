@@ -40,6 +40,16 @@ red: the cases failed against the mutation (exit 1) (122.0s)
 
 **The suites run at `a4cb1f293`**, in `apps/desktop` through `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs`: `pty`, `machine-dialog`, `keyboard-place`, `daemon-panes-sessions`, `daemon-panes-claude`, `daemon-resume`, `terminal-input` and `ready-setup-run-pty`, with the probe, `Tests  110 passed (110)`. The first three again under `OWLERY_TEST_SLOW=1`, `Tests  50 passed (50)`. They are the files the plan names and those that send a size, relaunch a pane or start a terminal session. Every other file that reads the change is the row of `gaps.md`.
 
+**The start the system refuses, taken after round 1.** The two cases, against the code before the change, with the two titles filtered by their words "the system refuses":
+
+- `agentic red --from 6a1703b20 --tests "node scripts/test-in-electron.mjs test/daemon-panes-sessions.test.ts test/daemon-creation-panes.test.ts -t 'the system refuses'" src/daemon/pty.ts src/daemon/daemon-panes.ts src/daemon/daemon-creation.ts`: red with the paths as `6a1703b20` holds them, green at `937919663`. The start was never answered, and its throw was uncaught. The creation was answered with the error `posix_spawnp failed.`
+
+On the real path, a built-app case of the scratch folder made node-pty's helper not executable while it pressed "+ Shell" and then Create, beside a shell that ran:
+
+- The status line said "The system started no process (posix_spawnp failed). Too many processes or terminals may be open. Close some, and try again.", and the strip kept its one tab.
+- Create opened the new work item's view with one ended tab, which showed the same sentence.
+- With the helper executable again, "+ Shell" opened a second tab there. The daemon's process was the same at both ends, and the page had not loaded anew.
+
 Cases that drive another program:
 
 - `apps/desktop/test/pty.test.ts` "takes a size that comes once its terminal has closed and before the exit is told": the size at line 129 stands on the closed terminal of an ended program, shown reached by node-pty's own "close" at line 126, and the case asserts at line 136 that the terminal had closed and the exit was not yet told; the read of the exit's code at line 137 stands on the told exit, shown reached by the wait for it on the same line
