@@ -134,7 +134,7 @@ describe("the dialog of a repository's shared workflows in the built app", () =>
     await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

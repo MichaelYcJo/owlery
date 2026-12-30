@@ -151,7 +151,7 @@ describe("the usage meter and its panel in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("shows the room of the account the pane in front names, the work item's where a place stands in front of the panes, and the default's on a screen with no work item's view, as a filled track, its share and a tooltip naming the account, the window and the value's age (S1, S2)", async () => {
     await meterOf("Home");
