@@ -93,6 +93,11 @@ The change lets the page that loaded meanwhile ask how the quit ended. It was no
 
 With it goes a case in `apps/desktop/test/daemon-control.test.ts`: a quit whose stop fails gives its sentence to `quitAnswer`, asked before the stop failed and after.
 
+```aicd
+verdict: deferred #2192
+answer: The silence stays for #2192, by the rule on a chain of three findings, and no code of the diff is taken. The sentences it made false are true now: the dialog promises the status line for a process that does not answer, in the code, its case and both editions of `docs/design.md`, where the sentence on the closed dialog names the same condition; lines 9 and 10 of `changelog.md` say how long Owlery waits, what its window can go on saying after a quit and after a restart, that the process ends by itself and that the same entry chosen again quits or restarts; and the step `says` of `user-flow.md` says the same. Cases that drive another program: none in `apps/desktop/test/view-removal.test.ts`: it compares sentences.
+```
+
 ## Confirmations
 
 ```aicd
