@@ -94,6 +94,11 @@ frame/design.md H2 and its third row of *Rule changes*: the same exception, the 
 A case in test/head-runs.test.ts beside the one of A21: runs of `workflow_dispatch`, `repository_dispatch` and `schedule`, and of `dynamic` with the path `dynamic/agents/x`, failed and running, count for nothing, and one of `dynamic` with `dynamic/github-code-scanning/codeql` counts.
 ```
 
+```aicd
+verdict: fixed 327c2e1adb5feb9e9b3dcf8b99fda692855ed655
+answer: One function, `head-runs.ts#counts`, says whether a run counts for a pull request, and `runsIn` leaves out each run that does not once it has judged that the answer is whole. So the word (`runChecksOf`), a merge given to Owlery (`headRunsOf`), the older runs and the times of runs that `merge-runs.ts#runsForMerge` judges, and the wait of a base's turn and of a check GitHub does not list (`runUnended`) all share it, as the orchestrator decided. It leaves out `workflow_dispatch`, `repository_dispatch`, `schedule`, and `dynamic` whose path does not stand under `dynamic/github-code-scanning/`. An event Owlery does not know and a `dynamic` with no path count, since a needless wait costs less than a merge that did not wait. No event was found for which a merge should wait though GitHub does not list it. The replaced code handled a run of any event, an answer that is not whole and one that is no list: the first is what changed, and the other two stand. `docs/architecture.md` and `docs/aicd.md` say it in both editions, the turn of a base at `90954c68c`, and so does the changelog. Survivor of the mutation run: `event !== "dynamic" ||` taken out, which got the case of a `pull_request` run with a path, and is red since. The search of the evidence line prints 31 files at HEAD. The sentences read there that this fix does not change say which run a function reads and not which counts, or cite `runUnended` or `headRunsOf`, whose own comments say it. What a search for "workflow run" does not find stands unread. Left for the orchestrator: `frame/design.md` H2 and the row of *Rule changes*.
+```
+
 ### 2. A workflow that could not start is told again each time a listed check runs or one call fails, and forgets that you handed it on
 
 ```aicd
@@ -248,6 +253,11 @@ The sentences:
 The cases: test/watch-run-checks.test.ts, a failed run told once over a list that goes green, running and green, with `taken` set on it between; the same over a call that fails; test/run-checks.test.ts, which gives `RunChecks` a `RunsKept` and an id.
 ```
 
+```aicd
+verdict: fixed 5c36ab1452c7d56ea6b3bcfa3ea3545d6480e509
+answer: The daemon keeps GitHub's last answer on the runs of each work item's newest head (`run-checks.ts#RunsKept`), one answer for a work item, and forgets it once the pull request is not open, the work item is archived or it left the lists. `failuresAfter` keeps the stored event of a run that failed in that answer (`ofHead`) while a listed check runs or failed, or the call failed, and lets it go once GitHub gives the run otherwise or the head moved. In place of the record's `standing`, which each reader of `among` passes on, `judgeFailures` reads the kept answer itself, so every place that stores a read has it with no value to thread. A merge judges a fresh answer alone (`RunChecks.forMerge`), and a kept one lets none in, which `run-checks.test.ts` holds. The replaced code handled a list that owes no run, an answer, and a call that failed or did not read: the first two store as before, and the third goes on from the kept answer where one came at that head. With `ofHead` empty, with the kept answer left unread and with nothing forgotten, the new cases of `watch-run-checks.test.ts` are red. One gap stands in `gaps.md`: a head that comes to hold more than 100 runs keeps what the daemon read before.
+```
+
 ### 3. One call that fails while a workflow run goes on tells the person that the work item finished
 
 ```aicd
@@ -267,6 +277,11 @@ The fix is the one of finding 2, whose `taken` goes on from the last answer at t
 run-checks.ts#RunChecks.taken, as finding 2 gives it:
     this.last = { head, checks: checks ?? this.kept.at(this.workItemId, head) };
 The case: test/watch-run-checks.test.ts, a run that goes on, a call that fails and a run that ended and passed, with [[FINISHED]] told once, after the last.
+```
+
+```aicd
+verdict: fixed 5c36ab1452c7d56ea6b3bcfa3ea3545d6480e509
+answer: The kept answer of finding 2 stands where the call for the runs fails, so a run that goes on reads "Checks running" through it, and "Finished" is told once, when the run ended. `watch-run-checks.test.ts` holds it with the notifications the daemon made. A daemon that started since has no answer to go on from, and `gaps.md` says what a failed first call then costs. The round's note on `chain-pull-request-merge.test.ts:71` is answered at `f2ad06816`: the case now counts every read of the runs before the merge and is red where the adoption asks twice. Cases that drive another program, of this pass: `watch-run-checks.test.ts` "is not said to have passed": the failed answer at 114 stands on the stored word shown at 112 and on the closed window shown at 113, the read at 116 on further reads shown at 115, the end on the daemon's own exit shown at 118; the same file, "has what GitHub gave of its runs kept": the answer at 127 stands on the stored word shown at 124, the read at 129 on the forgotten answer shown at 128; the same file, "keeps its event while", both rows: the answers at 237, 240 and 244 stand on the words shown at 235, 238 and 242 and the closed window shown at 236, the reads at 243 and 248 on those shown at 242 and 246, and the read at 249 on the notice shown at 247; `chain-pull-request-merge.test.ts:71`, the read of the calls stands on the merge the case awaited; none in `check-failures.test.ts`, `head-runs.test.ts` and `run-checks.test.ts`, functions called with values, and `chain-run.ts`, which hands out the calls its stand-in noted.
 ```
 
 ## Confirmations
