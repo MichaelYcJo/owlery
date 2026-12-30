@@ -118,4 +118,4 @@ Of phase 5, what the lists say of a merge that waits for the person's words:
 
 - Once Owlery's commit of the words stands, and while GitHub answers no read, the lists can still say that the merge waits for that commit, since they keep the counts of the last read. The read that GitHub answers ends it, and nothing is lost. Read, not run.
 - Between a second word and the end of the next try of the commit, the lists name the first word alone.
-- Where nothing starts in the work item and a change of its route waits too, the lists say that the merge waits for the route's commit, which Owlery does not try then. The sentence that names why nothing starts comes from the watch's read, and the lists put the route's in its place. Read, not run.
+- Where the person removes the work item's folder by hand while a change of its route waits, the lists say that the merge waits for the route's commit, which Owlery does not try then, until the next read that GitHub answers, five minutes later at most where it answers. They then say that the folder is gone and that the merge is the person's. Nothing is lost. Run in round 8.
