@@ -54,7 +54,7 @@ Read on 2026-12-30 from the branches of the worktrees beside this one and from t
 
 ## Operational impact
 
-No migration, no new setting and no new dependency. The daemon makes one more call of `gh` at a read of an open pull request whose checks all passed or that lists none, 12 an hour for each such pull request at rest. While every listed check has passed and a workflow run still goes on, it reads that pull request every 30 seconds in place of every five minutes, with a merge of Owlery's up to 840 calls an hour for as long as that lasts (`frame/grounding.md` F22). A merge asks one call more only where an older run of a workflow failed behind a newer that passed. This work carries no version move.
+No migration, no new setting and no new dependency. The daemon makes one more call of `gh` at a read of an open pull request whose checks all passed or that lists none, 12 an hour for each such pull request at rest. While every listed check has passed and a workflow run still goes on, it reads that pull request every 30 seconds in place of every five minutes, with a merge of Owlery's up to 720 calls an hour for as long as that lasts (`frame/grounding.md` F22). A merge asks one call more only where an older run of a workflow failed behind a newer that passed. This work carries no version move.
 
 ## Judgments of the run
 
