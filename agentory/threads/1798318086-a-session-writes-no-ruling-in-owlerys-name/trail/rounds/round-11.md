@@ -146,6 +146,11 @@ The texts that change with it:
 - `gaps.md:90`: the bullet goes.
 - `changelog.md`, after the sentence that ends "until then": "Where Owlery cannot commit your change, as where git refuses it, the chain stops and says why, and opens no pull request."
 
+```aicd
+verdict: fixed 3d2a724e6
+answer: The round's shape: `commitForChain` asks after the commit whether a change still waits, and the turn opens again or the chain stops with the reason. Three things differ from the paste-ready text. The sentence of the stop also tells the person to start the chain again. The start for the merge of the base is refused while a change waits (`daemon-chain-start.ts#ChainStartSubject.beginChain`), since a chain stopped there would stay stopped once the change was committed. A change to the direct route taken in the chain's turn stops the chain, which had declared a directory and run the whole route. The paths out of `commitForChain`: no change waits, held by `chain-route-change.test.ts`; the direct route, held by "stops the chain where the person changed the route to the direct one"; a later change, held by "commits a second change of the route"; a session at work, held by "holds a change of the route for a session"; a refusal of git and a gate, held by "stops the chain at a cleared head"; a file somebody else changed, held by "stops the chain before any stage where it is a change of the route that waits instead". A run that ends, an archived or a merged work item, a pane's stage and records a stage left have no case that asks for them here: the first three open the turn again and end at its top, and the last two take the path of the gate, read and not run. The texts the finding names are changed. `gaps.md` *Not done* holds the chain in a pane, which still goes on at the old route. Cases that drive another program: `apps/desktop/test/chain-branch-name.test.ts` "stops the chain before any stage where it is a change of the route that waits instead": the start stands on the refused try, shown reached by the wait in `waits`, and the reads on the stopped chain; "stops the chain at a cleared head": each start stands on the wait for `routeOwed` or on the chain's sentence before it, and the reads on that sentence or on the chain at rest; "commits a second change of the route": the second change stands on the held commit of the first, shown reached by the wait on `held.waiting`, and the read on the chain at rest; "stops the chain where the person changed the route to the direct one": the change stands on the turn that asks for the commit, shown reached by the wait on `asked`, and the reads on the stopped chain; `apps/desktop/test/daemon-bring-up.test.ts` "starts no chain for the merge of the base while a change of the route waits": the change stands on the held test of the merge, the release on the refused try, and the reads on the answer to `readLists`
+```
+
 ### 2. Four cases of the suite fail since the bring-up of the base refuses a work item whose merge the person keeps
 
 ```aicd
@@ -229,6 +234,11 @@ diff --git a/apps/desktop/test/daemon-wait-stop.test.ts b/apps/desktop/test/daem
      // The start's read of the paths no commit holds, one of its checks.
      const starting = heldGit(cleanups, made.base, `case "$*" in "--no-optional-locks status "*" -z --untracked-files=all") true;; *) false;; esac`);
      const bringsUp = daemon["parts"].chainStart.startBringUp(1, { name: "main", commit: git(made.repo, "rev-parse", "main").trim() });
+```
+
+```aicd
+verdict: fixed 02380b9c5
+answer: The diff of the record as it stands. A search for `startBringUp`, `beginChain` and `delegatedMerge` over the test files finds no other case that asks for such a start or merge without the choice: `daemon-bring-up.test.ts` and its neighbours take their work items from `bring-up-world.ts` and `merge-pass-world.ts`, which store the merge as given, and `release-merge.test.ts` hands `stands` to each call. Cases that drive another program: `apps/desktop/test/chain-start-beside.test.ts` "is refused after a change of the route", whose change alone names another destination, and none in the other changed cases, which store the choice before anything runs
 ```
 
 ## Confirmations
