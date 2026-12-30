@@ -1,13 +1,16 @@
 # Inspection: 1798318088-the-background-work-stays-while-a-check-runs
 
-This run audits the second pull request, phases 2, 4 and 5, as a first run does, since the commit the block before it names is no ancestor of this branch. It reads the issue against both parts. The rows of the first part's inspection stand in this file at the merge of the first pull request.
+The audit of the second pull request, phases 2, 4 and 5, ran at `e7ac21c01` as a first run does, since the commit the block before it names is no ancestor of this branch. It read the issue against both parts. The run at `36a5de37a` read what that commit alone changed, which is no code: the first three rows of *Claims re-run* are its own, and the other rows stand from the audit at `e7ac21c01`. The rows of the first part's inspection stand in this file at the merge of the first pull request.
 
 ## Claims re-run
 
-`<scratch>` is the inspector's scratch directory. Each command ran in `apps/desktop` of a clone of the inspector's own there, at the audited commit, and each break was made there. The probes are `test_tmp_inspect_begun.test.ts` and `test_tmp_inspect_dirs.test.ts` of that clone.
+`<scratch>` is the inspector's scratch directory. Each command ran in `apps/desktop` of a clone of the inspector's own there, at `e7ac21c01`, and each break was made there. The probes are `test_tmp_inspect_begun.test.ts` and `test_tmp_inspect_dirs.test.ts` of that clone.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
+| A merge or a release that Owlery's last look found waiting for the person alone keeps nothing running | `changelog.md:9` | read: `src/daemon/watch-waits.ts` `judged`, `onItsWay`, `mergeWait`, `comesUnjudged`; `src/daemon/pull-request-watch.ts` `holdKept`, `withFailedRead`; `src/daemon/daemon-release-close.ts` `goesOn`; `src/daemon/release-close-stops.ts` `closeWait` | holds. A look that judged a merge to be the person's ends its wait, each named hold survives a later failed look, and each stop of a release ends its wait. An hour of failed looks is no such finding, so the merge it leaves unread is no longer spoken of. A step taken or a decision read while GitHub does not answer ends the person's part, and `changelog.md:25` says that the process stays then. A hold with no name gives way to the hour of failed looks, as `gaps.md` says, and there the last look found nothing |
+| A release whose close has not begun, and that waits for a pull request into its branch that is no work item's, keeps the process for the six hours, and the notification says that the close still waits for it | `changelog.md:24` | read: `src/daemon/release-close.ts` `closeOwed`, `src/daemon/daemon-release-close.ts` `goesOn`, `test/daemon-stay-release.test.ts:79`; and the probe `test_tmp_inspect_begun` of the audit at `e7ac21c01`, whose code is the one of HEAD | holds: before the close has begun the wait is no stop, and the case at the limit passed in the broad run. Once it has begun the wait is the stop `held`, which ended the process as `idle` in the probe, and the sentence no longer speaks of that |
+| Rows 3 to 6 of *Not verified* are closed by the broad gate at `e7ac21c01`: exit 0, but for the 18 files a person runs | `gaps.md`, *Not verified* | read: `trail/gate.md`, its last run, and `git log --name-only e7ac21c01..36a5de37a` | holds: the run passed at that commit and names 18 files skipped whole, and only this work item's records follow it |
 | Close of `round-9#1`: the case of a step marked taken whose commit a hook refuses fails in its old text, and passes in the new one | `trail/rounds/round-9.md`, finding 1 | `node scripts/test-in-electron.mjs test/watch-merge-unread.test.ts`, with the file as `d6869b9ec` holds it and as HEAD does | holds: the row of the refused step failed in the old text, and the file passed in the new one. The new text still asks for the hour once, for no other notice, and for no merge |
 | Close of `round-9#2`: the case of a reversal fails in its old text, and passes in the new one | `trail/rounds/round-9.md`, finding 2 | `node scripts/test-in-electron.mjs test/daemon-record-reads.test.ts`, with the file as `d6869b9ec` holds it and as HEAD does | holds: "expected [ 'error', 'inbox', … ]" in the old text, passed in the new one |
 | The first judged clause for `413f97be1`: each behaviour the fix speaks of is held by a case | `413f97be1` | read: `test/watch-merge-unread.test.ts:145` to `:185`, `test/daemon-record-reads.test.ts:136` to `:185` | holds: the commit changes no code. Each act and read of the two cases waits for the state it stands on: the hold gone from the lists, the notice of the hour, and the list with the moved head |
@@ -18,7 +21,6 @@ This run audits the second pull request, phases 2, 4 and 5, as a first run does,
 | The breaks of the release's wait: a stop of the person's, work still to merge, and who ends the hold on a merge | `trail/phases/phase-2.md`, *The breaks* | `agentic mutate src/daemon/daemon-release-close.ts`, three breaks, over `test/release-close-stays.test.ts` | holds: three red |
 | What the daemon stopped waiting for goes first, and the one notice counts it | round 6, and `docs/architecture.md:918` | `agentic mutate src/daemon/daemon-notices.ts`, two breaks, over `test/daemon-notices.test.ts` | holds: two red |
 | The read of the watch that finds no cleared inspection has the branch read anew, once | `trail/rounds/round-8.md`, finding 1 | `agentic mutate src/daemon/daemon-pull-request.ts`, two breaks, over `test/daemon-stay-persons.test.ts -t "ends where the base"` | holds: two red |
-| A release that waits for a pull request into its branch that is no work item's keeps the process for the six hours | `changelog.md:24` | the probe `test_tmp_inspect_begun`: the settle's pull request open with its check running, no client, and then somebody else's pull request #1002 opened into the branch | does not hold once the close has begun: the close stopped as `held`, the person was told "The pull request waits for you", and the daemon asked to exit as `idle` |
 
 No run left a path in the clones that git lists, beside the probes.
 
@@ -57,4 +59,11 @@ target: e7ac21c017766e580a69b6f8c872abab4366d7ca against 2be3e510097694919998ef5
 confirms: round-9#1
 confirms: round-9#2
 Verdict: withheld reason: (1) `changelog.md:24` says a release that waits for a pull request into its branch that is no work item's keeps the process for the six hours, and that the notification then says the close still waits for it, while once the close has begun, as with its settle's pull request open, `apps/desktop/src/daemon/release-close.ts` `closeOwed` makes that wait the stop `held`, so `apps/desktop/src/daemon/daemon-release-close.ts` `goesOn` keeps no process: the person is told "The pull request waits for you" and the process ends after a minute; the sentence holds only before the close has begun, as `gaps.md` says of the same limit; (2) `changelog.md:9` says what Owlery shows as waiting for you keeps nothing running but for the cases *What to know* names, while a merge whose reads failed for an hour shows as waiting for the person (`apps/desktop/src/shared/line-state.ts` `lineState`, `apps/desktop/src/shared/merge-left.ts` `HOLDS.unread`) and keeps the process to the six hours (`apps/desktop/src/daemon/watch-waits.ts` `mergeWait`, `docs/architecture.md:34`), and *What to know* names of it only the case of Owlery opened with no network
+```
+
+```aicd
+target: 36a5de37af373d143e8c09fccb61c6a2a1df4fa2 against 2be3e510097694919998ef542ad2549b9350a649
+confirms: round-9#1
+confirms: round-9#2
+Verdict: cleared
 ```
