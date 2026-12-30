@@ -122,6 +122,13 @@ state: closed
 closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `39d57c724fe1a9214e57da7f874845eab4a35f4f`: exit 0, `filter` reads `session: []`, `daemon: ["main"]`, `byHand: ["stage"]`; with the launch's two switches taken out, `session` reads `["stage"]` and the run fails
 ```
 
+```aicd
+unverified: 16
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 12
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
@@ -130,6 +137,7 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 - **A file of the worktree that git's configuration includes is refused a crafter's commands and not its file tools**, whose rule names `.git` and `.gitattributes` alone (`role-grants.ts#verdictOn`). A configuration has to name one linked worktree by its full path for it, as a row of `frame/design.md` *Cases left out* says, which names #2086.
 - **Four kinds of include are not among the files a crafter's commands are refused**: a path that opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads; one in a submodule's own configuration; one that a person adds while the session runs, since the files are read as it starts; and one whose path goes through a link in the git folder or the worktree, since a command can put its own folder or file in the link's place. #2207 of the same release takes the last.
 - **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
+- **A failure that the suite keeps for the daemon names no branch where `HEAD` is on none.** `apps/desktop/scripts/kept-failures.mjs` reads the branch from `HEAD`, and `scripts/gate-course.mjs` hands the suite no `OWLERY_GATE_BRANCH`. A check runs on the work item's branch today, so nothing is lost. In the checkout of #2212 the daemon's count of the branches a case failed on would miss each of its gates.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.

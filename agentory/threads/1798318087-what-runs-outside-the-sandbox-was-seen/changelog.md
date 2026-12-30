@@ -51,3 +51,9 @@ Issue #314 again. Before an agent built a phase or made a fix, Owlery told it wh
 - **A command that needs the internet, or writes outside the worktree and the agent's own scratch folder, is refused in the sandbox.** The agent is then told to find the test files by a search, to run those, and to say so in the work item's closing memo. The full run of the tests before the pull request is not affected.
 
 A repository that names no such command sees no change.
+
+## A check that runs in the work item's worktree is told the branch
+
+Issue #2028. Owlery runs a repository's checks, the broad gate among them, in the work item's worktree.
+
+- **The command of a check gets the variable `OWLERY_GATE_BRANCH`**, which holds the name of the work item's branch. A script of yours that looks up something by the branch can read it from there, also where git stands on no branch. Today a check runs on that branch, so the variable names what git says too. A command that does not read the variable runs as before, and no agent gets it.
