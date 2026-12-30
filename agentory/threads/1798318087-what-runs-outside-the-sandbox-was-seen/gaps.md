@@ -28,27 +28,43 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 
 ```aicd
 unverified: 4
+item: Phase 3 on the real path, which answers Q3 of frame/questions.md: this repository's Tests reading paths command runs in a crafter's session under Claude Code's sandbox
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes: exit 0, and the printed listing object reads "code": "0" and names apps/desktop/test/tests-reading.test.ts
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `2c6b7bbbe`: exit 0. The real Claude Code ran as a crafter's session under its sandbox, against a stand-in model that gives fixed commands, and the printed `listing` object read `"code": "0"` with `apps/desktop/test/tests-reading.test.ts` among `printed`. Two runs before it failed at the case's own probe of a terminal, whose input had become a socket; the listing had answered in both
+```
+
+```aicd
+unverified: 5
+item: The whole suite, the built-app files among it, and the repository-wide typecheck over phase 3
+answerer: the broad run: the first broad gate of the pull request of phase 3
+state: closed
+closure: ran `agentic gate` at `bc89471b7a0cb1aa09d17d1d366328a5290efcc5`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 6
 item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 7
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 5
+unverified: 7
 item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 9 and the fix pass on round 12
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 6
+unverified: 8
 item: S1 on the real path once more, since phases 7 and 9 and the fix pass on round 12 changed how a linked worktree and its programs are read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
 state: open
 ```
 
 ```aicd
-unverified: 7
+unverified: 9
 item: Every built-app file but the seven whose window shows what the fix pass on round 12 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
 answerer: the broad run
 state: open
@@ -56,7 +72,10 @@ state: open
 
 ## Not done
 
-- **Phases 3 to 6, 8 and 10 of `frame/plan.md` are not built.** Phases 7 and 9 are one pull request, and 8 and 10, on the other programs git's configuration names, are one more. Phase 3, the listing of the test files (S13 to S15), is a pull request of its own, and phases 4 to 6, where a check runs (S16 to S31), are another. Until those merge, Owlery still runs the command of `Tests reading paths` and each check's command in the work item's worktree.
+- **Phases 8 and 10 of `frame/plan.md`, on the other programs git's configuration names, are not built.** They are the next pull request.
+- **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
+- **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
+- **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **A hook still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names the main checkout's `post-checkout`. A hook of a hooks folder that a relative path names, and one the configuration names by a relative command, runs there as the stage committed it. The row names #2086.

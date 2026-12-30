@@ -1,8 +1,10 @@
 // The test files of the desktop app's suite that read given paths, the
 // command `Tests reading paths` of this repository's `agentory/config.json`
-// names. The daemon runs it in a work item's worktree before a build or a fix
-// pass, over the paths changed since the newest building stage ended, and a
-// crafter runs it over the paths its own change touches.
+// names. A crafter's session runs it, once the last commit of its build or
+// fix pass stands, over the paths changed since the newest building stage
+// before it ended, by the line its prompt gives
+// (`apps/desktop/src/daemon/chain/prompts.ts#listingLine`). The daemon does
+// not run it.
 //
 //   node apps/desktop/scripts/tests-reading.mjs <path>...
 //
@@ -44,8 +46,10 @@
 // starts the whole bundle, the main process and the daemon with the window.
 // So for a given path that the import graph of an entry `build.mjs` bundles
 // reaches, the listing names every file of the layer `app`
-// (`layers.mjs#filesByLayer`), and their run in one batch is the heavy
-// command `test:app`, which `Check inputs` gives its own input (issue #854).
+// (`layers.mjs#filesByLayer`, issue #854). A phase and a fix pass run of them
+// those docs/testing.md *The runs of a work item* gives them, and never all:
+// the run of all in one batch is the heavy command `test:app`, which no phase
+// owes (issue #2025).
 // The entries are the strings of each `entryPoints` of `build.mjs`, read with
 // TypeScript's parser, and the graph is `import-closure.mjs`'s.
 //
@@ -233,7 +237,7 @@ export async function testsReading(paths, { desktop, top, readers = [SUITE_READE
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = process.argv.slice(2);
-  // A stage's prompt quotes the first line a listing that failed printed (`apps/desktop/src/daemon/build-stages.ts`), so the error stands on one line, before any other.
+  // A crafter whose run of the listing failed quotes the line that says why (`apps/desktop/role-bundle/skills/verify/SKILL.md` *Scope: cheap and often, broad and once*), so the error stands on one line, before any other.
   const files = await testsReading(paths, { desktop: DESKTOP, top: TOP }).catch((/** @type {unknown} */ error) => {
     process.stderr.write(`${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}\n`);
     process.exit(1);

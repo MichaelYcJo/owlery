@@ -19,7 +19,7 @@ import { installedApps } from "../src/main/openers";
 import { CARD_LEAVE_MS, CARD_SHOW_MS } from "../src/renderer/view/pane";
 import { formPlanOf } from "./built-app";
 import { KEYS } from "./built-app-presses";
-import { withNotes } from "./pointer-notes";
+import { moveOffLink, withNotes } from "./pointer-notes";
 import { pause, until, within } from "./waits";
 import {
   app,
@@ -381,8 +381,9 @@ describe("a terminal pane's basics in the built app", () => {
       // The app is kept from reading that the pointer left the card, so it keeps a card it should drop.
       await app.evaluate(`void window.addEventListener("mouseleave", (window.__cardKept = (event) => { if (event.target.id === "link-card") event.stopImmediatePropagation(); }), true)`);
       try {
+        // The card came over the resting pointer, and the terminal takes the link away once the browser says that the pointer left it. A page still at the card's drawing hears of that with the harness's first move, before the move itself, and any other page before the notes begin (issue #2093).
         // A bound shorter than `STATE_MS` whose running out is the fact.
-        await expect(pointAway(undefined, { ms: 1_000 })).rejects.toThrow(/^the window never showed no link under the pointer, and no card; in the \d+ ms since the harness began to take the pointer off every link, the page saw at \d+ ms a move /);
+        await expect(pointAway(undefined, { ms: 1_000 })).rejects.toThrow(/^the window never showed no link under the pointer, and no card; in the \d+ ms since the harness began to take the pointer off every link, the page saw at \d+ ms (?:the link under the pointer went; at \d+ ms )?a move of the pointer to \d+, \d+, which the harness sent; /);
         await expectCard(true);
       } finally {
         await app.evaluate(`void window.removeEventListener("mouseleave", window.__cardKept, true)`);
@@ -453,7 +454,7 @@ describe("a terminal pane's basics in the built app", () => {
       const [x, y] = [Math.floor(elsewhere.x), Math.floor(elsewhere.y)];
       await pointerEvent({ type: "mouseMove", x, y });
       await app.until(`!(${OVER_LINK})`, "no link under the pointer, at the move");
-      expect(await missedCard()).toMatch(new RegExp(`which the harness sent; at \\d+ ms a link came under the pointer; at \\d+ ms a move of the pointer to ${x}, ${y}, which the harness did not send; at \\d+ ms the link under the pointer went$`));
+      expect(await missedCard()).toMatch(new RegExp(`which the harness sent; at \\d+ ms a link came under the pointer; at \\d+ ms ${moveOffLink(`a move of the pointer to ${x}, ${y}, which the harness did not send`)}$`));
     });
     await restBeforeTheCard(async () => {
       await pointerEvent({ type: "mouseLeave", x: 0, y: 0 });

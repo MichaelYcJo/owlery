@@ -189,7 +189,7 @@ describe("the keyboard over a draw of the window in the built app", () => {
     await app.until(`document.querySelectorAll("#inbox-lines button.line").length === 3 && document.querySelectorAll("#inbox-lines .draft").length === 2 && document.querySelector(${JSON.stringify(FAILED_TAG)}) && document.querySelector("${COPY}")`, "the inbox with its lines and its groups");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

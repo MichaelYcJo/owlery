@@ -44,7 +44,7 @@ export const SUITE_READERS = {
   "docs/testing.md": ["apps/desktop/test/load-rule.test.ts"],
   "docs/testing.ko.md": ["apps/desktop/test/load-rule.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
-  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
+  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/role-session-listing.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives and the title of a hotfix branch, and the names of the files of a worktree's setup and of the variables of its ports.
   "README.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],

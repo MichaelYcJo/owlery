@@ -10,8 +10,9 @@
 // start no app, stand in `page-scale-setting.test.ts`.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WINDOW_SIZE } from "../src/main/window-size";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
 import { SCALE_VARIABLE } from "./page-scale";
+import { CASE_MS } from "./waits";
 
 /** Sets the variable to `value`, or removes it where `value` is undefined, for one group, and puts back what the run had after it. */
 function variableForGroup(value: string | undefined): void {
@@ -36,7 +37,7 @@ describe("the built app started with OWLERY_TEST_SCALE absent", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
-  }, 60_000);
+  }, START_STOP_MS);
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
@@ -51,7 +52,7 @@ describe("the built app started with OWLERY_TEST_SCALE=2", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
-  }, 60_000);
+  }, START_STOP_MS);
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
@@ -61,7 +62,8 @@ describe("the built app started with OWLERY_TEST_SCALE=2", () => {
   });
 });
 
-describe("the built app started with OWLERY_TEST_SCALE naming no scale", () => {
+// A start that should have refused goes on to its own bounds inside the case.
+describe("the built app started with OWLERY_TEST_SCALE naming no scale", { timeout: CASE_MS + START_STOP_MS }, () => {
   variableForGroup("2x");
   // An app a start that should have refused gave all the same, which the group stops so a failing run leaves none running.
   let app: BuiltApp | undefined;

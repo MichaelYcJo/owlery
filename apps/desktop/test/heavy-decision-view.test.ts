@@ -18,6 +18,7 @@ import { withDecision } from "../src/daemon/decision-record-text";
 import { READ_SAYS } from "../src/renderer/view/decisions";
 import { SHOWN_MS } from "../src/renderer/view/sight";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { expectInPlace, holdRows, letRowsIn, readingNow } from "./reading-place";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -403,24 +404,28 @@ describe("a heavy decision the person is shown in the built app", () => {
 
   it("is brought into sight as the view opens, once, and takes neither the keyboard nor the place the person left in the view, nor does a redraw", async () => {
     const { app } = await scene(Array.from({ length: 12 }, (_, at) => `Decision ${String(at)}.`));
+    // The daemon reads some of the branch late, whose rows then come in above the place the person left.
+    await holdRows(app);
     await height(app, 420);
     // Out of focus nothing is read, so the first unread decision stays the same one.
     await focus(app, false);
     await open(app, 1);
     expect(await stands(app)).toBe("in");
-    const place = () => app.evaluate<number>(`document.getElementById("view-scroll").scrollTop`);
+    const scrolled = () => app.evaluate<number>(`document.getElementById("view-scroll").scrollTop`);
     const keyboard = () => app.evaluate<boolean>(`document.getElementById("view-scroll").contains(document.activeElement)`);
-    expect([(await place()) > 0, await keyboard()]).toEqual([true, false]);
+    expect([(await scrolled()) > 0, await keyboard()]).toEqual([true, false]);
     await app.evaluate(`document.getElementById("view-scroll").scrollTop = document.getElementById("view-scroll").scrollHeight`);
-    const left = await place();
+    const [read, left] = [await readingNow(app), await scrolled()];
     await app.evaluate(`(() => { window.__drawn = document.querySelector("#view-detail [data-heavy]"); document.querySelector("#view-detail .decision button[data-keyboard]").focus({ preventScroll: true }); window.__on = document.activeElement.dataset.keyboard; })()`);
-    await pressRefresh(app, "page");
+    await letRowsIn(app);
     await app.until("!window.__drawn.isConnected", "the view drawn anew");
-    expect([await place(), await app.evaluate("document.activeElement.dataset.keyboard === window.__on")]).toEqual([left, true]);
+    await expectInPlace(app, read, "once the view was drawn with rows above");
+    expect([(await scrolled()) > left, await app.evaluate("document.activeElement.dataset.keyboard === window.__on")]).toEqual([true, true]);
     await inbox(app);
     await open(app, 2);
     await inbox(app);
     await open(app, 1);
-    expect([await place(), await stands(app), await keyboard()]).toEqual([left, "above", false]);
+    await expectInPlace(app, read, "once the person came back to the view");
+    expect([await stands(app), await keyboard()]).toEqual(["above", false]);
   }, 180_000);
 });

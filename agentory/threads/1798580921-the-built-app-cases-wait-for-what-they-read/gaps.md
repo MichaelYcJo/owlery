@@ -6,7 +6,24 @@
 unverified: 1
 item: The whole suite, and in it the test files that read src/daemon/pty.ts and src/daemon/daemon-panes.ts and that phase 1 did not run, every other built-app file among them
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `39c89d697c939383223b5e28bad363b4f13f940c`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 2
+item: Phase 2: that no wait of the built-app files phase 2 did not run is handed a promise, and that each file whose hook now takes its limit from atRestAfterFailure runs, the whole suite among them
+answerer: the broad run: the broad gate, node scripts/gate.mjs, whose first run of the pull request takes every built-app file
+state: closed
+closure: ran `agentic gate` at `39c89d697c939383223b5e28bad363b4f13f940c`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 3
+item: Phase 3: that the built-app files phase 3 did not run and that read apps/desktop/test/pointer-notes.ts through the harness of the terminal pane pass, built-app-gh, built-app-navigation, find-bar, pane-menu, pane-tabs and terminal-basics, and the whole suite with them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: closed
+closure: ran `agentic gate` at `39c89d697c939383223b5e28bad363b4f13f940c`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
