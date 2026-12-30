@@ -245,6 +245,10 @@ describe("the role bundle", () => {
     for (const said of [
       "Owlery runs it for no prompt: it is the branch's own code, which an earlier session can have written and which no party may have read, so it runs in your session alone, as your other commands do.",
       "Name in the hand-back and, in a build, in the phase's record the exit code, how many test files the line listed, how many of them you ran, and which run takes each of the others.",
+      // A listed file is left out only where a run read the last change, and never because the whole suite is a heavy command (round 10 of #314).
+      "Then run each test file it lists that the worktree holds, under the suite that owns it, but for one that a run of yours has run since the last commit that changed a path it reads.",
+      "An entry of `Heavy commands` that runs the whole suite takes no file off the list. Where you commit again after the line ran, run the line again, and run once more each file the command lists for the paths of that commit.",
+      "Where they name a file the branch changed, as one that holds an import the command cannot read, change that file as they say, commit it, and run the line again.",
       "no list stands, and you make one: search the suite with `git grep -l` for the path and for the name of each unit the branch changed, run each test file the search names, and write one row of `gaps.md` *Not verified*, whose `item:` says the list was made by such a search and quotes the line that refused the command, and whose `answerer:` opens with `the broad gate`. Never hand back as though the list were empty.",
     ])
       expect(verify, said).toContain(said);
