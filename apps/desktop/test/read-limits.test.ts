@@ -70,7 +70,10 @@ describe("the reading of the hooks' names before a git in a linked worktree", ()
     git(made.repo, "config", "include.path", "%(prefix)/none");
     const marks = join(made.base, "marks");
     mkdirSync(marks);
-    // Each of the three has git ask nothing on a terminal, which no other git here has. The reading takes most of the limit, and the git after it notes that it ran for longer than what is left.
+    // Each of the three has git ask nothing on a terminal, which no other git here has once this process's own word on it is out. The reading takes most of the limit, and the git after it notes that it ran for longer than what is left.
+    const asks = process.env.GIT_TERMINAL_PROMPT;
+    delete process.env.GIT_TERMINAL_PROMPT;
+    cleanups.push(() => void (asks === undefined || (process.env.GIT_TERMINAL_PROMPT = asks)));
     const late = `[ "$GIT_TERMINAL_PROMPT" = 0 ]`;
     gitThat(cleanups, made.base, late, `if [ "$1" = config ]; then exit 0; fi; sleep ${String(wouldS)}; echo late > '${marks}/late-'"$1"`);
     gitThat(cleanups, marks, `${late} && [ "$1" = config ]`, `sleep ${String(readingS)}; exit 0`);

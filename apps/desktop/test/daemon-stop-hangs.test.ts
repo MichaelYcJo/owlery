@@ -175,6 +175,8 @@ describe("a stop of the built daemon over what it cannot end by itself", () => {
     const reads = gitThat(cleanups, stood.base, `[ -e '${armed}' ] && case "$*" in "rev-parse --is-inside-work-tree"|*"^{commit}") true ;; *) false ;; esac`, `[ "$2" != --is-inside-work-tree ] || { while [ -e '${stops}' ]; do sleep 0.05; done; exit 0; }`);
     const first = await stood.started();
     process.env.PATH = path;
+    // The stop waits for the push that hangs, so the plan goes on to its next git before the stop is over.
+    const gits = await pushHangs(stood, first);
     const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
     await c.message("ready");
     writeFileSync(armed, "");
@@ -184,9 +186,9 @@ describe("a stop of the built daemon over what it cannot end by itself", () => {
     await stopDaemon(stood.runDir);
     recordReading("the milliseconds the app's stop of a daemon took whose thread a git held", performance.now() - began);
     expect(alive(first.pid)).toBe(false);
-    expect(await reads.ended()).toBe(1);
+    expect([await reads.ended(), await untilGone(gits, STATE_MS)]).toEqual([1, []]);
     // The stand-in has become the program that sleeps.
-    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, since a call held the daemon's thread, and ended ([\\w.-]+, )*sleep(, [\\w.-]+)*, at \\S+Z$`, "u"))]);
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, since a call held the daemon's thread, and ended (?=[^:]*\\bgit\\b)([\\w.-]+, )*sleep(, [\\w.-]+)*, at \\S+Z$`, "u"))]);
     const next = await stood.started();
     expect(await answers(next)).toBe(true);
   }, 2 * CASE_MS);
