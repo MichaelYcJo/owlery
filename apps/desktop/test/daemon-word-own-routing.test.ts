@@ -215,9 +215,13 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     expect([newest(a.worktree).subject, routeRows(atHead(a.worktree, of.routing))?.review, status(a.worktree)]).toEqual([CHANGED, "straight to the PR", []]);
   });
 
-  it("leaves the route to a change of it in the view since, which is committed over what the answer wrote, and the answer's route stands at no commit (#2037 S18)", async () => {
+  it.each([["", false], [" and the branch's new name", true]])("leaves the route to a change of it in the view since, which is committed over what the answer wrote%s, and the answer's route stands at no commit (#2037 S18)", async (_name, renamed) => {
     const { a, of, c, edited, takesBack, reviews } = await answeredBeside();
-    await edited();
+    if (renamed) {
+      c.send({ type: "renameWorkItem", requestId: 4, id: a.id, title: "Second name", branch: true });
+      expect(await c.message("done", (m) => m.requestId === 4)).toEqual({ type: "done", requestId: 4 });
+    }
+    await edited(`${readFileSync(of.file, "utf8")}${NOTE}`);
     await change(c, 2, a.id, { route: "whole", destination: "pull-request" }, "The change grew.");
     await routeRests(c, a.id, { waits: "retry", why: waitsFor(of.routing) });
     takesBack();
@@ -225,6 +229,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     await rests(c, a.id, null);
     expect([new Set(reviews()), status(a.worktree)]).toEqual([new Set(["through the review chain"]), []]);
     expect(atHead(a.worktree, of.routing)).toMatch(/in the batch: Inspection only\.[^]*in the work item's view: .*Grounds: The change grew\./u);
+    expect(routeRows(atHead(a.worktree, of.routing))?.branch).toBe(renamed ? "owlery/second-name" : branchOf(a));
   });
 
   it.each<[string, boolean, RouteChoice, string]>([

@@ -306,10 +306,11 @@ export class RouteSubject {
   /** The routing of the work item with the answers that are still owed there (`daemon-word.ts#WordSubject.answersAgain`), or null where none is or git does not read it. */
   private async answersWait(workItemId: unknown): Promise<string | null> {
     const item = typeof workItemId === "number" ? this.store.workItem(workItemId)?.item : undefined;
-    const directory = item === undefined || item.routeChange !== null ? null : workItemDirectory(item.worktree, item.branch);
-    if (item === undefined || directory === null) return null;
+    // A change that waits is the later word, so the file is held as it stands.
+    if (item === undefined || item.routeChange !== null) return null;
     try {
-      return await this.answersAgain(item.id, item.worktree, directory, await routingStands(item.worktree, directory, false));
+      const directory = workItemDirectory(item.worktree, item.branch);
+      return directory === null ? null : await this.answersAgain(item.id, item.worktree, directory, await routingStands(item.worktree, directory, false));
     } catch {
       return null;
     }
