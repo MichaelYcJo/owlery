@@ -111,6 +111,11 @@ describe("the workflow runs a merge of Owlery's waits for (#2128 H3)", () => {
     expect((await held([run(1, { run_started_at: "2026-12-30T12:30:00Z" })], { rebasedAt: CHANGED })).says).toMatchObject({ reason: "base" });
   });
 
+  it("holds a base's change for the workflow that did not start again at it, where another did, as this repository's inspection does and its check does not (A27)", async () => {
+    const since = { workflow_id: 11, name: "inspection", created_at: "2026-12-30T12:00:03Z", run_started_at: "2026-12-30T12:00:03Z" };
+    expect(await held([run(2, since), run(1)], { rebasedAt: CHANGED })).toEqual({ says: { ended: false, reason: "base", why: REBASED }, asked: [] });
+  });
+
   it("waits by itself for the first run GitHub creates after a reopening, for a minute at most, and before it asks for the pull requests of the commit (round 6's finding 1 of #2128)", async () => {
     const [reviews, at] = [{ holds: false, why: null, reopenedAt: CHANGED } as const, (seconds: number) => CHANGED + seconds * 1000];
     const waits = { says: { ended: false, reason: "running", why: "The pull request was opened again less than a minute ago, and GitHub lists no workflow run it started on the head since, so Owlery judges the merge again at a later read." }, asked: [] };
