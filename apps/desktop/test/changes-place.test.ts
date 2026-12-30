@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -188,6 +188,7 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   // A case that failed while it held reads back leaves none held for the next.
   afterEach(async () => {
@@ -450,22 +451,29 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     const asks = (): Promise<[number, number]> => app.evaluate(`[window.__tap.lists, window.__tap.lines]`);
     const before = await asks();
     renameSync(item.worktree, away);
-    readNow();
-    await holds(true);
-    renameSync(away, item.worktree);
+    try {
+      readNow();
+      await holds(true);
+    } finally {
+      renameSync(away, item.worktree);
+    }
     readNow();
     await holds(false);
     expect(await asks()).toEqual(before);
     expect(await app.evaluate(`document.querySelectorAll("#changes .diff-file").length`)).toBeGreaterThan(0);
 
+    let refused = 0;
     renameSync(item.worktree, away);
-    readNow();
-    await holds(true);
-    commit({ "a.txt": lines("a", 5) }, away);
-    await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in place of the files");
-    expect(await app.evaluate(`[document.querySelector("#changes .changes-refused").textContent, document.querySelectorAll("#changes .diff-file").length]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`, 0]);
-    const refused = await lists();
-    renameSync(away, item.worktree);
+    try {
+      readNow();
+      await holds(true);
+      commit({ "a.txt": lines("a", 5) }, away);
+      await app.until(`document.querySelector("#changes .changes-refused")`, "the refusal in place of the files");
+      expect(await app.evaluate(`[document.querySelector("#changes .changes-refused").textContent, document.querySelectorAll("#changes .diff-file").length]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`, 0]);
+      refused = await lists();
+    } finally {
+      renameSync(away, item.worktree);
+    }
     readNow();
     await app.until(`${find(`${file("a.txt")} .cm-line[data-new="5"]`)}`, "the list drawn after the folder came back");
     await read();
@@ -482,13 +490,16 @@ describe("what the Changes tab keeps while it reads its changes again, in the bu
     await app.until(`window.__tap.held.length > 0`, "the lines of the files near the screen asked for");
     const lists = await app.evaluate<number>(`window.__tap.lists`);
     renameSync(item.worktree, away);
-    await letGo();
-    const allRefused = `typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`;
-    // Their asks went out before the list that says that the folder is gone, so each refusal has its lines asked for once more, and no list does after that while the folder stays gone.
-    await app.until(allRefused, "the lines refused again once a list said that the folder is gone");
-    expect(await app.evaluate(`(() => { window.__tap.listsAgain(); return window.__tap.waiting.size; })()`)).toBe(0);
-    expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
-    renameSync(away, item.worktree);
+    try {
+      await letGo();
+      const allRefused = `typeof window.__tap.handHeld === "string" && window.__tap.waiting.size === 0 && ${refused}.length > 0`;
+      // Their asks went out before the list that says that the folder is gone, so each refusal has its lines asked for once more, and no list does after that while the folder stays gone.
+      await app.until(allRefused, "the lines refused again once a list said that the folder is gone");
+      expect(await app.evaluate(`(() => { window.__tap.listsAgain(); return window.__tap.waiting.size; })()`)).toBe(0);
+      expect(await app.evaluate(`[...new Set(${refused}.map((said) => said.textContent))]`)).toEqual([`The worktree ${item.worktree} is gone, so Owlery cannot read its changes.`]);
+    } finally {
+      renameSync(away, item.worktree);
+    }
     readNow();
     await app.until(`${refused}.length === 0 && document.querySelector("#changes .diff-file .cm-line[data-new]")`, "the lines drawn once the folder is back");
     await read();

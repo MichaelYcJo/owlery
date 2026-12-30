@@ -14,13 +14,13 @@
 // an error.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withStep } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { MARKER } from "../src/shared/protocol-repository";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { crafterRouting, framedFiles } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
 import { planNaming } from "./daemon-wait-cases";
@@ -110,6 +110,7 @@ describe("a work item whose pull request merged after its chain stopped or waite
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("lists both under Finished, and the bell counts the work item whose stopped chain has no merge alone (S1, S2)", async () => {
     await app.click("#nav-inbox");

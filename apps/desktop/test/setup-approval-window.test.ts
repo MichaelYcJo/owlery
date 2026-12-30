@@ -104,7 +104,8 @@ describe("a repository's setup in the built app", () => {
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
   }, 120_000);
 
-  afterEach(...atRestAfterFailure(() => app));
+  // Each case opens the form or the settings itself, so it starts from a page loaded anew, which holds back none of the sends a failed case held (`holdEach`).
+  afterEach(...atRestAfterFailure(() => app, () => undefined));
 
   afterAll(async () => {
     await app?.stop();

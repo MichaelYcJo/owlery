@@ -13,9 +13,9 @@
 // shell is a stand-in, so no shell of the person's or agent starts.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { writeStore } from "./repositories";
@@ -73,6 +73,7 @@ describe("the merge button of a work item's view, in the built app", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("keeps GitHub's refusal of a press under the button of its own work item, though the view drew another work item since (scenario 5)", async () => {
     const said = "GitHub did not merge pull request #1: gh pr merge exited with code 1: GraphQL: Pull Request is not mergeable (mergePullRequest).";

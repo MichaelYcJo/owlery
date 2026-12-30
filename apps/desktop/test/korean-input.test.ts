@@ -9,8 +9,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { STATE_MS } from "./waits";
 import {
   compositionView,
@@ -63,6 +63,7 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await app?.stop();
     repository?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   /**
    * Types a line with `type`, which ends it with Enter, and reads what the
