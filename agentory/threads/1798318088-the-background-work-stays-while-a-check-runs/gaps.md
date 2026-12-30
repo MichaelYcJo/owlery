@@ -65,6 +65,8 @@ A daemon whose reads GitHub has not answered since its start stays for a merge b
 
 A commit made with git outside Owlery once no client is connected is read by no read of the branch by itself. Where GitHub does not answer either, the daemon stays for a merge whose inspection that commit lapsed, to the six hours, as the last read left it (S5 of `frame/design.md`). The read GitHub answers finds the commit.
 
+Where the worktree's files, in no commit, name no directory for the work item's branch, or more than one, Owlery's own reading of the branch does not follow a move of the base that lapses the inspection at the same head. The background process then stays for the merge to the six hours. The notice says that the merge goes on once Owlery is open, where it waits for a new inspection.
+
 Where git fails at each read of a delegated work item's branch, as where the branch shares no commit with the release's branch, the close cannot tell whether it may leave that work out. The release then keeps the daemon to the six hours where no read of that daemon could tell it before.
 
 Where the six hours end the wait of more than three merges and releases, the person gets one notification that says that Owlery stopped waiting and counts them. It names none of them, and the window it opens shows what still waits.
