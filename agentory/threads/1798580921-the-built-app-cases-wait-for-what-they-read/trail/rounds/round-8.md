@@ -65,6 +65,11 @@ The fix gives this file its act too. `openFile` waits six times, so the hook's `
 
 With it the changelog's sentence holds as it stands. *Scope* 10 then names `korean-file-edit.test.ts` beside the five, and S10 says "the six files of *Scope* item 10".
 
+```aicd
+verdict: fixed 3aaaf9ec5
+answer: as the fix here, with the bound of the hook's act at six in c3fd93055. With its third line's case failed on purpose once its text was typed, `korean-file-edit.test.ts` failed that case alone. The class was listed by what a file does and not by its name: every file with the header `// layer: app` was searched, with the helpers it imports, for the Files tab and the "New work item" form, and in each file found the lines that open a file, type or create were read, the files in doubt whole. `setup-approval-window.test.ts` was the one more that the act serves: its cases open the form or the settings themselves, and three of them hold the page's sends, so it takes the page loaded anew too. With two of its cases failed on purpose, two others failed after them on the old hook, each past 30 s, and none on this one. Three more shapes stay on the Escape path: `files-view.test.ts` draws files and edits none, and its cases go on from the row and the scroll the one before left; `pane-tabs.test.ts` types into a file in one case, and its file's own hook puts the view back; the other files that create through the form do it once at their start, or their cases go on from the work item the one before made. The act's bound was seen red in `built-app.test.ts` at five. Cases that drive another program: none in `korean-file-edit.test.ts`, `korean-file-edit.ts`, `setup-approval-window.test.ts` and `built-app.test.ts`, whose cases did not change but for the time a stand-in's act takes
+```
+
 ### 2. A call the app had not answered as it ended is never settled, so a hook runs to its limit and names no step
 
 ```aicd
@@ -111,6 +116,11 @@ The change is a few lines, and it is safe for the files that quit the app on pur
 +    await unanswered;
 +    await expect(app.evaluate("1 + 1")).rejects.toThrow(closed);
 +  });
+```
+
+```aicd
+verdict: fixed c3fd93055
+answer: as the fix here. The new case of `built-app-stop.test.ts` ran out at 135 s without the calls failed at the close, and again without the refusal of a call made after it, and passes with both. `docs/testing.md` and its twin say it in 09f998a78. Failed on purpose between the quit it asks for and the end of the inspector's session, the case of U2 in `unsaved-edit-kept.test.ts` had held the hook for 243 s and the last case for 210 s; now the hook and the last case fail at once and name the call. The last case still fails there, since the app's process runs on without its window for as long as that session stands; no step of the case stands between the two lines. Failed once the app has gone, the last case held before this fix. Cases that drive another program: `apps/desktop/test/built-app-stop.test.ts` "fails a call the window had not answered as the app ended": the kill stands on the app started, shown reached by the start it awaits, and the second call on the connection closed, shown reached by the first call's refusal it awaits
 ```
 
 ## Confirmations
