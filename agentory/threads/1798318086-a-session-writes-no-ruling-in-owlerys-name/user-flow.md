@@ -43,9 +43,12 @@ flowchart TD
     which{"Is your word an answer?"}
     refused["Owlery refuses the answer and names the file"]
     pending["The work item's view names the file, and Owlery waits to commit your route or the branch's name"]
+    held["The work item's view says what holds your route or the branch's name, and Owlery waits to commit it"]
+    stopped["The chain takes no step and stops with the reason"]
     clear["You commit the file, or take out the other change alone"]
     redo["You answer again"]
     itself["Owlery commits its own change by itself"]
+    restart["Once nothing holds the change, you start the chain again. It goes on at your route and under the branch's new name"]
     on["The chain owes the step it would have owed without the change"]
 
     start --> during
@@ -105,7 +108,12 @@ flowchart TD
     which -- "yes" --> refused
     refused --> clear
     which -- "no" --> pending
+    committed -. "unless git refuses to commit a route or a name, or a broad gate in the worktree holds a route" .-> held
     pending --> clear
+    pending -. "you start the chain meanwhile" .-> stopped
+    held -. "you start the chain meanwhile" .-> stopped
+    held -- "once nothing holds it" --> itself
+    stopped --> restart
     clear -- "after a refused answer" --> redo
     redo --> other
     clear -- "after another route or name" --> itself
