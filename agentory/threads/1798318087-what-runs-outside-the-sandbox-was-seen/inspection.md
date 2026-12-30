@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-`<scratch>` is the inspector's scratch directory. The breaks and the probes of this run stand on a clone of `223b028d2`, whose code is HEAD's. The probes are scripts that run Owlery's own modules under `node --experimental-transform-types --import <scratch>/reg.mjs <probe> <a folder of its own>`, over real git 2.54.0. The breaks ran in two launches. The first held eight breaks at once and ran `node scripts/test-in-electron.mjs test/git-hooks.test.ts test/hand-commit.test.ts test/hand-save.test.ts test/planted-gitlinks.test.ts test/release-settle-worktree.test.ts`: 31 cases failed and 62 passed. The second held the two breaks of the kept list and ran `test/git-hooks.test.ts` alone: 7 failed and 22 passed. The broad run passed the same files with nothing broken. Each row names the cases its own break reaches.
+`<scratch>` is the inspector's scratch directory. The last three rows of the table were taken at `f6732ff14`. The breaks and the probes of the other rows stand on a clone of `223b028d2`. Between the two, this work changed comments, documents and two cases, and a merge of the base brought the rest. The probes are scripts that run Owlery's own modules under `node --experimental-transform-types --import <scratch>/reg.mjs <probe> <a folder of its own>`, over real git 2.54.0. The breaks ran in two launches. The first held eight breaks at once and ran `node scripts/test-in-electron.mjs test/git-hooks.test.ts test/hand-commit.test.ts test/hand-save.test.ts test/planted-gitlinks.test.ts test/release-settle-worktree.test.ts`: 31 cases failed and 62 passed. The second held the two breaks of the kept list and ran `test/git-hooks.test.ts` alone: 7 failed and 22 passed. The broad run passed the same files with nothing broken. Each row names the cases its own break reaches.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -18,7 +18,9 @@
 | A worktree that was moved, a relative `.git` pointer, `config.worktree`, a hook set `enabled = true`, an include on the branch a `git switch` moves to, a rename, `gc --auto` | `git-hooks.ts`, its opening comment | the probe `D` of `test_tmp_insp.mts` | holds: no hook ran at Owlery's git, and the same hooks ran at a commit by hand |
 | A git Owlery starts by itself in a linked worktree runs no hook, at any act | `docs/architecture.md:165`, `changelog.md:5` | `test_tmp_sweep.mts`, once without a submodule and once with one that names hooks of its own: a stage wrote fourteen hooks into the hooks folder and the script of a hook the configuration names for each event; then a creation, the branch at the first commit, a turn's snapshot, the reads of the changes, a record's commit, staging, a merge of the base, one in conflict taken back at once and one left and taken back later, a rename and one that fails, an archive with its removal and its restore, the making of a settle's worktree with its commit and its removal, the read of the loss and the deletion | holds: none ran at any of them, while a `git status` by hand ran both. A worktree made from a branch that holds the hooks ran them, as the policy says |
 | The same acts run no hook that a submodule's own configuration names | `trail/rounds/round-1.md:242` | `test_tmp_sub.mts` and the probe `E` of `test_tmp_insp2.mts`: a moved submodule staged from the window, and in a merge that is taken back | holds: none ran |
-| A git in a main checkout runs the hooks, but for the removal of a linked worktree and the making of a settle's | `docs/architecture.md:165`, `docs/architecture.ko.md:165`, `git-hooks.ts:8` | `test_tmp_main.mts`: a `reference-transaction` hook in the main checkout, and three removals of a branch there | does not hold: the hook ran at the removal a delete makes (`worktree-loss.ts#removeBranch`), and not at the one that takes back a creation's branch (`removeBranch` with `git-hooks.ts#withoutHooks`, as `daemon-creation.ts:79` and `worktrees.ts:366` call it), nor at `branch-making.ts#branchTakenBack` |
+| A git in a main checkout runs the hooks, but for one that takes back or puts back a branch that an unfinished act made or renamed, the removal of a linked worktree and the making of a settle's, and one that takes out a refused commit runs them | `docs/architecture.md:68` and `:165`, `docs/architecture.ko.md:68` and `:165`, `git-hooks.ts:7` to `:12`, the docstring of `withoutHooks` | in a clone of `f6732ff14`: `test_tmp_main.mts`, a `reference-transaction` hook at three removals of a branch, and `test_tmp_undo.mts`, a record's commit by `record-in-checkout.ts#commitRecord` with a `pre-commit` that refuses, in the main checkout and in a linked worktree; each caller of `withoutHooks` read | holds: no hook ran at the two removals that take a branch back, and it ran at the one a delete makes. In the main checkout the commit was refused and `post-index-change` ran twice after it. In the linked worktree the commit was made and no hook ran. Each caller of `withoutHooks` in a main checkout is of a branch or of a settle's worktree |
+| The two cases of #2049 whose commit the signing program now refuses hold what they held | `f6732ff14`, `daemon-stay-answered.test.ts:94`, `daemon-stay-persons.test.ts:65` | both cases read whole with `signing-program.ts`, `stay-merges.ts` and `merge-waits.ts#waitShown`; the broad run at `f6732ff14` ran both files | holds: the program is set before the person's act and refuses the commit that act asks for. The client leaves only once the lists show the hold `commit`, which stands on that refusal alone. The exit `idle`, the two open pull requests and what the store holds are asserted as before |
+| What the merge of the base brought starts no git in a linked worktree past the rule | `831ba3cb6` | `git diff 2be3e5100 eb8dcfedb -- apps/desktop/src` searched for a start of a program or of git, and `git grep` for each start of `git` and each `hooks: "kept"` at `f6732ff14` | holds: the search over the added lines gave nothing. The starts of git and the acts that keep the hooks are those of `179ff8d5b`. The merge kept each sentence of this work in both editions |
 
 No run left a path in a clone that git lists, but for the breaks and the probes themselves.
 
@@ -28,7 +30,7 @@ The pull request is a part of #314 and closes no issue.
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| The policy states what the daemon runs from a worktree outside the sandbox and why, or the daemon runs it bounded | `docs/architecture.md:159`, `:162` and `:165`, with the Korean edition | holds: the four acts that keep the hooks, the hook at the making of a worktree, the programs git's configuration names, the listing and the checks are stated. One sentence of `:165`, on the main checkout, does not hold, as the last row above shows |
+| The policy states what the daemon runs from a worktree outside the sandbox and why, or the daemon runs it bounded | `docs/architecture.md:159`, `:162` and `:165`, with the Korean edition | holds: the four acts that keep the hooks, the hook at the making of a worktree, the programs git's configuration names, the listing and the checks are stated. The sentence on the main checkout names each git that runs no hook there |
 | Whatever is chosen is pinned by a case | `apps/desktop/test/git-hooks.test.ts`, `release-settle-worktree.test.ts`, `chain-planted-gitlinks.test.ts` | holds |
 | Left out (#2086): the hooks at the person's own acts, a deletion, an archive and a restore | `frame/design.md` *Cases left out* | holds. The deletion runs none now |
 | No program a stage wrote runs outside the sandbox by a commit of the daemon's before a round, or the person, has read it | `apps/desktop/src/daemon/git-hooks.ts` | holds for the hooks, which this pull request claims. The filters, the merge drivers and the signing programs stay open in the issue, and `changelog.md:19` says so |
@@ -38,9 +40,7 @@ The pull request is a part of #314 and closes no issue.
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `frame/design.md` *Scope* item 1, "so does every git in the main checkout but a removal with no force" and the making of a settle's worktree | what Owlery takes back or puts back there runs with the hooks off too (`git-hooks.ts#withoutHooks`, called by `branch-making.ts:68`, `branch-rename.ts:84`, `daemon-creation.ts:79`, `worktrees.ts:282` and `:366`) |
+No note.
 
 ```aicd
 target: 1f71e71e2e93218538ef8f38f93879db3fd7efcd against 2c3b17365d8c8d49b79a64664ee09c0bd9c8d23a
@@ -50,4 +50,9 @@ Verdict: withheld reason: (1) `apps/desktop/src/daemon/git-hooks.ts:232` keeps t
 ```aicd
 target: 179ff8d5b5aa125bfeebe9f05eb8d40550d7a99a against 2be3e510097694919998ef542ad2549b9350a649
 Verdict: withheld reason: `docs/architecture.md:165` says "A git in a main checkout runs the hooks, but for the removal of a linked worktree", with the making of a settle's worktree as its one further exception, `docs/architecture.ko.md:165` says the same, and `apps/desktop/src/daemon/git-hooks.ts:8` says "but for one". HEAD contradicts it: what Owlery takes back or puts back in a main checkout runs with the hooks off too, by `git-hooks.ts#withoutHooks` at `branch-making.ts:68`, `branch-rename.ts:84`, `daemon-creation.ts:79`, `worktrees.ts:282` and `:366`, as the docstring of `withoutHooks` and `docs/architecture.md:68` say. The two reasons of the block above are answered
+```
+
+```aicd
+target: f6732ff142cccc048b4dfe8034af28219f5567db against eb8dcfedb33577633f1b2076fe8426c622cbf24f
+Verdict: cleared
 ```
