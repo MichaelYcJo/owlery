@@ -45,6 +45,7 @@ import { worktreeHead } from "./commit-reads";
 import { overCommitted, recordsLeft } from "./session-left";
 import { type WordTries, triedAgain, whileCounted } from "./word-tries";
 import { changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, takenBack } from "./route-change";
+import { routingStands } from "./own-routing";
 import { type ModelAnswered, modelsChosen, modelsWritten, routeRewrite } from "./word-taken";
 
 /** The options of the daemon the route reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -112,6 +113,8 @@ export interface RouteUses {
   workflowOf: WorkflowReader;
   /** The acts of the person's word the route calls. */
   armWordPass: WordSubject["armWordPass"];
+  nameWritten: WordSubject["nameWritten"];
+  answersAgain: WordSubject["answersAgain"];
   inWorktree: WordSubject["inWorktree"];
 }
 
@@ -154,6 +157,8 @@ export class RouteSubject {
   private readonly workflowOf: WorkflowReader;
   private readonly armWordPass: RouteUses["armWordPass"];
   private readonly inWorktree: RouteUses["inWorktree"];
+  private readonly nameWritten: RouteUses["nameWritten"];
+  private readonly answersAgain: RouteUses["answersAgain"];
 
   constructor(private readonly options: RouteOptions, uses: RouteUses) {
     this.store = uses.store;
@@ -185,6 +190,8 @@ export class RouteSubject {
     this.workflowOf = uses.workflowOf;
     this.armWordPass = uses.armWordPass;
     this.inWorktree = uses.inWorktree;
+    this.nameWritten = uses.nameWritten;
+    this.answersAgain = uses.answersAgain;
   }
 
   /** Whether the daemon closed (`RouteUses.isClosed`). */
@@ -275,6 +282,7 @@ export class RouteSubject {
    * (`RepositoryStore#setRoute`), and answers with the work item.
    */
   private async changeRoute(message: { workItemId: unknown; route: unknown; grounds: unknown }): Promise<Held> {
+    const again = await this.answersWait(message.workItemId);
     const taken = changeTaken(message, {
       workItem: (id) => this.store.workItem(id),
       goneByHand: (held) => this.goneByHand(held),
@@ -282,7 +290,8 @@ export class RouteSubject {
       directories: workItemDirectories,
       directory: workItemDirectory,
       record: (held) => this.batchItemOf(held).record,
-      fileText: repositoryFileText,
+      // Held against the route an answer chose, also once the whole file was taken back, since the commit is made over it.
+      fileText: (file) => again ?? repositoryFileText(file),
       now: this.options.now ?? Date.now,
     });
     if ("refused" in taken) throw new Error(taken.refused);
@@ -294,13 +303,26 @@ export class RouteSubject {
     return stored;
   }
 
+  /** The routing of the work item with the answers that are still owed there (`daemon-word.ts#WordSubject.answersAgain`), or null where none is or git does not read it. */
+  private async answersWait(workItemId: unknown): Promise<string | null> {
+    const item = typeof workItemId === "number" ? this.store.workItem(workItemId)?.item : undefined;
+    // A change that waits is the later word, so the file is held as it stands.
+    if (item === undefined || item.routeChange !== null) return null;
+    try {
+      const directory = workItemDirectory(item.worktree, item.branch);
+      return directory === null ? null : await this.answersAgain(item.id, item.worktree, directory, await routingStands(item.worktree, directory, false));
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Commits the person's change of the work item's route that no commit
    * holds yet (`StoredWorkItem.routeChange`), in the worktree's turn
    * (`daemon-word.ts#WordSubject.inWorktree`, `routeCommitted`), and answers whether it made a commit.
    * It is called at the message (`changeRoute`), by the pass over the owed
-   * words (`tryRoute`) and, with `inChain`, by the work item's chain at the
-   * top of each turn (`daemon-chain-run.ts#ChainRunSubject.runChain`). After a commit it reads the branch again
+   * words (`tryRoute`) and, with `inChain`, for the work item's chain at the
+   * top of each turn (`commitForChain`). After a commit it reads the branch again
    * (`daemon-reads.ts#ReadsSubject.readBranchNow`) and sends every client the lists once that read has
    * ended, and after one made outside the chain's run it starts again a
    * chain that rests `rested` at the end of its route (`Chain.atEnd`,
@@ -339,6 +361,27 @@ export class RouteSubject {
   }
 
   /**
+   * Commits the person's change of the route for the work item's chain, at the
+   * top of its turn (`daemon-chain-run.ts#ChainRunSubject.runChain`), and
+   * answers whether the chain goes on, reads its turn again, or stops, with
+   * the sentence, so no step is read at the route the head holds while a
+   * change waits. The turn is read again where a session works, where a later
+   * change was stored while this one was committed, and where the top of the
+   * turn ends the run. The chain stops too once it took a change to the direct
+   * route, which runs no chain and can come while the first turn reads.
+   */
+  async commitForChain(held: Held): Promise<{ is: "goes on" | "turns" } | { is: "stops"; says: string }> {
+    const waited = (this.store.workItem(held.item.id)?.item.routeChange ?? null) !== null;
+    const committed = await this.commitRouteChange(held, true);
+    const item = this.store.workItem(held.item.id)?.item;
+    if (item === undefined || item.routeChange === null) return waited && item?.route?.route === "direct" ? { is: "stops", says: "you changed the work item's route to the direct one, which runs no chain" } : { is: "goes on" };
+    if (committed || this.closed || this.works(item.id) || this.whyNoRun(item.id) !== null || item.pullRequest?.state === "merged") return { is: "turns" };
+    const waits = routeOwed(item, () => ({ chain: false, works: false, paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }));
+    const why = (waits?.why ?? "Owlery could not read the worktree").replace(/\.+$/u, "");
+    return { is: "stops", says: `your change of the work item's route was not committed: ${why}. Start the chain again once nothing holds the change` };
+  }
+
+  /**
    * The commit of `commitRouteChange`, in the worktree's turn. It reads the
    * work item from the store, and what `route-change.ts#commitTurn` asks
    * where that decision asks for it: whether the daemon's close began, why
@@ -351,11 +394,14 @@ export class RouteSubject {
    * commit standing, and `daemon-chain-start.ts#ChainStartSubject.resumeChain` starts no chain on it; and where what
    * runs holds the change, it marks it held. Otherwise it reads the work
    * item's directory, then awaits git's reason the worktree takes no commit
-   * (`worktree-stands.ts#whyNoCommit`), and only after that reads what
-   * `route-change.ts#commitPlan` asks of the worktree. Where nothing starts
-   * in the work item any more once git has answered, or once the commit
-   * failed, as where a person removed its folder meanwhile, the change stays
-   * as `commitTurn` leaves it, with no failed try. Where the plan fails,
+   * (`worktree-stands.ts#whyNoCommit`) and what the directory's `routing.md`
+   * holds beside the head's (`own-routing.ts#routingStands`), and only after
+   * that reads what `route-change.ts#commitPlan` asks of the worktree. Once git has
+   * answered it asks `commitTurn` again, since a session can have begun to work,
+   * the pull request can have merged or the folder can have gone meanwhile:
+   * where the change is no longer due, nothing is written and no try has
+   * failed, and the next turn does what that decision says. Where nothing starts in the work item any more
+   * once the commit failed, the change stays with no failed try. Where the plan fails,
    * the change waits as a failed try with the reason (`routeOwedOf`). Where
    * it writes, it writes `routing.md` and commits that file alone
    * (`worktree-stands.ts#commitPaths`) with the plan's subject and trailer,
@@ -367,8 +413,8 @@ export class RouteSubject {
    * and a file edited otherwise than in its white space meanwhile left as it stands
    * (`route-change.ts#takenBack`), or the file is taken out with the directory
    * the declaration made, and with no other. So the worktree holds no change
-   * of the route that no commit holds but in a file edited meanwhile, which the
-   * next try writes the change over;
+   * of the route that no commit holds but in a file edited meanwhile, over
+   * which the next tries wait until the edit is committed or taken out;
    * the try then fails with git's reason, and the next is due after the
    * growing wait of the words' tries (`word-tries.ts#triedAgain`), kept apart from theirs, the store keeps
    * the reason with the change (`RepositoryStore#routeRefused`), and the log says why
@@ -378,15 +424,17 @@ export class RouteSubject {
    * which a later change, stored while this one was committed, outlives.
    */
   private async routeCommitted(id: number, inChain: boolean): Promise<boolean> {
-    const turn = commitTurn(
-      {
-        held: this.store.workItem(id),
-        closing: () => this.ending.signal.aborted,
-        whyNoRun: () => this.whyNoRun(id),
-        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
-      },
-      inChain,
-    );
+    const turnNow = () =>
+      commitTurn(
+        {
+          held: this.store.workItem(id),
+          closing: () => this.ending.signal.aborted,
+          whyNoRun: () => this.whyNoRun(id),
+          runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
+        },
+        inChain,
+      );
+    const turn = turnNow();
     if (turn.is === "owed-none") {
       this.routeTries.delete(id);
       return false;
@@ -404,7 +452,7 @@ export class RouteSubject {
     }
     const { held, branch, route, change } = turn;
     const { worktree } = held.item;
-    const directory = workItemDirectory(worktree, branch);
+    let directory = workItemDirectory(worktree, branch);
     const failed = (said: string): false => {
       const tried = this.routeTries.get(id);
       if (said !== tried?.said) console.error(`the person's change of work item ${String(id)}'s route was not committed: ${said}`);
@@ -414,10 +462,19 @@ export class RouteSubject {
       return false;
     };
     const why = (await whyNoCommit(worktree, branch)) ?? (await overCommitted(this.options.runDir, held.item));
-    // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
-    if (this.whyNoRun(id) !== null) return false;
     try {
-      const plan = commitPlan({ worktree, branch, route }, change, directory, why, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
+      // A branch's new name that went with the file is written there first: without it no directory names the branch, and the change would declare another one.
+      if (directory === null && why === null) {
+        await this.nameWritten(held);
+        directory = workItemDirectory(worktree, branch);
+      }
+      const stands = directory === null || why !== null ? ({ is: "none" } as const) : await routingStands(worktree, directory, true);
+      // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
+      if (this.whyNoRun(id) !== null) return false;
+      const again = directory === null ? null : await this.answersAgain(id, worktree, directory, stands);
+      // Nothing is awaited from here to the write, so what git was asked over is judged again as it stands now.
+      if (turnNow().is !== "due") return false;
+      const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, again, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
       if (plan.is === "write") {
         writeRecordFile(worktree, plan.file, plan.text);

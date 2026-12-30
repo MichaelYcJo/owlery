@@ -158,6 +158,8 @@ interface Reach {
   cli: GitHubCli;
   git: ReleaseGit;
   settles: boolean;
+  /** Whether what the store held at the read's start still stands (`lookOver`), which a merge asks right before its call. */
+  stands: () => boolean;
   learnt: Learnt;
 }
 
@@ -362,9 +364,10 @@ export class ReleaseCloseSubject {
     const repository = this.uses.store.repositories().find((each) => each.id === release.repositoryId);
     if (repository === undefined) return;
     const learnt: Learnt = {};
+    const [settles, stands] = [repository.settlesReleases === true, this.lookOver(release)];
     try {
       const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "close the release"), ended: this.closing.signal };
-      const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli), settles: repository.settlesReleases === true, learnt };
+      const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli), settles, learnt, stands };
       // A judgment of the release's tip is made once while the daemon lives, and the setting turned off and on again lets the tip be judged again (#1633's A7).
       if (!reach.settles) this.judgments.forget(release.id);
       // A release that took another number than its planned one and waits for no word on it renames its milestone first, and a rename that fails holds nothing of the close (#1673's M1, M5, #1699's W10).
@@ -417,6 +420,14 @@ export class ReleaseCloseSubject {
   private personStill({ close }: Release, { owed, asked, merged }: Learnt): boolean {
     if (close?.heldForPerson !== true || owed === true || asked === true) return false;
     return (merged !== true || close.mergeCommit !== null) && this.calls.unread(close.pullRequest?.url) === null;
+  }
+
+  /** Gives a look at whether what the store holds for a release's close stands as it did when the look was taken: whether the repository's setting has the daemon settle its releases, and that no work item of the release has come, or come back from the archive, whose pull request has not merged. A merge of the close waits for its base's turn and for GitHub after the close was judged. */
+  private lookOver(release: Release): () => boolean {
+    const settles = (): boolean => this.uses.store.repositories().find(({ id }) => id === release.repositoryId)?.settlesReleases === true;
+    const unmerged = (): number[] => this.workItemsOf(release).flatMap(({ item }) => (item.archivedAt === null && item.pullRequest?.state !== "merged" ? [item.id] : []));
+    const [settled, before] = [settles(), new Set(unmerged())];
+    return () => settles() === settled && unmerged().every((id) => before.has(id));
   }
 
   /** Whether the close of a release waits for work by what the store holds: its pull request has not merged, and it holds no work item that is not archived, or one whose pull request does not read merged, without those its own hold keeps back (`release-hold.ts#heldBack`). */
@@ -512,7 +523,7 @@ export class ReleaseCloseSubject {
    * owed. It gives the release as it then stands, or null where its
    * close waits.
    */
-  private async openClose(asRead: Release, { folder, cli, git, settles, learnt }: Reach, personMerges: string | null = null): Promise<Release | null> {
+  private async openClose(asRead: Release, { folder, cli, git, settles, learnt, stands }: Reach, personMerges: string | null = null): Promise<Release | null> {
     // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close, unless the release's hold leaves it out, as one the person merged just then.
     const pulls = await readPullRequestsInto(cli, asRead.branch);
     const tip = await fetchTip(git, asRead.remote, asRead.branch);
@@ -584,7 +595,7 @@ export class ReleaseCloseSubject {
       if (move === "begins") this.hold(release.id);
       else settleClosed = true;
     };
-    const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, signatures: this.settleSignatures, commitLimitMs: this.options.commitLimitMs, calls: this.calls, hold, learnt, unlisted: (head, wait) => this.unlistedWait(release.id, cli, head, wait) }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
+    const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, signatures: this.settleSignatures, commitLimitMs: this.options.commitLimitMs, calls: this.calls, hold, learnt, stands, unlisted: (head, wait) => this.unlistedWait(release.id, cli, head, wait) }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
     const waitsFor = await withOwnWork(folder, tip, release.branch, unsettled);
     // A settle's closed pull request stops the close only where the read knows that the close waits for something that settle would bring, so the close never goes on past a hold it lifted here.
     const stopsHere = settleClosed && liftsHold({ unsettled: waitsFor, version });
@@ -713,12 +724,12 @@ export class ReleaseCloseSubject {
    * not (`github.ts#mergePullRequest`),
    * and reads the pull request again, which says what became of the call
    * (`merge-end.ts`, #1641). It gives the pull request merged, or
-   * null where the merge waits, the base moved or was not read again, the message was not read, or no
+   * null where the merge waits, what the store held at the read's start stands no more (`lookOver`), the base moved or was not read again, the message was not read, or no
    * read has found it merged after the call, whose sentence it keeps, with
    * GitHub's words where the call did not end well.
    */
   private async merge(release: Release, viewed: Viewed, reach: Reach, opened: boolean): Promise<Viewed | null> {
-    const { folder, cli, learnt } = reach;
+    const { folder, cli, learnt, stands } = reach;
     if ((await this.openClose(release, reach)) === null) return null;
     const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, viewed.head), versionAt(folder, viewed.head, release.version)]);
     const given = { defaultBranch: release.defaultBranch, number: release.version, pullRequest: viewed, opened, unsettled, version };
@@ -733,7 +744,7 @@ export class ReleaseCloseSubject {
       if (owed.owed === true) learnt.asked = true;
       return owed;
     };
-    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, of: `release ${release.version}`, calls: this.calls, pullRequest: viewed, judge, lacked });
+    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, of: `release ${release.version}`, calls: this.calls, pullRequest: viewed, judge, lacked, stands });
     if (end.asked) return end.after;
     if (end.says !== null) this.waits(release.id, waitOf({ ...end, says: end.says }), learnt);
     return null;

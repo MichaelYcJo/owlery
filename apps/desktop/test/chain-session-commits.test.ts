@@ -5,7 +5,7 @@
 // stage finished or failed, so the chain reads the step it owes as it owed it
 // without the session's commit, and a decision of Owlery's tells the person.
 // A build whose own session committed one fails, and its phase's next start
-// goes on. What a commit changed against Owlery's own writes is
+// goes on, as it does after a build that the daemon's end cut. What a commit changed against Owlery's own writes is
 // `session-commits.test.ts`'s, a kept commit that gives a record back
 // `cut-commit.test.ts`'s, a merge asked meanwhile `cut-stage-files.test.ts`'s,
 // and a change left in the worktree alone `chain-session-records.test.ts`'s.
@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
+import { CUT_RECORDS_GROUNDS } from "../src/daemon/cut-session-records";
 import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
@@ -173,7 +174,7 @@ describe("a record that a build's own session committed (#2037)", () => {
   /** A plan of one phase, built by the crafter given. */
   const buildsWith = (crafter: CrafterWork): Cut => ({ is: "build", given: { proofer: clean, crafter }, subject: "chore: record phase 1 of the build", record: phaseRecord(1), then: [], from: (item) => void framedForBuild(item, planOf([""])) });
 
-  it("stops the next daemon's chain and each later start where the daemon ended while the session worked, until a commit puts the record right (S3)", async () => {
+  it("is given back by the next daemon where the daemon ended while the session worked, before the phase is built again (S3, S7)", async () => {
     let committed = (): void => undefined;
     const cut = new Promise<void>((resolve) => (committed = resolve));
     let first = true;
@@ -192,18 +193,11 @@ describe("a record that a build's own session committed (#2037)", () => {
     await c.until(() => (c.workItem(1)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
     await d.close();
     const later = await next();
-    const stops = async (): Promise<void> => {
-      const chain = await later.c.until(() => (later.c.workItem(1)?.chain?.says.includes(`a commit of the phase changed a record the build does not write, at ${ROUTING}`) ? later.c.workItem(1)!.chain! : undefined));
-      expect([chain.state, stagesOf(chain), later.started(), told(worktree)]).toEqual(["stopped", ["build 1 failed"], [], []]);
-    };
-    await stops();
-    expect(await later.c.startChain(1)).toBe("done");
-    await ended(later.c);
-    await stops();
-    commits(worktree, { [ROUTING]: stood }, "docs: put the route right");
-    expect(await later.c.startChain(1)).toBe("done");
-    const chain = await ended(later.c);
+    const chain = await later.c.until(() => (later.c.workItem(1)?.chain?.atEnd === true ? later.c.workItem(1)!.chain! : undefined));
     expect([chain.state, stagesOf(chain), readsHead(worktree, ROUTING)]).toEqual(["rested", ["build 1 failed", "build 1 finished", "round 1 finished"], stood]);
+    const says = recorded(worktree).decisions.filter(({ grounds }) => grounds === CUT_RECORDS_GROUNDS).map(({ decided }) => decided);
+    expect(says).toEqual([expect.stringContaining("before the build of phase 1, which the daemon's end cut: `routing.md` changed in the worktree and in a commit of the stage; no role writes it at that stage; Owlery put it back")]);
+    expect([under(worktree, FAILED_STAGE_SUBJECT).length, status(worktree)]).toEqual([1, []]);
   });
 
   it("fails the stage with the sentence that names it, stands at the head as Owlery holds it, and refuses no later start of the phase (S3, S15)", async () => {
