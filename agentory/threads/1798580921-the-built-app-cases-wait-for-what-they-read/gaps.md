@@ -23,6 +23,13 @@ answerer: the broad run: the broad gate, node scripts/gate.mjs
 state: open
 ```
 
+```aicd
+unverified: 4
+item: Phase 4: that the built-app files that took only the hook's line pass, that the files phase 4 did not run and that read the inspection sheet pass, and the whole suite with them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: open
+```
+
 ## Not done
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.
