@@ -3,14 +3,14 @@
 // checks at one commit and ends at the first check that failed or workflow that
 // ended without passing, once each check it was told to wait for is listed, every
 // check passed and no workflow run of the commit has still to end (#2128), where
-// the head moves, or at the run's bound (#1371). Each case runs the command as a process, with the stand-in `gh` of
-// `fixtures/checks-wait/` first on its PATH. The stand-in answers each call
-// from the answers the case wrote, in turn where the case lists several, and
-// notes every call, so a read the command should not make shows as a call the
-// case can see. The checks are the shape `gh pr checks --json` printed for
-// #1367, whose head failed `records` 13 s after it started while the run that
-// waited on it sat 1 h 40 min. The workflow runs are the shape `gh api` printed
-// for #2177.
+// the head moves, or at the run's bound (#1371). Each case runs the command as a
+// process, with the stand-in `gh` of `fixtures/checks-wait/` first on its PATH.
+// The stand-in answers each call from the answers the case wrote, in turn where
+// the case lists several, and notes every call, so a read the command should not
+// make shows as a call the case can see. The checks are the shape
+// `gh pr checks --json` printed for #1367, whose head failed `records` 13 s after
+// it started while the run that waited on it sat 1 h 40 min. The workflow runs
+// are the shape `gh api` printed for #2177.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
