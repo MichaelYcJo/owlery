@@ -13,7 +13,7 @@ import { COMMIT_END_GRACE_MS, GIT_LIMIT_MS } from "../src/daemon/bounded-git";
 import { SNAPSHOT_END_GRACE_MS } from "../src/daemon/worktree-snapshot";
 import { heldStopLine, stopLimitLine } from "../src/daemon/stop-record";
 import { CHILDREN_GRACE_MS, type DaemonChild, LIST_LIMIT_MS } from "../src/daemon/daemon-children";
-import { HELD_TIMES, type HeldUses, endHeld } from "../src/daemon/held-stop";
+import { BEAT_MS, HELD_TIMES, type HeldUses, endHeld } from "../src/daemon/held-stop";
 import { STOP_WAIT_MS } from "../src/main/daemon-client";
 import type * as underWay from "../src/daemon/under-way";
 import { pause } from "./waits";
@@ -52,6 +52,8 @@ describe("the limit of a stop", () => {
 
   it("leaves the second thread's end past each end of its own, and the app waits for longer than that thread takes, with the reading of what the process had started (S21)", () => {
     expect(HELD_TIMES.endMs).toBeGreaterThan(STOP_LIMIT_MS);
+    // A first thread that runs has noted it several times within the time that says a call holds it.
+    expect(HELD_TIMES.stillMs).toBeGreaterThan(3 * BEAT_MS);
     // The git was seen up to a look and a reading before its end.
     expect(HELD_TIMES.deletedWaitMs - HELD_TIMES.lookMs).toBeGreaterThan(DELETED_WAIT_MS);
     expect(HELD_TIMES.latestMs).toBeGreaterThan(GIT_LIMIT_MS + STOP_LIMIT_MS + COMMIT_END_GRACE_MS + DELETED_WAIT_MS);
@@ -163,20 +165,26 @@ describe("the second thread of a stop", () => {
   const REMOVES: DaemonChild = { pid: 2, parent: 1, leads: true, name: "git", deletes: true };
   const READS: DaemonChild = { pid: 3, parent: 1, leads: true, name: "git", deletes: false };
 
-  /** Runs the thread's end over the readings, whose last one stands for each after it, and gives what it did, in order. */
-  async function endOver(readings: (DaemonChild[] | null)[], more: { latestMs?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
+  /** Runs the thread's end over the readings, whose last one stands for each after it, and gives what it did, in order. The first thread last noted that it runs `runsMs` after the stop began, and notes it once more as reading number `runsAt` is made. */
+  async function endOver(readings: (DaemonChild[] | null)[], more: { latestMs?: number; runsMs?: number; runsAt?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
     const did: string[] = [];
-    const taken = new Int32Array(new SharedArrayBuffer(4));
+    const shared = new Int32Array([0, more.runsMs ?? 0]) as unknown as Int32Array<SharedArrayBuffer>;
+    const began = performance.now();
     let at = 0;
     const uses: HeldUses = {
-      children: async () => (did.push(taken[0] === 1 ? "reads, taken" : "reads"), readings[Math.min(at++, readings.length - 1)] ?? null),
+      children: async () => {
+        did.push(shared[0] === 1 ? "reads, taken" : "reads");
+        at += 1;
+        if (at === more.runsAt) shared[1] = performance.now() - began;
+        return readings[Math.min(at, readings.length) - 1] ?? null;
+      },
       end: async (children, again) => (did.push(`ends ${children.map(({ pid }) => String(pid)).join(" ")}`), await again(), ["git", "gh"]),
       log: (line) => did.push(line.replace(/^.*(?=since)| at \S+Z$/gu, "")),
       kill: () => did.push("kill"),
       ...more.uses,
     };
     // The clock every thread of the process shares.
-    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 }, taken }, uses);
+    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: 20, stillMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 }, shared }, uses);
     return did;
   }
 
@@ -202,6 +210,13 @@ describe("the second thread of a stop", () => {
   it("ends the process at its latest time whatever git deletes then (S23)", async () => {
     const did = await endOver([[REMOVES, READS]], { latestMs: 100 });
     expect([did.includes("ends 2 3"), did.at(-1)]).toEqual([true, "kill"]);
+  });
+
+  it("leaves the process to its first thread for as long as that one runs, also past the latest time, and where it runs again after a reading (S10)", async () => {
+    const began = performance.now();
+    const did = await endOver([[READS]], { runsMs: 300, latestMs: 100, runsAt: 1 });
+    expect(performance.now() - began).toBeGreaterThan(320);
+    expect(did).toEqual(["reads", "reads", "ends 3", "reads, taken", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
   });
 
   it.each<[string, Partial<HeldUses>]>([

@@ -44,7 +44,7 @@ beforeAll(async () => {
 });
 
 /** The thread's times of a case, short, whose latest one no case comes to where it names none. */
-const SHORT: HeldTimes = { endMs: 600, deletedWaitMs: 400, latestMs: 60_000, lookMs: 50 };
+const SHORT: HeldTimes = { endMs: 600, stillMs: 500, deletedWaitMs: 400, latestMs: 60_000, lookMs: 50 };
 
 /** Ends each process of the ids that still runs, at the case's end. */
 const endsLater = (pids: () => readonly number[]): void => {
@@ -130,6 +130,17 @@ describe("a stop that ends by itself beside the second thread", () => {
     const { ended, lines } = stopping(folder(), { step: "ends", times: HELD_TIMES });
     expect(await ended).toEqual([7, null]);
     expect(lines()).toEqual(["started "]);
+  });
+
+  it("stores what became of a worktree's removal that ended right before the second thread's end, and keeps its exit code, since its thread runs (S10, S24)", async () => {
+    const base = folder();
+    const [bin, taken] = [join(base, "bin"), join(base, "branch taken")];
+    mkdirSync(bin);
+    // The removal goes on past the stop's own limit and ends before the second thread's, and what follows it lasts past that one.
+    standIn(join(bin, "git"), `case "$*" in "worktree remove "*) sleep 0.8 ;; "branch -D "*) sleep 1.5; echo > '${taken}' ;; esac`);
+    const { ended, lines } = stopping(base, { step: "removes a worktree and its branch", bin, limitMs: 500, deletedWaitMs: 20_000, times: { ...SHORT, endMs: 1000, stillMs: HELD_TIMES.stillMs } });
+    expect(await ended).toEqual([7, null]);
+    expect([lines(), existsSync(taken)]).toEqual([["started ", "removed 0, taken 0"], true]);
   });
 
   it("goes on where the thread cannot start, and the log says so with no path", async () => {
