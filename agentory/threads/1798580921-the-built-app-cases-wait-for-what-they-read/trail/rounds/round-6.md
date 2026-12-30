@@ -45,6 +45,12 @@ The change below opens the form in the case that finds none. With it, both runs 
      // The name is emptied with a key, as a person empties it.
 ```
 
+```aicd
+verdict: fixed 8090a42a4
+answer: The change went in as the round gives it. In the third case the wait for "Fetched:" stands before the commit on the remote, so the form's fetch cannot take that commit. Every second case of the file failed at its first line, and then every other one: each run failed at its 11 probes alone, `Tests  11 failed | 11 passed (22)` for the half that begins at the second case, and in the other, which ran with `held-answers.test.ts`, the probes and finding 4's break. The changelog's bullet on a failed test names the form's tests too, and a later commit has the comment on the clone `named` say that the first cases share one opening while each of them passes. `trail/phases/phase-5.md:19` keeps what phase 5 built. Cases that drive another program: `apps/desktop/test/work-item-form.test.ts` "fetches the remote's branch the menu holds": the read at line 288 stands on the fetch answered, shown reached by the wait at line 287; `apps/desktop/test/work-item-form.test.ts` "shows the branch of a name as it is typed": the commit on the remote at line 301 stands on the form's fetch answered, shown reached by the wait at line 300, and the reads after the typing on the plan of the name, shown reached by the wait of `shows`; `apps/desktop/test/work-item-form.test.ts` "creates a work item named by the generated name": the key at line 315 stands on the form open with its plan, shown by the read of the open dialog in `namedForm` or by the wait of `openForm`, and the choice of the base on the plan of the generated name, shown reached by the wait at line 317
+location: `apps/desktop/test/work-item-form.test.ts:137`, `apps/desktop/test/work-item-form.test.ts:286`, `apps/desktop/test/work-item-form.test.ts:299`, `apps/desktop/test/work-item-form.test.ts:312`
+```
+
 ### 2. The new sentence of `docs/testing.md` and S10 say that every case makes what it goes on from, and cases of four other files do not
 
 ```aicd
@@ -76,6 +82,11 @@ and in `file-edit`, `workflow-edit`, `unsaved-edit-kept` and `work-item-form` a 
 ```
 
 The last of the four names holds once finding 1 is fixed.
+
+```aicd
+verdict: fixed 18b48fe73
+answer: Both sentences went in as the round gives them but for one word: the older cases "can fail" with the case before them, since a case that fails after it left what the next one needs does not take the next one with it. S10 of `frame/design.md` holds the round's words since the orchestrator's commit of this record. Both files the sentence names were opened: "The dialog is open as the case before left it" in `draft-releases-view.test.ts`, and "The click of the case before put the agent's pane in front" in `notification-click.test.ts`.
+```
 
 ### 3. Two cases of the form's choice hold a worktree back for 10 and 13 seconds inside a wait of 30
 
@@ -109,6 +120,12 @@ Why it matters: in the first of the two the creation joins a fetch that the daem
 
 `STATE_MS` comes from `./waits`.
 
+```aicd
+verdict: fixed db54a6c4c
+answer: The change went in as the round gives it, with the import of `STATE_MS`. The seconds are what each case itself holds: ten of the daemon's fetch that the creation joins (`src/daemon/worktree-bases.ts`), and thirteen of the answer the case holds before the page sends the creation (`src/renderer/form.ts`). No wait for a state got longer, and the limit of a case stays, so the two waits together can still pass it, as phase 5's record says. No run shows the old bound failing: that takes a creation of 17 s or more, and the grounds are the read. Cases that drive another program: `apps/desktop/test/work-item-form-choice.test.ts` the two cases of a fetch under way: the press of Create in `created` stands on the fetch asked and not answered, shown by the reads at lines 385 and 408 after the choice of the base, which the page shows in the same call; the wait for the view on the worktree made, shown reached by line 112; the read of the status line on the view in front, shown reached by line 113
+location: `apps/desktop/test/work-item-form-choice.test.ts:108`, `apps/desktop/test/work-item-form-choice.test.ts:386`, `apps/desktop/test/work-item-form-choice.test.ts:409`
+```
+
 ### 4. No case fails where an open line of the sheet leaves out a record that it names only now
 
 ```aicd
@@ -137,6 +154,12 @@ The case below passes at the target and fails with the break, at its last wait. 
       await answers();
       await app.until(`document.querySelectorAll('${ROUND} .record-path').length === 2 && document.querySelector('${ROUND} .record-text')?.textContent.includes("Review round 1") && document.querySelector('${ROUND} .record-refused')`, "both paths under the line, the new one with the daemon's refusal");
     });
+```
+
+```aicd
+verdict: fixed 03839e811
+answer: The round's case went in as it stands. Seen red with `readShownAgain` keeping the records that stood open in place of those the line names now: it alone of the file failed, at `the window never showed both paths under the line, the new one with the daemon's refusal`. `sheet.ts` did not change. Cases that drive another program: `apps/desktop/test/held-answers.test.ts` "shows a record that an open line names only now": the press at line 567 stands on round 1's line drawn, shown reached by the wait at line 566; the ask anew at line 569 on the record shown, shown reached by the wait at line 568; the change of the kept answer at line 571 on both answers kept back, shown reached by the two waits of `answerKept` in `readsAnew`; the last wait is itself the read
+location: `apps/desktop/test/held-answers.test.ts:562`
 ```
 
 ## Confirmations
