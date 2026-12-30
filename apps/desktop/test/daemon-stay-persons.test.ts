@@ -140,7 +140,7 @@ describe("a daemon with no client and a merge whose inspection the base alone la
     await leaves(run, id);
     expect(anew()).toBe(0);
     base(after);
-    await until(() => (mergeWaits(run).length === 0 ? true : undefined), "the end of the wait for the merge");
+    await until(() => (mergeWaits(run).length === 0 && program.said().length > 0 ? true : undefined), "the end of the wait for the merge, and the notice of the lapse", { read: () => [waits(run), program.said()] });
     // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
     w.gh.unset("runs");
     await exit(exits);

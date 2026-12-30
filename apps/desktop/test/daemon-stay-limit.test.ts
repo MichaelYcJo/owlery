@@ -46,7 +46,7 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     w.gh.set(`checks-${String(w.second.id)}`, "[]");
     w.gh.unset("runs");
     clock.now += STAY_LIMIT_MS;
-    await until(() => (program.runs().length > 0 ? true : undefined), "the program's run as the daemon ends");
+    await until(() => (program.runs().length > 0 && stored(w)[0] === "merged" ? true : undefined), "the last read's merge, and the program's run as the daemon ends", { read: () => [stored(w), program.said()] });
     // A wait that measures time on purpose: an exit that waits for no program would have come within it.
     await pause(NO_EXIT, "no exit while the program shows the notice");
     expect([exits, stored(w)]).toEqual([[], ["merged", "open"]]);

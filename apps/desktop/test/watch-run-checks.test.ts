@@ -45,6 +45,10 @@ const [STARTED, AGAIN] = ["2026-12-29T10:00:00Z", "2026-12-29T11:00:00Z"];
 const oneRun = (status: string, conclusion: string | null = null, more: Record<string, unknown> = {}): GhAnswer => ({ out: JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status, conclusion, run_started_at: STARTED, html_url: RUN_URL, ...more }] }) });
 /** The entry of the pull request's list that run is. */
 const entry = (state: "pending" | "failed") => ({ name: "check", state, link: RUN_URL, startedAt: STARTED });
+/** What GitHub answers of two runs, one of the workflow `check` that waits for a runner and one of the workflow `package` that could not start. */
+const twoRuns: GhAnswer = { out: JSON.stringify({ total_count: 2, workflow_runs: [["check", 3, "queued", null], ["package", 4, "completed", "startup_failure"]].map(([name, workflow_id, status, conclusion]) => ({ id: workflow_id, workflow_id, event: "pull_request", name, status, conclusion, run_started_at: STARTED, html_url: RUN_URL })) }) };
+/** The pull request a place that finds or opens it stores with those runs, of which the one that failed owes no text. */
+const STORED = { state: "open", checks: "failed", list: [{ ...entry("failed"), name: "package" }, entry("pending")], listCount: 2, failedChecks: [{ name: "package", output: "none", title: null }] };
 
 /**
  * A daemon on a copy of a world, whose clock the case moves and which reads
@@ -134,7 +138,7 @@ describe("a pull request whose head has a workflow run that is still to list a c
     expect(s.program.said()).toEqual([[FINISHED]]);
   });
 
-  it("is read on by a daemon that starts again, which tells it finished once the run ended meanwhile (A17)", async () => {
+  it("is read again by a daemon that starts again, which then says that its checks passed, since the run ended meanwhile, and ends (A17)", async () => {
     const s = await stood(openWork, [["unit", "SUCCESS"]], oneRun("in_progress"));
     await s.holdsRun("pending");
     await s.d.close();
@@ -159,24 +163,24 @@ describe("a pull request whose head has a workflow run that is still to list a c
     expect([s.exits, s.program.said()]).toEqual([["wait limit"], []]);
   });
 
-  it.each(["the chain's stage", "a person's press"] as const)("is said so by %s that opened it, before any read of the watch", async (by) => {
-    const s = await stood(clearedWork, [], oneRun("queued"), { prPollMs: NO_READ, prRestPollMs: NO_READ });
+  it.each(["the chain's stage", "a person's press"] as const)("is said so by %s that opened it, a workflow that could not start beside it, before any read of the watch", async (by) => {
+    const s = await stood(clearedWork, [], twoRuns, { prPollMs: NO_READ, prRestPollMs: NO_READ });
     if (by === "the chain's stage") {
       expect(await s.c.startChain(1)).toBe("done");
       await s.c.chain(1, "rested");
     } else expect(await s.c.asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened" });
-    expect(s.stored()).toMatchObject({ state: "open", checks: "pending", list: [entry("pending")], listCount: 1 });
+    expect(s.stored()).toMatchObject(STORED);
     expect(s.asked("view")).toBe(1);
   });
 
-  it("is said so by the look that finds one a person opened outside Owlery, before any read of the watch", async () => {
-    const s = await stood(clearedWork, [], oneRun("queued"), { prPollMs: NO_READ, prRestPollMs: NO_READ }, ({ gh, workItems }) => {
+  it("is said so by the look that finds one a person opened outside Owlery, a workflow that could not start beside it, before any read of the watch", async () => {
+    const s = await stood(clearedWork, [], twoRuns, { prPollMs: NO_READ, prRestPollMs: NO_READ }, ({ gh, workItems }) => {
       const { worktree } = workItems[0]!;
       git(worktree, "push", "--quiet", "origin", "HEAD");
       gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: git(worktree, "branch", "--show-current").trim(), isCrossRepository: false }]) });
     });
     await until(() => s.stored() ?? undefined, "the pull request the look found");
-    expect(s.stored()).toMatchObject({ state: "open", checks: "pending", list: [entry("pending")], listCount: 1 });
+    expect(s.stored()).toMatchObject(STORED);
     expect(s.asked("view")).toBe(1);
   });
 });
@@ -225,7 +229,7 @@ describe("a pull request whose head's workflow runs say nothing of its checks (#
     ["is not given within the limit of a call", { hangs: true }],
   ] as [string, GhAnswer][])("is said to have passed, as GitHub lists it, and lets the daemon end, where the run %s (A15)", async (_, runs) => {
     // The limit is the last case's fact, and no other case's.
-    const s = await stood(openWork, [["unit", "SUCCESS"]], runs, runs.hangs === true ? { githubLimitMs: 2_000 } : {});
+    const s = await stood(openWork, [["unit", "SUCCESS"]], runs, runs.hangs === true ? { githubLimitMs: 3_000 } : {});
     await s.says("passed");
     expect(s.runReads()).toBeGreaterThan(0);
     expect(s.stored()).toMatchObject({ failure: null, list: [{ name: "unit", state: "passed" }] });

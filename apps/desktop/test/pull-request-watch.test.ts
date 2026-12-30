@@ -401,6 +401,8 @@ describe("what a read of the watch does with the merge's answer", () => {
       expect(tookBefore(stored, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${TOOK_SAYS} It gave its turn away.` }, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${LET_GO_SAYS}${LAST_READ_FAILED}no.`, personHold: "queue" }, at)).toEqual(LET_GO);
+      // A workflow run of the head that stands among the stored checks is none of the checks the merge was asked with (#2128 A22).
+      for (const state of ["pending", "failed"] as const) expect(tookBefore({ ...stored, checks: state, list: [{ name: "check", state, link: null }, ...stored.list], listCount: stored.listCount + 1 }, at)).toEqual(TOOK);
       expect([tookBefore(null, at), tookBefore({ ...stored, held: "A check runs." }, at), tookBefore({ ...stored, held: "Refused.", personHold: "call" }, at), tookBefore(stored, { ...at, url: `${stored.url}2` }), tookBefore(stored, { ...at, base: "main" })]).toEqual([null, null, null, null, null]);
     });
   });

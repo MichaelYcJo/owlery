@@ -47,7 +47,7 @@ describe("which events stand after a read", () => {
     expect(owed).toEqual(events);
   });
 
-  it("makes the event of a workflow run that failed with an output that is none, owes it no read, and keeps it with its hand at the next read, beside a check of its name whose output is owed (#2128 A18, A19)", () => {
+  it("makes the event of a workflow run that failed with an output that is none, owes it no read, and keeps it with its hand at the next read, where a failed check of its name that GitHub lists owes its own (#2128 A18, A19)", () => {
     const run = failed("build", "https://github.com/owner/project/actions/runs/9");
     const { events, owed } = failuresAfter({ head: HEAD, list: [run, failed("lint")] }, undefined, { ...reads(), ofRuns: [run] });
     const ofRun: FailedCheck = { name: "build", link: run.link, head: HEAD, since: 9, output: "none", title: null };
@@ -55,7 +55,6 @@ describe("which events stand after a read", () => {
     expect(owed.map(({ name }) => name)).toEqual(["lint"]);
     const again = { ...run };
     expect(failuresAfter({ head: HEAD, list: [again] }, [{ ...ofRun, taken: 3 }], { ...reads(), at: 12, ofRuns: [again] })).toEqual({ events: [{ ...ofRun, taken: 3 }], owed: [] });
-    // Its name as GitHub's own check, of which no run is told, owes its output.
     expect(failuresAfter({ head: HEAD, list: [failed("build")] }, undefined, reads()).owed.map(({ name }) => name)).toEqual(["build"]);
   });
 
