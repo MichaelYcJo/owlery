@@ -18,7 +18,7 @@ In:
    - d. `apps/desktop/test/remove-folder.ts` also names a path that stood before the removal and was written during it, and says so where the late path went again, in place of an empty list.
    - e. `chain-gate.test.ts`'s case on a child left running compares the record's line on that child, so that a failure shows the line.
    - f. `daemon-route-commit-panes.test.ts` ends the pane's work only after the first try of the batch's answer has ended, and then holds the order (#2061).
-   - g. A case that runs a git that writes the index, such as `git add`, `git rm` or `git commit`, after it waited for a commit of the daemon's in git's log, waits for the end of that commit: two places, both in `daemon-unruled-questions.test.ts`. A read of git's status needs no such wait, since the daemon stages before it commits.
+   - g. A case that runs a git that writes the index, such as `git add`, `git rm` or `git commit`, after it waited for a commit of the daemon's in git's log, waits for the end of that commit: two places, both in `daemon-unruled-questions.test.ts`. A read of git's status needs no such wait after a commit of `commitPaths`, which stages its paths first.
    - h. `finding-step-merge.test.ts`'s case of a refused commit has the daemon read GitHub once the refused try has ended and no other is due.
    - i. Each case that reads a session or a pane at work keeps it at work until it has read it, in place of a timer in the stand-in, and the case of a git hook that ignores SIGTERM reads the signals sent and the wait between them, in place of the time that passed.
 

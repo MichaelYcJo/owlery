@@ -508,8 +508,10 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
  * commit that `git log` shows can still be under way, and a git of the case
  * that writes the index is then refused. A case that waited for a commit of
  * the daemon in the log waits for this before it runs such a git. A read of
- * the status needs no such wait: the daemon stages what it commits before the
- * commit starts (`src/daemon/worktree-stands.ts#commitPaths`).
+ * the status needs no such wait where the commit is one of
+ * `src/daemon/worktree-stands.ts#commitPaths`, which stages its paths before
+ * the commit starts. After the save of a file (`src/daemon/hand-save.ts`),
+ * which stages none, it does.
  */
 export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
 
