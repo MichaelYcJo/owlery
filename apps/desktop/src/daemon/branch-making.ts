@@ -10,7 +10,6 @@
 // branch is named is `worktrees.ts#branchName`'s.
 import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
-import { withoutHooks } from "./git-hooks";
 import { BRANCH_OUTPUT_BYTES, branchOfHead, closed, git, gitIn } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -65,7 +64,7 @@ export async function branchTakenBack(folder: string, name: string, begun: (comm
     const holder = listedWorktrees(await git(folder, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES)).find(({ branch }) => branch === name);
     if (holder !== undefined) return ` The branch ${name} stands at the commit ${commit}, checked out in ${holder.folder}.`;
     if (!(await begun(commit))) return ` A branch ${name} stands at the commit ${commit}, which Owlery did not make it at.`;
-    const removed = await commitRunner({ limitMs: gitLimitMs(), env: await withoutHooks(folder) })(folder, ["update-ref", "-d", `refs/heads/${name}`, commit]);
+    const removed = await commitRunner({ limitMs: gitLimitMs(), hooks: "none" })(folder, ["update-ref", "-d", `refs/heads/${name}`, commit]);
     if (removed.code === 0 || (await commitAt(folder, name)) === null) return "";
     return ` The branch ${name} still stands at the commit ${commit}, and Owlery could not remove it: ${closed(removed.ended ?? (removed.said || "git update-ref failed"))}`;
   } catch (error) {

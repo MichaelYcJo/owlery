@@ -1,7 +1,8 @@
 // What the daemon's process has under way that its stop ends: each git of
 // `bounded-git.ts`, `worktree-snapshot.ts` and `worktree-bases.ts`, each `gh`
-// and git of `github.ts#runProcess`, the `git config` that `git-hooks.ts`
-// waits for before a git, and the copying of a new worktree's files
+// and git of `github.ts#runProcess`, each read of `read-bound.ts`, the reading
+// of the hooks' names before a git among them, the `du` of an archive
+// (`worktree-archive.ts`), and the copying of a new worktree's files
 // (`worktree-setup.ts`). Each names itself here as it starts and takes its
 // name back as it ends. Some seconds after the daemon's close began it ends
 // those that still run and name an end (`endReads`, called by

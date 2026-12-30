@@ -33,8 +33,10 @@ import { type ListedRelease, type Release, releaseMergeWords } from "../src/shar
 import { MARKER } from "../src/shared/protocol-repository";
 import { answerTo, issueText } from "./daemon-archive-cases";
 import { cleanups, client, daemon, withDirectory } from "./daemon-run";
+import { gitThat } from "./hanging-hook";
 import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
+import { reviewsIn } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
@@ -51,7 +53,7 @@ const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArg
 const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
 
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
-const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
+const reviewsOf = (...reviews: [string, string, number][]): string => reviewsIn("2026-12-16T08", ...reviews);
 
 /** Whether a process of the id stands. */
 const alive = (pid: number): boolean => {
@@ -93,7 +95,8 @@ function environment(): Record<string, string> {
  * `runs`, or none, how many
  * commits of `main` the head lacks on the remote with the tip of `main`
  * there, the reviews of a pull
- * request from `reviews`, or none, and the message of a merge from `message`,
+ * request from `reviews`, or none, the pull requests of a commit from `pulls`,
+ * a call that fails where it does not stand, and the message of a merge from `message`,
  * or one that closes no issue; and `pr merge`, which
  * fails with the words `refuse-<number>` holds where it stands, has each
  * `pr view` of the number fail from then on where `lost-<number>` stands,
@@ -145,6 +148,7 @@ function closeGh(base: string, remote: string) {
       `    graphql) case "$*" in *"query MergeMessage("*) cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;; esac ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */commits/*/pulls\\?*) cat "$d/pulls" 2>/dev/null || exit 1 ;;',
       '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -210,7 +214,7 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
  * squash on the release's; `gh` lists the merge once the case sets
  * `newest-merged` to the `newestMerged` this gives (#2013).
  */
-async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, unseen = false, version, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; unseen?: boolean; version?: string; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
+async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, unseen = false, version, gitLimitMs, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; unseen?: boolean; version?: string; gitLimitMs?: number; before?: (gh: ReturnType<typeof closeGh>, base: string) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -276,8 +280,8 @@ async function closing(releases: readonly Release[], { unsettled = false, everyM
   store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => (index < releases.length ? { ...item, pullRequest: unseen && index === 0 ? null : pullRequest(index) } : { ...item, archivedAt: NOW }));
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: releases.length + 1, releases }), { mode: 0o600 });
-  before(gh);
-  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 200, prRestPollMs: 200 });
+  before(gh, made.base);
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 200, prRestPollMs: 200, gitLimitMs });
   const c = await client(url);
   await c.message("ready");
   /** Waits for the lists, in `ready` or in an `inbox`, that carry the release of the version as `where` takes it, and gives it. */
@@ -426,6 +430,29 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
+  it("opens, merges and tags nothing on a read of the branch whose git came to its limit, says so with the command and the limit while the daemon answers, and closes the release at a read that ends (#2156, S19)", async () => {
+    let [hangs, hung] = ["", (): number[] => []];
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], {
+      everyMs: 200,
+      gitLimitMs: 5000,
+      before: (_gh, base) => {
+        hangs = join(base, "hangs");
+        writeFileSync(hangs, "");
+        // The read of the records root's `README.md` at the tip: one that gave nothing would read as no records to settle, and the release would close.
+        ({ hung } = gitThat(cleanups, base, `[ -e '${hangs}' ] && [ "$1 $2" = "ls-tree -z" ] && [ "$5" = agentory/README.md ]`, "hang"));
+      },
+    });
+    await until(() => (hung().length > 0 ? true : undefined), "the read of the branch, which hangs");
+    w.c.send({ type: "addRepository", requestId: 1, folder: join(w.base, "nowhere") });
+    await w.c.message("error", (m) => m.requestId === 1);
+    expect(w.c.messages.some((m) => m.type === "inbox" && m.releases?.some(({ close }) => typeof close?.says === "string"))).toBe(false);
+    const failed = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read") === true);
+    expect([failed.state, failed.close?.says]).toEqual(["open", `Owlery could not read the close of release 0.8.0, and reads it again: git ls-tree -z ${w.remoteAt("refs/heads/release/v0.8.0")} -- agentory/README.md failed: git ls-tree did not end in 5 seconds and was ended.`]);
+    expect([w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge")), git(w.remote, "tag", "--list")]).toEqual([[], ""]);
+    rmSync(hangs);
+    await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
   it("leaves a check inspection GitHub does not list to the next read where the read opened the pull request, and to the person from that next read on (#2017, round 3), as a stop of a check at that head once it stayed unlisted (#2016, S12)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("unlisted-80") });
     const says = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #80, so Owlery does not merge it.";
@@ -441,6 +468,21 @@ describe("the daemon's close of a release", () => {
     w.gh.drop("runs");
     w.gh.drop("unlisted-80");
     expect((await w.release("0.8.0", (release) => release.state === "closed")).close).not.toHaveProperty("stops");
+  });
+
+  it("holds the release's merge as a stop at its head while another pull request is open on the commit an earlier workflow run failed on, says so in the release's row, and merges once that one is closed (#2128, A28)", async () => {
+    const run = (id: number, conclusion: string) => ({ id, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion, created_at: `2026-12-16T08:0${String(id)}:00Z`, run_started_at: `2026-12-16T08:0${String(id)}:00Z` });
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => (gh.set("pending-80"), gh.set("runs", JSON.stringify({ total_count: 2, workflow_runs: [run(2, "success"), run(1, "failure")] }))) });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
+    const at = w.remoteAt("refs/heads/release/v0.8.0");
+    const pulls = (state: string): string => JSON.stringify([{ number: 81, state, head: { sha: at } }]);
+    w.gh.set("pulls", pulls("open"));
+    w.gh.drop("pending-80");
+    const held = await w.release("0.8.0", (release) => release.close?.says?.includes("the pull request #81 is open on the same commit") === true);
+    expect(held.close).toMatchObject({ says: expect.stringMatching(/^An earlier run of the workflow check concluded failure/u) as string, heldForPerson: true, stops: { is: "check", at } });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    w.gh.set("pulls", pulls("closed"));
+    await w.release("0.8.0", (release) => release.state === "closed");
   });
 
   it("says that Owlery does not know what became of the release's merge while no read of its pull request answers, though later reads of the close fail, asks no second merge, and closes the release once a read says GitHub merged it (#1641, M4, M8)", async () => {

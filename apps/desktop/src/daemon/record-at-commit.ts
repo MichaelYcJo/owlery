@@ -7,14 +7,18 @@
 //
 // A repository's folder may stand on a drive that stopped answering, so this
 // module leaves every step into it to git's own process and takes none on the
-// daemon's thread. Each read is ended at the signal its caller gives, and then
-// throws with the signal aborted, which tells a read that was cut from one
-// that found nothing. A read git fails otherwise throws with the signal as it
-// was.
+// daemon's thread. Each git of a read is ended at the signal its caller gives,
+// and the read then throws with the signal aborted, which tells a read that
+// was cut from one that found nothing. It is ended at the limit of a git of
+// `bounded-git.ts` too, also where a caller gives no signal, and by the
+// daemon's stop. A read those end, or that git fails, throws with the signal
+// as it was.
 import { execFile } from "node:child_process";
 import { ROOT } from "../shared/protocol-repository";
+import { commandOf, endedAtClose, gitLimitMs, overdue } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { hookEnvironment } from "./git-hooks";
+import { boundRead } from "./read-bound";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
@@ -24,15 +28,18 @@ export const THREADS = `${ROOT}/threads`;
 /** The modes git gives a plain file: a link and a submodule are none, as `repositoryFileText` reads no link. */
 const FILE_MODES = ["100644", "100755"];
 
-/** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`): given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks, and is ended at the signal. It throws where git fails, cannot start or is ended. */
-async function printed(repo: string, args: string[], input: string, signal: AbortSignal): Promise<Buffer> {
-  signal.throwIfAborted();
-  const env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { ended: signal });
+/** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`): given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks. It is ended at the signal, where one is given, `gitLimitMs` after the reading of the hooks' names began, and by the daemon's stop (`read-bound.ts`). It throws where git fails, cannot start or is ended. */
+async function printed(repo: string, args: string[], input: string, signal?: AbortSignal): Promise<Buffer> {
+  signal?.throwIfAborted();
+  const [limitMs, began] = [gitLimitMs(), Date.now()];
+  const env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended: signal });
   return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal, killSignal: "SIGKILL", env }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(stdout);
+    signal?.throwIfAborted();
+    const bound = boundRead(commandOf(args), { limitMs: limitMs - (Date.now() - began), ended: signal });
+    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal: bound.signal, killSignal: "SIGKILL", env }, (error, stdout) => {
+      bound.over();
+      if (error === null) resolve(stdout);
+      else reject(bound.by() === "limit" ? new Error(overdue(args, limitMs)) : bound.by() === "close" ? new Error(endedAtClose(args)) : error);
     });
     // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell.
     child.stdin?.on("error", () => undefined);
@@ -41,7 +48,7 @@ async function printed(repo: string, args: string[], input: string, signal: Abor
 }
 
 /** The plain files a commit holds under `THREADS`, each by its path from the repository's top with the object that holds its bytes. */
-export async function filesUnderThreads(repo: string, commit: string, signal: AbortSignal): Promise<Map<string, string>> {
+export async function filesUnderThreads(repo: string, commit: string, signal?: AbortSignal): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   for (const entry of (await printed(repo, ["ls-tree", "-r", "-z", commit, "--", `${THREADS}/`], "", signal)).toString("utf8").split("\0")) {
     const [, mode = "", object = "", path = ""] = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t(.*)$/su.exec(entry) ?? [];
@@ -51,7 +58,7 @@ export async function filesUnderThreads(repo: string, commit: string, signal: Ab
 }
 
 /** The bytes of each object, by its id, all read by one git. An object that holds more than `REPOSITORY_FILE_BYTES`, which the daemon reads of no worktree's file either, is null, and one the repository lacks is missing. */
-export async function bytesOf(repo: string, objects: Iterable<string>, signal: AbortSignal): Promise<Map<string, Buffer | null>> {
+export async function bytesOf(repo: string, objects: Iterable<string>, signal?: AbortSignal): Promise<Map<string, Buffer | null>> {
   const bytes = new Map<string, Buffer | null>();
   const asked = [...new Set(objects)];
   if (asked.length === 0) return bytes;
@@ -76,7 +83,7 @@ export interface RoutingsOver {
 }
 
 /** The branch the `routing.md` of each directory under `THREADS` names, by the directory's name, null where it names none, is missing or cannot be read. `files` is what `filesUnderThreads` gave of the commit. Beside them, `over` gives files that stand over the commit's. */
-export async function branchesNamed(repo: string, files: ReadonlyMap<string, string>, signal: AbortSignal, over: RoutingsOver = { names: [], text: () => undefined }): Promise<Map<string, string | null>> {
+export async function branchesNamed(repo: string, files: ReadonlyMap<string, string>, signal?: AbortSignal, over: RoutingsOver = { names: [], text: () => undefined }): Promise<Map<string, string | null>> {
   const names = [...new Set([...over.names, ...[...files.keys()].map((path) => path.slice(THREADS.length + 1).split("/")[0] ?? "")])];
   const routings = names.map((name) => ({ name, text: over.text(name), object: files.get(`${THREADS}/${name}/${ROUTING_FILE}`) }));
   const read = await bytesOf(repo, routings.flatMap(({ text, object }) => (text === undefined && object !== undefined ? [object] : [])), signal);
