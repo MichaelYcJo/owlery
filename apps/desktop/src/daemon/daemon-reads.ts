@@ -51,6 +51,7 @@ import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { closed } from "./worktree-git";
+import { pathSent, readWorkPath } from "./work-path-reads";
 import { branchName, headStands } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
@@ -707,6 +708,26 @@ export class ReadsSubject {
           return backRecordsSent({ ...read, ...(runner === null ? {} : { testRunner: runner }) });
         });
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void answer();
+  }
+
+  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. */
+  readPath(socket: WebSocket, message: Extract<ClientMessage, { type: "readPath" }>): void {
+    const answer = async (): Promise<void> => {
+      try {
+        const held = this.store.workItem(message.workItemId);
+        if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+        const path = await this.atRecords(held, async (place) => {
+          if (place !== null) return readWorkPath(held.item, place);
+          // A head that cannot be read is refused in the words the inspection sheet refuses it in, and is no head with no records.
+          await recordsHead(held);
+          return null;
+        });
+        this.send(socket, { type: "path", requestId: message.requestId, path: path === null ? null : pathSent(path) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

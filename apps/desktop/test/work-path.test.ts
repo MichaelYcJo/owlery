@@ -1,0 +1,240 @@
+// layer: logic
+// The path of a work item as its committed records give it
+// (`src/daemon/work-path.ts`, #724's `frame/design.md` H1): which steps it
+// holds, where each stands, which stand apart since git gives them no place,
+// and what a record that does not read leaves out. Each case composes the
+// path from texts and a list of commits.
+import { describe, expect, it } from "vitest";
+import { type NewStageQuestion, withAnswer, withBatchQuestion, withDecision, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
+import { batchRecordText } from "../src/daemon/comment-batch";
+import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
+import { failureRecordText } from "../src/daemon/gate-failure-record";
+import { readPath } from "../src/daemon/work-path";
+import { crafterRouting, gateRecord, linedRecord } from "./chain-roles";
+import { HEADING, NAME } from "./chain-work-item";
+import { planOf } from "./part-records";
+import { LONG_WORK, SHORT_WORK, commit, heldPath, inspectionsOf, lineOf, pathOf, reviewOf, shown } from "./path-records";
+
+const COMMENT = { source: { kind: "branch" }, sides: { from: { commit: commit(1) }, to: { commit: commit(2) } }, path: "a.ts", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "a" }], text: "Say it." } as const;
+const PLAN = "frame/plan.md";
+const DESIGN = "frame/design.md";
+const GATE = "trail/gate.md";
+/** The broad gate's record with a run at each commit. */
+const gateAt = (...at: string[]): Record<string, string> => ({ [GATE]: gateRecord(NAME, at.map((each) => [each, commit(999)] as const)) });
+/** A design whose foot says that the frame was changed after each round given. */
+const reframed = (...rounds: (number | string)[]): string => `# Design: x\n\nFramed 2026-12-31 by the framer, before the build.\n${rounds.map((round) => `Reframed 2026-12-31 by the framer, after round ${String(round)}.\n`).join("")}`;
+
+describe("the steps of the path", () => {
+  it("holds one step for each thing the records say ended, in the order of the commits they name, and names the review a problem came back from (S1)", () => {
+    const again = linedRecord(HEADING(2), `${commit(5)} against main`, [1], { lines: { 1: "reopens: round-1#2" } });
+    const path = pathOf({
+      "routing.md": crafterRouting("feat/x"),
+      [PLAN]: planOf(`\`${commit(1).slice(0, 9)}\``, `built \`${commit(2)}\``),
+      ...reviewOf(1, commit(3), { 1: `fixed ${commit(4).slice(0, 9)}`, 2: `fixed ${commit(5)}` }),
+      "trail/rounds/round-2.md": `${again}\n\`\`\`aicd\nverdict: fixed ${commit(6)}\nanswer: Done.\n\`\`\`\n`,
+      ...gateAt(commit(7)),
+      ...inspectionsOf([commit(7), "cleared"]),
+    });
+    expect(shown(path.steps)).toEqual(["Route: Review only", "Plan: 2 phases", "Phase 1", "Phase 2", "Review 1: 2 problems", "Fixes: 2 fixed", "Review 2: 1 problem", "Fixes: 1 fixed", "Tests: passed", "Inspection: cleared"]);
+    expect(path.steps.find((step) => step.kind === "review" && step.number === 2)).toMatchObject({ returns: [{ how: "again", round: 1, number: 2 }] });
+    expect([path.earlier, path.unplaced, path.unread, path.unverified, path.head]).toEqual([[], [], [], null, commit(20)]);
+  });
+
+  it("holds the steps of a merged work item of this repository, none missing and none added (S1)", () => {
+    const path = heldPath(SHORT_WORK);
+    expect(shown(path.steps)).toEqual(["Route: Whole Owl Chain", "Plan: 1 phase", "Phase 1", "Review 1: 4 problems", "Fixes: 4 fixed", "Review 2: no problem", "Tests: passed", "Inspection: cleared"]);
+    expect([path.earlier, path.unplaced, path.unread, path.unverified, path.orderInWords]).toEqual([[], [], [], null, 0]);
+  });
+
+  it("holds the steps of a work item whose first part merged, that part in its group and the rest in the order of the branch (S1, S3)", () => {
+    const path = heldPath(LONG_WORK);
+    expect(shown(path.earlier)).toEqual(["Phase 1", "Phase 2", "Review 1: 4 problems", "Review 2: 2 problems", "Review 3: 3 problems", "Review 4: no problem", "Review 5: no problem", "Tests: passed", "Tests: passed", "Inspection: cleared"]);
+    const withheld = ["Tests: passed", "Inspection: withheld"];
+    expect(shown(path.steps).slice(2)).toEqual([
+      ...["Phase 3", "Phase 4", "Review 6: 6 problems", "Fixes: 6 fixed", "Review 7: 1 problem", "Fixes: 1 fixed", "Review 8: 1 problem", ...withheld],
+      ...["Review 9: 1 problem", ...withheld, "Review 10: 2 problems", "Fixes: 1 fixed", "Review 11: 2 problems", "Fixes: 2 fixed", "Review 12: 1 problem"],
+    ]);
+    expect([path.unplaced, path.unread, path.unverified]).toEqual([[], [], null]);
+    expect(path.order.filter(({ first }) => first === "this").map(({ issue }) => issue)).toEqual([314, 2028, 2048]);
+  });
+
+  it("holds the plan and the one built phase alone where no review ran (S2)", () => {
+    expect(shown(pathOf({ [PLAN]: planOf(`\`${commit(1)}\``) }).steps)).toEqual(["Plan: 1 phase", "Phase 1"]);
+  });
+
+  it("holds no step for work with no record, and the plan for a frame of prose alone", () => {
+    expect(pathOf({ "issue.md": "# Issue #1: x\n" }).steps).toEqual([]);
+    expect(pathOf({ [DESIGN]: "# Design: x\n" }).steps).toEqual([{ kind: "plan", record: DESIGN, phases: 0 }]);
+  });
+
+  it("reads a phase as built at the commit its Status cell names with or without backticks, sets one that says `done` apart, and holds none for an empty cell or a phase handed to an issue (S4)", () => {
+    const path = pathOf({ [PLAN]: planOf(commit(1), "done", "", "deferred #7") });
+    expect(shown(path.steps)).toEqual(["Plan: 4 phases", "Phase 1"]);
+    expect(shown(path.unplaced)).toEqual(["Phase 2"]);
+    expect(path.phases.map(({ state }) => state)).toEqual(["built", "built", "open", "deferred"]);
+  });
+
+  it("names the record a phase left where it left one, and the plan otherwise", () => {
+    const path = pathOf({ [PLAN]: planOf(commit(1), commit(2)), "trail/phases/phase-2.md": undefined });
+    expect(path.steps.slice(1).map(({ record }) => record)).toEqual([PLAN, "trail/phases/phase-2.md"]);
+  });
+
+  it("draws no review the records lack (S6)", () => {
+    expect(shown(pathOf({ ...reviewOf(1, commit(1)), ...reviewOf(4, commit(3)), ...reviewOf(2, commit(2)) }).steps)).toEqual(["Review 1: no problem", "Review 2: no problem", "Review 4: no problem"]);
+  });
+
+  it("counts a review's problems by how grave they are and how each ended, with where one was put off to", () => {
+    const text = reviewOf(1, commit(1), { 1: `fixed ${commit(2)}`, 2: "deferred #2006", 3: "rejected", 4: null })["trail/rounds/round-1.md"]!;
+    const should = text.replace("severity: must\nlocation: `feature.txt:2`", "severity: should\nlocation: `feature.txt:2`");
+    expect(pathOf({ "trail/rounds/round-1.md": should }).steps[0]).toMatchObject({ must: 3, should: 1, fixed: 1, putOff: 1, putOffTo: ["#2006"], rejected: 1, open: 1 });
+  });
+
+  it("says how many comments came back, how many of them are failed checks, and whether the person or the pull request sent them", () => {
+    const from = (batch: number, comments: Parameters<typeof batchRecordText>[0]["comments"]): string => batchRecordText({ workItem: NAME, batch, sent: "2026-12-31", head: commit(batch), comments });
+    const path = pathOf({
+      "trail/comments/batch-1.md": from(1, [COMMENT]),
+      "trail/comments/batch-2.md": from(2, [{ check: { name: "records", head: commit(2), link: null } }]),
+    });
+    expect(path.steps.map((step) => step.kind === "sent-back" && [step.from, step.count, step.checks])).toEqual([["person", 1, 0], ["pull request", 1, 1]]);
+  });
+
+  it("tells a run of the broad gate from another check's, and says a run that failed on the base branch too", () => {
+    const gate = `${gateRecord(NAME, [[commit(3), commit(999)]])}\n\`\`\`aicd\nrun: ${commit(4)} against ${commit(999)}\non-base: \`test/a.test.ts\`\n\`\`\`\n\n\`\`\`aicd\nrun: ${commit(5)} against ${commit(999)}\ncheck: lint\n\`\`\`\n`;
+    const failure = failureRecordText({ workItem: NAME, number: 1, check: "broad gate", head: commit(3), exit: 1 });
+    const path = pathOf({ [GATE]: gate, "trail/gate-failures/failure-1.md": failure });
+    expect(path.steps.map((step) => step.kind === "tests" && [step.outcome, step.check, step.onBase])).toEqual([["failed", null, false], ["passed", null, false], ["failed", null, true], ["passed", "lint", false]]);
+  });
+});
+
+describe("the order of the steps", () => {
+  it("puts the phase, the fixes, the review, the tests, the inspection and the comments sent back in that order at one commit", () => {
+    const at = commit(5);
+    const batch = batchRecordText({ workItem: NAME, batch: 1, sent: "2026-12-31", head: at, comments: [COMMENT] });
+    const path = pathOf({ "trail/comments/batch-1.md": batch, ...inspectionsOf([at, "cleared"]), ...gateAt(at), ...reviewOf(2, at), ...reviewOf(1, commit(2), { 1: `fixed ${at}` }), [PLAN]: planOf(at) });
+    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Review 1: 1 problem", "Phase 1", "Fixes: 1 fixed", "Review 2: no problem", "Tests: passed", "Inspection: cleared", "Sent back: 1 comment"]);
+  });
+
+  it("puts fixes at the newest of their commits, whatever the order they are named in", () => {
+    const path = pathOf({ ...reviewOf(1, commit(1), { 1: `fixed ${commit(6)}`, 2: `fixed ${commit(3)}` }), ...gateAt(commit(4)) });
+    expect(shown(path.steps)).toEqual(["Review 1: 2 problems", "Tests: passed", "Fixes: 2 fixed"]);
+  });
+
+  it("puts fixes right after their review where the review had read the commit that closes its problem", () => {
+    const path = pathOf({ ...reviewOf(1, commit(5), { 1: `fixed ${commit(2)}` }), ...gateAt(commit(5)), [PLAN]: planOf(commit(3)) });
+    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Fixes: 1 fixed", "Tests: passed"]);
+  });
+
+  it("puts a changed plan after the fixes of its review, after the review where it has none, and apart where the record names no review", () => {
+    const path = pathOf({ [DESIGN]: reframed(1, 2, "the last"), ...reviewOf(1, commit(1), { 1: `fixed ${commit(2)}` }), ...reviewOf(2, commit(3), { 1: null }), ...gateAt(commit(4)) });
+    expect(shown(path.steps)).toEqual(["Plan", "Review 1: 1 problem", "Fixes: 1 fixed", "Plan changed: after review 1", "Review 2: 1 problem", "Plan changed: after review 2", "Tests: passed"]);
+    expect(path.unplaced).toEqual([{ kind: "plan-changed", record: DESIGN, round: null }]);
+  });
+
+  it("puts a step at no commit of a name two of them open with", () => {
+    const line = [`${"a".repeat(7)}1${"0".repeat(32)}`, `${"a".repeat(7)}2${"0".repeat(32)}`];
+    expect(shown(pathOf({ [PLAN]: planOf("a".repeat(7), "a".repeat(7) + "2") }, {}, line).unplaced)).toEqual(["Phase 1"]);
+  });
+});
+
+describe("a step whose commit the branch does not hold", () => {
+  const gone = commit(900);
+  const records = { [PLAN]: planOf(gone, commit(2)), ...reviewOf(1, gone, { 1: `fixed ${commit(901)}` }), ...gateAt(gone), ...inspectionsOf([gone, "cleared"]) };
+
+  it("belongs to the part that merged where the base's record says the same, in the order of the kinds, with the fixes counted by their review (S3)", () => {
+    const path = pathOf({ ...records, ...reviewOf(2, commit(3)) }, records);
+    expect(shown(path.earlier)).toEqual(["Phase 1", "Review 1: 1 problem", "Tests: passed", "Inspection: cleared"]);
+    expect(shown(path.steps)).toEqual(["Plan: 2 phases", "Phase 2", "Review 2: no problem"]);
+    expect(path.unplaced).toEqual([]);
+  });
+
+  it("stands apart where the base holds no such record or one that says another thing (S5)", () => {
+    const all = ["Phase 1", "Review 1: 1 problem", "Fixes: 1 fixed", "Tests: passed", "Inspection: cleared"];
+    expect([shown(pathOf(records).unplaced), pathOf(records).earlier]).toEqual([all, []]);
+    const other = { [PLAN]: planOf(commit(902)), ...reviewOf(1, commit(902)), ...gateAt(commit(902)), ...inspectionsOf([gone, "withheld reason: No."]) };
+    expect(shown(pathOf(records, other).unplaced)).toEqual(all);
+  });
+
+  it("asks the base for the records of those steps alone, and for the plan where a phase is one of them", () => {
+    const read = (given: Record<string, string>): string[] => readPath({ head: commit(1), line: lineOf(5), texts: new Map(Object.entries({ ...given, "trail/phases/phase-1.md": undefined })) }).offLine;
+    expect(read(records).sort()).toEqual([PLAN, GATE, "inspection.md", "trail/rounds/round-1.md"].sort());
+    expect(read({ [PLAN]: planOf(commit(1), "done"), ...reviewOf(1, commit(2)) })).toEqual([]);
+  });
+});
+
+describe("a record that does not read", () => {
+  it.each([
+    ["trail/rounds/round-1.md", (text: string) => text.replace("severity: must", "gravity: must"), ["Plan: 1 phase", "Phase 1", "Tests: passed", "Inspection: cleared"]],
+    ["inspection.md", (text: string) => text.replace("Verdict: cleared", "Verdict: fine"), ["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Tests: passed"]],
+    [GATE, () => null, ["Plan: 1 phase", "Phase 1", "Review 1: 1 problem", "Inspection: cleared"]],
+  ])("gives no step and is named, and every other step stands: %s (S7)", (record, broken, steps) => {
+    const records: Record<string, string | null> = { [PLAN]: planOf(commit(1)), ...reviewOf(1, commit(2), { 1: null }), ...gateAt(commit(3)), ...inspectionsOf([commit(3), "cleared"]) };
+    const path = pathOf({ ...records, [record]: broken(records[record] ?? "") });
+    expect([shown(path.steps), path.unread]).toEqual([steps, [record]]);
+  });
+
+  it("gives the phases of a plan that read, and names the plan, where a Phase cell holds no number", () => {
+    const path = pathOf({ [PLAN]: planOf(commit(1), commit(2)).replace("| 2 |", "| two |") });
+    expect([shown(path.steps), path.unread]).toEqual([["Plan: 1 phase", "Phase 1"], [PLAN]]);
+  });
+});
+
+describe("a question on the path", () => {
+  const OPTIONS = [{ label: "On hover", implies: "It hides." }, { label: "Always", implies: "It stands." }];
+  const TABLE = (...rows: string[]): string => ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...rows, ""].join("\n");
+  const row = (summary: string, status: string, who = "a person"): string => `| Q | ${summary} | Whole words of it | ${who} | **On hover**: hides. **Always**: stands. | **Always**: as today. | ${status} |`;
+
+  it("stands before the plan where it was asked at the outset, after it where the framer left it, and apart where the work was parked with it", () => {
+    const asked = withBatchQuestion(withBatchQuestion("", { asks: "Show the count?", grounds: "It is new.", options: OPTIONS, default: "Always" }), { asks: "Which colour?", grounds: "The frame.", by: "framer" });
+    const text = withQuestion(withAnswer(asked, 1, "On hover"), { asks: "Go on?", grounds: "It stopped." });
+    const path = pathOf({ "decisions.md": text, [PLAN]: planOf("") });
+    expect(path.steps).toEqual([
+      { kind: "question", record: "decisions.md", asks: "Show the count?", answer: "On hover", fallback: "Always", others: ["Always"] },
+      { kind: "plan", record: PLAN, phases: 1 },
+      { kind: "question", record: "decisions.md", asks: "Which colour?", answer: null, fallback: null, others: [] },
+    ]);
+    expect(shown(path.unplaced)).toEqual(["Go on?: no answer yet"]);
+  });
+
+  it("is read from the frame's table with the person's answer, but for one another party answers and one the record of decisions holds", () => {
+    const rows = [row("Show the count?", "answered 2026-12-31 by the owner: **On hover**"), row("Which face?", "open"), row("How long?", "open", "a measurement"), row("Held already?", "open")];
+    const path = pathOf({ "frame/questions.md": TABLE(...rows), "decisions.md": withBatchQuestion("", { asks: "Held already?", grounds: "x", by: "framer" }), [PLAN]: planOf("") });
+    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Held already?: no answer yet", "Show the count?: On hover", "Which face?: no answer yet"]);
+    expect(path.steps[2]).toMatchObject({ record: "frame/questions.md", fallback: "Always", others: ["Always"] });
+  });
+
+  it("gives no open row of the table where the record of decisions does not read, since the answer may stand there", () => {
+    const path = pathOf({ "frame/questions.md": TABLE(row("Which face?", "open"), row("Show it?", "answered 2026-12-31 by the owner: **Always**")), "decisions.md": "```aicd\nquestion: one\n```\n" });
+    expect([shown(path.steps), path.unread]).toEqual([["Show it?: Always"], ["decisions.md"]]);
+  });
+
+  it("of a stage stands after the step it was asked at, with its ruling as its answer, and apart where that step is not on the path", () => {
+    const ask = (asks: string, at: NewStageQuestion["at"]): NewStageQuestion => ({ asks, grounds: "x", by: "crafter", at, options: OPTIONS, default: null });
+    let text = [ask("At the build?", { stage: "build", number: 1 }), ask("At the review?", { stage: "round", number: 1 }), ask("At the fixes?", { stage: "fix-pass", number: 1 }), ask("Nowhere?", { stage: "round", number: 7 })].reduce(withStageQuestion, "");
+    text = withDecision(text, { kind: "chosen", decided: "Always: the frame names it.", grounds: stageRulingGrounds(1, "x"), by: "orchestrator" });
+    text = withDecision(text, { kind: "chosen", decided: "Neither of the two.", grounds: stageRulingGrounds(2, "x"), by: "orchestrator" });
+    const path = pathOf({ "decisions.md": text, [PLAN]: planOf(commit(1)), ...reviewOf(1, commit(2), { 1: `fixed ${commit(3)}` }) });
+    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "At the build?: Always", "Review 1: 1 problem", "At the review?: Neither of the two.", "Fixes: 1 fixed", "At the fixes?: no answer yet"]);
+    expect(path.steps.flatMap((step) => (step.kind === "question" ? [step.others] : []))).toEqual([["On hover"], [], []]);
+    expect(shown(path.unplaced)).toEqual(["Nowhere?: no answer yet"]);
+  });
+});
+
+describe("the newest review whose fixes nobody read", () => {
+  const fixed = reviewOf(1, commit(1), { 1: `fixed ${commit(4)}` });
+  it.each([
+    ["names it where no later review and no cleared inspection stands at the fixes or after them", { ...fixed, ...inspectionsOf([commit(2), "cleared"]) }, 1],
+    ["names none once a later review read them", { ...fixed, ...reviewOf(2, commit(4)) }, null],
+    ["names it still where a later review stands before them", { ...fixed, ...reviewOf(2, commit(3)) }, 1],
+    ["names none once an inspection cleared them", { ...fixed, ...inspectionsOf([commit(5), "cleared"]) }, null],
+    ["names it still where the inspection withheld", { ...fixed, ...inspectionsOf([commit(5), "withheld reason: No."]) }, 1],
+    ["names none where a later review has no place, since it may have read them", { ...fixed, ...reviewOf(2, commit(900)) }, null],
+    ["names none where no problem was fixed", reviewOf(1, commit(1), { 1: "rejected" }), null],
+  ])("%s", (_, records, says) => {
+    expect(pathOf(records).unverified).toBe(says);
+  });
+
+  it("counts an inspection of the part that merged before for none", () => {
+    const merged = inspectionsOf([commit(900), "cleared"]);
+    expect([pathOf({ ...fixed, ...merged }, merged).unverified, pathOf({ ...fixed, ...merged }).unverified]).toEqual([1, null]);
+  });
+});

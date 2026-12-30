@@ -59,6 +59,7 @@ const ANSWERS_THE_WINDOW: ReadonlySet<MessageKind> = new Set<MessageKind>([
   "readLists",
   "readLoss",
   "readMark",
+  "readPath",
   "readPullRequestComments",
   "readRecordFile",
   "readSignIn",

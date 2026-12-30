@@ -47,17 +47,17 @@ async function printed(repo: string, args: string[], input: string, signal?: Abo
   });
 }
 
-/** The plain files a commit holds under `THREADS`, each by its path from the repository's top with the object that holds its bytes. */
-export async function filesUnderThreads(repo: string, commit: string, signal?: AbortSignal): Promise<Map<string, string>> {
+/** The plain files a commit holds under `THREADS`, or under the folder given, each by its path from the repository's top with the object that holds its bytes. */
+export async function filesUnderThreads(repo: string, commit: string, signal?: AbortSignal, folder = THREADS): Promise<Map<string, string>> {
   const files = new Map<string, string>();
-  for (const entry of (await printed(repo, ["ls-tree", "-r", "-z", commit, "--", `${THREADS}/`], "", signal)).toString("utf8").split("\0")) {
+  for (const entry of (await printed(repo, ["ls-tree", "-r", "-z", commit, "--", `${folder}/`], "", signal)).toString("utf8").split("\0")) {
     const [, mode = "", object = "", path = ""] = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t(.*)$/su.exec(entry) ?? [];
     if (FILE_MODES.includes(mode)) files.set(path, object);
   }
   return files;
 }
 
-/** The bytes of each object, by its id, all read by one git. An object that holds more than `REPOSITORY_FILE_BYTES`, which the daemon reads of no worktree's file either, is null, and one the repository lacks is missing. */
+/** The bytes of each object, by its id or by another name git gives it, `<commit>:<path>` among them, all read by one git. An object that holds more than `REPOSITORY_FILE_BYTES`, which the daemon reads of no worktree's file either, is null, and one the repository lacks is missing. */
 export async function bytesOf(repo: string, objects: Iterable<string>, signal?: AbortSignal): Promise<Map<string, Buffer | null>> {
   const bytes = new Map<string, Buffer | null>();
   const asked = [...new Set(objects)];

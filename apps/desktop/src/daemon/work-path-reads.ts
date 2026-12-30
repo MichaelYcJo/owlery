@@ -1,0 +1,69 @@
+// The reads of git the path of a work item is composed from (`work-path.ts`),
+// at each ask, with nothing kept. One git resolves the names of the head and
+// the base, one lists the records the head holds, one reads their texts, and
+// one lists the commits of the line. A fifth reads the base's texts of the
+// records whose commits the line does not hold, where there are such. The
+// count grows with no phase and no review.
+//
+// Every record is read at the one head the first git resolved, so a commit
+// made meanwhile gives no path of two heads. The gits are started through
+// `worktree-git.ts` and `record-at-commit.ts`, which bound each of them.
+import type { WorkPath } from "../shared/protocol-path";
+import type { WorkItem } from "../shared/protocol-work-item";
+import { commitsNamed } from "./commit-reads";
+import { cutText } from "./daemon-text";
+import { bytesOf, filesUnderThreads } from "./record-at-commit";
+import { type RecordPlace, placePath } from "./record-source";
+import { type PathTexts, pathReads, readPath } from "./work-path";
+import { basePatterns } from "./worktree-bases";
+import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
+
+/** The most commits of the line that are read, the newest first. A line is the commits of one branch, which are far fewer, but for a work item whose base names no commit any more. A step older than them has no known place. */
+const LINE_COMMITS = 20_000;
+
+/** The commits `head` reaches and `outside` does not, or every one it reaches where `outside` is null, parents before children. */
+async function lineOf(folder: string, head: string, outside: string | null): Promise<string[]> {
+  const printed = await git(folder, ["rev-list", "--topo-order", "--reverse", `--max-count=${String(LINE_COMMITS)}`, head, ...(outside === null ? [] : [`^${outside}`]), "--"], BRANCH_OUTPUT_BYTES);
+  return printed.split("\n").filter((commit) => commit !== "");
+}
+
+/** The path of a work item whose records stand at `place`, read at the head of its branch, or null where that head holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
+export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace): Promise<WorkPath | null> {
+  const { folder } = place;
+  const branch = `refs/heads/${item.branch ?? ""}`;
+  // The base is read as the local branch of its name where one stands, and as the remote's otherwise (`worktree-bases.ts#baseRef`), and as the commit the work was made from where neither does.
+  const bases = [...(item.baseBranch === null ? [] : basePatterns(item.baseBranch)), ...(item.baseCommit === null ? [] : [item.baseCommit])];
+  const named = await commitsNamed(folder, [branch, ...bases]);
+  const head = named.get(branch) ?? null;
+  if (head === null) throw new Error(`Owlery cannot read the head of the branch ${item.branch ?? ""}.`);
+  const base = bases.map((name) => named.get(name) ?? null).find((commit) => commit !== null) ?? null;
+  const from = item.baseCommit === null ? null : (named.get(item.baseCommit) ?? null);
+
+  const directory = placePath(place);
+  const files = new Map([...(await filesUnderThreads(folder, head, undefined, directory))].map(([path, object]) => [path.slice(directory.length + 1), object]));
+  if (files.size === 0) return null;
+  const objects = await bytesOf(folder, [...files].flatMap(([path, object]) => (pathReads(path) ? [object] : [])));
+  const texts: PathTexts = new Map([...files].map(([path, object]) => [path, pathReads(path) ? (objects.get(object)?.toString("utf8") ?? null) : undefined]));
+
+  let line = await lineOf(folder, head, base);
+  // A base that holds the head itself, as after a merge that keeps the branch's commits, leaves none of them, and their order is still git's to say.
+  if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, from);
+
+  const reading = readPath({ head, texts, line });
+  if (reading.offLine.length === 0 || base === null) return reading.path();
+  // A name with a line's end in it would be two of git's input.
+  const asked = new Map(reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`)).map((path) => [path, `${base}:${directory}/${path}`]));
+  const merged = await bytesOf(folder, asked.values());
+  return reading.path(new Map([...asked].flatMap(([path, name]) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const]))));
+}
+
+/** The value with each text in it cut at `daemon-text.ts#STATE_TEXT_CHARS`. */
+function cut(value: unknown): unknown {
+  if (typeof value === "string") return cutText(value);
+  if (Array.isArray(value)) return value.map(cut);
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, cut(each)]));
+  return value;
+}
+
+/** The path as a client is sent it, each text of a record in it cut. */
+export const pathSent = (path: WorkPath): WorkPath => cut(path) as WorkPath;

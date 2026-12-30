@@ -690,6 +690,8 @@ const HANDLERS: Handlers = {
   },
   // The daemon's word that a text of what others wrote on a work item's pull request changed, which the section then reads again where it shows that work item.
   pullRequestCommentsChanged: takePullRequestCommentsChanged,
+  // The window asks for no path yet (`readPath`), so none arrives.
+  path: () => undefined,
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);

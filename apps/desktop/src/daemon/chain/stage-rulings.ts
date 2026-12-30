@@ -28,7 +28,25 @@ export function stageRulingGrounds(id: number, grounds: string): string {
  * (`shared/finding-step.ts#asksUnruled`) rules once the person took it, and
  * says that nothing did while it stands left.
  */
-export function unruledQuestions({ stageQuestions, decisions, steps, questions }: Pick<DecisionRecord, "stageQuestions" | "decisions" | "steps" | "questions">): StageQuestion[] {
-  const rulings = [...[...decisions, ...steps].filter(({ by }) => by === "orchestrator"), ...steps.filter((step) => asksUnruled(step) && step.state === "taken"), ...questions.filter(({ state }) => state.is === "answered")];
-  return stageQuestions.filter(({ id }) => !rulings.some(({ grounds }) => grounds.startsWith(stageRulingGrounds(id, ""))));
+export function unruledQuestions(record: Pick<DecisionRecord, "stageQuestions" | "decisions" | "steps" | "questions">): StageQuestion[] {
+  const said = rulings(record);
+  return record.stageQuestions.filter(({ id }) => !said.some(({ grounds }) => opensOn(grounds, id)));
+}
+
+/** Whether a `grounds:` line opens on the stage's question of the id. */
+const opensOn = (grounds: string, id: number): boolean => grounds.startsWith(stageRulingGrounds(id, ""));
+
+/** What rules on the stages' questions of a record: the `grounds:` line of each decision and step by `orchestrator`, of each taken step Owlery left over a question, and of each answered question, with the words it rules in, null for the step Owlery left, which says that the person decided and not what. */
+function rulings({ decisions, steps, questions }: Pick<DecisionRecord, "decisions" | "steps" | "questions">): { grounds: string; says: string | null }[] {
+  return [
+    ...decisions.filter(({ by }) => by === "orchestrator").map(({ grounds, decided }) => ({ grounds, says: decided })),
+    ...steps.filter(({ by }) => by === "orchestrator").map(({ grounds, does }) => ({ grounds, says: does })),
+    ...steps.filter((step) => asksUnruled(step) && step.state === "taken").map(({ grounds }) => ({ grounds, says: null })),
+    ...questions.flatMap(({ grounds, state }) => (state.is === "answered" ? [{ grounds, says: state.answer }] : [])),
+  ];
+}
+
+/** The ruling on the stage's question of the id, with the words it rules in or null where the record holds none of them, or null where the question has no ruling (`unruledQuestions`). Of more than one, the person's answer stands over a step and a step over a decision, and the later of a kind over the earlier. */
+export function rulingOn(record: Pick<DecisionRecord, "decisions" | "steps" | "questions">, id: number): { says: string | null } | null {
+  return rulings(record).findLast(({ grounds }) => opensOn(grounds, id)) ?? null;
 }
