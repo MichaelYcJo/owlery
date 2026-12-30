@@ -13,7 +13,7 @@
 
 ### What stays
 
-- **`worktreesListed` does not cover a third way git's list fails.** In 15,955 lists read while another git added and removed a locked worktree, 28 failed with "Invalid path", 7 on `commondir`, and 1 with `fatal: failed to read '.git/worktrees/<name>/locked': No such file or directory`. Ready worktrees are locked, so the seven polls of item 4b can still meet that one, and then fail as before. The helper is the other work item's, so this phase did not change it.
+- **git's list fails in three ways while another git adds or removes a locked worktree.** In 15,955 lists read beside one, 28 failed with "Invalid path", 7 on `commondir`, and 1 with `fatal: failed to read '.git/worktrees/<name>/locked': No such file or directory`. `apps/desktop/test/worktrees-listed.ts` takes each of them as no reading, so a poll asks again. The list of its sentences is a sample, as its head says, and a sentence it does not hold still fails the case.
 - A program that writes into a folder during its removal and takes its file away again leaves no name. The error now says that nothing it wrote stands there.
 
 ### Runs
@@ -179,4 +179,4 @@ Cases that drive another program:
 - `apps/desktop/test/daemon-record-reads-pane.test.ts` "writes a decision into the record": the reads of the lists stand on the other session being at work, which the case itself ends at line 48, and on the lists of the hello having come, shown reached by the wait at line 31
 - `apps/desktop/test/remove-folder.test.ts` "throws once where a second process writes files": the removal stands on the writer having begun, shown reached by the wait at line 31
 - `apps/desktop/test/chain-gate.test.ts` "runs the command with `TMPDIR`": the reads of the process left and of the committed record stand on the chain having come to rest, shown reached by the wait at line 596
-- none in `apps/desktop/test/worktrees-listed.test.ts`: git's list over files the case writes, and stand-ins that throw git's words; `apps/desktop/test/worktrees-listed.ts`: one call of git's list; `apps/desktop/test/ready-keeper.ts`: the reading of git's list, with no wait and no act; `apps/desktop/test/remove-folder.ts`: one removal, with no wait
+- none in `apps/desktop/test/worktrees-listed.test.ts`: git's list over files the case writes, and stand-ins that throw git's words; `apps/desktop/test/worktrees-listed.ts`: one call of git's list, and a wait that repeats it; `apps/desktop/test/ready-keeper.ts`: the reading of git's list, with no wait and no act; `apps/desktop/test/remove-folder.ts`: one removal, with no wait
