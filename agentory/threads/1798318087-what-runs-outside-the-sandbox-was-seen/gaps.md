@@ -46,14 +46,16 @@ closure: ran `agentic gate` at `bc89471b7a0cb1aa09d17d1d366328a5290efcc5`: exit 
 unverified: 6
 item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 7
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 7
 item: The whole suite, the repository-wide lint and the repository-wide typecheck over phase 9 and the fix pass on round 12
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -68,21 +70,24 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 9
 item: Every built-app file but the seven whose window shows what the fix pass on round 12 changed, the Changes tab, the Files tab and the staging: the listing names 100 of them, since each loads the daemon, and the coordinator gave the whole layer to the broad gate
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 10
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over the fix pass on round 13
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 11
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over the fix pass on round 14 and the merge of the base before it
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `51bda2219e702fe1f7cd4fd9a9f207faaf8a86f0`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
