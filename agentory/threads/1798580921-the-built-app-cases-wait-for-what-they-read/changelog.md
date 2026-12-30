@@ -49,3 +49,10 @@ Issues #2060 and #1681. Owlery as you start it is unchanged, and so is the place
 - **The window of such a start now stands past every display.** No display shows it, and your pointer does not get there.
 - **If you plug in a display or change one, the window goes past the displays again.** Until it has, you still do not see it, and your clicks still go through it.
 - **The tests that open the menu of a field have the page draw that menu.** macOS opens none for a window past the displays. So no test shows that macOS's own menu opens. A person sees that in the app.
+
+## For whoever works on this repository: a test run says that your Mac's screen is locked
+
+Issue #496, and one failure that issue #879's runs on GitHub met. Nothing changes in the app.
+
+- **A run that holds tests of the window says so in one line where the screen is locked, before its tests start, and goes on.** While the screen is locked, macOS opens no menu, so a test of the window can fail although the app is right, and the failure does not say why. A screen you lock later is not named. No run on a locked Mac has shown yet that every test of the window passes there.
+- **A test of the Changes tab counts only what it asks about.** While a work item's folder is gone, the tab says so in place of a file's lines, and does not ask for them again until the folder is back. The test could take the first reading of another file, one that had just come near the screen, for such a second ask, and fail, as it did once on GitHub.

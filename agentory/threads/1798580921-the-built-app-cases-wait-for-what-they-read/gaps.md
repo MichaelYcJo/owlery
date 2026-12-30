@@ -64,6 +64,13 @@ answerer: before the preflight: a draft pull request into main whose check.yml r
 state: open
 ```
 
+```aicd
+unverified: 9
+item: Phase 7: the whole suite, the test files that read none of the changed paths among them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: open
+```
+
 ## Not done
 
 Cases that drive another program:
@@ -76,5 +83,6 @@ Cases that drive another program:
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.
 - Phase 6: that the window of a background start goes past the displays again as a real display is plugged in, taken out or changed. The cases tell the app of made displays. A real change would alter the screens of the person at the Mac, so only that person can make it.
+- Phase 7: that a screen which locks after vitest started is named. The launcher reads the lock once, at the cases' start.
 
 `frame/design.md` *Cases left out* names no case.
