@@ -27,12 +27,14 @@ flowchart TD
     read["You read the decision. A merge you gave Owlery waits until you have"]
     yours{"Was the change your own?"}
     again["You make it again in the window, or by hand while no agent of the chain works"]
-    build{"Was it a build whose agent committed the change?"}
+    build{"Did the build end by itself after its agent had committed the change?"}
     failed["The build failed and the chain stopped. You start the chain again, and the phase is built again"]
     cut["Owlery's background part ends while an agent works, and the next one starts"]
     meant["You press Merge or Open the pull request. Owlery puts the files back first, says so, and does not do what you pressed at that moment"]
-    old{"Does Owlery hold the text the records had, and does git still hold the commits of that time?"}
+    old{"Does Owlery hold the text the records had?"}
     unread["The work item's view shows a heavy decision by Owlery that it did not read what became of the records. You read them and make right what the agent changed"]
+    gone{"Does git still hold the commits of that time?"}
+    partly["Owlery puts back what differs in the worktree. The view shows a heavy decision by Owlery that it did not read what was committed. You read the records and make right what the agent committed there"]
     word2["You give a word in the window while no stage runs: you reverse a decision, mark a step taken, answer a question, choose another route or rename the branch"]
     other{"Does routing.md hold a change that Owlery did not write?"}
     committed["Owlery commits your word"]
@@ -89,7 +91,10 @@ flowchart TD
     cut -- "you start the chain" --> old
     cut -- "you press Merge or Open the pull request" --> meant
     meant --> old
-    old -- "yes" --> changed
+    old -- "yes" --> gone
+    gone -- "yes" --> changed
+    gone -- "no" --> partly
+    partly --> on
     old -- "no" --> unread
     unread --> on
     word2 --> other
