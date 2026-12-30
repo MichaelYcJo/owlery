@@ -45,6 +45,11 @@ describe("the short form", () => {
     expect([isLong(thirteen), drawn(shortNodes(thirteen))]).toEqual([true, ["Route: Whole Owl Chain", "Plan: 12 phases", "▣ Phases 1–6", "Phase 7", "Phase 8", "Phase 9", "Phase 10", "Phase 11", "Phase 12"]]);
   });
 
+  it("keeps the newest six of the steps this build knows", () => {
+    const given = path([plan(12), ...phases(12), ...[1, 2, 3].map(() => ({ kind: "a later one", record }) as never)]);
+    expect(drawn(shortNodes(given)).slice(1, 3)).toEqual(["▣ Phases 1–6", "Phase 7"]);
+  });
+
   it("counts each group as one of the twelve", () => {
     const eleven = path([plan(10), ...phases(10)]);
     expect([isLong(eleven), isLong({ ...eleven, earlier: [review(1), review(2)] }), isLong({ ...eleven, earlier: [review(1)], unplaced: [review(3)] })]).toEqual([false, false, true]);
@@ -81,6 +86,7 @@ describe("the short form", () => {
     const after = [1, 2, 3, 4, 5, 6].map((number) => review(number));
     const shown = (...between: PathStep[]): string[] => drawn(shortNodes(path([plan(1), ...between, changed(1), ...phases(5), ...after]))).slice(1, 3);
     expect(shown(question("One?"))).toEqual(["One?: Yes", "Plan changed: after review 1"]);
+    expect(shown(question("One?"), question("Two?"))).toEqual(["One?: Yes", "Two?: Yes"]);
     expect(shown(question("One?"), review(9, 2))).toEqual(["▣ Review 9: 2 problems", "Plan changed: after review 1"]);
   });
 

@@ -5,7 +5,7 @@
 // and what a record that does not read leaves out. Each case composes the
 // path from texts and a list of commits.
 import { describe, expect, it } from "vitest";
-import { type NewStageQuestion, withAnswer, withBatchQuestion, withDecision, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, withAnswer, withAnsweredQuestion, withBatchQuestion, withDecision, withQuestion, withStageQuestion } from "../src/daemon/decision-record-text";
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { failureRecordText } from "../src/daemon/gate-failure-record";
@@ -26,7 +26,7 @@ const reframed = (...rounds: (number | string)[]): string => `# Design: x\n\nFra
 
 describe("the steps of the path", () => {
   it("holds one step for each thing the records say ended, in the order of the commits they name, and names the review a problem came back from (S1)", () => {
-    const again = linedRecord(HEADING(2), `${commit(5)} against main`, [1], { lines: { 1: "reopens: round-1#2" } });
+    const again = linedRecord(HEADING(2), `${commit(5)} against main`, [1, 2], { lines: { 1: "reopens: round-1#2", 2: "regression: round-1" } });
     const path = pathOf({
       "routing.md": crafterRouting("feat/x"),
       [PLAN]: planOf(`\`${commit(1).slice(0, 9)}\``, `built \`${commit(2)}\``),
@@ -35,8 +35,8 @@ describe("the steps of the path", () => {
       ...gateAt(commit(7)),
       ...inspectionsOf([commit(7), "cleared"]),
     });
-    expect(shown(path.steps)).toEqual(["Route: Review only", "Plan: 2 phases", "Phase 1", "Phase 2", "Review 1: 2 problems", "Fixes: 2 fixed", "Review 2: 1 problem", "Fixes: 1 fixed", "Tests: passed", "Inspection: cleared"]);
-    expect(path.steps.find((step) => step.kind === "review" && step.number === 2)).toMatchObject({ returns: [{ how: "again", round: 1, number: 2 }] });
+    expect(shown(path.steps)).toEqual(["Route: Review only", "Plan: 2 phases", "Phase 1", "Phase 2", "Review 1: 2 problems", "Fixes: 2 fixed", "Review 2: 2 problems", "Fixes: 1 fixed", "Tests: passed", "Inspection: cleared"]);
+    expect(path.steps.find((step) => step.kind === "review" && step.number === 2)).toMatchObject({ returns: [{ how: "again", round: 1, number: 2 }, { how: "by-fix", round: 1, number: null }] });
     expect([path.earlier, path.unplaced, path.unread, path.unverified, path.head]).toEqual([[], [], [], null, commit(20)]);
   });
 
@@ -212,9 +212,11 @@ describe("a question on the path", () => {
     let text = [ask("At the build?", { stage: "build", number: 1 }), ask("At the review?", { stage: "round", number: 1 }), ask("At the fixes?", { stage: "fix-pass", number: 1 }), ask("Nowhere?", { stage: "round", number: 7 })].reduce(withStageQuestion, "");
     text = withDecision(text, { kind: "chosen", decided: "Always: the frame names it.", grounds: stageRulingGrounds(1, "x"), by: "orchestrator" });
     text = withDecision(text, { kind: "chosen", decided: "Neither of the two.", grounds: stageRulingGrounds(2, "x"), by: "orchestrator" });
+    // The person's answer to a stage's question is written as a question of its own, which is no second one.
+    text = withAnsweredQuestion(text, { asks: "At the fixes?", grounds: stageRulingGrounds(3, "the crafter asked it.") }, "On hover");
     const path = pathOf({ "decisions.md": text, [PLAN]: planOf(commit(1)), ...reviewOf(1, commit(2), { 1: `fixed ${commit(3)}` }) });
-    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "At the build?: Always", "Review 1: 1 problem", "At the review?: Neither of the two.", "Fixes: 1 fixed", "At the fixes?: no answer yet"]);
-    expect(path.steps.flatMap((step) => (step.kind === "question" ? [step.others] : []))).toEqual([["On hover"], [], []]);
+    expect(shown(path.steps)).toEqual(["Plan: 1 phase", "Phase 1", "At the build?: Always", "Review 1: 1 problem", "At the review?: Neither of the two.", "Fixes: 1 fixed", "At the fixes?: On hover"]);
+    expect(path.steps.flatMap((step) => (step.kind === "question" ? [step.others] : []))).toEqual([["On hover"], [], ["Always"]]);
     expect(shown(path.unplaced)).toEqual(["Nowhere?: no answer yet"]);
   });
 });

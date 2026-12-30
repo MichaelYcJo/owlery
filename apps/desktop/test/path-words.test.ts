@@ -61,6 +61,7 @@ describe("the whole line of a step", () => {
     expect(whole(review({ must: 1, fixed: 1, problems: ["The lists stand still"], returns: [back] }))).toBe("Review round 7 found 1 problem, which must be fixed. It came back from round 6. It was fixed. The problem: “The lists stand still”.");
     const all = review({ must: 2, should: 3, fixed: 2, putOff: 1, putOffTo: ["#2006"], rejected: 1, open: 1, problems: ["a", "b", "c", "d", "e"], returns: [back, { ...back, round: 2 }, { how: "by-fix", round: 6, number: null }] });
     expect(whole(all)).toBe("Review round 7 found 5 problems, 2 of which must be fixed. 2 came back from rounds 2 and 6. 1 came from the fixes of round 6. 2 were fixed. 1 was put off to #2006. 1 was turned down. 1 is still open. The problems: “a”, “b”, “c”, “d”, “e”.");
+    expect(whole(review({ putOff: 1, problems: ["a"] }))).toBe("Review round 7 found 1 problem. It was put off. The problem: “a”.");
     expect(whole(review({ must: 2, putOff: 2, putOffTo: ["#1", "#2"], problems: ["a", "b"] }))).toBe("Review round 7 found 2 problems, which must all be fixed. All were put off to #1 and #2. The problems: “a”, “b”.");
   });
 

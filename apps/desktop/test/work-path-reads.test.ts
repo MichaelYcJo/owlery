@@ -40,7 +40,7 @@ function code(repo: string, text: string): string {
 const partOne = world(() => {
   const made = temporaryRepository();
   const { repo } = made;
-  const base = commitAll(repo, "chore: begin");
+  const base = head(repo);
   git(repo, "checkout", "--quiet", "-b", BRANCH);
   record(repo, { [PLAN]: planOf("", "") });
   const phase = code(repo, "one");

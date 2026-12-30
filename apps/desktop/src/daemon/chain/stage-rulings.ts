@@ -48,5 +48,6 @@ function rulings({ decisions, steps, questions }: Pick<DecisionRecord, "decision
 
 /** The ruling on the stage's question of the id, with the words it rules in or null where the record holds none of them, or null where the question has no ruling (`unruledQuestions`). Of more than one, the person's answer stands over a step and a step over a decision, and the later of a kind over the earlier. */
 export function rulingOn(record: Pick<DecisionRecord, "decisions" | "steps" | "questions">, id: number): { says: string | null } | null {
-  return rulings(record).findLast(({ grounds }) => opensOn(grounds, id)) ?? null;
+  const ruling = rulings(record).findLast(({ grounds }) => opensOn(grounds, id));
+  return ruling === undefined ? null : { says: ruling.says };
 }
