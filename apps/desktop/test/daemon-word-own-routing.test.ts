@@ -20,7 +20,7 @@ import { routeRows, withBranch } from "../src/daemon/routing-declaration";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import type { RouteChoice } from "../src/shared/protocol-route";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { bytesIn, handedOver, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { bytesIn, commitsEnded, handedOver, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { CHANGED, DAY, change, declared, onOwlChain, routeRests, storedItems } from "./daemon-route-commit-cases";
 import { QUICK, commitsIn, newest, rests, reversal } from "./daemon-word-cases";
 import { branchOf, git } from "./repositories";
@@ -149,7 +149,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     onOwlChain(given.made, [a.worktree]);
     const of = recorded(a, "1-edited", withDecision(withDecision(withBatchQuestion("", ROUTE), DECIDED), DECIDED));
     const signsNoMore = signsThrough(given.made.repo, REFUSES);
-    const { c } = await handedOver(given, [[a.id]], waits);
+    const { d, c } = await handedOver(given, [[a.id]], waits);
     const before = commitsIn(a.worktree);
     const answers = async (requestId: number, questionId: number, answer: string): Promise<void> => {
       c.send({ type: "answerBatch", requestId, request: 1, answers: [{ workItemId: a.id, questionId, answer }] });
@@ -166,11 +166,11 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     const takesBack = (): string => git(a.worktree, "checkout", "--quiet", "--", of.file);
     /** What the review row read at each commit since, the oldest first. */
     const reviews = (): (string | undefined)[] => git(a.worktree, "log", "--reverse", "--format=%H", `-${String(commitsIn(a.worktree) - before)}`).trim().split("\n").map((commit) => routeRows(git(a.worktree, "show", `${commit}:${of.routing}`))?.review);
-    return { a, of, c, before, own, made: given.made, signsNoMore, answers, edited, takesBack, reviews };
+    return { a, of, d, c, before, own, made: given.made, signsNoMore, answers, edited, takesBack, reviews };
   }
 
   it("is committed without the route it chose where the person took the file back while it held Owlery's own change alone, which was the route itself (#2037 S18)", async () => {
-    const { a, of, c, before, signsNoMore, takesBack, reviews } = await answeredBeside();
+    const { a, of, d, c, before, signsNoMore, takesBack, reviews } = await answeredBeside();
     // The next try follows the file's new text, by when git signs no more.
     signsNoMore();
     takesBack();
@@ -181,7 +181,9 @@ describe("a word of the person's beside a change of the routing Owlery did not w
     writeFileSync(of.file, `${of.text}${NOTE}`);
     await reversal(c, 2, a.id, 2);
     await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
+    // The lists can say so while git still holds its lock on the index.
     await rests(c, a.id, null);
+    await commitsEnded(d, a.worktree);
     takesBack();
     await reversal(c, 3, a.id, 3);
     await c.until(() => (commitsIn(a.worktree) === before + 3 ? true : undefined));
@@ -209,11 +211,12 @@ describe("a word of the person's beside a change of the routing Owlery did not w
       takesBack();
       await rests(c, a.id, null);
     }],
-    ["the person put the old file back in a commit of their own over the commit of the answer", async ({ a, of, c, takesBack }) => {
+    ["the person put the old file back in a commit of their own over the commit of the answer", async ({ a, of, d, c, takesBack }) => {
       takesBack();
       await rests(c, a.id, null);
       expect(routeRows(atHead(a.worktree, of.routing))?.review).toBe("straight to the PR");
       writeFileSync(of.file, of.text);
+      await commitsEnded(d, a.worktree);
       git(a.worktree, "commit", "--quiet", "--all", "-m", "the person's own route");
     }],
   ])("writes the route it chose into no later word's commit, and leaves the view to take that very route, once %s (#2037 S18)", async (_when, then) => {

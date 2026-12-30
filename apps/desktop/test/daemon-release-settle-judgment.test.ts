@@ -32,6 +32,7 @@ import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { stopsSays } from "../src/daemon/version-files";
 import { releaseMergeWords } from "../src/shared/protocol-release";
 import { settled } from "./daemon-run";
+import { heldWork } from "./held-work";
 import { stageDiskSays } from "../src/renderer/view/machine";
 import { READING } from "./daemon-machine-cases";
 import { told } from "./daemon-role-sessions-cases";
@@ -393,8 +394,9 @@ describe("the settler's judgment of a release's settle", () => {
   it("begins no second session beside one that works while the setting is turned off and on, and opens the settle once it ends (A7, A13)", async () => {
     const w = await settling();
     const tip = tipWith(w, DESIGNED);
-    // The session spans every read below.
-    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" }, 2_000);
+    // The session works until the case has read that no second one began beside it.
+    const session = heldWork();
+    const adapter = settler(w.remote, {}, 0, { work: (cwd) => (write(cwd, "docs/rules.md", "# Rules\n\nA rule the design stated.\n"), session.work()) });
     const run = await w.start({ roleAdapter: adapter });
     await run.release((release) => release.close?.says === judgmentSays.working("0.8.0", tip));
     // The daemon starts the adapter only after the settle's worktree and its own reads of git, so the case reads the start once it came (#1751).
@@ -406,6 +408,7 @@ describe("the settler's judgment of a release's settle", () => {
     await run.c.message("done", (m) => m.requestId === 2);
     await readsMore(w, run);
     expect(adapter.starts).toHaveLength(1);
+    session.ends();
     await run.release((release) => release.close?.says === WAITS);
     expect(adapter.starts).toHaveLength(1);
   });

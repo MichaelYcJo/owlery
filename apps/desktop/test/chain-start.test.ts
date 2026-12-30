@@ -33,6 +33,7 @@ import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-
 import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { heldWork } from "./held-work";
 import { branchOf, git, traced } from "./repositories";
 import { world } from "./worlds";
 import { removeFolder } from "./remove-folder";
@@ -595,26 +596,28 @@ describe("a work item's chain", () => {
   });
 
   it("starts a chain stored running again at the daemon's start, from the records, where a closing daemon ended its stage: the stage the load read as failed while the daemon ended stays listed, and the ledger holds no second entry of it (#55, Scope item 8)", async () => {
-    const { adapter, started } = noted(roles({}, { delayMs: 300 }));
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    // Round 1's session works until the daemon that started it closes.
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { work: heldWork().work }) });
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
     // The daemon ends while round 1's session works, and its run folder holds the chain as running.
     await stood.d.close();
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "Review round 1 is running.", stages: [{ state: "working", headlessId: 1 }] });
-    const count = started.length;
+    const { adapter, started } = noted(roles());
     const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
     await c.message("ready");
     const rested = await c.chain(a.id, "rested");
     expect(rested.stages.slice(0, 2).map(({ kind, round, state, failure }) => [kind, round, state, failure])).toEqual([["round", 1, "failed", "the daemon ended while the stage ran"], ["round", 1, "finished", null]]);
-    expect(started[count]?.role).toEqual({ role: "proofer", stage: "round" });
+    expect(started[0]?.role).toEqual({ role: "proofer", stage: "round" });
     const entries = readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { chain: { kind: string; round: number } | null; state: string; stopped: string | null });
     expect(entries.filter(({ chain }) => chain?.kind === "round" && chain.round === 1).map(({ state, stopped }) => [state, stopped])).toEqual([["failed", "daemon"], ["finished", null]]);
   });
 
   it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { delayMs: 80 }) });
+    // Round 1's session works until the question is written.
+    const session = heldWork();
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { work: session.work }) });
     const a = stood.workItems[0]!;
     write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
     commitAll(a.worktree, "chore: declare the work item's routing");
@@ -622,6 +625,7 @@ describe("a work item's chain", () => {
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
     // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes. Owlery's own writer writes it, since a text written by hand while the session runs is put back (`chain-session-records.test.ts`).
     writeRecordFile(a.worktree, join(a.worktree, DIRECTORY, "decisions.md"), withQuestion(`# Decisions and questions: ${NAME}\n\n`, { asks: "May the pass change the protocol?", grounds: "The frame names no such change.", by: "proofer", options: [], default: null }));
+    session.ends();
     const chain = await stood.c.chain(a.id, "parked");
     expect(chain).toMatchObject({ state: "parked", says: "The chain waits for the answers to the work item's open questions." });
     expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"]]);

@@ -118,7 +118,7 @@ describe("a headless session of a repository and no work item", () => {
   });
 
   it("waits in the queue where the agents that run are at the cap, at the last rank, behind a session a person asked earlier and before one asked later, and enters nothing in the ledger where it is stopped there (A6, A7)", async () => {
-    const { roleAdapter, starts } = noting(1_000);
+    const { roleAdapter, starts } = noting(600_000);
     const { daemon: d, c, runDir, ready } = await machined({ roleAdapter, bundleDir: BUNDLE });
     const repoId = ready.repositories[0]?.id ?? -1;
     c.send({ type: "setCaps", requestId: 1, agents: 1 });

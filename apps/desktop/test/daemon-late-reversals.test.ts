@@ -19,7 +19,7 @@ import { worktreePlace } from "../src/daemon/record-source";
 import type { Held } from "../src/daemon/repositories";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { CarryDraft } from "../src/shared/protocol-carry";
-import { type Client, cleanups, client, daemon, itemOf, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
+import { type Client, cleanups, client, commitsEnded, daemon, itemOf, silent, storedWorkItemsWorld, watchedGit, withDirectory } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { git, runs } from "./repositories";
 import { RETURNED } from "./returned-record";
@@ -113,10 +113,11 @@ async function reverse(c: Client, requestId: number, decisionId: number): Promis
   c.send({ type: "reverseDecision", requestId, workItemId: 1, decisionId, message: `Not ${String(decisionId)}.` });
   await c.message("done", (m) => m.requestId === requestId);
 }
-/** Reverses decision 1, and waits until a commit holds the reversal and the lists name it late. */
-async function reversedLate({ c, worktree }: Pick<Awaited<ReturnType<typeof kept>>, "c" | "worktree">): Promise<string> {
+/** Reverses decision 1, and waits until a commit that ended holds the reversal and the lists name it late. */
+async function reversedLate({ c, d, worktree }: Pick<Awaited<ReturnType<typeof kept>>, "c" | "d" | "worktree">): Promise<string> {
   await reverse(c, 800, 1);
   await until(() => (git(worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined), "the reversal's commit");
+  await commitsEnded(d, worktree);
   await until(() => (late(c) === undefined ? undefined : true), "the lists to name the reversal late");
   return git(worktree, "rev-parse", "HEAD").trim();
 }
@@ -230,9 +231,11 @@ describe("a decision reversed after the merge", () => {
   });
 
   it("leaves the lists with nothing late, and the decision carried, at the carry's end and not at the daemon's next read of git (H3)", async () => {
-    const { c, worktree, head, merged } = await kept({ commitPollMs: 60_000 });
+    const { c, d, worktree, head, merged } = await kept({ commitPollMs: 60_000 });
     await reverse(c, 2, 1);
     await until(() => (head() === merged ? undefined : true), "the reversal's commit");
+    // The daemon reads the branches again once its commit has ended, so the read asked for here begins after that one.
+    await commitsEnded(d, worktree);
     expect(itemOf(await listed(c, 3), 1)?.lateReversals?.decisions).toEqual([1]);
     const read = watchedGit(join(worktree, ".."));
     c.send(pressing(4, head()));
