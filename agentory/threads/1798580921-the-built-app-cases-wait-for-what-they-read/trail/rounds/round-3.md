@@ -30,6 +30,11 @@ The helper holds the rows back from both messages:
       if (message.type !== "inbox" && message.type !== "ready") return text;
 ```
 
+```aicd
+verdict: fixed 0d6e56def
+answer: `holdRows` leaves the rows out of `ready` as well as `inbox`. With the daemon's `ready` 2 s late, "are counted, listed, copied and marked" of `apps/desktop/test/kept-findings-view.test.ts` passes, and fails with the old condition put back: "the view shows the rows already that were to come in above the reader's place". The delay lies in the daemon, so no case kept in the tree opens that moment. The class is each helper and case that replaces what the page reads or sends, and each that presses the sidebar's refresh, which the window drops before its `ready`. Its built-app files that can meet a late `ready` ran in one run with that delay, and only `apps/desktop/test/unsaved-edit-kept.test.ts` failed, in four cases. The first of them waits for the daemon to end after a press of "Restart Daemon…", and the app signals a daemon only where its `ready` comes within the 1 s of `apps/desktop/src/main/daemon-client.ts#answers`, so the delay itself broke that press, and the three after it stood on what it left; with a delay of 0.8 s that file passes. That second run failed in one case, "opens the finding's file at the finding's lines at the release" of `apps/desktop/test/held-answers.test.ts`, whose press of a finding's place on the inspection sheet brought no Changes tab. The case passed 14 times of 14 alone under the same delay, so the delay is not shown to be its cause. The app drops such a press while the sheet reads its records anew, `apps/desktop/src/renderer/sheet.ts#openPlace`, which a probe that held that answer back showed; it is a defect of the app, handed back and not changed here. No helper of the class but `holdRows` needed a change. Commit 37b592ebe corrects a sentence of the helper's comment. Cases that drive another program: `apps/desktop/test/reading-place.ts` "holdRows": the refresh pressed at line 40 stands on the window's lists, which come as `ready` or as `inbox`, both without the rows from line 35 on, and is shown answered by `pressRefresh`'s wait for the button at rest, `apps/desktop/test/refresh-press.ts:31`. A press before `ready` sends nothing, and that `ready` then brings the lists without the rows.
+```
+
 ### 2. A failure says that the daemon ended "under the case" where an earlier case of the file ended it on purpose
 
 ```aicd
@@ -52,6 +57,11 @@ In `built-app-failures.test.ts:48` and `:53` the two patterns take `; a daemon o
 
 ```markdown
 | H2 | The message of a failed wait or call of the harness holds, after the clause on the page and where a daemon of the app's run folder has ended since the app's start, `; a daemon of the app has ended since the app's start: ` and how the last of them ended: its own line of the log where it stopped, otherwise the line of the daemon that started after it, or, where neither stands yet, its process and that no line tells | A person or an agent who reads a failed run, and the kept failure records |
+```
+
+```aicd
+verdict: fixed aadabb793
+answer: The clause opens "; a daemon of the app has ended since the app's start: ", and its comment says that the end can be one an earlier case of the file asked for. The two patterns of `apps/desktop/test/built-app-failures.test.ts` take the words, and the old kind of words put back turns them red. The finding's search still prints two lines of `frame/design.md`, its *Scope* item 3 and its row H2, which are the orchestrator's to correct. Phase 2's record says that "Under the case" counts from the app's start, which was true of its commit and stands as that phase's account; HEAD holds the new words. Cases that drive another program: `apps/desktop/test/built-app-failures.test.ts` "says nothing of the daemon while the daemon the app started runs": the read of the clause at line 50 stands on the end of the killed daemon, shown reached by `untilGone` at line 49; the reads after it stand on the next daemon, shown reached by the waits at lines 51 and 52; none in `apps/desktop/test/daemon-ends.ts`: it holds the clause's words and reads files.
 ```
 
 ### 3. The poll of the ready worktree still throws at two sentences git gives for the same moment, and a list that always fails ends without git's words
@@ -145,6 +155,11 @@ it("ends a wait whose every list fails with git's words", async () => {
 });
 ```
 
+```aicd
+verdict: fixed b92011ea5
+answer: `worktreesListed` keeps its name and what it returns, and takes git's two further sentences, for an entry's `commondir` and its `locked` that went during the list. `untilWorktreesHold` waits on it and ends with what git listed or said last, and the six polls of `apps/desktop/test/menu-dialogs.test.ts` go through it. The header says that the sentences are a sample and that an entry a killed `git worktree add` left fails every list. Each new part has a case that is red with the part taken out: each sentence, the hand-over of git's words, the wait's reading of the list, and what the wait compares. Cases that drive another program: `apps/desktop/test/menu-dialogs.test.ts` "keeps a worktree ready from a repository's settings": the reads of git's list at lines 234, 238, 249 and 253 stand on the daemon's git having added or removed the worktree, shown reached by the wait each of them is, `apps/desktop/test/worktrees-listed.ts#untilWorktreesHold`; `apps/desktop/test/menu-dialogs.test.ts` "sets a setup of the person's own and turns keeping on in one Save": the reads at lines 283 and 288 stand on the same, shown reached by the same wait; none in `apps/desktop/test/worktrees-listed.test.ts`: each case runs git to its end before it reads.
+```
+
 ### 4. The hook that puts the app at rest can still be cut at its own limit
 
 ```aicd
@@ -160,6 +175,12 @@ With the loop below, no press starts past the bound, so the hook ends within 50 
 
 ```ts
     for (let press = 0; open.length > 0 && press < REST_PRESSES && Date.now() < by; press += 1) {
+```
+
+```aicd
+verdict: fixed 95d0d2e66
+answer: The loop starts no press once its time has passed, so the hook ends inside its limit and names what still stands open. The record's change is taken as it stands, with the two comments beside it, one of them set in its lines by commit 37b592ebe, which also names the new case in the opening comment of its file. "ends inside its own limit over a page that takes each key just inside its bound" of `apps/desktop/test/built-app.test.ts` shows it on a clock the case moves, with four things open and with eleven, and both rows are red without the condition. Cases that drive another program: none in `apps/desktop/test/built-app.test.ts`: the new case drives a stand-in for the app on a clock it moves itself; `apps/desktop/test/built-app.ts`: the loop's bound alone changed, and each press's wait stands as it did.
+location: `apps/desktop/test/built-app.test.ts:191`
 ```
 
 ### 5. Two sentences of the release note say more than the tree holds
@@ -179,6 +200,11 @@ Why it matters: the changelog goes into the pull request's body and the release 
 ```markdown
 - **A wait, a press or a read of the window that fails says whether Owlery's background process has ended since the test started the app.** It gives the line of the log that tells how, or says that none does yet. The failure used to speak of the window's page alone.
 - **A test that starts the app has the time that a start and a stop may take.** Where its limit was shorter than that, the limit is now computed from the waits inside it, so the wait that ran out is the one the failure names.
+```
+
+```aicd
+verdict: fixed 97d4a153e
+answer: Both sentences are rewritten from the record's text. The first says "says so where Owlery's background process has ended" and not "says whether it has ended", since the failure says nothing of a daemon that still runs. The finding's search prints the second sentence, which now names the limits that were shorter as the ones computed, and this record's own lines. Cases that drive another program: none.
 ```
 
 ## Confirmations
