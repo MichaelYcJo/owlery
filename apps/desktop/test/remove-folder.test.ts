@@ -1,6 +1,6 @@
 // layer: process
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -50,7 +50,7 @@ describe("removeFolder", () => {
         thrown = error;
       }
       expect(thrown).toBeInstanceOf(Error);
-      const says = `${folder} was not removed: a process the case did not wait for wrote into it during the removal, and these paths came into it: `;
+      const says = `${folder} was not removed: a process the case did not wait for wrote into it during the removal, and these paths came into it or were written: `;
       const message = (thrown as Error).message;
       expect(message.slice(0, says.length)).toBe(says);
       const named = JSON.parse(message.slice(says.length)) as string[];
@@ -58,6 +58,46 @@ describe("removeFolder", () => {
       expect(named.filter((path) => !/^m\/w\d+$/u.test(path))).toEqual([]);
     } finally {
       await end();
+    }
+  });
+
+  it("names a path that stood before the removal and was written during it, in place or made again at its name, and none that the removal had not reached", () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-removal-")));
+    try {
+      mkdirSync(join(folder, "held"));
+      mkdirSync(join(folder, "again"));
+      for (const path of ["again/lock", "gone", "held/log", "held/unreached"]) writeFileSync(join(folder, path), "x\n");
+      // A removal beside a writer: it takes three paths, the writer makes two of them again with the bytes they held and adds a line to another, and the system then refuses the folder.
+      const beside = (at: string): void => {
+        unlinkSync(join(at, "gone"));
+        rmSync(join(at, "again"), { recursive: true });
+        mkdirSync(join(at, "again"));
+        writeFileSync(join(at, "again", "lock"), "x\n");
+        appendFileSync(join(at, "held", "log"), "a line\n");
+        rmdirSync(at);
+      };
+      expect(() => removeFolder(folder, beside)).toThrow(new Error(`${folder} was not removed: a process the case did not wait for wrote into it during the removal, and these paths came into it or were written: ["again","again/lock","held/log"]`));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("says that nothing written stands where the file that stopped the removal went again", () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-removal-")));
+    try {
+      mkdirSync(join(folder, "held"));
+      writeFileSync(join(folder, "held", "unreached"), "x\n");
+      const beside = (at: string): void => {
+        writeFileSync(join(at, "late"), "x\n");
+        try {
+          rmdirSync(at);
+        } finally {
+          unlinkSync(join(at, "late"));
+        }
+      };
+      expect(() => removeFolder(folder, beside)).toThrow(new Error(`${folder} was not removed: a process the case did not wait for wrote into it during the removal, and nothing it wrote stands there now`));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 

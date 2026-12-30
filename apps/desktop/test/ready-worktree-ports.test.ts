@@ -10,7 +10,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hangingProgram } from "./hanging-hook";
-import { COMMAND, keeperCases, linked, reaches } from "./ready-keeper";
+import { COMMAND, keeperCases, linked, linkedMeanwhile, reaches } from "./ready-keeper";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -55,7 +55,7 @@ describe("the block of ports of a ready worktree", () => {
     // A case that failed before its release lets the hook go before the keeper's close waits for it.
     cleanups.push(() => writeFileSync(goes, ""));
     await k.keeper.setKeeping(k.repo, { setupCommand: COMMAND });
-    await until(() => (linked(k.repo).length === 1 ? true : undefined), "the ready worktree git makes, whose hook runs");
+    await until(() => (linkedMeanwhile(k.repo)?.length === 1 ? true : undefined), "the ready worktree git makes, whose hook runs");
     expect(await given(k)).toEqual(SECOND);
     writeFileSync(goes, "");
     await reaches(k.keeper, k.repo, "failed");
