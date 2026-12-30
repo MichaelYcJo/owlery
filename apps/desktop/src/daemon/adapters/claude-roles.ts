@@ -105,7 +105,7 @@ export type Launch = "session" | "pane";
  * no role (`claude.ts#sandboxOf`), and leaves the rest to the sandbox.
  */
 const COMMANDS_WRITE: Record<RoleGrant["commands"], string> = {
-  worktree: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to each file that decides what git runs there, such as that git folder's hooks and config, a `.git` in the worktree and a submodule's own config, so with them you initialize no submodule and make no repository in the worktree, and to the bundle's root, and refuses them a terminal device.",
+  worktree: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to each file that decides what git runs there, such as that git folder's hooks and config, a file that config includes, a `.git` in the worktree and a submodule's own config, so with them you initialize no submodule and make no repository in the worktree, and to the bundle's root, and refuses them a terminal device.",
   scratch: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
   nowhere: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
 };
@@ -115,6 +115,9 @@ const COMMANDS_READ = "The system also refuses their reads of the places where t
 
 /** What every role session's head says of a signature: the launch turns git's signing off (`../role-signing.ts`), and one a command asks for itself needs the key or the agent the system refuses. */
 const COMMANDS_SIGN = "Git signs none of your commits or tags, whatever the repository's or the person's settings say: ask for no signature, as `git commit -S` does, and where a rule asks for a signed commit or tag, say in your report which step needed it.";
+
+/** What a crafter's head says of the commits it writes. Claude Code's own request for the line goes with the `git status` a role's launch has it not read (`claude.ts#NO_GIT_STATUS`). */
+const COMMITS_CREDIT = " End the message of each commit you write with the line `Co-Authored-By: Claude <noreply@anthropic.com>`.";
 
 /**
  * What a role session's head says of where its file tools write, by the
@@ -169,7 +172,7 @@ export function rulesHead(bundleDir: string, stage: Stage, launch: Launch = "ses
     "",
     launch === "pane"
       ? `You hold, of the tools ${own ? "the stage agent that started you names" : "your definition names"}, those the session that started you offers, and that session's tools where ${own ? "it names" : "your definition names"} none. The person's own permission settings answer every call that asks for permission. Where a call is refused, do not work around it: say in your report which step needed the call.`
-      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} ${COMMANDS_READ} ${COMMANDS_SIGN} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
+      : `You hold these tools and no other: ${toolsOf(role).join(", ")}. The daemon answers every call that asks for permission by the rule of your role, and no person is asked.${FILES_WRITE[grantOf(role).writes]} Your commands run in the operating system's sandbox. ${COMMANDS_WRITE[grantOf(role).commands]} ${COMMANDS_READ} ${COMMANDS_SIGN}${grantOf(role).commands === "worktree" ? COMMITS_CREDIT : ""} Where the daemon or the system refuses a call, do not work around it: say in your report which step needed the call.`,
     "",
     "Those four directories hold documents only. A path under them that the bundle does not hold is not shipped, and neither is any command line of AgenticSeal's CLI or any script. Where a step needs one of them, do not look for it elsewhere and do not put another in its place: say in your report which step needed it.",
     "",

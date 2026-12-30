@@ -5,7 +5,7 @@
 // check of a first line given as text, the name of a rules file and the
 // refusals of a launch that starts nothing are
 // `claude-role-decisions.test.ts`'s.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent, RoleStart } from "../src/daemon/adapters/adapter";
@@ -17,6 +17,7 @@ import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemo
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
 import { recordReading } from "./recorded-times";
+import { git, temporaryRepository } from "./repositories";
 import { STATE_MS, until } from "./waits";
 
 afterEach(() => {
@@ -191,6 +192,36 @@ describe("the Claude adapter's role launch", () => {
       await run(claudeAdapter({ ...env, GIT_CONFIG_COUNT: "4", GIT_CONFIG_KEY_3: "commit.gpgsign", GIT_CONFIG_VALUE_3: "true" }, { bundleDir, rulesDir }), folder, pair);
       expect(readFileSync(join(folder, "git-env"), "utf8").trimEnd().split("\n"), `${pair.role} ${pair.stage}`).toEqual(["GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_KEY_1=tag.gpgsign", "GIT_CONFIG_KEY_2=tag.forceSignAnnotated", "GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_VALUE_2=false"]);
     }
+  });
+
+  it("has Claude Code read no `git status` at each role's start, by the setting and by the variable it documents for it, and says neither to a refresh of an account's usage (S49 of #314)", async () => {
+    /** What the last launch of a folder's script CLI was told of git's instructions, in its settings and in its environment. */
+    const toldIn = (folder: string): unknown => {
+      const args = readFileSync(join(folder, "args"), "utf8").split("\n");
+      return [(JSON.parse(args[args.indexOf("--settings") + 1]!) as { includeGitInstructions?: unknown }).includeGitInstructions, readFileSync(join(folder, "told"), "utf8")];
+    };
+    const tells = ['printf "%s" "${CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS-none}" > "$HOME/told"'];
+    for (const pair of ROLE_STAGES) {
+      const { folder, env, bundleDir, rulesDir } = launch([INIT.replace("owlery:proofer", agentOf(stageOf(pair))), RESULT], "exit 0", tells);
+      await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, pair);
+      expect(toldIn(folder), `${pair.role} ${pair.stage}`).toEqual([false, "1"]);
+    }
+    const { folder, env, bundleDir, rulesDir } = launch([RESULT], "exit 0", tells);
+    await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, "refresh");
+    expect(toldIn(folder)).toEqual([undefined, "none"]);
+  });
+
+  it("gives a role's session each folder the login shell's `PATH` names relatively as the main checkout's, so no program a stage wrote in the worktree is found by it, whatever git reads of its configuration (S42 of #314)", async () => {
+    const { base, repo, remove } = temporaryRepository();
+    cleanups.push(remove);
+    const worktree = join(base, "item");
+    git(repo, "worktree", "add", "--quiet", "--detach", worktree);
+    // Git reads no configuration of the repository from here on.
+    appendFileSync(join(repo, ".git", "config"), "[broken\n");
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT], "exit 0", ['printf "%s" "$PATH" > "$HOME/path"']);
+    const shell = script(folder, "shell-with-relative-folders", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${join(folder, "cli")}' './bin:/usr/bin::/bin'`);
+    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), worktree, PROOFER);
+    expect(readFileSync(join(folder, "path"), "utf8")).toBe([join(repo, "bin"), "/usr/bin", repo, "/bin"].join(":"));
   });
 
   it("bounds each role's commands to the places it was given: they write where `write` names, are refused what `refuse` names and the bundle's folder, read nothing of what `unread` names nor of Claude Code's own places, `.claude.json` and `.claude` of the home and an account's folder, but of the scratch folder, of what `again` names, of each config folder's `shell-snapshots` and of a git folder a refused place holds (C1 and C4 of #285, S9 of #2011), and a scratch folder is added after the bundle's (scenarios 1 to 3 of #127); they bind and reach a Unix socket in the scratch folder alone, where the session has one, and no key opens a terminal device or runs a command outside the sandbox (scenarios 2 and 3 of #310)", async () => {

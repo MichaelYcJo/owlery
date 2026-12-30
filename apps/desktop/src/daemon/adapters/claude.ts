@@ -19,6 +19,7 @@ import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
 import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
+import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
@@ -105,7 +106,10 @@ function firstOf(text: string): string {
  * to run outside it, a session whose sandbox cannot start does not start,
  * and a sandboxed command still asks the adapter as any other does. Its
  * scratch folder, where it has one, joins the folders the session works
- * in. A refresh of an account's usage, which has no role, holds no tool at
+ * in. A role launch has Claude Code read no `git status` at the session's
+ * start, by `includeGitInstructions` here and by the variable `start` gives
+ * beside it: that git is Claude Code's own, outside the sandbox, and runs a
+ * filter of git's configuration as the worktree holds it. A refresh of an account's usage, which has no role, holds no tool at
  * all, takes one turn and writes no transcript. No other launch is made: a
  * session with neither a role nor a refresh would keep Claude Code's
  * default tools, with no grant to answer its calls.
@@ -122,7 +126,7 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
     "--setting-sources",
     "",
     "--settings",
-    JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, ...(launch === "refresh" ? {} : { sandbox: sandboxOf(launch.sandbox, launch.scratch) }) }),
+    JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, ...(launch === "refresh" ? {} : { includeGitInstructions: false, sandbox: sandboxOf(launch.sandbox, launch.scratch) }) }),
     "--strict-mcp-config",
     "--permission-mode",
     "default",
@@ -184,15 +188,26 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
 }
 
 /**
+ * The variable by which Claude Code reads no `git status` at a session's
+ * start. By its documentation, read 2026-12-31, it takes precedence over the
+ * setting `includeGitInstructions` of any file, so it holds where a managed
+ * setting, which wins over `--settings`, says otherwise. A role's launch gives
+ * both, so a version of Claude Code that drops one still reads the other.
+ */
+const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
+
+/**
  * The environment of a headless session: five names, and the config folder
  * where one is given, and nothing else of the daemon's, so no plugin, setting
  * or token comes in through a variable. `path` is the PATH of the user's
- * login shell. `configDir` is the folder of the session's account, or under
+ * login shell, in which `start` names a relative folder as the main checkout's.
+ * `configDir` is the folder of the session's account, or under
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps
  * its default folder. A daemon the app started from the Finder has no LANG,
  * and the session then cannot read or print Korean. A role's launch adds the
- * names that turn git's signing off (`../role-signing.ts#signingOff`).
+ * names that turn git's signing off (`../role-signing.ts#signingOff`) and
+ * `NO_GIT_STATUS`.
  */
 export function claudeEnv(env: NodeJS.ProcessEnv, path: string, configDir?: string | null): Record<string, string> {
   const session: Record<string, string> = {};
@@ -681,9 +696,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
+      // A folder the shell's `PATH` names relatively is the main checkout's, since Claude Code finds its own git by it, outside the sandbox.
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, path, folder), ...(launch === "refresh" ? {} : signingOff()) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
