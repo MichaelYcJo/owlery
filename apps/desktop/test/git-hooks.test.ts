@@ -13,7 +13,7 @@
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
@@ -578,6 +578,19 @@ describe("the files a repository's configuration comes from", () => {
       ...["config", "stands", "team/none", "for-the-other", "deep", "config.worktree", "worktrees/item/config.worktree", "worktrees/other/config.worktree", "worktrees/other/of-the-other"].map(real),
     ].sort());
     expect(existsSync(join(own, "config.worktree"))).toBe(false);
+  });
+
+  it("are one whose path git alone can read only where git reads a setting from it in the folder, where git names it (#2207)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    write(common, "read", "[owl]\n\tis = here\n");
+    write(common, "holds-none", "");
+    write(common, "holds-not", "[owl]\n\tis = elsewhere\n");
+    const prefixed = (name: string): string => `%(prefix)/${"../".repeat(12)}${join(common, name).slice(1)}`;
+    for (const name of ["read", "holds-none", "none"]) git(on.repo, "config", "--add", "include.path", prefixed(name));
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", prefixed("holds-not"));
+    const files = await configurationSources(on.worktree);
+    expect(files.map((file) => resolve(file)).filter((file) => file.startsWith(common))).toEqual(["config", "read", "config.worktree", "worktrees/item/config.worktree"].map((name) => join(common, name)));
   });
 
   it("are named as git finds them, with a `..` after a link left to the system, and end where files include each other by one (#2207)", async () => {

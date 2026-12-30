@@ -10,7 +10,7 @@
 // session or git. The daemon's answer to a session's requests, end to end,
 // stands in `daemon-role-sessions-grants.test.ts`, and a start refused and
 // the places handed to the adapter in `daemon-role-sessions.test.ts`.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -487,6 +487,13 @@ describe("what stops a role session's start, and the folders its tools and comma
     expect(refused(`${gitFolder}/${included}`)).toEqual(places.map((place) => join(gitFolder, place)));
     symlinkSync(gitFolder, join(worktree, "of-the-tree"));
     expect(refused(`${worktree}/of-the-tree/${included}`)).toEqual([join(worktree, "of-the-tree"), ...places.map((place) => join(gitFolder, place))]);
+  });
+
+  it("takes a file on the way by where it stands, where the volume reads another case of its folders' names as the same (#2207)", () => {
+    const { gitFolder, refused } = configuredIn();
+    writeFileSync(join(gitFolder, "x"), "");
+    const other = gitFolder.toUpperCase();
+    expect(refused(join(other, "x"))).toEqual(existsSync(other) ? [join(gitFolder, "x")] : []);
   });
 
   it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {
