@@ -56,14 +56,14 @@ The third pull request, phase 5, for #2061, was inspected as a first run is. Its
 | #2061, *Done when*: where a person would lose something by the other order, the code keeps an order and a case holds it | `apps/desktop/src/daemon/daemon-word.ts#passWords`, `trail/rounds/round-6.md` | holds: the pass tries the route before the words, the case is red where it does not, and in the other order both commits stand with the same files, so nothing is lost |
 | The two known faults of the app stay visible | #2198, #2199, against each wait the change adds | holds: no wait stands at a rename while a commit stages, and none retries lists that go on naming a refused route |
 | `docs/testing.md` and `docs/testing.ko.md`, the rule on a commit that `git log` shows | `apps/desktop/test/daemon-run.ts#commitsEnded`, `apps/desktop/src/daemon/worktree-stands.ts#commitPaths` | holds, and the two say the same |
-| `changelog.md:33` to `:43`, the part this pull request adds | The test files at HEAD | does not hold at `:37`, `:39`, `:41` and `:42`, whose first sentences speak of every such test. The other sentences hold, the 8 and the 30 seconds among them |
+| `changelog.md:33` to `:43`, the part this pull request adds | The test files at HEAD | holds. The first sentences of `:37`, `:39`, `:41` and `:42` spoke of every such test at `b6de37bcf`, and at `f666cb67e` they speak of more tests, those this work changed, each named below its sentence or among the changed files. The other sentences hold, the 8 and the 30 seconds among them |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
 | `frame/design.md` R3, the statements of what a removal's error names | `apps/desktop/test/built-app.ts:770` is one more, broken over two lines so the search missed it: the stop "fails where a file came into the folder during the removal, naming each path that did not stand before it". At HEAD the error also names a path that stood before and was written meanwhile. The work changed no line of that comment |
-| `trail/phases/phase-5.md:11`, that the bounds of the cases ended by SIGTERM stood for "no kill was waited for" | They stood for more. At the base those bounds also fail where a git's limit runs three times its length, where a git ends 3 s after its caller's signal, and where the daemon's close waits six times `COMMIT_CLOSE_WAIT_MS`. At HEAD every case passes under each of the three breaks: `worktree-stands.test.ts` and `daemon-word.test.ts` whole, with 20 further files of git's bounds for the first break and 12 for the other two. So `daemon-word.test.ts:511` no longer holds the "within the wait and the grace" of its own name. The app is right today |
+| `trail/phases/phase-5.md:11`, that the bounds of the cases ended by SIGTERM stood for "no kill was waited for" | They stood for more. At the base those bounds also fail where a git's limit runs three times its length, where a git ends 3 s after its caller's signal, and where the daemon's close waits six times `COMMIT_CLOSE_WAIT_MS`. At HEAD every case passes under each of the three breaks: `worktree-stands.test.ts` and `daemon-word.test.ts` whole, with 20 further files of git's bounds for the first break and 12 for the other two. So `daemon-word.test.ts:511` no longer holds the "within the wait and the grace" of its own name. The app is right today. `gaps.md` *Not done* names it, and a *Done when* item of #2206 has each of the three faults fail a case again |
 | `trail/rounds/round-8.md` *Not judged*, that `origin/release/next` took #2205 in after the round's target | `0be7aa1e4`, which is #2205, is an ancestor of that target, `193667690` |
 
 ```aicd
@@ -86,4 +86,9 @@ Verdict: cleared
 ```aicd
 target: b6de37bcfee75c7f396eaa910d2deaffa4724b5e against 0be7aa1e45eb7b14dec0605b2bde0415a9f86f1f
 Verdict: withheld reason: four sentences of `changelog.md`, which the crafter wrote, speak of every such test and HEAD holds tests that do not do it: `:37` "A test that runs git after a commit of Owlery's waits until that commit has ended", where `daemon-word.test.ts:75` finds the commit in the log and goes on with `git log` and `git show` with no such wait; `:39` "Tests that read a session at work keep it at work until they have read it", where `daemon-machine-awake.test.ts:64` gives its session 100 ms, as `gaps.md` *Not done* says; `:41` "A test that turns on the time of a silent pane lets that time pass itself", where `daemon-panes-agent-state.test.ts` keeps the daemon's own timer of 60 ms in three cases; and `:42` "A test that says Owlery committed nothing reads git once the first try has ended", where `chain-route-change.test.ts:80` reads the head as soon as the lists say that the change waits. Each needs to speak of the tests this work changed, and nothing else of the change is withheld on
+```
+
+```aicd
+target: f666cb67e8063b4a34acb17c9263f4c77ec97f0c against 0be7aa1e45eb7b14dec0605b2bde0415a9f86f1f
+Verdict: cleared
 ```
