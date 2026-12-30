@@ -280,12 +280,14 @@ function createWindow(): BrowserWindow {
     win.once("leave-full-screen", () => win.hide());
     win.setFullScreen(false);
   });
-  void win.loadFile(join(__dirname, "index.html"));
   if (background) {
-    showInBackground(win);
-    // The page draws its frames while the system counts the window as unseen, as it counts every window while the displays sleep: a page drawn no frame dispatches no change of a media query and runs no animation frame. A load and a reload each make the page a new frame, which draws none until the switch is set again (#164).
-    win.webContents.on("did-navigate", () => win.webContents.setBackgroundThrottling(false));
+    // The page draws its frames while the system counts the window as unseen, as it counts one past every display, and every window while the displays sleep: a page drawn no frame dispatches no change of a media query and runs no animation frame. A load and a reload each make the page a new frame, which draws none until the switch is set again (#164). It is set before the first load too: Chromium starts the process of an unseen window's page at the system's lowest priority, and on a loaded machine that page loaded seconds late (#2060).
+    const unthrottled = (): void => win.webContents.setBackgroundThrottling(false);
+    unthrottled();
+    win.webContents.on("did-navigate", unthrottled);
   }
+  void win.loadFile(join(__dirname, "index.html"));
+  if (background) showInBackground(win);
   return win;
 }
 

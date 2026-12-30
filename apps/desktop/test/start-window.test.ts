@@ -21,7 +21,8 @@ const electron = vi.hoisted(() => ({
   displays: [] as { x: number; y: number; width: number; height: number }[],
   /** Each listener the main process gave the screen, by its event. */
   heard: new Map<string, () => void>(),
-  windows: [] as { options: Record<string, unknown>; at: number[]; moves: number }[],
+  /** Each window made: its options, where it stands, how often it was moved, and what its page was told of its throttling and its load, in their order. */
+  windows: [] as { options: Record<string, unknown>; at: number[]; moves: number; throttled: string[] }[],
 }));
 
 vi.mock("electron", () => {
@@ -31,10 +32,10 @@ vi.mock("electron", () => {
   /** The window: it stands where the options say, or where the system would put it, at 212, 96. */
   class BrowserWindow {
     static getAllWindows = (): BrowserWindow[] => [];
-    readonly webContents = anything();
+    readonly webContents = beside({ setBackgroundThrottling: (allowed: boolean) => void this.made.throttled.push(`throttling ${String(allowed)}`) });
     private readonly made: (typeof electron.windows)[number];
     constructor(options: Record<string, unknown>) {
-      this.made = { options, at: [Number(options.x ?? 212), Number(options.y ?? 96)], moves: 0 };
+      this.made = { options, at: [Number(options.x ?? 212), Number(options.y ?? 96)], moves: 0, throttled: [] };
       electron.windows.push(this.made);
       return beside(this as unknown as Record<string, unknown>) as BrowserWindow;
     }
@@ -44,7 +45,10 @@ vi.mock("electron", () => {
       this.made.at = [x, y];
       this.made.moves += 1;
     };
-    loadFile = (): Promise<void> => Promise.resolve();
+    loadFile = (): Promise<void> => {
+      this.made.throttled.push("load");
+      return Promise.resolve();
+    };
   }
   const app = beside({ whenReady: () => Promise.resolve(), getPath: () => electron.userData, getVersion: () => "0.0.0", isPackaged: false, requestSingleInstanceLock: () => true });
   const screen = beside({ getAllDisplays: () => electron.displays.map((bounds) => ({ bounds, workArea: bounds })), getDisplayMatching: () => ({ workArea: electron.displays[0] }), on: (event: string, listener: () => void) => void electron.heard.set(event, listener) });
@@ -84,6 +88,7 @@ describe("the window of a start of the app (#2060)", () => {
     const win = await started(undefined);
     expect(["x", "y", "frame", "center"].filter((option) => option in win.options)).toEqual([]);
     expect(win.options.show).toBe(true);
+    expect(win.throttled).toEqual(["load"]);
     for (const [event, displays] of CHANGES) {
       electron.displays = displays;
       electron.heard.get(event)?.();
@@ -92,9 +97,10 @@ describe("the window of a start of the app (#2060)", () => {
     expect([...electron.heard.keys()].sort()).toEqual(["display-added", "display-metrics-changed", "display-removed"]);
   });
 
-  it("asks for a place past every display with no frame in the background, and goes there again at each change of the displays that brings one over its place", async () => {
+  it("asks for a place past every display with no frame in the background, with its page unthrottled before the page's first load, and goes there again at each change of the displays that brings one over its place", async () => {
     const win = await started("1");
     expect([win.options.frame, win.options.show]).toEqual([false, false]);
+    expect(win.throttled).toEqual(["throttling false", "load"]);
     for (const [event, displays] of [["the start", [MAIN]] as [string, Area[]], ...CHANGES]) {
       electron.displays = displays;
       electron.heard.get(event)?.();

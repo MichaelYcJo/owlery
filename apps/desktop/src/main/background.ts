@@ -78,13 +78,13 @@ export function standPastDisplays(win: { getPosition(): number[]; setPosition(x:
  * the window's next place (`standPastDisplays`) a display can still show a
  * part of it. For that moment it lets the system's pointer through, so no
  * click of the person's lands in it (#117), and is fully transparent, so
- * nothing of it is drawn over their windows (#148). The page past the
- * displays is visible and draws its frames, so the debugging port's input,
- * its reads and its captures of the page reach it as on a display. While the
- * displays sleep the system counts every window as unseen, and such a page is
- * hidden and draws no frame, so the window of a start in the background turns
- * background throttling off at each load of its page (main.ts), and its page
- * draws then too (#164).
+ * nothing of it is drawn over their windows (#148). The system counts a
+ * window past the displays as unseen, as it counts every window while the
+ * displays sleep, and the page of such a window is hidden and draws no frame.
+ * So the window of a start in the background turns background throttling off
+ * before its page's first load and at each load (main.ts). Its page is then
+ * visible and draws its frames, and the debugging port's input, its reads and
+ * its captures of the page reach it as on a display (#164).
  */
 export function showInBackground(win: { setIgnoreMouseEvents(ignore: boolean): void; setOpacity(opacity: number): void; showInactive(): void }): void {
   win.setIgnoreMouseEvents(true);
