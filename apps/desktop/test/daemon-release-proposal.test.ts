@@ -214,7 +214,7 @@ describe("a window's ask for a release's proposal", () => {
   it("answers with one sentence a session that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
     const used: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 2, outputTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 1, costUsd: null }] };
     const call: FakeCall = { usage: used, costUsd: 0.03 };
-    const fakes = [fakeAdapter({ fail: "start" }), fakeAdapter({ fail: "result" }), fakeAdapter({ pieces: () => ["No blocks."] }), fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => [ANSWER] }), holding(), holding()];
+    const fakes = [fakeAdapter({ fail: "start" }), fakeAdapter({ fail: "result" }), fakeAdapter({ pieces: () => ["No blocks."] }), fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => [ANSWER] }), holding()];
     const { c, repo, runDir } = await proposing((_, at) => fakes[at] ?? answering(), { headlessLimitMs: 2_000 });
     const none = noBudgets();
     c.send({ type: "setBudgets", requestId: 800, budgets: { stages: { ...none.stages, judgment: { tokens: 25, usd: null } }, workItem: none.workItem } });
@@ -228,19 +228,20 @@ describe("a window's ask for a release's proposal", () => {
     expect(await refusalOf(3)).toBe("The orchestrator's answer gives no proposal: it holds no release's number: no `aicd` block of it opens with `number:`.");
     expect(await refusalOf(4)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its stage's budget of 25 tokens, having spent 30 tokens.");
     expect(await refusalOf(5)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its time limit and was stopped.");
-    const before = Math.max(0, ...told(c).map(({ id }) => id));
-    c.send(ask(6, repo));
-    const held = await sessionPast(c, before, "working");
-    c.send({ type: "stopHeadless", requestId: 7, id: held.id });
-    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
+    // The session a request stops works on a daemon with no limit of the case's, which could end it before the request comes.
+    const asked = await proposing(holding);
+    asked.c.send(ask(6, asked.repo));
+    const held = await sessionPast(asked.c, 0, "working");
+    asked.c.send({ type: "stopHeadless", requestId: 7, id: held.id });
+    expect((await asked.c.message("error", (m) => m.requestId === 6)).message).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
     // The session that did not start ran nothing, and has no entry.
     expect(outsideEntries(runDir).map(({ state, stopped }) => [state, stopped])).toEqual([
       ["failed", null],
       ["finished", null],
       ["failed", "limit"],
       ["failed", "limit"],
-      ["failed", "request"],
     ]);
+    expect(outsideEntries(asked.runDir).map(({ state, stopped }) => [state, stopped])).toEqual([["failed", "request"]]);
   });
 
   it("stops the session of an ask that a newer ask for the same repository takes the place of, answers that ask with one sentence, and runs an ask for another repository beside them (A12)", async () => {

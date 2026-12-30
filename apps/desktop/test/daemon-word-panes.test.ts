@@ -8,7 +8,7 @@
 // it read, with the commit's paths, subject and trailer, in
 // `word-commit.test.ts`. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -124,9 +124,11 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits a word left for a working pane once the pane's process exits while the pane still says it is working, within a turn of the pass: a pane that is not alive holds no word", async () => {
-    // A pane of the kind that reports its state ends by itself after a second and a half, and every other pane stays.
-    const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", "sleep 1.5"], env: {} } : silent());
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
+    // A pane of the kind that reports its state ends by itself once the case has read what waits for it, and every other pane stays.
+    let base = "";
+    const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", `while [ ! -e '${join(base, "exits")}' ] && [ -d '${base}' ]; do sleep 0.05; done`], env: {} } : silent());
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
+    base = made.base;
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -135,6 +137,7 @@ describe("the commit of a person's word", () => {
     await reversal(c, 2, a.id, 1);
     await carried(c, a.id, WORKING, from);
     expect(commitsIn(a.worktree)).toBe(1);
+    writeFileSync(join(base, "exits"), "");
     // The exit leaves the pane's state as its agent last said it, working.
     await c.message("exit", (m) => m.id === pane);
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
