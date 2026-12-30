@@ -791,9 +791,9 @@ export class BuiltApp {
    * the app's helpers, which end with the main process. It answers with the
    * process ids of the app, its daemons and its helpers that did not end
    * within their share of `APP_END_MS`, which it killed. It fails where a
-   * file came into the folder during the removal, naming each path that did
-   * not stand before it (`remove-folder.ts`). A second call answers what the
-   * first did.
+   * process wrote into the folder during the removal and kept it from going,
+   * naming each path that came into it or was written meanwhile
+   * (`remove-folder.ts`). A second call answers what the first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();

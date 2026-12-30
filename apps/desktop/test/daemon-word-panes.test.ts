@@ -19,6 +19,7 @@ import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { git } from "./repositories";
 import { cleanups, client, watchedGit, PROOFER, silent, withStoredWorkItems, storedWorlds, withDirectory, recordIn } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, WORKING, commitsIn, newest, carried, rests, reversal } from "./daemon-word-cases";
+import { heldWork } from "./held-work";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
@@ -35,8 +36,10 @@ describe("the commit of a person's word", () => {
   };
 
   it("leaves the record written and not committed while a headless session of the work item is working, and while a pane of it is, with `wordOwed` saying so, and commits it within a turn of the pass once the session has stopped working, with no word sent after: a commit of the record alone with the subject and the trailer of the reversal, and `wordOwed` null; the other work item's word is committed meanwhile", async () => {
+    // The headless session works until the case has read what waits for it.
+    const session = heldWork();
     // The daemon reads the branches 30 ms apart, so the lists that say no word is owed after each commit come at once and not up to 3 s after it: the case asserts no interval of that read.
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }), commitPollMs: 30 });
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ work: session.work }), commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -52,6 +55,7 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
     expect(newest(b.worktree).subject).toBe("chore: record the person's reversal of decision 1");
     expect(commitsIn(a.worktree)).toBe(1);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });

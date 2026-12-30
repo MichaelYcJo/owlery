@@ -19,6 +19,7 @@ import { roles } from "./chain-roles";
 import { delegated, onOwlChain, viewAt } from "./chain-delegated";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, head, status } from "./chain-work-item";
+import { heldWork } from "./held-work";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
@@ -76,7 +77,9 @@ describe("a pane of a work item that works, against the work item's chain", () =
   });
 
   it("refuses a second start while the chain runs, and a start while a headless session of the work item is working or a pane of it says it is working", async () => {
-    const stood = await standing(cleanups, ["First", "Second"], { world: pairWork, roleAdapter: roles({}, { delayMs: 200 }) });
+    // Each session works until the case has read what it refuses.
+    const held = heldWork();
+    const stood = await standing(cleanups, ["First", "Second"], { world: pairWork, roleAdapter: roles({}, { work: held.work }) });
     const [a, b] = stood.workItems as [(typeof stood.workItems)[0], (typeof stood.workItems)[0]];
     const { c, d } = stood;
     expect(await c.startChain(a.id)).toBe("done");
@@ -86,6 +89,7 @@ describe("a pane of a work item that works, against the work item's chain", () =
     await d.startRoleSession(b.id, "Still there?", { role: "proofer", stage: "round" });
     const working = `A session of work item ${String(b.id)} is working, and a round reads a tree nothing is changing. Its chain can start once the session has finished.`;
     await refusedWith(stood, b.id, working, before);
+    held.ends();
     await c.message("headless", (m) => m.headless.workItemId === b.id && m.headless.state === "finished");
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 5, workItemId: b.id });
     const { session } = await c.message("started");

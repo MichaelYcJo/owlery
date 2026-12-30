@@ -15,6 +15,7 @@ import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, client as chainClient, stageWorld, standing } from "./chain-run";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
+import { heldWork } from "./held-work";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -216,17 +217,20 @@ describe("idle exit", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     let idle = 0;
+    // The session works until the case has seen it keep the daemon.
+    const session = heldWork();
     // The creation names no kind and opens no pane, so only the headless session can keep the daemon.
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, idleExitMs: 100, onIdle: () => idle++, roleAdapter: fakeAdapter({ delayMs: 300 }) });
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, idleExitMs: 100, onIdle: () => idle++, roleAdapter: fakeAdapter({ work: session.work }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Waited for", cols: 80, rows: 24 });
     const { workItem } = await c.message("workItemCreated");
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     c.socket.close();
-    // A wait that measures time on purpose: the text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
+    // A wait that measures time on purpose: a daemon that did not count the session would have asked within it, an idle limit of 100 ms after the client left.
     await pause(450, "the idle limit while the session works");
     expect(idle).toBe(0);
+    session.ends();
     await until(() => (idle === 1 ? true : undefined), "one call of onIdle once the session ended", { read: () => idle });
   });
 

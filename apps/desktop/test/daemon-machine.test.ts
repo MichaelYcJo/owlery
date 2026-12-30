@@ -24,6 +24,7 @@ import { readKeepings } from "./ready-file";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, runFolderWithWorkItem, PROOFER } from "./daemon-run";
+import { heldWork } from "./held-work";
 import { pause, until } from "./waits";
 import { MEASURED_KB, READING, reader, machined, newest, noting, storedAt, storedIn } from "./daemon-machine-cases";
 
@@ -279,7 +280,8 @@ describe("the caps on the machine", () => {
 
   it("reads the memory of a working headless session's own process, as its adapter hands it over", async () => {
     const asked: number[][] = [];
-    const fake = fakeAdapter({ delayMs: 400 });
+    // The session works until the daemon closes.
+    const fake = fakeAdapter({ work: heldWork().work });
     const roleAdapter: RoleAdapter = { ...fake, start: async (options, listener) => ({ ...(await fake.start(options, listener)), pid: 4242 }) };
     const machine: MachineReader = { read: () => READING, sizeOf: () => Promise.resolve(null), memoryOf: async (pids) => (asked.push([...pids]), new Map(pids.map((pid) => [pid, 700 * 1024]))) };
     const { daemon: d, c } = await machined({ roleAdapter, machine, measureMs: 50 });
