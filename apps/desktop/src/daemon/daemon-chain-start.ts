@@ -57,7 +57,7 @@ import { takenBackFolder } from "./taken-back-copies";
 import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
 import { readPhases } from "./plan-record";
 import { type Stands, noCommitFrom, standsAt } from "./worktree-stands";
-import { withoutHold } from "./pull-request-watch";
+import { mergeChosen, withoutHold } from "./pull-request-watch";
 import { restsOnLimit } from "./usage-hold";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
@@ -68,6 +68,9 @@ export function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">,
 
 /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end, and then again after `SIGKILL`, where the options name no time (`resumeCut`). */
 const CUT_WAIT_MS = 10_000;
+
+/** Why a chain does not start for the merge of the base once the person took back the merge that was held on the base. */
+export const MERGE_TAKEN_BACK = "You took the merge of the pull request back, so Owlery merges nothing into the branch for it.";
 
 /** How often the daemon asks whether a cut stage's process group has ended. */
 const CUT_POLL_MS = 50;
@@ -386,6 +389,8 @@ export class ChainStartSubject {
       if (why !== null) throw "waits" in why ? new StartWaits(why) : runs ? new ChainRuns(why.says) : new StartRefused(why);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      // The person can take the merge back while the bring-up reads the base and while this start waits for the turn.
+      if (takes !== null && !mergeChosen(held.item)) throw new StartRefused({ says: MERGE_TAKEN_BACK, ends: "itself" });
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       dropsStood(this.options.runDir, workItemId);
@@ -566,7 +571,8 @@ export class ChainStartSubject {
    * the first that holds: a pane of the work item runs a stage
    * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
    * merge would change under it and which the start's own reads do not see;
-   * and the start is refused as any start is (`whyNoChain`). The watch
+   * the start is refused as any start is (`whyNoChain`); and the person no
+   * longer chose the merge the base is taken for, read last in the start's turn (`beginChain`). The watch
    * begins no read that merges for a work item already archived, though one
    * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that was archived meanwhile, is being

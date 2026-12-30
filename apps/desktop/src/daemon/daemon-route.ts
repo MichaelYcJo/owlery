@@ -375,10 +375,12 @@ export class RouteSubject {
    * item's directory, then awaits git's reason the worktree takes no commit
    * (`worktree-stands.ts#whyNoCommit`) and what the directory's `routing.md`
    * holds beside the head's (`own-routing.ts#routingStands`), and only after
-   * that reads what `route-change.ts#commitPlan` asks of the worktree. Where nothing starts
-   * in the work item any more once git has answered, or once the commit
-   * failed, as where a person removed its folder meanwhile, the change stays
-   * as `commitTurn` leaves it, with no failed try. Where the plan fails,
+   * that reads what `route-change.ts#commitPlan` asks of the worktree. Once git has
+   * answered it asks `commitTurn` again, since a session can have begun to work,
+   * the pull request can have merged or the folder can have gone meanwhile:
+   * where the change is no longer due, nothing is written and no try has
+   * failed, and the next turn does what that decision says. Where nothing starts in the work item any more
+   * once the commit failed, the change stays with no failed try. Where the plan fails,
    * the change waits as a failed try with the reason (`routeOwedOf`). Where
    * it writes, it writes `routing.md` and commits that file alone
    * (`worktree-stands.ts#commitPaths`) with the plan's subject and trailer,
@@ -401,15 +403,17 @@ export class RouteSubject {
    * which a later change, stored while this one was committed, outlives.
    */
   private async routeCommitted(id: number, inChain: boolean): Promise<boolean> {
-    const turn = commitTurn(
-      {
-        held: this.store.workItem(id),
-        closing: () => this.ending.signal.aborted,
-        whyNoRun: () => this.whyNoRun(id),
-        runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
-      },
-      inChain,
-    );
+    const turnNow = () =>
+      commitTurn(
+        {
+          held: this.store.workItem(id),
+          closing: () => this.ending.signal.aborted,
+          whyNoRun: () => this.whyNoRun(id),
+          runs: (item) => ({ chain: this.chains.has(id), works: this.works(id), paneStage: this.paneStageOf(item), recordsLeft: recordsLeft(item) }),
+        },
+        inChain,
+      );
+    const turn = turnNow();
     if (turn.is === "owed-none") {
       this.routeTries.delete(id);
       return false;
@@ -447,6 +451,8 @@ export class RouteSubject {
       // The folder can have gone while git answered, and the change then waits for it as at a turn that begins without it.
       if (this.whyNoRun(id) !== null) return false;
       const again = directory === null ? null : await this.answersAgain(id, worktree, directory, stands);
+      // Nothing is awaited from here to the write, so what git was asked over is judged again as it stands now.
+      if (turnNow().is !== "due") return false;
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, again, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
       if (plan.is === "write") {

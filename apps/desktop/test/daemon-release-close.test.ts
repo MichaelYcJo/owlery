@@ -541,6 +541,26 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
+  it("asks for no merge of a release that took a work item back from the archive while the merge waited for its turn of main, and waits for that work (#2037)", async () => {
+    const stored = releaseOf(1, "0.8.0", "owlery", { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } });
+    const w = await closing([stored], { everyMs: 200, before: (gh) => gh.set("pending-80") });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
+    const turns = (w.d as unknown as { parts: { pullRequest: { mergeTurns: MergeTurns } } }).parts.pullRequest.mergeTurns;
+    const held = turns.take(w.repo, "main");
+    const taken: string[] = [];
+    const take = turns.take.bind(turns);
+    turns.take = (repository, base) => {
+      taken.push(base);
+      return take(repository, base);
+    };
+    w.gh.drop("pending-80");
+    await w.c.until(() => (taken.includes("main") ? true : undefined));
+    expect(await answerTo(w.c, { type: "restoreWorkItem", id: 2 })).toMatchObject({ type: "done" });
+    held.end();
+    const waits = await w.release("0.8.0", (release) => release.close?.says?.includes("Dropped work") === true || release.close?.says?.includes("feat/dropped") === true);
+    expect([waits.state, w.gh.calls().filter((call) => call.startsWith("pr merge"))]).toEqual(["closing", []]);
+  });
+
   it("asks no merge where the read of the base again fails, with gh's words, or where GitHub names another base for the release's pull request, naming both, and merges at the first read after GitHub names main again (A13 and A14 of the frame of what remains of #1107)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("base-again-fails-80", "HTTP 502: Bad Gateway") });
     const unread = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read the pull request's base") === true);
