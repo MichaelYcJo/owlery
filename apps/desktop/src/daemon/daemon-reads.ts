@@ -315,7 +315,7 @@ export class ReadsSubject {
    * item's records (`daemon-record.ts#RecordSubject.placeOf`) names another
    * directory than the one that read was made by, or names one where that read
    * was made by none, as after the branch of a work item whose folder is gone
-   * by hand was read, or a folder that was gone stands again, and so is the base's hotfix prefix
+   * by hand was read, or a folder that was gone stands again, or where the caller has them read `anew`, and so is the base's hotfix prefix
    * (`hotfix-prefix.ts#basePrefix`); the changed files, that prefix, that count and whether a build stands are read again too where the
    * distance from the base changed while the head stayed (`changesOf`), and an
    * inspection that stands there, with the marks and what came back, where the
@@ -352,7 +352,7 @@ export class ReadsSubject {
    * (`readAgain`), so a commit a person makes by hand that changes the plan's
    * block writes the wait's list again or starts the chain.
    */
-  async readBranch({ repository, item }: Held, given?: BranchReadOf): Promise<boolean> {
+  async readBranch({ repository, item }: Held, given?: BranchReadOf, anew = false): Promise<boolean> {
     // A work item from before the base commit was recorded has nothing to count from.
     const { baseCommit, branch } = given?.asked ?? item;
     const turn = given?.turn ?? (this.turns += 1);
@@ -379,7 +379,7 @@ export class ReadsSubject {
     // Where the records are is asked once for all that is read by it, so no two facts of one reading are read by two directories.
     const place = this.record.placeOf({ repository, item });
     // What was read at this head without a directory, or by another one, is read again by the one the place names now. Where there is no place now, what was read stays.
-    const again = head !== null && held !== undefined && place !== null && placePath(place) !== held.directory;
+    const again = head !== null && held !== undefined && place !== null && (anew || placePath(place) !== held.directory);
     const change = branchReadChange({ head: again ? null : (held?.head ?? null), count: this.commitCounts.get(item.id) ?? null, distance: this.aheadCounts.get(item.id) ?? null }, { head, count, distance });
     /** How far the head goes past what merged. */
     const sinceMergeAt = (at: string): Promise<SinceMergeReading | null> => this.sinceMerge.read({ repository, item }, { baseCommit, head: at, ...stands, directory: place === null ? null : placePath(place) }, held?.sinceMerge ?? null);
@@ -650,14 +650,18 @@ export class ReadsSubject {
    * is read without a wait of one interval, and a work item restored from its
    * archive was read by no read meanwhile. A read of every branch that starts
    * while this one is under way began later, and this one then writes nothing
-   * over it (`readBranch`). The daemon's close waits for the read.
+   * over it (`readBranch`). The daemon's close waits for the read. With `anew`
+   * the facts of a head that stayed are read again too, for a caller that
+   * found the inspection there otherwise than the reading holds it: it can
+   * lapse at a move of the base that leaves the count ahead as it was, as
+   * where the base stops naming the check that runs the suite.
    */
-  readBranchNow(workItemId: number): void {
+  readBranchNow(workItemId: number, anew = false): void {
     const under = this.readingCommits ?? Promise.resolve();
     const read = under.then(async () => {
       const held = this.store.workItem(workItemId);
       if (this.closed || !held || held.item.archivedAt !== null) return;
-      if (await this.readBranch(held)) this.broadcastInbox();
+      if (await this.readBranch(held, undefined, anew)) this.broadcastInbox();
     });
     this.branchReads.add(read);
     // The set lets the read go once it has ended.

@@ -48,7 +48,7 @@ const beside = world(() => {
 });
 
 /** What the module answers for the work's branch in a copy of that repository, once `change` changed it, where each call of git whose first argument is `fails` fails. */
-async function answer(change: (at: { repo: string; worktree: string }) => void, fails?: string): Promise<boolean> {
+async function answer(change: (at: { repo: string; worktree: string }) => void, fails?: string): Promise<boolean | null> {
   const { repo, worktree } = await beside.copy(cleanups);
   change({ repo, worktree });
   const tip = git(repo, "rev-parse", RELEASE).trim();
@@ -78,11 +78,10 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
       },
     ],
     [
-      "its branch and the release's tip share no commit",
+      "its branch is gone",
       ({ worktree }) => {
-        git(worktree, "switch", "--quiet", "--orphan", "apart");
-        git(worktree, "commit", "--quiet", "--allow-empty", "-m", "feat: apart");
-        git(worktree, "branch", "--quiet", "--force", WORK);
+        git(worktree, "switch", "--quiet", "--detach");
+        git(worktree, "branch", "--quiet", "-D", WORK);
       },
     ],
     ["its worktree holds a kept routing under another name that nobody committed (A17)", ({ worktree }) => write(worktree, `${T}/3-own/routing.md`, kept("feat/old"))],
@@ -131,7 +130,12 @@ describe("whether a closing release may leave a work item out (#1837's H1)", () 
     expect(await answer(change)).toBe(true);
   });
 
-  it("may not, where git cannot name the commit the branch and the release's tip last shared and no routing names the branch", async () => {
-    expect(await answer(() => undefined, "merge-base")).toBe(false);
+  it("cannot be said where a call of git fails: the read of the branch's head, or the one of the commit it and the release's tip last shared, also where they share none", async () => {
+    const apart = ({ worktree }: { worktree: string }): void => {
+      git(worktree, "switch", "--quiet", "--orphan", "apart");
+      git(worktree, "commit", "--quiet", "--allow-empty", "-m", "feat: apart");
+      git(worktree, "branch", "--quiet", "--force", WORK);
+    };
+    expect([await answer(() => undefined, "rev-parse"), await answer(() => undefined, "merge-base"), await answer(apart)]).toEqual([null, null, null]);
   });
 });
