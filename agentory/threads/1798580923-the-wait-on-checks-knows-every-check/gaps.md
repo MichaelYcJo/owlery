@@ -54,6 +54,13 @@ answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
 state: open
 ```
 
+```aicd
+unverified: 8
+item: The fix pass of round 6: the full suite, the repository-wide lint and the typecheck of the broad gate, among them the files that `node apps/desktop/scripts/tests-reading.mjs` prints for the paths of `edad4dabf` and `d43df71a9`, but for the 15 the pass ran
+answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
+state: open
+```
+
 ## Not done
 
 Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:

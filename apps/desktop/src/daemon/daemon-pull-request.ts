@@ -410,7 +410,7 @@ export class PullRequestSubject {
    * (`pull-request-watch.ts#owesMerge`), the read then merges it where
    * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
    * why it did not where it did not. The workflow runs of the head then stand among the checks where they
-   * count (`run-checks.ts#RunChecks.among`), at one call more where they are owed. It stores with it the events of the
+   * count (`run-checks.ts#RunChecks.among`), at one call more where it asks for them. It stores with it the events of the
    * checks that failed at the head (`check-failures.ts#failuresAfter`),
    * removes the text of each event that no longer stands
    * (`daemon-check-output.ts#CheckOutputSubject.settleFailures`), and notes the outputs owed for the turn's end, and

@@ -36,7 +36,7 @@ interface Answered {
  * The runs GitHub last gave of each work item's head, in memory: one answer for
  * a work item, that of its newest head, so a read whose call for the runs fails
  * goes on from what GitHub said of that commit, and a failed run's event stands
- * while a read has no cause to ask (`check-failures.ts#failuresAfter`). It says
+ * while a read lists no run (`check-failures.ts#failuresAfter`). It says
  * what the checks are and never lets a merge in, which judges a fresh answer
  * alone (`RunChecks.forMerge`).
  */
@@ -89,9 +89,10 @@ export class RunChecks {
   }
 
   /**
-   * The pull request with the runs of its head among its checks. It is given back as it is where the
-   * runs are not owed, which are then asked for only where the last answer kept of
-   * that head holds a run that failed, and where none counts. Where the call failed or its
+   * The pull request with the runs of its head among its checks. It is given back
+   * as it is where none counts and where the runs are not owed. Those are asked
+   * for only where the last answer kept of that head holds a run that failed,
+   * and what is kept is then the new answer. Where the call failed or its
    * answer did not read, the runs GitHub last gave of that head stand
    * (`RunsKept`), or its list alone where it gave none, and the next read asks
    * again.

@@ -42,7 +42,7 @@ export interface FailureReads {
   tried: (event: FailedCheck) => number | undefined;
   /** The checks of the read's list that are workflow runs of the head (`run-checks.ts#RunChecks.among`), none where it is left out. */
   ofRuns?: readonly PullRequestCheck[];
-  /** The workflow runs GitHub last gave of the head (`run-checks.ts#RunsKept.at`), whose failures stand where the read had no cause to ask for them, none where it is left out. */
+  /** The workflow runs GitHub last gave of the head (`run-checks.ts#RunsKept.at`), whose failures stand where the read lists none of them, none where it is left out. */
   ofHead?: readonly PullRequestCheck[];
 }
 
