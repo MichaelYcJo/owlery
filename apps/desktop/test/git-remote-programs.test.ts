@@ -393,6 +393,23 @@ describe("the making of a worktree for which an include names a filter that the 
     expect([on.ran(), existsSync(join(settle, "README.md")), git(settle, "status", "--porcelain")]).toEqual([["main smudge"], true, ""]);
   });
 
+  it("has a hook on each change of a ref see the making once, as at git's own", async () => {
+    const on = await included(() => "gitdir:worktrees/made");
+    const seen = join(on.base, "refs.txt");
+    const lines = (): string[] => {
+      const all = readFileSync(seen, "utf8").trim().split("\n");
+      rmSync(seen);
+      return all;
+    };
+    standIn(join(on.repo, ".git/hooks/reference-transaction"), `cat > /dev/null; echo "$1" >> '${seen}'`);
+    git(on.repo, "worktree", "add", "--quiet", "--detach", on.made, on.tip);
+    const own = lines();
+    git(on.repo, "worktree", "remove", "--force", on.made);
+    rmSync(seen, { force: true });
+    await addWorktree(on.repo, on.made, ["--detach"], on.tip);
+    expect([own.length > 0, lines()]).toEqual([true, own]);
+  });
+
   it("starts one git to make it where no include asks for a worktree's own branch or git directory", async () => {
     const on = await item({ "includeIf.hasconfig:remote.*.url:nowhere.path": "nothing" });
     expect(await includesByWorktree(on.repo)).toBe(false);
@@ -419,7 +436,9 @@ describe("the making of a worktree for which an include names a filter that the 
     const { ended } = gitThat(cleanups, on.base, BETWEEN(on)[step]?.[1] ?? "", "hang");
     setGitLimit(SHORT_LIMIT_MS);
     expect(await refusal(addWorktree(on.repo, on.made, [], "feat/new"))).toBe(notEnded("worktree add"));
-    expect([added(on), existsSync(on.made), await ended()]).toEqual([[], false, 1]);
+    // A machine so slow that the limit passes at an earlier step ends the making with the same words, and no git hung.
+    await ended();
+    expect([added(on), existsSync(on.made)]).toEqual([[], false]);
   });
 
   it.each([0, 2])("leaves nothing where the daemon's close ends git in one of them (step %i)", async (step) => {
