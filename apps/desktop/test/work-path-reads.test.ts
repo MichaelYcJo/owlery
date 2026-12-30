@@ -120,8 +120,8 @@ describe("the path of a work item as git holds it", () => {
         git(repo, "config", "branch.main.remote", "origin");
         git(repo, "config", "branch.main.merge", `refs/heads/${name}`);
       };
-      const read = async (): Promise<string[][]> => {
-        const path = await all.read();
+      const read = async (more: Parameters<typeof all.read>[0] = {}): Promise<string[][]> => {
+        const path = await all.read(more);
         return [shown(path!.earlier), shown(path!.unplaced)];
       };
       return { repo, from, merge, follows, read };
@@ -146,6 +146,15 @@ describe("the path of a work item as git holds it", () => {
       expect(await read()).toEqual([[], PART_ONE.slice(1)]);
       git(repo, "update-ref", "refs/remotes/upstream/main", merge);
       expect(await read()).toEqual([MERGED, []]);
+    });
+
+    it("finds the part at the local base alone where the merge was not pushed, and at the commit the work was made from where the base's name names no branch", async () => {
+      const { repo, from, merge, follows, read } = await behind();
+      follows();
+      git(repo, "branch", "--quiet", "--force", "main", merge);
+      git(repo, "update-ref", "refs/remotes/origin/main", from);
+      expect(await read()).toEqual([MERGED, []]);
+      expect(await read({ baseBranch: "gone", baseCommit: merge })).toEqual([MERGED, []]);
     });
 
     it("gives the part no order while no copy of the base holds the merge, nor where the followed branch is gone, and asks no remote for it (S35)", async () => {
