@@ -38,7 +38,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 5
 item: The whole suite, the built-app files among it, and the repository-wide typecheck over phase 3
 answerer: the broad run: the first broad gate of the pull request of phase 3
-state: open
+state: closed
+closure: ran `agentic gate` at `bc89471b7a0cb1aa09d17d1d366328a5290efcc5`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
