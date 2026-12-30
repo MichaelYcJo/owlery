@@ -18,7 +18,7 @@
 | Item 8's scene waits for the daemon's reading before the look | The scene takes a moment longer | chosen: the order is what the scene means to show (F25) |
 | The names of the harness's new parts, and the files the new cases stand in | None: only this repository's cases call them | left to the build: no other person, program or later phase breaks on either way |
 | Which display the place past the displays is reckoned from where they stand in more than one row | None, as long as no display shows a part of the window, which S12 holds | left to the build: no reader breaks on either way |
-| How the hook lets an unsaved edit go, by the window's own dialog or by the daemon's request | None, as long as neither the page nor the daemon holds the edit after it (S10) | left to the build: no reader breaks on either way |
+| How the hook lets an unsaved edit go, by the window's own dialog or by the daemon's request | None, as long as neither the page nor the daemon holds the edit after it (S10) | chosen by the build: the window's own dialog, since a request to the daemon would leave the page's copy |
 
 ## Phases
 
@@ -66,3 +66,4 @@ The first pull request finishes `#305`. The second finishes `#2067`, `#2093`, `#
 | 2026-12-30 | Does phase 1 take the second fault round 1 found, a pane's start the system refuses, which ends the daemon as the size did? It does: a person at the system's process limit meets it, it costs every running agent, and the callers beside it catch the same failure already | `trail/rounds/round-1.md`; `ba9813436` | `frame/design.md` *Scope* item 1; #2179 keeps the handlers at large |
 | 2026-12-30 | Which prefix did the title of the first pull request take: `fix:`, since a person's terminals and agents no longer end where one terminal ends or cannot start | `changelog.md` | `commit-pr-convention` and *Phases*, phase 1 |
 | 2026-12-30 | Which prefix did the title of the second pull request take: `test:`. It holds phases 2 and 3, which change the suite's built-app cases and their helpers, and nothing a person's app does | `changelog.md`; `git diff --stat origin/release/next...HEAD` | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
+| 2026-12-30 | Which prefix the pull request's title takes: `fix:`. It holds phases 4 and 5: a press on the inspection sheet is no longer lost (`#2187`), with the cases on a chain's stages, one failed case and the form beside it | `changelog.md`; `git diff --stat origin/release/next...HEAD` | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
