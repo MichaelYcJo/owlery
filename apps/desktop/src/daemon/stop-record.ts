@@ -44,15 +44,17 @@ export function stopLimitLine(pid: number, at: Date, { stopped, cut }: { stopped
 }
 
 /**
- * The line of a stop whose process its second thread ended, since a call held
- * the daemon's own (`held-stop.ts#endHeld`): how long after its beginning, and
+ * The line of a stop whose process its second thread ended
+ * (`held-stop.ts#endHeld`): how long after its beginning; whether a call
+ * `held` the daemon's own thread, which otherwise still waited, at the latest
+ * time, for a git that removes or makes a worktree or for its act; and
  * the programs that were ended with it, by the names the system keeps of them,
  * which hold no argument and no path. `ended` is null where `/bin/ps` did not
  * give what the process had started.
  */
-export function heldStopLine(pid: number, at: Date, { afterMs, ended }: { afterMs: number; ended: readonly string[] | null }): string {
+export function heldStopLine(pid: number, at: Date, { afterMs, held, ended }: { afterMs: number; held: boolean; ended: readonly string[] | null }): string {
   const also = ended === null ? " with what it had started not read," : ended.length === 0 ? "" : ` and ended ${ended.join(", ")},`;
-  return `the stop of owlery daemon ${String(pid)} was cut ${(afterMs / 1000).toFixed(1)} s after it began, since a call held the daemon's thread,${also} at ${at.toISOString()}`;
+  return `the stop of owlery daemon ${String(pid)} was cut ${(afterMs / 1000).toFixed(1)} s after it began, since ${held ? "a call held the daemon's thread" : "the removal or the making of a worktree was not over"},${also} at ${at.toISOString()}`;
 }
 
 /** The line of a stop whose second thread did not start, with the name of why. */

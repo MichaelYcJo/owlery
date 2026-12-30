@@ -166,7 +166,7 @@ describe("the second thread of a stop", () => {
   const READS: DaemonChild = { pid: 3, parent: 1, leads: true, name: "git", deletes: false };
 
   /** Runs the thread's end over the readings, whose last one stands for each after it, and gives what it did, in order. The first thread last noted that it runs `runsMs` after the stop began, and notes it once more as reading number `runsAt` is made. */
-  async function endOver(readings: (DaemonChild[] | null)[], more: { latestMs?: number; runsMs?: number; runsAt?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
+  async function endOver(readings: (DaemonChild[] | null)[], more: { endMs?: number; latestMs?: number; runsMs?: number; runsAt?: number; uses?: Partial<HeldUses> } = {}): Promise<string[]> {
     const did: string[] = [];
     const shared = new Int32Array([0, more.runsMs ?? 0]) as unknown as Int32Array<SharedArrayBuffer>;
     const began = performance.now();
@@ -184,7 +184,7 @@ describe("the second thread of a stop", () => {
       ...more.uses,
     };
     // The clock every thread of the process shares.
-    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: 20, stillMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 }, shared }, uses);
+    await endHeld({ beganMs: Number(process.hrtime.bigint()) / 1e6, times: { endMs: more.endMs ?? 20, stillMs: 20, deletedWaitMs: 60, latestMs: more.latestMs ?? 60_000, lookMs: 20 }, shared }, uses);
     return did;
   }
 
@@ -212,9 +212,24 @@ describe("the second thread of a stop", () => {
     expect([did.includes("ends 2 3"), did.at(-1)]).toEqual([true, "kill"]);
   });
 
-  it("leaves the process to its first thread for as long as that one runs, also past the latest time, and where it runs again after a reading (S10)", async () => {
+  it("reads and ends nothing before its own time, though a call holds the first thread from the start", async () => {
     const began = performance.now();
-    const did = await endOver([[READS]], { runsMs: 300, latestMs: 100, runsAt: 1 });
+    let readMs = 0;
+    await endOver([], { endMs: 200, uses: { children: async () => ((readMs ||= performance.now() - began), [READS]) } });
+    expect(readMs).toBeGreaterThanOrEqual(200);
+  });
+
+  it.each([["a git deletes", REMOVES], ["none does", READS]])("ends the process at the latest time also where its first thread still runs, and says that a removal was not over: %s (S23)", async (_what, child) => {
+    const began = performance.now();
+    const did = await endOver([[child]], { runsMs: 60_000, latestMs: 200 });
+    const tookMs = performance.now() - began;
+    expect([tookMs >= 200, tookMs < 30_000]).toEqual([true, true]);
+    expect(did).toEqual(["reads", `ends ${String(child.pid)}`, "reads, taken", "since the removal or the making of a worktree was not over, and ended git, gh,", "kill"]);
+  });
+
+  it.each([["none deletes", READS], ["a git deletes", REMOVES]])("leaves the process to its first thread for as long as that one runs, and where it runs again after a reading: %s (S10)", async (_what, first) => {
+    const began = performance.now();
+    const did = await endOver([[first], [READS]], { runsMs: 300, runsAt: 1 });
     expect(performance.now() - began).toBeGreaterThan(320);
     expect(did).toEqual(["reads", "reads", "ends 3", "reads, taken", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
   });
@@ -238,8 +253,9 @@ describe("the line of a stop that ended reads or came to its limit", () => {
     expect(stopLimitLine(4242, AT, { stopped: [], cut: { afterMs: 10_004, still: [] } })).toBe("the stop of owlery daemon 4242 was cut 10.0 s after it began, with work it cannot name still under way, at 2026-12-30T09:30:00.000Z");
   });
 
-  it("says that a call held the daemon's thread, after how long the stop was cut, and which programs were ended (S25)", () => {
-    const said = (ended: string[] | null): string => heldStopLine(4242, AT, { afterMs: 12_100, ended });
+  it("says that a call held the daemon's thread, or that a removal was not over, after how long the stop was cut, and which programs were ended (S25)", () => {
+    const said = (ended: string[] | null, held = true): string => heldStopLine(4242, AT, { afterMs: 12_100, held, ended });
+    expect(said([], false)).toBe("the stop of owlery daemon 4242 was cut 12.1 s after it began, since the removal or the making of a worktree was not over, at 2026-12-30T09:30:00.000Z");
     const cut = "the stop of owlery daemon 4242 was cut 12.1 s after it began, since a call held the daemon's thread,";
     expect([said(["git", "gh"]), said([]), said(null)]).toEqual([`${cut} and ended git, gh, at 2026-12-30T09:30:00.000Z`, `${cut} at 2026-12-30T09:30:00.000Z`, `${cut} with what it had started not read, at 2026-12-30T09:30:00.000Z`]);
   });

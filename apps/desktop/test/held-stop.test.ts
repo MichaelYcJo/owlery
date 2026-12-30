@@ -143,6 +143,16 @@ describe("a stop that ends by itself beside the second thread", () => {
     expect([lines(), existsSync(taken)]).toEqual([["started ", "removed 0, taken 0"], true]);
   });
 
+  it("is ended at the latest time where the git it waits for never ends, though its thread runs, and the log says what it waited for (S23, S25)", async () => {
+    const base = folder();
+    const bin = join(base, "bin");
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `while [ -e "$0" ]; do sleep 0.05; done`);
+    const { ended, lines } = stopping(base, { step: "removes a worktree and its branch", bin, limitMs: 500, times: { ...SHORT, stillMs: HELD_TIMES.stillMs, latestMs: 2500 } });
+    expect(await ended).toEqual([null, "SIGKILL"]);
+    expect(lines().slice(1)).toEqual([expect.stringMatching(/since the removal or the making of a worktree was not over, at \S+Z$/u)]);
+  });
+
   it("goes on where the thread cannot start, and the log says so with no path", async () => {
     const { ended, lines } = stopping(folder(), { step: "ends once a line is logged", thread: join(folder(), "none.js") });
     expect(await ended).toEqual([7, null]);
