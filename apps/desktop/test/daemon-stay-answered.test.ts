@@ -119,7 +119,8 @@ describe("a merge beside a word of the person's that git refused the commit of, 
     const w = await held(withFinding(HEAVY, opens), "read", "hold");
     signsThrough(w.first.worktree, REFUSES);
     w.read(w.c);
-    await w.takes();
+    // The record numbers its decision and its step in one count.
+    await w.takes(2);
     await w.refused();
     await w.lifted();
     expect(w.c.workItem(w.first.id)?.steps?.map(({ state }) => state)).toEqual(["taken"]);
@@ -135,9 +136,10 @@ describe("a merge beside a word of the person's that git refused the commit of, 
   it("names the one mark the merge waits for where a finding's step was marked beside it, as the person's hold, and ends (A30)", async () => {
     const w = await held(withFinding(STEP, "File an issue for a finding outside this work: "), "step", "hold");
     signsThrough(w.first.worktree, REFUSES);
-    // The finding's step is marked last, so the wait below is for a list that holds both marks.
-    await w.takes(1);
+    // The finding's step is marked first and its commit refused, so the mark the merge waits for changes nothing of why the commit waits, and the lists say it all the same.
     await w.takes(2);
+    await w.refused();
+    await w.takes(1);
     await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.every(({ state }) => state === "taken") === true ? true : undefined));
     await w.waitsFor("your mark of 1 step as taken", false);
     expect([w.shown()?.personHold, w.shown()?.heldForPerson]).toEqual(["commit", true]);
@@ -152,7 +154,10 @@ describe("a merge beside a word of the person's that git refused the commit of, 
   ])("names a reversal said again %s, whether or not GitHub answers (A31)", async (_says, text, marked, what) => {
     const w = await held(text, "step", "hold");
     signsThrough(w.first.worktree, REFUSES);
-    if (marked > 0) await w.takes(3);
+    if (marked > 0) {
+      await w.takes(3);
+      await w.refused();
+    }
     await w.reverses();
     // The reversal takes the step beside the decision too, so every step of the record then stands taken.
     await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.every(({ state }) => state === "taken") === true ? true : undefined));

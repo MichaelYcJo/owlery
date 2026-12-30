@@ -499,14 +499,14 @@ export class WordSubject {
    * Reads at the read of the records what the work item owes
    * (`readOwed`), which arms the pass over it: a word written, or a branch's
    * new name left, while no daemon ran, or in a pane, is tried at the pass's next turn. It
-   * answers whether `wordOwed` changed.
+   * answers whether what the lists say of it changed (`saidOf`).
    */
   async readOwedAt(held: Held): Promise<boolean> {
     const { id } = held.item;
-    const before = JSON.stringify(this.wordOwedOf(held.item));
+    const before = this.saidOf(held.item);
     await this.readOwed(held, false);
     const now = this.store.workItem(id);
-    return now !== undefined && JSON.stringify(this.wordOwedOf(now.item)) !== before;
+    return now !== undefined && this.saidOf(now.item) !== before;
   }
 
   /** Writes the branch's new name into `routing.md` again where somebody took it out before its commit (`owed-reads.ts#OwedReads.writeNameAgain`). */
@@ -675,12 +675,17 @@ export class WordSubject {
     }
   }
 
-  /** Reads what the lists say the work item owes, and gives the act that sends every client the lists where they say another by then. */
+  /** What the lists say of what the work item owes, as one text: what its commit waits for, and of a refused one which words the merge waits for, which a second word changes where the first one's commit was refused for the same reason, and whether a merge on GitHub would leave a word out. */
+  private saidOf(item: Held["item"]): string {
+    return JSON.stringify([this.wordOwedOf(item), this.refusedOf(item), this.markWaits(item.id)]);
+  }
+
+  /** Reads what the lists say of what the work item owes (`saidOf`), and gives the act that sends every client the lists where they say another by then. */
   private toldWhereChanged({ item }: Held): () => void {
-    const before = JSON.stringify(this.wordOwedOf(item));
+    const before = this.saidOf(item);
     return () => {
       const now = this.store.workItem(item.id);
-      if (!this.closed && now && JSON.stringify(this.wordOwedOf(now.item)) !== before) this.broadcastInbox();
+      if (!this.closed && now && this.saidOf(now.item) !== before) this.broadcastInbox();
     };
   }
 
@@ -716,7 +721,7 @@ export class WordSubject {
    * sends a commit of marks itself (`daemon-pull-request.ts#PullRequestSubject.marksCommitted`). A commit the close ended is no failure, and
    * the try ends there: the file stands written, the log says nothing, and
    * the next daemon finds what is owed in the tree. After any other try it reads what is owed again,
-   * and every client is sent the lists where `wordOwed` changed. A work item
+   * and every client is sent the lists where they say another of it (`saidOf`). A work item
    * nothing runs in (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`) is not tried. `Daemon#decided` and
    * `daemon-record.ts#RecordSubject.leftStep` write no word of the person's: the stage that calls them
    * commits the record with its own commit.
