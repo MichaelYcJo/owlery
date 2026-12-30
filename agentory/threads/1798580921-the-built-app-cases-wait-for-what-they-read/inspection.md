@@ -1,6 +1,6 @@
 # Inspection: 1798580921-the-built-app-cases-wait-for-what-they-read
 
-The inspection holds phase 1 alone, the first pull request, which closes #305. The probes ran in clones of the inspector's own at the audited commit, in `apps/desktop`; `<scratch>` is the inspector's scratch directory.
+The first verdict block is of phase 1, the first pull request, which closed #305. The second is of phases 2 and 3, the second pull request, whose rows open with "Part 2". The probes ran in clones of the inspector's own at the audited commit, in `apps/desktop`; `<scratch>` is the inspector's scratch directory.
 
 ## Claims re-run
 
@@ -12,6 +12,15 @@ The inspection holds phase 1 alone, the first pull request, which closes #305. T
 | The case "gives a running session's program the size a client sends" is red where every size is dropped | `trail/rounds/round-1.md`, the answer of finding 1 | the same call, second mutant: `if (this.closed() \|\| cols > 0) return;` | Holds: that case alone is red |
 | The size ends the daemon at the base and not at HEAD, in the built app | `trail/phases/phase-1.md:19-24` | `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/test_tmp_real.test.ts`, a probe under `<scratch>` that opens up to 60 panes of `/usr/bin/true` while the page's width changes, once with `src` of 2c3b17365 and once at HEAD | Holds: at the base the daemon ended at the 10th pane with `ioctl(2) failed, EBADF` under `PanesSubject.resize` in its log, and the wait failed with "the window never showed 10 tabs; the page loaded anew under the case, …, by a reload the page asked for". At HEAD 60 panes opened, the daemon was the same process, and the page had not loaded anew |
 | A start the system refuses is said in the status line, and a creation opens the work item with an ended tab that says why; the daemon goes on | `trail/phases/phase-1.md:47-51`, the paragraph that answers round 2's finding | the same probe's second case, with the clone's `spawn-helper` not executable during both presses | Holds: the status line at the window's bottom left held the sentence, and the strip kept one tab. Create opened "Refused one" with one tab, whose pane showed the sentence in the captured page. With the helper executable again a second tab opened, the daemon was the same process and the page had not loaded anew. With `src` of 2c3b17365 the first press ended the daemon |
+| Part 2. The close of `round-4#1`: a case holds that the rows stay out of the daemon's first lists | `trail/rounds/round-4.md`, the answer of finding 1 | `agentic mutate test/reading-place.ts` with the condition set to `inbox` alone, over `test/reading-place.test.ts` | Holds: red at the case's first assertion, `expected true to be false`. The commit changes the new case and an import of `menu-dialogs.test.ts` that nothing there uses. With `ready` alone the case passes, and the two built-app cases hold that half, since the refresh of `holdRows` is answered by `inbox` |
+| Part 2. The fix of `round-4#1`, the first judged clause of a small change: a case fails with the changed behaviour taken out | the same run | the same | Holds |
+| Part 2. The same fix, the second judged clause: no format another program reads is altered | `git show f1daf5850` | read | Holds: a test file and an import |
+| Part 2. A page's promise is told, and a wait on it fails | `trail/phases/phase-2.md`, `page-truth.ts` | `agentic mutate test/page-truth.ts`, two mutants, over `test/page-truth.test.ts` | Holds: 2 red |
+| Part 2. The clause on a daemon that ended counts from the app's start, waits for the process to be gone and names the last | `trail/phases/phase-2.md`, `daemon-ends.ts` | `agentic mutate test/daemon-ends.ts`, three mutants, over `test/daemon-ends.test.ts` | Holds: 3 red |
+| Part 2. The two cases of the reading place fail where the view jumps as it is drawn with rows above | `trail/phases/phase-3.md`, `anchor` | `node scripts/test-in-electron.mjs` over both files in a clone whose `#view-scroll` has `overflow-anchor: none` | Holds: both red, `expected 67.09375 to be less than 1`. `kept-findings-view.test.ts` is seen red here with `ready` held too |
+| Part 2. The same two fail where the person comes back to another place | `trail/phases/phase-3.md`, `back` | the same files in a second clone, where `decisions-in-sight.ts` gives the top back and not the place | Holds: both red at "once the person came back to the view", 2016 and 608 px |
+| Part 2. The text stood still where the rows came in, as `docs/testing.md` says with 0.1 px | `docs/testing.md`, *Waits*; #2094, #2137 | the same files in an unbroken clone with `IN_PLACE_PX` at 1e-9 | Holds: 0.09375 px in both |
+| Part 2. The case of the card that stays fails where the app hides the card | `trail/phases/phase-3.md`, `card`; #2093 | `test/pane-links.test.ts` in the first clone, where any move outside the card hides it | Holds: red, `promise resolved "undefined" instead of rejecting` |
 
 ## The change against the issue
 
@@ -23,12 +32,31 @@ The inspection holds phase 1 alone, the first pull request, which closes #305. T
 | The comment of 2026-12-27: which close of the connection brought the reload | the first built-app row above | Holds: the daemon's end. A late hello's close is not needed to explain it |
 | The release note, `changelog.md` | the built-app rows above; `apps/desktop/src/renderer/index.html:1334-1335`; `apps/desktop/src/main/daemon-client.ts#daemonForLoad`; `apps/desktop/src/renderer/removal.ts` | Holds: each sentence is true at HEAD, in plain words. The older process stays only while something runs, as the note says, and the dialog of "Restart Daemon…" names what runs first |
 | Documents and docstrings of the diff | `git diff 2c3b17365...HEAD -- docs`, which is empty; the comments of `pty.ts`, `daemon-panes.ts`, `daemon-creation.ts` and `daemon-run.ts` | Holds: no document changed and none states the old behaviour, so no Korean edition is owed. node-pty throws `posix_spawnp failed.` where no terminal opens as well as where no process starts, as `refusedSays` says |
+| Part 2. #2067: `until` fails with a sentence that names the expression where it yields a promise | `apps/desktop/test/built-app.ts#until`, `page-truth.ts`, `page-documents.ts`, `keyboard-trail.ts` | Holds: the wait, the reload and the read of the keyboard ask one question and fail at the first reading. Every other value reads as before |
+| Part 2. #2067: a case holds it, and the built-app files pass | `built-app-failures.test.ts:31`, `page-truth.test.ts`; `trail/gate.md` | Holds: the gate ran every test file and passed |
+| Part 2. #2093: what brings the two orders is named from a run | `trail/phases/phase-3.md`, the table of 80 moves | Holds: a move that takes the pointer off the terminal is told after the leaving |
+| Part 2. #2093: the case holds the card that stays in either order, and still fails where the app hides it | `pane-links.test.ts:380-391`, `pointer-notes.ts#moveOffLink` | Holds: the link's going may stand before the move, and the case still asks for the harness's move, the wait that runs out and the card on screen |
+| Part 2. #2094 and #2137: what moved the place is named from a run, and whether the text moved on the screen | `trail/phases/phase-3.md`; the measured row above | Holds: two facts of the view, 67 px, and the text stood still |
+| Part 2. #2094 and #2137: the view keeps its place, or the case reads what stands in sight, with no longer limit and no retry | `heavy-decision-view.test.ts:405-430`, `kept-findings-view.test.ts:80-128`, `reading-place.ts` | Holds: both cases read where the text stands and have the rows come in at every run, so they ask more than before. `kept-findings-view.test.ts` still reads that the decision is whole and the list after it |
+| Part 2. #1219: what moved the keyboard is named | `apps/desktop/src/renderer/file-tree.ts:184-222` | Holds: the case's own `focus()` told the tree nothing, and the next drawing gives the keyboard to the tree's own row |
+| Part 2. #1219: the case puts the keyboard there by an act the window answers | `files-view.test.ts:270-275` | Holds: the left arrow, waited for. Scenario 7 also holds that a second read leaves the keyboard on the row the person moved it to |
+| Part 2. #1219, its comments and #1269: a second reading for one change | `files-view.test.ts:72-94`, `:205-229`, `:291-325`, `:336-350` | Holds: the cases read which folders and files were asked for, what a press itself asked in its order, and that nothing is asked where the tab is away, now also as the head moves |
+| Part 2. Whether a wait or a looser read made a changed case unable to fail | each changed case of `late-reversal-carry`, `held-answers`, `menu-dialogs`, `screenshots-app.ts` | Holds: the carry's wait asks for the whole sentence. The wait of the summary's picture asks for the second round's commit as well as the state. `openView` starts from the inbox and every fact is read after its own press. The second archive's plan is no longer withheld, and a first plan that opened its dialog would still leave "Archive" with the other title there, since the window opens no second dialog over one. A list of worktrees that always fails ends its wait with git's words. The hook at rest starts no press past its time |
+| Part 2. The release note, `changelog.md`, its second part | the diff; `built-app.ts`, `daemon-ends.ts`, `reading-place.ts` | Holds: each sentence is true at HEAD, the part says that nothing changes in the app, and the diff holds no path under `apps/desktop/src` |
+| Part 2. `docs/testing.md` and `docs/testing.ko.md` | the diff of both | Holds: the two say the same facts, the dates and the 67 px are the issues', and the 0.1 px is the measured row above |
 
 ## Notes
 
-No note.
+- Part 2. The cases of the Files tab no longer notice a tab that reads the same folders and files more often than it has to. That is #1219's decision, and only what a press itself asks is still held to its order and number.
+- Part 2. The release note does not name the change to the waits on git's list of worktrees in `menu-dialogs.test.ts`. Nothing it says is wrong for it.
 
 ```aicd
 target: 60b9b24090555fb0e907863165798b106670a615 against 2c3b17365d8c8d49b79a64664ee09c0bd9c8d23a
+Verdict: cleared
+```
+
+```aicd
+target: ab780ac16e9e6bb266a71ffee5a228f089eb2fcf against f52412a1f360c054ae1be3999e73fb68881b2073
+confirms: round-4#1
 Verdict: cleared
 ```

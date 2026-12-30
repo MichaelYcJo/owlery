@@ -109,7 +109,7 @@ export function startApp(): void {
     await app.evaluate(`void (document.getElementById("side-by-side").getAttribute("aria-pressed") === "true" && document.getElementById("side-by-side").click())`);
   }, 3 * STATE_MS + 15_000);
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 }
 
 /** The process id of a shell pane's process, once the pane has started it. */

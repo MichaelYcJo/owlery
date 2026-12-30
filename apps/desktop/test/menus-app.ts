@@ -204,5 +204,5 @@ export function startApp({ inspectMain = false }: { inspectMain?: boolean } = {}
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 }

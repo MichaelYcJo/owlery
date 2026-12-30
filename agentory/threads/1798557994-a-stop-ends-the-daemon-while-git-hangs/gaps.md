@@ -6,21 +6,24 @@
 unverified: 1
 item: The whole suite, the test files among it that tests-reading.mjs prints for the changed paths and phase 1 did not run, which trail/phases/phase-1.md names by their search
 answerer: the broad run: the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `dd6550e0c0ac6f2cc000f499075cd678e4dee3cb`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 2
 item: The whole suite over phase 2, the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-2.md names the files it ran
 answerer: the broad run: the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `dd6550e0c0ac6f2cc000f499075cd678e4dee3cb`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 3
 item: The whole suite over phase 3, the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-3.md names the files it ran
 answerer: the broad run: the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `dd6550e0c0ac6f2cc000f499075cd678e4dee3cb`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd

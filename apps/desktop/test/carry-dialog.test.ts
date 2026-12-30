@@ -140,7 +140,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await value(HOLD_ASKS);
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

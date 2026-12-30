@@ -24,7 +24,7 @@ import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
-import { RUN_TMP, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
+import { RUN_TMP, aboveRunBlock, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -602,7 +602,8 @@ describe("the broad gate of a work item's chain", () => {
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
     const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     // The child runs with an empty environment, so nothing shows where it comes from; and where a gate runs the suite, the child's arguments name the folder of that run too, since the case's folder stands in it.
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    const says = aboveRunBlock(git(a.worktree, "show", `HEAD:${GATE_PATH}`));
+    expect(says, says).toMatch(new RegExp(`^${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.$`, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
