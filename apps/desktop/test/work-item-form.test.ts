@@ -134,6 +134,11 @@ describe("the new work item form in the built app", () => {
   /** The commit a worktree's HEAD stands at. A creation with no branch picked leaves it detached at the base. */
   const headOf = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
   const creations = answersOwed(() => app);
+  /** The form open on the clone `named`, as the case before leaves it, or opened here where that case failed and the hook closed it. */
+  const namedForm = async (): Promise<void> => {
+    if (await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)) return;
+    generated = (await openForm(named.repo)).name;
+  };
   /**
    * How far a creation went, read from what it leaves outside the window: each read of an issue the stand-in for `gh` noted
    * in the clone `repo` (the form's own reads of a typed number among them), whether the worktree's folder stands, the branch it holds, and the
@@ -278,6 +283,7 @@ describe("the new work item form in the built app", () => {
   });
 
   it("fetches the remote's branch the menu holds, and says the commit it is at", async () => {
+    await namedForm();
     await says(`Fetched: origin/main is at ${named.remoteCommit.slice(0, 7)}.`);
     expect(remoteMain(named.repo)).toBe(named.remoteCommit);
     expect(await app.evaluate<string | null>(`document.getElementById("work-item-base-state").getAttribute("aria-live")`)).toBe("polite");
@@ -290,6 +296,8 @@ describe("the new work item form in the built app", () => {
   });
 
   it("shows the branch of a name as it is typed, and asks the remote nothing for it", async () => {
+    await namedForm();
+    await says(`Fetched: origin/main is at ${named.remoteCommit.slice(0, 7)}.`);
     commitFile(named.origin, "later.txt");
     await app.click("#work-item-title");
     await app.type("#work-item-title", "Fix login");
@@ -301,6 +309,7 @@ describe("the new work item form in the built app", () => {
   });
 
   it("creates a work item named by the generated name, from the base the person chose, with no branch: the clone gains none, and the window says No branch yet in the sans in the preview and the view's head, with no inspection and no pull request section", async () => {
+    await namedForm();
     // The name is emptied with a key, as a person empties it.
     await app.evaluate(`document.getElementById("work-item-title").select()`);
     await app.key("#work-item-title", { ...KEYS.Backspace, down: "keyDown" });
