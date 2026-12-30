@@ -32,13 +32,15 @@ const KINDS: [PathStep, keyword: string, note: string | null][] = [
   [{ ...of, kind: "tests", outcome: "passed", check: null, onBase: false }, "Tests", "passed"],
   [{ ...of, kind: "tests", outcome: "failed", check: null, onBase: false }, "Tests", "failed"],
   [{ ...of, kind: "tests", outcome: "failed", check: "lint", onBase: false }, "Check", "failed"],
+  [{ ...of, kind: "tests", outcome: "failed", check: null, onBase: true }, "Tests", "no new failure"],
+  [{ ...of, kind: "tests", outcome: "failed", check: "lint", onBase: true }, "Check", "no new failure"],
   [{ ...of, kind: "inspection", outcome: "cleared", says: null }, "Inspection", "cleared"],
   [{ ...of, kind: "inspection", outcome: "withheld", says: "It lacks a case." }, "Inspection", "withheld"],
   [{ ...of, kind: "inspection", outcome: "undecided", says: "Which?" }, "Inspection", "undecided"],
 ];
 
 describe("the keyword and the note of a step", () => {
-  it.each(KINDS)("say the kind and how it ended: %j (S14)", (step, keyword, note) => {
+  it.each(KINDS)("say the kind and how it ended: %j (S14, S36)", (step, keyword, note) => {
     expect(says(step)).toEqual([keyword, note]);
   });
 
@@ -76,10 +78,11 @@ describe("the whole line of a step", () => {
     [{ ...of, kind: "tests", outcome: "passed", check: null, onBase: false }, "The broad gate, the run of all the tests, passed."],
     [{ ...of, kind: "tests", outcome: "failed", check: null, onBase: true }, "The broad gate, the run of all the tests, failed, only in tests that fail without this work too."],
     [{ ...of, kind: "tests", outcome: "passed", check: "lint", onBase: false }, "The check “lint” passed."],
+    [{ ...of, kind: "tests", outcome: "failed", check: "lint", onBase: true }, "The check “lint” failed, only in tests that fail without this work too."],
     [{ ...of, kind: "inspection", outcome: "withheld", says: "It lacks a case" }, "The inspection did not clear the work. It lacks a case."],
     [{ ...of, kind: "inspection", outcome: "undecided", says: "Which of the two?" }, "The inspection could not decide, and asks: Which of the two?"],
     [{ ...of, kind: "plan-changed", round: 3 }, "The plan was changed after review round 3."],
-  ])("says what its short words leave out: %j", (step, line) => {
+  ])("says what its short words leave out: %j (S36)", (step, line) => {
     expect(whole(step)).toBe(line);
   });
 

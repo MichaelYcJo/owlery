@@ -26,10 +26,17 @@ const drawn = (nodes: readonly PathNode[]): string[] => nodes.map(({ keyword, no
 const held = (nodes: readonly PathNode[]): PathStep[] => nodes.flatMap(({ steps }) => steps);
 
 describe("every step", () => {
-  it("is a node of its own in the order of the path, with the part that merged after the plan and the questions it left, and the steps with no place last", () => {
+  it("is a node of its own in the order of the path, with the part that merged after the plan and the questions it left, and the steps of no known order last", () => {
     const given = path([ROUTE, question("One?"), plan(2), question("Two?"), phase(2)], { earlier: [phase(1), review(1)], unplaced: [review(9)] });
-    expect(drawn(everyNode(given))).toEqual(["Route: Whole Owl Chain", "One?: Yes", "Plan: 2 phases", "Two?: Yes", "▣ Earlier part: merged", "Phase 2", "▣ Place unknown: 1 step"]);
+    expect(drawn(everyNode(given))).toEqual(["Route: Whole Owl Chain", "One?: Yes", "Plan: 2 phases", "Two?: Yes", "▣ Earlier part: merged", "Phase 2", "▣ Order unknown: 1 step"]);
     expect(everyNode(given)[4]).toMatchObject({ steps: [phase(1), review(1)], whole: expect.stringMatching(/^An earlier part of this work merged\. .* Phase 1, built: It does 1\. Review round 1 found no problem\.$/u) as unknown });
+    expect(everyNode(given).at(-1)?.whole).toBe("Owlery does not know when these steps happened, since it found no commit of this branch for them. Review round 9 found no problem.");
+  });
+
+  it("reads a run whose failures the base has too as no new failure, beside the inspection that cleared after it, and still says that it failed (S36)", () => {
+    const nodes = everyNode(path([{ ...TESTS, outcome: "failed", onBase: true } as PathStep, inspection("cleared")]));
+    expect(drawn(nodes)).toEqual(["Tests: no new failure", "Inspection: cleared"]);
+    expect(nodes[0]?.whole).toBe("The broad gate, the run of all the tests, failed, only in tests that fail without this work too.");
   });
 
   it("holds the group of a part that merged before the first step where the work has no plan, and passes over a kind this build does not know", () => {

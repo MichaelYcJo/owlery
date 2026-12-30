@@ -88,9 +88,11 @@ export function stepWords(step: PathStep): StepWords | null {
       return { keyword: "Sent back", note: what.join(", "), whole: `${inProse(whole)} ${step.from === "person" ? "from the person" : "from the pull request"} ${was(step.count)} sent back to be answered.` };
     }
     case "tests": {
-      const outcome = step.outcome;
-      if (step.check !== null) return { keyword: "Check", note: outcome, whole: `The check “${step.check}” ${outcome}.` };
-      return { keyword: "Tests", note: outcome, whole: `The broad gate, the run of all the tests, ${outcome}${step.onBase ? ", only in tests that fail without this work too" : ""}.` };
+      // "Failed" beside an inspection that cleared would read as a mistake of the inspection, where the work brought none of the failures.
+      const note = step.onBase ? "no new failure" : step.outcome;
+      const ended = `${step.outcome}${step.onBase ? ", only in tests that fail without this work too" : ""}.`;
+      if (step.check !== null) return { keyword: "Check", note, whole: `The check “${step.check}” ${ended}` };
+      return { keyword: "Tests", note, whole: `The broad gate, the run of all the tests, ${ended}` };
     }
     case "inspection": {
       const says = step.says === null ? "" : ` ${ended(step.says)}`;

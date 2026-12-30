@@ -22,8 +22,8 @@ const NODES = 14;
  * A node of the path: its words, and the steps it stands for, in their order,
  * one for a node of a step. `group` says what a node of more than one stands
  * for, or is null: `steps` for those the short form joins, `earlier` for the
- * part of the work that merged before, and `unplaced` for the steps with no
- * known place. A press on such a node opens its steps.
+ * part of the work that merged before, and `unplaced` for the steps whose
+ * order is not known. A press on such a node opens its steps.
  */
 export interface PathNode extends StepWords {
   steps: readonly PathStep[];
@@ -84,8 +84,8 @@ function betweenNodes(steps: readonly PathStep[]): PathNode[] {
 /** The node of the part of the work that merged before, whose steps have no order between two kinds, or none. */
 const earlierNode = ({ earlier }: WorkPath): PathNode[] => (earlier.length === 0 ? [] : [{ keyword: "Earlier part", note: "merged", whole: `An earlier part of this work merged. The records do not say in which order its phases, reviews, tests and inspections stood to each other. ${wholeOf(earlier)}`, steps: earlier, group: "earlier" }]);
 
-/** The node of the steps with no known place, or none. */
-const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length === 0 ? [] : [{ keyword: "Place unknown", note: counted(unplaced.length, "step"), whole: `Owlery found no commit of this branch for these steps, so it does not know when they happened. ${wholeOf(unplaced)}`, steps: unplaced, group: "unplaced" }]);
+/** The node of the steps whose order is not known, or none. */
+const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length === 0 ? [] : [{ keyword: "Order unknown", note: counted(unplaced.length, "step"), whole: `Owlery does not know when these steps happened, since it found no commit of this branch for them. ${wholeOf(unplaced)}`, steps: unplaced, group: "unplaced" }]);
 
 /** The steps of the path up to the plan with the questions it left, where the part that merged before stands after, and those that follow. */
 function atPlan({ steps }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {

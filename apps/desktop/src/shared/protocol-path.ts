@@ -135,7 +135,7 @@ export interface PathOrder {
 export interface WorkPath {
   /** The commit every record was read at. */
   head: string;
-  /** The steps whose place is known, in the order the work took. */
+  /** The steps whose order is known, in the order the work took. */
   steps: PathStep[];
   /** The steps of a part of the work that merged before: phases, then reviews, tests and inspections, each kind by its number, with no order between two kinds. The fixes of a review among them stand in no step of their own, since the review counts them. */
   earlier: PathStep[];

@@ -10,6 +10,7 @@ import { batchRecordText } from "../src/daemon/comment-batch";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { failureRecordText } from "../src/daemon/gate-failure-record";
 import { readPath } from "../src/daemon/work-path";
+import { everyNode } from "../src/shared/path-short";
 import { crafterRouting, gateRecord, linedRecord } from "./chain-roles";
 import { HEADING, NAME } from "./chain-work-item";
 import { planOf } from "./part-records";
@@ -71,6 +72,7 @@ describe("the steps of the path", () => {
     const path = pathOf({ [PLAN]: planOf(commit(1), "done", "", "deferred #7") });
     expect(shown(path.steps)).toEqual(["Plan: 4 phases", "Phase 1"]);
     expect(shown(path.unplaced)).toEqual(["Phase 2"]);
+    expect(everyNode(path).at(-1)).toMatchObject({ keyword: "Order unknown", whole: expect.stringMatching(/ Phase 2, built/u) as unknown });
     expect(path.phases.map(({ state }) => state)).toEqual(["built", "built", "open", "deferred"]);
   });
 
