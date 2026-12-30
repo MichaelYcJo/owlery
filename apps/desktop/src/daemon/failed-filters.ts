@@ -10,6 +10,7 @@
 // its failure is passed over. Nothing that stores a file, writes one or
 // stages one reads this way.
 import type { ExecFileException } from "node:child_process";
+import { gitLimitMs } from "./bounded-git";
 import { hookEnvironment } from "./git-hooks";
 import { asConfigured } from "./git-programs";
 
@@ -22,7 +23,7 @@ export interface Listed<T> {
 /** The drivers whose failure fails git by Owlery's word alone, by what a git in the folder is given beside the daemon's own environment. */
 async function strictHere(folder: string): Promise<string[]> {
   const own = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
-  const given = Object.entries((await hookEnvironment(folder)) ?? {}).flatMap(([name, key]): string[] => {
+  const given = Object.entries((await hookEnvironment(folder, undefined, { limitMs: gitLimitMs() })) ?? {}).flatMap(([name, key]): string[] => {
     const at = /^GIT_CONFIG_KEY_(\d+)$/u.exec(name)?.[1];
     return at === undefined || Number(at) < own || key === undefined ? [] : [key];
   });

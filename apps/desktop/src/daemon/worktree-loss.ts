@@ -278,9 +278,8 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * (`config-turns.ts#inConfigTurn`). No ref of a remote is named to git, and
  * nothing is pushed.
  *
- * `bounds` gives that git its environment, the daemon's own where none is
- * given: a branch Owlery takes back goes with the hooks off
- * (`git-hooks.ts#withoutHooks`). It also gives the signal of the daemon's
+ * `bounds` says that a branch Owlery takes back goes with the hooks off
+ * (`CommitBounds.hooks`). It also gives the signal of the daemon's
  * close, for a removal a person's delete asks for: `ended` ends that git as
  * the limit does, and a removal whose turn comes after it starts nothing.
  *
@@ -289,7 +288,7 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * says so with git's words, or that git was ended. Where the branch stands,
  * or git cannot say, it throws them.
  */
-export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, bounds: Pick<CommitBounds, "env" | "ended"> = {}): Promise<string | null> {
+export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, bounds: Pick<CommitBounds, "hooks" | "ended"> = {}): Promise<string | null> {
   if (!(await branchExists(repo, branch))) return null;
   return inConfigTurn(
     repo,

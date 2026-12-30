@@ -1,10 +1,9 @@
-// The start of a git under a limit, for the gits of the daemon's process
-// which can start a program of the person's repository: a hook, a clean
-// filter, a merge driver or a file system monitor. A push
-// (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
-// (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
-// program for as long as it runs, so what waits for git needs an end of its
-// own. `execGit` runs one git and gives what `execFile` gives of it, and
+// The start of a git of the daemon's process under a limit. Git waits for as
+// long as a folder that does not answer holds it, or a program it starts runs:
+// a hook, a clean filter, a merge driver or a file system monitor. So what
+// waits for git needs an end of its own. A git of the daemon's starts here or
+// in a module that has an end of its own for it, as a push, a fetch and a
+// snapshot do. `execGit` runs one git and gives what `execFile` gives of it, and
 // `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
 // caller's signal, and says whether git was ended. Each git is under way for
@@ -12,7 +11,7 @@
 // one that deletes a worktree's files.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import { HooksUnread, hookEnvironment } from "./git-hooks";
+import { HooksUnread, hookEnvironment, withoutHooks } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { commandAt, namingPointers } from "./submodule-pointers";
 import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
@@ -58,8 +57,8 @@ export interface CommitBounds {
   holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
-  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, `of` the worktree a git that starts elsewhere enters, whose environment it then has, and `given` for a git whose `env` the caller had from `git-hooks.ts` already. */
-  hooks?: "kept" | "given" | { of: string };
+  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, `none` for one that takes back or puts back what Owlery made and runs them nowhere, `of` the worktree a git that starts elsewhere enters, whose environment it then has, and `given` for a git whose `env` the caller had from `git-hooks.ts` already. */
+  hooks?: "kept" | "none" | "given" | { of: string };
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -77,7 +76,7 @@ export function commandOf(args: readonly string[]): string {
 }
 
 /** The sentence, without its period, that says a git was ended at its limit. */
-const overdue = (args: readonly string[], limitMs: number): string => `${commandOf(args)} did not end in ${String(limitMs / 1000)} seconds and was ended`;
+export const overdue = (args: readonly string[], limitMs: number): string => `${commandOf(args)} did not end in ${String(limitMs / 1000)} seconds and was ended`;
 
 /** The sentence, without its period, that says a git the daemon's close ended was ended, for the `aborted` of an act that is no commit. */
 export const endedAtClose = (args: readonly string[]): string => `${commandOf(args)} was ended as Owlery's daemon closed`;
@@ -123,8 +122,10 @@ const unstarted = (said: string, ended: string | null, code: number | null): Ove
 async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
   const { hooks } = options;
   if (hooks === "given") return { env: options.env };
+  const bounds = { limitMs: options.waitMs, ended: options.ended };
   try {
-    return { env: await hookEnvironment(typeof hooks === "object" ? hooks.of : options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }, { args, ...(hooks === "kept" ? { hooks } : {}) }) };
+    if (hooks === "none") return { env: await withoutHooks(options.cwd, bounds, options.env) };
+    return { env: await hookEnvironment(typeof hooks === "object" ? hooks.of : options.cwd, options.env, bounds, { args, ...(hooks === "kept" ? { hooks } : {}) }) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };
@@ -316,8 +317,8 @@ interface ExecOptions {
   hooks?: "given";
 }
 
-/** Why a git of `execGit` failed: its message, and its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes. */
-type ExecError = Error & { code: number | string | null };
+/** Why a git of `execGit` failed: its message; its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes; and `ended` where the limit or the daemon's close ended it, so what it was asked is not known. */
+type ExecError = Error & { code: number | string | null; ended?: true };
 
 /**
  * Runs one git in a folder under a limit, and gives `done` what `execFile`
@@ -339,7 +340,7 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
   };
   const over = ({ stdout, stderr, code, ended, exitedFirst, error }: Over): void => {
     if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
-    if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
+    if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null, ended: true as const }), Buffer.alloc(0), Buffer.from(ended));
     give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
   };
   // A git the system refuses to start, as with an environment that holds a null byte, throws, and is told as one that did not start.

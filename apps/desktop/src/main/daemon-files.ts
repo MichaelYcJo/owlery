@@ -1,6 +1,6 @@
 // A build's daemon files outside the app's folder. A daemon outlives the app
-// and goes on reading its script, the chain command, the role bundle and the
-// modules the build leaves outside those two scripts, and an update or a
+// and goes on reading its script, the chain command, the second thread of its
+// stop, the role bundle and the modules the build leaves outside those scripts, and an update or a
 // person replaces the app's folder whole. So the packaged app starts its
 // daemon from a copy of those files in `builds/` of the run folder, under the
 // name of the daemon's build, and removes each copy but the one the daemon
@@ -20,8 +20,8 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { buildOf } from "../daemon/discovery";
 import { DaemonEnded } from "./daemon-client";
 
-/** The files of the app's `dist/` a daemon reads from the folder of its script: the script, the chain command and the role bundle. A source map is none of them. */
-export const DIST_MEMBERS = ["daemon.js", "chain.js", "bundle"] as const;
+/** The files of the app's `dist/` a daemon reads from the folder of its script: the script, the chain command, the second thread of its stop (`src/daemon/held-stop.ts`) and the role bundle. A source map is none of them. */
+export const DIST_MEMBERS = ["daemon.js", "chain.js", "held-stop.js", "bundle"] as const;
 
 /**
  * The modules `build.mjs` leaves outside the daemon's script and the chain
@@ -35,8 +35,8 @@ export const OUTSIDE_MODULES = ["node-pty", "ws", "bufferutil", "utf-8-validate"
 
 /**
  * The hash of every member of a copy but `daemon.js`, read from the folders a
- * copy is made from: `chain.js` and the folder `bundle` of the build's output
- * `dist`, and the folder of each module of `OUTSIDE_MODULES` that
+ * copy is made from: `chain.js`, `held-stop.js` and the folder `bundle` of the
+ * build's output `dist`, and the folder of each module of `OUTSIDE_MODULES` that
  * `nodeModules` holds. It is the SHA-256 over each folder's and each file's
  * path in the copy, in the order of their names, and each file's bytes, so
  * a file's bytes, a file added, removed or renamed, and a module that stands

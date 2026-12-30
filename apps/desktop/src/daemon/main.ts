@@ -7,7 +7,7 @@
 // command holds a turn on the machine. It writes a line to its log when it
 // stops, and one when it starts where the daemon before it ended without
 // stopping (./stop-record). A stop ends the process within a limit
-// (./stop-limit). One daemon runs on a run folder: a second one that
+// (./stop-limit), also where a call holds its thread (./held-stop). One daemon runs on a run folder: a second one that
 // starts there exits and writes nothing but a line to its log
 // (./run-folder-hold).
 import { randomBytes } from "node:crypto";
@@ -22,6 +22,7 @@ import { buildOf, readDiscovery, readyOf, writeDiscovery } from "./discovery";
 import { startersIn } from "./git-programs";
 import { holdAwakeFor, wakeDisplayFor } from "./keep-awake";
 import { type MachineReader, readMachine, turnReading } from "./machine";
+import { startHeldStop } from "./held-stop";
 import { stopWithin } from "./stop-limit";
 import { endedLine, recordErrors, type StopCause, stopRecord } from "./stop-record";
 import { TURN_SOCKET, TurnServer } from "./turn-socket";
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
     stopping = true;
     // Before anything is ended, so the counts are of what the stop ends.
     record(cause);
-    // The stop's limit ends the process where the steps still wait then (./stop-limit).
+    // The stop's limit ends the process where the steps still wait then (./stop-limit), and a second thread where a call holds this one (./held-stop).
     await stopWithin(
       async () => {
         // The discovery file is removed only while it still names this process.
@@ -101,7 +102,7 @@ async function main(): Promise<void> {
         await hooks.close();
       },
       code,
-      { log: (line) => console.log(line) },
+      { log: (line) => console.log(line), ...(beside === undefined ? {} : { held: () => startHeldStop(join(beside, "held-stop.js"), (line) => console.log(line)) }) },
     );
   };
 

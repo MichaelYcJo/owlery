@@ -38,7 +38,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, mkdir, mkdtemp, open, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
-import { execGit } from "./bounded-git";
+import { execGit, gitLimitMs } from "./bounded-git";
 import { withoutHooks } from "./git-hooks";
 import { copyIndex } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
@@ -144,7 +144,7 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
   try {
     const cwd = place.folder ?? made;
     // No hook of the person's own configuration, which the made directory is read under, runs in the submodule's folder. The names are read with no repository, so no setting of the submodule's is read.
-    const off = await withoutHooks(cwd, { ...process.env, GIT_DIR: devNull });
+    const off = await withoutHooks(cwd, { limitMs: gitLimitMs() }, { ...process.env, GIT_DIR: devNull });
     const env: NodeJS.ProcessEnv = {
       ...off,
       GIT_DIR: made,

@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { commitRunner } from "../src/daemon/bounded-git";
 import { sourceFile, sourceFiles } from "../src/daemon/diff-reads";
 import { checkoutsFrom, hookEnvironment } from "../src/daemon/git-hooks";
 import { type ProgramPlace, type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
@@ -137,6 +138,10 @@ describe("a program of the tree that a stage wrote anew", () => {
     ["a turn's snapshot", async (on) => expect(stored(on.worktree, `${await snapshotWorktree(on.worktree, join(on.base, "snapshots"))}:README.md`)).toBe("stored-by-main and more\n")],
     ["the staging of a file from the window", async (on) => {
       await changeIndex(on.worktree, "stage", "README.md", null);
+      expect(stored(on.worktree, ":README.md")).toBe("stored-by-main and more\n");
+    }],
+    ["a git that runs no hook wherever its folder stands", async (on) => {
+      expect(await commitRunner({ limitMs: 60_000, hooks: "none" })(on.worktree, ["add", "--", "README.md"])).toMatchObject({ code: 0, ended: null });
       expect(stored(on.worktree, ":README.md")).toBe("stored-by-main and more\n");
     }],
     ["the removal of the worktree, which asks what changed in it", async (on) => {
