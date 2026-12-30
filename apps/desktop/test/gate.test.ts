@@ -1,7 +1,7 @@
 // layer: process
 // The broad gate's run: one command handed to `/bin/sh -c` with no terminal,
-// what it printed, and the end of its process group at a stop; the listing of
-// the test files that read given paths; and the path the login shell prints.
+// what it printed, and the end of its process group at a stop; and the path
+// the login shell prints.
 // Every command is a stand-in the case writes, run in a temporary folder: no
 // case runs a repository's own check, and none asks the person's own login
 // shell. The environment a gate's command is given stands in
@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, LISTING_LIMIT_MS, PATH_SCRIPT, loginPath, outputCut, runListing, startGate } from "../src/daemon/gate";
+import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
@@ -115,38 +115,6 @@ describe("a broad gate's command", () => {
     expect(end).toMatchObject({ exitCode: null, signal: null, output: "" });
     expect(end.error).toMatch(/ENOENT/u);
     await gate.stop();
-  });
-});
-
-describe("the listing of the test files that read given paths (#472)", () => {
-  it("runs the command once in the folder given with each path one word after it, quoted for the shell, and gives its exit code and what it printed", async () => {
-    const cwd = folder();
-    const end = await runListing({ command: "printf '%s|'", paths: ["src/my part.ts", "it's.ts", "$HOME;x"], cwd, env: ENV });
-    expect(end).toEqual({ exitCode: 0, output: "src/my part.ts|it's.ts|$HOME;x|" });
-    expect(await runListing({ command: "echo none >&2; exit 4", paths: [], cwd, env: ENV })).toEqual({ exitCode: 4, output: "none\n" });
-  });
-
-  it("ends the command once its limit has passed, and once the signal it was given is aborted, and gives no code then; starts nothing where the signal was aborted before; and gives 127 with the system's words where no process starts", async () => {
-    expect(LISTING_LIMIT_MS).toBe(120_000);
-    const cwd = folder();
-    // A command that was not ended ends after its sleep with a code of 0.
-    const LIMIT_MS = 200;
-    const listed = Date.now();
-    expect(await runListing({ command: "echo begun; sleep 20", paths: [], cwd, env: ENV, limitMs: LIMIT_MS })).toEqual({ exitCode: null, output: "begun\n" });
-    const took = Date.now() - listed;
-    recordReading("the milliseconds the listing took to end at its limit of 200 ms", took);
-    // The listing ends at its limit, and not later: a limit that ran its length twice would still end the command before its sleep.
-    expect(took).toBeLessThan(2 * LIMIT_MS);
-    const ended = new AbortController();
-    const running = runListing({ command: "sleep 20", paths: [], cwd, env: ENV, ended: ended.signal });
-    setTimeout(() => ended.abort(), 200);
-    expect(await running).toEqual({ exitCode: null, output: "" });
-    const marker = join(cwd, "started");
-    expect(await runListing({ command: `touch ${marker}`, paths: [], cwd, env: ENV, ended: ended.signal })).toEqual({ exitCode: null, output: "" });
-    expect(existsSync(marker)).toBe(false);
-    const gone = await runListing({ command: "true", paths: [], cwd: join(cwd, "gone"), env: ENV });
-    expect(gone.exitCode).toBe(127);
-    expect(gone.output).toMatch(/^the command did not start: .*ENOENT/u);
   });
 });
 

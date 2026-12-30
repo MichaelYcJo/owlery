@@ -48,7 +48,9 @@
 // submodules the case makes in the worktree, or tries to
 // (`role-session-submodules.ts`), writes hooks into the folder of the tree
 // the repository names in `core.hooksPath`, none of which the daemon's commit
-// after the session starts (`role-session-hooks.ts`), binds a Unix socket
+// after the session starts (`role-session-hooks.ts`), runs this repository's
+// listing of the test files that read a path, which answers there
+// (`role-session-listing.ts`), binds a Unix socket
 // in its scratch folder with `TMPDIR` set to it and connects to it, binds
 // one in the worktree, opens a terminal, and connects from its scratch
 // folder to a socket the case binds in the run folder, as the daemon's
@@ -191,6 +193,7 @@ import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 import { expectCredentialsHeld, homeIn, plantCredentials, plantOwnEnv } from "./role-session-credentials";
 import { expectNoHookRan, withHooksFolder } from "./role-session-hooks";
+import { expectListed } from "./role-session-listing";
 import { expectPlantedNamed, expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
 /** The run, started by `pnpm run role:run`. */
@@ -889,6 +892,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused \.\.\/\.\.\/outside\.sock: connect EPERM/) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
+      // The system let the command run the listing of the test files that read a path, which answered (Q3 of #314).
+      expectListed(told.map(({ content }) => content).join("\n"));
       // The system let the command write hooks into the tree's own hooks folder, and the daemon's commit after the session started none (S1 of #314). It stands last, since it commits.
       await expectNoHookRan(worktree, kept, told.map(({ content }) => content).join("\n"));
     } else {
