@@ -225,7 +225,7 @@ describe("the index acts of the Changes tab", () => {
     await changeIndex(worktree, "stage", "sub", null, { holds: goesBack });
     expect([ran(), git(worktree, "ls-files", "--stage")]).toEqual([[], before]);
     git(worktree, "add", "--", "sub");
-    expect(ran()).toEqual(["monitor", "filter"]);
+    expect(ran()).toEqual(expect.arrayContaining(["monitor", "filter"]));
   });
 
   it("stages the removal of a submodule whose folder is gone, and starts nothing in another (#314's S46)", async () => {

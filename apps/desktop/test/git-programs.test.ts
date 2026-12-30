@@ -212,13 +212,16 @@ describe("a program of the tree that a stage wrote anew", () => {
     expect([ran.filter((mark) => mark !== "main clean"), git(on.worktree, "cat-file", "commit", "HEAD")]).toEqual([["hook in the", "main sign"], expect.stringContaining("signed by main")]);
   });
 
-  it("does not run at the look inside a submodule of the worktree, where the person's own configuration names it", async () => {
+  it.each<[string, string]>([
+    ["by a path", "sh scripts/clean"],
+    ["by the top git gives", 'sh "$(git rev-parse --show-toplevel)/scripts/clean"'],
+  ])("does not run at the look inside a submodule of the worktree and at its staging, where the person's own configuration names it %s", async (_, command) => {
     const on = await item();
     adds(on.worktree, library(cleanups, { "scripts/clean": `echo 'stage clean' >> "$OWLERY_CASE_MARKS"\ncat\n` }));
     initializes(on.worktree);
     const own = process.env.GIT_CONFIG_GLOBAL;
     const personal = join(on.base, "personal.gitconfig");
-    writeFileSync(personal, `${own === undefined ? "" : readFileSync(own, "utf8")}[filter "shout"]\n\tclean = sh scripts/clean\n`);
+    writeFileSync(personal, `${own === undefined ? "" : readFileSync(own, "utf8")}[filter "shout"]\n\tclean = ${JSON.stringify(command)}\n`);
     process.env.GIT_CONFIG_GLOBAL = personal;
     cleanups.push(() => void (own === undefined ? delete process.env.GIT_CONFIG_GLOBAL : (process.env.GIT_CONFIG_GLOBAL = own)));
     const sub = join(on.worktree, SUB);
@@ -228,6 +231,11 @@ describe("a program of the tree that a stage wrote anew", () => {
     put(sub, "filtered.txt", "noisy\n");
     expect(await lookInside(on.worktree)).toMatchObject([{ path: SUB, changes: [{ path: `${SUB}/filtered.txt`, status: "modified" }], unread: [] }]);
     expect(on.ran()).toEqual(["main clean"]);
+    const moved = commits(sub, "moved");
+    put(sub, "filtered.txt", "noise\n");
+    on.ran();
+    await changeIndex(on.worktree, "stage", SUB, null);
+    expect([on.ran(), git(on.worktree, "ls-files", "--stage", "--", SUB)]).toEqual([["main clean"], `160000 ${moved} 0\t${SUB}\n`]);
   });
 
   it("does not run at the making of a worktree of its commit, for a work item and for a settle, and the hook that prepares one does for the first (S39, S6)", async () => {
@@ -310,7 +318,7 @@ describe("a program that merges a file", () => {
     ["took the base's side and then needed the tree", "cp %B %A; sh scripts/merge %O %A %B"],
     ["writes the file by its path", "cat %A %B > %P"],
     ["writes the file by its path, whose failure the command hides", "cat %A %B > %P; true"],
-    ["wrote a part of the file and crashed", "echo part > %A; sh -c 'kill -9 $$'"],
+    ["marked a part of the file and crashed", "echo '<<<<<<< part' > %A; sh -c 'kill -9 $$'"],
     ["took the file away", "rm %A"],
     ["is named by a command the shell cannot read", "sh scripts/merge 'of %A"],
     ["ends with a conflict it did not mark", "echo neither > %A; false"],
