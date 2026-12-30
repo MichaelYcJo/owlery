@@ -30,14 +30,16 @@ closure: ran `agentic gate` at `39c89d697c939383223b5e28bad363b4f13f940c`: exit 
 unverified: 4
 item: Phase 4: that the built-app files that took only the hook's line pass, that the files phase 4 did not run and that read the inspection sheet pass, and the whole suite with them
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `060a2a83913f53a3cf266a9473e9573bc5fef9f9`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 5
 item: Phase 5: the whole suite, and in it the two files of the form beside every other built-app file
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `060a2a83913f53a3cf266a9473e9573bc5fef9f9`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
