@@ -7,7 +7,7 @@ This inspection covers the work's first pull request, phases 1 and 2, for #1009.
 | Claim | Source | Command | Result |
 |---|---|---|---|
 | The listing leaves out no module a test file loads: against vitest's own graph it lacks `pty-guard.ts` alone, which a setup file reaches | `trail/phases/phase-1.md` *The comparison of S1*, `trail/rounds/round-2.md` *Probes* | `node test_tmp_graph.mjs` in `apps/desktop`: for each test file, vitest's `getTestDependencies` against `importClosure` | holds: 963 test files, 184,038 pairs by vitest and 183,610 by the listing. The 428 between them are all `apps/desktop/test/pty-guard.ts`, and the listing names nothing vitest does not |
-| A change of the maps lists 26 test files, no built-app file among them | `trail/phases/phase-2.md` *F15 and the saving* | `node apps/desktop/scripts/tests-reading.mjs scripts/suite-reads.mjs` | holds: 26 files. With the import of the maps back in `own-repository.ts` it prints 963 |
+| A change of the maps lists 26 test files, no built-app file among them | `trail/phases/phase-2.md` *F15 and the saving* | `node apps/desktop/scripts/tests-reading.mjs scripts/suite-reads.mjs` | holds: 26 files, and 26 again at `f0b89e0bc` on 2026-12-30, the day `changelog.md:6` gives for them. With the import of the maps back in `own-repository.ts` it printed 963 |
 | A start takes under a quarter of the processor time it took | `trail/phases/phase-1.md` *The two starts of S2* | One start at the base for `adapter.ts` and one at the audited commit for the maps, each under `time -p` | holds: 44.5 s of processor time at the base and 9.5 s now, at a 1-minute load above 20 |
 | What a path loses, it reached by an import of types alone | `trail/phases/phase-1.md` *The comparison of S1* | The listing of `apps/desktop/src/daemon/adapters/adapter.ts` at the base and at the audited commit | holds: 113 files before and 3 now, and none now that was not there before. The graph's comparison above finds no import a run loads among the lost |
 | A removed path is reached from what still names it | `trail/rounds/round-2.md` *Confirmations* | The listing for `scripts/version-alone.mjs` with that file gone, at both commits, and for `checks-wait.test.ts` with that file gone | holds: 3 files at the base, all readers of whole folders, and 9 now, `version-alone.test.ts` among them. The removed test file prints the 26 files of a change of the maps |
@@ -23,19 +23,22 @@ This inspection covers the work's first pull request, phases 1 and 2, for #1009.
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| *Done when* 1: the case's time in a loaded whole run is measured, the load read before and after, and the case passes in it with its limit | `gaps.md` *Not verified* row 2, against the times the gate kept for its run at `f2d1bed89` and `uptime` around it | holds: 1-minute load 36.08 at the gate's start, 12.05 when its test files started and 9.36 at the end, on 10 cores, with other test files beside it. The case passed under its limit of 60 s, and so did the whole file: 37.7 s, its longest case 9.6 s. In the seven whole runs kept before it the file took 98 to 130 s and its longest case 35 to 45 s |
+| *Done when* 1: the case's time in a loaded whole run is measured, the load read before and after, and the case passes in it with its limit | `gaps.md` *Not verified* row 2, against the times the gate kept for its run at `f2d1bed89` and `uptime` around it | holds: the row's figures are the kept ones, the 0 ms of the case #1009 names among them. 1-minute load 36.08 at the gate's start, 12.05 when its test files started and 9.36 at the end, on 10 cores, with other test files beside it. The case passed under its limit of 60 s, and so did the whole file: 37.7 s, its longest case 9.6 s. In the seven whole runs kept before it the file took 98 to 130 s and its longest case 35 to 45 s |
 | *Done when* 2: the case is red against the defect it guards, as before | `apps/desktop/test/tests-reading.test.ts:152`, with `agentic mutate` over `apps/desktop/scripts/tests-reading.mjs`, the readers of `WALK_READERS` left out | holds: red, since `index.html` then names no `file-sizes.test.ts` |
 | *What to do*: find what the case spends its time on, and make it cost less or give it a measured limit | `apps/desktop/scripts/import-closure.mjs`, `apps/desktop/scripts/tests-reading.mjs` | holds: vitest's transform of each module for each project is gone, and no limit was raised |
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `gaps.md` *Not verified* row 2: the case `#1009` names took 1.6 s | The kept times give that case, "names the case of the bound on a file's size", 0 ms, since it reads the listing an earlier case of the file started, which took 5.2 s. The 1.6 s are those of another case whose name also ends with S7 of #532, "loads no test module while it lists". Run alone, the case took 1.7 s |
-| `changelog.md:5`: "The files that an import of types alone reaches are listed no more, since no test loads them" | The command lists test files, and a module such as `adapter.ts` was never on its list. What goes is a test file that reached the changed path by an import of types alone |
+No note.
 
 ```aicd
 target: 780e754e36a9b0d829bab9d7a37c0bc8fd8eece1 against 2be3e510097694919998ef542ad2549b9350a649
 confirms: round-2#1
 Verdict: withheld reason: `changelog.md:6`, which the orchestrator wrote, says that a change of `scripts/suite-reads.mjs` lists 26 test files "and not all 958", and the suite at the audited commit holds 963 test files (`git ls-files 'apps/desktop/test/*.test.ts'`, and the same count from vitest's projects); 958 was the count at `b29236626`, before the merges of the base, so the release note needs the right count, or none, and nothing else of the change is withheld on
+```
+
+```aicd
+target: f0b89e0bcb1a8e42aac412d3ee82e432c046aa43 against 2be3e510097694919998ef542ad2549b9350a649
+confirms: round-2#1
+Verdict: cleared
 ```
