@@ -28,11 +28,9 @@ let standing: { workItemId: number; sheet: Back; place: InspectionShown; records
 export let picked: Role | null = null;
 // Whether the sheet owes the scroll to the first part it marks (`showBack`): a press of a place sets it and that scroll clears it, so a later list keeps the person's scroll.
 let scrollOwed = false;
-// The records the person asked to see under the sheet's lines, by each line's key (`stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet, and once the sheet is drawn from answers asked for anew, since the head they were read at may say otherwise now, but for a line the person pressed since that ask (`outdated`). A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
+// The records the person asked to see under the sheet's lines, by each line's key (`stageKey`), each path with the daemon's answer, and the requests that wait, each with its line's key and its path. They go with the sheet. Once a standing sheet is drawn from answers asked for anew, they stay and are read again (`readShownAgain`), since the head they were read at may hold another text now. A request whose line let it go waits as null until the daemon answers it, so its answer or its refusal is let go and said nowhere else.
 const recordsShown = new Map<string, RecordShown[]>();
 const recordAsks = new Map<number, { key: string; path: string } | null>();
-// The lines whose records stood shown as the sheet was asked for anew and that the person has not pressed since: their records go as the new answers come.
-const outdated = new Set<string>();
 export const back = byId("back");
 
 /**
@@ -54,24 +52,26 @@ export function showBack(workItem: WorkItem): void {
   const key = backKey(workItem);
   if (backAsked?.workItemId !== workItem.id || backAsked.key !== key || asksAgain(workItem.id, backAsked.hold, backAsked.refusal !== null)) {
     backAsked = { workItemId: workItem.id, key, hold: holdAtAsk(workItem.id), recordsRequest: request(), ledgerRequest: request(), records: null, ledger: null, refusal: null };
-    if (standing?.workItemId === workItem.id) for (const line of recordsShown.keys()) outdated.add(line);
-    else {
+    if (standing?.workItemId !== workItem.id) {
       standing = null;
       dropRecords();
     }
     send({ type: "readBackRecords", requestId: backAsked.recordsRequest, workItemId: workItem.id });
     send({ type: "readLedger", requestId: backAsked.ledgerRequest, workItemId: workItem.id });
   }
-  for (const [key, records] of recordsShown) for (const record of records) if (record.text === null && asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
+  for (const [key, records] of recordsShown) for (const record of records) if (asksAgain(workItem.id, record.hold, record.refusal !== null)) askRecord(workItem.id, key, record);
   const answered = backShown(backAsked);
   if (answered !== BACK_READING) {
+    const stood = standing?.records;
     standing = typeof answered === "string" || backAsked.records === null ? null : { workItemId: workItem.id, sheet: answered, place: placeShown(workItem), records: backAsked.records };
-    for (const line of outdated) hideRecord(line);
+    if (standing !== null && standing.records !== stood) readShownAgain(workItem.id, standing.sheet, backAsked.recordsRequest);
   } else if (standing === null && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
   const shown = standing?.sheet ?? answered;
   const place = standing?.place ?? placeShown(workItem);
   const noStage = picked === null || standing === null ? null : noStageSays(standing.sheet, standing.records.head, picked);
-  const drawn = JSON.stringify([workItem.id, shown, place, picked, noStage, [...recordsShown]]);
+  // What a record shows, and not when it was asked for, so one read again to the same text is drawn no second time and a selection in it stays.
+  const texts = [...recordsShown].map(([line, records]) => [line, records.map(({ path, text, cut, refusal }) => [path, text, cut, refusal])]);
+  const drawn = JSON.stringify([workItem.id, shown, place, picked, noStage, texts]);
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
@@ -89,14 +89,12 @@ export function showBack(workItem: WorkItem): void {
 /** Lets go of the records shown under the sheet's lines and of the answers that wait for them. */
 function dropRecords(): void {
   recordsShown.clear();
-  outdated.clear();
   for (const requestId of recordAsks.keys()) recordAsks.set(requestId, null);
 }
 
 /** Lets go of the records shown under the line of the key `key` and of the answers that wait for them. */
 function hideRecord(key: string): void {
   recordsShown.delete(key);
-  outdated.delete(key);
   for (const [requestId, asked] of recordAsks) if (asked?.key === key) recordAsks.set(requestId, null);
 }
 
@@ -106,7 +104,35 @@ function askRecord(workItemId: number, key: string, record: RecordShown): void {
   const requestId = request();
   recordAsks.set(requestId, { key, path: record.path });
   record.hold = holdAtAsk(workItemId);
+  record.asked = requestId;
   send({ type: "readRecordFile", requestId, workItemId, path: record.path });
+}
+
+/** A record of a line whose text was not asked for yet. */
+function unread(workItemId: number, path: string): RecordShown {
+  return { path, hold: holdAtAsk(workItemId), asked: 0, text: null, cut: false, refusal: null };
+}
+
+/**
+ * Reads again each record shown under a line of a sheet drawn from new
+ * answers, whose first request was `since`: each path the line names now is
+ * asked for, but one asked for after `since`, whose answer is no older than
+ * the sheet. The text on the screen stays until its new one comes. The
+ * records of a line that names none now, or that the sheet no longer holds,
+ * go.
+ */
+function readShownAgain(workItemId: number, sheet: Back, since: number): void {
+  const paths = new Map([...sheet.before, ...sheet.rounds.flatMap((round) => round.stages), ...sheet.after].map((line) => [stageKey(line), line.record]));
+  for (const [key, records] of [...recordsShown]) {
+    const named = paths.get(key) ?? [];
+    if (named.length === 0) {
+      hideRecord(key);
+      continue;
+    }
+    const now = named.map((path) => records.find((record) => record.path === path) ?? unread(workItemId, path));
+    recordsShown.set(key, now);
+    for (const record of now) if (record.asked < since) askRecord(workItemId, key, record);
+  }
 }
 
 /**
@@ -119,7 +145,7 @@ function showRecord(workItemId: number, line: StageLine): void {
   const key = stageKey(line);
   if (recordsShown.has(key)) hideRecord(key);
   else {
-    const records: RecordShown[] = line.record.map((path) => ({ path, hold: holdAtAsk(workItemId), text: null, cut: false, refusal: null }));
+    const records: RecordShown[] = line.record.map((path) => unread(workItemId, path));
     recordsShown.set(key, records);
     for (const record of records) askRecord(workItemId, key, record);
   }
@@ -135,7 +161,7 @@ export function takeRecordFile(requestId: number, answer: { text: string; cut: b
   recordAsks.delete(requestId);
   if (asked === undefined || asked === null) return true;
   const records = recordsShown.get(asked.key);
-  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut, refusal: null })));
+  if (records !== undefined) recordsShown.set(asked.key, records.map((record) => (record.path !== asked.path ? record : "refusal" in answer ? { ...record, text: null, refusal: answer.refusal } : { ...record, text: answer.text, cut: answer.cut, refusal: null })));
   const workItem = viewed();
   if (placeInFront === "back" && workItem !== undefined) showBack(workItem);
   return true;
@@ -203,10 +229,11 @@ export function setPicked(role: Role | null): void {
   picked = role;
 }
 
-/** A record's text as the sheet shows it under a stage's line: its path, what held the work item as it was last asked for, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
+/** A record's text as the sheet shows it under a stage's line: its path, what held the work item as it was last asked for, that request's number, or 0 before the first, and the text with whether the daemon cut it, or the daemon's refusal, or neither while the answer is awaited. */
 interface RecordShown {
   path: string;
   hold: HoldAtAsk;
+  asked: number;
   text: string | null;
   cut: boolean;
   refusal: string | null;

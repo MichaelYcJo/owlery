@@ -469,6 +469,13 @@ describe("a press in the window while the daemon's answers arrive, in the built 
       await app.click(PLACE);
       await app.until(SEEN, "the finding the sheet drew, in the Changes tab, with the sheet's answers still kept back");
 
+      // The records came and the ledger did not, so the sheet stands as it was drawn.
+      await sheetReadsAnew();
+      await nowHolds({ number: 1, path: "two.txt", lines: "2" });
+      await hand("backRecords");
+      await app.click(PLACE);
+      await app.until(SEEN, "the finding the sheet drew, with the ledger alone kept back");
+
       await sheetReadsAnew();
       await nowHolds({ number: 1, path: "two.txt", lines: "2" });
       await pressWhile(PLACE, answers);
@@ -509,19 +516,60 @@ describe("a press in the window while the daemon's answers arrive, in the built 
       await value(FRAMES_PAST);
       expect(await value(`[${button}.textContent, ${text} === null]`)).toEqual(["Show the record", true]);
 
-      // A record shown before the sheet asked anew and not pressed since goes as the answers come, since the records may say otherwise now.
-      await app.click(`${ROUND} .show`);
-      await app.until(`${text} !== null`, "round 1's record shown again");
+      // The sheet asks once more before the first answers came, and the record pressed meanwhile stays.
       await readsAnew();
-      expect(await value(`${text} !== null`)).toBe(true);
+      await app.click(`${ROUND} .show`);
+      await app.until(`${text} !== null`, "round 1's record, pressed while the first answers are kept back");
+      await readsAnew();
       await answers();
-      await app.until(`${button}.textContent === "Show the record" && ${text} === null`, "round 1's record gone with the sheet drawn anew");
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, ${text}?.textContent.includes("Review round 1")]`)).toEqual(["Hide the record", true]);
+    });
+
+    it("keeps a record that was open before the sheet read anew, with its text read again once the answers came, and lets it go where the sheet holds its line no more", async () => {
+      const button = `document.querySelector('${ROUND} .show')`;
+      const text = `document.querySelector('${ROUND} .record-text')`;
+      const later = "# Review round 1, as a later commit holds it";
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.back .label");
+      await app.until(button, "the sheet with round 1's line");
+      await app.click(`${ROUND} .show`);
+      await app.until(`${text}?.textContent.includes("Review round 1")`, "round 1's record");
+      await value(`window.__stood = ${text}`);
+      await readsAnew();
+      await value(`window.__late.keep.push("recordFile")`);
+      await answers();
+      // The record is asked for again, and the older text stands until the answer comes.
+      await answerKept("readRecordFile");
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, window.__stood.isConnected]`)).toEqual(["Hide the record", true]);
+      await value(`(() => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === "recordFile"); window.__late.kept[at] = JSON.stringify({ ...JSON.parse(window.__late.kept[at]), text: ${JSON.stringify(later)} }); })()`);
+      await hand("recordFile");
+      await app.until(`${text}?.textContent === ${JSON.stringify(later)}`, "round 1's record as the answer holds it now");
+
+      // The record goes with its line, and a later sheet that holds the line again shows none.
+      await readsAnew();
+      await value(`(() => { for (const [at, text] of window.__late.kept.entries()) { const answer = JSON.parse(text); if (answer.type === "backRecords") Object.assign(answer.records, { rounds: [], left: [] }); if (answer.type === "ledger") answer.entries = []; window.__late.kept[at] = JSON.stringify(answer); } })()`);
+      await answers();
+      await app.until(`document.querySelector('${ROUND}') === null && document.querySelector("#back .back-head") !== null`, "the sheet with no line of round 1");
+      await readsAnew();
+      await answers();
+      await app.until(button, "round 1's line again");
+      expect(await value(`[${button}.textContent, ${text} === null]`)).toEqual(["Show the record", true]);
     });
 
     it("marks the stages of a place of the approval line at its press, before the answers come", async () => {
+      // Each scroll of a part of the sheet, by the part's class.
+      await value(`(() => { window.__scrolls = []; const scroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (...given) { if (this.closest("#back")) window.__scrolls.push(this.className); return scroll.apply(this, given); }; })()`);
       await sheetReadsAnew();
       await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
       await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked, with the sheet's answers still kept back");
+      expect(await value("window.__scrolls")).toEqual(["round marked"]);
+      // The answers scroll it no second time, so the person's own scroll stays.
+      await answers();
+      await value(FRAMES_PAST);
+      expect(await value("window.__scrolls")).toEqual(["round marked"]);
     });
   });
 
