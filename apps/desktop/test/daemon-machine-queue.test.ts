@@ -61,7 +61,7 @@ describe("the caps on the machine", () => {
 
   it("starts a queued session when a place frees, with its start's time, and runs its time limit and its entry in the ledger from there, the head its worktree names then among it (scenarios 5 and 7, and scenario 1 of #425)", async () => {
     let clock = 1_000;
-    const { roleAdapter, starts } = noting(1_000);
+    const { roleAdapter, starts } = noting(600_000);
     const { daemon: d, c, pane, ready } = await atCap({ roleAdapter, now: () => clock, headlessLimitMs: 400 });
     const headless = await d.startRoleSession(1, "Which file?", PROOFER);
     // A wait that measures time on purpose: it is longer than the time limit, and a session that waits runs no limit.
@@ -121,7 +121,7 @@ describe("the caps on the machine", () => {
   });
 
   it("starts a session while one place under the cap is free, lists it as working with no `queuedAt`, and queues the next once the agents are at the cap (scenario 6)", async () => {
-    const { roleAdapter, starts } = noting(1_000);
+    const { roleAdapter, starts } = noting(600_000);
     const { daemon: d, c } = await machined({ roleAdapter });
     c.send({ type: "setCaps", requestId: 1, agents: 2 });
     await c.message("done", (m) => m.requestId === 1);

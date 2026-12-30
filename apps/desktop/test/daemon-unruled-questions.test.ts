@@ -27,7 +27,7 @@ import { DIRECTORY as CHAIN_DIRECTORY, head } from "./chain-work-item";
 import { CUTS, type Cut, cutStages, keptAt, nothingWritten, readsKept } from "./cut-stages";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
 import { DIRECTORY, newest, working } from "./daemon-record-cases";
-import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
+import { type Client, NONE_RUNNING, cleanups, commitsEnded, itemOf } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { viewed } from "./merged-by-hand";
 import { commitFile, git } from "./repositories";
@@ -282,7 +282,7 @@ describe("a question nothing ruled on, of a work item whose worktree and branch 
 describe("the commits Owlery makes for a question after the merge", () => {
   it("are not counted among those the branch holds past what merged, beside commits of the person's that are (S10, S17)", async () => {
     const s = await left("merged");
-    const { c } = await s.start();
+    const { c, d } = await s.start();
     /** What a client's lists say of the branch once a read of them ended. */
     const since = async () => (await s.lists(c), itemOf(newest(c), s.id)!);
     await since();
@@ -290,6 +290,7 @@ describe("the commits Owlery makes for a question after the merge", () => {
     const told = head(s.worktree);
     const item = await since();
     expect([item.branchHead, item.sinceMerge]).toEqual([told, undefined]);
+    await commitsEnded(d, s.worktree);
     commitFile(s.worktree, "more.txt");
     expect((await since()).sinceMerge).toEqual({ commits: 1 });
     const before = head(s.worktree);
@@ -335,6 +336,7 @@ describe("a question of a kept commit that the person ended", () => {
     expect(await s.lists(c)).toEqual(OWED);
     await marks(c, s.id, 4, 5);
     await until(() => (git(s.worktree, "show", `HEAD:${DIRECTORY}/${RECORD_FILE}`).match(/state: taken/gu)?.length === 2 ? true : undefined), "the marks' commit");
+    await commitsEnded(d, s.worktree);
     git(s.worktree, "rm", "-r", "--quiet", DIRECTORY);
     git(s.worktree, "commit", "--quiet", "-m", "chore: settle the records");
     expect(await s.lists(c)).toEqual(NOTHING_OWED);

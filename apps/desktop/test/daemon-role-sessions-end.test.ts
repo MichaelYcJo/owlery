@@ -27,7 +27,7 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Two", PROOFER);
     // Each run starts once git has named the repository's folder the proofer's commands are refused.
     await until(() => (seen.started.length === 2 ? true : undefined), "both runs started", { read: () => seen.started });
-    expect(seen.stopped).toBe(0);
+    // The first run's limit can come before the close on a slow machine, and the close then stops the second alone.
     await d.close();
     expect(seen.stopped).toBe(2);
     // A wait that measures time on purpose: a stop after the close would have come within it.

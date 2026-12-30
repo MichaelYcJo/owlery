@@ -11,18 +11,18 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { COMMIT_END_GRACE_MS } from "../src/daemon/bounded-git";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { CHAIN_RUNS_SAYS } from "../src/daemon/work-item-setting";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { recordReading } from "./recorded-times";
+import { signalsSent } from "./signals-sent";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { RETURNED } from "./returned-record";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { cleanups, daemon, client, commitsEnded, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
+import { heldWork } from "./held-work";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { world } from "./worlds";
 import { leastSpan } from "./timer-bounds";
@@ -188,8 +188,9 @@ describe("the commit of a person's word", () => {
   });
 
   it("refuses a rename of the branch while the work item's chain is running, with the branch and the routing as they were, and renames the branch once the chain rests", async () => {
-    // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
-    const { c, d, workItems } = await withStoredWorkItems(stored(["First name"]), { roleAdapter: fakeAdapter({ delayMs: 250 }) });
+    // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends, which the case has it do.
+    const session = heldWork();
+    const { c, d, workItems } = await withStoredWorkItems(stored(["First name"]), { roleAdapter: fakeAdapter({ work: session.work }) });
     const a = workItems[0]!;
     const directory = withDirectory(a, "1795388700-renamed");
     // A chain starts only on a branch whose records name a broad gate command.
@@ -206,6 +207,7 @@ describe("the commit of a person's word", () => {
     expect(chainOf()?.state).toBe("running");
     expect([git(a.worktree, "symbolic-ref", "--short", "HEAD").trim(), readFileSync(join(directory, "routing.md"), "utf8"), commitsIn(a.worktree)]).toEqual([a.branch, stood, 2]);
 
+    session.ends();
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     c.send({ type: "renameWorkItem", requestId: 4, id: a.id, title: "Second name", branch: true });
     await c.message("done", (m) => m.requestId === 4);
@@ -325,8 +327,9 @@ describe("the commit of a person's word", () => {
   });
 
   it("leaves the record written and not committed while the work item's chain is running, with `wordOwed` naming the chain, and commits it within a turn of the pass once the chain has stopped", async () => {
-    // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends.
-    const { c, d, workItems } = await withStoredWorkItems(stored(["Chained"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }) });
+    // The fake proofer's answer holds no round record, so the chain stops when round 1's session ends, which the case has it do.
+    const session = heldWork();
+    const { c, d, workItems } = await withStoredWorkItems(stored(["Chained"]), { ...QUICK, roleAdapter: fakeAdapter({ work: session.work }) });
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -339,7 +342,10 @@ describe("the commit of a person's word", () => {
     const from = c.messages.length;
     await reversal(c, 1, a.id, 1);
     await carried(c, a.id, { waits: "session", why: "the work item's chain is running" }, from);
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(2);
+    session.ends();
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
@@ -489,10 +495,12 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
     const started = signer(made, never(made));
     const said = logged();
+    const sent = signalsSent(cleanups);
     await reversal(c, 1, a.id, 1);
     await reversal(c, 2, a.id, 2);
-    // A bound that measures time on purpose: the first try is ended at the daemon's limit, so the second starts within the limit of each try and the grace of an end.
-    await c.until(() => (started().length === 2 ? true : undefined), 3 * LIMIT_MS + COMMIT_END_GRACE_MS);
+    // The second try starts once the first has ended, which the daemon's limit asked for: SIGTERM ends the program, so no SIGKILL is waited for.
+    await c.until(() => (started().length === 2 ? true : undefined));
+    expect(sent.signals()).toEqual(["SIGTERM"]);
     expect(said).toEqual(["the person's word was not committed: git commit did not end in 2 seconds and was ended"]);
     await d.close();
     await gone(started);
@@ -511,13 +519,14 @@ describe("the commit of a person's word", () => {
     const said = logged();
     await reversal(c, 1, a.id, 1);
     await c.until(() => (started().length === 1 ? true : undefined));
+    const sent = signalsSent(cleanups);
     const from = Date.now();
     await d.close();
     const took = Date.now() - from;
-    recordReading("the milliseconds the daemon's close took with a signing program that never ends", took);
     // The close's one timer of the wait.
     expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
-    expect(took).toBeLessThan(WAIT_MS + COMMIT_END_GRACE_MS);
+    // SIGTERM ends the program, so the close waits for no SIGKILL.
+    expect(sent.signals()).toEqual(["SIGTERM"]);
     await gone(started);
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "Not 1." });
     expect(status(a.worktree)).toEqual(stood);

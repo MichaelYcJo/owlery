@@ -1,6 +1,6 @@
 # Changelog: a heavy command that runs for a few seconds is listed with the memory it held
 
-Issues #1670, #1009 and #1644. The first part changes what the Machine dialog says. The other two are for whoever works on Owlery's code, and change nothing in the app.
+Issues #1670, #1009, #1644 and #2061. The first part changes what the Machine dialog says. The others are for whoever works on Owlery's code, and change nothing in the app.
 
 ## The memory of a short heavy command
 
@@ -29,3 +29,15 @@ Issues #1644 and #1670. No test got a longer limit, and none that failed is run 
 
 - **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. Where git's error is one the helper `worktrees-listed.ts` knows for that moment, they now read the list again. Any other error still fails the test. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
 - **Two failures say more.** Where a program a test did not wait for writes into a folder as the test removes it, the error now also names a file that stood there before and was written meanwhile, and says so where nothing written is left. Where the test of a process that a check leaves running fails, its first line holds what the record says of that process.
+
+## Tests of Owlery's own commits on a busy machine
+
+Issue #2061. No test that failed is run again, and one limit changed: a test of `daemon-word.test.ts` gave Owlery 8 seconds to start its second try of a commit, and now waits for that start under the 30 seconds that the suite gives a wait.
+
+- **More tests that add or remove files with git after a commit of Owlery's now wait until that commit has ended.** Git moves the branch before it takes its lock on the staged files away. So `git log` already showed the commit while git still refused the test's own `git add` or `git rm`. Tests of `daemon-unruled-questions.test.ts`, `daemon-word-own-routing.test.ts` and `daemon-late-reversals.test.ts` could fail there. They now wait for `commitsEnded` of `daemon-run.ts`, and `docs/testing.md` has the rule. A test of `daemon-route-commit-panes.test.ts` waits for the same before its pane's work ends, since Owlery's two commits could otherwise come in the other order.
+- **A merge that the test expects is judged once the refused commit is known.** One row of `finding-step-merge.test.ts` could have its merge judged while Owlery was still trying a commit, and nothing in the test judged it again.
+- **More tests that read a session at work keep it at work until they have read it.** A session, a pane or a gate's command worked there for a set time, from a fraction of a second to a few seconds, which a busy machine could use up first. In four more tests, the session's own time limit could end it before the test did.
+- **Three tests of a pane that outlives a close keep it running until they end.** The pane ended by itself after a second, so on a slow machine those tests of `daemon-panes-agent-state.test.ts` could pass without showing what the close did.
+- **More tests of a silent pane let its time pass themselves.** Owlery calls a pane that sent nothing waiting after a set time. Tests of `daemon-panes-agent-state.test.ts` had to be ahead of that time. On a busy machine, those of an event, an exit and the clock's value could fail, and those of a close could pass without showing anything.
+- **More tests that say Owlery committed nothing read git once the first try has ended.** Tests of `daemon-branch-name.test.ts`, `daemon-route-commit-panes.test.ts`, `daemon-route-work-item-panes.test.ts`, `daemon-word-panes.test.ts` and `daemon-word.test.ts` could read git before that try, and so miss a commit made beside a working session.
+- **The tests of a commit that never ends read which signals were sent, and no longer fail where the end took long.** They are in `worktree-stands.test.ts` and `daemon-word.test.ts`.

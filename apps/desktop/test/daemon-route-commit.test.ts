@@ -23,6 +23,7 @@ import { DIRECTORY, NAME, TODAY, commitAll, head, write } from "./chain-work-ite
 import { cleanups, withStoredWorkItems, storedWorlds, logged } from "./daemon-run";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
 import { STANDS_READ } from "./daemon-record-cases";
+import { heldWork } from "./held-work";
 import { pause, STATE_MS, until } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles. */
@@ -322,7 +323,8 @@ describe("the person's change of the route across a close of the daemon", () => 
   const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
 
   it("keeps the change a working session held at the close, and the next daemon on the same run folder commits it once nothing works; a commit of the change that the close ended leaves `routing.md` as it stood and nothing staged, and the next daemon commits the change (#393 scenario 23)", async () => {
-    const stood = await standing(cleanups, ["Waiting work"], { world: waitingWork, roleAdapter: fakeAdapter({ delayMs: 3000 }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300, readyMs: STATE_MS });
+    // The session works until the first daemon closes.
+    const stood = await standing(cleanups, ["Waiting work"], { world: waitingWork, roleAdapter: fakeAdapter({ work: heldWork().work }), wordPassMs: 50, wordRetryMs: 200, commitCloseWaitMs: 300, readyMs: STATE_MS });
     const a = stood.workItems[0]!;
     mkdirSync(join(stood.made.repo, ".github", "workflows"), { recursive: true });
     writeFileSync(join(stood.made.repo, ".github", "workflows", "owlery-inspection.yml"), "name: inspection\n");
