@@ -133,6 +133,21 @@ export async function notesClause(app: Noted): Promise<string> {
   return `; in the ${Math.round(notes.elapsed)} ms since the harness ${notes.leaving ? "began to take" : "took"} the pointer off every link, the page saw ${[...(entries.length === 0 ? ["no move of the pointer"] : entries), ...(others ? [] : ["nothing else reached the page"])].join("; ")}`;
 }
 
+/** The note of a link that went from under the pointer, as a pattern. */
+const LINK_WENT = "the link under the pointer went";
+
+/**
+ * The pattern of a move of the pointer off a link, `move`, and of the link's
+ * going, the two in either order. Where the pointer stays in the terminal, the
+ * terminal reads the move and then takes the link away. Where the move takes
+ * the pointer off the terminal, the browser tells the page of the leaving
+ * first, and the link goes before the move is told. A case that names the move
+ * holds that both came, and nothing of which came first (issue #2093).
+ */
+export function moveOffLink(move: string): string {
+  return `(?:${move}; at \\d+ ms ${LINK_WENT}|${LINK_WENT}; at \\d+ ms ${move})`;
+}
+
 /** Runs a read or an assertion of the page, and where it fails has its message end with `notesClause`. */
 export async function withNotes<T>(app: Noted, read: () => Promise<T>): Promise<T> {
   try {

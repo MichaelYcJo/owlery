@@ -194,8 +194,9 @@ describe("a decision reversed after the merge, in the built app", () => {
     const main = git(made.repo, "rev-parse", "main");
     await openCarry(1);
     await app.click("#carry-submit");
+    // The window writes the sentence in the dialog's `close` event, which the page runs after the dialog stands closed.
     await app.until(`!document.getElementById("carry-dialog").open`, "the dialog closed at the carry's answer");
-    expect(await text("status")).toContain(`Decision 1 of ${DIRECTORY} was carried to #12 of owner/project, "Take in the reversal of decision 1: \`Start from the release branch.\`".`);
+    await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(`Decision 1 of ${DIRECTORY} was carried to #12 of owner/project, "Take in the reversal of decision 1: \`Start from the release branch.\`".`)})`, "the carry in the status line");
     await app.until(`document.querySelector("#view-detail .decision .reversal").textContent === "Carried to #12"`, "the row as carried");
     expect([await rows(), await opens("settle-dialog")]).toEqual([[["Carried to #12", "Start from the release branch."]], false]);
     expect(git(worktree, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: carry a reversed decision to #12\nAICD-Routing: 1-merged");

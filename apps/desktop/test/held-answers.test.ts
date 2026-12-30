@@ -48,7 +48,12 @@ describe("a press in the window while the daemon's answers arrive, in the built 
   /** The Files tab with the finding's file drawn at the finding's line. */
   const OPENED = `${inFront("files")} && [...document.querySelectorAll("#files .cm-line.diff-marked")].some((line) => line.textContent === "A greeting.")`;
 
+  /** Opens a work item's view from its line of the sidebar, at the view's start: the sidebar does nothing at the line of the view that stands open, which would keep the tab, the source and the drawing another case left there, so that view is left for the inbox first. */
   const openView = async ({ id, title }: WorkItem): Promise<void> => {
+    if (await value<boolean>(viewOf(title))) {
+      await app.click("#nav-inbox");
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.getElementById("work-item-view").hidden`, "the inbox, with the view left");
+    }
     await app.click(`#repositories button[data-work-item="${String(id)}"]`);
     await app.until(viewOf(title), `the view of ${title}`);
   };
