@@ -17,6 +17,7 @@ import { sourceFile } from "../src/daemon/diff-reads";
 import { changeIndex, hunkText, sameHunk } from "../src/daemon/index-acts";
 import type { DiffHunk } from "../src/shared/protocol-diff";
 import { branchedWorktree, git } from "./repositories";
+import { adds, commits, initializes, library, plants } from "./submodule-worktrees";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -176,6 +177,67 @@ describe("the index acts of the Changes tab", () => {
     const [hunk] = await hunksOf(worktree, "unstaged", "sub");
     await changeIndex(worktree, "stage", "sub", hunk!);
     expect(git(worktree, "ls-files", "--stage", "--", "sub")).toBe(`160000 ${moved} 0\tsub\n`);
+  });
+
+  it.each<[string, (sub: string) => void]>([
+    ["moved", (sub) => void commits(sub, "moved")],
+    ["moved and holds changes no commit holds", (sub) => {
+      commits(sub, "moved");
+      written(sub, { "a.txt": "changed\n", "new.txt": "new\n", "staged.txt": "staged\n" });
+      git(sub, "add", "staged.txt");
+    }],
+    ["moved to a commit that moves a submodule inside it", (sub) => {
+      commits(join(sub, "inner"), "inside, moved");
+      commits(sub, "moved with it");
+    }],
+  ])("stages the commit a submodule stands at as `git add` does, and starts nothing in it, where it %s (#314's S46)", async (_, changes) => {
+    const worktree = await workItem();
+    const path = "libs/한 글";
+    const outer = library(cleanups);
+    adds(outer, library(cleanups), "inner");
+    adds(worktree, outer, path);
+    initializes(worktree);
+    const sub = join(worktree, path);
+    changes(sub);
+    git(worktree, "add", "--", path);
+    const byGit = git(worktree, "ls-files", "--stage");
+    git(worktree, "reset", "--quiet", "--", path);
+    const ran = [plants(cleanups, sub), plants(cleanups, join(sub, "inner"))];
+    await changeIndex(worktree, "stage", path, null);
+    expect([ran.flatMap((asks) => asks()), git(worktree, "ls-files", "--stage")]).toEqual([[], byGit]);
+    expect(git(worktree, "diff", "--cached", "--raw", "--no-abbrev", "--", path)).toContain(` ${git(sub, "rev-parse", "HEAD").trim()} M\t`);
+  });
+
+  it("starts nothing in a submodule whose commit went back before git staged it, where `git add` looks inside (#314's S46)", async () => {
+    const worktree = await workItem();
+    adds(worktree, library(cleanups));
+    const sub = join(worktree, "sub");
+    commits(sub, "moved");
+    const ran = plants(cleanups, sub);
+    const before = git(worktree, "ls-files", "--stage");
+    // Asked between the act's read of the submodule and the git that stages it.
+    const goesBack = async (): Promise<null> => {
+      git(sub, "checkout", "--quiet", "HEAD~1");
+      written(sub, { "filtered.txt": "noisy\n" });
+      ran();
+      return null;
+    };
+    await changeIndex(worktree, "stage", "sub", null, { holds: goesBack });
+    expect([ran(), git(worktree, "ls-files", "--stage")]).toEqual([[], before]);
+    git(worktree, "add", "--", "sub");
+    expect(ran()).toEqual(expect.arrayContaining(["monitor", "filter"]));
+  });
+
+  it("stages the removal of a submodule whose folder is gone, and starts nothing in another (#314's S46)", async () => {
+    const worktree = await workItem();
+    const from = library(cleanups);
+    for (const path of ["gone", "stays"]) adds(worktree, from, path);
+    const ran = plants(cleanups, join(worktree, "stays"));
+    commits(join(worktree, "stays"), "moved");
+    ran();
+    rmSync(join(worktree, "gone"), { recursive: true });
+    await changeIndex(worktree, "stage", "gone", null);
+    expect([ran(), git(worktree, "diff", "--cached", "--name-status")]).toEqual([[], "D\tgone\n"]);
   });
 
   it("stages the removal alone of a tracked file whose place a folder took, as the changes not staged list it, and nothing of the folder", async () => {

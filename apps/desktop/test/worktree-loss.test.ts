@@ -12,7 +12,7 @@ import { branchHead } from "../src/daemon/branch-since-base";
 import { readLoss, removeBranch, removeWorktree } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
 import { losesWork } from "../src/shared/protocol-work-item";
-import { at, hangingHook, hangingProgram, NOT_ENDED, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
+import { at, hangingFilter, hangingHook, NOT_ENDED, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { cleanups, clone, commitOf, repository, upstreamOf, worktrees } from "./worktrees-cases";
 
@@ -214,25 +214,23 @@ describe("removing a work item's worktree and branch", () => {
   });
 
   describe("which git does not end", () => {
-    /** A worktree with an ignored folder, and a file system monitor that does `body` in it and hangs, until `gone` takes it away. The check of a removal without the force asks the monitor there; git asks it in the main checkout before that, where it does neither. */
+    /** A worktree with an ignored folder, and a filter that does `body` in it and hangs, until `gone` takes it away. The check of a removal without the force asks the filter. */
     async function held(body: string) {
       const made = repository();
       const { worktree } = await createWorktree({ folder: made.repo, title: "First", root: made.root });
       writeFileSync(join(made.repo, ".git", "info", "exclude"), "node_modules/\n");
       mkdirSync(join(worktree, "node_modules", "deep"), { recursive: true });
       writeFileSync(join(worktree, "node_modules", "deep", "index.js"), "\n");
-      const here = `[ "$PWD" = '${worktree}' ]`;
-      const monitor = hangingProgram(cleanups, join(made.base, "monitor"), join(made.base, "hung.txt"), { when: here, body: `if ${here}; then ${body}; fi` });
-      git(made.repo, "config", "core.fsmonitor", join(made.base, "monitor"));
+      const { gone, ...filter } = hangingFilter(cleanups, made, worktree, { body });
       setGitLimit(SHORT_LIMIT_MS);
-      return { ...made, worktree, monitor, gone: () => git(made.repo, "config", "--unset", "core.fsmonitor") };
+      return { ...made, worktree, filter, gone };
     }
     const SAID = notEnded("worktree remove");
 
     it("is refused with the command and the limit alone where git had deleted nothing, and the worktree stands whole (B1)", async () => {
-      const { repo, worktree, monitor, gone } = await held(":");
+      const { repo, worktree, filter, gone } = await held(":");
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(SAID));
-      expect(await monitor.ended()).toBe(1);
+      expect(await filter.ended()).toBe(1);
       gone();
       expect([git(worktree, "status", "--porcelain"), existsSync(join(worktree, "node_modules", "deep", "index.js"))]).toEqual(["", true]);
     });
@@ -259,7 +257,7 @@ describe("removing a work item's worktree and branch", () => {
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(`${SAID}. The folder ${worktree} is gone, and git still lists it as a worktree.`));
       const over = await held('own=$(git rev-parse --absolute-git-dir); rm -r "$PWD" "$own"');
       await removeWorktree(over.repo, over.worktree, false);
-      expect([await over.monitor.ended(), Object.keys(worktrees(over.repo))]).toEqual([1, [over.repo]]);
+      expect([await over.filter.ended(), Object.keys(worktrees(over.repo))]).toEqual([1, [over.repo]]);
     });
   });
 

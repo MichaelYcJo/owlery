@@ -86,9 +86,9 @@ export class DiffsSubject {
     this.answer(socket, message.requestId, message.workItemId, async (held) => {
       const source = sourceNamed(message.source);
       const { place, turn } = await this.placeFor(held, source);
-      const { sides, files } = place === null ? { sides: NO_TURN, files: [] } : await sourceFiles(place, source);
+      const { sides, files, failed } = place === null ? { sides: NO_TURN, files: [], failed: undefined } : await sourceFiles(place, source);
       const leavesOut = place !== null && source.kind === "turn" ? await initializedIn(place.worktree) : [];
-      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn, ...(leavesOut.length === 0 ? {} : { leavesOut }) };
+      return { type: "diffFiles", requestId: message.requestId, workItemId: held.item.id, source, sides, files, turn, ...(leavesOut.length === 0 ? {} : { leavesOut }), ...(failed === undefined ? {} : { filterFailed: failed }) };
     });
   }
 
@@ -98,7 +98,7 @@ export class DiffsSubject {
       const source = sourceNamed(message.source);
       const path = pathNamed(message.path);
       const { place } = await this.placeFor(held, source);
-      return { type: "diffFile", requestId: message.requestId, workItemId: held.item.id, source, path, body: place === null ? { kind: "gone" } : await sourceFile(place, source, path) };
+      return { type: "diffFile", requestId: message.requestId, workItemId: held.item.id, source, path, body: place === null ? { kind: "gone" } : await sourceFile(place, source, path, { shows: true }) };
     });
   }
 

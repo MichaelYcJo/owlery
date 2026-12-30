@@ -20,6 +20,7 @@ import { execGit } from "./bounded-git";
 import { branchHead, changesFrom } from "./branch-since-base";
 import { worktreeHead } from "./commit-reads";
 import { insideOf, withSubmodules } from "./diff-submodules";
+import { pastFailedFilters } from "./failed-filters";
 import { readDiff } from "./diff-text";
 import { onIndexCopy } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -42,8 +43,9 @@ export interface DiffPlace {
   turn?: { from: string; to: string; running: boolean };
 }
 
-/** The bounds a read keeps, `DIFF_FILES_LISTED` and `BRANCH_OUTPUT_BYTES` where none is given. */
+/** The bounds a read keeps, `DIFF_FILES_LISTED` and `BRANCH_OUTPUT_BYTES` where none is given, and whether it only shows what it reads: the failure of a filter is then passed over, as `failed-filters.ts` states. A read that an act or a comment goes by does not say so. */
 export interface DiffBounds {
+  shows?: true;
   listed?: number;
   /** How many bytes of git's list of a source's files, or of one file's counts, the daemon reads at most. */
   output?: number;
@@ -62,12 +64,12 @@ interface Range {
   untracked: boolean;
 }
 
-/** Runs git in a folder with paths read as they are, never as patterns, and gives what it printed, or null where it printed more than `bound` bytes. `env` is git's environment, the daemon's own where none is given. It throws git's words where git failed. */
+/** Runs git in a folder with paths read as they are, never as patterns, and gives what it printed, or null where it printed more than `bound` bytes. `env` is git's environment, the daemon's own where none is given. It throws git's words where git failed, with why as their `cause`. */
 function gitBounded(cwd: string, args: string[], bound: number, env?: NodeJS.ProcessEnv): Promise<string | null> {
   return new Promise((resolve, reject) => {
     execGit(["--literal-pathspecs", ...args], { cwd, encoding: "utf8", maxBuffer: bound, env }, (error, stdout, stderr) => {
       if ((error as { code?: unknown } | null)?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") resolve(null);
-      else if (error) reject(new Error(stderr.trim() || error.message));
+      else if (error) reject(new Error(stderr.trim() || error.message, { cause: error }));
       else resolve(stdout);
     });
   });
@@ -313,14 +315,16 @@ const byBytes = (one: DiffFileEntry, other: DiffFileEntry): number => Buffer.com
  * The files a source changed, in git's order of their paths, and the two
  * sides it was read between, read now. The unstaged source lists each
  * untracked file git does not ignore as added, and each submodule a file
- * changed inside, or one Owlery could not look at (`diff-submodules.ts`). It
+ * changed inside, or one Owlery could not look at (`diff-submodules.ts`).
+ * Where a filter failed at it, `failed` holds git's words, and the files the
+ * filter converts are listed as they stand on disk (`failed-filters.ts`). It
  * throws the sentence a source that cannot be read is refused with, and one
  * that says how many files a source changed past the bound.
  */
-export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; files: DiffFileEntry[] }> {
+export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; files: DiffFileEntry[]; failed?: string }> {
   const range = await rangeOf(place, source);
   const listed = bounds.listed ?? DIFF_FILES_LISTED;
-  const printed = await onRange(place.worktree, range, (env) => gitBounded(place.worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES, env));
+  const { value: printed, failed } = await pastFailedFilters(place.worktree, (options) => onRange(place.worktree, range, (env) => gitBounded(place.worktree, [...options, "diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--"], bounds.output ?? BRANCH_OUTPUT_BYTES, env)));
   if (printed === null) throw new Error(`The source changed more files than the ${String(listed)} the Changes tab lists.`);
   const tracked = rawEntries(printed);
   const files = range.untracked ? await withSubmodules(place.worktree, tracked) : tracked;
@@ -330,7 +334,7 @@ export async function sourceFiles(place: DiffPlace, source: DiffSource, bounds: 
   if (untracked.length > 0) {
     files.push(...(await inTurns(untracked, (path) => untrackedEntry(place.worktree, path))).flatMap((entry) => (entry === null ? [] : [entry])));
   }
-  return { sides: range.sides, files: range.untracked ? files.sort(byBytes) : files };
+  return { sides: range.sides, files: range.untracked ? files.sort(byBytes) : files, ...(failed === null ? {} : { failed }) };
 }
 
 /** How many untracked files the list reads at once, so a worktree of many opens no more files than this together. */
@@ -394,17 +398,18 @@ export async function sourceFile(place: DiffPlace, source: DiffSource, path: str
 /** What one path of a source holds, as `sourceFile` reads it, with the two sides the source was read between in the same read, as `sourceFiles` gives them. The add of a line comment reads it (`daemon-line-comments.ts`), and keeps both. */
 export async function sourceFileRead(place: DiffPlace, source: DiffSource, path: string, bounds: DiffBounds = {}): Promise<{ sides: Range["sides"]; body: DiffFileBody }> {
   const range = await rangeOf(place, source);
-  const body = await onRange(place.worktree, range, (env) => bodyOf(place.worktree, range, path, bounds, env));
+  const read = (options: string[]): Promise<DiffFileBody> => onRange(place.worktree, range, (env) => bodyOf(place.worktree, range, path, bounds, options, env));
+  const body = bounds.shows === true ? (await pastFailedFilters(place.worktree, read)).value : await read([]);
   const inside = range.untracked && (body.kind === "text" || body.kind === "gone") ? await insideOf(place.worktree, path) : null;
   return { sides: range.sides, body: inside === null ? body : { kind: "text", hunks: body.kind === "text" ? body.hunks : [], submodule: inside } };
 }
 
-/** What one path holds between a source's revisions, as `sourceFile` states it, its diffs run in `env` (`onRange`). */
-async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds, env?: NodeJS.ProcessEnv): Promise<DiffFileBody> {
+/** What one path holds between a source's revisions, as `sourceFile` states it, its diffs run with git's options `options` and in `env` (`onRange`). */
+async function bodyOf(worktree: string, range: Range, path: string, bounds: DiffBounds, options: string[], env?: NodeJS.ProcessEnv): Promise<DiffFileBody> {
   // Three lines of context, whatever git's configuration sets for them.
-  const printed = await gitBounded(worktree, ["diff", ...DIFF_OPTIONS, "-U3", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
+  const printed = await gitBounded(worktree, [...options, "diff", ...DIFF_OPTIONS, "-U3", ...range.revisions, "--", path], DIFF_FILE_BYTES, env);
   if (printed === null) {
-    const counts = rawEntries((await gitBounded(worktree, ["diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES, env)) ?? "").find((entry) => entry.path === path);
+    const counts = rawEntries((await gitBounded(worktree, [...options, "diff", "--raw", "--numstat", "-z", ...DIFF_OPTIONS, ...range.revisions, "--", path], bounds.output ?? BRANCH_OUTPUT_BYTES, env)) ?? "").find((entry) => entry.path === path);
     return counts === undefined ? { kind: "gone" } : { kind: "too-large", added: counts.added, removed: counts.removed };
   }
   const files = readDiff(printed).filter((file) => file.path === path);
