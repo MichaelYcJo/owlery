@@ -233,7 +233,11 @@ export async function testsReading(paths, { desktop, top, readers = [SUITE_READE
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = process.argv.slice(2);
+  // A stage's prompt quotes the first line a listing that failed printed (`apps/desktop/src/daemon/build-stages.ts`), so the error stands on one line, before any other.
+  const files = await testsReading(paths, { desktop: DESKTOP, top: TOP }).catch((/** @type {unknown} */ error) => {
+    process.stderr.write(`${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}\n`);
+    process.exit(1);
+  });
   for (const path of paths) if (!existsSync(resolve(TOP, path))) process.stderr.write(`${path} names no file or folder of the repository: each given path is read from its top, ${TOP}.\n`);
-  const files = await testsReading(paths, { desktop: DESKTOP, top: TOP });
   for (const file of files) process.stdout.write(`${file}\n`);
 }

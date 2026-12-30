@@ -334,6 +334,23 @@ describe("the built-app files and the paths that name nothing", () => {
     expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
   });
 
+  it("prints alone, on one line, why it failed, and exits with 1, so the first line the daemon quotes in a stage's prompt names the module at fault, for a computed `import()` with no mark and for a module that does not parse, also where a given path names nothing", () => {
+    const [gate = ""] = handed("scripts/gate.mjs");
+    const module = join(TOP, gate);
+    // The command's own process reads this text in place of the gate's, a module a place of the maps names, so no file of the repository changes.
+    const failed = (text: string): { status: number | null; stdout: string; lines: string[] } => {
+      const preload = `import fs from "node:fs";\nimport { syncBuiltinESMExports } from "node:module";\nconst read = fs.readFileSync;\nfs.readFileSync = (path, ...rest) => (path === ${JSON.stringify(module)} ? ${JSON.stringify(text)} : read(path, ...rest));\nsyncBuiltinESMExports();\n`;
+      const ran = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
+      // The daemon quotes the first line that is not empty.
+      return { status: ran.status, stdout: ran.stdout, lines: ran.stderr.split("\n").filter((line) => line.trim() !== "") };
+    };
+    const computed = failed("export const later = (name) => import(name);\n");
+    expect(computed).toEqual({ status: 1, stdout: "", lines: [expect.stringMatching(/ imports modules the listing .* cannot read: import\(name\)\. Write each specifier as a literal, or mark a computed import\(\) with /u)] });
+    expect(computed.lines[0]?.startsWith(`${module} `)).toBe(true);
+    const unread = failed("export const = 1;\n");
+    expect(unread).toEqual({ status: 1, stdout: "", lines: [expect.stringContaining(`${module}:1:`)] });
+  });
+
   it("names for the app's own `package.json` each test file `PATH_READERS` declares for it and every built-app file, whose run's app folder holds its copy, and no file that reads none of it (S6 of #561)", () => {
     const lines = listingOf(handed("apps/desktop/package.json"));
     const declared = PATH_READERS["apps/desktop/package.json"].filter((file) => file.endsWith(".test.ts"));
