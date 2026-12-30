@@ -70,7 +70,8 @@ closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 
 unverified: 9
 item: Phase 5: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files that the listing prints for the phase's changed paths, but for those `trail/phases/phase-5.md` names as run
 answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
-state: open
+state: closed
+closure: ran `agentic gate` at `5c54f7982145939905fa190eaa4c974e7b4eb5a1`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
