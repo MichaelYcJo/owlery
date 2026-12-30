@@ -18,7 +18,7 @@ import { branchedWorktree, commitFile, git, temporaryRepository, writeStore } fr
 /** The limit of a git here: longer than each git of the push takes where the file answers, on a slow machine too. */
 const LIMIT_MS = 5000;
 
-it("refuses a push whose git hangs at the limit with the command and the limit, sends nothing, answers other work meanwhile, and sends the commits at the next press once the folder answers (S18)", async () => {
+it("refuses a push whose git hangs at the limit with the command and the limit, sends nothing, and sends the commits at the next press once the folder answers (S18)", async () => {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const [runDir, pipe] = [join(made.base, "run"), join(made.base, "ignores")];
