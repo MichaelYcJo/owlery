@@ -46,20 +46,21 @@ The calls of one read are counted, and a case holds each count (`test/daemon-sta
 | What the daemon waits for | What one read asks for | Calls | Time between two reads | Calls an hour, at most | Of them GraphQL / REST |
 |---|---|---|---|---|---|
 | `checks`: a check of a pull request runs | the pull request | 1 | 30 s | 120 | 120 / 0 |
+| `checks`: every check listed passed, or none is listed, and a workflow run of its last commit goes on | the pull request, the workflow runs | 2 | 30 s | 240 | 120 / 120 |
 | `merge`: a merge given to Owlery, while a check runs | the pull request, the repository | 2 | 30 s | 240 | 240 / 0 |
-| `merge`: the same, its checks passed and a workflow run of its last commit going on | the pull request, the repository, the reviews, the rules on the base, the workflow runs, the comparison with the base | 6 | 5 min | 72 | 36 / 36 |
+| `merge`: the same, its checks passed and a workflow run of its last commit going on | the pull request, the repository, the reviews, the rules on the base, the workflow runs, the comparison with the base | 6 | 30 s | 720 | 360 / 360 |
 | `release`: a release Owlery closes, while a check of its settle's pull request runs | the pull requests into the release's branch, the settle's pull request found and read | 3 | 2 min | 90 | 60 / 30 |
 | `release`: the same, while a check of the release's own pull request runs | the pull requests into the release's branch, the release's pull request | 2 | 2 min | 60 | 30 / 30 |
-| `build`: a build that waits for other work | the pull request of that work, its issue | 2 | 5 min | 24 | 24 / 0 |
+| `build`: a build that waits for other work, whose pull request's checks passed | the pull request of that work, the workflow runs, its issue | 3 | 5 min | 36 | 24 / 12 |
 
-**GitHub gives a login 5,000 REST requests an hour and 5,000 points of GraphQL an hour, each counted apart.** The rows add up over what the daemon follows. A merge given to Owlery whose check runs is the most of a row, and takes 240 of the 5,000 points, about one in twenty.
+**GitHub gives a login 5,000 REST requests an hour and 5,000 points of GraphQL an hour, each counted apart.** The rows add up over what the daemon follows. A merge given to Owlery whose listed checks passed while a workflow run goes on is the most of a row, and takes 360 of the 5,000 of each, about one in fourteen, while that run goes on.
 
 What a call costs of those limits was asked of GitHub on 2026-12-30, with `gh` 2.100.0. `gh pr view`, `gh pr list` and `gh repo view` each sent one request of GraphQL. GitHub gave a cost of 1 point for a query of each of the five kinds the table counts as GraphQL.
 
 A read can ask for more than its row says:
 
 - The pull requests into a release's branch take one REST request for each 100 of them, within one call of `gh`. This repository's `release/next` had 200 that day, which made two.
-- Every open pull request the daemon follows is read too, also one that keeps nothing: every 30 seconds while a check of it runs, and every 5 minutes otherwise.
+- Every open pull request the daemon follows is read too, also one that keeps nothing: every 30 seconds while a check of it runs, and every 5 minutes otherwise. Where the read finds that every check passed, or none listed, it reads the workflow runs of the last commit too, which is one REST request more, 12 an hour for each such pull request at rest.
 - The comments on a pull request are read once more where something on it changed since they were last read, and every 5 minutes where GitHub gives no time of its last change.
 - A pull request whose checks hold the status `inspection` as passed takes one call more, one with two check runs of one name another, and each cancelled job of a workflow run one of its own, for as long as a rerun of that run may still come.
 - A work item whose pushed branch has no open pull request makes the daemon list its repository's pull requests every 5 minutes.

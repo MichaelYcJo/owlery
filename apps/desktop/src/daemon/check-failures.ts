@@ -40,6 +40,8 @@ export interface FailureReads {
   restMs: number;
   /** When this daemon last began a read of the event's output, on the machine's clock, or undefined where it began none. */
   tried: (event: FailedCheck) => number | undefined;
+  /** The checks of the read's list that are workflow runs of the head (`run-checks.ts#RunChecks.among`), none where it is left out. */
+  ofRuns?: readonly PullRequestCheck[];
 }
 
 /**
@@ -60,7 +62,9 @@ export interface FailureReads {
  * run, the event is new, at the address and with the start of the first of
  * them, with the read's time as its `since` and its output `unread`, as the
  * later run of a check at the same head is, which GitHub gives an address of
- * its own or a start of its own. A stored event the read no longer lists
+ * its own or a start of its own. The event of a workflow run (`ofRuns`) has the
+ * output `none` from the start, so nothing is asked for it: GitHub gives such a
+ * run no text, and a check of the workflow's name would lend it its own. A stored event the read no longer lists
  * failed as its run, because the check passed, runs again or the head moved,
  * stands no more. An event owes a read of its output where
  * its output is `unread` and this daemon began no read of it, as for a new
@@ -76,7 +80,7 @@ export function failuresAfter(read: Pick<PullRequest, "head" | "list">, stored: 
     const listed = read.list.filter((each) => each.state === "failed" && each.name === check.name).map(runOf);
     const kept = stored?.find((event) => listed.some((each) => sameEvent(event, each)));
     const run = kept === undefined ? undefined : listed.find((each) => sameEvent(kept, each));
-    if (kept === undefined) events.push({ ...runOf(check), since: reads.at, output: "unread" });
+    if (kept === undefined) events.push({ ...runOf(check), since: reads.at, ...(reads.ofRuns?.includes(check) === true ? { output: "none" as const, title: null } : { output: "unread" as const }) });
     else events.push(kept.startedAt === undefined && run?.startedAt !== undefined ? { ...kept, startedAt: run.startedAt } : kept);
   }
   const owed = events.filter((event) => {

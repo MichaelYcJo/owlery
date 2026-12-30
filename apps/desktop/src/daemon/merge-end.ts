@@ -59,6 +59,12 @@ export const failedLine = (error: unknown): string => (error instanceof Error ? 
 /** The head and the checks a merge is asked at, as a key: the watch asks a merge that left the pull request open again only once they change, and a release's close asks none again at them after GitHub took one. */
 export const asksAt = (head: string, viewed: Pick<PullRequest, "list" | "listCount">): string => JSON.stringify([head, viewed.list, viewed.listCount]);
 
+/** That key of a pull request the store holds, whose merge GitHub took: GitHub's own list, without the workflow runs that stand in the stored one (`run-checks.ts`). A merge is asked only where every check GitHub lists passed, so each check there that runs or failed is such a run. */
+export function askedAt({ head, list, listCount }: Pick<PullRequest, "head" | "list" | "listCount">): string {
+  const own = list.filter(({ state }) => state !== "pending" && state !== "failed");
+  return asksAt(head, { list: own, listCount: listCount - (list.length - own.length) });
+}
+
 /** Names in backticks, one after the other. */
 const named = (checks: readonly RequiredCheck[]): string => [...new Set(checks.map(({ context }) => `\`${context}\``))].join(", ");
 

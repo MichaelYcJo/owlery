@@ -89,8 +89,8 @@ async function oneRead(d: Daemon, gh: ReturnType<typeof counted>, waits: readonl
   }
 }
 
-/** A daemon on two work items: the first with the pull request #1, whose check `build` is as `checks` says, and the second, whose build waits for it where `waits` says, and which rests on nothing otherwise. */
-async function followed(checks: "SUCCESS" | null, waits: boolean) {
+/** A daemon on two work items: the first with the pull request #1, whose check `build` is as `checks` says and whose head has the workflow runs `runs` answers, and the second, whose build waits for it where `waits` says, and which rests on nothing otherwise. */
+async function followed(checks: "SUCCESS" | null, waits: boolean, runs = '{"total_count":0,"workflow_runs":[]}') {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-stay-calls-")));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const [repo, runDir] = [join(base, "repo"), join(base, "run")];
@@ -114,7 +114,7 @@ async function followed(checks: "SUCCESS" | null, waits: boolean) {
   Object.assign(store.repositories[0]!.workItems[0]!, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "pending", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false } });
   if (waits) Object.assign(store.repositories[0]!.workItems[1]!, { chain: { state: "rested", says: "The build waits.", stages: [], since: 1, waits: "prerequisites", waitsFor: [] } });
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  const answers = standIn(join(base, "gh"), [`case "$1 $2 $*" in "pr view "*) echo '${viewWith(at, [["build", checks]])}' ;; *reviewThreads*) echo '${NO_WRITING}' ;; "api graphql"*) echo '${OPEN_ISSUE}' ;; *) exit 97 ;; esac`].join("\n"));
+  const answers = standIn(join(base, "gh"), [`case "$1 $2 $*" in "pr view "*) echo '${viewWith(at, [["build", checks]])}' ;; *reviewThreads*) echo '${NO_WRITING}' ;; "api graphql"*) echo '${OPEN_ISSUE}' ;; *"/actions/runs?"*) echo '${runs}' ;; *) exit 97 ;; esac`].join("\n"));
   const gh = counted(answers);
   const { daemon: d } = await daemon({ runDir, worktreesRoot: join(base, "worktrees"), gh: [answers], now: () => NOW, releaseClose: true, ...APART });
   return { d, gh };
@@ -130,9 +130,14 @@ describe("the calls of gh one read of each wait makes, by which a staying daemon
     expect(hourly(PR_POLL_MS)).toBe(120);
   });
 
-  it("asks for the pull request a build waits for and for that one's issue", async () => {
+  it("asks for the pull request and the runs of its last commit where a workflow run alone goes on, as often as for a check that runs (#2128)", async () => {
+    const { d, gh } = await followed("SUCCESS", false, RUNS);
+    expect(await oneRead(d, gh, [{ is: "checks", workItemId: 1 }])).toEqual(["the pull request", "the workflow runs"]);
+  });
+
+  it("asks for the pull request a build waits for, for the runs of its last commit once its checks passed, and for that one's issue", async () => {
     const { d, gh } = await followed("SUCCESS", true);
-    expect(await oneRead(d, gh, [{ is: "build", workItemId: 2 }])).toEqual(["the issue", "the pull request"]);
+    expect(await oneRead(d, gh, [{ is: "build", workItemId: 2 }])).toEqual(["the issue", "the pull request", "the workflow runs"]);
     expect(hourly(PR_REST_POLL_MS)).toBe(12);
   });
 
@@ -156,7 +161,8 @@ describe("the calls of gh one read of each wait makes, by which a staying daemon
     );
     w.c.socket.close();
     const merge = { is: "merge", workItemId: w.first.id } as const;
-    expect(await oneRead(w.d, gh!, while_ === "a check runs" ? [{ is: "checks", workItemId: w.first.id }, merge] : [merge])).toEqual(asks);
+    // A workflow run that goes on is a check that runs too, so either way the next read comes at the short time (#2128).
+    expect(await oneRead(w.d, gh!, [{ is: "checks", workItemId: w.first.id }, merge])).toEqual(asks);
   });
 
   it.each([

@@ -2,7 +2,7 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, its address, or null where GitHub gave none, and its run's start, the text `gh pr view --json statusCheckRollup` prints as the entry's `startedAt`, as printed, the zero date of a run that has not begun among them, and absent where the entry gives none as text. For a commit status the start is when its newest status was posted, so a status posted again has a start of its own. */
+/** One check of a pull request, as GitHub last listed it, or a workflow run of its head that counts as one (`daemon/head-runs.ts#runChecksOf`), which GitHub's list does not hold: its name, the workflow's for a run, its state read into one of five, its address, or null where GitHub gave none, and its run's start, the text `gh pr view --json statusCheckRollup` prints as the entry's `startedAt`, as printed, the zero date of a run that has not begun among them, and absent where the entry gives none as text. For a commit status the start is when its newest status was posted, so a status posted again has a start of its own, and for a workflow run it is when its last attempt began. */
 export interface PullRequestCheck {
   name: string;
   state: "pending" | "passed" | "failed" | "skipped" | "neutral";
@@ -129,11 +129,11 @@ export interface PullRequest {
   head: string;
   /** The commit the pull request stage, a person's press or the send of marks (`pull-request-follow.ts#PullRequestFollow.send`) last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`, and for an archived work item `archived-pull-request.ts#ArchivedPullRequest.adopt`), the empty string until the daemon has written the inspection cleared at its head into the body, which it begins for no archived work item, and then that head; for a pull request a person opened and merged, which the daemon found right before it would open one (`daemon/merged-meanwhile.ts#MergedMeanwhile.beforeCreate`) or at the look (`MergedMeanwhile.adopt` there), the empty string where the work item stored none at its address; and for a cleared head the person pushed, whose body the watch rewrote (`pull-request-follow.ts#PullRequestFollow.follow`), that head. */
   pushed: string;
-  /** The result of its checks, the newest run of each check read alone: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
+  /** The result of the checks in `list` and of those it was cut before, the newest run of each check read alone: `none` where there is none, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
-  /** Its checks, 50 at most. */
+  /** Its checks, 50 at most. Where the pull request is open and none that GitHub lists runs or failed, the workflow runs of its head that have not ended, or ended without passing, stand among them (`daemon/run-checks.ts`). */
   list: PullRequestCheck[];
-  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check, nor a check run of `INSPECTION_CHECK` where a commit status of that name stands (`daemon/pull-request-checks.ts#newestRuns`). */
+  /** How many checks GitHub listed in all, with the workflow runs that stand in `list`, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check, nor a check run of `INSPECTION_CHECK` where a commit status of that name stands (`daemon/pull-request-checks.ts#newestRuns`). */
   listCount: number;
   /** The daemon's clock at the last read that succeeded. */
   readAt: number;
@@ -245,7 +245,8 @@ export interface CommentPlace {
  * different values and a client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
- * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
+ * asks for with `readCheckOutput`, `none` where GitHub gave no text or the
+ * event is a workflow run's, of which none is asked, and
  * `unread` where no read of its text has succeeded. `title` is the title of
  * the output of the check run that read matched, as GitHub's REST answer
  * gives it in `output.title`, or the description of the commit status it

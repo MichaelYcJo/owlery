@@ -468,6 +468,11 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
     expect(withFailedRead(before, read, failed(), null)).toBe(read);
   });
 
+  it("keeps the hold of a merge the queue let go where a workflow run of the head began or ended since the stored read, though it stands among the checks (#2128 A22)", () => {
+    const run = (state: "pending" | "failed"): Partial<PullRequest> => ({ checks: state, list: [{ name: "check", state, link: null }], listCount: 1 });
+    for (const [before, now] of [[{}, run("pending")], [run("pending"), {}], [run("pending"), run("failed")]] as const) expect(withFailedRead(held("queue", before), { ...READ, ...now }, failed(), null).personHold).toBe("queue");
+  });
+
   it("keeps a draft that is still one, and a branch no read of the clone found", () => {
     expect(withFailedRead(held("draft", { draft: true }), { ...READ, draft: true }, failed(), null).personHold).toBe("draft");
     expect(withFailedRead(held("branch"), READ, failed(["folder"]), null).personHold).toBe("branch");

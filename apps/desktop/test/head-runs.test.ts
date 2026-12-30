@@ -3,11 +3,12 @@
 // #918's H3): whether the newest run of each workflow ended and passed, from
 // answers of the form the frame's probe of #1326's head printed, and the one
 // call of the person's `gh` that reads them, given here as a function that
-// answers the call and notes it, so no case starts a command; and whether a
-// run of the head has still to end, which the turn of a base reads (#1903).
+// answers the call and notes it, so no case starts a command; which runs count
+// among the pull request's checks, and as what (#2128 H2); and whether a run
+// of the head has still to end, which the turn of a base reads (#1903).
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
-import { headRunsOf, readHeadRuns, readRunUnended, runUnended } from "../src/daemon/head-runs";
+import { headRunsOf, readHeadRuns, readRuns, readRunUnended, runChecksOf, runUnended } from "../src/daemon/head-runs";
 
 const HEAD = "b".repeat(40);
 
@@ -84,7 +85,48 @@ describe("whether every run of the head ended and passed (H3)", () => {
   });
 });
 
+describe("the runs that count among the pull request's checks (#2128 H2)", () => {
+  const at = (id: number): string => `https://github.com/owner/project/actions/runs/${String(id)}`;
+  /** The checks an answer of these runs counts for, each as its name and state. */
+  const counted = (...runs: unknown[]): string[] | undefined => runChecksOf(answer(runs))?.map(({ name, state }) => `${name} ${state}`);
+
+  it("counts a run that has not ended as a check that runs, each status of one that has not among them, and one that ended without passing as a check that failed, one GitHub could not start among them", () => {
+    for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) expect(counted(run(1, 10, "check", status, null)), status).toEqual(["check pending"]);
+    for (const conclusion of ["startup_failure", "failure", "cancelled", "timed_out", "stale", null]) expect(counted(run(1, 10, "check", "completed", conclusion)), String(conclusion)).toEqual(["check failed"]);
+  });
+
+  it("counts none that passed, and none that waits for a person's approval, as its status or as its conclusion", () => {
+    expect(counted(run(1, 10, "check", "completed", "success"), run(2, 11, "docs", "completed", "neutral"), run(3, 12, "inspection", "completed", "skipped"))).toEqual([]);
+    expect(counted(run(1, 10, "check", "action_required", null), run(2, 11, "docs", "completed", "action_required"))).toEqual([]);
+    expect(counted()).toEqual([]);
+  });
+
+  it("counts of one workflow's runs for one event the newest alone as failed, and each that has not ended as one that runs, an older one among them (A21)", () => {
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "completed", "cancelled"))).toEqual([]);
+    expect(counted(run(2, 10, "check", "completed", "failure"), run(1, 10, "check", "completed", "cancelled"))).toEqual(["check failed"]);
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "in_progress", null))).toEqual(["check pending"]);
+    // Two events of one workflow are two runs that each say something.
+    expect(counted(run(2, 10, "check", "completed", "success"), run(1, 10, "check", "completed", "failure", { event: "push" }))).toEqual(["check failed"]);
+  });
+
+  it("gives each the workflow's name, the run's address and the time its last attempt began, by which a run that failed twice at one address is told apart, and leaves out what GitHub does not give", () => {
+    expect(runChecksOf(answer([run(7, 10, "check", "completed", "startup_failure", { html_url: at(7), run_started_at: "2026-12-15T15:00:00Z", created_at: "2026-12-15T14:00:00Z" })]))).toEqual([{ name: "check", state: "failed", link: at(7), startedAt: "2026-12-15T15:00:00Z" }]);
+    expect(runChecksOf(answer([run(7, 10, "", "queued", null, { run_started_at: null })]))).toEqual([{ name: "workflow 10", state: "pending", link: null }]);
+  });
+
+  it("gives none, and says so apart from a head with no run, where the answer lists fewer runs than stand or is none Owlery reads (A15)", () => {
+    for (const bad of [undefined, {}, answer([], 101), answer([null]), { total_count: 0 }]) expect(runChecksOf(bad), JSON.stringify(bad)).toBeNull();
+  });
+});
+
 describe("the read of the runs through the person's gh (H3)", () => {
+  it("gives a merge's judgment and the checks the runs count for from one call, and no checks where the call fails or prints no JSON (#2128 H2, A15)", async () => {
+    const read = gh(answer([run(1, 10, "check", "queued", null)]));
+    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })] });
+    expect(read.calls).toHaveLength(1);
+    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null });
+  });
+
   it("asks the runs of the head by its whole id, 100 to a page, and reads its answer", async () => {
     const read = gh(answer([run(1, 10, "check", "completed", "success")]));
     expect(await readHeadRuns(read, HEAD)).toEqual({ ended: true, why: null });

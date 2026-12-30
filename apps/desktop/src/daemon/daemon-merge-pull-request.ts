@@ -51,6 +51,7 @@ import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
+import { runChecks } from "./run-checks";
 import { type BaseTestRunner, baseTestRunner } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -210,7 +211,8 @@ export class MergePullRequestSubject {
     try {
       const answer = await viewPullRequestUpdated(cli, stored.url, reads ? (into) => baseTestRunner(item, into) : undefined);
       const { inspected: _, ...fields } = answer.viewed;
-      viewed = fields;
+      // What this press stores is what the window says of the checks until the watch reads again. The press judges the merge by neither.
+      ({ read: viewed } = await runChecks(cli).among(fields));
       runner = answer.runner;
     } catch (error) {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);

@@ -52,8 +52,10 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     expect([exits, stored(w)]).toEqual([[], ["merged", "open"]]);
     writeFileSync(join(folder, "shown"), "");
     await exit(exits);
-    expect([exits, program.said()]).toEqual([["wait limit"], [[{ title: w.second.title, body: STOPPED_WAITING.merge }]]]);
-    expect(program.runs()[0]!.map(({ id }) => id.split(":")[3])).toEqual([`work-item/${String(w.second.id)}`]);
+    // The last read also finds the workflow run of each head over, which finishes both, and says so beside the wait that stopped.
+    const told = program.runs().flat().filter(({ body }) => body !== "Finished");
+    expect([exits, told.map(({ title, body }) => ({ title, body }))]).toEqual([["wait limit"], [{ title: w.second.title, body: STOPPED_WAITING.merge }]]);
+    expect(told.map(({ id }) => id.split(":")[3])).toEqual([`work-item/${String(w.second.id)}`]);
   });
 
   /** Ends the daemon's stay for the merges of both work items at the limit, with the program for notifications given, the first work item muted where the case says, and gives the lines the daemon wrote to its log of what was not shown. */

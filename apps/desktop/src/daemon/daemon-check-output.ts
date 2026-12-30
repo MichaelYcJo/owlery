@@ -9,7 +9,7 @@
 // the reads owed at its turn's end; the root reaches it through that subject
 // alone.
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { FailedCheck, PullRequest } from "../shared/protocol-github";
+import type { FailedCheck, PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import { eventKey, failuresAfter, sameEvent, withFailures, withOutput } from "./check-failures";
 import { type CheckOutputRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
 import { type GitHubCli, ghCall } from "./github";
@@ -49,11 +49,11 @@ export class CheckOutputSubject {
     this.outputs = new KeptOutputs(runDir);
   }
 
-  /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. */
-  judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest): { read: PullRequest; owed: OwedOutputs } {
+  /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. `ofRuns` names the checks of the read that are workflow runs, whose failure has no text (`run-checks.ts`). */
+  judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest, ofRuns: readonly PullRequestCheck[]): { read: PullRequest; owed: OwedOutputs } {
     const tries = this.outputTries.get(workItemId);
     const clock = Date.now();
-    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.uses.restMs(), tried: (event) => tries?.get(eventKey(event)) });
+    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.uses.restMs(), tried: (event) => tries?.get(eventKey(event)), ofRuns });
     return { read: withFailures(read, events), owed: { events: owed, clock } };
   }
 
