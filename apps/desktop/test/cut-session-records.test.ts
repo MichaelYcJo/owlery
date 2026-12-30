@@ -14,6 +14,7 @@ import { CUT_COMMITS_UNREAD_GROUNDS, CUT_RECORDS_GROUNDS, CUT_RECORDS_UNREAD_GRO
 import { CutStageFilesSubject } from "../src/daemon/cut-stage-files";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { routingRenamed } from "../src/daemon/renamed-routing";
+import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { declaredBranch } from "../src/daemon/routing-declaration";
 import { dropRunFiles } from "../src/daemon/run-files-kept";
 import { HeldRecords, RECORDS_HEAVY, stageRecords } from "../src/daemon/session-record";
@@ -125,9 +126,11 @@ describe("putting back what a cut stage's session did to the records (#2037)", (
     const on = await cutSession(forges, greets);
     const signsNoMore = signsThrough(on.repo, REFUSES);
     await expect(on.stage()).rejects.toThrow(/^Owlery did not record what a stage that the daemon's end cut left: .*the signer refuses/u);
-    expect([await on.merge(), on.decided().length, on.left(), on.texts()]).toEqual([expect.stringContaining("the signer refuses"), 2, true, "held"]);
+    // Where git signs, the act also tells of the session's commit, which bears no signature.
+    const told = (): number => on.decided().filter((decided) => decided !== UNSIGNED_DECIDED).length;
+    expect([await on.merge(), told(), on.decided().length, on.left(), on.texts()]).toEqual([expect.stringContaining("the signer refuses"), 2, 3, true, "held"]);
     signsNoMore();
-    expect([await on.stage(), on.decided().length, on.commits().length, on.atHead(DECISIONS).includes("Ship it."), status(on.repo), on.texts()]).toEqual([true, 2, 3, false, [], "nothing"]);
+    expect([await on.stage(), told(), on.commits().length, on.atHead(DECISIONS).includes("Ship it."), status(on.repo), on.texts()]).toEqual([true, 2, 3, false, [], "nothing"]);
   });
 
   it("commits none of the session's text where the worktree holds it again: after a checkout of the files over a refused commit, and after a first look while the worktree stood on another commit (S7)", async () => {
