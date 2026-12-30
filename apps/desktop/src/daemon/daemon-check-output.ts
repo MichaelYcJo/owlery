@@ -9,11 +9,12 @@
 // the reads owed at its turn's end; the root reaches it through that subject
 // alone.
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { FailedCheck, PullRequest } from "../shared/protocol-github";
+import type { FailedCheck, PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import { eventKey, failuresAfter, sameEvent, withFailures, withOutput } from "./check-failures";
 import { type CheckOutputRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
 import { type GitHubCli, ghCall } from "./github";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
+import type { RunsKept } from "./run-checks";
 
 /** The failed-check events a read owes a read of the output of, and the machine's clock they were judged at. */
 export interface OwedOutputs {
@@ -29,6 +30,8 @@ export interface CheckOutputUses {
   cli: (held: { repository: StoredRepository; item: StoredWorkItem }) => Promise<GitHubCli>;
   /** How long an output whose read did not succeed waits before it is owed again (`prRestPollMs`). */
   restMs: () => number;
+  /** The workflow runs GitHub last gave of each pull request's head (`run-checks.ts#RunsKept`). */
+  runs: Pick<RunsKept, "at">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends every client the lists, after any change of a work item. */
@@ -49,11 +52,11 @@ export class CheckOutputSubject {
     this.outputs = new KeptOutputs(runDir);
   }
 
-  /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. */
-  judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest): { read: PullRequest; owed: OwedOutputs } {
+  /** The read with the failed-check events that stand after it, given those the work item stored, and those of them that owe a read of their output (`check-failures.ts#failuresAfter`) with the machine's clock they were judged at, a new event's `since` being the read's time. `ofRuns` names the checks of the read that are workflow runs, whose failure has no text (`run-checks.ts`), and `runs` what GitHub last gave of its head's. */
+  judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest, ofRuns: readonly PullRequestCheck[]): { read: PullRequest; owed: OwedOutputs } {
     const tries = this.outputTries.get(workItemId);
     const clock = Date.now();
-    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.uses.restMs(), tried: (event) => tries?.get(eventKey(event)) });
+    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.uses.restMs(), tried: (event) => tries?.get(eventKey(event)), ofRuns, ofHead: this.uses.runs.at(workItemId, read.head) ?? [] });
     return { read: withFailures(read, events), owed: { events: owed, clock } };
   }
 

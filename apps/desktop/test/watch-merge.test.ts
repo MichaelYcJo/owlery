@@ -184,14 +184,17 @@ describe("the watch's merge of a delegated pull request", () => {
   it("holds the merge while a workflow run of the head has not ended, naming the workflow, and where it failed, and merges at the first read after it ended and passed (A5)", async () => {
     const run = (status: string, conclusion: string | null) => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status, conclusion, run_started_at: "2026-12-16T10:00:00Z" }] });
     const w = await watching((gh) => gh.set("runs", run("in_progress", null)));
+    const checks = () => w.c.workItem(w.first.id)?.pullRequest?.checks;
     const says = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.";
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === says ? true : undefined));
     // One that failed runs again only where a person asks for it, and one under way ends by itself (#2017, round 2).
     const waits = w.c.workItem(w.first.id)?.pullRequest?.heldForPerson;
+    // The word of the checks follows the run beside the hold, as the lists show both (#2128).
+    expect(checks()).toBe("pending");
     w.gh.set("runs", run("completed", "failure"));
     w.c.send({ type: "readLists", requestId: 6 });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === "The workflow check concluded failure on the pull request's head, so Owlery does not merge it until that workflow passes there." ? true : undefined));
-    expect([waits, w.c.workItem(w.first.id)?.pullRequest?.heldForPerson]).toEqual([undefined, true]);
+    expect([waits, w.c.workItem(w.first.id)?.pullRequest?.heldForPerson, checks()]).toEqual([undefined, true, "failed"]);
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
     w.gh.set("runs", run("completed", "success"));
     w.c.send({ type: "readLists", requestId: 7 });
@@ -356,7 +359,7 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
   /** Each hold the lists the client got gave the pull request of the work item, in their order, but for the sentence of a merge no read has judged yet. */
   const saidOf = (w: Awaited<ReturnType<typeof watching>>, workItemId: number): string[] => w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === workItemId && pullRequest?.held && pullRequest.held !== NEXT_READ_SAYS ? [pullRequest.held] : [])) : []));
 
-  it("holds each merge with the release's sentence and version, asks GitHub for no review, rule, run or comparison of it, and keeps the hold though the read of the close fails; a press of Merge goes through, and a merge on GitHub is recorded, each with no hold left (A1, A3, A7)", async () => {
+  it("holds each merge with the release's sentence and version, asks GitHub for no review, rule or comparison of it, and keeps the hold though the read of the close fails; a press of Merge goes through, and a merge on GitHub is recorded, each with no hold left (A1, A3, A7)", async () => {
     const w = await watching(undefined, {}, holding);
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD && w.c.workItem(id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
     const failed = await w.c.until(() => (latestRelease(w.c.messages)?.close?.says?.includes("exited with code 97") === true ? latestRelease(w.c.messages) : undefined));
@@ -364,7 +367,7 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.message("done", (m) => m.requestId === 7);
     expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", held: HELD, releaseHold: "0.8.0" });
-    expect(w.gh.calls().filter((call) => call.includes(" pr merge ") || call.includes("/compare/") || call.includes("/rules/") || call.includes("/actions/runs") || call.includes("query MergeReviews("))).toEqual([]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge ") || call.includes("/compare/") || call.includes("/rules/") || call.includes("query MergeReviews("))).toEqual([]);
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     w.gh.set("merged-2");

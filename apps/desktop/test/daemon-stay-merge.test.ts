@@ -15,7 +15,7 @@ import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world
 import { client, standing } from "./chain-run";
 import { head } from "./chain-work-item";
 import { git } from "./repositories";
-import { exit, leaves, NO_EXIT, pullRequests, RUNS, type Run, stored, staying, waits } from "./stay-merges";
+import { exit, leaves, mergeWaits, NO_EXIT, pullRequests, type Run, RUNS, staying, stored, waits } from "./stay-merges";
 import { pause, until } from "./waits";
 import { cleanups, reviewsOf, watching } from "./watch-merge-cases";
 import { world } from "./worlds";
@@ -53,7 +53,8 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
     await pause(NO_EXIT, "no exit while a workflow run goes on");
     w.gh.set("pending-1");
-    await until(() => (waits(w.run).some(({ is }) => is === "checks") ? true : undefined), "the read of the check that runs");
+    // The run counts as a check that runs too, so the check's own entry says that a read saw it.
+    await until(() => (pullRequests(w.run)[0]?.list.some(({ name, state }) => name === "inspection" && state === "pending") === true ? true : undefined), "the read of the check that runs", { read: () => pullRequests(w.run)[0]?.list });
     // A read that saw the check pass would merge once the run is over, so the run ends only after a read of the check.
     w.gh.unset("running-1");
     await pause(NO_EXIT, "no exit while a check runs");
@@ -81,7 +82,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     const { exits, options } = staying();
     const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
     await leaves(w, w.first.id, w.second.id);
-    const unsettled = () => until(() => (waits(w).length === 2 && waits(w).every((wait) => wait.is === "merge" && wait.unsettled === true) ? true : undefined), "the reads that did not judge the merges", { read: () => waits(w) });
+    const unsettled = () => until(() => (mergeWaits(w).length === 2 && mergeWaits(w).every((wait) => "unsettled" in wait) ? true : undefined), "the reads that did not judge the merges", { read: () => waits(w) });
     for (const fails of ["repo-fails", "view-fails"]) {
       const files = fails === "repo-fails" ? [fails] : [w.first, w.second].map(({ id }) => `${fails}-${String(id)}`);
       for (const file of files) w.gh.set(file);
@@ -103,11 +104,14 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     const w = await watching(({ set }) => set("runs", RUNS), {}, null, true, options);
     await leaves(w, w.first.id, w.second.id);
     w.gh.set(`draft-${String(w.first.id)}`);
-    await until(() => (waits(w).length === 1 ? true : undefined), "the read that finds the first a draft");
+    await until(() => (mergeWaits(w).length === 1 ? true : undefined), "the read that finds the first a draft");
     // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
     await pause(NO_EXIT, "no exit while the second merge is on its way");
     expect(exits).toEqual([]);
     w.gh.set(`draft-${String(w.second.id)}`);
+    await until(() => (mergeWaits(w).length === 0 ? true : undefined), "the read that finds the second a draft");
+    // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
+    w.gh.unset("runs");
     await exit(exits);
     expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
   });
@@ -124,6 +128,9 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
         git(worktree, "commit", "--quiet", "-m", "fix: by hand");
       }
     }
+    await until(() => (mergeWaits(w).length === 0 ? true : undefined), "the reads that find each merge waits for the person");
+    // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
+    w.gh.unset("runs");
     await exit(exits);
     // Neither hold is one `personHold` names, which would end the wait without the review or the inspection.
     expect(pullRequests(w).map((pullRequest) => pullRequest?.personHold)).toEqual([undefined, undefined]);
@@ -147,8 +154,8 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
   it("holds no wait for a work item whose id is free for a new one", async () => {
     const w = await watching(({ set }) => set("runs", RUNS));
     // Settled waits, since one no read has judged is read from the store and the branch, and not from what the drop lets go.
-    await until(() => (waits(w).filter((wait) => !("unsettled" in wait)).length === 2 ? true : undefined), "the wait for each merge that a read judged");
+    await until(() => (mergeWaits(w).filter((wait) => !("unsettled" in wait)).length === 2 ? true : undefined), "the wait for each merge that a read judged");
     w.d["parts"].workItems.dropWorkItems(new Set([w.first.id]));
-    expect(waits(w)).toEqual([{ is: "merge", workItemId: w.second.id }]);
+    expect(mergeWaits(w)).toEqual([{ is: "merge", workItemId: w.second.id }]);
   });
 });

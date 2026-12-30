@@ -237,7 +237,7 @@ describe("the stand-in for gh", () => {
     expect([["api", "graphql"], ["api", "repos/owner/project/pulls"], ["api", "repos/owner/project/check-runs/21"], ["run", "list"], ["pr", "repo"]].map(callKind)).toEqual([null, null, null, null, null]);
   });
 
-  it("answers the reads a merge takes where the case set no answer, with no rule, no workflow run, the head at the base's tip and no review, keys each by its kind, and answers a read as the case set it", async () => {
+  it("answers the reads a merge takes where the case set no answer, with no rule, no workflow run, the head at the base's tip and no review, keys each by its kind, answers a read as the case set it, and lists the read of the workflow runs apart from the calls (#2128)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = ghStandIn(cleanups, made.base);
@@ -262,7 +262,7 @@ describe("the stand-in for gh", () => {
     gh.answer("compare", { out: '{"behind_by":3}' });
     gh.answer("reviews", { out: "{}" });
     expect([await run(reads[2] ?? []), await run(reads[3] ?? [])]).toEqual(['{"behind_by":3}', "{}"]);
-    expect(gh.calls()).toEqual([...reads, reads[2], reads[3]]);
+    expect([gh.calls(), gh.runReads()]).toEqual([[reads[0], reads[2], reads[3], reads[2], reads[3]], [reads[1]]]);
   });
 
   it("answers the read of an issue a build waits for with an open one that nothing closes where the case set no answer, then as the case set it, and lists it apart from the calls (#2017)", async () => {
@@ -283,7 +283,7 @@ describe("the stand-in for gh", () => {
     const gh = ghStandIn([], made.base);
     const code = await new Promise<number | null>((resolve) => spawn(gh.gh[0], ["api", "repos/owner/project/check-runs/21"], { cwd: made.repo }).on("close", resolve));
     expect(code).toBe(97);
-    expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch, and the gh api graphql of a pull request's reviews");
+    expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules or of a commit's comparison with a branch, and the gh api graphql of a pull request's reviews");
   });
 
   it("answers a call that the count names with the answer that stood then, whole, when the case sets the next answer once `calls` lists it, and the next call with the next answer", async () => {

@@ -51,6 +51,7 @@ import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
+import type { RunsKept } from "./run-checks";
 import { type BaseTestRunner, baseTestRunner } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -80,6 +81,8 @@ export interface MergePullRequestUses {
   broadcastInbox: () => void;
   /** The turns of the daemon's merges into each base, which the watch's merges take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
+  /** The workflow runs GitHub last gave of each pull request's head (`daemon-pull-request.ts#PullRequestSubject.runs`). */
+  runs: Pick<RunsKept, "reader">;
   /** Tells what a stage left that the daemon's end cut or whose commit still waits, before the merge is asked (`cut-stage-files.ts#CutStageFilesSubject.beforeMerge`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge">;
   /** Runs an act in a worktree's turn where that turn is free (`daemon-word.ts#WordSubject.inFreeWorktree`). */
@@ -210,7 +213,8 @@ export class MergePullRequestSubject {
     try {
       const answer = await viewPullRequestUpdated(cli, stored.url, reads ? (into) => baseTestRunner(item, into) : undefined);
       const { inspected: _, ...fields } = answer.viewed;
-      viewed = fields;
+      // What this press stores is what the window says of the checks until the watch reads again. The press judges the merge by neither.
+      ({ read: viewed } = await this.uses.runs.reader(cli, item.id).among(fields));
       runner = answer.runner;
     } catch (error) {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);

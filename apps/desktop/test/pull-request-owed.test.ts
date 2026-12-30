@@ -108,6 +108,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     const failed = { ended: false, reason: "failed", why: "The workflow check concluded failure on the pull request's head." } as const;
     const unread = { method: null, why: "Owlery could not read the rules for release/x." } as const;
     expect([mergeOwed(given({ reads: { ...READS, runs: failed } })), mergeOwed(given({ reads: { ...READS, method: unread } })), mergeOwed(given({ reads: { ...READS, runs: { ...failed, reason: "unread" } } }))]).toEqual([{ owed: false, why: failed.why, ...waits("check") },{ owed: false, why: unread.why, readFailed: true }, { owed: false, why: failed.why, readFailed: true }]);
+    expect(mergeOwed(given({ reads: { ...READS, runs: { ...failed, reason: "base" } } }))).toEqual({ owed: false, why: failed.why, ...waits("check") });
     expect(mergeOwed(given({ reads: { ...READS, method, runs, tip } }))).toEqual({ owed: false, why: `${method.why} Allow one on GitHub, and Owlery judges the merge again.`, ...waits("method") });
     expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why, tip: true });
   });
