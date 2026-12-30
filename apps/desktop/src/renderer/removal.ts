@@ -6,14 +6,15 @@
 // chain the archive ends, its delete with the dialog that names what would
 // be lost, and the dialog that asks before the daemon ends, for a restart or
 // for a complete quit, at a choice of the application menu, whose press
-// hands each unsaved edit to the daemon before the end. What each says is
+// hands each unsaved edit to the daemon before the end, and which offers the
+// daemon's end by force once the daemon did not hear it. What each says is
 // ./view/removal's.
 import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
@@ -56,6 +57,10 @@ let deleteLossRequest: number | undefined;
 let deletion: ReturnType<typeof archivalOf> | undefined;
 // What the dialog that asks before the daemon ends is open for: a restart, or a complete quit.
 let ending: DaemonEnd | undefined;
+// The process of a daemon that did not hear the end the dialog asked for, which the dialog then offers to end by force.
+let silent: number | undefined;
+// How often the dialog was opened, so an answer to a press of an earlier opening changes nothing in a later one.
+let openings = 0;
 
 /**
  * Draws what the removal's dialog names, from the daemon's lists as they are
@@ -445,12 +450,14 @@ function archiveNamed(): void {
   ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }));
 }
 
-/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
+/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, or for a daemon that did not hear either, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
 export function showDaemonEnding(): void {
   if (ending === undefined) return;
-  const words = daemonEnding(ending);
+  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent);
   byId("daemon-head").textContent = words.head;
   byId("daemon-says").textContent = words.says;
+  byId("daemon-loses").textContent = words.loses;
+  byId("daemon-loses").hidden = words.loses === "";
   DAEMON.button.textContent = words.button;
   drawSessions("daemon-sessions", runningSessions(held.workItems, held.archived, held.sessions, held.headless, held.paneKinds));
 }
@@ -464,6 +471,8 @@ export function showDaemonEnding(): void {
 function openDaemonEnding(chosen: DaemonEnd): void {
   if (!opened(DAEMON)) return;
   ending = chosen;
+  silent = undefined;
+  openings += 1;
   showDaemonEnding();
   byId("daemon-cancel").focus();
 }
@@ -476,19 +485,31 @@ function openDaemonEnding(chosen: DaemonEnd): void {
  * dialog. After a restart the window reloads at once: the load finds no
  * daemon and starts the one of the running build. After a complete quit the
  * app quits, and the window with it.
+ *
+ * Where the daemon did not hear the end, the dialog says so and offers the end
+ * by force, with the keyboard back on the button that ends nothing, and the
+ * next press asks for that. It hands no edit over again: the daemon was sent
+ * each at the first press. Where the person closed the dialog meanwhile,
+ * nothing is offered.
  */
 function endDaemon(): void {
-  const then = ending;
+  const [then, by, opening] = [ending, silent, openings];
   if (then === undefined) return;
   DAEMON.error.textContent = "";
   DAEMON.button.disabled = true;
-  void handedOverBeforeEnd().then(async () => {
-    const refusal = await window.owlery.endDaemon(then);
-    if (refusal === null) {
+  void (by === undefined ? handedOverBeforeEnd() : Promise.resolve()).then(async () => {
+    const answer = await window.owlery.endDaemon(then, by);
+    if (answer === null) {
       if (then === "restart") window.location.reload();
       return;
     }
-    DAEMON.error.textContent = refusal;
+    if (opening !== openings) return;
+    if (typeof answer === "string") DAEMON.error.textContent = answer;
+    else if (daemonDialog.open) {
+      silent = answer.held;
+      showDaemonEnding();
+      byId("daemon-cancel").focus();
+    }
     DAEMON.button.disabled = false;
   });
 }

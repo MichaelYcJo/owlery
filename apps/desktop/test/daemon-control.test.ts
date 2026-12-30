@@ -1,6 +1,7 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
 import { daemonControl } from "../src/main/daemon-control";
+import { DaemonHeld } from "../src/main/held-daemon";
 
 /** A promise a case settles by hand. */
 function gate(): { promise: Promise<void>; open: () => void; fail: (error: Error) => void } {
@@ -13,7 +14,7 @@ function gate(): { promise: Promise<void>; open: () => void; fail: (error: Error
   return { promise, open, fail };
 }
 
-/** A control whose start, stop and quit note each call, in order. Each stop waits on the gate the case gave it, in the order given. */
+/** A control whose start, stop, end by force and quit note each call, in order. Each stop waits on the gate the case gave it, in the order given. */
 function recorded(stops: Promise<void>[] = []): { calls: string[]; control: ReturnType<typeof daemonControl<string>> } {
   const calls: string[] = [];
   const control = daemonControl({
@@ -25,6 +26,10 @@ function recorded(stops: Promise<void>[] = []): { calls: string[]; control: Retu
       calls.push("stop");
       await (stops.shift() ?? Promise.resolve());
       calls.push("stopped");
+    },
+    force: async (pid) => {
+      calls.push(`force ${String(pid)}`);
+      await (stops.shift() ?? Promise.resolve());
     },
     quit: () => void calls.push("quit"),
   });
@@ -65,6 +70,7 @@ describe("daemonControl", () => {
         return "found";
       },
       stop: async () => void calls.push("stop"),
+      force: async () => void calls.push("force"),
       quit: () => void calls.push("quit"),
     });
     const asked = control.daemon();
@@ -117,6 +123,28 @@ describe("daemonControl", () => {
   it.each([undefined, null, "", "stop", "Restart", 1, { then: "quit" }])("stops nothing and quits nothing at a request that names neither a restart nor a quit: %j", async (then) => {
     const { calls, control } = recorded();
     expect(await control.end(then)).toBe("Owlery was asked for neither a restart nor a quit.");
+    expect(calls).toEqual([]);
+  });
+
+  it.each(["restart", "quit"])("answers a %s whose daemon did not hear it with that daemon's process, quits nothing, serves the next request, and ends that process by force once it is asked to with its id (S26, S27, S28)", async (then) => {
+    const { calls, control } = recorded([Promise.reject(new DaemonHeld(7))]);
+    expect(await control.end(then)).toEqual({ held: 7 });
+    expect(await control.daemon()).toBe("found");
+    expect(calls).toEqual(["stop", "start"]);
+    expect(await control.end(then, 7)).toBeNull();
+    expect(calls.slice(2)).toEqual(["force 7", ...(then === "quit" ? ["quit"] : [])]);
+  });
+
+  it("does not quit where the process outlived its end by force, and answers with the sentence of that (S32)", async () => {
+    const { calls, control } = recorded([Promise.reject(new Error("macOS still holds it."))]);
+    expect(await control.end("quit", 7)).toBe("macOS still holds it.");
+    expect(await control.daemon()).toBe("found");
+    expect(calls).toEqual(["force 7", "start"]);
+  });
+
+  it.each([null, 0, -7, 1.5, "7", { pid: 7 }])("ends nothing and quits nothing at a request to end by force what is no process: %j", async (held) => {
+    const { calls, control } = recorded();
+    expect(await control.end("quit", held)).toBe("Owlery was asked to end no process it had named.");
     expect(calls).toEqual([]);
   });
 });

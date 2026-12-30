@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, deleteChoice, deleteSays, deletionOf, keptFolderPlan, keptWords, lossSections, removalChoice, removalOf, runningSessions, sameValues, sessionSections, sizeWords } from "../src/renderer/view/removal";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ArchivePlan, WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { headless, KINDS, LOGIN, PROJECT, RUNNING_SETUP, SEARCH, session } from "./view-fixtures";
@@ -259,6 +259,17 @@ describe("daemonEnding", () => {
       head: "Quit Owlery completely",
       says: "This ends every running session, stops Owlery's background process and quits Owlery. The panes' tabs and what the chain's sessions answered go with the process. If Owlery is in the middle of something, such as making a work item, that can be stopped before it is done, so check it afterwards. Every other work item, its folder and its branch stay as they are.",
       button: "Quit",
+    });
+  });
+});
+
+describe("daemonSilent", () => {
+  it.each([["restart", "End It and Restart"], ["quit", "End It and Quit"]] as const)("words the dialog once the daemon did not hear a %s: the process, what can hold it, what a person can do instead, what an end by force loses and what stays, and its button (S26)", (chosen, button) => {
+    expect(daemonSilent(chosen, 4242)).toEqual({
+      head: "Owlery's background process does not answer",
+      says: "Owlery asked its background process, process 4242, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, and Owlery starts a new one.",
+      loses: "You can also end the process now, by force. That cuts every running session and whatever Owlery is in the middle of, such as making a work item. It also loses any edit you have not saved that the process did not take. Every other work item, its folder and its branch stay as they are.",
+      button,
     });
   });
 });

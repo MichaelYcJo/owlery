@@ -208,6 +208,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-update-failed.png",
       "night-watch-dark-update-restart.png",
       "night-watch-dark-update-waits.png",
+      "night-watch-dark-daemon-silent.png",
       "night-watch-light-summary.png",
       "night-watch-light-inbox.png",
       "night-watch-light-drafts.png",
@@ -318,6 +319,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-update-failed.png",
       "night-watch-light-update-restart.png",
       "night-watch-light-update-waits.png",
+      "night-watch-light-daemon-silent.png",
       "night-watch-dark-release-proposal-asked.png",
       "night-watch-dark-release-proposal.png",
       "night-watch-dark-release-proposal-failed.png",
@@ -326,11 +328,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(678);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(678);
+    expect(all).toHaveLength(684);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(684);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[659]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(660).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[665]).toEqual({ theme: "desk", appearance: "light", view: "daemon-silent", file: "desk-light-daemon-silent.png" });
+    expect(all.slice(666).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {

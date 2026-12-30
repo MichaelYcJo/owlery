@@ -4,17 +4,18 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lookChoice } from "../shared/appearance";
-import { Channel, type DaemonConnection, type DaemonEnd, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateRestart, type UpdateState } from "../shared/ipc";
+import { Channel, type DaemonConnection, type DaemonEnd, type DaemonEndAnswer, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateRestart, type UpdateState } from "../shared/ipc";
 import { UPDATE_CONFIG_NAME } from "../shared/releases";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { readDiscovery, readyOf } from "../daemon/discovery";
 import { takeNotifierText } from "../daemon/notifier";
-import { answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
+import { STOP_WAIT_MS, answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { findOrStart, startedInside } from "./daemon-files";
 import { dockImage } from "./dock-image";
+import { endHeldDaemon } from "./held-daemon";
 import { readCreateChoice, writeCreateChoice } from "./create-choice";
 import { readEditor, writeEditor } from "./editor";
 import { chooseOpener, openLink, takeOpener } from "./links";
@@ -153,10 +154,11 @@ const replaced = new Set<string | undefined>();
 // Finds the daemon that answers, or starts one: the packaged app from a copy of its build's daemon files in `builds/` of the run folder, which outlives a replacement of the app's folder, and an app started from a checkout from `dist/` (./daemon-files, `findOrStart`). Where the copy cannot be made it starts none, and the window shows why.
 const attach = () =>
   findOrStart({ appDir, runDir, packaged: app.isPackaged, answering: () => answeringDaemon(runDir), start: (script) => ensureDaemon(runDir, script, undefined, notifier) });
-// The one place that stops and starts the daemon, in turn (./daemon-control). It stops the daemon of this app's run folder and no other (./daemon-client, `stopDaemon`). A load's replacement of a daemon of another build that runs nothing runs inside the load's own turn, before the window attaches.
+// The one place that stops and starts the daemon, in turn (./daemon-control). It stops the daemon of this app's run folder and no other (./daemon-client, `stopDaemon`), and ends it by force only at a person's press, after it did not hear the stop (./held-daemon, `endHeldDaemon`). A load's replacement of a daemon of another build that runs nothing runs inside the load's own turn, before the window attaches.
 const control = daemonControl({
   start: () => daemonForLoad(runDir, daemonScript, replaced, attach),
   stop: () => stopDaemon(runDir),
+  force: (pid) => endHeldDaemon(runDir, pid, STOP_WAIT_MS),
   quit: () => app.quit(),
 });
 // The running app's bundle, three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`, which Electron's updater replaces whole.
@@ -309,8 +311,8 @@ app.whenReady().then(() => {
       return { error: error instanceof Error ? error.message : String(error) };
     }
   });
-  // The window asks after the person confirmed it in the dialog. The answer is null, or why the daemon was not ended.
-  ipcMain.handle(Channel.endDaemon, (_event, then: unknown): Promise<string | null> => control.end(then));
+  // The window asks after the person confirmed it in the dialog, and again, with the process it was told of, after the person chose to end by force a daemon that did not hear it. The answer is null, the process of a daemon that did not hear it, or why the daemon was not ended.
+  ipcMain.handle(Channel.endDaemon, (_event, then: unknown, held: unknown): Promise<DaemonEndAnswer> => control.end(then, held));
   ipcMain.handle(Channel.pickFolder, (event): Promise<string | null> => {
     // The dialog is a sheet of the window that asked, where that window is still there. In the background none opens (./pick-folder, `chooseFolderDialog`).
     const win = BrowserWindow.fromWebContents(event.sender);

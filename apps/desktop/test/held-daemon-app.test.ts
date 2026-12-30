@@ -1,0 +1,141 @@
+// layer: app
+// What a person has who restarts Owlery's daemon or quits Owlery completely
+// while the daemon does not answer (`src/main/held-daemon.ts`, and the dialog
+// of `src/renderer/removal.ts`), in the built app, started in the background:
+// the dialog that names the process and offers its end, Cancel, which ends
+// nothing, and the end with the pane's process, after a restart and before a
+// quit; and what an app says that finds a daemon held at its start. The
+// daemon is the app's own, held by a named pipe: `fixtures/held-at-pipe.cjs`
+// opens one on its thread once its window stands, and at a start its own read
+// of an archive's `manifest.json` does. Each pane's process is the receiver of
+// ./fixtures, so no shell of the person's starts.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { alive, APP_END_MS, BuiltApp, untilGone } from "./built-app";
+import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
+import { recordReading } from "./recorded-times";
+import { temporaryRepository } from "./repositories";
+import { CASE_MS, pause, STATE_MS, until } from "./waits";
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** Calls the click of the application menu's entry with this id, in the main process, as a person's choice of the entry does. */
+const choose = (app: BuiltApp, id: string): Promise<boolean> =>
+  app.evaluateMain<boolean>(`(() => { const entry = electron.Menu.getApplicationMenu()?.getMenuItemById(${JSON.stringify(id)}); if (!entry) return false; entry.click(); return true; })()`);
+
+const OPEN = `document.getElementById("daemon-dialog")?.open === true`;
+const HEAD = `document.getElementById("daemon-head").textContent`;
+const SILENT = "Owlery's background process does not answer";
+/** What the dialog shows: its head, its two paragraphs, the sessions it names, its refusal, its button's words and whether it takes no press, and the id of the element the keyboard is on. */
+const DIALOG = `(() => { const text = (id) => document.getElementById(id).textContent; const button = document.getElementById("daemon-submit"); return { head: text("daemon-head"), says: text("daemon-says"), loses: document.getElementById("daemon-loses").hidden ? null : text("daemon-loses"), sessions: [...document.querySelectorAll("#daemon-sessions li")].map((line) => line.textContent), error: text("daemon-error"), button: button.textContent, off: button.disabled, keyboard: document.activeElement?.id }; })()`;
+
+/** The dialog that offers the end of the process `pid`. */
+const offered = (pid: number, button: string) => ({
+  head: SILENT,
+  says: expect.stringContaining(`process ${String(pid)}, to stop, and got no answer.`) as string,
+  loses: expect.stringContaining("That cuts every running session") as string,
+  sessions: ["Shell in Korean input"],
+  error: "",
+  button,
+  off: false,
+  keyboard: "daemon-cancel",
+});
+
+/** Holds the thread of the daemon that runs on the folder, and gives its process id and what takes the pipe away again, for the daemon after it. */
+async function hold(runDir: string): Promise<{ pid: number; over: () => void }> {
+  const [pipe, holding] = [join(runDir, "hold-here"), join(runDir, "holding")];
+  rmSync(holding, { force: true });
+  execFileSync("mkfifo", [pipe]);
+  const pid = await until(() => (existsSync(holding) ? Number(readFileSync(holding, "utf8")) || undefined : undefined), "the daemon at the pipe");
+  return { pid, over: () => rmSync(pipe) };
+}
+
+/** Chooses the menu's entry, presses the button of the dialog it opens, and waits until the dialog offers the end of a daemon that does not answer. */
+async function asked(app: BuiltApp, entry: string): Promise<void> {
+  expect(await choose(app, entry)).toBe(true);
+  await app.until(`${OPEN} && ${HEAD} !== ${JSON.stringify(SILENT)}`, "the dialog that asks before the daemon ends");
+  const from = performance.now();
+  await app.click("#daemon-submit");
+  await app.until(`${HEAD} === ${JSON.stringify(SILENT)}`, "the dialog's words on a daemon that does not answer");
+  recordReading("the milliseconds until the window named a daemon that does not answer", performance.now() - from);
+}
+
+describe("a daemon of the built app that does not answer", () => {
+  it('is named at "Restart Daemon…" and at "Quit Owlery Completely…" with the end the person can choose, which ends it with its pane; Cancel ends nothing; and the window attaches to the next daemon, or the app quits (S26, S27, S28)', async () => {
+    const repository = temporaryRepository();
+    cleanups.push(() => repository.remove());
+    const received = join(repository.base, "received");
+    const preload = join(__dirname, "fixtures", "held-at-pipe.cjs");
+    const app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: repository.root, OWLERY_RECEIVER_FILE: received, NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require "${preload}"`].filter(Boolean).join(" ") }, { inspectMain: true });
+    cleanups.push(() => app.stop());
+    // The app starts in the background, and the page of a window without the system's focus reports none.
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await openReceiverPane(app, repository.repo, received);
+    const runDir = join(app.userData, "run");
+    const pane = new Received(received).pid();
+
+    const first = await hold(runDir);
+    expect(first.pid).toBe(app.daemonPid());
+    await asked(app, "restart-daemon");
+    expect(await app.evaluate(DIALOG)).toEqual(offered(first.pid, "End It and Restart"));
+
+    await app.click("#daemon-cancel");
+    await app.until(`!(${OPEN})`, "the dialog closed");
+    // A wait that measures time on purpose: an end that Cancel began has ended the process by now.
+    await pause(500, "an end that Cancel would have begun");
+    expect([first.pid, pane].map(alive)).toEqual([true, true]);
+
+    await asked(app, "restart-daemon");
+    first.over();
+    await app.click("#daemon-submit");
+    expect(await untilGone([first.pid, pane], STATE_MS), "the held daemon and its pane's process, still there").toEqual([]);
+    const next = await until(() => {
+      const pid = app.daemonPid();
+      return pid === first.pid ? undefined : pid;
+    }, "the daemon.json of the next daemon");
+    await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent" && document.querySelector("#repositories [data-work-item]") !== null`, "the window attached to the next daemon, with its work item");
+    expect(await app.evaluate(OPEN)).toBe(false);
+
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    expect((await hold(runDir)).pid).toBe(next);
+    await asked(app, "quit-completely");
+    expect(await app.evaluate(DIALOG)).toEqual({ ...offered(next, "End It and Quit"), sessions: [] });
+    // A main process whose inspector holds a session waits for it at its end.
+    app.leaveMain();
+    await app.click("#daemon-submit");
+    expect(await untilGone([app.pid, next], APP_END_MS), "the app and its held daemon, still there").toEqual([]);
+  }, 3 * CASE_MS);
+
+  it('is named by the window of an app whose daemon is held as it starts, and "Quit Owlery Completely…" ends it and quits the app (S33)', async () => {
+    let runDir = "";
+    const app = await BuiltApp.start({}, {
+      inspectMain: true,
+      writeRun: (dir) => {
+        runDir = dir;
+        mkdirSync(join(dir, "archives", "1"), { recursive: true });
+        execFileSync("mkfifo", [join(dir, "archives", "1", "manifest.json")]);
+      },
+    });
+    cleanups.push(() => app.stop());
+    const status = `document.getElementById("status")?.textContent`;
+    await app.until(`(${status} ?? "").startsWith(${JSON.stringify(SILENT)})`, "the status line's sentence for a daemon that does not answer");
+    // A file with no id would give 0, which names this process's own group to a signal.
+    const holder = await until(() => Number(readFileSync(join(runDir, "daemon.lock"), "utf8")) || undefined, "the held daemon's id");
+    // What the case and its cleanup end is the daemon the app started on the case's own folder.
+    cleanups.push(() => {
+      if (alive(holder)) process.kill(holder, "SIGKILL");
+    });
+    expect(await app.evaluate(status)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and open Owlery again. If the process still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
+
+    expect(await choose(app, "quit-completely")).toBe(true);
+    await app.until(OPEN, "the dialog before a complete quit");
+    app.leaveMain();
+    await app.click("#daemon-submit");
+    expect(await untilGone([app.pid, holder], APP_END_MS), "the app and its held daemon, still there").toEqual([]);
+  }, 2 * CASE_MS);
+});

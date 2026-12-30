@@ -175,6 +175,12 @@ function silentHolder(dir: string, env: NodeJS.ProcessEnv = {}): Promise<number>
   return started(dir, join(__dirname, "fixtures", "run-folder-holder.cjs"), "held", env);
 }
 
+/** What a start says of a process that holds the folder and does not answer: which it is, what can hold it up, and the ways out. */
+function silentIn(dir: string, pid: number | undefined): string {
+  const [which, end] = pid === undefined ? ["", "restart the Mac"] : [` It is process ${pid}.`, 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again'];
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and open Owlery again. If the process still does not answer, ${end}. See ${join(dir, "daemon.log")}`;
+}
+
 /** How many times a script of `holds` started on the folder. */
 const starts = (dir: string): number => readFileSync(join(dir, "starts"), "utf8").length;
 
@@ -231,19 +237,19 @@ describe("ensureDaemon on a run folder another daemon holds", () => {
     const holder = await silentHolder(dir, unnamed ? { OWLERY_HOLDER_UNNAMED: "1" } : {});
     const waitMs = 1500;
     const { message, ended, ms } = await refusal(dir, holds(dir), waitMs);
-    const [which, end] = unnamed ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
-    expect(message).toBe(`Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${join(dir, "daemon.log")}`);
+    expect(message).toBe(silentIn(dir, unnamed ? undefined : holder));
     expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);
     expect(alive(holder)).toBe(true);
   });
 
-  it("says that its own daemon did not start where that one took the folder from a holder that ended and answers nothing", async () => {
+  it("names its own daemon where that one took the folder from a holder that ended and answers nothing (S33)", async () => {
     const dir = scratch();
     await silentHolder(dir, { OWLERY_HOLDER_MS: "500" });
     const { message, ended } = await refusal(dir, holds(dir, `writeFileSync(at("own"), String(process.pid)); setTimeout(() => {}, 30000);`), 4000);
-    pids.push(Number(readFileSync(join(dir, "own"), "utf8")));
-    expect(message).toBe(`the daemon did not start; see ${join(dir, "daemon.log")}`);
+    const own = Number(readFileSync(join(dir, "own"), "utf8"));
+    pids.push(own);
+    expect(message).toBe(silentIn(dir, own));
     expect(ended).toBe(false);
   });
 
