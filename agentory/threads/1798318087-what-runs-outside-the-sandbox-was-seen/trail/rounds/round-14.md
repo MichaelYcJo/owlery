@@ -80,6 +80,12 @@ In `changelog.md`, at the end of the bullet "Owlery runs `git-lfs` and `git-anne
 The same holds for a version manager's shim, since a file in the worktree decides what a shim starts. Write the full path of the program itself, as `mise which git-lfs` or `asdf which git-lfs` prints it.
 ```
 
+```aicd
+verdict: fixed c6ff60bff
+answer: The change is in as proposed, with `readlink` and `cat` named by their full paths, since both now start in the worktree. The list goes past this refusal also where the filter is `required`: `strictHere` knows it by the words Owlery itself puts into the command, so a `required` filter that fails for any other reason still fails the list. The policy no longer says that nothing by the two names loads a program from its folder; 316476a65 holds the documents. A real version manager was tried: its shim, by name and by path, was refused with the list open, and the path its `which` prints stored the whole file. A package manager's link into its own folder, the installer's copy and the app of git-annex, a script by the program's own name, each ran and stored the whole file. Cases that drive another program: test/git-programs.test.ts, git and stand-ins in the case's own folders.
+location: `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/src/daemon/failed-filters.ts`, `apps/desktop/test/git-programs.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/changelog.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
+
 ### 2. A merge of the base that fails at a filter leaves the worktree half written, with a file gone, and the next merge refuses to start
 
 ```aicd
@@ -145,6 +151,12 @@ it("merges nothing where a filter cannot write a file of the base, and leaves th
 });
 ```
 
+```aicd
+verdict: fixed fd65fbe6d
+answer: Each filter writes one of the files the merge brings before the merge begins, as proposed, with three changes. A link and a submodule are not asked, since git cannot give a submodule's content and the merge would then never begin. What a filter prints is kept to 64 KB, so a large file is not held in memory. c853c24a3 holds the case of its end. A merge ended while a filter is asked, and a git that cannot answer, are left to the merge's own sentence. The state left by a filter that fails at another file is a row of gaps.md and is not taken back: the merge can begin with uncommitted changes in the worktree, since `whyNoCommit` does not ask for them, and nothing tells those from what git wrote. Cases that drive another program: test/git-programs.test.ts, git in the case's own folders.
+location: `apps/desktop/src/daemon/take-base.ts`, `apps/desktop/src/daemon/merge-take-back.ts`, `apps/desktop/test/git-programs.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/changelog.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
+
 ### 3. `gaps.md` advises to give a script another name, which is the way to store a file cut short with no word
 
 ```aicd
@@ -160,6 +172,11 @@ In the place of the second sentence of the row "A filter whose own name goes on 
 
 ```text
 Where it starts one of them, the person names that program itself in git's configuration. Another name for the script is no way out: it would then start in the main checkout and could store a file cut short. Only a script that starts neither can take another name.
+```
+
+```aicd
+verdict: deferred #2006
+answer: The finding is the third of its chain, so it takes no fix of its own. The row of gaps.md it names is one that finding 1's fix rewrote, by the coordinator's word, and it holds the record's text since 316476a65, so nothing is left to do.
 ```
 
 ## Confirmations
