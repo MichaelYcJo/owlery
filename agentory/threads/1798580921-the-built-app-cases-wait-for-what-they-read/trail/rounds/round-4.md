@@ -72,6 +72,12 @@ it("holds the rows out of the first lists where they come after it was asked, an
 });
 ```
 
+```aicd
+verdict: fixed f1daf5850
+answer: The file stands as the record gives it, but for its layer: it names `logic`, since its case starts no program, and `docs/testing.md` *The layers* has a decision made from values be a case of `logic`. The case passes at the commit, and with the old condition, `inbox` alone, it fails at its first assertion, that the page shows no rows once `ready` has come. The same commit takes out of `apps/desktop/test/menu-dialogs.test.ts` the import of `until` that nothing there uses. Round 3's close of its first finding said that no case kept in the tree opens that moment; this case now does, in a page of its own. Cases that drive another program: none in `apps/desktop/test/reading-place.test.ts`: its case runs the helper's script in a page it makes itself and hands it each list; `apps/desktop/test/menu-dialogs.test.ts`: only an import changed.
+location: `apps/desktop/test/reading-place.test.ts:1`, `apps/desktop/test/menu-dialogs.test.ts:74`
+```
+
 ## Confirmations
 
 ```aicd
