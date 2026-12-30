@@ -18,7 +18,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { TODAY } from "./chain-work-item";
-import { cleanups, daemon, client, withStoredWorkItems, storedWorlds } from "./daemon-run";
+import { cleanups, daemon, client, commitsEnded, withStoredWorkItems, storedWorlds } from "./daemon-run";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: the case starts its own. */
 const stored = storedWorlds(["Waiting"]);
@@ -106,6 +106,8 @@ describe("the person's change of the route that no commit holds", () => {
     await c.message("done", (m) => m.requestId === 2);
     await c.until(() => (last()?.routeOwed?.waits === "session" ? true : undefined));
     expect([last()?.route, last()?.routeOwed]).toEqual([{ route: "inspection", destination: "pull-request" }, { waits: "session", why: "a session of the work item, or an agent it started, is working" }]);
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(git(a.worktree, "show", `HEAD:agentory/threads/${name}/routing.md`)).toContain("| Review | through the review chain |\n");
     // The stored answer stands in for the routing's route, and the rows are still the routing's at the head.
     expect(last()?.roles).toEqual(HANDED_ROWS);

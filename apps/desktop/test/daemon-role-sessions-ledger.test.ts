@@ -323,13 +323,16 @@ describe("headless sessions", () => {
       };
       const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter, headlessLimitMs: 500 });
       expect((await ended(d, c, workItem.id, "Q")).stopped).toBe("limit");
-      const headless = await d.startRoleSession(workItem.id, "Q", PROOFER);
+      // The session a request stops works on a daemon with no limit of the case's, which could end it before the request comes.
+      const asked = await withWorkItem({ roleAdapter });
+      const headless = await asked.daemon.startRoleSession(asked.workItem.id, "Q", PROOFER);
       // The daemon has taken each call of the second session before the request stops it.
-      await c.until(() => (reported === 6 ? true : undefined));
-      c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
-      await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed");
+      await asked.c.until(() => (reported === 6 ? true : undefined));
+      asked.c.send({ type: "stopHeadless", requestId: 2, id: headless.id });
+      await asked.c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed");
       const summed = { costUsd: null, converted: true, models: [{ ...first.models[0]!, inputTokens: 2, outputTokens: 4, cacheReadTokens: 6, cacheWriteTokens: 8 }, second.models[0]] };
-      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stopped: "limit", usage: summed }, { stopped: "request", usage: summed }], unread: 0 });
+      expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [{ stopped: "limit", usage: summed }], unread: 0 });
+      expect(await ledgerOf(asked.c, asked.workItem.id)).toMatchObject({ entries: [{ stopped: "request", usage: summed }], unread: 0 });
     });
 
     it("keeps a deleted work item's entries in its file, and answers a read of the deleted work item with an error", async () => {

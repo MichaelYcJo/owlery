@@ -467,9 +467,11 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", role);
     const limited = (await c.message("headless", (m) => m.headless.id === 1 && m.headless.state === "failed")).headless;
     expect([limited.stopped, limited.error, limited.role]).toEqual(["limit", "the session reached its time limit and was stopped", role]);
-    const headless = await d.startRoleSession(workItem.id, "Q", role);
-    c.send({ type: "stopHeadless", requestId: 3, id: headless.id });
-    const stopped = (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
+    // The session a request stops works on a daemon with no limit of the case's, which could end it before the request comes.
+    const asked = await withWorkItem({ roleAdapter: adapter });
+    const headless = await asked.daemon.startRoleSession(asked.workItem.id, "Q", role);
+    asked.c.send({ type: "stopHeadless", requestId: 3, id: headless.id });
+    const stopped = (await asked.c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
     expect([stopped.stopped, stopped.role]).toEqual(["request", role]);
     // The stop can arrive while git still names the repository's folder the inspector's commands are refused, before the run has started; the run is stopped once it starts.
     await until(() => (seen.stopped === 2 ? true : undefined), "both runs stopped", { read: () => seen.stopped });

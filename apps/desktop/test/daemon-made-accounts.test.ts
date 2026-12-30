@@ -15,6 +15,7 @@ import { AccountStore } from "../src/daemon/accounts";
 import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { added, authStandIn, cleanups, client, contents, daemon, ended, firstListing, handedFolder, linksIn, loginsOf, ownFolder, PROOFER, workItemIn } from "./accounts-cases";
+import { heldWork } from "./held-work";
 import { pause } from "./waits";
 
 afterEach(async () => {
@@ -170,7 +171,9 @@ describe("the accounts Owlery makes", () => {
 
   it("refuses a removal while a pane or a working session runs under the account, naming each, and where the sign-out fails, removing nothing (scenario 13's refusal)", async () => {
     const { cli, here, calls } = authStandIn();
-    const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null), delayMs: 300 }) });
+    // The proofer's session works until the case has read the refusal that names it.
+    const session = heldWork();
+    const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null), work: session.work }) });
     await added(c);
     await c.request({ type: "renameAccount", id: 1, name: "Work" });
     const work = join(runDir, "accounts", "1");
@@ -182,6 +185,7 @@ describe("the accounts Owlery makes", () => {
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: `"Work" is not removed while something runs under it: the Claude Code pane in "A work item"; the proofer's session in "A work item".` });
     c.send({ type: "close", id: pane.id });
     await c.message("inbox", (m) => !m.sessions.some((session) => session.id === pane.id));
+    session.ends();
     await c.message("headless", (m) => m.headless.state !== "working");
     writeFileSync(join(here, "refuse-logout"), "");
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: "claude auth logout exited with 2: Logout failed." });

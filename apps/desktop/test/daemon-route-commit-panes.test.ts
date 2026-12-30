@@ -21,9 +21,10 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { git } from "./repositories";
 import { BUNDLE } from "./chain-command-run";
 import { chainCommand } from "../src/daemon/chain-command";
-import { client, heldGit, PROOFER, withStoredWorkItems, storedWorlds, handedOver } from "./daemon-run";
+import { client, commitsEnded, heldGit, PROOFER, withStoredWorkItems, storedWorlds, handedOver } from "./daemon-run";
 import { answerTo } from "./daemon-archive-cases";
 import { NOW, DAY, status, commitsIn, newest, storedItems, onOwlChain, QUICK, CHANGED, declared, change, lastOf, routeRests } from "./daemon-route-commit-cases";
+import { heldWork } from "./held-work";
 import { signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
 
@@ -45,7 +46,9 @@ describe("the commit of the person's change of the route in the work item's view
   const turnsOfThePass = (): Promise<void> => pause(10 * QUICK.wordPassMs, "turns of the pass that would commit a change nothing holds back");
 
   it("commits nothing while a pane's session of the work item works, nor while a headless session of it works, with `routeOwed` saying so and the change and nothing else written in the store, and the pass commits it once the session has stopped, with no word sent after (#393 scenarios 15 and 17)", async () => {
-    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Worked in"]), { ...QUICK, now: () => NOW, roleAdapter: fakeAdapter({ delayMs: 400 }) });
+    // The headless session works until the case has read what waits for it.
+    const session = heldWork();
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Worked in"]), { ...QUICK, now: () => NOW, roleAdapter: fakeAdapter({ work: session.work }) });
     const a = workItems[0]!;
     const { place } = declared(made, a);
     const before = commitsIn(a.worktree);
@@ -67,7 +70,10 @@ describe("the commit of the person's change of the route in the work item's view
     await d.startRoleSession(a.id, "Quick?", PROOFER);
     await change(c, 3, a.id, { route: "whole", destination: "pull-request" }, "The whole chain after all.");
     await routeRests(c, a.id, WORKING);
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(before + 1);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
     expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain(`Changed ${DAY} by the person, in the work item's view: "Whole Owl Chain" and "Open the pull request". Grounds: The whole chain after all.\n`);
@@ -145,6 +151,8 @@ describe("the commit of the person's change of the route in the work item's view
     await c.message("done", (m) => m.requestId === 2);
     await change(c, 3, a.id, { route: "review", destination: "stop" }, "A review is enough.");
     await routeRests(c, a.id, WORKING);
+    // The first try of each has ended before the case reads the log and the pane's work ends, so the pass meets both, and holds their order.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(before);
     d.agentEvent(pane, "Stop", {});
     await c.until(() => (commitsIn(a.worktree) === before + 2 ? true : undefined));
