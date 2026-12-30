@@ -27,7 +27,7 @@ const words = ({ mark, keyword, note, answer }: StripNode): string => [mark, key
 describe("when the path is asked for", () => {
   it("is anew where the branch's head is another, and not where a list changes something else of the work item (S10)", () => {
     const key = pathKey(WORK);
-    for (const more of [{ title: "Another" }, { behindBase: 4 }, { inspection: null }, { newCommits: 7 }] as Partial<WorkItem>[]) expect(pathKey({ ...WORK, ...more })).toBe(key);
+    for (const more of [{ title: "Another" }, { behindBase: 4 }, { inspection: null }, { newCommits: 7 }, { commits: [] }] as Partial<WorkItem>[]) expect(pathKey({ ...WORK, ...more })).toBe(key);
     expect(pathKey({ ...WORK, branchHead: "b".repeat(40) })).not.toBe(key);
   });
 
