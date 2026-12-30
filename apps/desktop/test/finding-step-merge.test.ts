@@ -7,8 +7,8 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { withDecision, withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { type At, DECISION, UNREAD_1, committed, hookOf } from "./heavy-merge-cases";
-import { standIn } from "./stand-ins";
+import { type At, DECISION, UNREAD_1, committed } from "./heavy-merge-cases";
+import { REFUSES, signsThrough } from "./signing-program";
 
 describe("a delegated merge over a record that holds findings met outside the work", () => {
   // The steps of findings, one a stage would have the person file and one it keeps, stand in the head's record (#2015 S7).
@@ -16,7 +16,7 @@ describe("a delegated merge over a record that holds findings met outside the wo
   it.each<[string, (at: At) => void]>([
     ["holds the same", () => undefined],
     ["is missing", ({ record }) => rmSync(record)],
-    ["holds them taken, in a repository whose hook refuses the commit", ({ record, folder }) => (standIn(hookOf(folder), "exit 1"), writeFileSync(record, withStepTaken(withStepTaken(FOUND, 1), 2)))],
+    ["holds them taken, in a repository whose signing program refuses the commit", ({ record, folder }) => (signsThrough(folder, REFUSES), writeFileSync(record, withStepTaken(withStepTaken(FOUND, 1), 2)))],
   ])("goes out over a head whose record holds two findings outside the work, where the worktree's record %s (#2015 S7)", async (_what, change) => {
     const w = await committed(["running-2"], (record) => writeFileSync(record, FOUND));
     change(w.at);

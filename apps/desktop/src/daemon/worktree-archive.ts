@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
-import { commitRunner, endedAtClose, gitLimitMs, gitWith } from "./bounded-git";
+import { commitRunner, endedAtClose, execGit, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
 import { type PersonSetup, newSetup } from "./person-setup";
@@ -422,7 +422,7 @@ export async function keepInStore(store: string, read: ArchiveRead, keep: readon
 /** The bytes of an object of the repository. */
 function blobOf(cwd: string, object: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["cat-file", "blob", object], { cwd, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["cat-file", "blob", object], { cwd, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.toString().trim() || error.message));
       else resolve(stdout);
     });

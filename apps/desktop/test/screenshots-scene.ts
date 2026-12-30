@@ -582,10 +582,10 @@ export const ASKED_OF_PARKED = [
 /** The decision made without asking that the run writes into the parked work item's record after its questions, so it takes the id after theirs, and the person's message that reverses it. */
 export const DECIDED_FOR_PARKED = { kind: "scope", decided: "The hotfix leaves its changelog entry to the release script.", grounds: "The issue names no changelog entry, and the release script writes one for each tag.", by: "crafter" } as const;
 export const REVERSED_SAYS = "Write the changelog entry in the hotfix: the release script skips a hotfix's tag.";
-/** The line the `pre-commit` hook the run writes prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
-export const HOOK_SAYS = "a hotfix branch takes no commit of its record of decisions.";
+/** The line the program that signs commits, which the run writes, prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
+export const SIGNER_SAYS = "a hotfix branch takes no commit of its record of decisions.";
 export const PARKED_MARK = "1 reversed, word not committed";
-export const PARKED_OWED = `The record holds a word of yours that was not committed: ${HOOK_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
+export const PARKED_OWED = `The record holds a word of yours that was not committed: error: ${SIGNER_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
 /** The subjects of the commits the run makes on the branch of `QUEUED`, the work item whose stage waits for the machine, before the look is taken, oldest first, none of which another branch holds, so its delete dialog lists more commits than the list shows at once. Some are longer than a row of the dialog, which cuts them. They are invented examples. */
 export const QUEUED_COMMITS = [
   "Read the settings from settings.json beside the old settings.ini",

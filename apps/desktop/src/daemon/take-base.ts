@@ -91,8 +91,8 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * Merges the base, at the commit given, into the work item's branch in one
  * commit of its own, `--no-ff`, with `takenSubject` as its first paragraph
  * and the trailers as the lines of its second, in the worktree given, which
- * stands on that branch. Git runs with the person's identity and the
- * repository's hooks, under `bounds`, as `bounded-git.ts#commitRunner`
+ * stands on that branch. Git runs with the person's identity and none
+ * of the repository's hooks (`git-hooks.ts`), under `bounds`, as `bounded-git.ts#commitRunner`
  * states, and nothing is pushed. Before the merge it throws the reason
  * `worktree-stands.ts#whyNoCommit` gives, with nothing merged. Where git stops
  * in conflict and `conflict` is `takes back`, the merge is taken back, with a
@@ -102,12 +102,13 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * `conflict` is `leaves`, the merge stays under way with each path as git
  * marked it, for the crafter's pass on it (`merge-pass-stages.ts#mergeStage`),
  * and it gives the head before the merge, whole. Where git fails otherwise, a
- * merge under way is taken back the same way, as one a hook refused, and it
- * throws one with git's words. Either sentence names the copy where one
- * stands, and says why where the merge could not be taken back. A merge commit that stands once git ended, as one whose hook after
- * the commit the bounds ended, is given as made, and the merge git still noted
- * as under way beside it is forgotten with `git merge --quit`, since
- * `--abort` would take the commit back. It gives null for a merge made.
+ * merge under way is taken back the same way, as one a merge driver or a
+ * signing program refused, and it throws one with git's words. Either sentence
+ * names the copy where one stands, and says why where the merge could not be
+ * taken back. A merge commit that stands once git ended, as one the bounds
+ * ended between its commit and its exit, is given as made, and the merge git
+ * still noted as under way beside it is forgotten with `git merge --quit`,
+ * since `--abort` would take the commit back. It gives null for a merge made.
  */
 export async function mergeBase(worktree: string, branch: string, base: TakenBase, trailers: readonly [string, ...string[]], bounds: CommitBounds = {}, conflict: "takes back" | "leaves" = "takes back", kept: string | null = null): Promise<string | null> {
   const why = await whyNoCommit(worktree, branch);
@@ -117,7 +118,7 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   if (merged.code === 0 && merged.ended === null) return null;
   const head = await worktreeHead(worktree);
   if (head !== before && (await holdsCommit(worktree, head, base.commit))) {
-    // Git notes the merge as under way until its hooks after the commit end, so one ended there leaves that note beside the commit: it is forgotten, and the index and the files stay.
+    // Git notes the merge as under way for a moment after the commit, so one ended there leaves that note beside the commit: it is forgotten, and the index and the files stay.
     if ((await underWay(worktree)) === "a merge") await gitIn(worktree, ["merge", "--quit"]);
     return null;
   }

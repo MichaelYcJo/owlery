@@ -99,7 +99,7 @@ describe("a frame whose commit was cut or refused", () => {
     const { c, worktree, starts } = await upTo(cut, { options: { roleAdapter: adapter } });
     refuseOnce(worktree, cut.subject);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toMatch(/: the hook refuses; the chain's next start makes that commit again before it starts any session\.$/u);
+    expect((await c.chain(1, "stopped")).says).toMatch(/: error: the signer refuses; the chain's next start makes that commit again before it starts any session\.$/u);
     const before = started.length;
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
@@ -124,7 +124,7 @@ describe("a frame whose commit was cut or refused", () => {
     const { worktree, runDir, next } = await cutAt(cut, {
       then: (at, dir) => {
         rewrites((text) => withAnswer(withAnswer(text, 1, "It ends with none."), 2, "It does."))(at);
-        writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" }));
+        writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "error: the signer refuses" }));
       },
     });
     refuseOnce(worktree, cut.subject);

@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { listedWords } from "./chain/says";
+import { withoutHooks } from "./git-hooks";
 import { plantedIn } from "./planted-gitlinks";
 import { releaseGit } from "./release-close-github";
 import { type ReleaseDirectory, judgmentPaths, judgmentSubject } from "./release-settle-judgment";
@@ -98,7 +99,7 @@ export async function makeSettleWorktree(reach: SettleReach, root: string, tip: 
   const folder = join(placeOf(root, reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
   mkdirSync(dirname(folder), { recursive: true });
   // The hooks are turned off through git's environment, so git's words of a failure name the command `git worktree`.
-  const hookless = { ...reach.cli, env: { ...reach.cli.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" } };
+  const hookless = { ...reach.cli, env: await withoutHooks(reach.folder, reach.cli.env) };
   await releaseGit(reach.folder, hookless)(["worktree", "add", "--quiet", "--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON, folder, tip]);
   return folder;
 }

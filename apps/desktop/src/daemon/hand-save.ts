@@ -255,7 +255,7 @@ async function headOf(worktree: string): Promise<string | null> {
  */
 async function commitOne(worktree: string, path: string, message: string, bounds: CommitBounds): Promise<FileSaved> {
   const before = await headOf(worktree);
-  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message, "--", `:(literal)${path}`]).catch((error: unknown): BoundedGit => ({ code: null, said: `git commit did not start: ${error instanceof Error ? error.message : String(error)}`, ended: null }));
+  const committed = await commitRunner({ ...bounds, hooks: "kept" })(worktree, ["commit", "-m", message, "--", `:(literal)${path}`]).catch((error: unknown): BoundedGit => ({ code: null, said: `git commit did not start: ${error instanceof Error ? error.message : String(error)}`, ended: null }));
   const after = await headOf(worktree);
   if (after !== null && after !== before) return { commit: after, uncommitted: null };
   return { commit: null, uncommitted: committed.ended === null ? committed.said || `git commit exited with code ${String(committed.code)}` : sentenceOf(committed.ended) };

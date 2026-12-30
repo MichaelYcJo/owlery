@@ -11,10 +11,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { client } from "./chain-run";
-import { DECISION, committed, hookOf } from "./heavy-merge-cases";
+import { DECISION, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
 import { RETURNED } from "./returned-record";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { exit, NO_EXIT, pullRequests, type Run, stored, staying, waits } from "./stay-merges";
 import { pause, until } from "./waits";
 import { BASE, cleanups, urlOf } from "./watch-merge-cases";
@@ -93,7 +93,7 @@ describe("a daemon with no client and a merge whose hold the person ended while 
 
   it("ends where git refused the commit of the step they marked taken, which the lists say at once (S4)", async () => {
     const w = await held(STEP, "step", "hold");
-    standIn(hookOf(w.first.worktree), "echo no >&2; exit 1");
+    signsThrough(w.first.worktree, REFUSES);
     await w.takes();
     await w.c.until(() => (w.shown()?.personHold === "commit" ? true : undefined));
     await w.leaves();

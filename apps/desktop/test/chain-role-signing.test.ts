@@ -21,7 +21,7 @@ import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./
 import { ready } from "./planted-repositories";
 import { git } from "./repositories";
 import { asRole, commitsUnsigned, inheritsNoSigning, signs } from "./signed-repositories";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 
 inheritsNoSigning();
 
@@ -77,7 +77,7 @@ describe("a role's unsigned commits in a repository whose settings sign (#2008)"
     const { c, worktree, runDir, made: { base }, starts } = await upTo(passes((cwd, prompt) => asRole(() => fixes(cwd, prompt)), { proofer: twoRounds }), { before: signs });
     // What Owlery read before the first such stage is kept until the commit that tells of it stands, so an end of the daemon before that loses nothing.
     const kept = join(base, "kept-at-the-commit");
-    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qx "${PASS}"; then ls '${join(runDir, "run-files")}' > '${kept}'; fi\nexit 0`);
+    signsThrough(worktree, `if [ "$subject" = "${PASS}" ]; then ls '${join(runDir, "run-files")}' > '${kept}'; fi`);
     await starts();
     expect((await ended(c)).state).toBe("rested");
     const [first = ""] = under(worktree, PASS);

@@ -26,7 +26,7 @@ import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { cutStageRuns } from "./chain/store";
-import { whyStartStops } from "./planted-gitlinks-kept";
+import { dropsStood, whyStartStops } from "./planted-gitlinks-kept";
 import { READING_SAYS } from "./chain/says";
 import { type RefusedStart, cutEnded, cutEntry, cutStage, refusalStored, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
@@ -270,6 +270,8 @@ export class ChainStartSubject {
         const stopped = this.store.workItem(workItemId)?.item.chain;
         const waits = error instanceof StartWaits && error.wait.waits === "request" && stopped?.state === "stopped";
         if (!waits || !this.storeRefusal(workItemId, "request", error)) throw error;
+        // The press is taken here, and the start at the hold's end is Owlery's own, which passes no stop on a repository a stage planted.
+        dropsStood(this.options.runDir, workItemId);
       }
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });
       this.broadcastInbox();
@@ -350,7 +352,11 @@ export class ChainStartSubject {
    * stopped on a repository a stage planted in the worktree starts by a
    * person's word alone, and a worktree a stage that the daemon's end cut
    * left is read for one (`planted-gitlinks-kept.ts#whyStartStops`): the
-   * start is refused with the sentence that names it.
+   * start is refused with the sentence that names it. The person's word lets
+   * go of the record of that repository once the chain is stored `running`:
+   * what still stands is theirs, and the read after each stage that writes
+   * holds the worktree from there. A start refused at any check leaves the
+   * record, and every git it holds.
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
@@ -370,6 +376,7 @@ export class ChainStartSubject {
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
+      dropsStood(this.options.runDir, workItemId);
       this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
       if (byPerson) this.forgetsStart(workItemId);
     });
