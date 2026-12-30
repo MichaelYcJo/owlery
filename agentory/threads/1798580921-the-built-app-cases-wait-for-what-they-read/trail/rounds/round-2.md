@@ -31,6 +31,11 @@ On the real path, a built-app case of the scratch folder made node-pty's helper 
 - With the helper executable again, "+ Shell" opened a second tab there. The daemon's process was the same at both ends, and the page had not loaded anew.
 ```
 
+```aicd
+verdict: fixed 9ac9afe2d
+answer: The paragraph stands in `trail/phases/phase-1.md` before its line on the cases that drive another program. It touches the records alone, so the inspector reads it.
+```
+
 ## Confirmations
 
 ```aicd
