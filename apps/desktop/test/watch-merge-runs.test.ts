@@ -12,7 +12,7 @@ import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
 import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { head } from "./chain-work-item";
 import { baseEvent, reviewsPage } from "./reviews-answer";
-import { leaves, NO_EXIT, NO_READ, staying, stored } from "./stay-merges";
+import { mergeWaits, NO_EXIT, NO_READ, staying, stored } from "./stay-merges";
 import { pause, until } from "./waits";
 import { watching } from "./watch-merge-cases";
 
@@ -93,7 +93,10 @@ describe("the merge given to Owlery, held by the workflow runs of its head (#212
     w.gh.set("draft-2");
     w.gh.unset("running-2");
     w.c.send({ type: "readLists", requestId: 1 });
-    await leaves(w, w.first.id);
+    const unread = JSON.stringify([{ is: "merge", workItemId: w.first.id, unsettled: true }]);
+    await until(() => (JSON.stringify(mergeWaits(w)) === unread ? true : undefined), "the wait for the merge no read has judged", { read: () => mergeWaits(w) });
+    w.c.socket.close();
+    await until(() => (w.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
     const before = asked(w)[1];
     await until(() => (asked(w)[1] >= before + 2 ? true : undefined), "two more reads that asked for the pull requests of the commit");
     await pause(NO_EXIT, "the exit of a daemon that waited for no merge");
