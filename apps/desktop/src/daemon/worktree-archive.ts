@@ -123,7 +123,7 @@ function measured(cwd: string, paths: readonly string[]): Promise<Map<string, nu
   return new Promise((resolve) => {
     if (paths.length === 0) return resolve(new Map());
     // `du` measures what it can and exits with 1 where one path failed, so its output is read either way.
-    // It starts in the worktree, so a folder `PATH` names by a relative path is the main checkout's for it as for git.
+    // It starts in the worktree, so a folder `PATH` names by a relative path is for it the one it is for git (`git-programs.ts#leadingNowhere`).
     const child = execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL", env: { ...process.env, PATH: pathAt(cwd, process.env) } }, (_error, stdout) => {
       over();
       const sizes = new Map<string, number>();
