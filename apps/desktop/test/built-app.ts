@@ -378,6 +378,9 @@ class PortError extends Error {
   }
 }
 
+/** What a call fails with where its session's connection has closed, as when the app has ended: the port answers it no more. */
+const closedConnection = (call: string): Error => new Error(`${call}: the connection to the debugging port has closed, as it does when the app ends`);
+
 /** One session of a debugging port: of the window's page, or of the main process's inspector. */
 class DebugSession {
   private nextId = 1;
@@ -394,6 +397,10 @@ class DebugSession {
       if (message.error) waiting.reject(new PortError(waiting.call, message.error));
       else waiting.resolve(message.result);
     });
+    socket.addEventListener("close", () => {
+      for (const { call, reject } of this.pending.values()) reject(closedConnection(call));
+      this.pending.clear();
+    });
   }
 
   /** Opens the session at the address a debugging port listed. */
@@ -406,11 +413,12 @@ class DebugSession {
     return new DebugSession(socket);
   }
 
-  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`). */
+  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`) or the connection has closed, and a call still out as it closes fails then. */
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const call = describeCall(method, params);
     const refused = endedCall(call);
     if (refused !== undefined) return Promise.reject(refused);
+    if (this.socket.readyState !== WebSocket.OPEN) return Promise.reject(closedConnection(call));
     if (method === "Input.dispatchMouseEvent") this.pointerSent.push({ x: Number(params.x), y: Number(params.y) });
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
@@ -841,8 +849,8 @@ const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
 /** The time that hook lets the unsaved edits go in (`unsaved-edits-left.ts`), which its steps share: a failed case leaves one work item's edit, and each step comes in a moment where the window works. */
 const EDITS_MS = 2 * STATE_MS;
 
-/** The time that hook gives a file's own act after it, which is the bound of `STATE_MS` of each of the four steps that put the Files tab of a work item's view in front, and one more for what the file sets right beside them. */
-const NEXT_MS = 5 * STATE_MS;
+/** The time that hook gives a file's own act after it, which is the bound of `STATE_MS` of each of the four steps that put the Files tab of a work item's view in front, and two more, for a file of the tree opened and drawn or for what the file sets right beside them. */
+const NEXT_MS = 6 * STATE_MS;
 
 /** The page's expression that holds once a screen stands in front, as it does once the window has taken the daemon's lists. */
 export const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;

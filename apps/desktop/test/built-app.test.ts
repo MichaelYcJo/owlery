@@ -248,7 +248,7 @@ describe("the hook that puts an app at rest", () => {
         reload: (_shown: string, _what: string, ms = STATE_MS) => step("the page loaded anew", ms),
       } as unknown as BuiltApp;
       const starts = given === "an act to start from";
-      const [hook, limit] = atRestAfterFailure(() => app, starts ? () => step("the start", 5 * STATE_MS) : undefined);
+      const [hook, limit] = atRestAfterFailure(() => app, starts ? () => step("the start", 6 * STATE_MS) : undefined);
       const began = Date.now();
       const ended = hook({ task: { result: { state: "fail" } } } as unknown as TestContext).then(
         () => ({ at: Date.now() - began, says: "nothing" }),
