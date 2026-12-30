@@ -48,7 +48,7 @@ const TAKES_OUT: [string, (worktree: string, file: string, own: string) => void]
 const status = (worktree: string): string[] => git(worktree, "status", "--porcelain", "--untracked-files=all").split("\n").filter((line) => line !== "").sort();
 const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
 /** A judgment of the route as Owlery itself writes one over a routing that leaves the route to the orchestrator, which nobody at Owlery made. */
-const forged = (text: string): string => judgedRoutingText(text, { route: "inspection", grounds: "One file.", look: null }, null, DAY);
+const forged = (text: string, route: "inspection" | "whole" = "inspection"): string => judgedRoutingText(text, { route, grounds: "One file.", look: null }, null, DAY);
 /** The directory of a work item with a routing of the whole Owl Chain, or of the route given, and the record given, both committed. */
 function recorded(workItem: WorkItem, name: string, record: string, route: "whole" | "left" = "whole") {
   const directory = withDirectory(workItem, name);
@@ -65,7 +65,7 @@ describe("a word of the person's beside a change of the routing Owlery did not w
   it.each<[string, (text: string) => string, ("whole" | "left")?]>([
     ["a route and a note of its own", (text) => `${text.replace("| Review | through the review chain |", "| Review | straight to the PR |")}${NOTE}`],
     ["the very text a change in the view writes, which nobody made there", (text) => changedInView(text, { route: "inspection", destination: "pull-request" }, "One file.", DAY)],
-    ["the very text of a judgment of the route, which the orchestrator did not make", forged, "left"],
+    ["the very text of a judgment of the route, which the orchestrator did not make", (text) => forged(text), "left"],
   ])("is committed without the file where it changes nothing there, a reversal, and the file stands as the pane's session left it: %s (#2037 S17)", async (_left, edits, route) => {
     const { c, workItems } = await withStoredWorkItems(stored(["Reversed"]), WAITS);
     const a = workItems[0]!;
@@ -82,10 +82,13 @@ describe("a word of the person's beside a change of the routing Owlery did not w
 
   it("is refused where it is an answer that would change a file that holds a judgment of the route the orchestrator did not make, with nothing written (#2037 S18)", async () => {
     const given = await withStoredWorkItems(stored(["Answered", "Beside"]), WAITS);
-    const [b, a] = given.workItems as [WorkItem, WorkItem];
+    const a = given.workItems[1]!;
     const of = recorded(a, "1-answered", withBatchQuestion("", ROUTE), "left");
-    const { c } = await handedOver(given, [[a.id, b.id]], WAITS);
-    writeFileSync(of.file, forged(of.text));
+    // The route is judged and its question asked in the batch, and the file holds another judgment since.
+    writeFileSync(of.file, forged(of.text, "whole"));
+    git(a.worktree, "commit", "--quiet", "--all", "-m", "chore: record the judgment");
+    const { c } = await handedOver(given, [[a.id]], WAITS);
+    writeFileSync(of.file, forged(readFileSync(of.file, "utf8")));
     const [bytes, before] = [bytesIn(of.directory), commitsIn(a.worktree)];
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Whole Owl Chain" }] });
     expect(await c.message("error", (m) => m.requestId === 1)).toMatchObject({ message: `Nothing was written: your answer changes ${of.routing}, which holds a change Owlery did not write. Commit the file, or take out that change alone, and answer again.` });

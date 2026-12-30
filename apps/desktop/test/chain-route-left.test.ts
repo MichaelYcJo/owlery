@@ -147,11 +147,16 @@ describe("a judgment of the route written into the routing by somebody else, in 
 
   it("stops the chain of the next daemon where it stands in place of the one whose commit a hook refused, which that daemon commits once it stands there again (#2037 S17)", async () => {
     const stood = await left("direct");
-    const routing = await cut(stood);
+    refuseOnce(stood.worktree, ROUTE_SUBJECT);
+    expect(await stood.c.startChain(stood.id)).toBe("done");
+    expect((await stood.c.chain(stood.id, "stopped")).says).toContain("the hook refuses");
+    await stood.d.close();
+    const routing = routingOf(stood.worktree);
     const text = forged(atHead(stood.worktree, ROUTING));
     write(stood.worktree, ROUTING, text);
     const { c, orchestrators } = await stood.next();
-    expect((await c.chain(stood.id, "stopped")).says).toContain(OVER);
+    expect(await c.startChain(stood.id)).toBe("done");
+    await c.until(() => (c.workItem(stood.id)?.chain?.says.includes(OVER) === true ? true : undefined));
     expect([orchestrators(), head(stood.worktree), routingOf(stood.worktree)]).toEqual([0, stood.routed, text]);
     write(stood.worktree, ROUTING, routing);
     c.messages.length = 0;

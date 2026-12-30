@@ -495,7 +495,7 @@ describe("the orchestrator's judgment of a route left to it", () => {
       const other = routed();
       await leaves(other, SMALL);
       taken(other);
-      const again = routingText(NAME, BRANCH, "2026-12-01", null, LEFT);
+      const again = routingText(NAME, BRANCH, "2026-12-01", null, { ...LEFT, answered: "2026-12-01" });
       write(other.repo, ROUTING, again);
       commitAll(other.repo, "chore: leave the route to the orchestrator again");
       write(other.repo, ROUTING, judgedRoutingText(again, SMALL, null, TODAY));
