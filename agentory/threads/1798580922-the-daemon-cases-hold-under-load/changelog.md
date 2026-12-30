@@ -1,6 +1,6 @@
 # Changelog: a heavy command that runs for a few seconds is listed with the memory it held
 
-Issues #1670, #1009 and #1644. The first part changes what the Machine dialog says. The other two are for whoever works on Owlery's code, and change nothing in the app.
+Issues #1670, #1009, #1644 and #2061. The first part changes what the Machine dialog says. The others are for whoever works on Owlery's code, and change nothing in the app.
 
 ## The memory of a short heavy command
 
@@ -29,3 +29,12 @@ Issues #1644 and #1670. No test got a longer limit, and none that failed is run 
 
 - **Five test files wait for what they read.** `daemon-accounts.test.ts` could read an added account before the daemon had sent it. `daemon-ready-worktree.test.ts`, `ready-worktree.test.ts` and `ready-worktree-ports.test.ts` could fail where git was making or removing a worktree while they asked it for the list. Where git's error is one the helper `worktrees-listed.ts` knows for that moment, they now read the list again. Any other error still fails the test. `daemon-record-reads-pane.test.ts` gave itself a tenth of a second to read a session at work, and now keeps that session at work until it has read it.
 - **Two failures say more.** Where a program a test did not wait for writes into a folder as the test removes it, the error now also names a file that stood there before and was written meanwhile, and says so where nothing written is left. Where the test of a process that a check leaves running fails, its first line holds what the record says of that process.
+
+## Tests of Owlery's own commits on a busy machine
+
+Issue #2061. No test got a longer limit, and none that failed is run again.
+
+- **A test that runs git after a commit of Owlery's waits until that commit has ended.** Git moves the branch before it takes its lock on the staged files away. So `git log` already showed the commit while git still refused the test's own `git add` or `git rm`. Two tests of `daemon-unruled-questions.test.ts` could fail there. They now wait for `commitsEnded` of `daemon-run.ts`, and `docs/testing.md` has the rule.
+- **A merge that the test expects is judged once the refused commit is known.** One row of `finding-step-merge.test.ts` could have its merge judged while Owlery was still trying a commit, and nothing in the test judged it again.
+- **Tests that read a session at work keep it at work until they have read it.** Nine test files gave the session a fraction of a second, which a busy machine could use up first.
+- **The tests of a commit that never ends read which signals were sent, not how long the end took.** They are in `worktree-stands.test.ts` and `daemon-word.test.ts`.

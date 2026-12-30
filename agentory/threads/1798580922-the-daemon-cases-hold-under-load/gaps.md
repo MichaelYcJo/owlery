@@ -50,9 +50,17 @@ state: closed
 closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 7
+item: The whole suite and the typecheck of the whole tree over phase 5's change of apps/desktop/test/daemon-run.ts, which most test files of the daemon load, and of the cases it holds at work
+answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
+state: open
+```
+
 ## Not done
 
 - A module the suite reaches only through an alias or a plugin that a later change adds to `apps/desktop/vitest.config.mts` is not followed by the listing. `frame/design.md` *Cases left out* defers it with nothing owed, and the first broad gate of each work item runs every file.
 - A module a test file reaches only by a form of import that vitest follows and the listing does not, such as `import {} from` or a `file:` address, is not listed. `frame/design.md` *Cases left out* names the forms and defers them with nothing owed.
 - A command that ends before any reading found its process keeps no memory. `frame/design.md` *Cases left out* defers it with nothing owed.
 - What a heavy command held between two readings of its memory is not seen. After the first six seconds the readings stay five seconds apart, as `frame/design.md` S7 has it, since more of them would cost each long run a reading of the whole process list.
+- One case still reads a session at work within 100 ms: `daemon-machine-awake.test.ts` "holds while a headless session works". One of its rows has the session fail, and the fake adapter fails before its `work`, which the other cases hold.
