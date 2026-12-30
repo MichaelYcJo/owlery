@@ -26,32 +26,79 @@ export interface AmongRuns<P> {
   ofRuns: readonly PullRequestCheck[];
 }
 
+/** The runs an answer of GitHub counts among a pull request's checks (`head-runs.ts#runChecksOf`), at the head it was asked for. */
+interface Answered {
+  head: string;
+  checks: readonly PullRequestCheck[];
+}
+
+/**
+ * The runs GitHub last gave of each work item's head, in memory: one answer for
+ * a work item, that of its newest head, so a read whose call for the runs fails
+ * goes on from what GitHub said of that commit, and a failed run's event stands
+ * while a read has no cause to ask (`check-failures.ts#failuresAfter`). It says
+ * what the checks are and never lets a merge in, which judges a fresh answer
+ * alone (`RunChecks.forMerge`).
+ */
+export class RunsKept {
+  private readonly answers = new Map<number, Answered>();
+
+  /** The workflow runs of one read of the work item's pull request, asked through the person's `gh`. */
+  reader(cli: GitHubCli, workItemId: number): RunChecks {
+    return new RunChecks((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd), this, workItemId);
+  }
+
+  /** What the last answer gave of the work item's pull request at `head`, or null where none came. */
+  at(workItemId: number, head: string): readonly PullRequestCheck[] | null {
+    const kept = this.answers.get(workItemId);
+    return kept?.head === head ? kept.checks : null;
+  }
+
+  note(workItemId: number, answered: Answered): void {
+    this.answers.set(workItemId, answered);
+  }
+
+  /** Forgets each work item but those that are not archived and hold an open pull request, of the ones given, since no read asks for the runs of the others. */
+  keepOpen(held: readonly { item: { id: number; archivedAt: number | null; pullRequest: Pick<PullRequest, "state"> | null } }[]): void {
+    const open = new Set(held.flatMap(({ item }) => (item.archivedAt === null && item.pullRequest?.state === "open" ? [item.id] : [])));
+    for (const id of this.answers.keys()) if (!open.has(id)) this.answers.delete(id);
+  }
+}
+
 /** The workflow runs of one read of a pull request. They are asked for once at a head, where they are owed, and again for a merge, whose answer then stands for both. */
 export class RunChecks {
-  private last: { head: string; checks: PullRequestCheck[] | null } | undefined;
+  private last: { head: string; checks: readonly PullRequestCheck[] | null } | undefined;
 
-  constructor(private readonly ask: GhRead) {}
+  constructor(
+    private readonly ask: GhRead,
+    private readonly kept: Pick<RunsKept, "at" | "note">,
+    private readonly workItemId: number,
+  ) {}
 
-  /** The runs of `head` for a merge (`merge-runs.ts#runsForMerge`), asked now, whatever was read before the merge took its turn. */
-  async forMerge(head: string): Promise<RunsRead> {
+  /** One read of the runs of `head`, whose answer is kept, and the last one kept of that head stands for the checks where GitHub gave none. */
+  private async asked(head: string): Promise<RunsRead> {
     const read = await readRuns(this.ask, head);
-    this.last = { head, checks: read.checks };
+    if (read.checks !== null) this.kept.note(this.workItemId, { head, checks: read.checks });
+    this.last = { head, checks: read.checks ?? this.kept.at(this.workItemId, head) };
     return read;
+  }
+
+  /** The runs of `head` for a merge (`merge-runs.ts#runsForMerge`), asked now, whatever was read before the merge took its turn. Where GitHub gives none it says so, whatever is kept. */
+  forMerge(head: string): Promise<RunsRead> {
+    return this.asked(head);
   }
 
   /**
    * The pull request with the runs of its head among its checks. It is given back as it is where the
-   * runs are not owed, where none counts, and where the call failed or its
-   * answer did not read: GitHub's list then stands alone, and the next read
-   * asks again.
+   * runs are not owed and where none counts. Where the call failed or its
+   * answer did not read, the runs GitHub last gave of that head stand
+   * (`RunsKept`), or its list alone where it gave none, and the next read asks
+   * again.
    */
   async among<P extends Listed>(read: P): Promise<AmongRuns<P>> {
     if (!owed(read)) return { read, ofRuns: [] };
-    if (this.last?.head !== read.head) this.last = { head: read.head, checks: (await readRuns(this.ask, read.head)).checks };
-    const ofRuns = this.last.checks ?? [];
+    if (this.last?.head !== read.head) await this.asked(read.head);
+    const ofRuns = this.last?.checks ?? [];
     return ofRuns.length === 0 ? { read, ofRuns } : { read: { ...read, ...checksRead([...ofRuns, ...read.list], read.listCount + ofRuns.length) }, ofRuns };
   }
 }
-
-/** The workflow runs of one read of a pull request, asked through the person's `gh`. */
-export const runChecks = (cli: GitHubCli): RunChecks => new RunChecks((group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd));

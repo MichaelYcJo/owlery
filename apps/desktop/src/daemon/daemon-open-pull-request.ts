@@ -32,7 +32,7 @@ import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-
 import { earlierOf } from "./pull-request-find";
 import { type SendBody, type Sent, clearedBody, sendHead } from "./pull-request-send";
 import type { Held, RepositoryStore } from "./repositories";
-import { type AmongRuns, runChecks } from "./run-checks";
+import type { AmongRuns } from "./run-checks";
 import { testRunnerAt } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -59,7 +59,7 @@ export interface OpenPullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "runs" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: <T>(worktree: string, act: () => Promise<T>) => Promise<T>;
@@ -230,7 +230,7 @@ export class OpenPullRequestSubject {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
       sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
-      shown = await runChecks(cli).among(sent.viewed);
+      shown = await this.pullRequest.runs.reader(cli, item.id).among(sent.viewed);
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));

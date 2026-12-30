@@ -104,7 +104,31 @@ async function stood(from: typeof openWork, checks: readonly Check[], runs: GhAn
   return { ...s, ...now, begins, at, lists, stored, program, exits, clock, leaves, asked, runReads, readsOn, says, holdsRun, exit };
 }
 
+type World = Awaited<ReturnType<typeof stood>>;
+
 describe("a pull request whose head has a workflow run that is still to list a check (#2128)", () => {
+  it("is not said to have passed by one call for the runs that fails while the run goes on, and is told finished once, when it ended (round 5's finding 3)", async () => {
+    const s = await stood(openWork, [["unit", "SUCCESS"]], oneRun("in_progress"));
+    await s.holdsRun("pending");
+    await s.leaves();
+    s.gh.answer("runs", { err: "HTTP 502: Bad Gateway", exit: 1 });
+    await s.readsOn();
+    expect([s.stored()?.checks, s.exits, s.program.said()]).toEqual(["pending", [], []]);
+    s.gh.answer("runs", oneRun("completed", "success"));
+    await s.exit();
+    expect([s.exits, s.program.said()]).toEqual([["idle"], [[FINISHED]]]);
+  });
+
+  it("has what GitHub gave of its runs kept while it is open, and no longer once a read found it merged (round 5's finding 2)", async () => {
+    const s = await stood(openWork, [["unit", "SUCCESS"]], oneRun("in_progress"));
+    await s.holdsRun("pending");
+    const kept = (): unknown => s.d["parts"].pullRequest.runs.at(s.workItems[0]!.id, s.at);
+    expect(kept()).toEqual([entry("pending")]);
+    s.gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewWith(s.at, [["unit", "SUCCESS"]])) as object), state: "MERGED", mergedAt: "2026-12-29T12:00:00Z" }) });
+    await until(() => (kept() === null ? true : undefined), "the runs of a merged pull request forgotten", { read: kept });
+    expect(s.stored()?.state).toBe("merged");
+  });
+
   it.each([["every check listed passed", [["unit", "SUCCESS"]]], ["none is listed", []]] as const)("is said to have checks that run where %s, keeps the daemon and tells nothing, and is told finished once, when the run has ended (A12, A13)", async (_, listed) => {
     const s = await stood(openWork, listed, oneRun("queued"));
     await s.holdsRun("pending");
@@ -201,6 +225,30 @@ describe("a pull request whose head has a workflow run that ended without passin
     await until(() => (s.stored()?.failedChecks?.[0]?.startedAt === AGAIN ? true : undefined), "the event of the run run again");
     expect(s.stored()?.failedChecks).toEqual([{ ...failed(AGAIN, NOW + 1), head: s.at }]);
     expect(["/check-runs", "/status", "--job"].map(s.asked)).toEqual([0, 0, 0]);
+  });
+
+  it.each([
+    ["a check GitHub lists runs beside it", (s: World) => s.lists([["unit", "SUCCESS"], ["lint", null]]), "pending", (s: World) => s.lists([["unit", "SUCCESS"], ["lint", "SUCCESS"]])],
+    ["GitHub does not give the runs", (s: World) => s.gh.answer("runs", { err: "HTTP 502: Bad Gateway", exit: 1 }), "failed", (s: World) => s.gh.answer("runs", oneRun("completed", "startup_failure"))],
+  ] as const)("keeps its event while %s, and tells it once (round 5's findings 2 and 3)", async (_, begins, said, ends) => {
+    const s = await stood(openWork, [["unit", "SUCCESS"]], oneRun("in_progress"), { prRestPollMs: 50 });
+    await s.holdsRun("pending");
+    await s.leaves();
+    s.gh.answer("runs", oneRun("completed", "startup_failure"));
+    await s.holdsRun("failed");
+    for (let round = 0; round < 2; round += 1) {
+      s.clock.now += 1;
+      begins(s);
+      await s.readsOn();
+      await s.says(said);
+      expect(s.stored()?.failedChecks).toEqual([{ ...failed(STARTED, NOW), head: s.at }]);
+      ends(s);
+      await s.readsOn();
+      await s.holdsRun("failed");
+    }
+    await until(() => (s.program.said().length > 0 ? true : undefined), "the notice of the check that failed");
+    expect(s.stored()?.failedChecks).toEqual([{ ...failed(STARTED, NOW), head: s.at }]);
+    expect(s.program.said()).toEqual([[{ title: "Cleared work", body: "Check failed: check" }]]);
   });
 
   it("tells the check that failed where no window is connected, on a list with no check, and lets the daemon end", async () => {

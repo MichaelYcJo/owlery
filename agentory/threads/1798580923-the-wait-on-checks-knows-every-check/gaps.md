@@ -65,7 +65,9 @@ Of phase 2, what the rule on the built-app files leaves to the first broad gate,
 
 Of phase 3, what the daemon's word of a pull request's checks does not know, or does beside it:
 
-- One read whose call of the runs fails leaves GitHub's list alone, as `frame/design.md` A15 has it. A pull request that read "Checks running" then reads "Checks passed" until the next read, half a minute later, and a notification can say that its work item finished. One that read "Check failed:" does so for up to five minutes and loses that event with the word that it was handed on, and the read after makes the event anew and tells it again.
+- Owlery keeps GitHub's last answer on a head's workflow runs in memory alone. Where it starts again and its first call for them fails, GitHub's list stands alone until the next read: a pull request whose run goes on reads "Checks passed" for half a minute, and a notification can say that its work item finished. One whose workflow failed loses that event with the word that it was handed on, and the read after makes it anew and tells it again.
+- While the calls for the runs fail, a run that has ended meanwhile reads as it last stood, so the word comes later than GitHub's by as long as the calls fail.
+- A run on a fork's commit that nobody approves is ended by GitHub as failed after 30 days, so the line of such a pull request then turns from "Checks passed" to "Check failed:". Round 5 read it of GitHub's runs, and no case holds it.
 - A run that GitHub lists as `waiting`, as for a person's approval of a deployment, reads "Checks running" and not that it waits for a person. GitHub gives a wait for a timer the same status. The daemon stays for it for six hours at most.
 - While a window is open, a run that never ends is read every 30 seconds for as long as it stands, as a check that never ends is at the base.
 - A head with more than 100 workflow runs reads as GitHub's list alone gives it, since one page of the answer holds 100 and the daemon reads one.

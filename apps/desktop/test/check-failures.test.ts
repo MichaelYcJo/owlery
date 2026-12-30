@@ -58,6 +58,17 @@ describe("which events stand after a read", () => {
     expect(failuresAfter({ head: HEAD, list: [failed("build")] }, undefined, reads()).owed.map(({ name }) => name)).toEqual(["build"]);
   });
 
+  it("keeps the event of a workflow run GitHub last gave as failed at the head, with its since and its hand, through a read that lists no run, and lets it go once GitHub gives the run otherwise or the head moved (round 5's finding 2 of #2128)", () => {
+    const run = failed("package", "https://github.com/owner/project/actions/runs/9");
+    const [ofRun, ofBuild] = [{ name: "package", link: run.link, head: HEAD, since: 4, output: "none", title: null, taken: 3 }, { name: "build", link: run.link, head: HEAD, since: 5, output: "none", title: null }] as const satisfies readonly FailedCheck[];
+    const after = (ofHead: PullRequestCheck[], given: { head?: string; list?: PullRequestCheck[]; stored?: FailedCheck[] } = {}) => failuresAfter({ head: HEAD, list: [], ...given }, given.stored ?? [ofRun], { ...reads(), ofHead });
+    expect(after([run])).toEqual({ events: [ofRun], owed: [] });
+    // A listed check that failed beside it stands first, and one of its name is the read's own.
+    expect(after([run], { list: [failed("lint")] }).events.map(({ name }) => name)).toEqual(["lint", "package"]);
+    expect(after([failed("build", run.link)], { list: [failed("build")], stored: [ofBuild] }).events).toEqual([{ ...event("build"), since: 9, output: "unread" }]);
+    for (const [ofHead, given] of [[[], {}], [[{ ...run, state: "pending" }], {}], [[{ ...run, startedAt: "2026-12-30T10:00:00Z" }], { stored: [{ ...ofRun, startedAt: "2026-12-30T09:00:00Z" }] }], [[run], { head: "c".repeat(40) }], [[run], { stored: [] }]] as [PullRequestCheck[], Parameters<typeof after>[1]][]) expect(after(ofHead, given).events, JSON.stringify([ofHead, given])).toEqual([]);
+  });
+
   it("keeps a stored event of the same name at the same head and the same address with its since, its output and its hand, and owes it no read where its output was read (P2, P4, S2)", () => {
     const stored = [event("build", { taken: 3 }), event("lint", { output: "none" })];
     const { events, owed } = failuresAfter({ head: HEAD, list: [failed("lint"), failed("build"), failed("test")] }, stored, reads());

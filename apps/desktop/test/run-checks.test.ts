@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { askedAt, asksAt, LET_GO_SAYS, TOOK_SAYS } from "../src/daemon/merge-end";
 import { checksRead } from "../src/daemon/pull-request-checks";
 import { tookBefore } from "../src/daemon/pull-request-watch";
-import { RunChecks } from "../src/daemon/run-checks";
+import { RunChecks, RunsKept } from "../src/daemon/run-checks";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 
 const [HEAD, LATER] = ["a".repeat(40), "b".repeat(40)];
@@ -26,16 +26,17 @@ const oneRun = (status: string, conclusion: string | null = null): string => JSO
 /** The entry that run is in the list. */
 const entry = (state: PullRequestCheck["state"]): PullRequestCheck => ({ name: "check", state, link: RUN_URL, startedAt: STARTED });
 
-/** The runs of one read, whose `gh` gives each answer in turn, the last one again, or throws it where it is an `Error`; and the calls it was asked. */
+/** The runs of one read of the work item 1, whose `gh` gives each answer in turn, the last one again, or throws it where it is an `Error`; the calls it was asked; what is kept of the answers; and `next`, another read over the same answers. */
 function runs(...answers: (string | Error)[]) {
+  const kept = new RunsKept();
   const calls: string[] = [];
-  const read = new RunChecks(async (group, call) => {
+  const next = (): RunChecks => new RunChecks(async (group, call) => {
     calls.push(`${group} ${call}`);
     const answer = answers[Math.min(calls.length, answers.length) - 1]!;
     if (answer instanceof Error) throw answer;
     return answer;
-  });
-  return { read, calls };
+  }, kept, 1);
+  return { read: next(), next, kept, calls };
 }
 
 describe("a pull request with the workflow runs of its head among its checks (#2128 H2)", () => {
@@ -79,6 +80,44 @@ describe("a pull request with the workflow runs of its head among its checks (#2
     expect(calls).toHaveLength(2);
     await read.among({ ...green, head: LATER });
     expect(calls[2]).toContain(LATER);
+  });
+});
+
+describe("the runs GitHub last gave of a head (round 5's findings 2 and 3 of #2128)", () => {
+  const green = listed([check("inspection")]);
+
+  it("stand for the checks where a later call fails or does not read, at that head alone, until GitHub answers again", async () => {
+    for (const [is, state] of [[oneRun("in_progress"), "pending"], [oneRun("completed", "startup_failure"), "failed"]] as const) {
+      const { next, calls } = runs(is, new Error("HTTP 502"), "<html>", new Error("HTTP 502"), oneRun("completed", "success"), new Error("HTTP 502"));
+      const said = async (head = HEAD) => (await next().among({ ...green, head })).read.checks;
+      expect([await said(), await said(), await said(), await said(LATER), await said(), await said()]).toEqual([state, state, state, "passed", "passed", "passed"]);
+      expect(calls).toHaveLength(6);
+    }
+  });
+
+  it("let no merge in: a merge whose own call fails is told so, while the checks go on from the last answer", async () => {
+    for (const last of [oneRun("completed", "success"), oneRun("in_progress")]) {
+      const { next, kept } = runs(last, new Error("HTTP 502"));
+      await next().among(green);
+      const read = next();
+      expect(await read.forMerge(HEAD)).toMatchObject({ runs: { ended: false, reason: "unread" }, checks: null });
+      expect((await read.among(green)).ofRuns).toEqual(kept.at(1, HEAD));
+    }
+  });
+
+  it("are one answer for a work item, that of its newest head, and go once its pull request is not open, it is archived or it left the lists", async () => {
+    const { read, kept } = runs(oneRun("in_progress"));
+    await read.among(green);
+    await read.among({ ...green, head: LATER });
+    expect([kept.at(1, HEAD), kept.at(1, LATER), kept.at(2, LATER)]).toEqual([null, [entry("pending")], null]);
+    const item = (more: { archivedAt?: number; pullRequest?: { state: "open" | "merged" } | null } = {}) => ({ item: { id: 1, archivedAt: null, pullRequest: { state: "open" as const }, ...more } });
+    kept.keepOpen([item()]);
+    expect(kept.at(1, LATER)).not.toBeNull();
+    for (const held of [[item({ archivedAt: 5 })], [item({ pullRequest: { state: "merged" } })], [item({ pullRequest: null })], []]) {
+      kept.note(1, { head: LATER, checks: [] });
+      kept.keepOpen(held);
+      expect(kept.at(1, LATER), JSON.stringify(held)).toBeNull();
+    }
   });
 });
 

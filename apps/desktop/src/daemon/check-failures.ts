@@ -42,6 +42,8 @@ export interface FailureReads {
   tried: (event: FailedCheck) => number | undefined;
   /** The checks of the read's list that are workflow runs of the head (`run-checks.ts#RunChecks.among`), none where it is left out. */
   ofRuns?: readonly PullRequestCheck[];
+  /** The workflow runs GitHub last gave of the head (`run-checks.ts#RunsKept.at`), whose failures stand where the read had no cause to ask for them, none where it is left out. */
+  ofHead?: readonly PullRequestCheck[];
 }
 
 /**
@@ -66,7 +68,9 @@ export interface FailureReads {
  * output `none` from the start, so nothing is asked for it: GitHub gives such a
  * run no text, and a check of the workflow's name would lend it its own. A stored event the read no longer lists
  * failed as its run, because the check passed, runs again or the head moved,
- * stands no more. An event owes a read of its output where
+ * stands no more, but for one of a workflow run that GitHub last gave as failed
+ * at the head (`ofHead`): a read in which a listed check runs or failed asks for
+ * no run and lists none, so it does not say that the failure ended. An event owes a read of its output where
  * its output is `unread` and this daemon began no read of it, as for a new
  * event and one a daemon before this one stored, or began the last one
  * `restMs` or longer ago.
@@ -82,6 +86,11 @@ export function failuresAfter(read: Pick<PullRequest, "head" | "list">, stored: 
     const run = kept === undefined ? undefined : listed.find((each) => sameEvent(kept, each));
     if (kept === undefined) events.push({ ...runOf(check), since: reads.at, ...(reads.ofRuns?.includes(check) === true ? { output: "none" as const, title: null } : { output: "unread" as const }) });
     else events.push(kept.startedAt === undefined && run?.startedAt !== undefined ? { ...kept, startedAt: run.startedAt } : kept);
+  }
+  for (const run of reads.ofHead ?? []) {
+    if (run.state !== "failed" || events.some((event) => event.name === run.name)) continue;
+    const kept = stored?.find((event) => sameEvent(event, { ...run, head: read.head }));
+    if (kept !== undefined) events.push(kept);
   }
   const owed = events.filter((event) => {
     if (event.output !== "unread") return false;
