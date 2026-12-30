@@ -5,15 +5,16 @@
 // the repository's hooks: neither those of the hooks folder, nor those the
 // configuration names, which git 2.54 and later run beside them. A read runs
 // a hook too, since `git diff` writes the index it refreshed. A git in a main
-// checkout runs its hooks as git does, but for two. One that undoes an
-// act of Owlery's that did not finish runs none (`withoutHooks`). A
+// checkout runs its hooks as git does, but for these. One that takes back or
+// puts back a branch that an unfinished act of Owlery's made or renamed runs
+// none (`withoutHooks`), while one that takes a refused commit out of the
+// checkout again runs them, as `settle-removal.ts#settleRecords` does. A
 // `git worktree remove` that is not forced starts a `git status` in the
 // linked worktree, which is that worktree's git, so it runs with the
 // environment one there has (`worktree-loss.ts#removeWorktree`). A
 // `git worktree add` keeps the hooks, but for a settle's worktree, which no
-// person works in: a repository's
-// `post-checkout` prepares a new worktree. The hooks a configuration names,
-// and those of a hooks folder named by a relative path, can then be files of
+// person works in: a repository's `post-checkout` prepares a new worktree.
+// The hooks a configuration names, and those of a hooks folder named by a relative path, can then be files of
 // the commit the worktree is made from. No other git Owlery starts in a main
 // checkout starts one in a linked worktree.
 //
@@ -351,8 +352,8 @@ export function hookEnvironmentSync(folder: string, env?: NodeJS.ProcessEnv, lim
 }
 
 /**
- * The environment of a git that runs no hook wherever its folder stands, for
- * what Owlery takes back or puts back in a main checkout, for the making of a
+ * The environment of a git that runs no hook wherever its folder stands, for a
+ * branch Owlery takes back or puts back in a main checkout, for the making of a
  * settle's worktree, and for the look into a submodule. Where the hooks'
  * names cannot be read, the hooks folder alone is off, and git says itself
  * what it cannot read. The same holds where the daemon's close ended a reading

@@ -4,8 +4,8 @@
 // record's commit, a read, a snapshot, a merge and its take-back, a staging
 // from the window and every other start of git there, whichever way the
 // repository names its hook; the pull request stage's push runs them, and so
-// does a git in the main checkout, but for the removal of a linked worktree;
-// which reading of the hooks' names stands for a later one; and what the rule
+// does a git in the main checkout, but for the removal of a linked worktree
+// and the take-back of a branch; which reading of the hooks' names stands for a later one; and what the rule
 // costs, and says where git cannot read the configuration. Each case runs git in a temporary
 // repository, and shows with a git of its own that the hook it plants runs.
 // The settle's worktree is `release-settle-worktree.test.ts`'s, and the

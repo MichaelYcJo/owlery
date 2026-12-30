@@ -4,8 +4,8 @@
 // hook of git's rename, removal and making of a branch
 // (`src/daemon/config-turns.ts`), which git calls at each phase of each
 // change of a ref, so a case picks the point git is ended at (`hangingHook`).
-// What Owlery takes back runs no hook, and neither does a git of Owlery's in a
-// linked worktree (`src/daemon/git-hooks.ts`), so a `git` before the real one
+// Where Owlery takes back a worktree or a branch no hook runs, and neither does
+// one at a git of Owlery's in a linked worktree (`src/daemon/git-hooks.ts`), so a `git` before the real one
 // on the path refuses such a command or hangs after it (`gitThat`), and one
 // stops the switch that makes a branch at the point a case picks
 // (`switchThat`).
