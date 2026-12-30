@@ -63,7 +63,7 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
   }, STOP_MS);
 
   // A failed case can leave a dialog open, which Escape closes.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("keeps each shown button of every dialog's foot whole in the dialog and the window, on the dialog's ground with room of it above them and the card's edge in sight beside and under the foot, at the top of the dialog's scroll and at its end, with the dialog's last part above them at the end (scenario S2)", async () => {
     const held: Held[] = [];

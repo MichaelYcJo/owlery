@@ -18,4 +18,14 @@ Issue #314: an agent that Owlery runs for a stage writes in the work item's work
 
 A hook that your own commit or push runs can still start a file that an agent wrote and nobody has read. A program that signs your commits, and one that your configuration names for merging, for changing files as git writes them, for watching which files changed or for reaching a remote, still run at Owlery's git as you set them. Where such a program is a file of the repository, or loads one, it runs as an agent left it, and can do so before a review or you have read it.
 
-Owlery also still runs commands of the repository in the worktree with your rights: the one that lists the test files a change touches (`Tests reading paths`), and the checks before a pull request where they run on your machine. Each can run a file an agent wrote, and the first can run before a review has read it.
+Owlery also still runs the checks before a pull request in the worktree with your rights, where they run on your machine. Each can run a file an agent wrote.
+
+## The list of the test files that a change touches is made by the agent
+
+Issue #314 again. Before an agent built a phase or made a fix, Owlery told it which test files read what had changed. To make that list, Owlery ran a command of the repository with your rights: the one `agentory/config.json` names under `Tests reading paths`. An agent that worked on the same branch before could have changed that command, and Owlery ran it before a review or you had read it.
+
+- **Owlery no longer runs that command. It gives the agent the command, the files that changed and the line to run, and the agent runs it as it runs its other commands**: inside the sandbox where Owlery started the agent, and under the permissions of your own session where the stage runs in a terminal of yours. This holds for a build, a fix after a review, a fix of your comments on lines and a fix of a failed check.
+- **The list now covers what the agent changed itself**, because it runs the command once its work is committed. Before, it was told to run the command a second time for its own files.
+- **A command that needs the internet, or writes outside the worktree and the agent's own scratch folder, is refused in the sandbox.** The agent is then told to find the test files by a search, to run those, and to say so in the work item's closing memo. The full run of the tests before the pull request is not affected.
+
+A repository that names no such command sees no change.

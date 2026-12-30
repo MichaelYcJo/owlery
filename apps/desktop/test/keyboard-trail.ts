@@ -10,6 +10,7 @@
 // close event. A case that holds a close event back installs the trail after
 // the hold, so that the trail sees the event only where it was delivered.
 import type { BuiltApp } from "./built-app";
+import { held, type Truth, truthOf } from "./page-truth";
 
 /** The page's own function that names an element as its tag, its id, its classes and the first of its words, as the click of the harness names one it missed. */
 const NAMED = `const named = (on) => {
@@ -97,10 +98,11 @@ export async function keyboardReport(app: BuiltApp): Promise<string> {
 /**
  * One read of the keyboard: passes where `has`, an expression the page
  * answers, is true, and otherwise throws a message that says what the page
- * held, `what` and the report of the trail.
+ * held, `what` and the report of the trail. It throws where `has` is a
+ * promise, since a promise is always true (`page-truth.ts`).
  */
 export async function readKeyboard(app: BuiltApp, has: string, what: string): Promise<void> {
-  if (await app.evaluate<boolean>(`Boolean(${has})`)) return;
+  if (held(await app.evaluate<Truth>(truthOf(has)), `the keyboard ${what}`, has)) return;
   throw new Error(`the keyboard was not ${what}; ${await keyboardReport(app)}`);
 }
 

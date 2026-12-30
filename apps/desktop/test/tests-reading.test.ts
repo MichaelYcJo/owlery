@@ -1,8 +1,8 @@
 // layer: process
 // The listing of the test files that read given paths,
 // `scripts/tests-reading.mjs`, which `Tests reading paths` of this
-// repository's `agentory/config.json` names and the daemon runs before a
-// build or a fix pass. Some cases run the script from the repository's top
+// repository's `agentory/config.json` names and a crafter's session runs
+// before it hands back. Some cases run the script from the repository's top
 // over this repository, the first four reading one run of it the file makes
 // once for their paths together and what `readersReached` gives each path
 // alone, and others run its listing over a folder of fixture files, whose
@@ -334,14 +334,13 @@ describe("the built-app files and the paths that name nothing", () => {
     expect([alone.status, alone.stdout, alone.stderr]).toEqual([0, "", missing]);
   });
 
-  it("prints alone, on one line, why it failed, and exits with 1, so the first line the daemon quotes in a stage's prompt names the module at fault, for a computed `import()` with no mark and for a module that does not parse, also where a given path names nothing", () => {
+  it("prints alone, on one line, why it failed, and exits with 1, so the crafter who ran it reads which module is at fault, for a computed `import()` with no mark and for a module that does not parse, also where a given path names nothing", () => {
     const [gate = ""] = handed("scripts/gate.mjs");
     const module = join(TOP, gate);
     // The command's own process reads this text in place of the gate's, a module a place of the maps names, so no file of the repository changes.
     const failed = (text: string): { status: number | null; stdout: string; lines: string[] } => {
       const preload = `import fs from "node:fs";\nimport { syncBuiltinESMExports } from "node:module";\nconst read = fs.readFileSync;\nfs.readFileSync = (path, ...rest) => (path === ${JSON.stringify(module)} ? ${JSON.stringify(text)} : read(path, ...rest));\nsyncBuiltinESMExports();\n`;
       const ran = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, SCRIPT, "no/such/path"], { cwd: TOP, env: ownEnvironment(), encoding: "utf8", timeout: 60_000 });
-      // The daemon quotes the first line that is not empty.
       return { status: ran.status, stdout: ran.stdout, lines: ran.stderr.split("\n").filter((line) => line.trim() !== "") };
     };
     const computed = failed("export const later = (name) => import(name);\n");

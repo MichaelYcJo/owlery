@@ -20,7 +20,7 @@ import { noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends"
 import { USAGE } from "../src/daemon/chain-command-here";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
-import { inside } from "../src/daemon/hooks";
+import { inside, shellQuote } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
@@ -274,10 +274,12 @@ describe("the chain command", () => {
     expect(text).toContain("ran outside Owlery's daemon");
   });
 
-  it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the test files its listing prints for the paths changed outside the directory, run in the pane's worktree (S7 of #472)", async () => {
+  it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the command that lists the test files, which the pane's session runs and `owed` does not (S7 of #472, S15 of #314)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as Record<string, unknown>;
-    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["feature.txt"] }, "Tests reading paths": "ls -d" }, null, 2)}\n`);
+    const mark = join(on.runDir, "ran");
+    const lister = `touch ${shellQuote(mark)};`;
+    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["feature.txt"] }, "Tests reading paths": lister }, null, 2)}\n`);
     commitAll(on.repo, "chore: name the heavy runs");
     await on.said(["start"]);
     const first = await on.said(["owed"]);
@@ -287,7 +289,8 @@ describe("the chain command", () => {
     const prompt = read(pass.prompt);
     const fork = git(on.repo, "merge-base", "HEAD", "main").trim();
     expect(prompt).toContain(`\nHeavy runs since \`${fork.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`feature.txt\`: its input changed in \`feature.txt\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
-    expect(prompt).toContain("\nThe test files that read the paths changed outside the work item's directory since then, as `ls -d` lists them: `agentory/config.json`, `feature.txt`. List the paths your own change touches with the same command before you hand back.\n");
+    for (const said of [`\`${lister}\`, the command`, ", lists them, and you run it. Since then and before this stage, these paths outside the work item's directory changed: `agentory/config.json`, `feature.txt`. ", `\ngit diff --no-renames --name-only -z ${fork} HEAD -- `]) expect(prompt).toContain(said);
+    expect(existsSync(mark)).toBe(false);
   });
 
   it("prints at `owed` for a fix pass each open finding at a chain's third finding as `chains`, and none below it, and names in the fix pass's prompt the open finding at a chain's second finding as the daemon's prompt does; `owed` commits nothing (acceptance rows 19, 20 and 21 of #801)", async () => {

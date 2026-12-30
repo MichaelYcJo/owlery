@@ -19,9 +19,9 @@ import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decisi
 import { issueText } from "../src/renderer/failing-case-issue";
 import { READ_SAYS, STEPS_HEAD } from "../src/renderer/view/decisions";
 import { FINDING_COPIED_SAYS, findingIssue, KEPT_HEAD } from "../src/renderer/view/kept-findings";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { metBlock } from "./chain-roles";
-import { pressRefresh } from "./refresh-press";
+import { holdRows, IN_PLACE_PX, letRowsIn } from "./reading-place";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { PAGE_POLL_MS, until } from "./waits";
@@ -77,15 +77,18 @@ describe("the findings a stage met outside its work, in the built app", () => {
       await app.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "center" })`);
       await app.click(selector);
     };
-    /** Where the decision, the column and the list stand: the decision's top and whether its words stand whole in the column, what the column scrolled, and whether the list stands wholly after the decision. */
+    /** Where the decision and the list stand once the page has drawn: how far the decision's top stands below the window's and whether its words stand whole in the column, what the column scrolled, and whether the list stands wholly after the decision. */
     const places = (): Promise<{ top: number; scrolled: number; whole: boolean; after: boolean }> =>
-      app.evaluate(`(() => {
+      app.evaluate(`(async () => {
+        await ${FRAMES_PAST};
         const column = document.getElementById("view-scroll");
         const [box, words, last, list] = [column, document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy"), document.querySelector("#view-detail .kept")].map((each) => each.getBoundingClientRect());
         const row = document.querySelector("#view-detail [data-heavy]").getBoundingClientRect();
         return { top: words.top, scrolled: column.scrollTop, whole: words.top >= box.top && last.bottom <= Math.min(box.bottom, innerHeight), after: list.top >= row.bottom };
       })()`);
 
+    // The daemon reads some of the branch late, whose rows then come in above the decision the person reads.
+    await holdRows(app);
     // Behind another window nothing of the view is read, so the places below hold with the decision unread.
     await focus(false);
     await inbox();
@@ -99,21 +102,30 @@ describe("the findings a stage met outside its work, in the built app", () => {
     const closed = await places();
     expect([closed.whole, closed.after, await app.evaluate(`document.querySelector("${SHOWS}").getAttribute("aria-expanded")`)]).toEqual([true, true, "false"]);
 
+    /** Reads that the decision stands in the window where it stood, whole, and the list after it. */
+    const inPlace = async (when: string): Promise<void> => {
+      const now = await places();
+      expect(Math.abs(now.top - closed.top), `${when}, how far the decision moved from ${String(closed.top)} px`).toBeLessThan(IN_PLACE_PX);
+      expect([now.whole, now.after], when).toEqual([true, true]);
+    };
+
     // The list is opened by the keyboard, which stays on its button, and moves nothing of the decision.
     await app.evaluate(`document.querySelector("${SHOWS}").focus({ preventScroll: true })`);
     await app.key(SHOWS, { code: "Enter", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await app.until(`document.querySelectorAll("#view-detail .kept .step").length === 9`, "the list open");
     expect(await app.evaluate(`[document.activeElement === document.querySelector("${SHOWS}"), document.activeElement.getAttribute("aria-expanded")]`)).toEqual([true, "true"]);
-    expect(await places()).toEqual(closed);
+    await inPlace("once the list opened");
     expect((await texts("#view-detail .kept .does")).slice(0, 2)).toEqual([`The list of ${worktree}/src/a.ts is slow.`, "Kept 0."]);
     // It stands open over a list the daemon sends, and where the person comes back, at the place they left.
     await app.evaluate(`window.__drawn = document.querySelector("#view-detail .kept")`);
-    await pressRefresh(app, "page");
+    await letRowsIn(app);
     await app.until("!window.__drawn.isConnected", "the view drawn anew");
-    expect(await places()).toEqual(closed);
+    await inPlace("once the view was drawn with rows above");
+    expect((await places()).scrolled, "what the column scrolled past, with the rows above").toBeGreaterThan(closed.scrolled);
     await inbox();
     await open();
-    expect([await places(), (await texts("#view-detail .kept .step")).length]).toEqual([closed, 9]);
+    await inPlace("once the person came back to the view");
+    expect(await texts("#view-detail .kept .step")).toHaveLength(9);
 
     // The decision is read with the list open, and the merge then waits for no finding.
     expect([await app.evaluate(`document.querySelector("#view-detail [data-heavy] .read").textContent`), merges()]).toEqual([READ_SAYS.unread, []]);
@@ -126,7 +138,7 @@ describe("the findings a stage met outside its work, in the built app", () => {
     for (const [row, step] of [[".steps .step", files], [".kept .step", kept]] as const) {
       await press(`#view-detail ${row} button.copy-issue`);
       const issue = issueText(findingIssue(step, branch, [worktree])!);
-      // A wait of the page takes a promise as come, so the clipboard is read through one the case awaits.
+      // The clipboard is read with a promise, which a wait of the page refuses, so the case awaits it at each reading.
       await until(async () => ((await app.evaluate<string>("window.owlery.clipboardText()")) === issue ? true : undefined), `the issue of ${step.does}`, { poll: PAGE_POLL_MS });
       await app.until(`document.getElementById("status").textContent.includes(${JSON.stringify(FINDING_COPIED_SAYS)})`, "the status line's sentence");
       expect(issue).not.toContain(worktree);
