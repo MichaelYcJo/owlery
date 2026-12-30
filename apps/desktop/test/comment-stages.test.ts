@@ -169,7 +169,7 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
 
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    const sentence = `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+    const sentence = `${RECORD} was written and not committed: error: the signer refuses; the batch's record at ${RECORD} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
     expect(stopped.says).toBe(`The fix pass of round 0 failed: ${sentence}.`);
     const first = started.filter(({ role }) => role?.role === "crafter")[0]?.prompt ?? "";
     expect(first).not.toContain("so Owlery wrote it back before the pass");

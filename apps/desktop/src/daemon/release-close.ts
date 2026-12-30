@@ -105,7 +105,7 @@ export function closeOwed({ branch, number, workItems, openPullRequests, unsettl
   if (waiting.length > 0) return waits(`Waits for the work to merge: ${joinedWithAnd(waiting.map((item) => `${named(item)} ${holding(item)}`))}.`, "person");
   // One that a work item stores merged was merged after the list was read, so a later read finds it gone, and no person is called for it.
   const others = openPullRequests.filter(({ number: open }) => live.every(({ pullRequest }) => pullRequest?.number !== open)).map(({ number: open }) => open);
-  if (openPullRequests.length > 0) return waits(`Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.`, begun && others.length > 0 ? "held" : "person", `#${String(Math.min(...others))}`);
+  if (openPullRequests.length > 0) return { ...waits(`Waits for the pull requests open into \`${branch}\` to merge or close: ${joinedWithAnd(openPullRequests.map(({ number, title }) => `#${String(number)} (${title})`))}.`, begun && others.length > 0 ? "held" : "person", `#${String(Math.min(...others))}`), ...(others.length > 0 ? { othersOpen: true } : {}) };
   if (unsettled.length > 0) return waits(closeSays.settleWaits(unsettled, branch, settles), settles && unsettled.some(({ why }) => why === null) ? "itself" : "settle");
   if (versionHolds(version)) return waits(closeSays.versionWaits(version, number, branch), settles && version.is === "moves" ? "itself" : versionEnds(version));
   return { owed: true };

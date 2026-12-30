@@ -1,11 +1,12 @@
-// The git a daemon that ended left running in a work item's worktree. A
-// commit of Owlery's runs the repository's hooks in a process group of its
-// own (`bounded-git.ts#commitRunner`), so where the daemon's process is
-// killed that git runs on, and holds the worktree's index by its lock until
-// its hook ends. A commit made meanwhile is refused, whichever it is, so the
-// chain's run (`daemon-chain-run.ts#ChainRunSubject.runChain`) waits for the
-// lock to go before it commits anything in a turn. This module reads the lock
-// and removes none: a lock whose git is gone is the person's to remove.
+// The git a daemon that ended left running in a work item's worktree. A commit
+// of Owlery's runs in a process group of its own, with each program git starts
+// at it, such as one that signs it (`bounded-git.ts#commitRunner`), so where
+// the daemon's process is killed that git runs on, and holds the worktree's
+// index by its lock until that program ends. A commit made meanwhile is
+// refused, whichever it is, so the chain's run
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`) waits for the lock to go
+// before it commits anything in a turn. This module reads the lock and removes
+// none: a lock whose git is gone is the person's to remove.
 import { existsSync } from "node:fs";
 import type { Chain } from "../shared/protocol-chain";
 import { COMMIT_LIMIT_MS, type CommitBounds } from "./bounded-git";

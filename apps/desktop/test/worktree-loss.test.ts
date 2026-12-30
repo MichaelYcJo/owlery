@@ -4,7 +4,7 @@
 // named before a delete, why one cannot run, and the removal of the
 // worktree and the branch. Each case runs git in a temporary repository or
 // clone.
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setGitLimit } from "../src/daemon/bounded-git";
@@ -214,34 +214,36 @@ describe("removing a work item's worktree and branch", () => {
   });
 
   describe("which git does not end", () => {
-    /** A worktree with an ignored folder, and a `post-index-change` hook that does `body` in it and hangs. The check of a removal without the force writes the index of a worktree whose file was touched, and so starts the hook. */
+    /** A worktree with an ignored folder, and a file system monitor that does `body` in it and hangs, until `gone` takes it away. The check of a removal without the force asks the monitor there; git asks it in the main checkout before that, where it does neither. */
     async function held(body: string) {
       const made = repository();
       const { worktree } = await createWorktree({ folder: made.repo, title: "First", root: made.root });
       writeFileSync(join(made.repo, ".git", "info", "exclude"), "node_modules/\n");
       mkdirSync(join(worktree, "node_modules", "deep"), { recursive: true });
       writeFileSync(join(worktree, "node_modules", "deep", "index.js"), "\n");
-      utimesSync(join(worktree, "README.md"), 1, 1);
-      const hook = hangingProgram(cleanups, join(made.repo, ".git", "hooks", "post-index-change"), join(made.base, "hung.txt"), { body });
+      const here = `[ "$PWD" = '${worktree}' ]`;
+      const monitor = hangingProgram(cleanups, join(made.base, "monitor"), join(made.base, "hung.txt"), { when: here, body: `if ${here}; then ${body}; fi` });
+      git(made.repo, "config", "core.fsmonitor", join(made.base, "monitor"));
       setGitLimit(SHORT_LIMIT_MS);
-      return { ...made, worktree, hook };
+      return { ...made, worktree, monitor, gone: () => git(made.repo, "config", "--unset", "core.fsmonitor") };
     }
     const SAID = notEnded("worktree remove");
 
     it("is refused with the command and the limit alone where git had deleted nothing, and the worktree stands whole (B1)", async () => {
-      const { repo, worktree, hook } = await held(":");
+      const { repo, worktree, monitor, gone } = await held(":");
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(SAID));
-      expect(await hook.ended()).toBe(1);
+      expect(await monitor.ended()).toBe(1);
+      gone();
       expect([git(worktree, "status", "--porcelain"), existsSync(join(worktree, "node_modules", "deep", "index.js"))]).toEqual(["", true]);
     });
 
     it("says that a part of the folder may be gone where one is, at any depth and with its `.git` file, and git reads the folder again and removes it at the next call (B3)", async () => {
       const deep = await held("rm node_modules/deep/index.js");
       await expect(removeWorktree(deep.repo, deep.worktree, false)).rejects.toThrow(new Error(`${SAID}. A part of the folder ${deep.worktree} may be gone, and git still lists it as a worktree.`));
-      const { repo, worktree } = await held("rm -r .git node_modules");
+      const { repo, worktree, gone } = await held("rm -r .git node_modules");
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(`${SAID}. A part of the folder ${worktree} may be gone, and git still lists it as a worktree.`));
       expect(git(worktree, "rev-parse", "--show-toplevel").trim()).toBe(worktree);
-      rmSync(join(repo, ".git", "hooks", "post-index-change"));
+      gone();
       await removeWorktree(repo, worktree, false);
       expect([existsSync(worktree), Object.keys(worktrees(repo))]).toEqual([false, [repo]]);
     });
@@ -257,7 +259,7 @@ describe("removing a work item's worktree and branch", () => {
       await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(new Error(`${SAID}. The folder ${worktree} is gone, and git still lists it as a worktree.`));
       const over = await held('own=$(git rev-parse --absolute-git-dir); rm -r "$PWD" "$own"');
       await removeWorktree(over.repo, over.worktree, false);
-      expect([await over.hook.ended(), Object.keys(worktrees(over.repo))]).toEqual([1, [over.repo]]);
+      expect([await over.monitor.ended(), Object.keys(worktrees(over.repo))]).toEqual([1, [over.repo]]);
     });
   });
 

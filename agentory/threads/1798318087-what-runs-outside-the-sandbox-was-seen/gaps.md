@@ -1,0 +1,49 @@
+# Closing memo: 1798318087-what-runs-outside-the-sandbox-was-seen
+
+## Not verified
+
+```aicd
+unverified: 1
+item: S1 on the real path: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `7f0df54cd`: the real Claude Code, as a crafter's session under its sandbox and against a stand-in model that gives fixed commands, wrote the hook files, Owlery's commits followed, and the printed `hooks` object read `"ran": false`; exit 0
+```
+
+```aicd
+unverified: 2
+item: The whole suite, the repository-wide lint and the repository-wide typecheck over phases 1 and 2
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `223b028d297fb7efc0ba29a9a3ad2528bc32dd99`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
+```
+
+```aicd
+unverified: 3
+item: S1 on the real path once more, since the repair after the inspection changed how the hooks' names are kept and read: a hook that a crafter's command wrote into a hooks folder of the tree does not run at the daemon's commit of the stage's record
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `1ab89573f`: exit 0. The real Claude Code ran as a crafter's session under its sandbox, against a stand-in model that gives fixed commands. It wrote the hook files, Owlery's commit "chore: declare the routing" followed, and the printed `hooks` object read `"ran": false`
+```
+
+## Not done
+
+- **Phases 3 to 6 of `frame/plan.md` are not built.** Phase 3, the listing of the test files (S13 to S15), is a pull request of its own, and phases 4 to 6, where a check runs (S16 to S31), are another. Until those merge, Owlery still runs the command of `Tests reading paths` and each check's command in the work item's worktree.
+- **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
+- **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
+- **A hook still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names the main checkout's `post-checkout`. A hook of a hooks folder that a relative path names, and one the configuration names by a relative command, runs there as the stage committed it. The row names #2086.
+- **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
+- **A program that git's configuration names to sign, to filter, to merge, to watch the files for changes or to reach a remote, and whose command is a file of the tree or loads one, still runs the version a stage wrote**, and can do so before a round reads it (`trail/rounds/round-1.md` finding 1 and `trail/rounds/round-2.md` finding 1). The first four run at Owlery's commit of a record or its merge of the base, the watching one at its reads of the changes too, and the last at a push. A phase of its own closes it within #314, framed once this pull request has merged. The policy and the release note say that such a program still runs.
+- **Before a git in a worktree, the daemon reads a few of the worktree's own files itself, and that read has no limit.** Where the folder does not answer, the act that waits for it stays held, and a stop is cut at its ten seconds. Before this work the start of git held the daemon's thread there. #2173 names the folder that does not answer.
+- **The `git config` before a git that Owlery starts in a main checkout with no hook, as at the removal of a branch a creation left or the making of a settle's worktree, has no limit of its own.** The one before the removal of a worktree counts against that removal's limit. Where it hangs, the act stays held until the daemon stops, which ends it. The git after it then turns off the hooks folder, and not a hook the configuration names (`git-hooks.ts#withoutHooks`).
+- **A person who wants to keep a repository a stage left, and whose Continue is refused over an uncommitted change, commits that change in a terminal.** The commit in the window waits for the same record as every other git of Owlery's there, as S10 asks, and its sentence says so. The same holds where Owlery could not read which repositories stand in the worktree.
+- **A hook that comes into git's configuration after Owlery read the hooks' names, and before the git they are for starts, runs at that one git.** `git-hooks.ts#namesAt` says so, and a comment on #2086 names it.
+- **On a file system that keeps the time of a change in whole seconds, a kept reading of the hooks' names misses a file of the configuration that was written again within the second, in place and at the same size.** Git's own writes make a new file, which it sees.
+
+The read of the range of that repair, at `4747871bb`:
+- `agentic range agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen --from 1f71e71e2e93218538ef8f38f93879db3fd7efcd --out <scratch>/range.txt` printed `1356 lines`, `2` hunks cut at its bound of 40 lines, and `not printed whole` of `routing.md` and the three frame files. The read reached line 1356. `ad83b2cda` corrects what it showed: the caller that passes the rule and the comment on a kept reading in `git-hooks.ts` and `git-hooks.test.ts`, the hook of a removed branch in the head of `daemon-worktree-removal.test.ts`, and the order of two sentences of `docs/architecture.md:165` with its Korean twin. `git show HEAD -- apps docs` printed those hunks after it.
+- `git grep -nE "main checkout|worktree remove|a deletion|a removal|the removal" -- apps/desktop/src apps/desktop/test docs/*.md`, held to the lines that name a hook, `git grep -nE "kept while|by its worktree and|hooks as git does|hooks folder alone is off" -- apps/desktop docs` and `git grep -n "worktree remove\|removal of a linked\|making of a worktree\|워크트리를 만드는 git\|워크트리를 지우는" -- docs agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen` are a sample. It shows no other sentence of the documents or the code that HEAD contradicts. The part it did not reach is the other work items' records.
+- The three sentences of the frame that this repair made false, on which git of a main checkout keeps the hooks, were corrected in `97cbfede4`. `trail/phases/phase-1.md` states what its phase found.
+
+Cases that drive another program, of the repair after the inspection, which writes no close block:
+Cases that drive another program: `apps/desktop/test/git-hooks.test.ts` "are the worktree's own after a read of a submodule in it", its row "during the read of it": the write of the configuration at line 370 stands on a git held in the submodule, shown reached by the wait at line 369, and the commit at line 381 stands on the read's end, shown reached by the wait at line 373; `apps/desktop/test/git-hooks.test.ts` "are read again where a file of the configuration": the change of the file at line 476 stands on a `git config` that has read and is held, shown reached by the wait at line 475, and the commit at line 479 stands on the read's end, shown reached by the wait at line 478; `apps/desktop/test/worktree-loss.test.ts` "which git does not end": the reads of the worktree stand on the end of git and of the monitor, shown reached by the wait of each `removeWorktree` and, at lines 235 and 262, by `monitor.ended`; `apps/desktop/test/daemon-worktree-removal.test.ts` "is refused with the command and the limit": the removal of the program at line 41 stands on the refused delete, shown reached by the wait at line 37, and the second delete at line 46 on the program's end, shown reached by the wait at line 44; none in `apps/desktop/test/release-settle-worktree.test.ts`: a git each case waits for

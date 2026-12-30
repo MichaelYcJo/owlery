@@ -1,6 +1,6 @@
 // Runs the daemon of `cut-judgment-daemon.ts` in a process of its own on a
 // world of `chain-run.ts#standing`, for a client to connect to, or ends it
-// with `SIGKILL` while a git hook holds a commit of its chain, before that
+// with `SIGKILL` while git is held in a commit of its chain, before that
 // commit stands or right after, as a crash ends the app's daemon.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,9 +8,10 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { TOKEN, type standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
+import { gitThat } from "./hanging-hook";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { until } from "./waits";
 
 /** What the roles of the daemon's process answer (`cut-judgment-daemon.ts`). */
@@ -27,20 +28,24 @@ function runs(pid: number): boolean {
 }
 
 /**
- * Installs a `commit-msg` hook that holds each commit whose subject is
- * `subject` until `release` is called or its folder is gone, and then refuses
- * it; once released it refuses nothing. Where `stands` is given, the hook is a
- * `post-commit` one, which holds git once the commit stands. It gives the ids of the hook's
+ * Has the program that signs commits hold each one whose subject is
+ * `subject` until `release` is called or its folder is gone, and then refuse
+ * it; once released it refuses nothing. It gives the ids of that program's
  * process and of git's, the leader of the group both run in
- * (`bounded-git.ts#commitRunner`), once the hook holds a commit.
+ * (`bounded-git.ts#commitRunner`), once the program holds a commit. Where
+ * `stands` is given, no program of git's holds it: a `git` before the real
+ * one on the path does, once the commit stands, and both ids are its own. The
+ * case that asks for it takes that `git` off the path by what it is given,
+ * its cleanups and the folder that `git` is written into.
  */
-export function holdsCommitOf(worktree: string, subject: string, stands = false): { held: () => number[]; release: () => void; over: () => Promise<true> } {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  const [arrived, released] = [join(hooks, "arrived"), join(hooks, "released")];
-  const says = stands ? "git log -1 --format=%s" : 'head -n 1 "$1"';
-  standIn(join(hooks, stands ? "post-commit" : "commit-msg"), `if [ ! -e '${released}' ] && [ "$(${says})" = "${subject}" ]; then echo "$$ $PPID" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${hooks}' ]; do sleep 0.02; done; exit 1; fi\nexit 0`);
+export function holdsCommitOf(worktree: string, subject: string, stands?: { cleanups: Cleanups; base: string }): { held: () => number[]; release: () => void; over: () => Promise<true> } {
+  const place = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
+  const [arrived, released] = [join(place, "arrived"), join(place, "released")];
+  const holds = `echo "$$ ${stands ? "$$" : "$PPID"}" > '${arrived}.new'; mv '${arrived}.new' '${arrived}'; while [ ! -e '${released}' ] && [ -d '${place}' ]; do sleep 0.02; done; exit 1`;
+  if (stands) gitThat(stands.cleanups, stands.base, '[ "$1" = commit ]', `code=$?; if [ ! -e '${released}' ] && [ "$(git log -1 --format=%s)" = "${subject}" ]; then ${holds}; fi; exit $code`);
+  else signsThrough(worktree, `if [ ! -e '${released}' ] && [ "$subject" = "${subject}" ]; then ${holds}; fi`);
   const held = (): number[] => (existsSync(arrived) ? readFileSync(arrived, "utf8").trim().split(" ").map(Number) : []);
-  return { held, release: () => writeFileSync(released, ""), over: () => until(() => (held().some(runs) ? undefined : (true as const)), "the end of git and its hook") };
+  return { held, release: () => writeFileSync(released, ""), over: () => until(() => (held().some(runs) ? undefined : (true as const)), "the end of git and of what held it") };
 }
 
 /** Starts the daemon's process on the run folder of `stood`, whose own daemon the case closed, and gives it with whether it is over and what it said so far. */
@@ -79,32 +84,32 @@ export async function listensApart(cleanups: Cleanups, stood: Awaited<ReturnType
 
 /**
  * Starts the daemon's process on the run folder of `stood`, whose own daemon
- * the case closed, waits until the hook holds the commit of its chain with
- * the subject given, ends the process with `SIGKILL`, sees that git and the
- * hook outlive it, and then has the hook refuse the commit, so the worktree
- * stands as the daemon left it, with no commit. Where `stands` is given the
- * hook holds git once that commit stands, so the branch holds it.
+ * the case closed, waits until the commit of its chain with the subject given
+ * is held, ends the process with `SIGKILL`, sees that git and what holds it
+ * outlive it, and then has the commit refused, so the worktree stands as the
+ * daemon left it, with no commit. Where `stands` is given git is held once
+ * that commit stands, so the branch holds it.
  */
 export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typeof standing>>, at: { worktree: string; subject: string; roles: CutRoles; stands?: true }): Promise<void> {
-  const hook = holdsCommitOf(at.worktree, at.subject, at.stands);
+  const hold = holdsCommitOf(at.worktree, at.subject, at.stands && { cleanups, base: stood.made.base });
   const own = await daemonProcess(stood, at.roles);
   const { daemon, over } = own;
-  // Whatever failed, the daemon's process closes at the end of its input, once the hook is let go, and is killed where it does not; and git and the hook have ended before the folder goes.
+  // Whatever failed, the daemon's process closes at the end of its input, once git is let go, and is killed where it does not; and git and what held it have ended before the folder goes.
   cleanups.push(async () => {
-    hook.release();
+    hold.release();
     await closed(own);
-    await hook.over();
+    await hold.over();
   });
   const pids = await until(
     () => {
       if (over() || own.said().includes("refused")) throw new Error(`the daemon's process started no chain: ${own.said()}`);
-      return hook.held().length === 2 ? hook.held() : undefined;
+      return hold.held().length === 2 ? hold.held() : undefined;
     },
-    `the hook that holds the commit "${at.subject}"`,
+    `the commit "${at.subject}", held`,
   );
   daemon.kill("SIGKILL");
   await until(() => over() || undefined, "the daemon's end");
-  if (daemon.signalCode !== "SIGKILL" || !pids.every(runs)) throw new Error(`the daemon's process ended by ${String(daemon.signalCode)}, and git and its hook run: ${pids.map(runs).join(", ")}`);
-  hook.release();
-  await hook.over();
+  if (daemon.signalCode !== "SIGKILL" || !pids.every(runs)) throw new Error(`the daemon's process ended by ${String(daemon.signalCode)}, and git and what holds it run: ${pids.map(runs).join(", ")}`);
+  hold.release();
+  await hold.over();
 }

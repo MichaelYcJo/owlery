@@ -62,7 +62,7 @@ export async function commitStaged(worktree: string, message: string, bounds: Co
   );
   if (ignored.length > 0) throw new Error(`${NOT_COMMITTED}: the index holds ${ignored.map((path) => `\`${path}\``).join(", ")}, which the repository's ignore rules name, and Owlery commits no path they name. Unstage it first.`);
   const before = await headOf(worktree, env);
-  const committed = await commitRunner(bounds)(worktree, ["commit", "-m", message]);
+  const committed = await commitRunner({ ...bounds, hooks: "kept" })(worktree, ["commit", "-m", message]);
   const after = await headOf(worktree, env);
   if (after !== before) return after;
   if (committed.ended !== null) throw new Error(`${NOT_COMMITTED}: ${committed.ended}.`);

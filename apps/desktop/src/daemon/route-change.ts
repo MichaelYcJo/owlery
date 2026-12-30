@@ -254,8 +254,8 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
  * the change wrote and the text the file holds now: the text before, where
  * the file is what the change wrote but for two things. One is the branch a
  * `routing.md` names, which a rename can have changed, and the text before
- * then names it too. The other is its white space, which a hook that formats
- * the file before it refuses the commit changes: lines wrapped or joined,
+ * then names it too. The other is its white space, which a program
+ * that formats the file before the commit fails changes: lines wrapped or joined,
  * blank lines and line ends, with every word as it was. It is null, for a
  * file left as it stands, where it was edited otherwise, is gone or cannot be
  * read.
@@ -263,7 +263,7 @@ export function commitPlan(due: { worktree: string; branch: string; route: Route
 export function takenBack(before: string, written: string, now: string | null): string | null {
   if (now === null) return null;
   const branch = declaredBranch(now);
-  // A plan declares no branch, and nor does a routing whose row a hook broke across lines.
+  // A plan declares no branch, and nor does a routing whose row a program broke across lines.
   const named = (text: string): string => (branch === null || declaredBranch(written) === null ? text : withBranch(text, branch));
   const words = (text: string): string => text.trim().split(/\s+/u).join(" ");
   return words(named(written)) === words(now) ? named(before) : null;

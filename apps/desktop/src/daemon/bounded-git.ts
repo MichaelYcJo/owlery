@@ -12,6 +12,7 @@
 // one that deletes a worktree's files.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
+import { HooksUnread, hookEnvironment } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { commandAt, namingPointers } from "./submodule-pointers";
 import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
@@ -53,10 +54,12 @@ export interface CommitBounds {
   aborted?: (args: readonly string[]) => string;
   /** How long an ended git may take to exit before it is killed, `COMMIT_END_GRACE_MS` where none is given: a git that takes back the files it wrote needs longer. */
   graceMs?: number;
-  /** Why a git does not start in a folder, asked before each git the runner starts there, or null where it does: a repository a stage planted stands inside it (`planted-gitlinks-kept.ts#whyNoGit`), which a `merge` and an `add` enter, and a hook of any commit may. */
+  /** Why a git does not start in a folder, asked before each git the runner starts there, or null where it does: a repository a stage planted stands inside it (`planted-gitlinks-kept.ts#whyNoGit`), which a `merge` and an `add` enter, and a hook of a person's own commit or push may. */
   holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
+  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, and `of` the worktree a git that starts elsewhere enters, whose environment it then has. */
+  hooks?: "kept" | { of: string };
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -94,6 +97,7 @@ interface Start {
   graceMs: number;
   keep: number;
   whole: boolean;
+  hooks?: CommitBounds["hooks"];
 }
 
 /** How one git ended: what it printed; its exit code, or the signal that ended it; why it was ended, and whether it had exited by itself before that; and the error of a git that did not start or that printed more than `keep` bytes, or null. */
@@ -105,6 +109,35 @@ interface Over {
   ended: string | null;
   exitedFirst: boolean;
   error: Error | null;
+}
+
+/** How a git that was not started ended, with why as what it wrote to its error output. */
+const unstarted = (said: string, ended: string | null, code: number | null): Over => ({ stdout: Buffer.alloc(0), stderr: Buffer.from(said), code, signal: null, ended, exitedFirst: false, error: null });
+
+/**
+ * The environment one git starts with, its hooks as `git-hooks.ts` states, or
+ * how the git ended where the hooks' names could not be read: as a git that
+ * failed with git's words, or that was ended at the limit, by the signal or by the daemon's close.
+ */
+async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
+  if (options.hooks === "kept") return { env: options.env };
+  try {
+    return { env: await hookEnvironment(options.hooks?.of ?? options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
+  } catch (error) {
+    if (!(error instanceof HooksUnread)) throw error;
+    if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };
+    if (error.by !== null) return { over: unstarted("", error.by === "limit" ? options.overdue : options.aborted, null) };
+    if (typeof error.code === "string") return { over: { ...unstarted("", null, null), error: Object.assign(new Error(error.message), { code: error.code }) } };
+    return { over: unstarted(error.message, null, error.code) };
+  }
+}
+
+/** Runs one git as `begin` states, with the environment `environmentOf` gives it. The reading of the hooks' names counts against the git's time. */
+async function start(args: readonly string[], options: Start): Promise<Over> {
+  const began = Date.now();
+  const given = await environmentOf(args, options);
+  if ("over" in given) return given.over;
+  return new Promise((done) => begin(args, { ...options, env: given.env, waitMs: options.waitMs - (Date.now() - began) }, done));
 }
 
 /**
@@ -132,9 +165,9 @@ interface Over {
  *
  * Git is given what
  * `git-past-settings.ts` and `submodule-pointers.ts` state for its command
- * beside `args`.
+ * beside `args`, and the environment `environmentOf` gave.
  */
-function start(args: readonly string[], options: Start, done: (over: Over) => void): void {
+function begin(args: readonly string[], options: Start, done: (over: Over) => void): void {
   const { input, ended } = options;
   const child = spawn("git", pastSettings(namingPointers(args)), { cwd: options.cwd, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.env === undefined ? {} : { env: options.env }) }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
   // A git that exits before it read all of its input closes the pipe, and its exit code says why.
@@ -259,28 +292,26 @@ export function commitRunner(bounds: CommitBounds = {}): (folder: string, args: 
   const until = Date.now() + limitMs;
   const { ended, env, holds, aborted = () => "the commit was ended", graceMs = COMMIT_END_GRACE_MS } = bounds;
   return async (cwd, args, input) => {
+    const run: Start = { cwd, input, env, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false, hooks: bounds.hooks };
+    // The hooks are read before `holds` is asked, so nothing stands between its answer and git's start.
+    const given = ended?.aborted ? null : await environmentOf(args, run);
     const held = (await holds?.(cwd)) ?? null;
     if (held !== null) return { code: null, said: "", ended: held };
-    return new Promise((resolve) => {
-      if (ended?.aborted) {
-        resolve({ code: null, said: "", ended: aborted(args) });
-        return;
-      }
-      start(args, { cwd, input, env, waitMs: until - Date.now(), overdue: overdue(args, limitMs), ended, aborted: aborted(args), graceMs, keep: COMMIT_PRINTED_CHARS, whole: false }, (over) => {
-        const stderr = over.error?.message ?? over.stderr.toString("utf8");
-        resolve({ code: over.code, said: `${stderr}${over.stdout.toString("utf8")}`.trim(), ended: over.ended });
-      });
-    });
+    if (given === null || ended?.aborted) return { code: null, said: "", ended: aborted(args) };
+    const over = "over" in given ? given.over : await new Promise<Over>((done) => begin(args, { ...run, env: given.env, waitMs: until - Date.now() }, done));
+    const stderr = over.error?.message ?? over.stderr.toString("utf8");
+    return { code: over.code, said: `${stderr}${over.stdout.toString("utf8")}`.trim(), ended: over.ended };
   };
 }
 
-/** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, and `limitMs`, `gitLimitMs` where none is given. */
+/** Where and how `execGit` runs git: the options of `execFile` by the same names, but `input`, the text git reads on its input, `limitMs`, `gitLimitMs` where none is given, and `hooks`, as `CommitBounds.hooks` states it. */
 interface ExecOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   maxBuffer?: number;
   input?: string;
   limitMs?: number;
+  hooks?: "kept";
 }
 
 /** Why a git of `execGit` failed: its message, and its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes. */
@@ -304,11 +335,15 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
     if (options.encoding === "buffer") (done as (error: ExecError | null, stdout: Buffer, stderr: Buffer) => void)(error, stdout, stderr);
     else (done as (error: ExecError | null, stdout: string, stderr: string) => void)(error, stdout.toString("utf8"), stderr.toString("utf8"));
   };
-  start(args, { cwd: options.cwd, input: options.input, env: options.env, waitMs: limitMs, overdue: overdue(args, limitMs), aborted: "", graceMs: COMMIT_END_GRACE_MS, keep: options.maxBuffer ?? PRINTED_BYTES, whole: true }, ({ stdout, stderr, code, ended, exitedFirst, error }) => {
+  const over = ({ stdout, stderr, code, ended, exitedFirst, error }: Over): void => {
     if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
     if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
     give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
-  });
+  };
+  // A git the system refuses to start, as with an environment that holds a null byte, throws, and is told as one that did not start.
+  start(args, { cwd: options.cwd, input: options.input, env: options.env, waitMs: limitMs, overdue: overdue(args, limitMs), aborted: "", graceMs: COMMIT_END_GRACE_MS, keep: options.maxBuffer ?? PRINTED_BYTES, whole: true, hooks: options.hooks }).then(over, (error: unknown) =>
+    over({ ...unstarted("", null, null), error: error instanceof Error ? error : new Error(String(error)) }),
+  );
 }
 
 /** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `execGit` states: a git ended at it gives no exit code, and says so as its error output. The reading of the paths to copy (`included-paths.ts`) and the restore of an archive (`worktree-archive.ts`) run it. */

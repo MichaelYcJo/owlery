@@ -401,7 +401,7 @@ export class ChainRunSubject {
           });
           continue;
         }
-        // The git a daemon that ended left holds the index until its hook ends, and every commit below would be refused, so the turn waits for it and then opens again (`left-git.ts#leftGitEnds`).
+        // The git a daemon that ended left holds the index until each program it waits for ends, and every commit below would be refused, so the turn waits for it and then opens again (`left-git.ts#leftGitEnds`).
         if (await leftGitEnds(opened.held, this.cutActs)) continue;
         // A stage's commit the daemon's end cut, or that was refused once, is finished before anything else of the work item is committed or read, and the records are then read again (`cut-commit.ts#finishCut`).
         if (await finishCut(opened.held, this.cutActs)) {

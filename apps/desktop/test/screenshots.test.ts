@@ -166,12 +166,12 @@
 // finished mark, and its approval line counts the round and marks the
 // inspector's place, which waits on the questions. The record also holds one
 // decision made without asking, with the person's reversal of it, and no
-// commit holds the record. Before the app starts the run writes a
-// `pre-commit` hook that refuses a commit holding that record, so each try
+// commit holds the record. Before the app starts the run has the
+// program that signs commits refuse a commit holding that record, so each try
 // of the daemon's to commit the person's word fails: the parked work item's
 // line says "word not committed" after its count of the decisions, and the
 // parked view says above the decisions that the word was not committed,
-// with the hook's line, and that Owlery tries again. The finished work item is
+// with that program's line, and that Owlery tries again. The finished work item is
 // stored before the start with a rested chain and a pull request whose
 // checks passed. Its branch takes the records of a chain that cleared it
 // after one fix once the look is taken: round 1 with one finding, the

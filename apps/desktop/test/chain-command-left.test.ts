@@ -103,7 +103,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     write(on.repo, DECISIONS, read(join(on.repo, DECISIONS)).replace("state: left", "state: taken"));
     commitAll(on.repo, "chore: mark a step taken");
     const second = on.answer("pass-2.md", `${closesBlock(2, `fixed ${commitFix(on.repo)}`)}\n${ACT}`);
-    // A hook that refuses that pass finds the act named, since the one taken is the first pass's, and the record as it stood.
+    // A signing program that refuses that pass finds the act named, since the one taken is the first pass's, and the record as it stood.
     refuseOnce(on.repo, fixPassSubject(1));
     expect((await on.run(["fix-pass", second, "--by", "the session"])).err.endsWith(`.\n${uncommitted(PUBLISH)}`)).toBe(true);
     expect(status(on.repo)).toEqual([]);
@@ -148,7 +148,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect(checked.exit, checked.output).toBe(0);
   });
 
-  it("are named by a call whose commit a hook refused, with the call that records them, and that call leaves one step of each (S14)", async () => {
+  it("are named by a call whose commit a signing program refused, with the call that records them, and that call leaves one step of each (S14)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await toPass(on, [1]);
     const answer = on.answer("pass.md", `${closesBlock(1, `fixed ${commitFix(on.repo)}`)}\n${ACT}\n${FOUND}`);
@@ -156,7 +156,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     const before = head(on.repo);
     refuseOnce(on.repo, fixPassSubject(1));
     const refused = await on.run(call);
-    expect([refused.code, refused.out, refused.err.split("\n")[0]]).toEqual([1, "", expect.stringMatching(/^The fix pass of round 1 failed: .*the hook refuses; .*\.$/u)]);
+    expect([refused.code, refused.out, refused.err.split("\n")[0]]).toEqual([1, "", expect.stringMatching(/^The fix pass of round 1 failed: .*error: the signer refuses; .*\.$/u)]);
     expect(refused.err.split("\n").slice(1).join("\n")).toBe(uncommitted(PUBLISH, FILES));
     expect(head(on.repo)).toBe(before);
     expect(await on.said(call)).toMatchObject({ open: [], left: [PUBLISH, FILES] });
@@ -196,11 +196,11 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect((await on.run(call)).err.endsWith(`.\n${uncommitted(PUBLISH, FILES)}`)).toBe(true);
     expect(readDecisionRecord(read(file)).steps.map(({ does, state }) => [does, state])).toEqual([[PUBLISH, "taken"]]);
     rmSync(file);
-    // The hook commits the record of decisions alone, as Owlery commits a word of the person's while a commit waits on a hook.
+    // The signing program commits the record of decisions alone, as Owlery commits a word of the person's while a commit waits on a signing program.
     const index = `GIT_INDEX_FILE="${join(on.folder, "index")}"`;
     refuseOnce(on.repo, fixPassSubject(1), `${index} git read-tree HEAD; ${index} git add "${file}"; git update-ref HEAD "$(git commit-tree "$(${index} git write-tree)" -p HEAD -m "chore: record a word")"`);
     const refused = await on.run(call);
-    expect([refused.code, refused.err.includes("the hook refuses"), refused.err.includes("No commit holds")]).toEqual([1, true, false]);
+    expect([refused.code, refused.err.includes("error: the signer refuses"), refused.err.includes("No commit holds")]).toEqual([1, true, false]);
     expect([stepsAt(on), status(on.repo)]).toEqual([stepsBy("crafter"), []]);
   });
 
@@ -215,7 +215,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     expect((await on.run(call)).err.endsWith(`.\n${uncommitted(PUBLISH)}`)).toBe(true);
     expect(steps()).toEqual([PUBLISH]);
     writeFileSync(file, names);
-    // The hook commits the record of decisions alone, and git can then not read the text that commit holds.
+    // The signing program commits the record of decisions alone, and git can then not read the text that commit holds.
     const index = `GIT_INDEX_FILE="${join(on.folder, "index")}"`;
     const record = join(on.repo, DECISIONS);
     rmSync(record);
@@ -259,13 +259,13 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     const over = await on.run(["route", judged("inspection", ACT)]);
     expect([over.err.startsWith("The orchestrator's judgment of the route failed: "), over.err.endsWith(`.\n${uncommitted(PUBLISH)}`)]).toEqual([true, true]);
     writeFileSync(file, declared);
-    // The hook refuses the judgment's commit, which leaves the judgment and its step in the worktree.
+    // The signing program refuses the judgment's commit, which leaves the judgment and its step in the worktree.
     refuseOnce(on.repo, ROUTE_SUBJECT);
-    expect((await on.run(["route", judged("inspection", ACT)])).err.endsWith(`the hook refuses.\n${uncommitted(PUBLISH)}`)).toBe(true);
+    expect((await on.run(["route", judged("inspection", ACT)])).err.endsWith(`error: the signer refuses.\n${uncommitted(PUBLISH)}`)).toBe(true);
     const other = judged("whole", leavesBlock("Deploy the page.", "`deploy`", "It leaves."));
     refuseOnce(on.repo, ROUTE_SUBJECT);
     const again = await on.run(["route", other]);
-    expect([again.err.endsWith("the hook refuses.\n"), again.err.includes("No commit holds")]).toEqual([true, false]);
+    expect([again.err.endsWith("error: the signer refuses.\n"), again.err.includes("No commit holds")]).toEqual([true, false]);
     const recorded = await on.said<{ left: string[]; says: string }>(["route", other]);
     expect(recorded).toMatchObject({ route: "inspection", left: [] });
     expect(recorded.says.startsWith(ANSWER_NOT_USED_SAYS)).toBe(true);

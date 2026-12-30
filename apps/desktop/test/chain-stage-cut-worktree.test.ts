@@ -135,7 +135,7 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
 
   it("leaves each of its steps once where a word of the person's on one of them was committed between two refusals, the one marked taken beside the one the stage leaves again, and the one the head holds left where it stands (S9, H4)", async () => {
     const cut: Cut = { ...CUTS.round, given: { proofer: (given) => `${LEAVES}\n${leavesBlock("Tell the readers.", "By mail.", "It leaves the machine.")}\n${clean(given)}` } };
-    const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" })) });
+    const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "error: the signer refuses" })) });
     const { c } = await next();
     expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: 1 })).toMatchObject({ type: "done" });
     await until(() => (git(worktree, "log", "-1", "--format=%s").trim() === "chore: record that the person took step 1" ? true : undefined), "the commit of the person's word");
@@ -156,17 +156,17 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
       },
     });
     const moved = head(worktree);
-    const hook = holdsCommitOf(worktree, cut.subject);
+    const hold = holdsCommitOf(worktree, cut.subject);
     cleanups.push(async () => {
-      hook.release();
-      await hook.over();
+      hold.release();
+      await hold.over();
     });
     const closing = await next();
     expect(await closing.c.startChain(1)).toBe("done");
-    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the finished commit");
+    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the finished commit");
     await closing.d.close();
-    await hook.over();
-    hook.release();
+    await hold.over();
+    hold.release();
     const { c, started } = await next();
     // The chain is stored as running, so this daemon starts it again itself.
     await c.chain(1, "rested");

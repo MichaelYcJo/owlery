@@ -15,10 +15,10 @@
 // `chain-command-stages.ts`, `chain-command-comments.ts`,
 // `chain-command-drops.ts` and `chain-command-own-ends.ts`, and the table
 // that runs them in `chain-command.ts`.
-import { execFile } from "node:child_process";
 import { basename, dirname, join, relative } from "node:path";
 import type { ModelChoice, StageName } from "../shared/stage-models";
 import { BASE_RECORDED, type ChainBase, baseOf, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
+import { execGit } from "./bounded-git";
 import { workItemDirectories } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
 import { ROUND_BASE } from "./record-blocks";
@@ -97,7 +97,7 @@ export class Refusal extends Error {}
 
 export function gitSays(cwd: string, args: readonly string[]): Promise<string | null> {
   return new Promise((done) => {
-    execFile("git", [...args], { cwd, encoding: "utf8" }, (error, stdout) => done(error === null ? stdout.trim() : null));
+    execGit(args, { cwd, encoding: "utf8" }, (error, stdout) => done(error === null ? stdout.trim() : null));
   });
 }
 

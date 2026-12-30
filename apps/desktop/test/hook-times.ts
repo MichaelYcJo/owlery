@@ -24,7 +24,7 @@ import { beforeAll } from "vitest";
 import { type HookRecord, recorded } from "./recorded-times";
 
 const vitestRequire = createRequire(createRequire(__filename).resolve("vitest/package.json"));
-const { getHooks } = (await import(pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getHooks">;
+const { getHooks } = (await import(/* @vite-ignore */ pathToFileURL(vitestRequire.resolve("@vitest/runner")).href)) as Pick<typeof import("vitest/suite"), "getHooks">;
 
 /** The kinds of hook a suite holds that run for it or for its cases. */
 const KINDS = ["beforeAll", "afterAll", "beforeEach", "afterEach"] as const;

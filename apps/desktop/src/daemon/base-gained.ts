@@ -14,12 +14,12 @@
 // now (`shared-state.ts`), and names each path where the head does not hold
 // that change. The pull request check gives the same answer for the same
 // commits (`pr-check/lib/base_gained.py`).
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESOLUTION_ENV } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** What a commit holds at a path: its mode and its object's id, as `git diff --raw` prints them. A path the commit does not hold has the mode `000000` and an id of zeros. */
@@ -55,7 +55,7 @@ async function differing(worktree: string, from: string, to: string, folder: str
 function bytesOf(worktree: string, side: Side): Promise<Buffer> {
   if (side.mode === ABSENT) return Promise.resolve(Buffer.alloc(0));
   return new Promise((done, failed) => {
-    execFile("git", ["cat-file", "blob", side.id], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["cat-file", "blob", side.id], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error) failed(new Error(stderr.toString("utf8").trim() || error.message));
       else done(stdout);
     });
@@ -76,7 +76,7 @@ async function lacksChange(head: Buffer, seen: Buffer, fork: Buffer): Promise<bo
   try {
     await Promise.all([writeFile(join(folder, "head"), head), writeFile(join(folder, "seen"), seen), writeFile(join(folder, "fork"), fork)]);
     const merged = await new Promise<Buffer | null>((done) => {
-      execFile("git", ["merge-file", "-p", "--ours", "head", "seen", "fork"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout) => done(error === null ? stdout : null));
+      execGit(["merge-file", "-p", "--ours", "head", "seen", "fork"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, env: { ...process.env, ...RESOLUTION_ENV } }, (error, stdout) => done(error === null ? stdout : null));
     });
     return merged === null || !merged.equals(head);
   } finally {

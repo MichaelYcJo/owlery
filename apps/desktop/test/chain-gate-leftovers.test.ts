@@ -21,7 +21,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { GATE_STOPPED_AFTER_END, earlierRunSays, gateAgainSays } from "../src/daemon/chain/says";
@@ -35,7 +35,7 @@ import { endChild, leavingCommand, leftIn } from "./left-child";
 import { LEAVES_DEAF, LEFT_AGES, LEFT_PROGRAM, LEFT_TIMES, STILL_RAN, escaped, leaves, leavesHeld, leftNamed, leftPid, oneOfTwoEnded, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -416,8 +416,8 @@ describe("the processes a run of the broad gate left", () => {
     const out = outside();
     const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leaves("gone"), gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), commitCloseWaitMs: 0 });
     const { id, worktree } = workItems[0]!;
-    // The hook holds the commit that follows the gate's command, and lets the round's record through.
-    standIn(resolve(worktree, git(worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim()), `[ -e '${out}/gone.pid' ] || exit 0\ntouch '${out}/held'\nwhile [ -d '${out}' ]; do sleep 0.05; done`);
+    // The signing program holds the commit that follows the gate's command, and lets the round's record through.
+    signsThrough(worktree, `if [ -e '${out}/gone.pid' ]; then touch '${out}/held'; while [ -d '${out}' ]; do sleep 0.05; done; fi`);
     expect(await c.startChain(id)).toBe("done");
     await c.until(() => (existsSync(join(out, "held")) ? true : undefined));
     await d.close();

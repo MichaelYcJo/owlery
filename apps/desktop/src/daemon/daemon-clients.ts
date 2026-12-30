@@ -46,7 +46,7 @@ import type { HoldAwake } from "./keep-awake";
 import type { HeavyReads } from "./heavy-reads";
 import type { LastLook } from "./last-look";
 import type { RepositoryStore } from "./repositories";
-import { type IdleCause, LAST_READS, stayOwes, type Wait } from "./stay";
+import { type IdleCause, LAST_READS, noticesAtLimit, stayOwes, type Wait } from "./stay";
 import type { StopCounts } from "./stop-record";
 
 /** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -119,10 +119,10 @@ export interface ClientsUses {
   storeNotice: string | null;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
-  /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
-  releaseClose: Pick<ReleaseCloseSubject, "storeChanged">;
+  /** The releases' close, which reads a release again once the store records a merge of one of its work items, and at the stay's last read each that keeps the daemon. */
+  releaseClose: Pick<ReleaseCloseSubject, "storeChanged" | "stays" | "readAll">;
   /** What happens while no window is connected, which reads each lists built here before a client is sent them. */
-  notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "handOnNow">;
+  notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "stopsWaiting" | "handOnNow">;
 }
 
 /** Waits until `what` has settled, however it did, or `ms` have passed, and gives whether it settled within them. */
@@ -532,7 +532,7 @@ export class ClientsSubject {
 
   /** The waits for what goes on elsewhere, each said by the subject that owns it, from what it last read. */
   private waitsElsewhere(): Wait[] {
-    return [...this.pullRequest.waits.waits(), ...this.prerequisites.waits()];
+    return [...this.pullRequest.waits.waits(), ...this.releaseClose.stays(), ...this.prerequisites.waits()];
   }
 
   /** The waits that keep the daemon for a time while it is not at work: those for what goes on elsewhere, and a change under way (`acts.ts`). */
@@ -583,7 +583,8 @@ export class ClientsSubject {
    * The reads of GitHub under way end before the exit, since one can find
    * work, and what stands then is judged once more. That is so once for an
    * exit (`readsEnded`), since the watch reads again and again.
-   * What happened with no window and was not told yet is handed on before
+   * What happened with no window and was not told yet, and at the limit each
+   * merge and release that still waits (`stay.ts#noticesAtLimit`), is handed on before
    * the exit, which waits for the program that shows it. A client that says
    * hello, and whatever else begins the idle wait anew, takes the timer from
    * here (`idleTimer`), and a chain that began by itself takes none, so what
@@ -591,7 +592,8 @@ export class ClientsSubject {
    */
   private async idled(timer: NodeJS.Timeout, readAgain = false, readsEnded = false): Promise<void> {
     if (this.busy()) return this.checkIdle();
-    const owed = stayOwes({ waits: this.waits(), since: this.workedAt, now: this.now(), readAgain, lastReads: this.lastRead.made });
+    const waits = this.waits();
+    const owed = stayOwes({ waits, since: this.workedAt, now: this.now(), readAgain, lastReads: this.lastRead.made });
     if (owed === "stays") return this.waitsElsewhere().length > 0 ? this.arrangeExit() : this.actsEnd(timer);
     if (owed === "reads" || !readAgain) {
       await this.readsLast();
@@ -602,6 +604,7 @@ export class ClientsSubject {
       await within(reading, gitLimitMs());
       return this.idleTimer === timer && !this.closed ? this.idled(timer, readAgain, true) : undefined;
     }
+    if (owed.ends === "wait limit") this.notices.stopsWaiting(noticesAtLimit(waits, this.lists()));
     const shown = this.notices.handOnNow();
     if (shown !== undefined) {
       await shown;
@@ -629,7 +632,8 @@ export class ClientsSubject {
   /**
    * The last read before the exit, of each wait at the limit and of each
    * followed pull request where nothing is waited for: the pull requests first, since
-   * what a build waits for can be one of them, and then the builds. It waits
+   * what a build or a release's close waits for can be one of them, and then
+   * the builds and the closes. It waits
    * no longer than one git of the daemon's may run: a build is read behind the
    * changes of its repository, and one that never ends would otherwise keep
    * the daemon for good, so a read that did not end by then is the last one.
@@ -642,7 +646,7 @@ export class ClientsSubject {
    */
   private async readsLast(): Promise<void> {
     const made = this.now() - this.lastRead.at < 2 * (this.options.idleExitMs ?? 60_000) ? this.lastRead.made : 0;
-    const ended = await within(this.readPullRequestsNow().then(() => this.prerequisites.readAll()), gitLimitMs());
+    const ended = await within(this.readPullRequestsNow().then(() => Promise.all([this.prerequisites.readAll(), this.releaseClose.readAll()])), gitLimitMs());
     this.lastRead = { made: ended ? made + 1 : LAST_READS, at: this.now() };
   }
 
