@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { AGAIN, NO_BASE, lineOf, loadOf, since } from "../../../scripts/gate-record.mjs";
 import { skippedLine } from "../../../scripts/gate-skipped.mjs";
-import { earlierLeftWords } from "../src/daemon/gate-leftovers";
+import { earlierLeftWords, type Leftovers, leftParagraph } from "../src/daemon/gate-leftovers";
+import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { earlierRunSays } from "../src/daemon/chain/says";
 import { readGateLines } from "../src/daemon/gate-lines";
 import { readGate } from "../src/daemon/inspection-records";
@@ -96,6 +97,16 @@ describe("words beside a block", () => {
     const pkg = { text: JSON.stringify({ scripts: { "one:run": "ONE=1 node scripts/test-in-electron.mjs test/a.test.ts" } }) };
     const skipped = [{ files: [] }, { files: [A] }, { files: [A, B] }, { why: "the reporter wrote no record of the run" }].flatMap((each) => [skippedLine(commit(1), each, pkg), skippedLine(commit(1), each, { why: "it could not be read" })]);
     for (const each of skipped) expect(told(`${line(1)}\n${each}`, block(1))).toEqual({ runs: [["block", 1, null]], wordsBelow: false });
+  });
+
+  it("are none where the chain itself says what a run left running, or that a pass rejected an earlier failure (S42)", () => {
+    const process = (pid: number) => ({ pid, command: `/bin/sleep ${String(pid)}`, age: "00:05", cpu: "0:00.01", end: { ended: "SIGTERM" as const } });
+    const lefts: Leftovers[] = [{ left: [process(501)] }, { left: [process(501), process(502)] }, { unread: "`/bin/ps` exited with code 1" }];
+    for (const left of lefts) {
+      expect(told(leftParagraph(left, "below") ?? "", block(1)).runs).toEqual([["block", 1, null]]);
+      expect(told(earlier(1), leftParagraph(left, "earlier") ?? "", block(1)).runs).toEqual([["block", 1, null, "rerun"]]);
+    }
+    expect(told(rejectedNoteSays({ number: 12 }), block(1)).runs).toEqual([["block", 1, null]]);
   });
 
   it("are said of the block they stand above, whatever they say, and below the last block of the record (S42)", () => {

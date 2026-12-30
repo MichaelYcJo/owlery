@@ -1,7 +1,7 @@
 // What a gate record says beside its blocks (`inspection-records.ts#readGate`):
 // the runs its lines tell of, for the path of a work item (`work-path.ts`).
 //
-// Three forms are read, each whole or not at all, and no word of them is
+// Four forms are read, each whole or not at all, and no word of them is
 // guessed at:
 //
 // - the line a repository's broad gate leaves of each of its runs, in the
@@ -9,7 +9,11 @@
 // - the sentence the daemon's chain writes above a run that ran once more,
 //   alone (`chain/says.ts#earlierRunSays`);
 // - the line of the test files a run skipped whole, in the forms of
-//   `scripts/gate-skipped.mjs`, which says nothing of a failure.
+//   `scripts/gate-skipped.mjs`, which says nothing of a failure;
+// - the two paragraphs the daemon's chain writes above a block beside that
+//   sentence, which tell of no run a block or a record of its own does not
+//   tell of: the processes a run left (`gate-leftovers.ts#leftParagraph`),
+//   and a failure whose pass rejected it (`gate-stage.ts#rejectedNoteSays`).
 //
 // Any other line a person can read is words in no form. It is said to be
 // there and never what it may mean: a sentence that says that nothing failed
@@ -57,6 +61,10 @@ const EARLIER_RUN = /^An earlier run on ([0-9a-f]{40}|[0-9a-f]{64}) ended with (
 
 /** The line of the files a run skipped whole, in the three forms of `scripts/gate-skipped.mjs#skippedLine`. */
 const SKIPPED_LINE = /^The run at [0-9a-f]{12} (?:skipped no test file whole\.|left no record of the files it skipped whole: .+\.|skipped (?:1 test file|[1-9][0-9]* test files) whole, so what each reaches stays unrun by this run: `.+)$/u;
+
+/** The paragraphs of the daemon's chain that tell of no other run, as the head of this file names them. */
+const CHAIN_WORDS =
+  /^(?:Once its command had ended, (?:the run below|the earlier run) left (?:1 process|[1-9][0-9]* processes) running: .+|Once its command had ended, the processes (?:the run below|the earlier run) left were not read: .+|The fix pass of failure [1-9][0-9]* of this check, `[^`]+`, rejected that failure: it made no change of the work for it\. The run below passed on a tree that record still holds)\.$/u;
 
 const pathsIn = (text: string): Set<string> => new Set([...text.matchAll(/`([^`]+)`/gu)].map(([, path]) => path ?? ""));
 
@@ -114,7 +122,7 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
     const told = kinds[at] === "live" ? toldIn(line) : null;
     if (told === null) {
       // What stands in a fence is no line the gate or the chain writes, and the fence itself is words.
-      words ||= !SKIPPED_LINE.test(line);
+      words ||= !SKIPPED_LINE.test(line) && !CHAIN_WORDS.test(line);
       continue;
     }
     const { again, ...run } = told;
