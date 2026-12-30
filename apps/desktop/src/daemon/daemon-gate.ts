@@ -239,9 +239,12 @@ export class GateSubject {
    * led or one whose arguments name the run's folder, ends each that is shown
    * to come from the run, and leaves every other running
    * (`leftover-ends.ts#endRunLeftovers`): a passing run's record names them,
-   * with what became of each, in a paragraph directly above its run block,
+   * with what became of each, in a paragraph above its run block,
    * below its notes, and a failed run's failure names them so in a clause
    * (`gate-leftovers.ts#leftParagraph`, `gate-leftovers.ts#withLeftClause`).
+   * Every passing run's record says directly above its run block that the
+   * check ran in the work item's worktree, and the failure of a command that
+   * failed there opens with it (`gate-where.ts`).
    * A run the daemon's close ended lists nothing. The run is held as running
    * while the processes are read and ended, those of earlier runs before a
    * second run among them, so a stop or the daemon's close that comes then
@@ -495,16 +498,17 @@ export class GateSubject {
       }
       // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs carry.
       if (failure !== null) failure = withLeftClause(failure, left);
-      // The stage also keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
+      // The stage also says where the command ran, and keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
+      const { where } = outcome;
       const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
-      const done = gateEnded(withoutLive(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
+      const done = gateEnded(withoutLive(working), run, kept === null ? null : `${where}${kept}`, endedAt, end.exitCode, output, gate.stopped);
       // The daemon may have closed while the run's record was committed.
       await enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       if (failure === null || kept === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure: again === null ? kept : failure, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
+      return { failure: again === null ? kept : failure, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);

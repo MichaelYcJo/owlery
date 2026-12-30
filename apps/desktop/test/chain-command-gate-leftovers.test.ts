@@ -33,6 +33,7 @@ import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { alive } from "./built-app";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { GATE_LIMIT_SAYS } from "../src/daemon/gate-outcome";
+import { FAILED_IN_WORKTREE, RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { clean, givenRound } from "./chain-roles";
@@ -82,12 +83,12 @@ async function overLoad(on: Awaited<ReturnType<typeof commandOn>>): Promise<void
 const exited3 = (item: string): string => `${escaped("the command exited with code 3, and once its command had ended it left 1 process running: ")}${item}`;
 
 describe("the processes a run of the chain command's `gate` left", () => {
-  it("are named in the record a pass commits, directly above its run block, and the inspection's prompt then names the inspector's paragraph on the text above a run block (S9, S10)", async () => {
+  it("are named in the record a pass commits, above the paragraph of where the check ran and its run block, and the inspection's prompt then names the inspector's paragraph on the text above a run block (S9, S10)", async () => {
     const out = outside();
     const on = await toGate(leaves("passed"), out);
     const before = head(on.repo);
     expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: before });
-    expect(git(on.repo, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(out, "passed")}\\.\\n\\n\`\`\`aicd\\nrun: ${before} against `, "u"));
+    expect(git(on.repo, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(out, "passed")}\\.\\n\\n${RAN_IN_WORKTREE}\\n\\n\`\`\`aicd\\nrun: ${before} against `, "u"));
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection" });
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
@@ -99,7 +100,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${exited3(leftNamed(out, "failed"))}\\.\\nthe suite is red\\n$`, "u"));
+    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${exited3(leftNamed(out, "failed"))}\\.\\nthe suite is red\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, GATE_PATH))).toBe(false);
   });
@@ -126,7 +127,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const none = earlierLeftWords({ left: [] });
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none }));
-    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${leftNamed(outPassed, "first")}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(outPassed, "second")}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${leftNamed(outPassed, "first")}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(outPassed, "second")}\\.\\n\\n${RAN_IN_WORKTREE}\\n\\n\`\`\`aicd\\nrun: `, "u"));
 
     const outFailed = outside();
     const twice = await toGate(`if [ -e "$OUT/first.pid" ]; then ${leaves("second")}; exit 3; fi; ${leaves("first")}; exit 3`, outFailed);
@@ -135,7 +136,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await twice.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("FIRST", "SECOND", none)).replace("FIRST", () => exited3(leftNamed(outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(outFailed, "second")));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\n`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\n`, "u"));
     expect(head(twice.repo)).toBe(before);
   });
 
@@ -149,7 +150,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const record = git(passing.repo, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: "LEFT" })).replace("LEFT", () => spunNamed(spun));
-    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n${RAN_IN_WORKTREE}\\n\\n\`\`\`aicd\\nrun: `, "u"));
     /** The pattern of the line of the run again, which names the process `pid`. */
     const againSaid = (pid: number): RegExp => new RegExp(`^${escaped(gateAgainSays(BROAD_GATE, "LEFT")).replace("LEFT", () => spunNamed(pid))}$`, "u");
     expect(passing.told.filter((line) => againSaid(spun).test(line))).toHaveLength(1);
@@ -162,7 +163,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await failing.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => spunNamed(left));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
   });
@@ -182,7 +183,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const record = git(passing.repo, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: "LEFT" })).replace("LEFT", () => words(spun));
-    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n${RAN_IN_WORKTREE}\\n\\n\`\`\`aicd\\nrun: `, "u"));
 
     const outFailed = outside();
     const failing = await toGate("echo the suite is red; exit 3", outFailed);
@@ -191,7 +192,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await failing.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => words(left));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(alive(left)).toBe(false);
   });

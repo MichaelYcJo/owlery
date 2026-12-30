@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FAILURES_LINE, NOTES_ABOVE_LINE } from "../src/daemon/chain/prompts";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
+import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";
 import { gateText } from "../src/daemon/inspection-records";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
 import { type CrafterWork, askBlock, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
@@ -44,7 +45,7 @@ const GATE = `[ -e fixed.txt ] && exit 0; [ -e "$OUT/passes" ] && exit 0; echo "
 const FAILURE = `${DIRECTORY}/trail/gate-failures/failure-1.md`;
 /** What the daemon keeps of a failed run of work item 1, under its run folder. */
 const KEPT = join("gate-output", "1-failure.json");
-const FAILED = "The broad gate failed: the command exited with code 3";
+const FAILED = `The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 3`;
 
 /** The number of the failure a pass's prompt names, or 0 for any other prompt. */
 const passOn = (prompt: string): number => Number(/^The fix pass of failure (\d+) of a check /u.exec(prompt)?.[1] ?? "0");
@@ -110,7 +111,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
     expect(kinds(chain)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(chain.stages[0]).toMatchObject({ kind: "gate", round: 1, state: "failed", failure: "the command exited with code 3", gate: { command: GATE_GIVEN, check: BROAD_GATE, exitCode: 3, output: true } });
+    expect(chain.stages[0]).toMatchObject({ kind: "gate", round: 1, state: "failed", failure: `${FAILED_IN_WORKTREE}the command exited with code 3`, gate: { command: GATE_GIVEN, check: BROAD_GATE, exitCode: 3, output: true } });
     expect(chain.stages[1]).toMatchObject({ kind: "fix-pass", round: 1, state: "finished", gate: null });
 
     const commits = commitsAfterMain(a.worktree).slice(3);

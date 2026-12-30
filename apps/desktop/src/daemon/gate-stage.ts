@@ -31,6 +31,8 @@ export interface GateStop {
 /** How one run of a check failed, and what that run hands the second where it runs once more (`gate-outcome.ts#gateOutcome`'s `again`). */
 export interface GateFailed {
   failure: string;
+  /** Where its command ran, in the words that open the sentence, or none (`gate-outcome.ts#gateOutcome`'s `where`). */
+  where: string;
   again: Again | null;
 }
 
@@ -105,9 +107,9 @@ export function gateEnded(working: ChainStage, run: GateRun, failure: string | n
   return { stage: { ...working, state, failure, endedAt, gate: { ...run, exitCode, output } }, state, stopped: stopped?.by ?? null };
 }
 
-/** The failure of the run the gate's stage read last, as the second half of the sentence the chain stops with: the first run's, or both runs' where a second ran after a first that failed while the machine was over its load (`second`), with what earlier runs left at the first run's end. */
+/** The failure of the run the gate's stage read last, as the second half of the sentence the chain stops with: the first run's, or both runs' where a second ran after a first that failed while the machine was over its load (`second`), with what earlier runs left at the first run's end. Where the first run's command failed, the sentence opens with where it ran, once for both runs, which run in one place. */
 export function lastFailedWhy(first: GateFailed, second: GateFailed | null): string {
-  return second === null || first.again === null ? first.failure : twiceFailedWhy(first.failure, second.failure, first.again.left);
+  return `${first.where}${second === null || first.again === null ? first.failure : twiceFailedWhy(first.failure, second.failure, first.again.left)}`;
 }
 
 /** A failure record by its path from the work item's directory, as a sentence names it. */

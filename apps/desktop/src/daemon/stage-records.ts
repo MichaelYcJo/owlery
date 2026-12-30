@@ -96,9 +96,10 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * run that failed while the machine was over its load where `earlier` gives
  * one, with below it the paragraph of the processes that earlier run left
  * where `earlierLeft` gives one, below the notes the run's command left where
- * `notes` gives them (`gate-folder.ts#gateFolder`), and below the paragraph of
+ * `notes` gives them (`gate-folder.ts#gateFolder`), below the paragraph of
  * the processes this run left where `left` gives one
- * (`gate-leftovers.ts#leftParagraph`), and commits it. It throws a
+ * (`gate-leftovers.ts#leftParagraph`), and below the paragraph of where the
+ * check ran, which each run gets, and commits it. It throws a
  * `ChainStop`, with nothing committed, where the head moved during the run,
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.

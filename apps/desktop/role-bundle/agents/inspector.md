@@ -409,7 +409,10 @@ failure, which names the failure record; the sentence Owlery writes where an
 earlier run failed while the machine was over its load; the notes the
 run's command left, such as a case the gate passed over after it failed once
 and passed alone; and the paragraph Owlery writes of the processes a run
-left once its command had ended. The notes you read are the text each check
+left once its command had ended. Above every passing run's block stands one
+line more, which Owlery writes in the same words each time and which opens
+`This check ran in the work item's worktree`: it says where the check ran, so
+it is no note, needs no row and is no reason. The notes you read are the text each check
 of the work item's inspector module wrote at its newest run. The checks are
 the broad gate, unless your prompt names the check on GitHub that runs it,
 and each check your prompt names beside it. A check's newest
