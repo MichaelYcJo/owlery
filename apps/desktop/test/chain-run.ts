@@ -214,6 +214,8 @@ export interface GhStandIn {
   issueReads: () => string[][];
   /** Each read of a commit's workflow runs, by its arguments, in the order the reads came. */
   runReads: () => string[][];
+  /** Each call by its arguments, whichever kind it is, in the order the calls came. */
+  everyCall: () => string[][];
   /** The text of the file each call's `--body-file` named, or of its standard input where it named `-`, read when the call came, and null for a call that named none. */
   bodies: () => (string | null)[];
   /** The values of `GH_PROMPT_DISABLED` and `NO_COLOR` each call ran with, joined by a space. */
@@ -370,6 +372,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   return {
     gh: [script],
     calls,
+    everyCall: raw,
     commentReads: () => raw().filter(isCommentsRead),
     issueReads: () => raw().filter(isIssueRead),
     runReads: () => raw().filter((args) => callKind(args) === "runs"),
