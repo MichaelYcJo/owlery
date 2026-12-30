@@ -63,7 +63,7 @@ The frames of #2016, #2017, #2013, #2044 and #1937 name no file this work change
 - **A repository with no setup, or with a command nobody approved.** Its check runs in the work item's worktree as before, and nothing stops. The gate's record and the work item's view now say that the check loaded what stands there where git ignores it, which of it changed while a session wrote, and that a setup command makes the gate run in a checkout of its own.
 - **A repository with a setup whose suite needs a build folder a session made.** The check finds none, and the failure says that it ran in a fresh checkout. Its command, or the setup, has to make the folder, as a check on GitHub needs.
 - **A check that reads its branch.** `HEAD` is detached in a checkout, and the branch's name is in `OWLERY_GATE_BRANCH` wherever the check runs.
-- **`Tests reading paths`.** The daemon no longer runs it. A command there has to run under the sandbox a crafter's commands get: no host but the loopback, no terminal, no read of other processes.
+- **`Tests reading paths`.** The daemon no longer runs it. A command there has to run under the sandbox a crafter's commands get: no host but the loopback, no terminal, no read of other processes, and no write outside the worktree and the session's scratch folder. In a pane it runs with the pane's own permissions.
 - No migration, no new dependency, and no key of `config.json` is added.
 
 ## Judgments of the run
