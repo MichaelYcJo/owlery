@@ -275,9 +275,9 @@ describe("daemonSilent", () => {
 });
 
 describe("daemonWaits", () => {
-  it("says from the press until the answer what Owlery waits for, that closing the dialog takes nothing back, and where a process that does not stop is told then", () => {
-    expect(daemonWaits(false)).toBe("Owlery is asking its background process to stop and waits for it. Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.");
-    expect(daemonWaits(true)).toBe("Owlery is ending its background process and waits until it is gone. Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.");
+  it("says from the press until the answer what Owlery waits for, that closing the dialog takes nothing back, and where a process that does not answer is told then", () => {
+    expect(daemonWaits(false)).toBe("Owlery is asking its background process to stop and waits for it. Closing this dialog does not take that back. Where the process does not answer, Owlery then says so in the status line.");
+    expect(daemonWaits(true)).toBe("Owlery is ending its background process and waits until it is gone. Closing this dialog does not take that back. Where the process does not answer, Owlery then says so in the status line.");
   });
 });
 

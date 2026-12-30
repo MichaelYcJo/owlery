@@ -20,7 +20,7 @@ flowchart TD
     removal{"Does git remove a work item's folder?"}
     ends["The background process ends within ten seconds, and what waited for the hung git has failed"]
     long{"Has the removal ended within 15 seconds?"}
-    says["Owlery says that the background process did not stop, with its process number, and stays open"]
+    says["Owlery stays open, and its window can go on saying that Owlery is quitting, or after a restart that the background process does not answer. Choosing the same entry again once the process has ended quits or restarts Owlery"]
     later["The background process ends once the removal has ended"]
     which{"Which did you choose?"}
     quit["Owlery quits"]

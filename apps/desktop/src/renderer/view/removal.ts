@@ -261,10 +261,10 @@ export function daemonSilent(chosen: DaemonEnd, pid: number): { head: string; sa
   };
 }
 
-/** What the same dialog says from a press of its button until the answer, which can take seconds: that Owlery waits for the process to stop, or, after a press that ends it by force, to be gone, that a person who closes the dialog does not take the press back, and where a process that did not stop is told then. */
+/** What the same dialog says from a press of its button until the answer, which can take seconds: that Owlery waits for the process to stop, or, after a press that ends it by force, to be gone, that a person who closes the dialog does not take the press back, and where a process that does not answer is told then. */
 export function daemonWaits(forced: boolean): string {
   const waits = forced ? "Owlery is ending its background process and waits until it is gone." : "Owlery is asking its background process to stop and waits for it.";
-  return `${waits} Closing this dialog does not take that back. Where the process does not stop, Owlery then says so in the status line.`;
+  return `${waits} Closing this dialog does not take that back. Where the process does not answer, Owlery then says so in the status line.`;
 }
 
 /** What the status line says where the daemon did not hear the end and the person closed the dialog that asked for it, or opened it again since: the process, what did not come of the press, and the entry that offers the end by force. */
