@@ -302,11 +302,13 @@ describe("a rename git ends by itself", () => {
     expect(worktrees(repo)[other]).toBe(`refs/heads/${OLD}`);
   });
 
-  it("puts a commit made on the branch while git renamed back on it, where git's own way back left the branch at the commit before", async () => {
+  it("puts a commit made on the branch while git renamed back on it, where git's own way back left the branch at the commit before, with no hook run", async () => {
     const { repo, worktree, commit, refused, stands } = await renaming();
     // The first call of the hook comes after git read the branch's commit and before it locks the branch, so the commit made there has git refuse and write back the one it read.
     const once = join(repo, ".git", "once");
-    standIn(join(repo, ".git", "hooks", "reference-transaction"), `cat > /dev/null\nmkdir '${once}' 2>/dev/null || exit 0\ncd '${worktree}' && unset GIT_DIR && git commit --quiet --allow-empty -m meanwhile\nexit 0`);
+    // It refuses to move the branch on from the commit read, but in the commit it makes itself.
+    const own = `cd '${worktree}' && unset GIT_DIR && MEANWHILE=1 git commit --quiet --allow-empty -m meanwhile`;
+    standIn(join(repo, ".git", "hooks", "reference-transaction"), `refs=$(cat)\n[ -z "$MEANWHILE" ] || exit 0\nif mkdir '${once}' 2>/dev/null; then ${own}; exit 0; fi\ncase "$refs" in "${commit} 0000"*) exit 0 ;; "${commit} "*" refs/heads/${OLD}") exit 1 ;; esac\nexit 0`);
     expect(await refused()).toContain(`expected ${commit}`);
     const { branches, on } = stands();
     expect(git(repo, "log", "-1", "--format=%s %P", OLD).trim()).toBe(`meanwhile ${commit}`);

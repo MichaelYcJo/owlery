@@ -32,6 +32,7 @@ import { branchHead } from "./branch-since-base";
 import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
+import { begins } from "./under-way";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn, gitSaying } from "./worktree-git";
 import { standsAt, unopened } from "./submodule-look";
 import { submodulesHeld } from "./submodule-loss";
@@ -116,12 +117,13 @@ export interface ArchiveRead extends Omit<ArchivePlan, "chain"> {
 
 const NO_KEPT: ArchiveKept = { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 };
 
-/** The kilobytes `du -sk` prints for each path, run in `cwd`, by the path as it printed it. A path it could not measure is missing. */
+/** The kilobytes `du -sk` prints for each path, run in `cwd`, by the path as it printed it. A path it could not measure is missing, as is each one it had not measured yet where it was ended: at `gitLimitMs`, since it reads the folders git reads, or by the daemon's stop (`under-way.ts`). */
 function measured(cwd: string, paths: readonly string[]): Promise<Map<string, number>> {
   return new Promise((resolve) => {
     if (paths.length === 0) return resolve(new Map());
     // `du` measures what it can and exits with 1 where one path failed, so its output is read either way.
-    execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (_error, stdout) => {
+    const child = execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL" }, (_error, stdout) => {
+      over();
       const sizes = new Map<string, number>();
       for (const line of String(stdout ?? "").split("\n")) {
         const found = /^(\d+)\t(.*)$/.exec(line);
@@ -129,6 +131,8 @@ function measured(cwd: string, paths: readonly string[]): Promise<Map<string, nu
       }
       resolve(sizes);
     });
+    const kill = (): void => void child.kill("SIGKILL");
+    const over = begins({ name: "du", deletes: () => false, end: kill, kill });
   });
 }
 

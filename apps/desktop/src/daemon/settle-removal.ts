@@ -20,7 +20,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
-import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
+import { type CommitBounds, commitRunner, execGit, gitWith } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
@@ -179,6 +179,12 @@ export async function readRemoval(folder: string, revision: string, own: OwnBran
   return { commit: reading.commit, root: reading.root, removes, keeps };
 }
 
+/** The commit the checkout stands at and its branch, each null where there is none. */
+async function standsAt(folder: string): Promise<{ commit: string | null; branch: string | null }> {
+  const [atHead, onBranch] = await Promise.all([git(folder, ["rev-parse", "--verify", "--quiet", "HEAD"]), git(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"])]);
+  return { commit: atHead.code === 0 ? atHead.stdout.trim() : null, branch: onBranch.code === 0 ? onBranch.stdout.trim() : null };
+}
+
 /**
  * The plan of the settle's commit in a repository's main checkout, read at
  * the commit the checkout stands at. Nothing is written. What it removes and
@@ -197,8 +203,7 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
   if (!existsSync(folder)) throw new Error(`The repository's folder is gone: ${folder}`);
   const inside = await git(folder, ["rev-parse", "--is-inside-work-tree"]);
   if (inside.code !== 0 || inside.stdout.trim() !== "true") throw new Error(inside.stderr.trim() || `${folder} is no checkout of a repository`);
-  const [atHead, onBranch] = await Promise.all([git(folder, ["rev-parse", "--verify", "--quiet", "HEAD"]), git(folder, ["symbolic-ref", "--quiet", "--short", "HEAD"])]);
-  const branch = onBranch.code === 0 ? onBranch.stdout.trim() : null;
+  const { commit: head, branch } = await standsAt(folder);
   const plan = (commit: string, removes: string[], keeps: SettleKept[], blocked: string | null): SettlePlan => ({
     branch,
     commit,
@@ -209,8 +214,8 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
     stamp: createHash("sha256").update(JSON.stringify([branch, commit, removes, keeps, blocked])).digest("hex"),
   });
   // A branch with no commit yet holds nothing.
-  if (atHead.code !== 0) return plan("", [], [], NO_ROOT_SAYS);
-  const { commit, root, removes, keeps } = await readRemoval(folder, atHead.stdout.trim(), branch === null ? null : { name: branch, of: "checkout" });
+  if (head === null) return plan("", [], [], NO_ROOT_SAYS);
+  const { commit, root, removes, keeps } = await readRemoval(folder, head, branch === null ? null : { name: branch, of: "checkout" });
   if (root === null) return plan(commit, [], [], NO_ROOT_SAYS);
   const threads = `${root}/threads`;
   if (branch === null) return plan(commit, removes, keeps, NO_BRANCH_SAYS);
@@ -227,15 +232,19 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
  * The settle's commit, after the person read its plan: the plan is made
  * again, and the commit is refused with a sentence, nothing written, where
  * its stamp is not `stamp` (`SETTLE_CHANGED_SAYS`), where it is blocked, with
- * its sentence, and where it removes no directory (`NOTHING_TO_REMOVE_SAYS`).
+ * its sentence, where it removes no directory (`NOTHING_TO_REMOVE_SAYS`),
+ * and where the checkout left the plan's commit or branch while the plan was
+ * read (`SETTLE_CHANGED_SAYS`), so a row a commit just added is not removed.
  * Each directory the plan removes leaves the index and the working tree, and
  * a file git ignores there stays; then those paths alone are committed on the
  * checkout's branch, with `SETTLE_SUBJECT` and `SETTLE_TRAILER`, the person's
  * git identity and the repository's hooks, under `bounds` as
  * `bounded-git.ts#commitRunner` states, and nothing is pushed. Where the
  * removal or the commit fails or is ended, each path is taken back into the
- * index and the working tree as the planned commit holds it, and the error
- * holds git's words, a hook's output among them. A commit ended in a hook
+ * index, and each file that is gone into the working tree, as the checkout's
+ * commit holds it; a file that stands stays as it is, with what the person
+ * wrote into it after the plan was read. The error holds git's words, a
+ * hook's output among them. A commit ended in a hook
  * that runs after it, such as `post-commit`, was made, and stands.
  */
 export async function settleRecords(folder: string, stamp: string, bounds: CommitBounds = {}): Promise<void> {
@@ -247,6 +256,9 @@ export async function settleRecords(folder: string, stamp: string, bounds: Commi
   // Each path is handed to git as itself and no pattern, so a directory whose name holds `*`, `?` or `[` takes no other directory with it, as `hand-save.ts` commits a file.
   const paths = [first, ...rest].map((path) => `:(literal)${path}`);
   const bounded = commitRunner(bounds);
+  // The person can commit or switch while the plan's gits run, and `git rm` takes what stands then.
+  const now = await standsAt(folder);
+  if (now.commit !== plan.commit || now.branch !== plan.branch) throw new Error(SETTLE_CHANGED_SAYS);
   try {
     const removal = await git(folder, ["rm", "-r", "--quiet", "--", ...paths]);
     if (removal.code !== 0) throw new Error(removal.stderr.trim() || "git rm failed");
@@ -256,9 +268,11 @@ export async function settleRecords(folder: string, stamp: string, bounds: Commi
       if ((await git(folder, ["diff", "--cached", "--quiet", "--", ...paths])).code !== 0) throw new Error(committed.ended);
     } else if (committed.code !== 0) throw new Error(committed.said || "git commit failed");
   } catch (error) {
-    // The plan found each path in the checkout as the commit holds it, so the commit's is what is put back.
+    // The index holds each path again first, since git names a file as gone, and writes it, by the index alone.
     await git(folder, ["reset", "--quiet", "--", ...paths]).catch(() => undefined);
-    await git(folder, ["checkout", plan.commit, "--", ...paths]).catch(() => undefined);
+    const gone = await git(folder, ["ls-files", "--deleted", "-z", "--", ...paths]).then(({ stdout }) => stdout, () => "");
+    // Without `--force` git writes over no file that stands, so what the person wrote since the plan was read stays.
+    await gitWith(folder, ["checkout-index", "--quiet", "--index", "-z", "--stdin"], gone);
     throw error;
   }
 }

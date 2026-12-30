@@ -96,6 +96,7 @@ const FETCH_PRINTED_GRACE_MS = 300;
  * exited is not given up and its group is not signalled.
  */
 async function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
+  const began = Date.now();
   let env: NodeJS.ProcessEnv | undefined;
   try {
     env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0" }, { limitMs: waitMs, ended });
@@ -134,7 +135,7 @@ async function askRemote(repo: string, remote: string, branch: string, waitMs: n
     };
     // The daemon's close ends the fetches as it begins (`BaseFetches.close`), and the stop's bound kills one that outlives that.
     const over = begins({ name: "git fetch", deletes: () => false, end: null, kill: () => signal("SIGKILL") });
-    const timer = setTimeout(() => giveUp(`${remote} did not answer in ${String(waitMs / 1000)} seconds`), waitMs);
+    const timer = setTimeout(() => giveUp(`${remote} did not answer in ${String(waitMs / 1000)} seconds`), Math.max(0, waitMs - (Date.now() - began)));
     const onEnded = (): void => giveUp(`the fetch from ${remote} was ended`);
     ended?.addEventListener("abort", onEnded, { once: true });
     const settle = (failure: string | null): void => {
