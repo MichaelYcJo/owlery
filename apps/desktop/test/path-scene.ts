@@ -11,7 +11,7 @@ import { commitAll, head, TODAY, write } from "./chain-work-item";
 import { planOf } from "./part-records";
 
 /** A question of the frame that a person answers: its summary, and its answer or null while it is open. */
-export interface AskedInFrame {
+interface AskedInFrame {
   asks: string;
   answer: string | null;
 }

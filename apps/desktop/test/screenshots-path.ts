@@ -56,6 +56,9 @@ export const pathViews: { show: Record<PathView, () => Promise<void>>; leave: Pa
   leave: {
     "path-every": async () => {
       if (made === undefined) return;
+      // The view keeps what a person opened in the path, and the next drawing of `path` is of the short form.
+      await app.click(`${STRIP} > .path-every`);
+      await app.until(nodes(9), `the short form of the path of ${AT_REVIEW} again`);
       git(made.worktree, "reset", "--quiet", "--hard", made.before);
       await app.until(`document.querySelector("${STRIP} .path-node") === null && ${listsSay("Not started")}`, `${AT_REVIEW} with no records again`);
     },
