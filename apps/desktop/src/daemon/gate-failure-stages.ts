@@ -23,7 +23,7 @@ import { BUILT_BY_TRAILER, failurePassSubject } from "./chain/record-names";
 import { ChainStop, gateName } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
-import { type Lists, heavyRunsOf } from "./build-stages";
+import { heavyRunsOf } from "./build-stages";
 import { commitNamed, fileAt, holdsCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { RECORD_FILE } from "./decision-record";
 import { type Failure, type FailureClose, withFailureClose } from "./gate-failure-record";
@@ -178,7 +178,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
  * The pass's prompt (`failurePrompt`), with each path of the worktree no
  * commit holds but the record of decisions, which a pass the daemon's end
  * cut left (`commit-reads.ts#uncommittedPaths`), the heavy runs the pass owes
- * read against the chain's base with `lists` (`build-stages.ts#heavyRunsOf`),
+ * read against the chain's base (`build-stages.ts#heavyRunsOf`),
  * the sentence the last pass of the kind `fix-pass` stopped with where the
  * daemon's chain gives one (`stopped`), why the work item's closing memo
  * would stop the pass's record commit, read at the commits `recordFailure`
@@ -190,7 +190,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
  * index again, as `build-stages.ts#fixPassStage` writes a round record, and
  * the prompt then says so. It gives the record it read with the prompt.
  */
-export async function failureStage(place: Place, standing: Standing, failure: FailureStanding, ran: FailedRunText, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
+export async function failureStage(place: Place, standing: Standing, failure: FailureStanding, ran: FailedRunText, base: ChainBase, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await failureCommitted(place, standing, failure);
   const file = join(place.worktree, failure.path);
   const left = repositoryFileText(file);
@@ -204,7 +204,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
-  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, failure.head], started: standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, failure.head], started: standing.head }), runs: await heavyRunsOf(place.worktree, standing, base) }), committed };
 }
 
 /**

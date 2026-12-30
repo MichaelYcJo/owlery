@@ -8,11 +8,11 @@ import { posix } from "node:path";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
-import { ISSUE_FILE } from "../issue-record";
+import { ISSUE_FILE, fenced } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { type MemoUnread, memoUnreadLines } from "../memo-unread";
-import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
+import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY, defaultGateInput } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { addedSentencesLine } from "./added-sentences";
 import { changedFactsLine } from "./changed-facts";
@@ -703,7 +703,7 @@ export function reframePrompt(given: { round: number; worktree: string; director
   return { shown, diff: "" };
 }
 
-/** How many changed paths of one heavy command's input, and how many test files of the listing, a crafter's prompt names before it counts the rest (`heavyRunsLines`). */
+/** How many changed paths of one heavy command's input, and how many of those the listing of the test files is run over, a crafter's prompt names before it counts the rest (`heavyRunsLines`). */
 export const HEAVY_RUNS_NAMED = 20;
 
 /**
@@ -717,10 +717,10 @@ export const HEAVY_RUNS_NAMED = 20;
  * that commit, why its own entry was not taken, in which case its input is
  * every path outside the work item's directory, and the files the head
  * holds in the folder of the work item's directory named as the command;
- * the sentences of the entries no command takes; and the test files the
- * command of `Tests reading paths` lists for the paths changed outside the
- * work item's directory since that commit, null where no such key stands;
- * and the command of `Fast checks`, or why its value is not taken, null
+ * the sentences of the entries no command takes; the command of `Tests
+ * reading paths`, which the session runs, with the paths changed outside the
+ * work item's directory since that commit, or why its value is not taken,
+ * null where no such key stands; and the command of `Fast checks`, or why its value is not taken, null
  * where no such key stands.
  */
 export interface HeavyRuns {
@@ -728,7 +728,7 @@ export interface HeavyRuns {
   since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | { failure: number } | null };
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
-  tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+  tests: { command: string; changed: readonly string[] } | { unread: string } | null;
   fast: { command: string } | { unread: string } | null;
 }
 
@@ -736,6 +736,20 @@ export interface HeavyRuns {
 function namedCut(items: readonly string[]): string {
   const named = items.slice(0, HEAVY_RUNS_NAMED).map((item) => `\`${item}\``).join(", ");
   return items.length > HEAVY_RUNS_NAMED ? `${named}, and ${String(items.length - HEAVY_RUNS_NAMED)} more` : named;
+}
+
+/**
+ * The line that runs `command`, a line for a shell, at the worktree's top
+ * over every path changed outside the work item's directory between
+ * `since.commit` and the head at the time it is run, each path one word after
+ * the command whatever characters it holds, and writes what the command
+ * prints to a file of the scratch directory. The paths go through a file and
+ * not through a pipe, whose exit code would leave out a `git` that failed and
+ * so read as a listing that names no file. A moved file is given by both of
+ * its paths, as `commit-reads.ts#pathsBetween` reads one.
+ */
+export function listingLine(command: string, { directory, since }: Pick<HeavyRuns, "directory" | "since">): string {
+  return `git diff --no-renames --name-only -z ${since.commit} HEAD -- ${defaultGateInput(directory).map(shellQuote).join(" ")} > "<scratch>/changed-paths" && xargs -0 sh -c ${shellQuote(`${command} "$@"`)} sh < "<scratch>/changed-paths" > "<scratch>/test-files.txt"; echo $?`;
 }
 
 /**
@@ -749,13 +763,12 @@ function namedCut(items: readonly string[]): string {
  * which spares a command whose files the work item commits where a merge
  * of the base alone changed its input and the work item commits none.
  * Where `Check inputs` names no heavy command's input, one line says so in
- * their place. Then a paragraph on the test files that read the paths
- * changed outside the work item's directory since then, as the command of
- * `Tests reading paths` listed them, or why none are listed: no such key, a
- * value that does not read, no such path, or the command's failure; and
- * that the crafter lists the paths its own change touches with that
- * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
- * are. Last, a line on the command of `Fast checks`: the command, to run
+ * their place. Then a paragraph on the command of `Tests reading paths`,
+ * which the session runs and Owlery does not: the command, the paths changed
+ * outside the work item's directory since then, and the line that runs it
+ * (`listingLine`), or that the repository names none, or why the key's value
+ * is not taken. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more
+ * there are. Last, a line on the command of `Fast checks`: the command, to run
  * once over the tree before the hand-back, or that the repository names
  * none, or why the key's value is not taken.
  */
@@ -778,14 +791,16 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     const kept = files.length === 0 ? `The work item commits no file of it in \`${posix.join(given.directory, name)}/\`.` : `The work item commits ${namedCut(files)} of it.`;
     return `- \`${name}\` (\`${command}\`), whose input is ${reads}: ${moved} ${kept}`;
   });
-  const own = (command: string): string => `List the paths your own change touches with ${command} before you hand back.`;
   const { tests } = given;
-  let listing: string;
-  if (tests === null) listing = `No command lists the test files that read given paths: \`${TESTS_READING_KEY}\` of \`${config}\` names none.`;
-  else if ("unread" in tests) listing = `In \`${config}\`, ${tests.unread}, so this prompt lists no test file.`;
-  else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
-  else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
-  else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  let listing: string[];
+  if (tests === null) listing = [`No command lists the test files that read given paths: \`${TESTS_READING_KEY}\` of \`${config}\` names none.`];
+  else if ("unread" in tests) listing = [`In \`${config}\`, ${tests.unread}, so this prompt names no command that lists the test files that read given paths.`];
+  else
+    listing = [
+      `Owlery has not listed the test files that read what changed: \`${tests.command}\`, the command \`${TESTS_READING_KEY}\` of \`${config}\` names, lists them, and you run it. Since then and before this stage, ${tests.changed.length === 0 ? "no path outside the work item's directory changed" : `these paths outside the work item's directory changed: ${namedCut(tests.changed)}`}. Once your last commit stands, and before you hand back, run this line at the worktree's top, with \`<scratch>\` as your scratch directory. It gives the command each path changed outside that directory since then, your own change among them. Run the test files it lists, and act where it fails, as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`,
+      "",
+      fenced(listingLine(tests.command, given), "sh").trimEnd(),
+    ];
   const { fast } = given;
   let checks: string;
   if (fast === null) checks = `\`${config}\` names no command under \`${FAST_CHECKS_KEY}\`.`;
@@ -797,7 +812,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     ...given.unread.map((sentence) => `- ${sentence}.`),
     ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
-    listing,
+    ...listing,
     "",
     checks,
     "",

@@ -174,7 +174,7 @@ describe("the role bundle", () => {
     for (const [file, said] of [
       ["agents/crafter.md", "After these runs, run the command of `Fast checks` where the prompt names one, and act on its result, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
       ["agents/crafter.md", "so does step 7's run of the command of `Fast checks`."],
-      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, as that section states."],
+      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, and the line of `Tests reading paths`, where the prompt gives one, as that section states."],
       ["skills/agent-contract/SKILL.md", "apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
     ] as const)
       expect(flat(file), file).toContain(said);
@@ -216,8 +216,8 @@ describe("the role bundle", () => {
       "**Commit before you break a unit, and undo the break with `Edit`.**",
       "**Break every unit that adds behaviour, and count each break by its own red case.**",
       // The heavy runs each prompt ends with (S8 of #472).
-      "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the test files the repository's listing names for the paths that changed outside the work item's directory.",
-      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, and run each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",
+      "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the line that runs the command of `Tests reading paths`, which lists the test files that read each path changed outside the work item's directory since that stage.",
+      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it. Run that line once your last commit stands, and each test file it lists. `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states both, and what to do where the line fails. Owlery has not run the line.",
       "The prompt ends with the heavy runs the pass owes, as a build's does (step 4).",
     ])
       expect(flat, said).toContain(said);
@@ -239,6 +239,17 @@ describe("the role bundle", () => {
       "A command that holds a single quote stands in a script under the scratch directory, which `<command>` then names, and a double quote in `<command>` stands as it is. Each path in these commands stands in double quotes, a path that `<command>` names among them,",
       "No call waits on a run while another call waits on it, and no wait waits for a line of the run's output, which a run that dies first never prints.",
       "No call polls a run or reads its output before it ends,",
+    ])
+      expect(verify, said).toContain(said);
+    // The crafter's session runs the listing of the test files, which Owlery runs for no prompt; and where it cannot run there, the build says so in its records and hands back no empty list (S13 of #314).
+    for (const said of [
+      "Owlery runs it for no prompt: it is the branch's own code, which an earlier session can have written and which no party may have read, so it runs in your session alone, as your other commands do.",
+      "Name in the hand-back and, in a build, in the phase's record the exit code, how many test files the line listed, how many of them you ran, and which run takes each of the others.",
+      // A listed file is left out only where a run read the last change, and never because the whole suite is a heavy command (round 10 of #314).
+      "Then run each test file it lists that the worktree holds, under the suite that owns it, but for one that a run of yours has run since the last commit that changed a path it reads.",
+      "An entry of `Heavy commands` that runs the whole suite takes no file off the list. Where you commit again after the line ran, run the line again, and run once more each file the command lists for the paths of that commit.",
+      "Where they name a file the branch changed, as one that holds an import the command cannot read, change that file as they say, commit it, and run the line again.",
+      "no list stands, and you make one: search the suite with `git grep -l` for the path and for the name of each unit the branch changed, run each test file the search names, and write one row of `gaps.md` *Not verified*, whose `item:` says the list was made by such a search and quotes the line that refused the command, and whose `answerer:` opens with `the broad gate`. Never hand back as though the list were empty.",
     ])
       expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).

@@ -3,7 +3,7 @@
 // stage where its account is near its usage limit, but for a stage of a run
 // a person's "Start now" has read no hold, and told apart where the limit ended it (`usage-hold.ts`), with what it changed on
 // the machine, the commit of its records in the worktree's turn, where those
-// records are written, the listing a crafter's stage runs, and the stop of
+// records are written, and the stop of
 // the gate's step and the inspection's under an inspector module that
 // does not read or that the branch changed (`inspectorUnchanged`), and the
 // stop of every step under a module the base's list of accepted inspectors
@@ -35,7 +35,6 @@ import type { WordSubject } from "./daemon-word";
 import type { MayResume } from "./session-resume";
 import { RECORD_FILE, changedRecord, workItemDirectory } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
-import { runListing } from "./gate";
 import type { Held, RepositoryStore } from "./repositories";
 import { grantOf } from "./role-grants";
 import { routedModels } from "./stage-models";
@@ -46,7 +45,6 @@ import { acceptedRefusal } from "./accepted-inspectors";
 import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
 import { CommitKept, type InTurn, type LeftChange, type Place, commitRecords } from "./stage-commit";
-import type { Lists } from "./build-stages";
 import { type CommitKeeper, commitKeeper, dropKeptCommit, readKept } from "./stage-commit-kept";
 import { branchHead } from "./branch-since-base";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
@@ -88,8 +86,6 @@ export interface ChainStageUses {
   chainStaged: Set<number>;
   /** Settled once the daemon closes. */
   closes: Promise<void>;
-  /** Fired once the daemon's close has waited for the commits under way. */
-  ending: { readonly signal: AbortSignal };
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
@@ -97,7 +93,7 @@ export interface ChainStageUses {
   /** The acts of other subjects the chain's stage calls, by the name the root holds each subject under. */
   roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless">;
   word: Pick<WordSubject, "inWorktree">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "mergedMeanwhile">;
+  pullRequest: Pick<PullRequestSubject, "mergedMeanwhile">;
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
   chainStart: Pick<ChainStartSubject, "chainSet">;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
@@ -129,7 +125,6 @@ export class ChainStageSubject {
   private readonly store: ChainStageUses["store"];
   private readonly chainStaged: ChainStageUses["chainStaged"];
   private readonly closes: ChainStageUses["closes"];
-  private readonly ending: ChainStageUses["ending"];
   private readonly isClosed: ChainStageUses["isClosed"];
   private readonly workflowOf: ChainStageUses["workflowOf"];
   private readonly roleSessions: ChainStageUses["roleSessions"];
@@ -146,7 +141,6 @@ export class ChainStageSubject {
     this.store = uses.store;
     this.chainStaged = uses.chainStaged;
     this.closes = uses.closes;
-    this.ending = uses.ending;
     this.isClosed = uses.isClosed;
     this.workflowOf = uses.workflowOf;
     this.roleSessions = uses.roleSessions;
@@ -750,26 +744,5 @@ export class ChainStageSubject {
       throw error;
     }
     if (refused !== null) throw new StageStopped(refused);
-  }
-
-  /**
-   * What a crafter's stage runs the command of `Tests reading paths` with
-   * (`build-stages.ts#Lists`): the command in the worktree, with the
-   * environment a check's command runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), and
-   * no turn on the machine. Nothing starts once the daemon has closed: the
-   * stage then fails with the daemon's close. A close during the listing
-   * ends it through the close's end of the commands it started
-   * (`gate.ts#runListing`), which the close waits for through the chain's
-   * run, and the stage then fails with the close too, so no session starts
-   * after it (`daemon.ts#Daemon.close`).
-   */
-  listing(): Lists {
-    return async (command, paths, worktree) => {
-      const env = await this.pullRequest.commandEnvironment();
-      if (this.closed) throw new ChainStop("the daemon closed");
-      const listed = await runListing({ command, paths, cwd: worktree, env, ended: this.ending.signal });
-      if (this.closed) throw new ChainStop("the daemon closed");
-      return listed;
-    };
   }
 }

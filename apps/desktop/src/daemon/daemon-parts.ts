@@ -210,7 +210,7 @@ export interface DaemonParts {
   mergePullRequest: MergePullRequestSubject;
   /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */
   openPullRequest: OpenPullRequestSubject;
-  /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs. */
+  /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, and where they are written. */
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;

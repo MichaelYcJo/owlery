@@ -31,7 +31,7 @@ import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/st
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
-import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
+import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
@@ -54,7 +54,7 @@ import { BROAD_GATE_CHECK, type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { commitLeftRoute, leftRoute, modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
-import { type Lists, fixPassCommitted, fixPassStage, passRecorded, recordFixPass, recordRound, roundStage } from "./build-stages";
+import { fixPassCommitted, fixPassStage, passRecorded, recordFixPass, recordRound, roundStage } from "./build-stages";
 import type { ReversalAnswered } from "./chain/reversal-answers";
 import { commentsRound, commentsStage } from "./comment-stages";
 import { answeredTarget, gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
@@ -377,7 +377,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
   // The pass of a batch of line comments is the crafter's, at the stage of the kind `fix-pass` of the newest round, or of round 0 (`comment-stages.ts#commentsRound`).
   if (step.is === "comments") {
-    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), standing, step, base)).prompt, routed);
     return { printed: { step: "comments", batch: step.batch, open: step.open, ...given }, stage: { kind: "fix-pass", round: commentsRound(standing), model: given.model } };
   }
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
@@ -387,7 +387,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
   }
   if (step.is === "fix-pass") {
-    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base)).prompt, routed);
     const reversals = step.reversals.map(({ id }) => id);
     // `fix-pass` reads the records after the pass, so a reversal the person made while it ran is told from one this prompt named.
     writeWholeFile(join(stageFolder(context, workItem), reversalsFile(step.round)), JSON.stringify(reversals));
@@ -410,11 +410,6 @@ function reversalsNamed(context: CommandContext, workItem: string, round: number
     // No `owed` of this build wrote the ids for this round.
     return null;
   }
-}
-
-/** What `owed` runs the command of `Tests reading paths` with for a fix pass's prompt: the command in the worktree with the pane's environment less what says a terminal stands, as the broad gate's command runs, and no turn on the machine (`gate.ts#runListing`). */
-function listsHere(context: CommandContext): Lists {
-  return (command, paths, worktree) => runListing({ command, paths, cwd: worktree, env: gateEnvironment(context.env as NodeJS.ProcessEnv, null) });
 }
 
 /**
