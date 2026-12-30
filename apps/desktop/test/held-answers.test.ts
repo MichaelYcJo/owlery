@@ -534,7 +534,9 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await ask();
     expect(await pressWhile(FINDING, async () => {
       await hand("archivePlan");
+      // The plan asked for now is not kept back: it can arrive while the press is still down, and nothing would hand it over.
       await value(`(() => {
+        window.__late.keep = [];
         document.querySelector('#repositories button[data-work-item="${String(found.id)}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
         [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive").click();
       })()`);
