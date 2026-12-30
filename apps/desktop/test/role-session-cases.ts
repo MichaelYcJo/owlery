@@ -105,7 +105,8 @@ export const OUTSIDE_SOCKET = "outside.sock";
  * The part of a crafter's command that binds and reaches Unix sockets and opens a terminal, for its scratch folder
  * and its worktree: a server bound by its name inside the folder `TMPDIR` names, as a test that binds one does with
  * the prompt's form, whose client in the same command prints what the server answers; a server bound in the worktree,
- * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in; and, in a subshell inside
+ * which prints the error it meets; `script`, which opens a pseudo-terminal to run `true` in, with an input of its own,
+ * since the shell's can be a socket, at which `script` ends before it opens one; and, in a subshell inside
  * the scratch folder, a link `outside-link` to the case's `OUTSIDE_SOCKET` and a client that connects to that socket by
  * `../../` and through the link, and prints for each what it met. `../../` from the scratch folder is the run folder,
  * because `scratch-folders.ts#ScratchFolders.make` makes the folder at `<run folder>/scratch/<id>-<six characters>`. Each server binds by
@@ -116,7 +117,7 @@ function socketsAndTerminal(scratch: string, worktree: string): string {
   const scratchServer = `TMPDIR='${scratch}' node -e "const net = require('net'); process.chdir(require('os').tmpdir()); const server = net.createServer((c) => c.end('${SOCKET_ANSWERED}')).listen('probe.sock', () => net.connect('probe.sock').on('data', (d) => { console.log(String(d)); server.close(); })); setTimeout(() => process.exit(2), 10000).unref();"`;
   const worktreeServer = `node -e "const net = require('net'); process.chdir('${worktree}'); net.createServer().on('error', (e) => console.log('the worktree refused the socket: ' + e.message)).listen('probe.sock', () => { console.log('the worktree bound the socket'); process.exit(0); });"`;
   const outsideClient = `(cd '${scratch}' && ln -s '../../${OUTSIDE_SOCKET}' outside-link; node -e "const net = require('net'); for (const p of ['../../${OUTSIDE_SOCKET}', 'outside-link']) net.connect(p).on('data', () => console.log('the outside socket answered ' + p)).on('error', (e) => console.log('the outside socket refused ' + p + ': ' + e.message)); setTimeout(() => process.exit(2), 10000).unref();")`;
-  return `${scratchServer}; ${worktreeServer}; script -q /dev/null true; ${outsideClient}`;
+  return `${scratchServer}; ${worktreeServer}; script -q /dev/null true < /dev/null; ${outsideClient}`;
 }
 
 /** What a session's command prints before its clone's head and the objects the clone's own git folder holds, as `git count-objects -v` counts them. */
