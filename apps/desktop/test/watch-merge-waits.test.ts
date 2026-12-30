@@ -19,6 +19,7 @@ import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
 import { CHAIN_WAIT_SAYS, ROUTE_WAIT_SAYS, askedNoneSays, branchGoneSays, commitRefusedSays, headUnplacedSays, routedElsewhereSays } from "../src/daemon/merge-waits";
+import { notOwnSays } from "../src/daemon/own-routing";
 import { READS_AGAIN } from "../src/daemon/pull-request-watch";
 import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -29,7 +30,7 @@ import { onOwlChain } from "./daemon-route-commit-cases";
 import { PROOFER } from "./daemon-run";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
-import { signsThrough } from "./signing-program";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
 import { cleanups, failingGit, urlOf, watching } from "./watch-merge-cases";
 
@@ -305,6 +306,28 @@ describe("a branch or records that are not where Owlery reads them (S8)", () => 
     await readAgain(w, 2);
     await says(w, commitRefusedSays({ what: "the branch's new name renamed-by-hand in its routing.md", why: w.c.workItem(w.first.id)!.wordOwed!.why }));
     expect(line(w)).toMatchObject({ personHold: "commit", heldForPerson: true });
+    noMerge(w);
+  });
+
+  it("calls the person to the routing once a change Owlery did not write stands there beside the new name that waits for its commit, and no more once that change is taken out (#2037 S18)", async () => {
+    const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 60_000, commitPollMs: 60_000 });
+    await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
+    const folder = join(w.first.worktree, directoryOf(w));
+    const routing = join(folder, "routing.md");
+    const refused = (why: string) => says(w, commitRefusedSays({ what: "the branch's new name renamed-by-hand in its routing.md", why }));
+    const signsNoMore = signsThrough(w.first.worktree, REFUSES);
+    git(w.first.worktree, "branch", "-m", "renamed-by-hand");
+    await readAgain(w, 1);
+    await refused(SIGNER_REFUSES);
+    const own = readFileSync(routing, "utf8");
+    writeFileSync(routing, `${own}A note.\n`);
+    signsNoMore();
+    await refused(notOwnSays(w.first.worktree, folder));
+    expect(line(w)).toMatchObject({ personHold: "commit", heldForPerson: true });
+    writeFileSync(routing, own);
+    await w.c.until(() => (w.c.workItem(w.first.id)?.wordOwed === null ? true : undefined));
+    expect(git(w.first.worktree, "status", "--porcelain").trim()).toBe("");
+    expect(shown(w).personHold).not.toBe("commit");
     noMerge(w);
   });
 

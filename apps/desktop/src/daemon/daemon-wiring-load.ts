@@ -15,6 +15,7 @@ import { AccountStore } from "./accounts";
 import { AccountsSubject } from "./daemon-accounts";
 import type { Session } from "./daemon-panes";
 import { LineCommentStore } from "./line-comments";
+import { CutSessionRecords } from "./cut-session-records";
 import { ChainStartSubject } from "./daemon-chain-start";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
@@ -46,6 +47,7 @@ export function wireLoad(root: Wiring): void {
   parts.ledger = new Ledger(options.runDir);
   parts.outcomes = new ModelOutcomes(options.runDir);
   // The chain's start, as it is built, gives each work item whose chain is stored `stopped` before its batch a request of its own, at the place of the daemon's start where the root gave it.
+  parts.cutSessions = new CutSessionRecords(options, parts.store);
   parts.chainStart = new ChainStartSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -60,6 +62,7 @@ export function wireLoad(root: Wiring): void {
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     queueChange: root.queueChange,
     runChain: (workItemId, byPerson, alone, takes) => parts.chainRun.runChain(workItemId, byPerson, alone, takes),
+    cutSessions: parts.cutSessions,
     forgetsStart: (workItemId) => parts.bringUp.forgetsStart(workItemId),
     chainBase: (item, directory, head, reads) => parts.chainRun.chainBase(item, directory, head, reads),
   });
