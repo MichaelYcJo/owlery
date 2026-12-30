@@ -351,7 +351,7 @@ export function endedBefore({ oneHead, listed, facts, read }: { oneHead: boolean
   return ["folder", "branch", ...(read ? BEFORE_READS : facts ? BEFORE_CHECKS : [...(oneHead ? ["head" as const] : []), ...(listed !== undefined && listed <= 1 ? ["several" as const] : [])])];
 }
 
-/** The holds the reads of GitHub for a merge found ended, each by a read of its own that came through, whatever became of the others: the reviews hold nothing, a merge method is allowed, the head holds the base's tip, and every workflow run of the head has ended and passed, which ends a hold on a check, or the one GitHub does not list still holds it (`unlisted`). */
+/** The holds the reads of GitHub for a merge found ended, each by a read of its own that came through, whatever became of the others: the reviews hold nothing, a merge method is allowed, the head holds the base's tip, and nothing of the head's workflow runs holds the merge, which ends a hold on a check, or the one GitHub does not list still holds it (`unlisted`). */
 export function readsEnded({ reviews, method, tip, runs }: MergeReads, unlisted: boolean): readonly Ended[] {
   return [...(reviews.holds ? [] : ["changes" as const]), ...(method.method === null ? [] : ["method" as const]), ...(tip.holds ? ["local" as const, "base" as const, "start" as const] : []), ...(runs.ended && !unlisted ? ["check" as const] : [])];
 }

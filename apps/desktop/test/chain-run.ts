@@ -31,6 +31,7 @@ import { NOW, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChange
 import { clean, roles } from "./chain-roles";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
+import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { described, STATE_MS, until } from "./waits";
@@ -185,7 +186,7 @@ export function isMessageRead(args: readonly string[]): boolean {
 }
 
 /** What the stand-in answers the reviews read with where the case set no answer: a pull request on which no review stands, on one page. */
-export const NO_REVIEWS = JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
+export const NO_REVIEWS = JSON.stringify(reviewsPage([]));
 
 /** What the stand-in answers the comments read with where the case set no answer: the viewer `person` and a pull request on which nothing was written. */
 export const NO_WRITING = JSON.stringify({ data: { viewer: { login: "person" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:00:00Z", comments: { nodes: [] }, reviews: { nodes: [] }, reviewThreads: { nodes: [] } } } } });

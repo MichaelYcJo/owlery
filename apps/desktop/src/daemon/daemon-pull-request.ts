@@ -742,7 +742,7 @@ export class PullRequestSubject {
       const unread = await this.mergeTurns.unreadInto(repository.folder, viewed.base, (url) => viewPullRequest(cli, url));
       const waits = unread === null ? null : unreadSays(viewed.base, unread);
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
-      const reads = await readForMerge(ghRead, viewed, head, (given.facts as RepositoryFacts).methods, (at) => runs.forMerge(at));
+      const reads = await readForMerge(ghRead, viewed, head, (given.facts as RepositoryFacts).methods, runs);
       const judged = (): MergeOwed => mergeOwed({ ...given, ...this.mergeStands(item, viewed.base, recorded), reads });
       const owing = judged();
       const ended = [...past, ...readsEnded(reads, owing.owed === false && owing.tip === undefined && owing.unlisted !== undefined)];

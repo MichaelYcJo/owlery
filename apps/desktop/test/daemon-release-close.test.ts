@@ -35,6 +35,7 @@ import { answerTo, issueText } from "./daemon-archive-cases";
 import { cleanups, client, daemon, withDirectory } from "./daemon-run";
 import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
+import { reviewsIn } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
@@ -51,7 +52,7 @@ const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArg
 const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
 
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
-const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
+const reviewsOf = (...reviews: [string, string, number][]): string => reviewsIn("2026-12-16T08", ...reviews);
 
 /** Whether a process of the id stands. */
 const alive = (pid: number): boolean => {
@@ -93,7 +94,8 @@ function environment(): Record<string, string> {
  * `runs`, or none, how many
  * commits of `main` the head lacks on the remote with the tip of `main`
  * there, the reviews of a pull
- * request from `reviews`, or none, and the message of a merge from `message`,
+ * request from `reviews`, or none, the pull requests of a commit from `pulls`,
+ * a call that fails where it does not stand, and the message of a merge from `message`,
  * or one that closes no issue; and `pr merge`, which
  * fails with the words `refuse-<number>` holds where it stands, has each
  * `pr view` of the number fail from then on where `lost-<number>` stands,
@@ -145,6 +147,7 @@ function closeGh(base: string, remote: string) {
       `    graphql) case "$*" in *"query MergeMessage("*) cat "$d/message" 2>/dev/null || echo '${messageAnswer()}' ;; *) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;; esac ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */commits/*/pulls\\?*) cat "$d/pulls" 2>/dev/null || exit 1 ;;',
       '    */compare/*) printf \'{"behind_by":%s,"base_commit":{"sha":"%s"}}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" "$(git -C "$R" rev-parse refs/heads/main)" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -441,6 +444,21 @@ describe("the daemon's close of a release", () => {
     w.gh.drop("runs");
     w.gh.drop("unlisted-80");
     expect((await w.release("0.8.0", (release) => release.state === "closed")).close).not.toHaveProperty("stops");
+  });
+
+  it("holds the release's merge as a stop at its head while another pull request is open on the commit an earlier workflow run failed on, says so in the release's row, and merges once that one is closed (#2128, A28)", async () => {
+    const run = (id: number, conclusion: string) => ({ id, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion, created_at: `2026-12-16T08:0${String(id)}:00Z`, run_started_at: `2026-12-16T08:0${String(id)}:00Z` });
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => (gh.set("pending-80"), gh.set("runs", JSON.stringify({ total_count: 2, workflow_runs: [run(2, "success"), run(1, "failure")] }))) });
+    await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
+    const at = w.remoteAt("refs/heads/release/v0.8.0");
+    const pulls = (state: string): string => JSON.stringify([{ number: 81, state, head: { sha: at } }]);
+    w.gh.set("pulls", pulls("open"));
+    w.gh.drop("pending-80");
+    const held = await w.release("0.8.0", (release) => release.close?.says?.includes("the pull request #81 is open on the same commit") === true);
+    expect(held.close).toMatchObject({ says: expect.stringMatching(/^An earlier run of the workflow check concluded failure/u) as string, heldForPerson: true, stops: { is: "check", at } });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    w.gh.set("pulls", pulls("closed"));
+    await w.release("0.8.0", (release) => release.state === "closed");
   });
 
   it("says that Owlery does not know what became of the release's merge while no read of its pull request answers, though later reads of the close fail, asks no second merge, and closes the release once a read says GitHub merged it (#1641, M4, M8)", async () => {

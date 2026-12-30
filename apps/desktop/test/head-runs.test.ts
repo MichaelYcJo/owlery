@@ -1,6 +1,6 @@
 // layer: logic
 // The runs of GitHub's Actions on a pull request's head (`src/daemon/head-runs.ts`,
-// #918's H3): whether the newest run of each workflow ended and passed, from
+// #918's H3): which run of the head holds a merge, from
 // answers of the form the frame's probe of #1326's head printed, and the one
 // call of the person's `gh` that reads them, given here as a function that
 // answers the call and notes it, so no case starts a command; which runs count
@@ -27,7 +27,7 @@ function gh(text: unknown): GhRead & { calls: string[][] } {
   return Object.assign(read as GhRead, { calls });
 }
 
-describe("whether every run of the head ended and passed (H3)", () => {
+describe("whether a run of the head holds the merge (H3)", () => {
   it("passes where each workflow's run is completed as success, neutral or skipped, and where the head has no run", () => {
     expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", "completed", "neutral"), run(3, 12, "docs", "completed", "skipped")]))).toEqual({ ended: true, why: null });
     expect(headRunsOf(answer([]))).toEqual({ ended: true, why: null });
@@ -52,7 +52,7 @@ describe("whether every run of the head ended and passed (H3)", () => {
     }
   });
 
-  it("reads only the newest run of one workflow for one event: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {
+  it("reads of one workflow's runs for one event that ended the newest alone: a cancelled run another run replaced does not hold, and a rerun of an older run that is running again does", () => {
     // The shape of #1326's head: the earlier `inspection` run cancelled, the later one succeeded.
     const replaced = answer([run(49560670630, 433517485, "inspection", "completed", "success", { created_at: "2026-12-15T14:16:07Z", run_started_at: "2026-12-15T14:16:07Z" }), run(49560659189, 433517485, "inspection", "completed", "cancelled", { created_at: "2026-12-15T14:16:04Z", run_started_at: "2026-12-15T14:16:04Z" })]);
     expect(headRunsOf(replaced)).toEqual({ ended: true, why: null });
@@ -122,9 +122,9 @@ describe("the runs that count among the pull request's checks (#2128 H2)", () =>
 describe("the read of the runs through the person's gh (H3)", () => {
   it("gives a merge's judgment and the checks the runs count for from one call, and no checks where the call fails or prints no JSON (#2128 H2, A15)", async () => {
     const read = gh(answer([run(1, 10, "check", "queued", null)]));
-    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })] });
+    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })], replaced: [], begun: [Date.parse("2026-12-15T14:11:00Z")] });
     expect(read.calls).toHaveLength(1);
-    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null });
+    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null, replaced: [], begun: [] });
   });
 
   it("asks the runs of the head by its whole id, 100 to a page, and reads its answer", async () => {

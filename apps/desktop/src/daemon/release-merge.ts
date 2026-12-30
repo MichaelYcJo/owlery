@@ -8,8 +8,9 @@
 // in the turn it first reads the pull request of another merge into the base
 // whose end no read has said, which holds this one while GitHub does not
 // answer for it; it then reads the repository's merge methods with every review of the
-// pull request, the method the base's rules allow, the newest run of each
-// workflow at the head and whether the head holds the base's tip, all at once.
+// pull request, the method the base's rules allow, the workflow runs at the
+// head and whether the head holds the base's tip, all at once, and judges the
+// runs as a work item's merge does (`merge-runs.ts`).
 // Where the head lacks commits of the base and the caller gave a read of what
 // they change, as the close gives one for the release's pull request
 // (`base-adds-nothing.ts`), it makes that read too, of the tip GitHub's
@@ -33,12 +34,13 @@ import { readBaseAgain } from "./base-again";
 import { type BaseTip, readBaseTip } from "./base-tip";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
-import { readHeadRuns } from "./head-runs";
+import { readRuns } from "./head-runs";
 import { CLOSE_ASKS_AGAIN, LET_GO_SAYS, type MergeCalls, TOOK_SAYS, asksAt, failedLine, mergeBecame } from "./merge-end";
 import { readMergeMessage } from "./merge-message";
 import { readMergeMethod } from "./merge-method";
 import { readQueue } from "./merge-queue";
 import { readMergeReviews } from "./merge-reviews";
+import { runsForMerge } from "./merge-runs";
 import { type MergeTurns, unreadSays } from "./merge-turns";
 import { type CloseWait, closeWait, waitOf } from "./release-close-stops";
 
@@ -103,10 +105,10 @@ export async function delegatedMerge({ folder, cli, turns, of, calls, pullReques
     if (closed()) return { asked: false, says: null };
     // Another merge into the base whose end no read has said is read before the turn reads the tip that merge may have moved.
     const unread = await turns.unreadInto(folder, base, (other) => viewPullRequest(cli, other));
-    const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readTip()] as const;
+    const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readRuns(ask, head), readTip()] as const;
     // `Promise.all` throws at the first read that fails, while the others' processes still run.
-    const [reviews, method, runs, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
-    const owing = judge({ reviews, method, runs, tip });
+    const [reviews, method, read, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
+    const owing = judge({ reviews, method, runs: await runsForMerge(ask, read, reviews, { number, head }), tip });
     if (owing.owed === "read") return { asked: false, says: null };
     if (!owing.owed) return { asked: false, ...waitOf(owing) };
     if (unread !== null) return { asked: false, says: unreadSays(base, unread) };

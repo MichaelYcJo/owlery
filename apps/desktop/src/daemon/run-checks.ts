@@ -7,11 +7,11 @@
 // `head-runs.ts#runChecksOf` gives stands in the list as a check that runs or
 // one that failed. The line, the notifications, the failed checks' events, a
 // base's turn and the daemon's stay read that list. Owlery's merges read
-// GitHub's own list and judge the runs themselves (`head-runs.ts#headRunsOf`).
+// GitHub's own list and judge the runs themselves (`merge-runs.ts#runsForMerge`).
 import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import type { GhRead } from "./check-output";
 import { type GitHubCli, ghCall } from "./github";
-import { type HeadRuns, readRuns } from "./head-runs";
+import { type RunsRead, readRuns } from "./head-runs";
 import { checksRead } from "./pull-request-checks";
 
 /** What the runs are put into: a pull request as GitHub's list alone gives it. */
@@ -32,11 +32,11 @@ export class RunChecks {
 
   constructor(private readonly ask: GhRead) {}
 
-  /** The runs of `head` as a merge judges them, asked now, whatever was read before the merge took its turn. */
-  async forMerge(head: string): Promise<HeadRuns> {
-    const { runs, checks } = await readRuns(this.ask, head);
-    this.last = { head, checks };
-    return runs;
+  /** The runs of `head` for a merge (`merge-runs.ts#runsForMerge`), asked now, whatever was read before the merge took its turn. */
+  async forMerge(head: string): Promise<RunsRead> {
+    const read = await readRuns(this.ask, head);
+    this.last = { head, checks: read.checks };
+    return read;
   }
 
   /**

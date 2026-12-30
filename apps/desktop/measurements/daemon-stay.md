@@ -61,6 +61,7 @@ A read can ask for more than its row says:
 
 - The pull requests into a release's branch take one REST request for each 100 of them, within one call of `gh`. This repository's `release/next` had 200 that day, which made two.
 - Every open pull request the daemon follows is read too, also one that keeps nothing: every 30 seconds while a check of it runs, and every 5 minutes otherwise. Where the read finds that every check passed, or none listed, it reads the workflow runs of the last commit too, which is one REST request more, 12 an hour for each such pull request at rest.
+- A merge given to Owlery whose workflow runs hold it no more, and among which an older run did not pass while a newer one of its workflow passed, takes one REST request more at a read, for the pull requests of the last commit.
 - The comments on a pull request are read once more where something on it changed since they were last read, and every 5 minutes where GitHub gives no time of its last change.
 - A pull request whose checks hold the status `inspection` as passed takes one call more, one with two check runs of one name another, and each cancelled job of a workflow run one of its own, for as long as a rerun of that run may still come.
 - A work item whose pushed branch has no open pull request makes the daemon list its repository's pull requests every 5 minutes.

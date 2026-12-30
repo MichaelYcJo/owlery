@@ -30,6 +30,7 @@ import { type ListedRelease, type Release, releaseMergeWords } from "../src/shar
 import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { PHASE_2_ROW, planOf } from "./part-records";
 import { git } from "./repositories";
+import { baseEvent, reviewsPage } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
@@ -713,6 +714,19 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
     expect(w.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 92"]);
+  });
+
+  it("holds the settle's merge as a stop at its head where its base was changed after a workflow run of the head was created, says so in the release's row, and merges it once it was opened again (#2128, A28)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("runs", JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion: "success", created_at: "2026-12-16T08:00:00Z" }] }));
+    const event = (is: Parameters<typeof baseEvent>[0]): string => JSON.stringify(reviewsPage([], { event: baseEvent(is, "2026-12-16T09:00:00Z") }));
+    w.set("reviews", event("BaseRefChangedEvent"));
+    const run = await w.start();
+    const held = await run.release((release) => release.close?.says?.startsWith("The base of the pull request was changed after GitHub had started workflows on its head") === true);
+    expect(held.close).toMatchObject({ heldForPerson: true, stops: { is: "check", at: w.remoteAt(w.settle) } });
+    expect(w.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    w.set("reviews", event("ReopenedEvent"));
+    await run.release((release) => release.state === "closed");
   });
 
   it("asks no merge and fetches no settle's branch where the view reads the settle's pull request merged, which the list read open, as where another daemon merged it and GitHub deleted its branch, and says that it merged (A10)", async () => {

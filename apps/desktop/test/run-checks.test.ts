@@ -74,7 +74,7 @@ describe("a pull request with the workflow runs of its head among its checks (#2
     await read.among(green);
     expect((await read.among(green)).read.checks).toBe("pending");
     expect(calls).toHaveLength(1);
-    expect(await read.forMerge(HEAD)).toMatchObject({ ended: false, reason: "failed" });
+    expect((await read.forMerge(HEAD)).runs).toMatchObject({ ended: false, reason: "failed" });
     expect((await read.among(green)).read.checks).toBe("failed");
     expect(calls).toHaveLength(2);
     await read.among({ ...green, head: LATER });

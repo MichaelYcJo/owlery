@@ -7,14 +7,15 @@
 import { describe, expect, it } from "vitest";
 import type { GhRead } from "../src/daemon/check-output";
 import { changesHeldSays, mergeReviewsOf, readMergeReviews, REVIEWS_QUERY, reviewsArgs } from "../src/daemon/merge-reviews";
+import { baseEvent, reviewsPage } from "./reviews-answer";
 
 const URL = "https://github.com/owner/project/pull/12";
 
 /** A review node as GitHub's answer gives it, by the login given, or with no author where it is null. */
 const node = (login: string | null, state: string, minute: number, id = minute) => ({ databaseId: id, state, submittedAt: `2026-12-17T10:${String(minute).padStart(2, "0")}:00Z`, author: login === null ? null : { login } });
 
-/** An answer of the query holding the nodes given, with the cursor of a next page where one is given. */
-const page = (nodes: unknown[], next: string | null = null) => ({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: next !== null, endCursor: next ?? "last" }, nodes } } } } });
+/** An answer of the query holding the nodes given, with the cursor of a next page and the last event of the pull request's base where they are given. */
+const page = (nodes: unknown[], next: string | null = null, event?: unknown) => reviewsPage(nodes, { next, event });
 
 /** A `gh` that gives each answer in turn, or throws one that is an `Error`, and notes each call. */
 function gh(...answers: unknown[]): GhRead & { calls: string[][] } {
@@ -38,8 +39,16 @@ describe("one page of the reviews read", () => {
         { author: null, review: "approved", written: "2026-12-17T10:02:00Z", id: 2 },
       ],
       next: "c1",
+      rebasedAt: null,
     });
-    expect(mergeReviewsOf(page([]))).toEqual({ reviews: [], next: null });
+    expect(mergeReviewsOf(page([]))).toEqual({ reviews: [], next: null, rebasedAt: null });
+  });
+
+  it("gives when the base was last changed, by a person or by GitHub, and none where the pull request was opened again since, and does not read an answer that does not say (#2128 H3, A27)", () => {
+    const at = "2026-12-30T12:00:00Z";
+    for (const [event, rebasedAt] of [["BaseRefChangedEvent", Date.parse(at)], ["AutomaticBaseChangeSucceededEvent", Date.parse(at)], ["ReopenedEvent", null]] as const) expect(mergeReviewsOf(page([], null, baseEvent(event, at))), event).toMatchObject({ rebasedAt });
+    const without = { data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
+    for (const bad of [without, page([], null, null), page([], null, baseEvent("BaseRefChangedEvent", "soon")), page([], null, { __typename: "ClosedEvent", createdAt: at })]) expect(mergeReviewsOf(bad), JSON.stringify(bad)).toEqual({ unread: "the answer does not say whether the pull request's base was changed" });
   });
 
   it("does not read an answer with GitHub's errors, naming the first, nor one with no reviews of a pull request, a next page with no cursor, or a counted review with no id or no time", () => {
@@ -73,6 +82,14 @@ describe("the reviews read through the person's gh", () => {
 
   it("holds the merge, naming the authors whose request stands oldest first, where a request stands, a later comment of its author kept (S1, S4, S5)", async () => {
     expect(await readMergeReviews(gh(page([node("lee", "CHANGES_REQUESTED", 2), node("dana", "CHANGES_REQUESTED", 1), node("dana", "COMMENTED", 3)])), URL, 12)).toEqual({ holds: true, changes: ["dana", "lee"], why: changesHeldSays(["dana", "lee"]) });
+  });
+
+  it("gives beside no standing request when the base was last changed, as the last page says it, and asks for it in the call of the reviews (#2128 H3)", async () => {
+    const event = baseEvent("BaseRefChangedEvent", "2026-12-30T12:00:00Z");
+    const read = gh(page([node("dana", "APPROVED", 1)], "c1"), page([], null, event));
+    expect(await readMergeReviews(read, URL, 12)).toEqual({ holds: false, why: null, rebasedAt: Date.parse("2026-12-30T12:00:00Z") });
+    expect(read.calls).toHaveLength(2);
+    expect(REVIEWS_QUERY).toContain("timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT, AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT, REOPENED_EVENT])");
   });
 
   it("releases the merge over a request GitHub reads as dismissed (S3)", async () => {

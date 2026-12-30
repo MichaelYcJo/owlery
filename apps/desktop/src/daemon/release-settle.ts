@@ -253,8 +253,8 @@ export function settleStep({ branch, openPullRequests, found, removes, kept, per
  * condition (`release-merge.ts#delegatedMerge`, H1). Given
  * `reads`, it owes the merge with the method the repository and the base's
  * rules allow, only where the reviews were read and no request for changes
- * stands among them, the head holds the base's tip and every newest run of
- * each workflow at the head ended and passed, a request for changes first,
+ * stands among them, the head holds the base's tip and no workflow run at the
+ * head can still judge the merge (`merge-runs.ts#runsForMerge`), a request for changes first,
  * as the close judges the release's pull request
  * (`release-close.ts#closeMergeOwed`). Where it does not, `says` is the first
  * that fails, with who ends it as the close's says it, but for a tip the head
@@ -283,7 +283,7 @@ export function settleMergeOwed({ branch, tip, pullRequest, settle, reads }: { b
   if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? held(settleSays.changesHeld(pullRequest.number, reads.reviews.changes), "changes") : held(reads.reviews.why, "read");
   if (reads.method.method === null) return held(reads.method.why, reads.method.disallowed === true ? "held" : "read");
   if (!reads.tip.holds) return held(reads.tip.why, reads.tip.behind === null ? "read" : "itself");
-  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "failed" ? "check" : reads.runs.reason === "unread" ? "read" : "itself");
+  if (!reads.runs.ended) return held(reads.runs.why, reads.runs.reason === "running" ? "itself" : reads.runs.reason === "unread" ? "read" : "check");
   return { owed: true, method: reads.method.method };
 }
 
