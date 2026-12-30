@@ -30,7 +30,8 @@ closure: ran `bash verify-r3.sh` at `74ee54ac58f9645549b2e7f59891c57b82492ca5`: 
 unverified: 4
 item: Phase 3 on the real path: the app built from the branch, started as `docs/architecture.md` *Measure before building* has it, follows another open pull request of this repository from its opening. Its line reads "Checks running" until GitHub's last workflow run of the head ended, and "Checks passed" or the failed check after it, and the pull request's list names no workflow run then. Bound: 20 minutes
 answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run needs a pull request that opens during it
-state: open
+state: closed
+closure: ran `node follow.mjs fix/2156-no-hung-read-holds-the-daemon --minutes 20` with the app built from `3e8a237df`, after which only records of the work item changed: exit 0, and the run ended two minutes after the last change, within its bound. It followed the pull request #2195 from its opening at 22:11:13. The line read "Checks running" from the first read after the opening. GitHub's two workflow runs of the head ended at 22:11:41 and 22:11:48. The view read "Checks passed, 4 skipped" at 22:11:54, while the line read "Cleared", which stands in place of passed checks, and the list named no workflow run then. The same run over #2189 with an earlier build, `d9505aaa8`, gave the same
 ```
 
 ```aicd
