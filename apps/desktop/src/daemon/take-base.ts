@@ -99,7 +99,8 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * git starts its filters as it is configured to, and nothing is asked.
  */
 async function failingFilter(worktree: string, head: string, commit: string, bounds: CommitBounds): Promise<string | null> {
-  const first = new Map<string, string>();
+  // One file of each filter, by the name of its driver.
+  const asks = new Map<string, string>();
   try {
     if ((await hookEnvironment(worktree, undefined, { limitMs: gitLimitMs(), ended: bounds.ended })) === undefined) return null;
     const changed = (await gitBytes(worktree, ["diff", "--raw", "-z", "--no-renames", "--diff-filter=AMT", `${head}...${commit}`])).toString("utf8").split("\0");
@@ -107,12 +108,13 @@ async function failingFilter(worktree: string, head: string, commit: string, bou
     const files = changed.flatMap((entry, at) => (at % 2 === 0 && /^:\d+ 100/u.test(entry) ? [`${changed[at + 1] ?? ""}\0`] : []));
     if (files.length === 0) return null;
     const said = (await gitBytes(worktree, ["check-attr", "-z", "--stdin", "filter"], files.join(""))).toString("utf8").split("\0");
-    for (let at = 0; at + 2 < said.length; at += 3) if (!["unspecified", "set", "unset", ...first.keys()].includes(said[at + 2] ?? "")) first.set(said[at + 2] ?? "", said[at] ?? "");
+    for (let at = 0; at + 2 < said.length; at += 3) if (!["unspecified", "set", "unset"].includes(said[at + 2] ?? "")) asks.set(said[at + 2] ?? "", said[at] ?? "");
   } catch {
     return null;
   }
-  for (const path of first.values()) {
+  for (const path of asks.values()) {
     const asked = await commitRunner(bounds)(worktree, ["cat-file", "--filters", `${commit}:${path}`]);
+    // The merge says itself that it was ended.
     if (bounds.ended?.aborted === true) return null;
     if (asked.ended !== null || asked.code !== 0) return asked.ended ?? asked.said;
   }

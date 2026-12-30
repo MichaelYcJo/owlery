@@ -751,12 +751,23 @@ describe("a filter that cannot write a file the merge of the base brings", () =>
     expect([await on.merges(), on.reads()]).toEqual([null, "theirs\n"]);
   });
 
-  it("is asked for one file, whose length is no matter, and not in a merge that was ended before", async () => {
+  it("is asked for one file, whose length is no matter", async () => {
     const on = await brought();
     on.sets({ "filter.own.smudge": 'echo "asked" >> "$OWLERY_CASE_MARKS.each"; cat; head -c 300000 /dev/zero' });
     const asked = (): number => readFileSync(`${process.env.OWLERY_CASE_MARKS ?? ""}.each`, "utf8").trim().split("\n").length;
-    await expect(on.merges({ ended: AbortSignal.abort() })).rejects.toThrow("Owlery's merge of `main` into the branch failed: the commit was ended");
     expect([await on.merges(), asked()]).toEqual([null, 3]);
+  });
+
+  it("is ended with the merge while it is asked, and the worktree stays as it was", async () => {
+    const on = await brought();
+    on.sets({ "filter.own.smudge": 'echo asked >> "$OWLERY_CASE_MARKS"; sleep 600' });
+    const ends = new AbortController();
+    const merging = on.merges({ ended: ends.signal });
+    merging.catch(() => undefined);
+    await until(() => (on.ran().length > 0 ? true : undefined), "the filter to start");
+    ends.abort();
+    await expect(merging).rejects.toThrow("Owlery's merge of `main` into the branch failed: the commit was ended");
+    expect([on.status(), on.reads()]).toEqual([on.stood, "base\n"]);
   });
 });
 
