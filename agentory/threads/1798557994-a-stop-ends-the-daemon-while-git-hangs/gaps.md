@@ -38,7 +38,7 @@ state: open
 The three cases of `frame/design.md` *Cases left out*, as the four phases leave them:
 
 - **A folder that does not answer the daemon itself**, as on a network drive that is gone. Where it holds the thread once a stop began, phase 2 ends the process. Where it held the thread before, phase 4 names the process to the person and offers its end. It still holds up every work item while it does not answer, and a daemon that starts looks at it again. A daemon nobody asks to stop stays as long as the folder holds it. `changelog.md` names the first two as limits.
-- **A git that removes a worktree when the stop comes.** The stop waits for it for up to ten minutes, as before, and the app says after 15 seconds that the process did not stop. A removal cut in its middle leaves a folder that no git command removes. The case is deferred with nothing owed.
+- **A git that removes a worktree when the stop comes.** The stop waits for it for up to ten minutes, as before, and the app stays open after 15 seconds, as `changelog.md` says. A removal cut in its middle leaves a folder that no git command removes. The case is deferred with nothing owed.
 - **A daemon of a build before this work**, as at the first start after the update. It hangs as it did, and is gone after the first restart on the new build. The case is deferred with nothing owed.
 
 The repair of the first inspection's verdict:
