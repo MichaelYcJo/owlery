@@ -30,7 +30,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 4
 item: Phase 3 on the real path, which answers Q3 of frame/questions.md: this repository's Tests reading paths command runs in a crafter's session under Claude Code's sandbox
 answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes: exit 0, and the printed listing object reads "code": "0" and names apps/desktop/test/tests-reading.test.ts
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `2c6b7bbbe`: exit 0. The real Claude Code ran as a crafter's session under its sandbox, against a stand-in model that gives fixed commands, and the printed `listing` object read `"code": "0"` with `apps/desktop/test/tests-reading.test.ts` among `printed`. Two runs before it failed at the case's own probe of a terminal, whose input had become a socket; the listing had answered in both
 ```
 
 ```aicd
