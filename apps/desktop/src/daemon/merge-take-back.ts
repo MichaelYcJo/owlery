@@ -59,7 +59,7 @@ const LINK = "120000";
 const EMPTY = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
 
 /** Runs git in the worktree and gives the bytes it printed, with `input` as its input. It throws git's words where git fails. */
-function gitBytes(worktree: string, args: string[], input = ""): Promise<Buffer> {
+export function gitBytes(worktree: string, args: string[], input = ""): Promise<Buffer> {
   return new Promise((done, reject) => {
     execGit(args, { cwd: worktree, encoding: "buffer", maxBuffer: Infinity, input }, (error, stdout, stderr) => (error ? reject(new Error(stderr.toString().trim() || error.message)) : done(stdout)));
   });

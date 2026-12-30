@@ -317,7 +317,7 @@ describe("what git is told", () => {
       ...["--name-only", "--name-status", "--numstat", "--raw"].map((list) => [["diff", list, "a"], ["diff", ...PATCH, "--no-renames", list, "a"]]),
       [["--no-optional-locks", "-c", "a.b=c", "status", "-z"], ["--no-optional-locks", "-c", "a.b=c", "status", "--no-renames", "-z"]],
       [["rev-list", "--count", "a"], ["rev-list", "--encoding=UTF-8", "--count", "a"]],
-      [["blame", "a.txt"], ["blame", "--encoding=UTF-8", "a.txt"]],
+      [["blame", "a.txt"], ["blame", "--encoding=UTF-8", "--no-textconv", "a.txt"]],
     ] as [string[], string[]][]) expect(pastSettings(asked), asked.join(" ")).toEqual(told);
   });
 

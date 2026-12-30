@@ -14,6 +14,7 @@ import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { type CommitBounds, commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
+import { pastFailedFilters } from "./failed-filters";
 import { type Planted, unlookedSays } from "./planted-gitlinks";
 import { plantedNow } from "./planted-gitlinks-kept";
 import { unopened } from "./submodule-look";
@@ -178,7 +179,8 @@ export async function readLossToRemove(repo: string, branch: string | null, work
   if (own !== undefined && existsSync(own.folder)) {
     // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. A repository a stage planted here is named as one nobody looked inside.
     planted = await plantedNow(own.folder);
-    status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+    // A file whose filter failed is named by its bytes on disk, so the loss leaves no change out (`failed-filters.ts`).
+    status = (await pastFailedFilters(own.folder, (options) => git(own.folder, ["--no-optional-locks", ...options, "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES))).value;
     const listing = await gitSaying(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" });
     others = listing.stdout;
     shut = unopened(listing.stderr);

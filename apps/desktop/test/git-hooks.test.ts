@@ -20,6 +20,7 @@ import { sourceFiles } from "../src/daemon/diff-reads";
 import { earlierReleases } from "../src/daemon/earlier-releases";
 import { CONFIG_OF_HOOKS, hookEnvironment } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
+import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
 import { repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
@@ -257,7 +258,7 @@ describe("where the repository's hooks run", () => {
     expect([on.ran(), existsSync(on.worktree)]).toEqual([[], false]);
   });
 
-  it("starts every git in a linked worktree with the hooks off, whichever of the daemon's modules starts it (Scope item 1)", async () => {
+  it("starts every git in a linked worktree with the hooks off, but for the git of an act that keeps them, and with no program that watches the files, whichever of the daemon's modules starts it (Scope items 1 and 8)", async () => {
     const made = clone();
     const on = linked(made);
     write(on.worktree, RECORD, "# Routing\n");
@@ -272,22 +273,31 @@ describe("where the repository's hooks run", () => {
       "record-at-commit.ts": () => filesUnderThreads(on.worktree, "HEAD", new AbortController().signal),
       "worktree-repository.ts": () => repositoryOfSync(on.worktree),
     };
+    const keeps: typeof starts = {
+      "hand-commit.ts": () => commitStaged(on.worktree, "from the window"),
+      "commit-sending.ts": async () => pushCommit({ cwd: on.worktree, env: { ...process.env } as Record<string, string>, limitMs: 60_000 }, "origin", "HEAD", "sent"),
+    };
+    write(on.worktree, "staged.md", "staged\n");
+    git(on.worktree, "add", "staged.md");
+    git(on.repo, "config", "core.fsmonitor", "./scripts/watch");
     const bin = join(on.base, "bin");
     const log = join(on.base, "starts.txt");
     mkdirSync(bin);
     const path = process.env.PATH ?? "";
     // The rule's own read of the configuration runs with the hooks as they stand, and starts none.
-    standIn(join(bin, "git"), `export PATH='${path}'\ncase "$*" in '${CONFIG_OF_HOOKS.join(" ")}') ;; *) [ "$(git config core.hooksPath)" = /dev/null ] && echo off >> '${log}' || echo "on: $*" >> '${log}' ;; esac\nexec git "$@"`);
+    standIn(join(bin, "git"), `export PATH='${path}'\ncase "$*" in '${CONFIG_OF_HOOKS.join(" ")}') ;; *) echo "hooks $([ "$(git config core.hooksPath)" = /dev/null ] && echo off || echo on), watch $(git config core.fsmonitor)" >> '${log}' ;; esac\nexec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     const seen: Record<string, string[]> = {};
-    for (const [module, start] of Object.entries(starts)) {
+    for (const [module, start] of Object.entries({ ...starts, ...keeps })) {
       rmSync(log, { force: true });
       await start();
       if (!existsSync(log)) throw new Error(`${module} started no git`);
       seen[module] = [...new Set(readFileSync(log, "utf8").trim().split("\n"))];
     }
-    expect(seen).toEqual(Object.fromEntries(Object.keys(starts).map((module) => [module, ["off"]])));
+    const kept = Object.keys(keeps).map((module) => [module, seen[module]?.filter((git) => git !== "hooks off, watch false")]);
+    expect(Object.fromEntries(kept)).toEqual({ "hand-commit.ts": ["hooks on, watch false"], "commit-sending.ts": ["hooks on, watch false"] });
+    expect(Object.fromEntries(Object.keys(starts).map((module) => [module, seen[module]]))).toEqual(Object.fromEntries(Object.keys(starts).map((module) => [module, ["hooks off, watch false"]])));
   });
 });
 
