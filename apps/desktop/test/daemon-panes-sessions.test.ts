@@ -8,7 +8,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type ServerMessage } from "../src/shared/protocol";
-import { NO_STATE, NO_MARKS, client, daemonWithWorkItem, paneWorkWorld } from "./daemon-run";
+import { NO_STATE, NO_MARKS, REFUSED_START, client, daemonWithWorkItem, paneWorkWorld, refusedCommand } from "./daemon-run";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -209,6 +209,37 @@ describe("sessions", () => {
     c.send({ type: "resize", id: session.id, cols: 100, rows: 30 });
     c.send({ type: "attach", id: session.id });
     expect((await c.message("replay")).data).toBe("\r\n[process exited with code 3]\r\n");
+  });
+
+  it("gives a running session's program the size a client sends", async () => {
+    // The program prints its terminal's size when the terminal tells it of a change, so nothing is read before the size came.
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap 'stty size; exit 0' WINCH; echo ready; while :; do sleep 0.05; done"], env: {} }) });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
+    const { session } = await c.message("started");
+    const printed = (): string => c.messages.map((m) => (m.type === "output" && m.id === session.id ? m.data : "")).join("");
+    await c.until(() => (printed().includes("ready") ? true : undefined));
+    c.send({ type: "resize", id: session.id, cols: 100, rows: 30 });
+    await c.until(() => (printed().includes("30 100") ? true : undefined));
+  });
+
+  it("answers a start whose process the system refuses with why, lists no pane for it, and leaves the session that runs and the next start as they are", async () => {
+    let refused = false;
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => (refused ? refusedCommand() : { command: "/bin/sh", args: ["-c", "read line; echo got $line; read more"], env: {} }) });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
+    const { session } = await c.message("started");
+    refused = true;
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 2, workItemId: 1 });
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe(REFUSED_START);
+    expect((await (await client(url)).message("ready")).sessions).toMatchObject([{ id: session.id, alive: true }]);
+    c.send({ type: "input", id: session.id, data: "on\r" });
+    await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes("got on")) ? true : undefined));
+    refused = false;
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 3, workItemId: 1 });
+    expect((await c.message("started", (m) => m.requestId === 3)).session.alive).toBe(true);
   });
 
   it("tells every client when a session ends, and lists it as ended", async () => {

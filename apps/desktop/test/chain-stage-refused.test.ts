@@ -21,7 +21,7 @@ import { type Cleanups, commitsAfterMain, head, refuseOnce, status, write } from
 import { holdsCommitOf } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, ROUND, STEP, cutStages, ended, keepsNoCommit, keptAt, leaving, readsHead, readsKept, recorded, steps, under } from "./cut-stages";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, refusesSubject, signsThrough } from "./signing-program";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -35,14 +35,8 @@ const { upTo, cutAt } = cutStages(cleanups);
 const AGAIN = "the chain's next start makes that commit again before it starts any session";
 /** The blocks of the worktree's record of decisions, committed or not. */
 const loose = (worktree: string) => readDecisionRecord(readFileSync(join(worktree, DECISIONS), "utf8"));
-/** Installs a `commit-msg` hook that refuses each commit whose subject the pattern matches, until the function it gives is called. */
-function refuses(worktree: string, subject: string): () => void {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  const refusing = join(hooks, "refusing");
-  writeFileSync(refusing, "");
-  standIn(join(hooks, "commit-msg"), `if [ -e '${refusing}' ] && head -n 1 "$1" | grep -qx "${subject}"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
-  return () => rmSync(refusing);
-}
+/** Has the program that signs commits refuse each one of the subject, until the function it gives is called. */
+const refuses = (worktree: string, subject: string): (() => void) => signsThrough(worktree, refusesSubject(subject));
 
 describe("a stage whose commit is refused", () => {
   it.each(Object.values(CUTS))("stops the chain with git's words, keeps what it wrote, and is committed once by the next start with no second session, for the stage $is (S16)", async (cut) => {
@@ -51,11 +45,11 @@ describe("a stage whose commit is refused", () => {
     refuseOnce(worktree, cut.subject);
     await starts();
     const stopped = await c.chain(1, "stopped");
-    const failure = `${cut.record} was written and not committed: the hook refuses; ${AGAIN}`;
+    const failure = `${cut.record} was written and not committed: error: the signer refuses; ${AGAIN}`;
     const { kind, round } = stopped.stages.at(-1)!;
     expect([stopped.says, stopped.stages.at(-1)?.failure]).toEqual([`${kind === "round" ? "Review" : "The fix pass of"} round ${String(round)} failed: ${failure}.`, failure]);
     const kept = readsKept(runDir);
-    expect(kept).toMatchObject({ refused: "the hook refuses" });
+    expect(kept).toMatchObject({ refused: "error: the signer refuses" });
     // The record stands as Owlery wrote it, with the step the person is shown.
     const wrote = kept.texts.find(({ path }) => path === cut.record)?.after;
     expect([readFileSync(join(worktree, cut.record), "utf8"), loose(worktree).steps.map(({ does, state }) => [does, state]), under(worktree, cut.subject)]).toEqual([wrote, STEP(), []]);
@@ -70,19 +64,19 @@ describe("a stage whose commit is refused", () => {
     expect([existsSync(keptAt(runDir)), status(worktree)]).toEqual([false, []]);
   });
 
-  it("keeps the person's word on its step, given while git's hook still ran, and the one mark of an edited `.env` file, which no commit of its own records meanwhile (S16)", async () => {
+  it("keeps the person's word on its step, given while the signing program still ran, and the one mark of an edited `.env` file, which no commit of its own records meanwhile (S16)", async () => {
     const cut: Cut = { ...CUTS["fix-pass"], given: { crafter: leaving((cwd, prompt) => (write(cwd, ".env", "TOKEN=local\n"), fixes(cwd, prompt))) } };
     const { c, worktree, starts, runDir } = await upTo(cut, { before: (at) => writeFileSync(git(at, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".env\n") });
-    const hook = holdsCommitOf(worktree, cut.subject);
+    const hold = holdsCommitOf(worktree, cut.subject);
     cleanups.push(async () => {
-      hook.release();
-      await hook.over();
+      hold.release();
+      await hold.over();
     });
     await starts();
-    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the commit");
+    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
     const step = loose(worktree).steps[0]!.id;
     const marked = c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: step });
-    hook.release();
+    hold.release();
     expect(await marked).toMatchObject({ type: "done" });
     await c.chain(1, "stopped");
     expect(readsKept(runDir)).toMatchObject({ refused: expect.any(String) as string });
@@ -100,11 +94,11 @@ describe("a stage whose commit is refused", () => {
     const mended = refuses(worktree, cut.subject);
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
-    expect((await ended(c)).says).toBe(`Review round 1 failed: the commit of its record was refused: the hook refuses; ${AGAIN}.`);
-    expect([started(), readsKept(runDir).refused]).toEqual([[], "the hook refuses"]);
+    expect((await ended(c)).says).toBe(`Review round 1 failed: the commit of its record was refused: error: the signer refuses; ${AGAIN}.`);
+    expect([started(), readsKept(runDir).refused]).toEqual([[], "error: the signer refuses"]);
 
     expect(await c.startChain(1)).toBe("done");
-    // The second refusal runs the round again in the same start, whose own commit the hook refuses too.
+    // The second refusal runs the round again in the same start, whose own commit the signer refuses too.
     await until(() => (started().length === 1 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined), "the round that ran again");
     expect(started()).toEqual(["proofer"]);
     mended();
@@ -114,19 +108,19 @@ describe("a stage whose commit is refused", () => {
     expect(steps(worktree)).toEqual(STEP());
     // The first run's step stands in the take-back's commit, so the round's own, which leaves the same act, changes no line of that record.
     expect(commitsAfterMain(worktree).filter(({ subject }) => [CUT_STAGE_SUBJECT, cut.subject].includes(subject)).map(({ subject, paths }) => [subject, paths])).toEqual([[CUT_STAGE_SUBJECT, [DECISIONS]], [cut.subject, [ROUND]]]);
-    expect(recorded(worktree).decisions).toMatchObject([{ kind: "local", by: "owlery", decided: "Review round 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${from.slice(0, 7)}. The commit was refused: the hook refuses. It was refused again: the hook refuses.` }]);
+    expect(recorded(worktree).decisions).toMatchObject([{ kind: "local", by: "owlery", decided: "Review round 1 runs again whole, since its first answer was not committed.", grounds: `Its commit was to be made on ${from.slice(0, 7)}. The commit was refused: error: the signer refuses. It was refused again: error: the signer refuses.` }]);
     // The window lists the decision too.
     expect(c.workItem(1)?.decisions).toMatchObject([{ says: "Review round 1 runs again whole, since its first answer was not committed." }]);
   });
 
-  it("starts no session where git takes no commit at all, the decision that says why among them, and is committed once by the start after the hook was mended (S9)", async () => {
+  it("starts no session where git takes no commit at all, the decision that says why among them, and is committed once by the start after the signing program was mended (S9)", async () => {
     const cut = CUTS["fix-pass"];
-    const { worktree, runDir, from, next } = await cutAt(cut, { then: (_worktree, at) => writeFileSync(keptAt(at), JSON.stringify({ ...readsKept(at), refused: "the hook refuses" })) });
-    const mended = refuses(worktree, ".*");
+    const { worktree, runDir, from, next } = await cutAt(cut, { then: (_worktree, at) => writeFileSync(keptAt(at), JSON.stringify({ ...readsKept(at), refused: "error: the signer refuses" })) });
+    const mended = signsThrough(worktree, REFUSES);
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     const chain = await ended(c);
-    expect([chain.state, chain.says]).toEqual(["stopped", "The chain stopped: the decision that says why a stage runs again was not committed, so no session starts and the next start tries again: the hook refuses."]);
+    expect([chain.state, chain.says]).toEqual(["stopped", "The chain stopped: the decision that says why a stage runs again was not committed, so no session starts and the next start tries again: error: the signer refuses."]);
     expect([started(), head(worktree), existsSync(keptAt(runDir))]).toEqual([[], from, true]);
     mended();
     expect(await c.startChain(1)).toBe("done");

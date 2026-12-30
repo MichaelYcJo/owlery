@@ -267,7 +267,7 @@ export const RUN_BLOCK = kind("run", [
   ["check:", spec(`(?<name>${CHECK_NAME})`, "at most one", "it names the check of the inspector module that ran, lower-case letters and digits in parts joined by single spaces or single hyphens")],
 ]);
 
-/** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo. */
+/** A decision made for a work item without asking the person, with at most one `heavy:` line, why the decision is costly to undo, the person's `reversal:` in every state but `decided`, and in the state `returned` alone an `answer:`, why the fix pass that got the reversal did not carry it out. */
 export const DECISION_BLOCK = kind(
   "decision",
   [
@@ -286,18 +286,22 @@ export const DECISION_BLOCK = kind(
     [
       "state:",
       spec(
-        `decided|reversed|applied (?<commit>${COMMIT})|carried (?<home>${NOT_SPACE}(?:.*${NOT_SPACE})?)`,
+        `decided|reversed|returned|applied (?<commit>${COMMIT})|carried (?<home>${NOT_SPACE}(?:.*${NOT_SPACE})?)`,
         "one",
-        "a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, or `carried <home>`",
+        "a decision's state is `decided`, `reversed`, `applied <commit>` with 7 to 40 hex digits, `returned`, or `carried <home>`",
       ),
     ],
     ["reversal:", spec(TEXT, "at most one", TEXT_SAYS)],
+    ["answer:", spec(TEXT, "at most one", TEXT_SAYS)],
   ],
   (block) => {
     const state = /^[a-z]*/.exec(field(block, "state:")?.value ?? "")?.[0] ?? "";
     const reversal = field(block, "reversal:");
+    const answer = field(block, "answer:");
     if (state === "decided" && reversal !== undefined) return "the decision block holds a `reversal:` line and its state is `decided`: a decision that stands as made holds none";
     if (state !== "decided" && reversal === undefined) return `the decision block's state is \`${state}\` and it holds no \`reversal:\` line: a decision that is not \`decided\` holds the person's message`;
+    if (state === "returned" && answer === undefined) return "the decision block's state is `returned` and it holds no `answer:` line: a `returned` decision holds why its reversal was not carried out";
+    if (state !== "returned" && answer !== undefined) return `the decision block holds an \`answer:\` line and its state is \`${state}\`: only a \`returned\` decision holds one`;
     return null;
   },
 );
@@ -553,6 +557,17 @@ export const SETTLEMENT_BLOCK = kind("settlement", [
 
 /** A pass's close of one finding of a round record, or of one comment of a batch, which the pass hands back in its answer and Owlery places in the record (`record-closes.ts#withCloses`): `closes:` with the finding's number, then the lines of the record's close block, with the keys, shapes and counts of `CLOSE_BLOCK`. That the number names a finding the record holds open is the reader's of the answer (`chain/answers.ts#closesOf`). */
 export const CLOSING_BLOCK = kind("closing", [["closes:", spec("(?<finding>[1-9][0-9]*)", "one", "it is the number of the finding, or of the comment, it closes, a whole number from 1 with no leading zero")], ...CLOSE_BLOCK.keys]);
+
+/** What became of one reversal a fix pass got, which the pass hands back in its answer: the decision's id, then `applied` with the commit that holds what the person asked for, or `returned` with an `answer:`, why the pass did not carry it out. That the id names a decision the pass got, and the commit one the branch holds, is the reader's of the answer (`chain/reversal-answers.ts#reversalsAnswered`). */
+export const REVERSAL_BLOCK = kind(
+  "reversal",
+  [
+    ["reversal:", spec(`(?<id>${ID})`, "one", `it is the reversed decision's id, ${ID_SAYS}`)],
+    ["verdict:", spec(`returned|applied (?<commit>${COMMIT})`, "one", "a reversal's verdict is `applied <commit>` with 7 to 40 hex digits, or `returned`")],
+    ["answer:", spec(TEXT, "at most one", TEXT_SAYS)],
+  ],
+  (block) => (field(block, "verdict:")?.value === "returned" && !block.fields.has("answer:") ? "the reversal block reads `returned` and holds no `answer:` line: a `returned` reversal says why the pass did not carry it out" : null),
+);
 
 /** The orchestrator's fold before a fix pass on a framed work item: whether the round's open findings change the design, `yes` with the findings it folds into the frame by their numbers, or `no` with none. */
 export const FOLD_BLOCK = kind(

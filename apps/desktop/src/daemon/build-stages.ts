@@ -22,12 +22,13 @@ import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { settledBefore } from "./chain/part-bounds";
 import { recurrencesOf } from "./chain/recurrences";
+import { type ReversalAnswered, type ReversalSaid, reversalsAnswered, reversalsSaid, withReversalsAnswered, withReversalsBack } from "./chain/reversal-answers";
 import { type Standing, type Step, inFolder, readFrom } from "./chain/step";
 import { stageRulingGrounds, unruledQuestions } from "./chain/stage-rulings";
-import { oneLine, readDecisionRecord, withApplied, wordsAlone } from "./decision-record-text";
+import { type AddedBlock, addedBlocks, oneLine, readDecisionRecord, wordsAlone } from "./decision-record-text";
 import { QUESTIONS_FILE, answeredRowsAlone } from "./frame-answers";
 import { closingIn } from "./left-steps";
-import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
+import { RECORD_FILE, ROUTING_FILE, changedRecord } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { isSessionId } from "./record-blocks";
@@ -548,6 +549,11 @@ function passFrom({ rounds, head }: Pick<Standing, "rounds" | "head">): string {
   return last === undefined ? head : readFrom(last);
 }
 
+/** Whether the branch holds the record commit of a fix pass on that round's record (`chain/record-names.ts#fixPassSubject`), on the head's own line since the commit a pass's commits follow: what a pane's `fix-pass` reads for a second pass, since the command stores no stage. A pass whose answer changed no record left no such commit, and is none here. */
+export async function passRecorded(worktree: string, standing: Pick<Standing, "rounds" | "head">, round: number): Promise<boolean> {
+  return (await lineSubjects(worktree, passFrom(standing), standing.head)).some(({ subject }) => subject === fixPassSubject(round));
+}
+
 /**
  * A fix pass's prompt (`chain/prompts.ts#fixPassPrompt`), with each open
  * finding whose unit recurs, read from the round records the standing holds
@@ -628,23 +634,34 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
  * nothing is written or committed. Where the record's commit is refused
- * after Owlery wrote its text, git or a hook refusing it among the causes,
+ * after Owlery wrote its text, git refusing it among the causes,
  * and the daemon's chain keeps that commit, everything Owlery wrote stays in
  * the worktree, and it throws the `stage-commit.ts#CommitKept` that says the
  * chain's next start makes the commit again. Where none is kept, as in a
  * pane and where the run folder took no file, it writes `committed` back over
- * the worktree's record, as `fixPassStage` does before a pass, and throws a
+ * the worktree's record, as `fixPassStage` does before a pass, and takes what
+ * it wrote of the reversals out of the record of decisions again
+ * (`chain/reversal-answers.ts#withReversalsBack`), so the pass that hands back
+ * its closes again answers them. It then throws a
  * `ChainStop` that gives git's first words, says that the record stands as
- * committed again, or names it where it could not be written back with why,
+ * committed again, or names each file it could not write back with why,
  * and says that the pass hands back its closes again: in the daemon's chain
- * the next pass, and in a pane the same call with the answer's file. The record's commit carries each decision the step gave as reversed, written
- * `applied` with the branch's head after the pass, and the trailer
+ * the next pass, and in a pane the same call with the answer's file. The record's commit carries what became of each decision the step gave as
+ * reversed (`chain/reversal-answers.ts#reversalsAnswered`): `applied` with the
+ * commit the answer names, or `returned` with why and with a step left for the
+ * person, and nothing of one that stays `reversed`, for which the stage stays
+ * owed. An answer whose blocks on the reversals do not read, or name a commit
+ * the branch does not hold, is refused with nothing written, as a close is.
+ * `second` says whether a pass on the round's record was recorded before this
+ * one, and `named` which reversals the pass's prompt named, where that may be
+ * fewer than the step gave. The commit holds the trailer
  * `AICD-Built-By:` with `builtBy`, where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`): a later inspection reads the sessions
- * that built the work from that trailer. `applied` runs once the reversals
- * are written, before the commit. It gives the questions the answer asks
+ * that built the work from that trailer. `written` runs once what became of the
+ * reversals is written, before the commit. It gives what became of each
+ * reversal the step gave, the questions the answer asks
  * (`chain/answers.ts#asksOf`) and the numbers of the findings the pass left
- * open, which the caller decides on: the record is committed either way.
+ * open, the last two of which the caller decides on: the record is committed either way.
  * `fails` gives that decision, the sentence the caller fails the pass with or
  * null, which the kept commit names as what follows it.
  */
@@ -652,9 +669,9 @@ export async function recordFixPass(
   place: Place,
   standing: Standing,
   step: Extract<Step, { is: "fix-pass" }>,
-  given: { committed: string; answer: string; builtBy: string | null; refused?: StageRefusals; applied?: () => void; fails?: (open: readonly number[], asks: readonly Ask[]) => string | null },
+  given: { committed: string; answer: string; builtBy: string | null; second: boolean; named?: readonly number[] | null; refused?: StageRefusals; written?: () => void; fails?: (open: readonly number[], asks: readonly Ask[]) => string | null },
   inTurn: InTurn = AT_ONCE,
-): Promise<{ asks: Ask[]; open: number[] }> {
+): Promise<{ asks: Ask[]; open: number[]; answered: ReversalAnswered[] }> {
   const { worktree, directory } = place;
   const file = join(directory, ROUNDS_FOLDER, roundFile(step.round));
   const target = passFrom(standing);
@@ -664,13 +681,21 @@ export async function recordFixPass(
   await noChangeOutside(worktree, directory);
   const { text, closes, open } = passedRecord({ committed: given.committed, left: repositoryFileText(file), path: relative(worktree, file), answer: given.answer }, ROUND_PASS);
   await fixedCommitsHeld(worktree, closes, head, target);
-  // Each reversal the pass was given is taken in at the head the pass left, which the next round reads.
-  const reversed = step.reversals.length === 0 ? {} : { change: (record: string) => step.reversals.reduce((next, reversal) => withApplied(next, reversal.id, head), record), written: given.applied };
+  // What the pass says of each reversal is read before anything is written, and stands in the record the pass's commit holds, which the next round reads.
+  const answered = await reversalsAnswered(worktree, given.answer, step.reversals, head, { asks: asks.length > 0, second: given.second, named: given.named ?? null });
+  // The record's text the change was last given, and what it wrote there of the reversals, with the step beside each one returned.
+  let wrote: { stood: string; reversals: ReversalSaid[]; blocks: AddedBlock[] } = { stood: "", reversals: [], blocks: [] };
+  const change = (record: string): string => {
+    const next = withReversalsAnswered(record, answered);
+    wrote = { stood: record, reversals: reversalsSaid(record, next), blocks: addedBlocks(record, next) };
+    return next;
+  };
+  const reversed = answered.length === 0 ? {} : { change, written: given.written };
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, owed: open.length > 0, stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, owed: open.length > 0 || answered.some(({ became }) => became === "reversed"), stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;
@@ -681,8 +706,22 @@ export async function recordFixPass(
       } catch (refused) {
         stands = `Owlery could not write ${ROUND_PASS.record} at ${path} back as committed (${refused instanceof Error ? refused.message : String(refused)})`;
       }
+      // The next pass writes only into a decision that stands `reversed`.
+      if (wrote.reversals.length > 0) {
+        const record = join(directory, RECORD_FILE);
+        try {
+          const { before, after } = changedRecord(directory, (stands) => {
+            const back = withReversalsBack(stands, wrote.reversals, wrote.blocks);
+            // A step taken out leaves the empty line above it, which alone is no change to leave in the worktree.
+            return back.trimEnd() === wrote.stood.trimEnd() ? wrote.stood : back;
+          });
+          if (after !== before) writeRecordFile(worktree, record, after);
+        } catch (refused) {
+          stands = `${stands}, Owlery could not take what the pass said of a reversal out of ${relative(worktree, record)} (${refused instanceof Error ? refused.message : String(refused)})`;
+        }
+      }
       throw new ChainStop(`${error.message}; ${stands}, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`);
     }
   });
-  return { asks, open };
+  return { asks, open, answered };
 }

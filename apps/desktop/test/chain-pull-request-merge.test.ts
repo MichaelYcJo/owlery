@@ -24,8 +24,8 @@ import { delegated, onOwlChain, repoView, viewAt } from "./chain-delegated";
 import { PULL_REQUEST_URL, client, heldGit, isReviewsRead, stageWorld } from "./chain-run";
 import { type Cleanups, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
+import { signsThrough } from "./signing-program";
 import { world } from "./worlds";
-import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -194,7 +194,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     // The person reads the decision. What of the record holds the merge, the heavy decision unread, the step left and the step marked taken that no commit holds, is counted by `pull-request-watch.ts#unreadBeforeMerge`, whose cases read each.
     c.send({ type: "decisionsRead", workItemId: a.id, decisions: (c.workItem(a.id)?.decisions ?? []).map(({ id, says, heavy }) => ({ id, says, heavy })) });
     await c.until(() => (c.workItem(a.id)?.decisions?.some(({ read }) => read === true) ? true : undefined));
-    // The commit of the mark is held open, as a repository's slow pre-commit hook holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
+    // The commit of the mark is held open, as a slow program that signs it holds it: until it lands, the branch's head is the one the pull request carries and the inspection cleared, and the mark no commit holds yet still holds the merge, which no read of the open pull request makes at that head.
     const committing = heldGit(cleanups, stood.made.base, `[ "$1" = commit ] && case "$3" in *"took step"*) true ;; *) false ;; esac`);
     const ran = c.workItem(a.id)?.chain?.stages.length ?? 0;
     const step = c.workItem(a.id)?.steps?.[0]?.id ?? 0;
@@ -294,8 +294,8 @@ describe("the watch's merge of a pull request the person delegated", () => {
     const at = head(a.worktree);
     const routing = git(a.worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toContain("| Merge | Owlery |");
-    // A hook that refuses every commit but the second change's keeps the first change stored, and the routing at the head as it stood. It stands to the case's end, so no try of the first change, one under way when the second is made among them, can be committed (issue #705).
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `grep -qF '| Destination | stop before the pull request |' '${routing}' || exit 1`);
+    // A signing program that refuses every commit but the second change's keeps the first change stored, and the routing at the head as it stood. It stands to the case's end, so no try of the first change, one under way when the second is made among them, can be committed (issue #705).
+    signsThrough(stood.made.repo, `grep -qF '| Destination | stop before the pull request |' '${routing}' || exit 1`);
     onOwlChain(stood.made.repo);
     expect(await c.asked({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "The person merges this one." })).toEqual({ type: "done", requestId: 7 });
     // GitHub's view now holds every arm the merge reads but the person's choice: a cleared head into release/x, every check passed. That the stored route and not the routing at the head says whether the person chose the merge, and the hold `mergeOwed` gives where the person did not, are calls in `pull-request-watch.test.ts` and `pull-request-owed.test.ts`.
@@ -305,7 +305,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
     expect(head(a.worktree)).toBe(at);
-    // A change to stop at the branch, which the hook lets through, is committed, and the pull request it leaves open is read on and not closed.
+    // A change to stop at the branch, which the program lets through, is committed, and the pull request it leaves open is read on and not closed.
     expect(await c.asked({ type: "changeRoute", requestId: 8, workItemId: a.id, route: { route: "whole", destination: "stop" }, grounds: "Keep the branch for now." })).toEqual({ type: "done", requestId: 8 });
     const moved = await c.until(() => (head(a.worktree) !== at ? head(a.worktree) : undefined));
     const text = git(a.worktree, "show", `${moved}:${routing}`);
@@ -328,9 +328,9 @@ describe("the watch's merge of a pull request the person delegated", () => {
     const rests = await c.chain(a.id, "rested");
     expect([rests.says, rests.atEnd]).toEqual(["Pull request #1 is open.", true]);
     const at = head(a.worktree);
-    // The hook holds the change's commit, past `routeCommitted`'s read of the pull request, until the case lets it go.
-    const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    // The signing program holds the change's commit, past `routeCommitted`'s read of the pull request, until the case lets it go.
+    const [started, go] = [join(stood.made.base, "signer-started"), join(stood.made.base, "signer-go")];
+    signsThrough(stood.made.repo, `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     onOwlChain(stood.made.repo);
     const before = noting.started.length;
     c.send({ type: "changeRoute", requestId: 7, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "One file of copy." });
@@ -431,9 +431,9 @@ describe("the watch's merge of a pull request the person delegated", () => {
     const seen = views();
     await c.until(() => (views() >= seen + 3 ? true : undefined));
     expect(merges(stood.gh)).toEqual([]);
-    // The hook holds the commit of the person's change until the case lets it go, so the change stays stored with its commit owed.
-    const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    // The signing program holds the commit of the person's change until the case lets it go, so the change stays stored with its commit owed.
+    const [started, go] = [join(stood.made.base, "signer-started"), join(stood.made.base, "signer-go")];
+    signsThrough(stood.made.repo, `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     onOwlChain(stood.made.repo);
     git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
     git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
@@ -485,9 +485,9 @@ describe("the watch's merge of a pull request the person delegated", () => {
     expect((await c.chain(a.id, "rested")).says).toBe("Pull request #1 is open.");
     const at = head(a.worktree);
     stood.gh.answer("view", viewAt(at));
-    // The hook holds the commit of the person's change, so the change stays stored with its commit owed while a read of the watch starts.
-    const [started, go] = [join(stood.made.base, "hook-started"), join(stood.made.base, "hook-go")];
-    standIn(join(stood.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    // The signing program holds the commit of the person's change, so the change stays stored with its commit owed while a read of the watch starts.
+    const [started, go] = [join(stood.made.base, "signer-started"), join(stood.made.base, "signer-go")];
+    signsThrough(stood.made.repo, `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
     onOwlChain(stood.made.repo);
     git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
     git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");

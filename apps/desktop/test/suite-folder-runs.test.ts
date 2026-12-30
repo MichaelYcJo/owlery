@@ -6,13 +6,14 @@
 // stands, what the child's arguments name as the machine's `ps` prints them,
 // and that the folder is gone once the launcher has exited. The calls of the
 // folder's module stand in `suite-folder.test.ts`, and the ends of a run that
-// remove the folder in `suite-environment.test.ts`. A launcher killed and the
-// launcher after it, which removes its folder, are read here too; which
-// folders that removal takes stands in `suite-folders-left.test.ts`. The
+// remove the folder in `suite-environment.test.ts`. How a launcher begins the
+// removal of what ended launchers left is read here too; the launcher after a
+// killed one stands in `suite-ended-runs.test.ts`, and which folders that
+// removal takes in `suite-folders-left.test.ts`. The
 // removal reads the machine's `/tmp`, where another launcher may take a
 // folder first, so no case asserts which launcher took one, nor anything of a
 // folder it did not make.
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -22,7 +23,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { electronAt } from "./electron-stand-in";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 import { ownPath } from "./own-repository";
-import { until } from "./waits";
 
 const APP_DIR = realpathSync(join(__dirname, ".."));
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
@@ -60,29 +60,6 @@ function treeOf(name: string, lines: string[]): string {
   writeFileSync(join(tree, "vitest.config.mjs"), 'export default { test: { include: ["*.test.mjs"] } };\n');
   writeFileSync(join(tree, name), [...lines, ""].join("\n"));
   return tree;
-}
-
-/**
- * A tree whose one case writes its temporary folder into `<out>/tmp.json`
- * and then `<out>/started`, waits until `<out>/go` stands or `out` is gone,
- * and then writes a file into its temporary folder and `<out>/ended`. It
- * gives the tree, whose test file is `waits.test.mjs`.
- */
-function waitingTree(out: string): string {
-  const at = (name: string): string => JSON.stringify(join(out, name));
-  return treeOf("waits.test.mjs", [
-    'import { existsSync, writeFileSync } from "node:fs";',
-    'import { tmpdir } from "node:os";',
-    'import { join } from "node:path";',
-    'import { it } from "vitest";',
-    'it("waits", async () => {',
-    `  writeFileSync(${at("tmp.json")}, JSON.stringify(tmpdir()));`,
-    `  writeFileSync(${at("started")}, "");`,
-    `  while (existsSync(${JSON.stringify(out)}) && !existsSync(${at("go")})) await new Promise((resolve) => setTimeout(resolve, 20));`,
-    '  writeFileSync(join(tmpdir(), "late"), "");',
-    `  if (existsSync(${JSON.stringify(out)})) writeFileSync(${at("ended")}, "");`,
-    "}, 600_000);",
-  ]);
 }
 
 /**
@@ -222,50 +199,7 @@ async function launchHeld(out: string, tmp: string, { lists, more = {} }: { list
   return { code, pid: launched.child.pid };
 }
 
-/** Whether no process holds the id. */
-function gone(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
-}
-
 describe("the folder a killed launcher left under `/tmp`", () => {
-  it("stands through a later launcher's run while the killed one's vitest runs, which goes on with its files, and is gone once a launcher after that vitest's end has exited (S1, S4 of #1759)", async () => {
-    const out = folder();
-    const killed = spawn(process.execPath, [LAUNCHER, "waits.test.mjs"], { cwd: waitingTree(out), env: handing(SHARED), stdio: "ignore" });
-    cleanups.push(() => void killed.kill("SIGKILL"));
-    const ended = new Promise<NodeJS.Signals | null>((resolve) => killed.on("exit", (_code, signal) => resolve(signal)));
-    await until(() => (existsSync(join(out, "started")) ? true : undefined), "the case of the launcher that is killed");
-    const run = dirname(tmpOf(out));
-    cleanups.push(() => rmSync(run, { recursive: true, force: true }));
-    // Read as an id before any signal: an empty file would read as 0, and a signal to 0 reaches the case's whole process group.
-    const says = readFileSync(join(run, "command"), "utf8");
-    expect(says).toMatch(/^[1-9][0-9]*\n$/u);
-    const vitest = Number(says);
-    let runs = true;
-    cleanups.push(() => {
-      if (runs) endChild(vitest);
-    });
-    expect([basename(run).startsWith(`owlery-suite-${String(killed.pid)}-`), commandLine(vitest).includes("waits.test.mjs")]).toEqual([true, true]);
-    killed.kill("SIGKILL");
-    expect(await ended).toBe("SIGKILL");
-    // The later launchers' one case waits for nothing.
-    const later = folder();
-    writeFileSync(join(later, "go"), "");
-    const tree = waitingTree(later);
-    expect(await launch(tree, SHARED, "waits.test.mjs")).toBe(0);
-    expect([gone(vitest), existsSync(join(run, "tmp"))]).toEqual([false, true]);
-    writeFileSync(join(out, "go"), "");
-    await until(() => (gone(vitest) ? true : undefined), "the end of the killed launcher's vitest");
-    runs = false;
-    expect(existsSync(join(out, "ended"))).toBe(true);
-    expect(await launch(tree, SHARED, "waits.test.mjs")).toBe(0);
-    expect(existsSync(run)).toBe(false);
-  }, 120_000);
-
   it("is removed beside a later launcher's run: the launcher empties its own file `command` before it starts vitest, starts vitest while the removal is held, waits for the removal at vitest's end, and exits with vitest's code (S11, H2 of #1759)", async () => {
     const out = folder();
     // A folder an ended launcher left, which the case makes. Where another launcher of the machine takes it first, this one has nothing to remove and the case holds as well.

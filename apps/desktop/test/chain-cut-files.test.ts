@@ -5,7 +5,7 @@
 // finished the pass by hand, and before a round over a read an earlier build
 // kept and passed over, with nothing written where nothing differs, once
 // where a daemon ends between the commit and the removal of the read, and
-// once where a hook refuses the commit. A cut stage's unsigned commit is told
+// once where a signing program refuses the commit. A cut stage's unsigned commit is told
 // so too where git's settings sign (#2008). The read of a stage at work
 // stays. A cut stage that runs again is `chain-run-files-live.test.ts`'s, what the
 // decisions say and what keeps one back is `cut-stage-files.test.ts`'s, and a
@@ -22,7 +22,7 @@ import { type Cleanups, NOW, TRAILER, commitAll, commitsAfterMain, head, write }
 import { CUTS, DECISIONS, ROUND, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 import { asRole, inheritsNoSigning, signs } from "./signed-repositories";
-import { standIn } from "./stand-ins";
+import { refusesSubject, signsThrough } from "./signing-program";
 
 inheritsNoSigning();
 
@@ -192,10 +192,9 @@ describe("what a cut stage left, before the chain goes on (#2031)", () => {
     expect([chain.waits, chain.stages.filter((stage) => "runFiles" in stage), head(worktree), existsSync(join(worktree, DECISIONS)), existsSync(keptRead(runDir))]).toEqual(["usage", [], from, false, false]);
   });
 
-  it("stands written in the worktree's record where a hook refuses its commit, and the chain goes on, whose next commit of the record carries it, once (T10)", async () => {
+  it("stands written in the worktree's record where the program that signs commits refuses its commit, and the chain goes on, whose next commit of the record carries it, once (T10)", async () => {
     const { worktree, next } = await cutPass(WROTE);
-    const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-    standIn(join(hooks, "commit-msg"), `if head -n 1 "$1" | grep -qx "${TOLD}"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
+    signsThrough(worktree, refusesSubject(TOLD));
     let record = "";
     const { c } = await next({ crafter: (cwd, prompt) => ((record = readFileSync(join(cwd, DECISIONS), "utf8")), fixes(cwd, prompt)) });
     await atEnd(c);

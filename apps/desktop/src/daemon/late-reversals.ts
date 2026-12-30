@@ -1,7 +1,9 @@
 // Which reversals of a person's the merged commit of their work item does not
 // hold (issue #1842): the decisions that stand `reversed` in the work item's
 // record, as the daemon last read it for the lists, and that the record at the
-// merged commit does not hold `reversed`. The merged commit is the head GitHub held of the
+// merged commit does not hold `reversed` in the same words: a person who said a
+// returned reversal again can have a first one of the same decision in that
+// commit. The merged commit is the head GitHub held of the
 // pull request when it merged, as the daemon stored it, and it is what a
 // settle comes to read whatever the merge's method. The comparison reads
 // neither the main checkout nor the branch the work merged into, so it answers
@@ -28,11 +30,11 @@ import { recordIn } from "./record-in-checkout";
 import { type RecordPlace, placePath } from "./record-source";
 import type { Held } from "./repositories";
 
-/** What the merged commit holds of a work item's record: the commit, the work item's directory from the repository's top, and the ids of the decisions the record there holds `reversed`, none where the commit holds no such record, and null where the clone does not hold the commit. */
+/** What the merged commit holds of a work item's record: the commit, the work item's directory from the repository's top, and the person's words of each decision the record there holds `reversed`, by its id, none where the commit holds no such record, and null where the clone does not hold the commit. */
 export interface MergedReading {
   head: string;
   directory: string;
-  reversed: ReadonlySet<number> | null;
+  reversed: ReadonlyMap<number, string> | null;
 }
 
 /** The state of the daemon the late reversals read. */
@@ -55,7 +57,7 @@ export class LateReversalsSubject {
   of(item: Held["item"]): LateReversals | null {
     const reading = this.readings.get(item.id);
     if (item.pullRequest?.state !== "merged" || reading?.head !== item.pullRequest.head) return null;
-    const decisions = this.reversed(item.id).filter((id) => reading.reversed?.has(id) !== true);
+    const decisions = this.reversed(item.id).filter(({ id, reversal }) => reading.reversed?.get(id) !== reversal).map(({ id }) => id);
     return decisions.length === 0 ? null : { directory: reading.directory, decisions, known: reading.reversed !== null };
   }
 
@@ -103,15 +105,21 @@ export class LateReversalsSubject {
     this.failed.delete(workItemId);
   }
 
-  /** The ids of the decisions that stand `reversed` in the work item's record as last read, in the record's order. */
-  private reversed(workItemId: number): number[] {
-    return (this.uses.recordsRead.get(workItemId)?.decisions ?? []).filter(({ state }) => state === "reversed").map(({ id }) => id);
+  /** Whether the merged commit holds the reversal of that decision, in the words the work item's record holds as last read where it stands `reversed` there too. */
+  holds({ reversed }: MergedReading, workItemId: number, decision: number): boolean {
+    const now = this.reversed(workItemId).find(({ id }) => id === decision);
+    return reversed?.has(decision) === true && (now === undefined || now.reversal === reversed.get(decision));
+  }
+
+  /** The decisions that stand `reversed` in the work item's record as last read, in the record's order. */
+  private reversed(workItemId: number): Pick<RecordRead["decisions"][number], "id" | "reversal">[] {
+    return (this.uses.recordsRead.get(workItemId)?.decisions ?? []).filter(({ state }) => state === "reversed");
   }
 }
 
-/** The ids of the decisions the record of that directory holds `reversed` at a commit, or null where the clone does not hold the commit (`MergedReading.reversed`). It throws git's words where git fails. */
-async function reversedAt(folder: string, commit: string, directory: string): Promise<ReadonlySet<number> | null> {
+/** The person's words of each decision the record of that directory holds `reversed` at a commit, by its id, or null where the clone does not hold the commit (`MergedReading.reversed`). It throws git's words where git fails. */
+async function reversedAt(folder: string, commit: string, directory: string): Promise<ReadonlyMap<number, string> | null> {
   if (((await commitsNamed(folder, [commit])).get(commit) ?? null) === null) return null;
   const text = await recordIn(folder, commit, `${directory}/${RECORD_FILE}`);
-  return new Set(text === null ? [] : readDecisionRecord(text).decisions.filter(({ state }) => state.is === "reversed").map(({ id }) => id));
+  return new Map(text === null ? [] : readDecisionRecord(text).decisions.flatMap(({ id, state }): [number, string][] => (state.is === "reversed" ? [[id, state.message]] : [])));
 }

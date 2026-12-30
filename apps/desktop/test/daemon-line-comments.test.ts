@@ -14,8 +14,8 @@
 // and its batch's number are `comment-send.test.ts`'s
 // (`src/daemon/comment-send.ts`): a refusal here is one case of each read
 // the daemon hands that decision, end to end.
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
@@ -37,6 +37,7 @@ import { COMMENTS_CALL, PULL_REQUEST_URL, client, heldGit, stageWorld, standing 
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
+import { REFUSES, signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -323,13 +324,11 @@ describe("the pending line comments over the daemon's socket", () => {
     write(a.worktree, RECORD, closed(open, { 1: close("rejected", "The greeting stands.") }));
     commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
 
-    // A commit the repository's hook refuses leaves no record behind, and the comments pending.
-    const hooks = resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "hooks").trim());
-    write(hooks, "pre-commit", "#!/bin/sh\necho refused by the hook >&2\nexit 1\n");
-    chmodSync(join(hooks, "pre-commit"), 0o755);
-    expect(await sent(c, a.id)).toMatch(/refused by the hook/u);
+    // A commit the program that signs it refuses leaves no record behind, and the comments pending.
+    const signsNoMore = signsThrough(a.worktree, REFUSES);
+    expect(await sent(c, a.id)).toMatch(/the signer refuses/u);
     expect(status(a.worktree)).toEqual([]);
-    rmSync(join(hooks, "pre-commit"));
+    signsNoMore();
 
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
     expect(await sent(c, a.id)).toMatchObject({ batch: 2, to: "pane" });

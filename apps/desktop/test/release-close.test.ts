@@ -50,8 +50,10 @@ describe("whether a release's close is owed", () => {
 
   it("waits for each pull request open into the release's branch, the settle's among them, and names it, before it waits for the settle (A4)", () => {
     const got = closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }, { number: 13, title: "docs: a note" }], unsettled: [{ directory: "agentory/threads/1-a", why: null }] });
-    expect(got).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release) and #13 (docs: a note).", heldForPerson: true });
-    expect(closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }] })).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release).", heldForPerson: true });
+    expect(got).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release) and #13 (docs: a note).", heldForPerson: true, othersOpen: true });
+    expect(closeOwed({ ...SETTLED, openPullRequests: [{ number: 12, title: "chore: settle the release" }] })).toEqual({ owed: false, says: "Waits for the pull requests open into `release/v0.9.0` to merge or close: #12 (chore: settle the release).", heldForPerson: true, othersOpen: true });
+    // A work item's own, which merged after the list was read, is none that another party ends.
+    expect(closeOwed({ ...SETTLED, openPullRequests: [{ number: 1919, title: "feat: work" }] })).not.toHaveProperty("othersOpen");
   });
 
   /** The ways to settle the sentence names while the repository's setting is off. */

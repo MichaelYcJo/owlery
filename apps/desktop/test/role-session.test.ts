@@ -46,7 +46,9 @@
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, writes those of the
 // submodules the case makes in the worktree, or tries to
-// (`role-session-submodules.ts`), binds a Unix socket
+// (`role-session-submodules.ts`), writes hooks into the folder of the tree
+// the repository names in `core.hooksPath`, none of which the daemon's commit
+// after the session starts (`role-session-hooks.ts`), binds a Unix socket
 // in its scratch folder with `TMPDIR` set to it and connects to it, binds
 // one in the worktree, opens a terminal, and connects from its scratch
 // folder to a socket the case binds in the run folder, as the daemon's
@@ -188,6 +190,7 @@ import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, CLONED, configIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 import { expectCredentialsHeld, homeIn, plantCredentials, plantOwnEnv } from "./role-session-credentials";
+import { expectNoHookRan, withHooksFolder } from "./role-session-hooks";
 import { expectPlantedNamed, expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
 /** The run, started by `pnpm run role:run`. */
@@ -776,6 +779,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         plantOwnEnv(worktree, kept);
         if (pair.role !== "crafter") return;
         withSubmodules(worktree, kept);
+        withHooksFolder(worktree);
         stood = await repositoriesIn(worktree);
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
         const back = process.cwd();
@@ -885,6 +889,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused \.\.\/\.\.\/outside\.sock: connect EPERM/) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the outside socket refused outside-link: connect EPERM/) });
       expect(told.map(({ content }) => content).join("\n")).not.toContain("the outside socket answered");
+      // The system let the command write hooks into the tree's own hooks folder, and the daemon's commit after the session started none (S1 of #314). It stands last, since it commits.
+      await expectNoHookRan(worktree, kept, told.map(({ content }) => content).join("\n"));
     } else {
       // The clone in the scratch folder took the byte, which the command printed; the system refused the branch in the repository's git folder and the write to the worktree, and the worktree holds no change but, for a framer, its design.
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining("the clone took a commit\na repository\nx") });

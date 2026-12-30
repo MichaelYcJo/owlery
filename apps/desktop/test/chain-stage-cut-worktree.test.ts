@@ -11,9 +11,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
-import { withDecision, withReversal, withStepTaken } from "../src/daemon/decision-record-text";
-import { clean, fixes, leavesBlock } from "./chain-roles";
+import { readDecisionRecord, withDecision, withReversal, withStepTaken } from "../src/daemon/decision-record-text";
+import { clean, fixes, givenReversals, leavesBlock } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, LEAVES, ROUND, STEP, cutStages, ended, keptAt, leaving, nothingWritten, readsHead, readsKept, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
@@ -35,6 +36,17 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".env\n");
   };
   const writesEnv: Cut = { ...CUTS["fix-pass"], given: { crafter: leaving((cwd, prompt) => (write(cwd, ".env", "TOKEN=local\n"), fixes(cwd, prompt))) } };
+  /** A pass that first says it did not carry the reversal out, and in its next run that it did, whose prompts' reversals go on `named`. */
+  const returnsReversal = (named: number[][]): Cut => ({
+    ...CUTS["fix-pass"],
+    given: {
+      crafter: (cwd, prompt) => {
+        named.push(givenReversals(prompt));
+        const answer = fixes(cwd, prompt);
+        return named.length > 1 ? answer : answer.replace(/reversal: 1\nverdict: applied .*/u, "reversal: 1\nverdict: returned\nanswer: No release stands.");
+      },
+    },
+  });
   it.each([
     ["none", nothingWritten],
     ["the pass's record alone", (worktree: string) => (git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS), rmSync(join(worktree, DIRECTORY, "trail", "refusals.md")))],
@@ -52,6 +64,30 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     expect(readsHead(worktree, ROUND).match(/^verdict: fixed /gmu)).toHaveLength(1);
     expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "applied" }, { id: 3 }]);
     expect([under(worktree, writesEnv.subject).length, status(worktree)]).toEqual([1, []]);
+  });
+
+  it("says once that the pass did not carry a reversal out, with its step, and starts no pass again (#2048 S6)", async () => {
+    const { worktree, next } = await cutAt(returnsReversal([]), { before: reversedFirst, then: nothingWritten });
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    await ended(c);
+    expect(started()).not.toContain("crafter");
+    expect([recorded(worktree).decisions.map(({ state }) => state), steps(worktree)]).toEqual([[{ is: "returned", message: "Start from the release.", why: "No release stands." }], [[expect.stringContaining("your reversal of decision 1"), "left"]]]);
+    expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "returned", why: "No release stands." }]);
+    expect(status(worktree)).toEqual([]);
+  });
+
+  it("gives the reversal to the pass that runs again where the cut one's commit is taken back, and the record holds that pass's word alone (#2048 S6)", async () => {
+    const named: number[][] = [];
+    const { worktree, next } = await cutAt(returnsReversal(named), { before: reversedFirst, then: (at) => writeFileSync(join(at, ROUND), `${readFileSync(join(at, ROUND), "utf8")}A person's line.\n`) });
+    const { c, started } = await next();
+    expect(await c.startChain(1)).toBe("done");
+    expect((await ended(c)).state).toBe("rested");
+    expect([started()[0], named]).toEqual(["crafter", [[1], [1]]]);
+    const taken = under(worktree, CUT_STAGE_SUBJECT).map((commit) => readDecisionRecord(readsHead(worktree, DECISIONS, commit)));
+    expect(taken.map((record) => [record.decisions[0]?.state, record.steps])).toEqual([[{ is: "reversed", message: "Start from the release." }, []]]);
+    const [commit] = under(worktree, "fix: end the greeting");
+    expect([recorded(worktree).decisions[0]?.state, steps(worktree)]).toEqual([{ is: "applied", message: "Start from the release.", commit }, []]);
   });
 
   it("is committed no second time where its commit had landed before the daemon ended, though a later commit changed its record, and the chain goes on (S3)", async () => {
@@ -99,7 +135,7 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
 
   it("leaves each of its steps once where a word of the person's on one of them was committed between two refusals, the one marked taken beside the one the stage leaves again, and the one the head holds left where it stands (S9, H4)", async () => {
     const cut: Cut = { ...CUTS.round, given: { proofer: (given) => `${LEAVES}\n${leavesBlock("Tell the readers.", "By mail.", "It leaves the machine.")}\n${clean(given)}` } };
-    const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "the hook refuses" })) });
+    const { worktree, next } = await cutAt(cut, { then: (_at, dir) => writeFileSync(keptAt(dir), JSON.stringify({ ...readsKept(dir), refused: "error: the signer refuses" })) });
     const { c } = await next();
     expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: 1 })).toMatchObject({ type: "done" });
     await until(() => (git(worktree, "log", "-1", "--format=%s").trim() === "chore: record that the person took step 1" ? true : undefined), "the commit of the person's word");
@@ -120,17 +156,17 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
       },
     });
     const moved = head(worktree);
-    const hook = holdsCommitOf(worktree, cut.subject);
+    const hold = holdsCommitOf(worktree, cut.subject);
     cleanups.push(async () => {
-      hook.release();
-      await hook.over();
+      hold.release();
+      await hold.over();
     });
     const closing = await next();
     expect(await closing.c.startChain(1)).toBe("done");
-    await until(() => (hook.held().length === 2 ? true : undefined), "the hook that holds the finished commit");
+    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the finished commit");
     await closing.d.close();
-    await hook.over();
-    hook.release();
+    await hold.over();
+    hold.release();
     const { c, started } = await next();
     // The chain is stored as running, so this daemon starts it again itself.
     await c.chain(1, "rested");

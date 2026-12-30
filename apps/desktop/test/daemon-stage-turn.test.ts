@@ -30,7 +30,7 @@ import { BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -367,10 +367,10 @@ describe("the turn a delegated work item takes at the end of its pull request st
     const [held] = holds(s);
     await s.readOnce();
     expect(holds(s)[0]).toBe(`${held ?? ""} ${passedOverSays(BASE, "running")}`);
-    // The hook holds the chain in its merge of the base, and another client's hello has the pull requests read, whose answer this one is not sent. No timed read of the commits sends the lists either, so what this one reads there came of the take.
+    // The program that signs commits holds the chain in its merge of the base, and another client's hello has the pull requests read, whose answer this one is not sent. No timed read of the commits sends the lists either, so what this one reads there came of the take.
     const go = join(s.folder, "go");
     cleanups.push(() => writeFileSync(go, ""));
-    standIn(join(s.made.repo, ".git", "hooks", "pre-merge-commit"), `while [ ! -e "${go}" ]; do sleep 0.05; done`);
+    signsThrough(s.made.repo, `while [ ! -e "${go}" ]; do sleep 0.05; done`);
     s.passes(s.a);
     await (await client(s.daemon, cleanups)).message("ready");
     // The lists say that the merge waits for the chain while it runs, so the hold the read left is the store's.

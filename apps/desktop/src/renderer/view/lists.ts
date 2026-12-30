@@ -11,6 +11,7 @@ import { DECISIONS_HEAD, decisionsOf } from "./decisions";
 import { stateHeading } from "../../shared/words";
 import { type Entry, type InboxLine, STATES_BY_URGENCY, workItemEntries } from "./line";
 import { recordsOf } from "./repository";
+import { reversible } from "../../shared/returned-step";
 import { mergedWorkItem } from "../../shared/work-item-reads";
 import { repoNameOf } from "./work-item";
 
@@ -152,15 +153,15 @@ export function filterMark(query: string, state: StateFilter): { on: boolean; sa
  * whose title, branch or repository's name holds what is typed, and whose
  * line is in the state chosen, or in either state the bell's choice holds
  * (`BELL_CHOICE`). Where the decisions are chosen, the filter
- * leaves the work items that hold a decision whose state is `decided` or
- * `reversed`, whatever their lines' states: one the person may reverse, or
- * a reversal no stage has taken in. A work item whose pull request merged
+ * leaves the work items that hold a decision whose state is `decided`,
+ * `returned` or `reversed`, whatever their lines' states: one the person may
+ * reverse, or a reversal no fix pass has answered. A work item whose pull request merged
  * is not among them.
  */
 export function matchWorkItems<E extends { workItem: WorkItem; line: InboxLine }>(entries: readonly E[], query: string, state: StateFilter): E[] {
   return entries.filter(({ workItem, line }) => {
     if (state === "decided") {
-      if (mergedWorkItem(workItem) || !decisionsOf(workItem).some((decision) => decision.state === "decided" || decision.state === "reversed")) return false;
+      if (mergedWorkItem(workItem) || !decisionsOf(workItem).some(({ state }) => reversible(state) || state === "reversed")) return false;
     } else if (state === "signal") {
       if (line.state !== "waiting" && line.state !== "lapsed") return false;
     } else if (state !== "all" && (line.state ?? "none") !== state) return false;

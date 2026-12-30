@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addedBlockIn, addedBlocks, appliedReversals, readDecisionRecord, withAddedBlocks, withApplied, withAppliedReversals, withDecision, withNoBatch, withReversal, withReversalsBack, withStageQuestion, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
+import { addedBlockIn, addedBlocks, readDecisionRecord, withAddedBlocks, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken, withoutAddedBlock } from "../src/daemon/decision-record-text";
 import { type KeptCommit, commitKeeper, dropKeptCommit, readKept, writeKept } from "../src/daemon/stage-commit-kept";
 import { CommitKept, commitRecords } from "../src/daemon/stage-commit";
 import { A, B, DIRECTORY, TRAILER, head, refuseOnce } from "./chain-work-item";
@@ -36,7 +36,7 @@ const KEPT: KeptCommit = {
   paths: [`${DIRECTORY}/trail/rounds/round-1.md`, `${DIRECTORY}/decisions.md`],
   cell: null,
   blocks: [{ is: "step", id: 1, text: "x\n" }, { is: "batch", id: null, text: "y\n" }],
-  applied: [{ id: 3, commit: B }],
+  reversals: [{ id: 3, became: "applied", commit: B }, { id: 4, became: "returned", why: "No key stands here." }],
   subject: "chore: record review round 1",
   trailers: [TRAILER],
   refused: null,
@@ -44,12 +44,12 @@ const KEPT: KeptCommit = {
 };
 
 describe("the kept commit of a stage", () => {
-  it("is written whole as one JSON object of form 2 that the user alone reads, in place of the one before it, and reads back", () => {
+  it("is written whole as one JSON object of form 3 that the user alone reads, in place of the one before it, and reads back", () => {
     const runDir = runFolder();
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
     writeKept(runDir, 7, { ...KEPT, subject: "another" });
     writeKept(runDir, 7, KEPT);
-    expect(JSON.parse(readFileSync(fileIn(runDir), "utf8"))).toEqual({ form: 2, ...KEPT });
+    expect(JSON.parse(readFileSync(fileIn(runDir), "utf8"))).toEqual({ form: 3, ...KEPT });
     expect([statSync(fileIn(runDir)).mode & 0o777, statSync(join(runDir, "stage-commits")).mode & 0o777]).toEqual([0o600, 0o700]);
     expect(readdirSync(join(runDir, "stage-commits"))).toEqual(["7.json"]);
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
@@ -63,9 +63,10 @@ describe("the kept commit of a stage", () => {
   it("does not read where the file holds no JSON, another build's form, or a field of another shape", () => {
     const runDir = runFolder();
     mkdirSync(join(runDir, "stage-commits"));
-    const whole = { form: 2, ...KEPT };
+    const whole = { form: 3, ...KEPT };
+    const { reversals: _, ...before } = KEPT;
     const others: unknown[] = [
-      { ...whole, form: 3 },
+      { ...whole, form: 4 },
       { ...whole, stage: { ...KEPT.stage, kind: "dance" } },
       { ...whole, stage: { ...KEPT.stage, startedAt: null } },
       { ...whole, directory: 1 },
@@ -75,13 +76,20 @@ describe("the kept commit of a stage", () => {
       { ...whole, back: [{ path: "a", entry: { mode: "100644" }, left: null }] },
       { ...whole, cell: { path: "a" } },
       { ...whole, blocks: [{ is: "step", id: null, text: "" }] },
-      { ...whole, applied: [{ id: "3", commit: B }] },
+      { ...whole, reversals: [{ id: "3", became: "applied", commit: B }] },
+      { ...whole, reversals: [{ id: 3, became: "applied" }] },
+      { ...whole, reversals: [{ id: 3, became: "returned", commit: B }] },
+      { ...whole, reversals: [{ id: 3, became: "reversed" }] },
+      { ...before, form: 3, applied: [] },
+      { ...whole, form: 2 },
+      { ...before, form: 2, applied: [{ id: "3", commit: B }] },
+      { ...before, form: 2, applied: [], then: { asks: { asked: "round", round: 1, questions: [ASK] }, stops: null } },
       { ...whole, subject: undefined },
       { ...whole, trailers: [] },
       { ...whole, refused: 3 },
       { ...whole, then: { asks: { asked: "round", round: 1, questions: [ASK] }, stops: null } },
-      { ...whole, form: 1, then: { asks: { asked: "nobody", round: 1, questions: [] }, stops: null } },
-      { ...whole, form: 1, then: { asks: { asked: "round", round: 1, questions: [{ asks: "What?" }] }, stops: null } },
+      { ...before, form: 1, applied: [], then: { asks: { asked: "nobody", round: 1, questions: [] }, stops: null } },
+      { ...before, form: 1, applied: [], then: { asks: { asked: "round", round: 1, questions: [{ asks: "What?" }] }, stops: null } },
       { ...whole, then: { asks: null } },
       [],
     ];
@@ -90,8 +98,8 @@ describe("the kept commit of a stage", () => {
       expect(readKept(runDir, 7), text).toEqual({ is: "unread" });
     }
     // One of each shape a field takes, a block of each kind among them, reads.
-    const read: KeptCommit = { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "the hook refuses", blocks: [...KEPT.blocks, { is: "decision", id: 2, text: "z\n" }, { is: "question", id: 3, text: "q\n" }, { is: "ask", id: 4, text: "a\n" }] };
-    writeFileSync(fileIn(runDir), JSON.stringify({ form: 2, ...read }));
+    const read: KeptCommit = { ...KEPT, cell: { path: "plan.md", phase: 2 }, refused: "error: the signer refuses", blocks: [...KEPT.blocks, { is: "decision", id: 2, text: "z\n" }, { is: "question", id: 3, text: "q\n" }, { is: "ask", id: 4, text: "a\n" }] };
+    writeFileSync(fileIn(runDir), JSON.stringify({ form: 3, ...read }));
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: read });
   });
 
@@ -105,26 +113,36 @@ describe("the kept commit of a stage", () => {
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: KEPT });
     closed = false;
-    keeper.refused("the hook refuses");
-    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, refused: "the hook refuses" } });
+    keeper.refused("error: the signer refuses");
+    expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, refused: "error: the signer refuses" } });
     keeper.drop();
     expect(readKept(runDir, 7)).toEqual({ is: "none" });
     expect(() => commitKeeper(undefined, 7, stage, () => false).keep(commit)).toThrow("the daemon was given no run folder");
   });
 
-  it("of an earlier build reads with the questions it kept beside its blocks as blocks of its own, each at the stage that asked, under ids above the others', the same at each read, and with its stop (#1969, H5)", () => {
+  it("of an earlier build says `applied` of each reversal its pass got, which it held with the commit alone (#2048 H7)", () => {
+    const runDir = runFolder();
+    mkdirSync(join(runDir, "stage-commits"));
+    const { reversals: _, ...before } = KEPT;
+    for (const form of [1, 2]) {
+      writeFileSync(fileIn(runDir), JSON.stringify({ form, ...before, applied: [{ id: 3, commit: B }] }));
+      expect(readKept(runDir, 7)).toEqual({ is: "kept", kept: { ...KEPT, reversals: [{ id: 3, became: "applied", commit: B }] } });
+    }
+  });
+
+  it("of the first form reads with the questions it kept beside its blocks as blocks of its own, each at the stage that asked, under ids above the others', the same at each read, and with its stop (#1969, H5)", () => {
     const runDir = runFolder();
     mkdirSync(join(runDir, "stage-commits"));
     const before = (then: object): unknown => {
-      writeFileSync(fileIn(runDir), JSON.stringify({ form: 1, ...KEPT, then }));
+      writeFileSync(fileIn(runDir), JSON.stringify({ form: 1, ...KEPT, reversals: undefined, applied: [], then }));
       const read = readKept(runDir, 7);
       expect(readKept(runDir, 7)).toEqual(read);
       return read;
     };
     const block = (id: number, asks: string, by: string, at: string): object => ({ is: "ask", id, text: ["```aicd", `ask: ${String(id)}`, `asks: ${asks}`, "grounds: The frame names none.", `by: ${by}`, `at: ${at}`, "option: `short` One word.", "```", ""].join("\n") });
-    expect(before({ asks: { asked: "round", round: 1, questions: [ASK, { ...ASK, asks: "Which end?" }] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, blocks: [...KEPT.blocks, block(2, "Which greeting?", "proofer", "round 1"), block(3, "Which end?", "proofer", "round 1")] } });
-    expect(before({ asks: { asked: "fix-pass", round: 0, questions: [ASK] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, blocks: [...KEPT.blocks, block(2, "Which greeting?", "crafter", "fix-pass 0")] } });
-    expect(before({ asks: null, stops: "it left finding 1 open" })).toEqual({ is: "kept", kept: { ...KEPT, then: { asks: null, stops: "it left finding 1 open" } } });
+    expect(before({ asks: { asked: "round", round: 1, questions: [ASK, { ...ASK, asks: "Which end?" }] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, reversals: [], blocks: [...KEPT.blocks, block(2, "Which greeting?", "proofer", "round 1"), block(3, "Which end?", "proofer", "round 1")] } });
+    expect(before({ asks: { asked: "fix-pass", round: 0, questions: [ASK] }, stops: null })).toEqual({ is: "kept", kept: { ...KEPT, reversals: [], blocks: [...KEPT.blocks, block(2, "Which greeting?", "crafter", "fix-pass 0")] } });
+    expect(before({ asks: null, stops: "it left finding 1 open" })).toEqual({ is: "kept", kept: { ...KEPT, reversals: [], then: { asks: null, stops: "it left finding 1 open" } } });
   });
 });
 
@@ -148,8 +166,8 @@ describe("the commit of a stage's record with a keeper", () => {
       await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]], written: refusing })).rejects.toThrow(new CommitKept(`the disk is full; ${AGAIN}`));
       expect(events.splice(0)).toEqual([[second, [{ path: record, before: "one\n", after: "two\n" }], "one\n"], "the disk is full"]);
       refuseOnce(repo, KEPT.subject);
-      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow(new CommitKept(`${record} was written and not committed: the hook refuses; ${AGAIN}`));
-      expect(events.at(-1)).toBe("the hook refuses");
+      await expect(commitRecords(place, [file], KEPT.subject, { texts: [[file, "two\n"]] })).rejects.toThrow(new CommitKept(`${record} was written and not committed: error: the signer refuses; ${AGAIN}`));
+      expect(events.at(-1)).toBe("error: the signer refuses");
     } finally {
       remove();
     }
@@ -202,24 +220,5 @@ describe("the blocks a kept commit adds to the record of decisions", () => {
     const without = added.reduce(withoutAddedBlock, words);
     expect([readDecisionRecord(without).decisions.map(({ id }) => id), readDecisionRecord(without).steps]).toEqual([[1], []]);
     expect(withoutAddedBlock(before, added[0]!)).toBe(before);
-  });
-
-  it("have a reversal they marked `applied` stand `reversed` again with its message, where it names the same commit", () => {
-    const reversed = withReversal(before, 1, "Take it out.");
-    const applied = withApplied(reversed, 1, A);
-    expect(withReversalsBack(applied, [{ id: 1, commit: A }, { id: 9, commit: A }])).toBe(reversed);
-    expect(withReversalsBack(applied, [{ id: 1, commit: B }])).toBe(applied);
-    expect(withReversalsBack(before, [{ id: 1, commit: A }])).toBe(before);
-  });
-
-  it("mark a reversal `applied` once, and leave a decision that is not `reversed`", () => {
-    const reversed = withReversal(before, 1, "Take it out.");
-    const applied = withApplied(reversed, 1, A);
-    expect(appliedReversals(reversed, applied)).toEqual([{ id: 1, commit: A }]);
-    expect(appliedReversals(applied, applied)).toEqual([]);
-    const marks = [{ id: 1, commit: A }, { id: 9, commit: B }];
-    expect(withAppliedReversals(reversed, marks)).toBe(applied);
-    expect(withAppliedReversals(applied, marks)).toBe(applied);
-    expect(withAppliedReversals(before, marks)).toBe(before);
   });
 });

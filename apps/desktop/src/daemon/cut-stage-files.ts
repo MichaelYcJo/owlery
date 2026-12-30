@@ -4,7 +4,8 @@
 // decisions of the work item's record, in a commit of it. Where the daemon
 // keeps the commit of the chain's newest stage (`stage-commit-kept.ts`), whose
 // blocks may stand in no record yet, those blocks are what is told: the
-// decisions, questions and steps of that commit, in its own words, which the
+// decisions, questions and steps of that commit, in its own words, with what
+// its pass said of each reversal, which the
 // commit made later finds standing (`cut-commit.ts#finishCut`). Where it
 // keeps none, the cut stage's unsigned commits are told with the files, where
 // git's settings sign (`role-signing.ts`, #2008): once for the work item, and
@@ -29,6 +30,7 @@ import { join, relative } from "node:path";
 import type { Chain, ChainStageKind } from "../shared/protocol-chain";
 import type { CommitBounds } from "./bounded-git";
 import { notTheBuilds } from "./build-stages";
+import { withKeptRecord } from "./chain/reversal-answers";
 import { inFolder } from "./chain/step";
 import { cutStage } from "./chain-restart";
 import { type InspectorQuestion, askedBefore, inspectorQuestion, inspectorQuestionIn } from "./chain/inspector-ruling";
@@ -42,7 +44,7 @@ import type { RecordSubject } from "./daemon-record";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectory } from "./decision-record";
-import { type AddedBlock, addedBlockIn, oneLine, readDecisionRecord, withAddedBlocks, withDecision } from "./decision-record-text";
+import { type AddedBlock, addedBlockIn, oneLine, readDecisionRecord, withDecision } from "./decision-record-text";
 import { type EnvAround, envAround, stageEnvEdits } from "./env-files";
 import { type Planted, noGitSays, noMergeSays } from "./planted-gitlinks";
 import { INSPECTION_FILE } from "./inspection-records";
@@ -149,6 +151,11 @@ export function unrecorded(text: string, blocks: readonly AddedBlock[]): AddedBl
   return blocks.filter((block) => block.is !== "batch" && addedBlockIn(text, block) === null);
 }
 
+/** Whether the text of a record of decisions lacks something a kept commit holds of it: a block (`unrecorded`), or what a fix pass said of a reversal it got (`chain/reversal-answers.ts#withKeptRecord`). */
+function lacks(text: string, commit: Pick<KeptCommit, "blocks" | "reversals">): boolean {
+  return unrecorded(text, commit.blocks).length > 0 || (commit.reversals.length > 0 && withKeptRecord(text, commit).text !== text);
+}
+
 /** What a merge that waits says it waits for, and where what was recorded is read: of what differs after a cut stage, and of what the kept commit of a stage holds. */
 const CUT_WORDS = { left: "what a stage that the daemon's end cut left", as: " as a heavy decision of the work item", read: "Read it among the work item's decisions." } as const;
 const KEPT_WORDS = { left: "what a stage whose commit still waits decided, asked or left to you", as: "", read: "Read it among the work item's decisions, questions and steps." } as const;
@@ -169,7 +176,7 @@ export const SENDS_MARKS: TakingAct = { does: "push the steps marked taken to th
 /** Why the act is not made while the work item's chain runs. */
 export const chainRunsSays = (workItemId: number, { does }: TakingAct = MERGES): string => `The daemon's chain runs in work item ${String(workItemId)}, so Owlery does not ${does.replace("the pull request", "its pull request")} until the chain rests.`;
 
-/** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git or a hook refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
+/** What the act came to: nothing was owed, or nothing differs, and the caller goes on; it wrote the decisions and committed them, or git refused the commit, with why; or it could not tell them now, with why, and keeps the read. */
 export type Told = { is: "nothing" } | { is: "told"; refused: string | null } | { is: "cannot"; why: string };
 
 /** The state of the daemon the act reads and writes, and the acts of other subjects it calls, each by name. */
@@ -201,7 +208,7 @@ export class CutStageFilesSubject {
    * Tells what a cut stage left, in the chain's run, once the work item's
    * directory stands and before the run reads the step it owes, and gives
    * whether it wrote or committed anything, after which the run reads its
-   * turn again. A commit git or a hook refuses is logged: the decisions stand
+   * turn again. A commit git refuses is logged: the decisions stand
    * written in the worktree's record, for the next commit of it. It throws a
    * `ChainStop` where the decisions could not be written, and, with nothing
    * told, where the cut stage is a build and a commit since its session's
@@ -285,7 +292,8 @@ export class CutStageFilesSubject {
    * `beforeMerge` does, and gives null, with nothing written, where it is not
    * and while the chain, a session or a pane's stage holds the worktree. No
    * start of the chain comes to make a kept commit there, so the kept commit
-   * goes once a commit of the branch holds its blocks and the step over the
+   * goes once a commit of the branch holds its blocks, what its pass said of
+   * each reversal and the step over the
    * question of the inspection it holds, and its file with it.
    */
   async afterMerge({ item }: Held, also: (text: string) => string): Promise<Told | null> {
@@ -337,11 +345,11 @@ export class CutStageFilesSubject {
     return commit === null ? null : askedIn(commit);
   }
 
-  /** The record's text with the blocks of the kept commit it does not hold, under the ids the act would give them. Where `keeps`, the kept commit takes those ids, as before the act's own write. */
+  /** The record's text with what the kept commit holds of it and it lacks (`lacks`), the blocks under the ids the act would give them. Where `keeps`, the kept commit takes those ids, as before the act's own write. */
   withKept(item: Held["item"], text: string, keeps = false): string {
     const commit = this.commitOf(item);
-    if (commit === null || unrecorded(text, commit.blocks).length === 0) return text;
-    return keeps ? this.withBlocks(item.id, commit, text, () => undefined) : withAddedBlocks(text, commit.blocks).text;
+    if (commit === null || !lacks(text, commit)) return text;
+    return keeps ? this.withBlocks(item.id, commit, text, () => undefined) : withKeptRecord(text, commit).text;
   }
 
   /** The record's text with the decision that the kept commit does not read, where that is so and the text does not say it. */
@@ -390,12 +398,12 @@ export class CutStageFilesSubject {
     return this.commitOf(item)?.back !== undefined || this.mayOweWords(item);
   }
 
-  /** Whether a decision, a question or a step may have to be told of the work item. */
+  /** Whether a decision, a question or a step, or what a pass said of a reversal, may have to be told of the work item. */
   private mayOweWords(item: Held["item"]): boolean {
     const commit = this.commitOf(item);
     const directory = commit === null ? null : workItemDirectory(item.worktree, chainBranch(item));
     // A record that cannot be read holds none of them, and the act then says why.
-    if (commit !== null && !holds(() => unrecorded((directory === null ? null : repositoryFileText(join(directory, RECORD_FILE))) ?? "", commit.blocks).length === 0)) return true;
+    if (commit !== null && !holds(() => !lacks((directory === null ? null : repositoryFileText(join(directory, RECORD_FILE))) ?? "", commit))) return true;
     return this.lostOwed(item) || mayOwe(keptRunFiles(this.options.runDir, item), cutSaid(item.chain));
   }
 
@@ -475,9 +483,10 @@ export class CutStageFilesSubject {
     const owes = (text: string): LocalDecision[] => [...untold(text, owed, ended, stoodCut), ...(lost === null ? [] : untold(text, [lost.decision], [], stoodLost))];
     // The kept commit's blocks, with the ids the record gives them.
     let blocks = commit?.blocks ?? [];
+    const reversals = commit?.reversals ?? [];
     const written = (): boolean => {
       const text = repositoryFileText(record) ?? "";
-      return owes(text).length === 0 && unrecorded(text, blocks).length === 0 && (also?.(text) ?? text) === text;
+      return owes(text).length === 0 && !lacks(text, { blocks, reversals }) && (also?.(text) ?? text) === text;
     };
     // Blocks the worktree's record holds were told where the stage ended, since the kept read goes with their write, and their commit stays the kept one's. Where the kept read still stands the daemon ended meanwhile, so they are committed here.
     let told: Told = { is: "nothing" };
@@ -502,7 +511,7 @@ export class CutStageFilesSubject {
           const stands = this.withBlocks(workItemId, commit, text, (named) => (blocks = named));
           return owes(text).reduce(withDecision, also?.(stands) ?? stands);
         };
-        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left, back: () => back }, [record], also !== undefined && (commit === null || commit.blocks.length === 0) && lost === null && owed.length === 0 && back.length === 0 ? UNRULED_SUBJECT : FAILED_STAGE_SUBJECT);
+        await commitRecords({ worktree, branch, directory, bounds: this.uses.commitBounds(), left, back: () => back }, [record], also !== undefined && (commit === null || commit.blocks.length + reversals.length === 0) && lost === null && owed.length === 0 && back.length === 0 ? UNRULED_SUBJECT : FAILED_STAGE_SUBJECT);
         if (!stood || (await worktreeHead(worktree)) !== before) told = { is: "told", refused: null };
       } catch (error) {
         if (this.uses.isClosed()) return closed;
@@ -513,17 +522,17 @@ export class CutStageFilesSubject {
     if (also !== undefined && (commit !== null || lost !== null)) {
       const committed = (await fileAt(worktree, "HEAD", placePath({ folder: worktree, directory: record }))) ?? "";
       const asked = commit === null ? null : askedIn(commit);
-      if (!this.uses.isClosed() && holds(() => unrecorded(committed, blocks).length === 0 && (asked === null || inspectorQuestionIn(committed, asked) !== null) && (lost === null || untold(committed, [lost.decision], [], stoodLost).length === 0))) dropKeptCommit(this.options.runDir, workItemId);
+      if (!this.uses.isClosed() && holds(() => !lacks(committed, { blocks, reversals }) && (asked === null || inspectorQuestionIn(committed, asked) !== null) && (lost === null || untold(committed, [lost.decision], [], stoodLost).length === 0))) dropKeptCommit(this.options.runDir, workItemId);
     }
     if (this.uses.isClosed()) return closed;
     this.letGo(this.uses.store.workItem(workItemId) ?? held);
     return told;
   }
 
-  /** The record's text with the blocks of a kept commit, which keeps the id each then bears before the record is written, so the commit made later finds it standing. */
+  /** The record's text with the blocks of a kept commit and what its pass said of each reversal, so a step over one stands beside a decision that says so. The kept commit keeps the id each block then bears before the record is written, so the commit made later finds it standing. */
   private withBlocks(workItemId: number, commit: KeptCommit | null, text: string, named: (blocks: KeptCommit["blocks"]) => void): string {
     if (commit === null) return text;
-    const added = withAddedBlocks(text, commit.blocks);
+    const added = withKeptRecord(text, commit);
     if (added.blocks.some(({ id }, at) => id !== commit.blocks[at]?.id)) {
       const read = readKept(this.options.runDir, workItemId);
       const ended = read.is === "kept" ? read.kept.blocks.filter((block) => block.ended === true) : [];

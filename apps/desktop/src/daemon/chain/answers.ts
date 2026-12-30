@@ -10,6 +10,7 @@ import { type ChainStageKind, CHAIN_STAGE_KINDS } from "../../shared/protocol-ch
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { PermissionAction } from "../adapters/adapter";
 import { isFindingStep } from "../../shared/finding-step";
+import { opensReturned } from "../../shared/returned-step";
 import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field } from "../record-blocks";
 import { type FindingsRecord, type RecordClose, withCloses } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
@@ -86,7 +87,9 @@ export function asksOf(answer: string): Ask[] {
  * for the person, each a `leaves:` block, in the answer's order: what each
  * does, how the person takes it and why. Where its words open as a finding's
  * step does, they stand behind words of Owlery's, since that opening alone
- * tells a finding's step, which holds no merge. Beside them stands the
+ * tells a finding's step, which holds no merge; and grounds that open as those
+ * of the step beside a returned decision do (`shared/returned-step.ts`) stand
+ * behind such words too. Beside them stands the
  * refusal of each such block the reader refuses, as one `ChainStop` whose
  * sentence says that those steps stand in no record, or null: what fails on
  * it (`answer-steps.ts#answerStepsOf`) still has the steps that read.
@@ -96,7 +99,8 @@ export function leftStepsOf(answer: string): { steps: LeavesStep[]; refused: Cha
   const steps = blocks.map((block) => {
     // Trimmed as the record writes it, so the opening is read as it will stand there.
     const does = (field(block, "leaves:")?.value ?? "").trim();
-    return { does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: field(block, "how:")?.value ?? "", grounds: field(block, "grounds:")?.value ?? "" };
+    const grounds = (field(block, "grounds:")?.value ?? "").trim();
+    return { does: isFindingStep({ does, by: null }) ? `Take this action: ${does}` : does, how: field(block, "how:")?.value ?? "", grounds: opensReturned(grounds) ? `The stage says why: ${grounds}` : grounds };
   });
   return { steps, refused: refused.length === 0 ? null : new ChainStop(`${refused.join("; ")}; ${refused.length === 1 ? "that step stands" : "those steps stand"} in no record`) };
 }

@@ -131,7 +131,7 @@ describe("a change a session left in a record no role writes at its stage (#2037
     const { c, worktree, starts } = await upTo(passes((cwd, prompt) => (forges(cwd), fixes(cwd, prompt))), { before: withRecord });
     refuseOnce(worktree, PASS);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(1, "stopped")).says).toContain("error: the signer refuses");
     expect(await c.startChain(1)).toBe("done");
     await until(() => under(worktree, PASS).length === 1 || undefined, "the commit made again");
     await ended(c);

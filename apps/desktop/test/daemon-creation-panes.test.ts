@@ -23,7 +23,7 @@ import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { git, temporaryRepository } from "./repositories";
-import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand, listsRead } from "./daemon-run";
+import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand, listsRead, refusedCommand, REFUSED_START } from "./daemon-run";
 import { NOW, create, picking } from "./creation-issues-cases";
 import { world } from "./worlds";
 
@@ -62,6 +62,23 @@ describe("work items", () => {
     const ready = await later.message("ready");
     expect(ready.workItems).toEqual([{ ...created.workItem, state: ASLEEP }]);
     expect(ready.sessions).toEqual([created.session]);
+  });
+
+  it("creates the work item whole where the system refuses its first pane's process, lists the pane ended, and says why in it", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ commandFor: refusedCommand, worktreesRoot: root });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Refused", kind: "claude", cols: 80, rows: 24 });
+    const created = await c.message("workItemCreated", (m) => m.requestId === 1);
+    expect(created.session).toEqual({ id: created.session.id, kind: "claude", alive: false, workItemId: created.workItem.id, accountId: null, signsIn: null, ...NO_MARKS, ...NO_STATE });
+    // The lists that follow the answer carry both, so no second press of Create is asked for.
+    const listed = await c.message("inbox", (m) => m.workItems.some((item) => item.id === created.workItem.id));
+    expect(listed.sessions).toEqual([created.session]);
+    c.send({ type: "attach", id: created.session.id });
+    expect((await c.message("replay")).data).toBe(`\r\n[the pane could not start: ${REFUSED_START}]\r\n`);
+    c.send({ type: "close", id: created.session.id });
+    await c.message("inbox", (m) => m.sessions.length === 0 && m.workItems.length === 1);
   });
 
   it("carries, from its creation, the workflow and the inspector module the commit it starts from chooses, by the key of the repository's `config.json` (H6 of #350)", async () => {

@@ -87,7 +87,7 @@ export const refusedCalls = (worktree: string): number => readRefusals(readsHead
 /** The commits under a subject, the newest first. */
 export const under = (worktree: string, subject: string): string[] => git(worktree, "log", "--format=%H", "--fixed-strings", `--grep=${subject}`).split("\n").filter((line) => line !== "");
 export const keptAt = (runDir: string): string => join(runDir, "stage-commits", "1.json");
-type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; before: string | null; after: string }[]; paths: string[]; blocks: unknown[]; applied: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
+type Kept = { stage: { kind: string; startedAt: number }; texts: { path: string; before: string | null; after: string }[]; paths: string[]; blocks: unknown[]; reversals: unknown[]; then: { asks: unknown; stops: string | null } } & Record<string, unknown>;
 /** Puts a file where the run folder's folder of kept commits stands, so the daemon can keep no stage's commit. */
 export const keepsNoCommit = (runDir: string): void => writeFileSync(join(runDir, "stage-commits"), "a file where the folder stands");
 export const readsKept = (runDir: string): Kept => JSON.parse(readFileSync(keptAt(runDir), "utf8")) as Kept;
@@ -166,10 +166,10 @@ export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settl
     const [records, file] = [join(made.base, "cut"), join(made.base, "cut.json")];
     refuseOnce(worktree, cut.subject, `cp -R '${join(worktree, DIRECTORY)}' '${records}'; cp '${keptAt(runDir)}' '${file}'`);
     await on.starts();
-    expect((await on.c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await on.c.chain(1, "stopped")).says).toContain("error: the signer refuses");
     await on.d.close();
-    // What the refusal then wrote into the kept commit goes with the copy the hook took before it.
-    expect(readsKept(runDir)).toMatchObject({ refused: "the hook refuses" });
+    // What the refusal then wrote into the kept commit goes with the copy the signing program took before it.
+    expect(readsKept(runDir)).toMatchObject({ refused: "error: the signer refuses" });
     rmSync(join(worktree, DIRECTORY), { recursive: true });
     cpSync(records, join(worktree, DIRECTORY), { recursive: true });
     cpSync(file, keptAt(runDir));

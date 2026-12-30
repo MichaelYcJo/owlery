@@ -1,8 +1,8 @@
 // layer: process
 // The making of a work item's branch (`src/daemon/branch-making.ts`) on real
-// git: the branch a switch makes, what is left of one a hook of the
-// repository refused, or held until the limit or the daemon's close ended
-// git, at each point of the switch, and that no state loses a commit. What a
+// git: the branch a switch makes, what is left of one that failed, or hung
+// until the limit or the daemon's close ended git, at each point of the
+// switch, and that no state loses a commit. What a
 // running daemon answers of it is `daemon-branch-making.test.ts`'s, and the
 // branch that tracks a remote's `worktrees.test.ts`'s.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { setGitLimit } from "../src/daemon/bounded-git";
 import { BranchNotMade, makeBranch } from "../src/daemon/branch-making";
 import { branchHead } from "../src/daemon/branch-since-base";
 import { createWorktree } from "../src/daemon/worktrees";
-import { at, gitThat, hangingHook, hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
+import { gitThat, notEnded, SHORT_LIMIT_MS, switchThat } from "./hanging-hook";
 import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -24,8 +24,6 @@ afterEach(() => {
 });
 
 const MADE = "owlery/made";
-/** The line git gives a `reference-transaction` hook of the worktree's `HEAD` as the switch points it at the branch. */
-const HEAD_ON_IT = `ref:refs/heads/${MADE} HEAD`;
 
 /** A worktree a creation made with no branch picked: its `HEAD` detached at the base commit, which `main` holds. */
 async function detached(made: { repo: string; root: string }, title: string) {
@@ -114,56 +112,52 @@ async function making() {
 }
 
 describe("a branch git did not finish making", () => {
-  it("is made where the worktree is on it, and git's words are given: a `post-checkout` hook that refuses, and one that does not end (D1)", async () => {
+  it("is made where the worktree is on it, and git's words are given: a git that fails once it switched, and one that does not end then (D1)", async () => {
     for (const hangs of [false, true]) {
       const from = await making();
-      const hook = join(from.repo, ".git", "hooks", "post-checkout");
-      const hung = hangs ? hangingProgram(cleanups, hook, join(from.base, "hung.txt")) : undefined;
-      if (hung === undefined) standIn(hook, 'echo "refused by the hook" >&2\nexit 3');
+      const switches = switchThat(cleanups, from.base, from.worktree, "on", hangs ? "hang" : "refuse");
       setGitLimit(SHORT_LIMIT_MS);
-      expect(await from.make()).toBe(hangs ? notEnded("switch") : "refused by the hook");
+      expect(await from.make()).toBe(hangs ? notEnded("switch") : "refused by the stand-in");
       expect(await from.stands()).toEqual([from.commit, MADE, from.commit, ""]);
-      expect(await hung?.ended()).toBe(hangs ? 1 : undefined);
+      expect(await switches.ended()).toBe(hangs ? 1 : 0);
     }
   });
 
-  it("is taken away again, with the hooks off, where the worktree is not on it: a hook that refuses the move of its HEAD and every removal, and one that does not end there (D2)", async () => {
+  it("is taken away again where the worktree is not on it: a git that fails before it moves the worktree's HEAD, and one that does not end there (D2)", async () => {
     for (const hangs of [false, true]) {
       const from = await making();
-      const hung = hangs ? hangingHook(cleanups, from.repo, at("prepared", HEAD_ON_IT)) : undefined;
-      if (hung === undefined) standIn(join(from.repo, ".git", "hooks", "reference-transaction"), `case "$(cat)" in *"${HEAD_ON_IT}"|*" 0000000000000000000000000000000000000000 refs/heads/"*) echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+      const switches = switchThat(cleanups, from.base, from.worktree, "made", hangs ? "hang" : "refuse");
       setGitLimit(SHORT_LIMIT_MS);
-      expect(await from.make()).toMatch(hangs ? new RegExp(`^not made, ended: ${notEnded("switch")}$`, "u") : /^not made: kept by the hook\n[^]*$/u);
+      expect(await from.make()).toBe(hangs ? `not made, ended: ${notEnded("switch")}` : "not made: refused by the stand-in");
       expect(await from.stands()).toEqual([null, "HEAD", from.commit, ""]);
-      expect(await hung?.ended()).toBe(hangs ? 1 : undefined);
+      expect(await switches.ended()).toBe(hangs ? 1 : 0);
     }
   });
 
-  it("changes nothing where git made no branch: a hook that refuses the branch's own ref, and one that does not end there (D3)", async () => {
+  it("changes nothing where git made no branch: a git that fails before it made one, and one that does not end there (D3)", async () => {
     for (const hangs of [false, true]) {
       const from = await making();
-      if (hangs) hangingHook(cleanups, from.repo, at("prepared", `refs/heads/${MADE}`));
-      else standIn(join(from.repo, ".git", "hooks", "reference-transaction"), 'cat > /dev/null\necho "kept by the hook" >&2\nexit 1');
+      switchThat(cleanups, from.base, from.worktree, "begun", hangs ? "hang" : "refuse");
       setGitLimit(SHORT_LIMIT_MS);
-      expect(await from.make()).toContain(hangs ? `not made, ended: ${notEnded("switch")}` : "not made: kept by the hook");
+      expect(await from.make()).toBe(hangs ? `not made, ended: ${notEnded("switch")}` : "not made: refused by the stand-in");
       expect(await from.stands()).toEqual([null, "HEAD", from.commit, ""]);
     }
   });
 
   it("loses no commit made in the worktree while git was held: it is on the branch where the worktree is on it, and otherwise the worktree's HEAD still names it (D6)", async () => {
     const [on, off] = [await making(), await making()];
-    const hung = [hangingProgram(cleanups, join(on.repo, ".git", "hooks", "post-checkout"), join(on.base, "hung.txt")), hangingHook(cleanups, off.repo, at("preparing", HEAD_ON_IT))];
+    const hung = [switchThat(cleanups, on.base, on.worktree, "on", "hang"), switchThat(cleanups, off.base, off.worktree, "made", "hang")];
     setGitLimit(SHORT_LIMIT_MS);
     const makings = [on, off].map(({ make }) => make());
-    await until(() => (hung.every((each) => each.hung().length === 1) ? true : undefined), "both hooks that hang");
-    const commits = [on, off].map(({ worktree }) => (git(worktree, "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--allow-empty", "-m", "meanwhile"), commitOf(worktree, "HEAD")));
+    await until(() => (hung.every((each) => each.hung().length === 1) ? true : undefined), "both switches that hang");
+    const commits = [on, off].map(({ worktree }) => (git(worktree, "commit", "--quiet", "--allow-empty", "-m", "meanwhile"), commitOf(worktree, "HEAD")));
     expect(await Promise.all(makings)).toEqual([notEnded("switch"), `not made, ended: ${notEnded("switch")}`]);
     expect([await on.stands(), await off.stands()]).toEqual([[commits[0], MADE, commits[0], ""], [null, "HEAD", commits[1], ""]]);
   });
 
   it("names the branch where it cannot be taken away again, and leaves a branch another process made of the name (D2, D3)", async () => {
     const [kept, others] = [await making(), await making()];
-    standIn(join(kept.repo, ".git", "hooks", "reference-transaction"), `case "$(cat)" in *"${HEAD_ON_IT}") echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+    switchThat(cleanups, kept.base, kept.worktree, "made", "refuse");
     git(others.repo, "branch", "--quiet", MADE, others.commit);
     expect(await others.make()).toBe(`not made: fatal: a branch named '${MADE}' already exists`);
     expect(await others.stands()).toEqual([others.commit, "HEAD", others.commit, ""]);
@@ -175,22 +169,22 @@ describe("a branch git did not finish making", () => {
   it("stays where another worktree was put on it before it was taken away again, and is named with that worktree's folder (D2)", async () => {
     const from = await making();
     const other = await detached(from, "Other");
-    // The hook puts the other worktree on the branch, with no hook of its own, and then refuses the move of this one's HEAD.
-    standIn(join(from.repo, ".git", "hooks", "reference-transaction"), `case "$(cat)" in *"${HEAD_ON_IT}") unset GIT_DIR; git -C '${other}' -c core.hooksPath=/dev/null symbolic-ref HEAD refs/heads/${MADE}; echo "kept by the hook" >&2; exit 1 ;; esac\nexit 0`);
+    // The other worktree is put on the branch before this one's switch fails.
+    switchThat(cleanups, from.base, from.worktree, "made", "refuse", { body: `real -C '${other}' symbolic-ref HEAD refs/heads/${MADE}` });
     expect(await from.make()).toContain(` The branch ${MADE} stands at the commit ${from.commit}, checked out in ${other}.`);
     expect([await from.stands(), git(other, "symbolic-ref", "HEAD").trim()]).toEqual([[from.commit, "HEAD", from.commit, ""], `refs/heads/${MADE}`]);
   });
 
   it("is ended by the caller's signal and answered the same way, and is not begun where the signal fired before (E1, E5)", async () => {
     const from = await making();
-    const hung = hangingProgram(cleanups, join(from.repo, ".git", "hooks", "post-checkout"), join(from.base, "hung.txt"));
+    const hung = switchThat(cleanups, from.base, from.worktree, "on", "hang");
     const ending = new AbortController();
     ending.abort();
     expect(await from.make(ending.signal)).toBe("not made, ended: git switch was ended as Owlery's daemon closed");
     expect([await from.stands(), hung.hung()]).toEqual([[null, "HEAD", from.commit, ""], []]);
     const later = new AbortController();
     const made = from.make(later.signal);
-    await until(() => (hung.hung().length === 1 ? true : undefined), "the hook that hangs");
+    await until(() => (hung.hung().length === 1 ? true : undefined), "the switch that hangs");
     later.abort();
     expect(await made).toBe("git switch was ended as Owlery's daemon closed");
     expect([await from.stands(), await hung.ended()]).toEqual([[from.commit, MADE, from.commit, ""], 1]);

@@ -283,7 +283,7 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
  * block can name (`record-blocks.ts#isSessionId`). It throws a `ChainStop`
  * where the head already holds a record at that path, since Owlery never
  * edits one, and where the record does not read, with nothing written. Where
- * the commit is refused, by git or a hook among the causes, and the daemon's
+ * the commit is refused, by git among the causes, and the daemon's
  * chain keeps that commit, the record stays as written, and it throws the
  * `stage-commit.ts#CommitKept` that says the chain's next start makes the
  * commit again. Where none is kept, since the run folder took no file, it

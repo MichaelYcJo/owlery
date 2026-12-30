@@ -85,8 +85,12 @@ The work changes what a person meets after "Reverse" and what they can do where 
 | A fix pass hands back one block for each reversal it got, beside its close blocks | `docs/architecture.md` *Records are committed to the repository*, the rule on who writes each stage's record, and the same rule of `docs/architecture.ko.md` |
 | A settle keeps a directory while a `returned` decision's step is left, and offers the carry and "Mark taken" on its row | `docs/architecture.md` *Records are committed to the repository*, the rules on the settle from the window and on the carry, and `docs/design.md` *Components and their states*, the rows on the dialog of a repository's settle and on the dialog of a carry, with the same rules and rows of `docs/architecture.ko.md` and `docs/design.ko.md` |
 | A delegated merge waits while a reversal stands that no pass has answered, whatever the decision weighs, and one the branch's head holds waits for the person | `docs/architecture.md` *Code runs the order, the orchestrator judges*, the rule on what `agentic` decides, and `docs/product.md` *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call*, the rules on what a work item's line shows of its decisions and on the one state it takes, with the same rules of `docs/architecture.ko.md` and `docs/product.ko.md` |
+| What a pass said of a reversal is kept with its commit: a commit made again writes it once, one taken back leaves the decision `reversed` for the next pass, and Owlery commits it with the pass's step before a merge and after one | `docs/architecture.md` *Records are committed to the repository*, the rule that opens "The daemon keeps the commit of a finished stage's record in its run folder", and the same rule of `docs/architecture.ko.md` |
+| In a pane `fix-pass` prints under `reversals` what became of each, and the session tells the person | `docs/architecture.md` *Records are committed to the repository*, the rule that opens "In a pane the session runs each stage", and the same rule of `docs/architecture.ko.md` |
+| Reversing a returned decision again takes its step in the same write | `docs/aicd.md` *The record blocks*, the item on a step, and the same item of `docs/aicd.ko.md` |
+| A reversal the merged commit holds in other words is one it does not hold, so the view offers its carry | `docs/architecture.md` *Records are committed to the repository*, the rule that opens "A reversal the merged commit does not hold", and the same rule of `docs/architecture.ko.md` |
 | A decision's block holds the state `returned`, and `answer:` in that state alone | `docs/aicd.md` *The record blocks*, the item on `decisions.md`, and the same item of `docs/aicd.ko.md` |
-| A decision's row says that no pass has answered a reversal yet, and gives a returned one's reason | `docs/design.md` *Components and their states*, the row of a list of records, and the same row of `docs/design.ko.md` |
+| A decision's row says that no pass has answered a reversal yet, or on a route with no review that none does and how to come to one, and gives a returned one's reason | `docs/design.md` *Components and their states*, the row of a list of records, and the same row of `docs/design.ko.md` |
 
 ## Statements of a rewritten fact
 
@@ -159,21 +163,22 @@ git grep -nE '`?reversed`? decision' -- docs apps/desktop/src apps/desktop/role-
 | `apps/desktop/src/daemon/decision-record-text.ts`, on writing one `applied` | `stands`: a pass's word comes on a `reversed` decision alone |
 | `apps/desktop/src/daemon/kept-row-ends.ts` and `apps/desktop/src/daemon/settle-removal.ts`, on a press that is a decision's carry | `rewritten` |
 | `apps/desktop/src/renderer/view/settle.ts`, on what a row holds | `rewritten` |
-| `docs/architecture.md` *Records are committed to the repository*, the rules on a decision's states, on the settle from the window and on the carry of a decision | `rewritten` |
-| `docs/architecture.md` *Records are committed to the repository*, the rules on a person's word, on the carry of another row and on a reversal the merged commit does not hold | `stands`: each speaks of a word of the person's, of a row that is no decision's, or of a decision that stands `reversed` |
+| `docs/architecture.md` *Records are committed to the repository*, the rules on a decision's states, on the settle from the window, on the carry of a decision and on a reversal the merged commit does not hold | `rewritten` |
+| `docs/architecture.md` *Records are committed to the repository*, the rules on a person's word and on the carry of another row | `stands`: each speaks of a word of the person's or of a row that is no decision's |
 | `docs/design.md` *Components and their states*, the rows on the dialog of a settle and of a carry | `rewritten` |
 | `docs/aicd.md`, on what the pull request check reads | `stands`: H2 changes no word the check reads |
 | `docs/roadmap.md`, the row of a past release | `stands`: it says what that release did |
 | `apps/desktop/src/daemon/chain/step.ts` and `apps/desktop/src/daemon/daemon-word.ts`, on a decision that stands `reversed` | `stands`: a `returned` decision owes no pass and is no word that waits for a commit |
-| `apps/desktop/src/daemon/late-reversals.ts` and `apps/desktop/src/daemon/daemon-reads.ts`, on a reversal after the merge, and `apps/desktop/src/shared/protocol-work-item.ts`, on the same | `stands` |
+| `apps/desktop/src/daemon/late-reversals.ts` and `apps/desktop/src/shared/protocol-work-item.ts`, on a reversal after the merge | `rewritten` |
+| `apps/desktop/src/daemon/daemon-reads.ts`, on the same | `stands` |
 | The lines that name the dialog of a carry or its module as "a reversed decision" or "another row", in `apps/desktop/src/daemon/daemon-carry.ts`, `apps/desktop/src/daemon/daemon-parts.ts`, `apps/desktop/src/daemon/daemon-wiring-work-items.ts`, `apps/desktop/src/daemon/decision-carry-checkout.ts`, `apps/desktop/src/daemon/github.ts`, `apps/desktop/src/daemon/kept-row-draft.ts`, `apps/desktop/src/renderer/carry.ts`, `apps/desktop/src/renderer/settle.ts`, `apps/desktop/src/renderer/view/carry.ts`, `apps/desktop/src/renderer/index.html` and `apps/desktop/src/shared/protocol.ts` | `stands`: a returned decision is one the person reversed, and none of these lines says which state it stands in |
 
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
-| The write of every reversal a pass got as `applied` at the branch's head, with no word of the pass | `apps/desktop/src/daemon/build-stages.ts#recordFixPass` | Not in the pull request of phase 4, which leaves this write as it is. The later pull request, of phases 1 to 3, removes it: *Scope* item 2 writes what the pass said |
-| The pins of that write, whose pass says nothing of the reversal | `apps/desktop/test/chain-judgments.test.ts`, `apps/desktop/test/chain-start.test.ts` and `apps/desktop/test/chain-stage-cut-worktree.test.ts` | Not in the pull request of phase 4, which leaves these pins as they are. The later pull request, of phases 1 to 3, removes them: S1 and S6 hold them with a block in the answer |
-| The pins of the words a reversal's hold is said in, which count heavy decisions alone | `apps/desktop/test/chain-store.test.ts`, `apps/desktop/test/merge-waits.test.ts`, `apps/desktop/test/watch-merge-waits.test.ts` and `apps/desktop/test/heavy-merge-mended.test.ts` | S13 to S15 |
+| The write of every reversal a pass got as `applied` at the branch's head, with no word of the pass | `apps/desktop/src/daemon/build-stages.ts#recordFixPass` | *Scope* item 2 writes what the pass said |
+| The pins of that write, whose pass says nothing of the reversal | `apps/desktop/test/chain-judgments.test.ts`, `apps/desktop/test/chain-start.test.ts` and `apps/desktop/test/chain-stage-cut-worktree.test.ts` | S1 and S6 hold them with a block in the answer |
+| The pins of the words a reversal's hold is said in, which count heavy decisions alone | `apps/desktop/test/chain-store.test.ts`, `apps/desktop/test/merge-waits.test.ts`, `apps/desktop/test/watch-merge-waits.test.ts` and `apps/desktop/test/heavy-merge-mended.test.ts` | S13 to S15. The first pull request of the work item, #2171, removed them |
 
 Framed 2026-12-27 by framer, before the build.

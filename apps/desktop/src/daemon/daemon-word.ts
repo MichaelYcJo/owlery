@@ -22,7 +22,8 @@ import type { RecordSubject } from "./daemon-record";
 import type { RouteSubject } from "./daemon-route";
 import { cutText } from "./daemon-text";
 import { RECORD_FILE, ROUTING_FILE, workItemDirectory, writeRecord } from "./decision-record";
-import { holdsWords, type OwedWords, owedWords, readDecisionRecord, withReversal, withStepTaken } from "./decision-record-text";
+import { holdsWords, type OwedWords, owedWords, readDecisionRecord, withStepTaken } from "./decision-record-text";
+import { withPersonsReversal } from "./chain/reversal-answers";
 import { writeRecordFile } from "./record-writer";
 import { type BatchRecord, needsWord } from "./request-hold";
 import type { Held, RepositoryStore } from "./repositories";
@@ -130,6 +131,8 @@ export interface WordUses {
   resumeChain: (workItemId: number, from?: "parked" | "rested") => Promise<void>;
   /** Has the watch read the work item's pull request once a step the person took is committed (`daemon-pull-request.ts#PullRequestSubject.marksCommitted`). */
   marksCommitted: (workItemId: number) => Promise<void>;
+  /** Has the work item's branch read once a reversal of the person's is committed (`daemon-reads.ts#ReadsSubject.readBranchNow`). */
+  readBranchNow: (workItemId: number) => void;
   /** Starts the chains a request's batch held, once the batch no longer holds them. */
   startRequest: (request: number) => void;
   /** Why nothing starts in a work item now, or null where something can. */
@@ -192,6 +195,7 @@ export class WordSubject {
   private readonly queueChange: QueueChange;
   private readonly resumeChain: WordUses["resumeChain"];
   private readonly marksCommitted: WordUses["marksCommitted"];
+  private readonly readBranchNow: WordUses["readBranchNow"];
   private readonly startRequest: (request: number) => void;
   private readonly whyNoRun: (workItemId: number) => string | null;
   private readonly works: (workItemId: number) => boolean;
@@ -226,6 +230,7 @@ export class WordSubject {
     this.queueChange = uses.queueChange;
     this.resumeChain = uses.resumeChain;
     this.marksCommitted = uses.marksCommitted;
+    this.readBranchNow = uses.readBranchNow;
     this.startRequest = uses.startRequest;
     this.whyNoRun = uses.whyNoRun;
     this.works = uses.works;
@@ -258,8 +263,8 @@ export class WordSubject {
         if (typeof workItemId !== "number" || typeof decisionId !== "number" || typeof typed !== "string") throw new Error("a reversal names a work item, a decision of it and a message");
         const said = cutText(typed.trim());
         if (said === "") throw new Error("Say why the decision is reversed.");
-        // The writer refuses an id the record holds no decision of and a decision that does not stand `decided`, in its own words.
-        await this.personWrote(workItemId, (text) => withReversal(text, decisionId, said));
+        // The writer refuses an id the record holds no decision of and a decision a person cannot reverse (`shared/returned-step.ts#reversible`), in its own words, and ends the step beside a returned one in the same write.
+        await this.personWrote(workItemId, (text) => withPersonsReversal(text, decisionId, said));
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the reversal.
         this.send(socket, { type: "done", requestId: message.requestId });
         this.broadcastInbox();
@@ -587,10 +592,11 @@ export class WordSubject {
     return this.owesName(held.item.id);
   }
 
-  /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. */
+  /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. Where the stored hold is one on the record, the merge waits for every mark and reversal that waits for a commit now, also for one no read of GitHub has counted since the person wrote it. */
   refusedOf(item: Held["item"]): RefusedCommit | null {
     const owed = this.wordOwedOf(item);
-    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owesName(item.id) ? item.branch : null, this.owed.get(item.id)?.words ?? NO_WORDS, item.pullRequest?.recordHold) : null;
+    const words = this.owed.get(item.id)?.words ?? NO_WORDS;
+    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owesName(item.id) ? item.branch : null, words, item.pullRequest?.recordHold === undefined ? undefined : { reversed: words.reversed.length, marked: words.taken.length }) : null;
   }
 
   /** Whether a mark of a step or a reversal of the person's, as the daemon last read the work item's record, is in no commit, so a merge on GitHub would go out without it. */
@@ -814,6 +820,8 @@ export class WordSubject {
         .then(() => this.marksCommitted(workItemId))
         .catch((error: unknown) => console.error(`the pull request of work item ${String(workItemId)} was not asked for: ${error instanceof Error ? error.message : String(error)}`));
     }
+    // The commit of a reversal lapses the inspection, and nobody reads the branch by itself while no client is connected.
+    if (refused === null && owed.words.reversed.length > 0) this.readBranchNow(workItemId);
     await this.readOwed(held, true);
     told();
   }

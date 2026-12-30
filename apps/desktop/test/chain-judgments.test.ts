@@ -110,7 +110,7 @@ describe("a work item's chain", () => {
       refuseOnce(a.worktree, "chore: record the fix pass of round 1");
       expect(await c.startChain(a.id)).toBe("done");
       const stopped = await c.chain(a.id, "stopped");
-      const sentence = `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+      const sentence = `${record} was written and not committed: error: the signer refuses; the round record at ${record} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
       expect([stopped.says, stopped.stages.at(-1)?.failure]).toEqual([`The fix pass of round 1 failed: ${sentence}.`, sentence]);
       expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-2)).toEqual(["chore: record review round 1", "fix: end the greeting"]);
       expect(status(a.worktree)).toEqual([]);
@@ -485,7 +485,7 @@ describe("a work item's chain", () => {
       expect([...new Set(ran)]).toEqual([NOW, NOW + 100 * 60_000]);
     });
 
-    it("takes in a decision the person reversed: a start on a cleared chain runs a fix pass whose prompt holds the decision and the message, the decision reads applied with the head the pass left in the commit after the pass, and a verifying round, the broad gate and a second run of the inspector follow", async () => {
+    it("takes in a decision the person reversed: a start on a cleared chain runs a fix pass whose prompt holds the decision and the message, the decision reads applied with the commit the pass names in the commit after the pass, and a verifying round, the broad gate and a second run of the inspector follow", async () => {
       const { adapter, started } = noted(roles({ proofer: (given) => (given.round < 3 ? proofs(given) : roundRecord(given.heading, given.target)) }));
       const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = stood.workItems[0]!;
@@ -501,7 +501,7 @@ describe("a work item's chain", () => {
         return found?.state === "rested" && found.stages.length === 11 ? found : undefined;
       });
       expect(stagesOf(chain).slice(3)).toEqual([["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"], ["fix-pass", 2, "finished"], ["round", 3, "finished"], ["gate", 3, "finished"], ["inspection", 3, "finished"], ["pull-request", 3, "finished"]]);
-      expect(started[4]?.prompt).toContain('- Its open findings: none\n- The decisions the person reversed, each to take in:\n  - decision 1, "Start from main.": the person says "Start from the release branch."\n');
+      expect(started[4]?.prompt).toContain('- Its open findings: none\n- The decisions the person reversed. For each, do what the person says, and say in your answer what became of it:\n  - decision 1, "Start from main.": the person says "Start from the release branch."\n');
       const commits = commitsAfterMain(a.worktree);
       expect(commits.slice(-6)).toEqual([
         { subject: "chore: record the person's reversal of decision 1", body: TRAILER, paths: [DECISIONS] },

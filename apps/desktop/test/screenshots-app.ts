@@ -9,6 +9,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync,
 import { dirname, join } from "node:path";
 import { beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withReversalsAnswered } from "../src/daemon/chain/reversal-answers";
 import { readDecisionRecord, withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { PARKED_SAYS, pullRequestOpenSays, stoppedSays } from "../src/daemon/chain/says";
 import { heldSays } from "../src/daemon/usage-hold";
@@ -44,9 +45,9 @@ import { type Held, holdAround } from "./screenshots-folder";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { keep } from "../scripts/kept-failures.mjs";
-import { MISTYPED, MERGED_DECISION, MERGED_REVERSAL, MERGED_STEP, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, MERGE_LEFT, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, MERGE_LEFT_RECORDS, WAITS, WAITS_RECORDS, WAITED_ISSUES, CLOSING_RELEASE, SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_KEPT, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
+import { MISTYPED, MERGED_DECISION, MERGED_RETURNED, MERGED_REVERSAL, MERGED_STEP, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, MERGE_LEFT, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, MERGE_LEFT_RECORDS, WAITS, WAITS_RECORDS, WAITED_ISSUES, CLOSING_RELEASE, SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_KEPT, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, SIGNER_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -267,8 +268,8 @@ export function startApp(): void {
     commitInspection(parkedAt.worktree, { workItem: PARKED_RECORDS, branch: parkedAt.branch, base: parkedAt.baseCommit, inspection: false });
     const parkedRecord = `agentory/threads/${PARKED_RECORDS}/${RECORD_FILE}`;
     writeFileSync(join(parkedAt.worktree, parkedRecord), withReversal(withDecision(ASKED_OF_PARKED.reduce(withQuestion, ""), DECIDED_FOR_PARKED), ASKED_OF_PARKED.length + 1, REVERSED_SAYS));
-    // The record is committed by no commit of the run's, and the reversal is a word of the person's that the daemon tries to commit from its first read of the records. So the hook stands before the app starts, and refuses a commit that holds that record and no other: the commits the run makes in the worktrees after it pass. A worktree runs the hooks of its repository.
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), `if git diff --cached --name-only | grep -qxF '${parkedRecord}'; then\n  echo '${HOOK_SAYS}' >&2\n  exit 1\nfi`);
+    // The record is committed by no commit of the run's, and the reversal is a word of the person's that the daemon tries to commit from its first read of the records. So the program that signs commits is set before the app starts, and refuses a commit that holds that record and no other: the commits the run makes in the worktrees after it pass.
+    signsThrough(made.repo, `if printf '%s\\n' "$paths" | grep -qxF '${parkedRecord}'; then echo '${SIGNER_SAYS}' >&2; exit 1; fi`);
     const finishedAt = await branchedWorktree({ folder: made.repo, title: FINISHED, root: made.root });
     for (const [path, text] of Object.entries(FINISHED_FILES)) {
       mkdirSync(dirname(join(finishedAt.worktree, path)), { recursive: true });
@@ -357,9 +358,9 @@ export function startApp(): void {
     const mergedAt = await branchedWorktree({ folder: made.repo, title: MERGED, root: made.root });
     commitFile(mergedAt.worktree, "progress.ts");
     const mergedRecord = `agentory/threads/${MERGED_RECORDS}/${RECORD_FILE}`;
-    const mergedHolds = withStep(withDecision("", MERGED_DECISION), MERGED_STEP);
+    const mergedHolds = withReversalsAnswered(withReversal(withDecision(withStep(withDecision("", MERGED_DECISION), MERGED_STEP), MERGED_RETURNED.decision), 3, MERGED_RETURNED.reversal), [{ id: 3, became: "returned", why: MERGED_RETURNED.why }]);
     write(mergedAt.worktree, mergedRecord, mergedHolds);
-    commitAll(mergedAt.worktree, "chore: record a decision made without asking");
+    commitAll(mergedAt.worktree, "chore: record two decisions made without asking, and what became of a reversal");
     commitInspection(mergedAt.worktree, { workItem: MERGED_RECORDS, branch: mergedAt.branch, base: mergedAt.baseCommit });
     const mergedHead = git(mergedAt.worktree, "rev-parse", "HEAD").trim();
     // The person reversed the decision after the merge, and Owlery's commit of the reversal stands on the branch alone.

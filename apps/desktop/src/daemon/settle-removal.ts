@@ -17,11 +17,10 @@
 // removal takes out at a commit, read from git's objects alone, is
 // `readRemoval`'s, which the settle of a release reads at the tip of the
 // release's branch too (issue #239, `release-settle-github.ts`).
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
-import { type CommitBounds, commitRunner } from "./bounded-git";
+import { type CommitBounds, commitRunner, execGit } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { untilMerged, untilRead } from "./kept-row-ends";
 import { git } from "./records-place";
@@ -100,13 +99,10 @@ export async function declaredAt(folder: string, commit: string, threads: string
     objects.length === 0
       ? Buffer.alloc(0)
       : await new Promise<Buffer>((resolve, reject) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+          execGit(["cat-file", "--batch"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${objects.join("\n")}\n` }, (error, stdout, stderr) => {
             if (error) reject(new Error(stderr.toString("utf8").trim() || "git could not read the commit's routing files"));
             else resolve(stdout);
           });
-          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
-          child.stdin?.on("error", () => undefined);
-          child.stdin?.end(`${objects.join("\n")}\n`);
         });
   const texts = new Map<string, string>();
   let at = 0;
@@ -160,7 +156,7 @@ export interface SettleRemoval {
  * one or holds no block, with why. A row that no press of the dialog ends
  * says what does, for a record that does not read and for that branch's own
  * work (`kept-row-ends.ts`), and no row of that branch's own work holds a
- * press but a reversed decision's carry, since the work still runs. Every other
+ * press but the carry of a decision, since the work still runs. Every other
  * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither. With `own` null, no directory is kept for the branch it declares.
  * It throws with git's words where git cannot read the commit.
  */

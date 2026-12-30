@@ -250,7 +250,21 @@ which, and you mend the answer, undo the record's edit or mend the memo,
 and run it again. `--by` takes the id your subagent tool gave
 for the crafter, or `the session` where you made the pass yourself, and
 then the file holds the blocks you wrote. `skills/implement/fix-pass.md`
-is the pass's procedure, and it is yours where you make the pass.
+is the pass's procedure, and it is yours where you make the pass. For each
+decision `owed` lists under `reversals`, the answer holds one `reversal:`
+block too, as that file's *A reversal is answered in a block of its own*
+shows it, and `fix-pass` refuses one that does not read, one for another
+decision and one whose commit the branch does not hold.
+
+**Tell the person what became of each reversal.** Once `fix-pass` committed
+the record, it prints under `reversals` one entry for each decision that
+stood reversed, with the decision's id as `decision`. For one whose `became` is
+`returned`, tell the person that the pass did not carry their reversal out,
+give the reason `why` holds, and say that the work item's view in Owlery holds
+the step for it: "Reverse" on the decision says it again in other words, and
+"Mark taken" on the step leaves the decision as it was made. For one that is
+`applied`, name the `commit`. One that is still `reversed` goes to the next fix
+pass, which `owed` hands out.
 
 The pass of a batch of the person's line comments is a fix pass on the
 batch's record, `trail/comments/batch-<n>.md`, whose comments are its

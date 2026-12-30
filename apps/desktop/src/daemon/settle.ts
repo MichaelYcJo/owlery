@@ -7,7 +7,8 @@
 // (`daemon-release-settle.ts`, issue #239), and reads a commit with
 // `readCommit` below.
 //
-// A directory is kept while its record holds a `reversed` decision, an `open`
+// A directory is kept while its record holds a `reversed` decision, a
+// `returned` one whose step stands `left`, an `open`
 // question, a stage's question with no ruling
 // (`chain/stage-rulings.ts#unruledQuestions`), a step that files an issue and
 // stands `left` (`kept-row-ends.ts`, which says which press ends each) or a block the reader
@@ -46,7 +47,7 @@
 // `frame/design.md` H2), and the removal reads through it what it removes
 // (issue #139), a directory an earlier release shipped whole and that no row
 // keeps now among them, so the two read one rule of what keeps a directory.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";
@@ -58,13 +59,15 @@ import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./dec
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, heldIn } from "./earlier-releases";
+import { execGit } from "./bounded-git";
+import { HooksUnread, hookEnvironmentSync } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
-import { askEnds, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
+import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row that keeps a directory: of its `decisions.md`, a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
+/** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number | null;
   why: string;
@@ -108,9 +111,9 @@ const PULL_REQUEST = /\(#([1-9][0-9]*)\)$/;
 /** What git prints for those arguments in the folder, given what `git-past-settings.ts` states for its command beside them. Throws where git exits other than 0, with what git said. */
 function git(folder: string, ...args: string[]): string {
   try {
-    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"], env: hookEnvironmentSync(folder) });
   } catch (error) {
-    const said = String((error as { stderr?: unknown }).stderr ?? "").trim();
+    const said = error instanceof HooksUnread ? error.message : String((error as { stderr?: unknown }).stderr ?? "").trim();
     throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);
   }
 }
@@ -245,7 +248,11 @@ function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: string | 
 function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   const rows: (KeptRow & { line: number })[] = [];
   for (const decision of got.decisions) {
-    if (decision.state.is === "reversed") rows.push({ line: decision.line, why: `decision ${decision.id} is reversed; decided: ${decision.decided}; reversal: ${decision.state.message}`, decision: decision.id });
+    const { id, state } = decision;
+    const keeps = decisionKeeps(decision, got.steps);
+    if (keeps === null || state.is === "decided") continue;
+    const became = state.is === "returned" ? `is reversed, and the fix pass did not carry that out; decided: ${decision.decided}; reversal: ${state.message}; why not: ${state.why}` : `is reversed; decided: ${decision.decided}; reversal: ${state.message}`;
+    rows.push({ line: decision.line, why: `decision ${id} ${became}`, decision: id, ...keeps });
   }
   for (const question of got.questions) {
     const ends = questionEnds(question);
@@ -446,10 +453,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     objects.length === 0
       ? Buffer.alloc(0)
       : await new Promise<Buffer | null>((resolve) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
-          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
-          child.stdin?.on("error", () => undefined);
-          child.stdin?.end(`${objects.join("\n")}\n`);
+          execGit(["cat-file", "--batch"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${objects.join("\n")}\n` }, (error, stdout) => resolve(error ? null : stdout));
         });
   /** Each object's text where git holds it as a file, and otherwise why it is no record. */
   const texts = new Map<string, string>();
@@ -458,7 +462,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     for (const object of objects) {
       // At the batch's own limit, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
       const one = await new Promise<{ text: string } | { said: string }>((resolve) => {
-        execFile("git", ["-C", folder, "cat-file", "blob", object], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
+        execGit(["cat-file", "blob", object], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
           resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
         );
       });
@@ -569,7 +573,7 @@ function code(text: string): string {
 function stateOf(decision: DecisionBlock): string {
   const state = decision.state;
   if (state.is === "decided") return "`decided`";
-  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : "reversed";
+  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : state.is;
   return `${code(word)}: ${literal(state.message)}`;
 }
 

@@ -2,10 +2,10 @@
 // A question a stage asked that nothing ruled on, from the daemon to the lists
 // and the record (#2013, `src/daemon/unruled-questions.ts`): once a person
 // merged the pull request by hand, over the daemon's own chain whose commit a
-// hook refused; of a work item archived with its folder kept or removed, or
+// signing program refused; of a work item archived with its folder kept or removed, or
 // whose worktree a person removed, before and after the daemon starts again
 // and once the folder is back; and a person's answer of the question at a
-// settle. The stand-ins are the agent's session and `gh`; git and its hooks
+// settle. The stand-ins are the agent's session and `gh`; git and the program that signs its commits
 // are real, and nothing reaches GitHub. What a step says and when the act is
 // tried is `unruled-questions.test.ts`'s, and what the act writes and commits
 // `cut-stage-files.test.ts`'s.
@@ -31,7 +31,7 @@ import { type Client, NONE_RUNNING, cleanups, itemOf } from "./daemon-run";
 import { githubStandIn } from "./github-stand-in";
 import { viewed } from "./merged-by-hand";
 import { commitFile, git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, refusesSubject, signsThrough } from "./signing-program";
 import { until } from "./waits";
 
 const ASKED = "Which store holds the drafts?";
@@ -53,15 +53,15 @@ function stores(runDir: string, fields: object): void {
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
 }
 
-describe("a question of a stage whose commit a hook refused, once a person merged by hand", () => {
+describe("a question of a stage whose commit the signing program refused, once a person merged by hand", () => {
   const { upTo } = cutStages(cleanups, ["gated"]);
 
   it("stands in the record with the rest of what the stage left, and as one step the line counts and the view lists, which no later read and no later daemon writes again, and which Mark taken ends (S17, S19, S23)", async () => {
     const cut = CUTS["fix-pass"];
-    const on = await upTo({ ...cut, given: { crafter: (cwd, prompt) => `${fixes(cwd, prompt)}\n${askBlock({ asks: ASKED, grounds: "The frame names none." })}` } }, { before: (worktree) => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qxF "${cut.subject}"; then echo "the hook refuses" >&2; exit 1; fi`) });
+    const on = await upTo({ ...cut, given: { crafter: (cwd, prompt) => `${fixes(cwd, prompt)}\n${askBlock({ asks: ASKED, grounds: "The frame names none." })}` } }, { before: (worktree) => void signsThrough(worktree, refusesSubject(cut.subject)) });
     const { worktree, runDir } = on;
     await on.starts();
-    expect((await on.c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await on.c.chain(1, "stopped")).says).toContain("the signer refuses");
     expect(readsKept(runDir).blocks.length).toBe(1);
     await on.d.close();
     // The person took the refused records off and pushed the work by hand.
@@ -103,11 +103,11 @@ describe("the question of an inspector's undecided verdict, once a person merged
   it.each<[string, boolean]>([
     ["left loose in the worktree", false],
     ["put back, so what the daemon keeps is the only copy", true],
-  ])("whose commit a hook refused, with the inspection %s, is one step of the record, and the kept commit goes once a commit holds it; the mark ends it, also after the worktree and the branch are gone and the daemon started again (S17, S19, S23)", async (_what, back) => {
-    const on = await upTo(cut, { before: (worktree) => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), `if head -n 1 "$1" | grep -qxF "${cut.subject}"; then echo "the hook refuses" >&2; exit 1; fi`) });
+  ])("whose commit the signing program refused, with the inspection %s, is one step of the record, and the kept commit goes once a commit holds it; the mark ends it, also after the worktree and the branch are gone and the daemon started again (S17, S19, S23)", async (_what, back) => {
+    const on = await upTo(cut, { before: (worktree) => void signsThrough(worktree, refusesSubject(cut.subject)) });
     const { worktree, runDir } = on;
     await on.starts();
-    expect((await on.c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await on.c.chain(1, "stopped")).says).toContain("the signer refuses");
     expect([readsKept(runDir).blocks, JSON.stringify(readsKept(runDir).texts).includes(DOT)]).toEqual([[], true]);
     await on.d.close();
     if (back) nothingWritten(worktree);
@@ -191,7 +191,7 @@ async function left(pullRequest: "merged" | null, options: Partial<DaemonOptions
   const at = head(worktree);
   stores(runDir, { chain: { state: "stopped", says: "The build of phase 1 failed.", since: 1, stages: [{ kind: "build", round: 1, state: "failed", failure: "The commit was refused.", startedAt: 5, endedAt: 6, headlessId: null, refusals: 0, gate: null }] }, ...(pullRequest === null ? {} : { pullRequest: pull(at, "merged") }) });
   const blocks = addedBlocks("", withStageQuestion(withDecision("", { kind: "local", decided: "The name stays.", grounds: "The frame.", by: "crafter" }), ask(PORT)));
-  writeKept(runDir, id, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/${RECORD_FILE}`], cell: null, blocks, applied: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: "the hook refuses", then: { asks: null, stops: null } } satisfies KeptCommit);
+  writeKept(runDir, id, { stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/${RECORD_FILE}`], cell: null, blocks, reversals: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: "the signing program refuses", then: { asks: null, stops: null } } satisfies KeptCommit);
   const text = readFileSync(join(worktree, DIRECTORY, RECORD_FILE), "utf8");
   /** What a client's lists hold of the work item once a read of them ended. */
   const lists = async (c: Client) => {
@@ -302,7 +302,7 @@ describe("the commits Owlery makes for a question after the merge", () => {
 
 describe("a question of a kept commit that the person ended", () => {
   /** Has every commit of the repository refused. */
-  const refuses = (worktree: string): unknown => standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
+  const refuses = (worktree: string): unknown => signsThrough(worktree, REFUSES);
   /** What a person does once the work merged: the worktree and the branch go, whatever is loose in the worktree. */
   const cleansUp = (s: Awaited<ReturnType<typeof left>>): void => {
     git(s.repo, "worktree", "remove", "--force", s.worktree);
@@ -315,7 +315,7 @@ describe("a question of a kept commit that the person ended", () => {
 
   it.each<[string, boolean]>([
     ["", false],
-    [", where a hook refuses each commit of the record too", true],
+    [", where the signing program refuses each commit of the record too", true],
   ])("stays ended once the worktree and the branch are gone and the daemon started again%s (S19)", async (_what, refused) => {
     const s = await left("merged");
     if (refused) refuses(s.worktree);
@@ -357,7 +357,7 @@ describe("a question of a kept commit that the person ended", () => {
     expect(await waiting(s, (await s.start()).c)).toEqual([]);
   });
 
-  it("is still owed where nobody ended it and a hook refused its commit: the worktree gone with it, the step is shown again and written once the worktree stands (S21, S29)", async () => {
+  it("is still owed where nobody ended it and the signing program refused its commit: the worktree gone with it, the step is shown again and written once the worktree stands (S21, S29)", async () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => void said.mockRestore());
     const s = await left("merged");

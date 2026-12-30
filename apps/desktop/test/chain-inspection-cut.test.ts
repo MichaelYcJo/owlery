@@ -69,7 +69,7 @@ describe("an inspection whose commit was cut or refused", () => {
     const { c, worktree, starts } = await upTo(CLEARED, { options: { roleAdapter: adapter } });
     refuseOnce(worktree, CLEARED.subject);
     await starts();
-    expect((await c.chain(1, "stopped")).says).toBe(`The inspector's session failed: ${INSPECTION} was written and not committed: the hook refuses; the chain's next start makes that commit again before it starts any session.`);
+    expect((await c.chain(1, "stopped")).says).toBe(`The inspector's session failed: ${INSPECTION} was written and not committed: error: the signer refuses; the chain's next start makes that commit again before it starts any session.`);
     const before = started.length;
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");

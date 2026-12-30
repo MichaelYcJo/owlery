@@ -5,7 +5,7 @@
 // repository: the worktree made detached and locked at the tip, under the
 // folder of worktrees, with no hook of the repository; the commit of the
 // paths the judgment takes of what was changed in it, on the tip, with its
-// subject and its trailer and no ref; the worktree's removal; and the
+// subject and its trailer, no ref and no hook of the repository; the worktree's removal; and the
 // settle's worktrees a daemon left, listed for removal (A13). Which
 // paths the commit takes is `release-settle-judgment.test.ts`'s, and the
 // daemon's steps that run a judgment are `daemon-release-settle-judgment.test.ts`'s.
@@ -34,8 +34,8 @@ function write(repo: string, path: string, text: string): void {
  * A repository whose `main`, its tip, holds the policy root `docs` with three
  * documents, `1-a`, a work item's directory with a memo and a design, and
  * `work.txt`, and ignores each `.log` file; its checkout stands on `main` with
- * a file not tracked; and its `post-checkout` hook writes the file `hooked`
- * beside the repository.
+ * a file not tracked; and its `post-checkout` hook, and one its configuration
+ * names, each write the file `hooked` beside the repository.
  */
 const repository = world(() => {
   const { base, repo, root } = temporaryRepository();
@@ -50,6 +50,8 @@ const repository = world(() => {
   git(repo, "commit", "--quiet", "-m", "the release's work");
   write(repo, "loose.txt", "not tracked\n");
   standIn(join(repo, ".git/hooks/post-checkout"), `touch '${join(base, "hooked")}'`);
+  git(repo, "config", "hook.named.event", "post-checkout");
+  git(repo, "config", "hook.named.command", `touch '${join(base, "hooked")}'`);
   return { base, repo, root };
 });
 
@@ -142,6 +144,18 @@ describe("the judgment's commit", () => {
     expect(git(w.repo, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", commit).trim()).toBe("docs: settle the rule changes and the open rows of release 0.15.0\nno work item");
     expect(w.clone()).toEqual(before);
     expect(git(folder, "status", "--porcelain=v1", "--untracked-files=all")).toBe(status);
+  });
+
+  it("runs no hook of the repository, though the judgment's worktree is one a session wrote in and the commit's index is written there (S4)", async () => {
+    const w = await copied();
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    cleanups.push(() => removeSettleWorktree(w.reach, folder));
+    write(folder, "docs/a.md", "# A\n\nA rule.\n");
+    const ran = join(w.base, "ran");
+    for (const name of ["post-index-change", "pre-commit", "post-commit", "reference-transaction"]) standIn(join(w.repo, ".git/hooks", name), `echo ${name} >> '${ran}'`);
+    const made = await judgmentCommit(w.reach, { worktree: folder, tip: w.tip, version: "0.15.0", policyRoot: "docs", directories: DIRECTORIES });
+    expect(made.takes).toEqual(["docs/a.md"]);
+    expect(existsSync(ran) ? readFileSync(ran, "utf8") : "").toBe("");
   });
 
   it("adds each path it takes as itself, so a policy root whose name holds a pattern's character takes no path the pattern matches (H3)", async () => {

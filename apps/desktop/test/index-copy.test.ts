@@ -18,7 +18,7 @@ import { unmergedPaths } from "../src/daemon/merge-sides";
 import { readArchive } from "../src/daemon/worktree-archive";
 import { readLoss } from "../src/daemon/worktree-loss";
 import type { DiffSource } from "../src/shared/protocol-diff";
-import { hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
+import { gitThat, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -187,18 +187,17 @@ describe("the copy of an index", () => {
   });
 
   it("stands while git is at work and is gone once the limit ended that git", async () => {
-    const { base, repo, worktree, place } = await workItem();
+    const { base, worktree, place } = await workItem();
     const copies = copiesIn(base);
     stale(worktree, "kept.txt");
-    // Git runs the hook as it writes the copy it refreshed, so the hook holds the diff.
-    const hook = hangingProgram(cleanups, join(repo, ".git", "hooks", "post-index-change"), join(base, "hung.txt"));
+    const diff = gitThat(cleanups, base, `case " $* " in *" diff "*" --raw "*) true ;; *) false ;; esac`, "hang");
     setGitLimit(SHORT_LIMIT_MS);
     const read = sourceFiles(place, UNSTAGED).then(() => "answered", (error: Error) => error.message);
-    await until(() => (hook.hung().length === 1 ? true : undefined), "the hook that holds the diff");
+    await until(() => (diff.hung().length === 1 ? true : undefined), "the diff that hangs");
     expect(copies()).toHaveLength(1);
     expect(await read).toBe(notEnded("diff"));
     expect(copies()).toEqual([]);
-    expect(await hook.ended()).toBe(1);
+    expect(await diff.ended()).toBe(1);
   });
 
   it.each([

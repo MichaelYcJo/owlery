@@ -21,6 +21,7 @@ import { cleanups, client, daemon, recordIn, storedWorlds, withDirectory, withSt
 import { commitsIn, DEFAULT } from "./daemon-word-cases";
 import { BRANCH, named, settling } from "./release-settle-world";
 import { git, temporaryRepository } from "./repositories";
+import { signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 import { leastSpan } from "./timer-bounds";
 import { pause, until } from "./waits";
@@ -156,12 +157,12 @@ describe("a daemon with no client and an act under way (#2049, S9)", () => {
     const directory = withDirectory(item!);
     d.decided(item!.id, { ...DEFAULT });
     const before = commitsIn(item!.worktree);
-    const hook = held(made.base);
-    standIn(join(made.repo, ".git", "hooks", "pre-commit"), hook.body);
+    const signer = held(made.base);
+    signsThrough(made.repo, signer.body);
     c.send({ type: "reverseDecision", requestId: 1, workItemId: item!.id, decisionId: 1, message: "Not this." });
-    await hook.reached();
+    await signer.reached();
     await leaves(d, c, read.exits);
-    await staysUntil(read.exits, hook.go);
+    await staysUntil(read.exits, signer.go);
     expect(commitsIn(item!.worktree)).toBe(before + 1);
     expect(recordIn(directory)).not.toBeNull();
   });

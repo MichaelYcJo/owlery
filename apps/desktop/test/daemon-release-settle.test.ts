@@ -441,7 +441,7 @@ describe("the settle the daemon starts in a release's close", () => {
     afterEach(() => vi.unstubAllEnvs());
 
     /** That release at the tip `tip` pushes, beside the work item 2 a person gave Owlery to merge, on a daemon whose `git` refuses each call `pattern` matches. */
-    async function refusing(tip: (w: World) => void, pattern: string, more: { createdAt?: number; others?: string } = {}) {
+    async function refusing(tip: (w: World) => void, pattern: string, { input, ...more }: { createdAt?: number; others?: string; input?: string } = {}) {
       const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
       tip(w);
       w.set(`listed-${named(settleBranch("0.8.0", w.remoteAt(BRANCH)))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
@@ -449,7 +449,7 @@ describe("the settle the daemon starts in a release's close", () => {
       openInto(w, 1002);
       if (more.others !== undefined) w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(1002, "feat: work 1002", "open")}\n${more.others}\n`);
       const { fail, answers, refused } = refusingGit(w);
-      fail(pattern);
+      fail(pattern, input);
       const run = await w.start();
       const readsMore = async (): Promise<void> => {
         const reads = w.reads();
@@ -491,13 +491,13 @@ describe("the settle the daemon starts in a release's close", () => {
     });
 
     it.each([
-      ["the key that names the version files", "^cat-file --batch$"],
-      ["a version file", "^ls-tree -z --full-tree .*VERSION$"],
-    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern) => {
+      ["the key that names the version files", "^cat-file --batch$", "/config\\.json"],
+      ["a version file", "^ls-tree -z --full-tree .*VERSION$", undefined],
+    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern, input) => {
       const { run, answers, refused, readsMore } = await refusing(
         (w) => void versionTip(w, "0.8.0", true),
         pattern,
-        { others: pullLine(85, "feat: more work", "open") },
+        { others: pullLine(85, "feat: more work", "open"), input },
       );
       await run.release((release) => release.close?.says?.includes("#85") === true);
       await readsMore();

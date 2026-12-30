@@ -21,7 +21,7 @@ import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, head, status, write } from "./chain-work-item";
 import { git, writeStore } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -58,7 +58,7 @@ async function after(left: Left, { prefix, pullRequest = null, answers, ...optio
     const [mode = "", , blob = ""] = git(worktree, "ls-tree", "HEAD", "--", INSPECTION).trim().split(/\s/u);
     // Where the head owes nothing, the session had committed another text than the one that stands.
     const session = { mode, blob: left === "waits" ? blob : blob.replace(/^./u, (digit) => (digit === "0" ? "1" : "0")) };
-    const kept = { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/decisions.md`], cell: null, blocks: [], applied: [], subject: FAILED_STAGE_SUBJECT, trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: INSPECTION, entry: null, left: session }] };
+    const kept = { stage: { kind: "fix-pass", round: 1, startedAt: 5, refusals: 0 }, directory: DIRECTORY, head: at, texts: [], paths: [`${DIRECTORY}/decisions.md`], cell: null, blocks: [], reversals: [], subject: FAILED_STAGE_SUBJECT, trailers: ["A: b"], refused: null, then: { asks: null, stops: null }, back: [{ path: INSPECTION, entry: null, left: session }] };
     writeKept(stood.runDir, 1, kept as unknown as KeptCommit);
     // The put-back took the session's file out of the worktree before the commit could follow.
     if (left === "waits") rmSync(join(worktree, INSPECTION));
@@ -101,13 +101,13 @@ describe("a press that opens the pull request after a stage whose records the he
     expect(sent()).toEqual({ calls: ["create"], remote: [at], commits: [] });
   });
 
-  it("sends nothing while that commit cannot stand, with the worktree on no branch and then with a hook that refuses it at each press, and says what holds it", async () => {
+  it("sends nothing while that commit cannot stand, with the worktree on no branch and then with a signing program that refuses it at each press, and says what holds it", async () => {
     const { press, sent, worktree, branch } = await after("waits");
     git(worktree, "checkout", "--quiet", "--detach");
     expect(await press(1)).toEqual({ type: "error", requestId: 1, message: `Owlery does not open the pull request, since it first records what a stage whose commit still waits decided, asked or left to you, and could not now: the worktree is not on the branch ${branch}.` });
     git(worktree, "checkout", "--quiet", branch);
-    standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "commit-msg"), 'echo "the hook refuses" >&2; exit 1');
-    for (const requestId of [2, 3]) expect(await press(requestId)).toMatchObject({ type: "error", message: expect.stringMatching(/git did not commit it: .*the hook refuses, so it did not open the pull request\./u) as unknown });
+    signsThrough(worktree, REFUSES);
+    for (const requestId of [2, 3]) expect(await press(requestId)).toMatchObject({ type: "error", message: expect.stringMatching(/git did not commit it: .*the signer refuses, so it did not open the pull request\./u) as unknown });
     expect(sent()).toEqual({ calls: [], remote: [], commits: [] });
   });
 });

@@ -1,6 +1,6 @@
 // The forms of the blocks an agent leaves an act, closes a finding or a
-// comment, or hands over what it met outside its work with, as Owlery's own
-// texts show them to it, line by line. A prompt of the daemon is built from
+// comment, answers a reversal of the person's, or hands over what it met
+// outside its work with, as Owlery's own texts show them to it, line by line. A prompt of the daemon is built from
 // here, and `role-bundle-samples.test.ts` holds each form the role bundle's
 // texts show to a line here, and each line here to a text that shows it.
 //
@@ -37,11 +37,22 @@ const closesGiven = (item: ClosedItem): string[] => closesLines(item, `each plac
  */
 export const closesForm = (item: ClosedItem): string[] => ["```aicd", ...closesGiven(item), "```"];
 
-/** Each form, as its lines. The role bundle shows the first three. */
+/** The lines of the form a fix pass answers a reversal of the person's in, which `record-blocks.ts#REVERSAL_BLOCK` reads. */
+const REVERSAL_LINES: readonly string[] = [
+  "reversal: <the reversed decision's id>",
+  "verdict: <`applied <commit>` or `returned`>",
+  "answer: <for `returned`, what of it the tree does not hold and why, on one line>",
+];
+
+/** That form as the prompt of a fix pass shows it, in a fence of `aicd`. */
+export const REVERSAL_FORM: readonly string[] = ["```aicd", ...REVERSAL_LINES, "```"];
+
+/** Each form, as its lines. The role bundle shows the first four. */
 export const FORMS: readonly (readonly string[])[] = [
   ["leaves: <what the action is>", "how: <the command or the instructions that take it>", "grounds: <why it is the person's>"],
   ["met: <what happens, and to whom>", "costs: <one of the words below>", "how: <how a person comes to it>", "where: <one place or more in the tree, as `src/archive.ts:12-20`, `src/pane.ts`>", "shown: <`read`, or `run ` and the command that showed it>"],
   closesLines("finding", "each place a fix changed beyond the finding's own"),
+  REVERSAL_LINES,
   closesGiven("finding"),
   closesGiven("comment"),
 ];
