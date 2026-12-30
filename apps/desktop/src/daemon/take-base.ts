@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
 import { type CommitBounds, commitRunner } from "./bounded-git";
 import { holdsCommit, worktreeHead } from "./commit-reads";
+import { leftByPrograms } from "./git-programs";
 import { unmergedPaths } from "./merge-sides";
 import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { copySays } from "./taken-back-copies";
@@ -80,11 +81,12 @@ function takenSubject(base: string, branch: string): string {
   return `Merge branch '${base}' into ${branch}`;
 }
 
-/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. */
-function conflictSays(base: string, paths: readonly string[], back: TakenBack | null): string {
+/** The sentence of a merge of the base that stopped in conflict, which `mergeBase` took back, or could not: `back` is null where no merge stood under way to take back. `programs` are the paths whose merge program did not merge them outside the worktree, where the daemon's git starts it (`git-programs.ts`), and where a next try meets the same conflict. */
+function conflictSays(base: string, paths: readonly string[], back: TakenBack | null, programs: readonly string[]): string {
   const at = paths.map((path) => `\`${path}\``).join(", ");
-  if (back !== null && (back.failed !== null || back.copies.length > 0)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}`;
-  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again`;
+  const apart = programs.length === 0 ? "" : `. The program that git's configuration names to merge ${programs.map((path) => `\`${path}\``).join(", ")} did not merge ${programs.length === 1 ? "it" : "them"} outside the worktree, where Owlery starts one: merge the base in a terminal to have it run in the worktree`;
+  if (back !== null && (back.failed !== null || back.copies.length > 0)) return `Owlery's merge of \`${base}\` into the branch stopped in conflict at ${at}, and Owlery ${takenBackSays(back)}${back.failed === null ? "; a start of the chain tries the merge again" : ""}${apart}`;
+  return `Owlery took back its merge of \`${base}\` into the branch, which stopped in conflict at ${at}, so the branch stands as it did before; a start of the chain tries the merge again${apart}`;
 }
 
 /**
@@ -102,8 +104,8 @@ function conflictSays(base: string, paths: readonly string[], back: TakenBack | 
  * `conflict` is `leaves`, the merge stays under way with each path as git
  * marked it, for the crafter's pass on it (`merge-pass-stages.ts#mergeStage`),
  * and it gives the head before the merge, whole. Where git fails otherwise, a
- * merge under way is taken back the same way, as one a merge driver or a
- * signing program refused, and it throws one with git's words. Either sentence
+ * merge under way is taken back the same way, as one a signing program
+ * refused, and it throws one with git's words. Either sentence
  * names the copy where one stands, and says why where the merge could not be
  * taken back. A merge commit that stands once git ended, as one the bounds
  * ended between its commit and its exit, is given as made, and the merge git
@@ -125,7 +127,7 @@ export async function mergeBase(worktree: string, branch: string, base: TakenBas
   const unmerged = await unmergedPaths(worktree).catch((): string[] => []);
   if (unmerged.length > 0 && conflict === "leaves" && merged.ended === null && (await underWay(worktree)) === "a merge") return before;
   const back = (await underWay(worktree)) === "a merge" ? await takeMergeBack(worktree, kept) : null;
-  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back));
+  if (unmerged.length > 0) throw new ChainStop(conflictSays(base.name, unmerged, back, leftByPrograms(merged.said).filter((path) => unmerged.includes(path))));
   const failed = `Owlery's merge of \`${base.name}\` into the branch failed: ${merged.ended ?? (merged.said || `git merge exited with ${String(merged.code)}`)}`;
   throw new ChainStop(back === null || (back.failed === null && back.copies.length === 0) ? failed : `${failed}; Owlery ${takenBackSays(back)}`);
 }

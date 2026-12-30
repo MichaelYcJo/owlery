@@ -19,6 +19,12 @@
 //   main checkout and hands the program all it was given.
 // - A command of `core.fsmonitor` does not start: it would answer for the main
 //   checkout's files. Git's own monitor stays as the person set it.
+// - `merge.<driver>.driver` starts in `/` and not in the main checkout, since
+//   such a program can write the file it merges by its path, which in the main
+//   checkout is the person's own. What it needs of the tree it does not find
+//   there. Where it then fails, or says so and ends as if it had merged, the
+//   file is given git's own merge of the text and stays in conflict
+//   (`mergedApart`).
 // - The cleaning git starts by itself is off where `gc.recentObjectsHook` is
 //   set, which that cleaning would run.
 //
@@ -31,8 +37,8 @@
 // environment, as the hooks' do. `git-hooks.ts` reads the configuration once
 // for both, gives this module what it lists, and hands git the two answers. A
 // text conversion of a diff is turned off by an option (`git-past-settings.ts`).
-// A program that merges a file, and one that reaches a remote, still start in
-// the worktree.
+// A program that reaches a remote still starts in the worktree.
+import { randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,7 +49,7 @@ import { partialOf } from "./whole-file";
 export type Setting = readonly [key: string, value: string | null];
 
 /** The keys `startedElsewhere` reads, as git lists them: the section and the name in lower case. */
-const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|core\.fsmonitor|gc\.recentobjectshook)$/su;
+const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|merge\..*\.driver|core\.fsmonitor|gc\.recentobjectshook)$/su;
 
 /** Whether a setting of the key says anything of the programs git starts. */
 export const ofProgram = (key: string): boolean => READS.test(key);
@@ -54,7 +60,7 @@ export interface ProgramPlace {
   worktrees: readonly string[];
 }
 
-/** What git is given so that its programs start in the main checkout: the settings, and the variables the script of `starterOf` reads. */
+/** What git is given so that its programs start as the head of this file states: the settings, and the variables the script of `starterOf` reads. */
 export interface Elsewhere {
   settings: [key: string, value: string][];
   variables: Record<string, string>;
@@ -161,6 +167,86 @@ function programPath(value: string, place: ProgramPlace, home: string | undefine
   return inside === undefined ? path : `${place.main}${path.slice(inside.length)}`;
 }
 
+/** What opens the line that `mergedApart` writes to git's error output for a file its program did not merge. The path follows, to the line's end. */
+const UNMERGED = "Owlery: git's own merge of the text stands in the place of the program's for ";
+
+/** The files for which a merge of git's that printed `said` says that the program its configuration names did not merge them, each once, by its path from the worktree's top. */
+export const leftByPrograms = (said: string): string[] => [...new Set(said.split("\n").flatMap((line) => (line.startsWith(UNMERGED) ? [line.slice(UNMERGED.length)] : [])))];
+
+/** Where `mergedApart` makes its folder: the system's temporary folder, or `/tmp` where the first one's path holds a letter that a command could read as another thing than a letter of a path. */
+const apartIn = (): string => (/^\/[\w./+-]*$/u.test(tmpdir()) ? tmpdir() : "/tmp");
+
+/**
+ * The command of a `merge.<driver>.driver` that has the program `command` start
+ * in `/`. Git hands a program three files at the worktree's top by their
+ * names, and takes the merge from the second. The program is given copies of
+ * them, by full paths, in a folder made for this one merge below the system's
+ * temporary folder. The folder's path holds no letter that needs a quote, so it
+ * reads alike wherever the command names a file, and the files a program makes
+ * beside the one it merges go with the folder.
+ *
+ * The program's merge is taken where it ended with 0, and where it ended with
+ * a conflict it marked in the file. Otherwise the file gets git's own merge of
+ * the text, with both sides marked where they meet, and stays in conflict,
+ * also where the sides do not meet, since the program and not the text says
+ * whether they fit. A file that is no text stays as the branch holds it, as
+ * git leaves one. That holds for a program that failed or crashed, for a
+ * command `sh` cannot read, and for one that ended with 0, wrote to its error
+ * output and left one side as it stood, or an empty file: a command such as
+ * `sh merge.sh %A %B || true` hides that its script was not found, and the
+ * other side would be lost with no word. A command that hides it and says
+ * nothing is taken at its word, as git takes it.
+ *
+ * A git that is ended at its limit takes none of its three files away, so the
+ * command does, with its folder.
+ *
+ * What the program prints goes to git's error output, since the output of a
+ * `git merge-tree` is what the daemon reads its answer from.
+ */
+function mergedApart(command: string, place: ProgramPlace, home: string | undefined): string {
+  const at = `${apartIn()}/owlery-merge-${randomBytes(8).toString("hex")}`;
+  const apart = moved(command, place, home, true).replace(/%[%OAB]/gu, (each) => (each === "%%" ? each : `${at}/${each}`));
+  const [program, own, said] = [`${at}/%A`, "%A", `${at}/said`];
+  return `owlery_ran=
+owlery_ours=%X owlery_base=%S owlery_theirs=%Y
+[ "$owlery_ours" != '%%X' ] || { owlery_ours=HEAD owlery_base=base owlery_theirs=theirs; }
+owlery_ends() {
+  trap - EXIT
+  cat ${said} >&2 2>/dev/null
+  if [ "$owlery_ran" = ended ]; then
+    rm -rf ${at} %O %A %B
+    exit 143
+  fi
+  owlery_takes=
+  if [ -n "$owlery_ran" ] && [ -f ${program} ]; then
+    if [ "$owlery_ran" -eq 0 ]; then
+      { [ -s ${said} ] && { [ ! -s ${program} ] || cmp -s ${program} ${own} || cmp -s ${program} %B; }; } || owlery_takes=yes
+    elif [ "$owlery_ran" -le 128 ] && ! cmp -s ${program} ${own}; then
+      LC_ALL=C grep -q '^<\\{%L\\}' ${program} && owlery_takes=yes
+    fi
+  fi
+  if [ -n "$owlery_takes" ]; then
+    cat ${program} >${own} || owlery_ran=129
+  else
+    printf '\\n%%s%%s\\n' ${quoted(UNMERGED)} %P >&2
+    owlery_ran=1
+    git merge-file --marker-size=%L -L "$owlery_ours" -L "$owlery_base" -L "$owlery_theirs" ${own} %O %B >&2
+    [ $? -ne 128 ] || owlery_ran=129
+  fi
+  rm -rf ${at}
+  exit "$owlery_ran"
+}
+trap owlery_ends EXIT
+trap 'owlery_ran=ended; exit 143' HUP INT TERM
+mkdir -m 700 ${at} && cp %O %A %B ${at}/ || exit 1
+(
+cd / || exit 1
+${apart}
+) >&2 2>${said}
+owlery_ran=$?
+exit 0`;
+}
+
 /** The formats of a signature git knows, by the name that stands in the setting of the program that makes one. */
 const FORMATS = ["openpgp", "x509", "ssh"] as const;
 
@@ -210,6 +296,10 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
     given.settings.push([`gpg.${format}.program`, starterOf(format)]);
     Object.assign(given.variables, { [STARTS_AT]: place.main, [variableOf(format)]: program });
   }
+  for (const [name, command] of last) {
+    if (/^merge\..*\.driver$/su.test(name) && command !== null && command !== "") given.settings.push([name, mergedApart(command, place, home)]);
+  }
+
   const key = last.get("gpg.ssh.defaultkeycommand") ?? "";
   // Git splits this command into its words itself and starts it with no shell.
   if (key.trim() !== "") given.settings.push(["gpg.ssh.defaultKeyCommand", `sh -c 'cd "$0" && exec "$@"' ${quoted(place.main)} ${moved(key, place, home)}`]);

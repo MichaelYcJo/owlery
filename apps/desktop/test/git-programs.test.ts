@@ -2,8 +2,9 @@
 // Where the programs git's configuration names run, at a git Owlery starts in
 // a linked worktree and at the making of one (`src/daemon/git-programs.ts`,
 // #314): one that changes a file and one that signs run as the main checkout
-// holds them, one that watches the files does not start, and a filter that
-// fails is told. Each case runs git in a copy of one repository whose scripts
+// holds them, one that watches the files does not start, a filter that
+// fails is told, and one that merges a file starts where nothing of the tree is
+// found and leaves a conflict where it cannot merge. Each case runs git in a copy of one repository whose scripts
 // a stage wrote anew in the worktree, and shows with a git of its own that
 // git runs the stage's. The folders' names hold a space, both quotes and a
 // percent sign. The reading of the configuration that this rule shares with
@@ -23,6 +24,8 @@ import { changeIndex } from "../src/daemon/index-acts";
 import { makeSettleWorktree } from "../src/daemon/release-settle-worktree";
 import { commitRecords } from "../src/daemon/stage-commit";
 import { lookInside } from "../src/daemon/submodule-look";
+import { unmergedPaths } from "../src/daemon/merge-sides";
+import { testMerge } from "../src/daemon/merge-tree";
 import { mergeBase } from "../src/daemon/take-base";
 import { git as gitText } from "../src/daemon/worktree-git";
 import { removeWorktree } from "../src/daemon/worktree-loss";
@@ -31,6 +34,7 @@ import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
 import { git, temporaryRepository, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { adds, commits, initializes, library, put, SUB } from "./submodule-worktrees";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -50,6 +54,7 @@ function scripts(folder: string, who: string): void {
   put(folder, "scripts/clean", `${notes("clean")}\nsed 's/plain/stored-by-${who}/'\n`);
   put(folder, "scripts/smudge", `${notes("smudge")}\nsed 's/stored-by-[a-z]*/plain/'\n`);
   put(folder, "Stored.pm", `open(my $marks, ">>", $ENV{OWLERY_CASE_MARKS}); print $marks "${who} module\\n"; close($marks); 1;\n`);
+  put(folder, "scripts/merge", `${notes("merge")}\ncat "$2" "$3" > "$2.t" && mv "$2.t" "$2"\n`);
   // Git names the file that holds the commit last, and reads the signature from the file beside it.
   standIn(join(folder, "scripts/sign"), `${notes("sign")}\nfor made; do :; done\necho 'signed by ${who}' > "$made.sig"`);
 }
@@ -86,6 +91,15 @@ async function item(settings: Record<string, string> = {}) {
   return { ...on, sets, ran };
 }
 type Item = Awaited<ReturnType<typeof item>>;
+
+/** Puts a stand-in that does `body` in the folder `bin`, which the case's `PATH` then opens with. */
+function onPath(bin: string, name: string, body: string): void {
+  mkdirSync(bin, { recursive: true });
+  standIn(join(bin, name), body);
+  const path = process.env.PATH ?? "";
+  process.env.PATH = `${bin}:${path}`;
+  cleanups.push(() => void (process.env.PATH = path));
+}
 
 /** The filter whose programs are scripts of the tree, named by relative paths. */
 const FILTER = { "filter.f.clean": "sh scripts/clean %f", "filter.f.smudge": "sh scripts/smudge %f" };
@@ -231,6 +245,179 @@ describe("a program of the tree that a stage wrote anew", () => {
   });
 });
 
+/** A path that a shell and a git that prints it each quote. */
+const MET = `한 글/it's "one" 50%.txt`;
+
+/** An item whose branch and base each changed the file at `MET`, which git's attributes give the program `m.1` that `driver` starts, with the base's commit. */
+async function meeting(driver: string, { shared = "shared\n", ours = "ours\n", theirs = "theirs\n" } = {}) {
+  const on = await item();
+  put(on.repo, ".gitattributes", "*.txt merge=m.1\n");
+  put(on.repo, MET, shared);
+  commits(on.repo, "the file");
+  git(on.worktree, "merge", "--quiet", "--ff-only", "main");
+  put(on.worktree, MET, ours);
+  git(on.worktree, "commit", "--quiet", "-m", "ours", "--", MET);
+  put(on.repo, MET, theirs);
+  const base = commits(on.repo, "theirs");
+  on.sets({ "merge.m.1.driver": driver });
+  // The folder of a merge's files stands below one of the case's own, so what is left there is this case's.
+  const temporary = realpathSync(mkdtempSync(join(tmpdir(), "owlery-meeting-")));
+  const outer = process.env.TMPDIR;
+  process.env.TMPDIR = temporary;
+  cleanups.push(() => {
+    if (outer === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = outer;
+    rmSync(temporary, { recursive: true, force: true });
+  });
+  const merges = (conflict: "takes back" | "leaves" = "leaves", bounds = {}) => mergeBase(on.worktree, BRANCH, { name: "main", commit: base }, [TRAILER], bounds, conflict);
+  /** The tree of the merge as git makes it by itself. */
+  const byGit = (): string => git(on.worktree, "merge-tree", "--write-tree", BRANCH, base).trim();
+  /** What a merge may not leave: a change of the main checkout, a file git does not track in the worktree, and a file in the temporary folder. */
+  const left = () => [git(on.repo, "status", "--porcelain"), git(on.worktree, "ls-files", "--others"), ...readdirSync(temporary)];
+  return { ...on, commit: base, merges, byGit, left, tests: () => testMerge(on.worktree, BRANCH, base), reads: () => readFileSync(join(on.worktree, MET), "utf8") };
+}
+const NOTHING_LEFT = ["", ""];
+
+/** The file with both sides marked, whatever names the sides carry. */
+const bothMarked = (ours = "ours\n", theirs = "theirs\n"): unknown => expect.stringMatching(new RegExp(`^<{7} \\S+\n${ours}={7}\n${theirs}>{7} \\S+\n$`, "u"));
+
+describe("a program that merges a file", () => {
+  it("does not run as a stage left it: the test of a merge and the merge of the base find a conflict, with both sides marked in the file, and git asked in the worktree merges it again with the program (S38)", async () => {
+    const on = await meeting("sh scripts/merge %O %A %B");
+    on.byGit();
+    expect(on.ran()).toEqual(["stage merge"]);
+    const before = git(on.worktree, "rev-parse", "HEAD").trim();
+    expect(await on.tests()).toEqual({ merges: false, paths: [MET] });
+    expect(await on.merges()).toBe(before);
+    expect([on.ran(), on.reads(), await unmergedPaths(on.worktree), on.left()]).toEqual([[], bothMarked(), [`"${MET.replaceAll('"', '\\"')}"`], NOTHING_LEFT]);
+    git(on.worktree, "checkout", "--merge", "--", MET);
+    expect([on.ran(), on.reads()]).toEqual([["stage merge"], "ours\ntheirs\n"]);
+  });
+
+  it("runs as the main checkout holds it where it is named by its full path in the worktree, and its merge is taken (S34, S38)", async () => {
+    const on = await meeting("true");
+    on.sets({ "merge.m.1.driver": `sh '${join(on.worktree, "scripts/merge").replaceAll("'", "'\\''").replaceAll("%", "%%")}' %O %A %B` });
+    expect([await on.tests(), await on.merges()]).toEqual([{ merges: true }, null]);
+    expect([on.ran(), on.reads(), on.left()]).toEqual([["main merge"], "ours\ntheirs\n", NOTHING_LEFT]);
+  });
+
+  it.each<[string, string]>([
+    ["is not installed", "owl-is-not-there %O %A %B"],
+    ["is a script of the tree, whose failure the command hides", "sh scripts/merge %O %A %B || true"],
+    ["is a script of the tree that is to write the file anew, whose failure the command hides", "sh scripts/merge %O %A %B > %A || true"],
+    ["is a script of the tree found by the top git gives", 'sh "$(git rev-parse --show-toplevel)/scripts/merge" %O %A %B'],
+    ["is a module of the tree", "perl -I. -MStored -e 1 %A"],
+    ["took the base's side and then needed the tree", "cp %B %A; sh scripts/merge %O %A %B"],
+    ["writes the file by its path", "cat %A %B > %P"],
+    ["writes the file by its path, whose failure the command hides", "cat %A %B > %P; true"],
+    ["wrote a part of the file and crashed", "echo part > %A; sh -c 'kill -9 $$'"],
+    ["took the file away", "rm %A"],
+    ["is named by a command the shell cannot read", "sh scripts/merge 'of %A"],
+    ["ends with a conflict it did not mark", "echo neither > %A; false"],
+  ])("leaves a conflict with both sides marked where it %s (S38)", async (_, driver) => {
+    const on = await meeting(driver);
+    expect(await on.tests()).toEqual({ merges: false, paths: [MET] });
+    expect(await on.merges()).not.toBeNull();
+    expect([on.reads(), on.ran(), on.left()]).toEqual([bothMarked(), [], NOTHING_LEFT]);
+    expect(git(on.worktree, "ls-files", "--unmerged", "--", MET).trim().split("\n")).toHaveLength(3);
+  });
+
+  it("leaves the file in conflict where it failed and git's own merge of the text has nothing to mark, with both sides' changes in it, and a file that is no text as the branch holds it (S38)", async () => {
+    const apart = await meeting("false", { shared: "1\n2\n3\n4\n5\n", ours: "one\n2\n3\n4\n5\n", theirs: "1\n2\n3\n4\nfive\n" });
+    expect([await apart.tests(), await apart.merges() !== null, apart.reads()]).toEqual([{ merges: false, paths: [MET] }, true, "one\n2\n3\n4\nfive\n"]);
+    const binary = await meeting("false", { ours: "a\0b\n", theirs: "c\0d\n" });
+    expect([await binary.tests(), await binary.merges() !== null, binary.reads()]).toEqual([{ merges: false, paths: [MET] }, true, "a\0b\n"]);
+  });
+
+  it("names the program's files in the sentence of a merge that is taken back, with how the person has it run", async () => {
+    const on = await meeting("sh scripts/merge %O %A %B");
+    // git writes a path with a quote in it in a form of its own, so the case takes a plain one.
+    put(on.repo, "plain.txt", "theirs\n");
+    const base = commits(on.repo, "a file of both");
+    put(on.worktree, "plain.txt", "ours\n");
+    git(on.worktree, "add", "plain.txt");
+    git(on.worktree, "commit", "--quiet", "-m", "a file of both", "--", "plain.txt");
+    await expect(mergeBase(on.worktree, BRANCH, { name: "main", commit: base }, [TRAILER])).rejects.toThrow("tries the merge again. The program that git's configuration names to merge `plain.txt` did not merge it outside the worktree, where Owlery starts one: merge the base in a terminal to have it run in the worktree");
+    expect([on.reads(), on.left()]).toEqual(["ours\n", NOTHING_LEFT]);
+  });
+
+  it.each<[string, string, { ours?: string }?]>([
+    ["keeps the branch's side", "true"],
+    ["takes the base's side", "cp %B %A"],
+    ["is a lock file's, found through PATH, and writes the merge beside the file first", "owl-locks --marks %L --at %P %O %A %B"],
+    ["is named inside the text of a shell of its own", `sh -c 'cat "%A" %B > "%A".new && mv %A.new "%A"'`],
+    ["ends in a comment", "cat %B >> %A # it's the base's"],
+    ["warns and merges", "echo a warning >&2; cat %B >> %A"],
+  ])("merges as at git itself where it stands outside the tree and %s (S38)", async (_, driver) => {
+    const on = await meeting(driver);
+    onPath(join(on.base, "bin"), "owl-locks", 'echo "locks $2 $4" >> "$OWLERY_CASE_MARKS"\n[ -f "$5" ] && cat "$6" "$7" > "$6.tmp" && mv "$6.tmp" "$6"');
+    const tree = on.byGit();
+    const asked = on.ran();
+    expect([await on.tests(), await on.merges(), on.ran()]).toEqual([{ merges: true }, null, asked]);
+    expect([git(on.worktree, "rev-parse", "HEAD^{tree}").trim(), on.left()]).toEqual([tree, NOTHING_LEFT]);
+    if (driver.startsWith("owl-locks")) expect(asked).toEqual([`locks 7 ${MET}`]);
+  });
+
+  it("leaves the conflict it marked itself, as at git itself, and what it prints is no part of the answer the daemon reads (S38)", async () => {
+    const on = await meeting("echo merging; git merge-file --marker-size=%L -L mine -L before -L yours %A %O %B");
+    expect([await on.tests(), await on.merges() !== null, on.reads()]).toEqual([{ merges: false, paths: [MET] }, true, "<<<<<<< mine\nours\n=======\ntheirs\n>>>>>>> yours\n"]);
+  });
+
+  it("merges what two sides share by the program its `recursive` names, as at git itself, and by git's own merge where that one is a script of the tree (S38)", async () => {
+    const on = await meeting("true");
+    // Each side merges the other's commit its own way, so the two share two commits, which git merges first.
+    git(on.worktree, "merge", "--quiet", "--no-edit", on.commit);
+    git(on.repo, "-c", "merge.m.1.driver=cp %B %A", "merge", "--quiet", "--no-edit", `${BRANCH}^1`);
+    put(on.worktree, MET, "ours, later\n");
+    git(on.worktree, "commit", "--quiet", "-m", "ours, later", "--", MET);
+    put(on.repo, MET, "theirs, later\n");
+    const base = commits(on.repo, "theirs, later");
+    expect(git(on.worktree, "merge-base", "--all", BRANCH, base).trim().split("\n")).toHaveLength(2);
+    const notes = (what: string): string => `{ echo '${what}:'; cat %O %A %B; } >> "$OWLERY_CASE_MARKS"; cat %O >> %A`;
+    on.sets({ "merge.m.1.driver": notes("both"), "merge.m.1.recursive": "older", "merge.older.driver": notes("shared") });
+    const tree = git(on.worktree, "merge-tree", "--write-tree", BRANCH, base).trim();
+    const asked = on.ran();
+    expect(asked).toEqual(expect.arrayContaining(["both:", "shared:"]));
+    const merges = () => mergeBase(on.worktree, BRANCH, { name: "main", commit: base }, [TRAILER], {}, "leaves");
+    const before = git(on.worktree, "rev-parse", "HEAD").trim();
+    expect([await merges(), git(on.worktree, "rev-parse", "HEAD^{tree}").trim(), on.ran()]).toEqual([null, tree, asked]);
+    git(on.worktree, "reset", "--quiet", "--keep", before);
+    on.sets({ "merge.older.driver": "sh scripts/merge %O %A %B" });
+    expect([await merges(), on.ran().filter((line) => line.startsWith("stage")), on.left()]).toEqual([null, [], NOTHING_LEFT]);
+    // The shared state holds both sides marked, which the program is given as what the two had.
+    expect(on.reads()).toMatch(/^ours, later\n<{9} (?:.|\n)*={9}\n(?:.|\n)*>{9} /u);
+  });
+
+  it("is ended with the merge, which leaves no file of its own in the worktree or in the temporary folder (S38)", async () => {
+    const on = await meeting(`echo started >> "$OWLERY_CASE_MARKS"; sleep 600`);
+    const ends = new AbortController();
+    const merging = on.merges("takes back", { ended: ends.signal });
+    merging.catch(() => undefined);
+    await until(() => (on.ran().length > 0 ? true : undefined), "the program to start");
+    ends.abort();
+    await expect(merging).rejects.toThrow("Owlery's merge of `main` into the branch failed: the commit was ended");
+    expect([on.reads(), on.left()]).toEqual(["ours\n", NOTHING_LEFT]);
+  });
+
+  it("is given its files in a folder whose path needs no quote, also where the temporary folder's does", async () => {
+    const on = await meeting("sh -c 'cat %A %B > %A.new && mv %A.new %A'");
+    const spaced = join(process.env.TMPDIR ?? "", "a folder");
+    mkdirSync(spaced);
+    process.env.TMPDIR = spaced;
+    expect([await on.tests(), await on.merges(), on.reads(), readdirSync(spaced)]).toEqual([{ merges: true }, null, "ours\ntheirs\n", []]);
+  });
+
+  it("leaves both sides marked by plain names at a git that gives a program no names of the sides", async () => {
+    const on = await meeting("false");
+    const [[, value] = ["", ""]] = startedElsewhere([["merge.m.1.driver", "false"]], { main: "/", worktrees: [] }, undefined).settings;
+    for (const [file, text] of [["o", "shared\n"], ["a", "ours\n"], ["b", "theirs\n"]] as const) put(on.base, file, text);
+    // As git 2.39 fills the command: what it does not know stays as it is written.
+    const filled = value.replace(/%[%OABLP]/gu, (each) => ({ "%%": "%", "%O": "o", "%A": "a", "%B": "b", "%L": "7", "%P": "'a.txt'" })[each] ?? each);
+    expect(() => execFileSync("sh", ["-c", filled], { cwd: on.base, stdio: "ignore" })).toThrow();
+    expect(readFileSync(join(on.base, "a"), "utf8")).toBe("<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> theirs\n");
+  });
+});
+
 describe("a filter that fails", () => {
   it("fails git with git's words and nothing staged where the main checkout does not hold its script, though the configuration marks it not required, and works once the main checkout holds it (S35)", async () => {
     const on = await item({ "filter.f.clean": "sh scripts/new" });
@@ -285,13 +472,9 @@ describe("a program outside the tree", () => {
   it("stores, writes out and signs as at git itself: a store of large files that git starts once, and a signing program, each found through PATH (S36)", async () => {
     const on = await item();
     const bin = join(on.base, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "store.pl"), STORE);
-    standIn(join(bin, "owl-store"), `exec perl '${join(bin, "store.pl").replaceAll("'", "'\\''")}'`);
-    standIn(join(bin, "owl-signs"), 'for made; do :; done\necho "signed from the path" > "$made.sig"');
-    const path = process.env.PATH ?? "";
-    process.env.PATH = `${bin}:${path}`;
-    cleanups.push(() => void (process.env.PATH = path));
+    put(bin, "store.pl", STORE);
+    onPath(bin, "owl-store", `exec perl '${join(bin, "store.pl").replaceAll("'", "'\\''")}'`);
+    onPath(bin, "owl-signs", 'for made; do :; done\necho "signed from the path" > "$made.sig"');
     on.sets({ ...SIGNS, "gpg.ssh.program": "owl-signs", "filter.f.process": "owl-store", "filter.f.clean": "false", "filter.f.smudge": "false", "filter.f.required": "true" });
     put(on.worktree, "big.md", "large\n");
     git(on.worktree, "add", "big.md");
