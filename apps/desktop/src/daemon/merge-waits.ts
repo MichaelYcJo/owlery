@@ -71,9 +71,9 @@ export const routeCommit = (route: string, why: string, word: boolean): RefusedC
  * waits for nothing of it: of the branch's new name, `renamed`, without which
  * the head holds no inspection of the work item, and which leaves out no word
  * of the person's that waits beside it (`RefusedCommit.lapses`); or of the
- * person's words that the last read of the merge counted as waiting for a
- * commit (`counted`) and that wait for one still (`words`), by the first of
- * them. The merge waits for no commit of an answer to a question.
+ * person's words that the merge waits for the commit of (`counted`, as
+ * `daemon-word.ts#WordSubject.refusedOf` counts them) and that wait for one
+ * still (`words`), by the first of them. The merge waits for no commit of an answer to a question.
  */
 export function wordsRefused(why: string, renamed: string | null, words: { reversed: readonly number[]; taken: readonly number[] }, counted: RecordHold | undefined): RefusedCommit | null {
   if (renamed !== null) return { of: `branch ${renamed}`, what: `the branch's new name ${renamed} in its routing.md`, why, ...(words.reversed.length + words.taken.length === 0 ? {} : { lapses: false }) };

@@ -359,14 +359,14 @@ describe("the chain command", () => {
     closeFinding(on.repo, record, 1, `fixed ${fix}`);
     expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the round record at ${record} differs from the committed one at line 18: ${RULE}`)}\n` });
     writeFileSync(join(on.repo, record), committed);
-    // A record commit the hook refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
+    // A record commit the signer refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
     const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
     refuseOnce(on.repo, "chore: record the fix pass of round 1", `ln -sf nowhere '${join(on.repo, record)}'`);
-    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; Owlery could not write the round record at ${record} back as committed (Owlery writes no record at ${record}: a link stands at that path, and a record is a file of its own.), ${again}`)}\n` });
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: error: the signer refuses; Owlery could not write the round record at ${record} back as committed (Owlery writes no record at ${record}: a link stands at that path, and a record is a file of its own.), ${again}`)}\n` });
     rmSync(join(on.repo, record));
     writeFileSync(join(on.repo, record), committed);
     refuseOnce(on.repo, "chore: record the fix pass of round 1");
-    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, ${again}`)}\n` });
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: error: the signer refuses; the round record at ${record} stands as committed again, ${again}`)}\n` });
     expect([read(join(on.repo, record)), status(on.repo)]).toEqual([committed, []]);
     expect(head(on.repo)).toBe(fixed);
     expect(await on.said(["fix-pass", passed, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });

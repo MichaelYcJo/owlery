@@ -10,9 +10,9 @@
 // (`pr-check/lib/config.py#hotfix_prefix`), since the app ships none of
 // `pr-check/`, and the cases of both readers read the same inputs
 // (`test/hotfix-prefix-cases.ts`).
-import { execFile } from "node:child_process";
 import { ROOT } from "../shared/protocol-repository";
 import { jsonType, topKeyCount } from "./accepted-inspectors";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The key of the records root's `config.json` that holds the prefix. */
@@ -120,13 +120,10 @@ export async function basePrefix(folder: string, baseBranch: string | null): Pro
 export async function fileAtName(worktree: string, name: string, path: string): Promise<{ commit: string; text: string | null } | null> {
   if (/[\r\n]/u.test(name)) return null;
   const printed = await new Promise<Buffer>((resolve, reject) => {
-    const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${name}^{commit}\n${name}^{commit}:${path}\n` }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr.toString("utf8").trim() || error.message).split("\n")[0] ?? ""));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#start`).
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(`${name}^{commit}\n${name}^{commit}:${path}\n`);
   });
   const objects: { name: string; type: string; bytes: Buffer }[] = [];
   let at = 0;

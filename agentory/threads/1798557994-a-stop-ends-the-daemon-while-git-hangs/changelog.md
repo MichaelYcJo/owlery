@@ -14,5 +14,5 @@ Issue #2156, its first part. Git can hang, as on a file it has to read that neve
 - Where the folder itself does not answer at all, as one on a network drive that is gone, the background process can still hang and has to be ended with "Force Quit" in Activity Monitor (#2173).
 - A git that hangs while Owlery is open still holds up what waits for it: for ten minutes, or for a few reads until Owlery restarts.
 - The first quit or restart after this update still stops the older process, which can hang as before.
-- A few reads of git, such as the one of a file you staged in a work item you archive, can still be left running where they hang.
+- A git that reads a work item's records from its branch, as where the work item's folder is gone, can still be left running where it hangs.
 - Where Owlery had to cut something, a lock file of git's can be left in the repository. Git then names the lock file at your next commit.

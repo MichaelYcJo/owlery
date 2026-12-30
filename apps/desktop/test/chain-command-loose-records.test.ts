@@ -3,7 +3,7 @@
 // the worktree has it (`src/daemon/loose-records.ts#whyNoCommandOver`):
 // `start` and `owed` are refused, write no prompt and leave the record as it
 // stands, and the commands that record a role's answer are not, so an answer
-// whose commit a hook refused is recorded by its own command again. Each case
+// whose commit a signing program refused is recorded by its own command again. Each case
 // runs the command in a temporary repository, in the case's own process. No
 // case starts an agent.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -46,7 +46,7 @@ describe("the chain command over a loose record", () => {
     expect(read(join(on.repo, recordOf(1)))).toBe("What a person wrote.\n");
   });
 
-  it("records a verdict whose commit a hook refused by the same `inspect` again, once, while `owed` is refused over it (L5 of #2054)", async () => {
+  it("records a verdict whose commit a signing program refused by the same `inspect` again, once, while `owed` is refused over it (L5 of #2054)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read((await on.said(["owed"])).prompt))))]);
@@ -54,7 +54,7 @@ describe("the chain command over a loose record", () => {
     const given = givenInspection(read((await on.said(["owed"])).prompt));
     const inspect = ["inspect", on.answer("inspection-1.md", runSection(given)), "--inspected-by", "agent-inspector", "--model", "owl-large"];
     refuseOnce(on.repo, "chore: record the inspector's verdict");
-    expect((await on.run(inspect)).err).toContain("the hook refuses");
+    expect((await on.run(inspect)).err).toContain("error: the signer refuses");
     expect(status(on.repo)).toEqual([expect.stringContaining(INSPECTION)]);
     expect((await on.run(["owed"])).err).toContain(says(INSPECTION));
     expect(await on.said(inspect)).toMatchObject({ recorded: "inspection", run: 1, verdict: "cleared" });

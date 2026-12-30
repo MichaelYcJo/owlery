@@ -164,7 +164,7 @@ function mergeGh(base: string) {
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
+      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git -c commit.gpgsign=false commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
       '      if [ -e "$d/base-again-fails-$n" ]; then rm -f "$d/base-again-fails-$n"; echo "HTTP 502" >&2; exit 1; fi',
       '      if [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; rm -f "$d/base-again-$n"; exit 0; fi',
       '    fi',

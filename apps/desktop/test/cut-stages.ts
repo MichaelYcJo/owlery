@@ -166,10 +166,10 @@ export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settl
     const [records, file] = [join(made.base, "cut"), join(made.base, "cut.json")];
     refuseOnce(worktree, cut.subject, `cp -R '${join(worktree, DIRECTORY)}' '${records}'; cp '${keptAt(runDir)}' '${file}'`);
     await on.starts();
-    expect((await on.c.chain(1, "stopped")).says).toContain("the hook refuses");
+    expect((await on.c.chain(1, "stopped")).says).toContain("error: the signer refuses");
     await on.d.close();
-    // What the refusal then wrote into the kept commit goes with the copy the hook took before it.
-    expect(readsKept(runDir)).toMatchObject({ refused: "the hook refuses" });
+    // What the refusal then wrote into the kept commit goes with the copy the signing program took before it.
+    expect(readsKept(runDir)).toMatchObject({ refused: "error: the signer refuses" });
     rmSync(join(worktree, DIRECTORY), { recursive: true });
     cpSync(records, join(worktree, DIRECTORY), { recursive: true });
     cpSync(file, keptAt(runDir));

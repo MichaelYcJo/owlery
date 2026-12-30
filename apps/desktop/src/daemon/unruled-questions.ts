@@ -208,7 +208,7 @@ export class UnruledQuestionsSubject {
    * head whether the branch holds it, and lets it go then. It does nothing
    * where nothing is owed and nothing kept, where the worktree is gone, while the chain, a session, a pane's stage or another act
    * holds the worktree, which the next pass asks again, and before the wait
-   * after a failed try is over (`word-tries.ts#tryDue`). A commit git or a hook
+   * after a failed try is over (`word-tries.ts#tryDue`). A commit git
    * refuses leaves the blocks written, so they are owed no more, and the log
    * says why.
    */

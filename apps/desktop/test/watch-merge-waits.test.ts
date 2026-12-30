@@ -10,9 +10,9 @@
 // in `merge-waits.test.ts` and `pull-request-watch.test.ts`, a head that moved
 // in the merge's turn in `watch-merge.test.ts`, and reads that failed for an
 // hour in `watch-merge-unread.test.ts`.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { recordHoldOf } from "../src/daemon/chain/says";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
@@ -29,7 +29,7 @@ import { onOwlChain } from "./daemon-route-commit-cases";
 import { PROOFER } from "./daemon-run";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
 import { cleanups, failingGit, urlOf, watching } from "./watch-merge-cases";
 
@@ -96,31 +96,29 @@ describe("the wait for the route's commit (S7)", () => {
     takesMerges(w);
     expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toEqual({ type: "done", requestId: 1 });
   };
-  /** The daemon on a commit it owes the first work item, by what `owes` does, the change of its route where none is given, which a hook refuses with the words given, and the hook, with the runs it noted. Where `held`, each run of it waits until the case lets it go on (`lets`). */
+  /** The daemon on a commit it owes the first work item, by what `owes` does, the change of its route where none is given, which the program that signs commits refuses with the words given, what turns the signing off, and the runs of the program. Where `held`, each run of it waits until the case lets it go on (`lets`). */
   async function refusing(words: string, more: Parameters<typeof watching>[4] = {}, held = false, owes: (w: World) => Promise<void> = reroutes) {
     const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { ...TRIES, ...more });
     await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
-    const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
-    const [ran, said, waits] = [join(w.made.base, "hook-ran"), join(w.made.base, "hook-says"), join(w.made.base, "hook-waits")];
+    const [ran, said, waits] = [join(w.made.base, "signer-ran"), join(w.made.base, "signer-says"), join(w.made.base, "signer-waits")];
     const [holds, lets] = [() => writeFileSync(waits, ""), () => rmSync(waits, { force: true })];
     cleanups.push(lets);
     if (held) holds();
-    mkdirSync(dirname(hook), { recursive: true });
-    // The words stand in a file of their own, so the hook stands through each try whatever it says.
+    // The words stand in a file of their own, so the program stands through each try whatever it says.
     const refuses = (why: string): void => writeFileSync(said, `${why}\n`);
     refuses(words);
-    standIn(hook, `echo ran >> '${ran}'; while [ -e '${waits}' ]; do sleep 0.02; done; cat '${said}' >&2; exit 1`);
+    const signsNoMore = signsThrough(w.first.worktree, `echo ran >> '${ran}'; while [ -e '${waits}' ]; do sleep 0.02; done; cat '${said}' >&2; exit 1`);
     await owes(w);
-    return { ...w, hook, refuses, holds, lets, runs: () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0) };
+    return { ...w, signsNoMore, refuses, holds, lets, runs: () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0) };
   }
   /** What the lists call the commit of a change of the route. */
   const ROUTE = "your change of the work item's route";
   /** Waits until the lists say that the commit was refused with the words given, as the person's hold. */
   const refused = (w: World, words: string) => w.c.until(() => (shown(w).personHold === "commit" && shown(w).held?.includes(words) === true ? true : undefined));
 
-  it("is the person's while a hook refuses the commit of a change that still gives Owlery the merge, and no list says it once the commit stands", async () => {
-    const w = await refusing("the first hook says no");
-    await refused(w, "the first hook says no");
+  it("is the person's while the program that signs it refuses the commit of a change that still gives Owlery the merge, and no list says it once the commit stands", async () => {
+    const w = await refusing("the first program says no");
+    await refused(w, "the first program says no");
     const held = shown(w).held!;
     expect(line(w)).toEqual({ held: commitRefusedSays({ what: ROUTE, why: w.c.workItem(w.first.id)!.routeOwed!.why }), personHold: "commit", heldForPerson: true, why: "merge" });
     // The checks pass meanwhile, so the merge would be asked but for the wait, which the store then says of that read.
@@ -133,18 +131,18 @@ describe("the wait for the route's commit (S7)", () => {
     // The store holds the reason with the change, and never the wait as the pull request's.
     expect(stored(w).personHold).toBeUndefined();
     noMerge(w);
-    rmSync(w.hook);
+    w.signsNoMore();
     await w.c.until(() => (shown(w).personHold === undefined && w.c.workItem(w.first.id)?.routeOwed == null ? true : undefined));
     expect(git(w.first.worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record the person's change of the work item's route");
   });
 
-  /** Has a commit of the first work item's branch hold a record whose verdict still stands, as the chain leaves one, past the hook of the case. */
+  /** Has a commit of the first work item's branch hold a record whose verdict still stands, as the chain leaves one, past the signing program of the case. */
   const records = (w: World, text: string): void => {
     const folder = workItemDirectory(w.first.worktree, branchOf(w.first))!;
     const commits = (file: string, words: string): void => {
       writeFileSync(join(folder, file), words);
       git(w.first.worktree, "add", "--", relative(w.first.worktree, join(folder, file)));
-      git(w.first.worktree, "commit", "--quiet", "--no-verify", "-m", "docs: record it");
+      git(w.first.worktree, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "docs: record it");
     };
     commits(RECORD_FILE, text);
     commits(INSPECTION_FILE, readFileSync(join(folder, INSPECTION_FILE), "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(w.first.worktree)}`));
@@ -180,8 +178,8 @@ describe("the wait for the route's commit (S7)", () => {
   };
   /** Each commit Owlery owes that a merge waits for: what the person does that owes it, what the lists call it, what they say while no try of it failed that the daemon knows of, and, where a word of the person's is in no commit, whether the commit takes the inspection. */
   const OWED: [string, (w: World) => Promise<void>, string, string, boolean?][] = [
-    ["a change of the route", reroutes, ROUTE, commitRefusedSays({ what: ROUTE, why: "1:24PM INF 1 commits scanned" })],
-    ["a change of the route beside a decision reversed", async (w) => (await reverses(w), reroutes(w)), ROUTE, commitRefusedSays({ what: ROUTE, why: "1:24PM INF 1 commits scanned", lapses: false }), false],
+    ["a change of the route", reroutes, ROUTE, commitRefusedSays({ what: ROUTE, why: "error: 1:24PM INF 1 commits scanned" })],
+    ["a change of the route beside a decision reversed", async (w) => (await reverses(w), reroutes(w)), ROUTE, commitRefusedSays({ what: ROUTE, why: "error: 1:24PM INF 1 commits scanned", lapses: false }), false],
     [
       "a step marked taken",
       async (w) => {
@@ -214,7 +212,7 @@ describe("the wait for the route's commit (S7)", () => {
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
     const program = noticeStandIn(folder);
     const tells = { noticeGatherMs: 50, noticeApartMs: 0, notifier: program.notifier };
-    // The hook waits until no window is connected, since the daemon tells only what it finds then.
+    // The program waits until no window is connected, since the daemon tells only what it finds then.
     const w = await refusing("1:22PM INF 1 commits scanned", tells, true, owes);
     // The daemon tells nothing before its first whole read has ended.
     await readAgain(w, 2);
@@ -243,14 +241,14 @@ describe("the wait for the route's commit (S7)", () => {
     await further("1:28PM INF 1 commits scanned");
     // The last daemon says the refusal in its lists, and told of nothing.
     const last = await client(again, cleanups);
-    await last.until(() => (last.workItem(w.first.id)?.pullRequest?.held === commitRefusedSays({ what, why: "1:28PM INF 1 commits scanned", ...(lapses === undefined ? {} : { lapses }) }) ? true : undefined));
+    await last.until(() => (last.workItem(w.first.id)?.pullRequest?.held === commitRefusedSays({ what, why: "error: 1:28PM INF 1 commits scanned", ...(lapses === undefined ? {} : { lapses }) }) ? true : undefined));
     expect(last.workItem(w.first.id)).toMatchObject({ pullRequest: { personHold: "commit", heldForPerson: true }, state: { why: "merge" } });
     expect(program.said().flat()).toEqual([{ title: "First work", body: "A commit the merge waits for was refused" }]);
   });
 
   it("is the folder's where that is gone while the change waits, since no commit is tried there, and the commit's again once it is back", async () => {
-    const w = await refusing("the first hook says no");
-    await refused(w, "the first hook says no");
+    const w = await refusing("the first program says no");
+    await refused(w, "the first program says no");
     const moved = `${w.first.worktree}-moved`;
     renameSync(w.first.worktree, moved);
     await readAgain(w, 2);
@@ -258,7 +256,7 @@ describe("the wait for the route's commit (S7)", () => {
     expect(line(w)).toMatchObject({ held: expect.stringMatching(/^The folder of the work item's worktree is gone/u) as string, heldForPerson: true, why: "merge" });
     renameSync(moved, w.first.worktree);
     await readAgain(w, 3);
-    await refused(w, "the first hook says no");
+    await refused(w, "the first program says no");
     noMerge(w);
   });
 });
@@ -293,12 +291,11 @@ describe("a branch or records that are not where Owlery reads them (S8)", () => 
   it("follows a branch renamed with git, and calls the person only once the commit of the new name was refused, to what refused it (#1937)", async () => {
     const w = await watching((gh) => (gh.set("running-1"), gh.set("behind", "0")), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 60_000 });
     await w.c.until(() => (shown(w).held?.startsWith("A check on the pull request's head still runs") === true ? true : undefined));
-    const [waits, hook] = [join(w.made.base, "hook-waits"), resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim())];
+    const waits = join(w.made.base, "signer-waits");
     const lets = (): void => rmSync(waits, { force: true });
     writeFileSync(waits, "");
     cleanups.push(lets);
-    mkdirSync(dirname(hook), { recursive: true });
-    standIn(hook, `while [ -e '${waits}' ]; do sleep 0.02; done; exit 1`);
+    signsThrough(w.first.worktree, `while [ -e '${waits}' ]; do sleep 0.02; done; exit 1`);
     git(w.first.worktree, "branch", "-m", "renamed-by-hand");
     await readAgain(w, 1);
     await says(w, "No inspection is cleared at the pull request's head, so Owlery does not merge it until one is.");
@@ -369,9 +366,7 @@ describe("a read of the merge that did not come through (S9)", () => {
     const w = await watching((gh) => gh.set("compare-held"), {}, null, true, { wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
     const { base } = w.made;
     const [arrived, released] = [join(base, "commit-arrived"), join(base, "commit-released")];
-    const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
-    mkdirSync(dirname(hook), { recursive: true });
-    standIn(hook, `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    signsThrough(w.first.worktree, `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
     cleanups.push(() => writeFileSync(released, ""));
     // The read waits at GitHub's comparison while a commit of Owlery's takes the worktree's turn, so its last look finds the turn taken.
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.includes("/compare/")) ? true : undefined));

@@ -171,7 +171,7 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * work item's closing memo, and where the memo or a row of it stops the
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
  * throws a `ChainStop` with what a write refused, or with
- * git's first words where the commit failed, a hook's refusal among them:
+ * git's first words where the commit failed, a signing program's refusal among them:
  * the files then stand written and not committed. Where the place gives a
  * keeper, the commit is kept before the first write (`keepCommit`) and let
  * go once it stands, so the chain's next run finishes one the daemon's end
@@ -217,7 +217,7 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
       keep.refused(why);
       throw new CommitKept(commitAgainSays(says));
     };
-    // A hook of the commit could enter a repository the stage planted, so the commit waits until the person starts the chain again.
+    // The commit's `git add` can enter a repository the stage planted, so the commit waits until the person starts the chain again.
     const held = kept ? ((await bounds?.holds?.(worktree)) ?? null) : null;
     if (held !== null) throw new CommitKept(commitAgainSays(`${relative(worktree, files[0])} is not committed while a repository Owlery has no record of stands in the worktree`));
     // Asked after every other wait, right before the first write.

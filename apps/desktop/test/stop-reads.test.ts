@@ -1,6 +1,7 @@
 // layer: process
 // What the daemon's stop ends (`src/daemon/under-way.ts`), at each place that
-// starts it: a git of `bounded-git.ts`, one that deletes a worktree's files, a
+// starts it: a git of `bounded-git.ts`, one that deletes a worktree's files,
+// the reading of the hooks' names before a git (`src/daemon/git-hooks.ts`), a
 // snapshot, the copying of a new worktree's files and a `gh`; and the end of a
 // process whose file read never ends (`src/daemon/stop-limit.ts`). A program
 // that hangs takes the place of what a folder that does not answer holds up.
@@ -72,7 +73,8 @@ describe("a git under way at the end of the reads", () => {
     closeEnded();
     setGitLimit(3000);
     expect(await read()).toEqual({ failed: true, said: "git status did not end in 3 seconds and was ended", printed: [] });
-    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([3, [], ["git status"]]);
+    // Each of the last two can be ended before its program noted itself.
+    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([hung().length, [], ["git status"]]);
   });
 
   it("goes on where it removes a worktree, at the stop's bound too, and so does the making of one that takes back what it wrote (S10)", async () => {
@@ -103,6 +105,41 @@ describe("a git under way at the end of the reads", () => {
     writeFileSync(join(making, "go"), "");
     expect((await run).code).toBe(5);
     expect(existsSync(join(making, "took"))).toBe(true);
+  });
+});
+
+describe("the reading of the hooks' names before a git in a linked worktree", () => {
+  it("is ended with the reads, each caller then told as of a git the close ended, two seconds after its start where it starts later, and killed at the stop's bound (#314)", async () => {
+    const { repo, base } = repository();
+    const [at, folder] = [join(base, "linked"), join(base, "snapshots")];
+    git(repo, "worktree", "add", "--quiet", at);
+    const { hung, ended } = gitThat(cleanups, base, '[ "$1" = config ]', "hang");
+    const hang = (count: number) => until(() => (hung().length === count ? true : undefined), `${String(count)} readings that hang`);
+    const read = (): ReturnType<typeof gitIn> => gitIn(at, ["status", "--porcelain"]);
+    const reading = Promise.all([
+      read(),
+      commitRunner()(at, ["commit"]),
+      runProcess("git", ["push"], { cwd: at, env: { PATH: process.env.PATH ?? "" }, limitMs: 600_000 }),
+      snapshotWorktree(at, folder, new AbortController().signal).catch(String),
+    ]);
+    await hang(4);
+    expect(namesUnderWay()).toEqual(["git config"]);
+    endReads();
+    expect(await reading).toEqual([
+      { failed: true, said: closedOn("status"), printed: [] },
+      { code: null, said: "", ended: closedOn("commit") },
+      { code: null, signal: null, error: closedOn("config"), out: "", err: "", stopped: false },
+      "Error: The operation was aborted",
+    ]);
+    expect(await read()).toEqual({ failed: true, said: closedOn("status"), printed: [] });
+    // The late reading can be ended before its program noted itself.
+    const noted = hung().length;
+    closeEnded();
+    const last = read();
+    await hang(noted + 1);
+    killUnderWay();
+    expect(await last).toMatchObject({ failed: true });
+    expect([await ended(), namesUnderWay(), stoppedNames()]).toEqual([noted + 1, [], expect.arrayContaining(["git config"])]);
   });
 });
 

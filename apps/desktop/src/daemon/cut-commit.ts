@@ -69,7 +69,7 @@ export interface CutActs {
   readsRecord: (held: Held) => void;
 }
 
-/** Why a kept commit does not stand: it was refused, by git, by a hook, by the limit of one commit or by a write, or something moved under it, so it is not made. */
+/** Why a kept commit does not stand: it was refused, by git, by the limit of one commit or by a write, or something moved under it, so it is not made. */
 interface Unfinished {
   is: "refused" | "moved";
   why: string;
@@ -120,7 +120,7 @@ interface Unfinished {
  * otherwise the stage no longer says so, and the person's words go on. So does
  * it where a record the worktree holds as the session committed it cannot be
  * put back there, where the worktree can take no commit now, where the daemon
- * closed meanwhile, where the stage's record does not read as a hook or a
+ * closed meanwhile, where the stage's record does not read as a
  * person left it (`landed`), where a build's plan holds a person's change that
  * no commit holds, where a text the stage would write over cannot be copied and
  * where the commit of that decision is refused too. The stop over a change no
@@ -288,8 +288,8 @@ function textAt(file: string): string | null | undefined {
  * is another than the text that stood where a session or an earlier run left
  * a text there no commit holds, and the worktree holds it once a take-back
  * whose decision was refused put it there (`takesBack`). A commit that was
- * refused before takes such another text of the worktree as it stands, since a
- * hook that rewrites the record or the person who answered the refusal wrote
+ * refused before takes such another text of the worktree as it stands, since
+ * the person who answered the refusal wrote
  * it, and a plan with its Status cell written into it, where that text still
  * holds the stage's record (`landed`). Nor is it made
  * where a file the stage's session left is gone, or a file it changed holds
@@ -331,7 +331,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
   if (lands === "record") for (const path of kept.paths) if (new Set(await blobs(path)).size > 1) since.add(path);
   // The next phase starts at the build's own record commit, right after the one the Status cell names (`build-stages.ts#phaseCommits`), so where the person's commit closed the cell the build's follows it and the cell names the person's.
   if (kept.cell !== null && since.has(kept.cell.path) && !(await lineSubjects(worktree, kept.head, head).catch(() => [])).some(({ subject }) => subject === kept.subject)) since.delete(kept.cell.path);
-  // The texts of a hook or of the person that the commit takes as they stand.
+  // The texts of the person that the commit takes as they stand.
   const own = new Map<string, string>();
   for (const { path, before, after } of kept.texts.filter((text) => !since.has(text.path))) {
     const known: (string | null | undefined)[] = [before, after, await fileAt(worktree, kept.head, path).catch(() => null)];

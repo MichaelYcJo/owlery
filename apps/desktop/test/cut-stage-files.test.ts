@@ -654,7 +654,7 @@ describe("telling what a cut stage left (#2031)", () => {
     expect(await on.merge()).toContain("out of the worktree, or deleted `vendor/x` and `vendor/y` where you did not make them. The merge waits");
     rmSync(join(on.repo, "vendor", "y"), { recursive: true });
     made.forgets();
-    await expect(on.stage()).rejects.toThrow(`Owlery did not record what a stage that the daemon's end cut left: Owlery ran no git here, since ${named}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped, and continue the chain`);
+    await expect(on.stage()).rejects.toThrow(`Owlery did not record what a stage that the daemon's end cut left: Owlery ran no git here, since ${named}, and git runs what the settings of a repository inside the worktree name. Read the chain's stop once it has stopped. Delete or put back what it names and you do not keep, and Owlery's git runs here again. Where you keep it, commit in a terminal any change that keeps the chain from starting, and continue the chain`);
     untouched(on);
     rmSync(join(on.repo, "vendor"), { recursive: true });
     renameSync(join(on.repo, "own"), join(made.folder, "own"));
