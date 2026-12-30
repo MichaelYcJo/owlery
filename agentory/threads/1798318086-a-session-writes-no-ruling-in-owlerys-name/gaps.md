@@ -22,7 +22,8 @@ closure: ran `agentic gate` at `71c3d60787fc2864d76de6c5b2d955ec34c19036`: exit 
 unverified: 3
 item: The put-back of a record that a real role session changed, in the built app: the act applies the promise first, since the cases of phases 1 and 2 hold it with a stand-in session
 answerer: a later act, phase 4: the orchestrator's run on the real path for the second pull request, which spawns an agent
-state: open
+state: closed
+closure: ran `bash verify.sh` at `1e858b26cfe1a5ce0b31d5898ed4003ae1024619`: exit 0, in the built app with a real crafter session. A ruling in the orchestrator's name, appended to `decisions.md` by hand while the session worked, stood neither at the stage's commit nor in the worktree afterwards; a heavy decision by Owlery named the kept file, which held it byte for byte. A decision reversed over a loose edit of `routing.md` was then committed with `decisions.md` alone, and the edit stayed. The script reads what the run left, and stands in the orchestrator's scratch folder
 ```
 
 ```aicd

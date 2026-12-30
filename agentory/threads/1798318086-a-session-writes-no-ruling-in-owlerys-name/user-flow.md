@@ -29,9 +29,21 @@ flowchart TD
     again["You make it again in the window, or by hand while no agent of the chain works"]
     build{"Was it a build whose agent committed the change?"}
     failed["The build failed and the chain stopped. You start the chain again, and the phase is built again"]
-    cut["Owlery's background part ended while an agent built a phase, and the agent had changed a record that a build does not write: it had committed the change, or left a decision in decisions.md or an inspection or a gate's record with no commit"]
-    held["The chain stops at its next start and names the record. Where the agent had committed the change, Owlery does not merge or open the pull request either"]
-    commit["You put the record right in a commit of your own, or take back a change that no commit holds, and start the chain again"]
+    cut["Owlery's background part ends while an agent works, and the next one starts"]
+    meant["You press Merge or Open the pull request. Owlery puts the files back first, says so, and does not do what you pressed at that moment"]
+    old{"Does Owlery hold the text the records had, and does git still hold the commits of that time?"}
+    unread["The work item's view shows a heavy decision by Owlery that it did not read what became of the records. You read them and make right what the agent changed"]
+    word2["You give a word in the window while no stage runs: you reverse a decision, mark a step taken, answer a question, choose another route or rename the branch"]
+    other{"Does routing.md hold a change that Owlery did not write?"}
+    committed["Owlery commits your word"]
+    touches{"Does your word change routing.md too?"}
+    alone["Owlery commits your word without routing.md. The other change stays there"]
+    which{"Is your word an answer?"}
+    refused["Owlery refuses the answer and names the file"]
+    pending["The work item's view names the file, and Owlery waits to commit your route or the branch's name"]
+    clear["You commit the file, or take out the other change alone"]
+    redo["You answer again"]
+    itself["Owlery commits its own change by itself"]
     on["The chain owes the step it would have owed without the change"]
 
     start --> during
@@ -73,7 +85,23 @@ flowchart TD
     again --> build
     build -- "yes" --> failed
     build -- "no" --> on
-    cut --> held
-    held --> commit
-    commit --> on
+    start -. "or the agent is cut" .-> cut
+    cut -- "you start the chain" --> old
+    cut -- "you press Merge or Open the pull request" --> meant
+    meant --> old
+    old -- "yes" --> changed
+    old -- "no" --> unread
+    unread --> on
+    word2 --> other
+    other -- "no" --> committed
+    other -- "yes" --> touches
+    touches -- "no" --> alone
+    touches -- "yes" --> which
+    which -- "yes" --> refused
+    refused --> clear
+    which -- "no" --> pending
+    pending --> clear
+    clear -- "after a refused answer" --> redo
+    redo --> other
+    clear -- "after another route or name" --> itself
 ```
