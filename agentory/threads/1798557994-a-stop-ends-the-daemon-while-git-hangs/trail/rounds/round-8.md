@@ -4,7 +4,7 @@
 target: 2471736b8, fixes 626a4c3f2..2471736b8
 ```
 
-The round answers round 6. Round 7 stands on the branch of the work below this one. `<run>` below is `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the target, and `<probe>` a file of the round's own there. No probe signalled a process it had not started, and no guard was broken.
+The round answers round 7. Round 6 stands on the branch of the work below this one. `<run>` below is `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs` in `apps/desktop` of a clone at the target, and `<probe>` a file of the round's own there. No probe signalled a process it had not started, and no guard was broken.
 
 ## Findings
 
@@ -15,8 +15,8 @@ severity: must
 kind: unforeseen defect
 location: `apps/desktop/src/renderer/removal.ts:509`, `apps/desktop/src/renderer/view/removal.ts:267`, `apps/desktop/test/held-daemon-app.test.ts:113`
 evidence: executed `<run> <probe>`, whose case holds the built app's daemon, presses "Quit", closes the dialog under the wait and reads the window 12 seconds later; read `apps/desktop/src/renderer/view/answer-row.ts:140` and `apps/desktop/src/renderer/dialog.ts:67`
-regression: round-6#1
-recurs: round-6#1
+regression: round-7#1
+recurs: round-7#1
 ```
 
 Why it matters: the unit is `endDaemon`. H5 (d) has the app report to the window that the daemon did not hear, and the first *Done when* item of #2173 asks that the entry says so. The fix added the line "Closing this dialog does not take that back", which is true, and with it the person closes the dialog and goes, sure that Owlery quits. The answer that comes after that is dropped: the process is offered only in an open dialog, and a refusal is written into the closed one, which the next opening clears. In the run the dialog was closed after 0.7 seconds, and 12 seconds later the window showed "Daemon running, no agent" and no other word, with the app and the daemon alive. So the person believes that everything ended, while the agents go on working and spending, which is the harm the issue names. The same holds for "macOS still holds it" after "End It and Quit".
@@ -86,22 +86,22 @@ answer: The sentence stands as the diff gives it. The search of the finding prin
 ## Confirmations
 
 ```aicd
-confirms: round-6#1
+confirms: round-7#1
 ```
 What holds: a press while a complete quit waits is given that quit's answer, for a quit and for a restart, and a restart's failure no longer clears the quit's mark (`apps/desktop/src/main/daemon-control.ts:66` to `:86`). In the built app, "Restart Daemon…" pressed under a quit was offered "End It and Restart" with the quit's answer, and a quit pressed under a restart waited for its own stop and was offered "End It and Quit". The replaced lines' four kinds of request are each named with the case that holds them. What the new line of the dialog leaves is finding 1.
 
 ```aicd
-confirms: round-6#2
+confirms: round-7#2
 ```
 What holds: `apps/desktop/src/main/held-daemon.ts:53` says to quit Owlery and open it again, and so do both test files, `user-flow.md`, S16, S33 and the policy in English.
 
 ```aicd
-confirms: round-6#3
+confirms: round-7#3
 ```
 What holds: the dialog, the release note, `user-flow.md`, both editions of `docs/design.md` and both pictures say that the running sessions end after "Cancel" too. The price of the force still reads apart from it.
 
 ```aicd
-confirms: round-6#4
+confirms: round-7#4
 ```
 What holds: `changelog.md:13` and `:20` say what the code does.
 
@@ -121,7 +121,7 @@ A gap of the case, and no finding: where `apps/desktop/test/held-daemon-app.test
 
 One subject: `apps/desktop/src/renderer/index.html` is the window's one page, and the fix gives the dialog of the daemon's end the form of the wait that another dialog there has.
 
-The two commands of the repository's own rules on a review print two lines that round 6 did not judge. `paired`, `apps/desktop/test/held-daemon-guards.test.ts:90` with four cases of other files, and `paired`, `apps/desktop/test/view-removal.test.ts:278` with cases of other files: each pair shares the shape of a table or of two sentences compared, and no two hold one fact.
+The two commands of the repository's own rules on a review print two lines that round 7 did not judge. `paired`, `apps/desktop/test/held-daemon-guards.test.ts:90` with four cases of other files, and `paired`, `apps/desktop/test/view-removal.test.ts:278` with cases of other files: each pair shares the shape of a table or of two sentences compared, and no two hold one fact.
 
 ## Nits
 
