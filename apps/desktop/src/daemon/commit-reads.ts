@@ -9,6 +9,7 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type TakenWork } from "../shared/protocol-chain";
 import { takenFromGained } from "./base-gained";
+import { pastFailedFilters } from "./failed-filters";
 import { mergeResolution } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
 import { looseInside } from "./submodule-loose";
@@ -189,11 +190,12 @@ function nulPaths(printed: string): string[] {
  * inside an initialized submodule, which this git does not name
  * (`submodule-pointers.ts`), but for those git's configuration of the
  * repository has it ignore (`submodule-loose.ts#looseInside`). A submodule that read could not look inside, and a file it could not compare,
- * give no path: whether they changed is not known. It throws git's words where
- * git cannot say.
+ * give no path: whether they changed is not known. A file whose filter failed
+ * is compared as it stands on disk (`failed-filters.ts`). It throws git's
+ * words where git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
-  const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+  const { value: printed } = await pastFailedFilters(worktree, (options) => git(worktree, ["--no-optional-locks", ...options, "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES));
   const paths = printed.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3));
   return [...new Set([...paths, ...(await looseInside(worktree))])];
 }

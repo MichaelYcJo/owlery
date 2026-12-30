@@ -74,9 +74,10 @@ function sideCommit(side: DiffSide): string | null {
  * pane's turn ran beside it, and the submodules whose inside is not in it.
  * The branch's says whether it is read from the
  * commit the head last shares with the base branch or from the work item's
- * base commit, and that no base branch is recorded where none is.
+ * base commit, and that no base branch is recorded where none is. Where a
+ * filter failed at the read, the sentence says what that does to the list.
  */
-export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide; to: DiffSide }; turn: TurnInfo | null; leavesOut?: readonly string[] }, workItem: Pick<WorkItem, "baseCommit" | "baseBranch">, now: number): string {
+export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide; to: DiffSide }; turn: TurnInfo | null; leavesOut?: readonly string[]; filterFailed?: string }, workItem: Pick<WorkItem, "baseCommit" | "baseBranch">, now: number): string {
   const { source, sides, turn } = answer;
   const from = sideCommit(sides.from) ?? "";
   switch (source.kind) {
@@ -87,12 +88,20 @@ export function sourceSays(answer: { source: DiffSource; sides: { from: DiffSide
     case "staged":
       return `The changes staged in the index, against \`HEAD\` at ${from}.`;
     case "unstaged":
-      return "The changes not staged, against the index, with each untracked file as added.";
+      return `The changes not staged, against the index, with each untracked file as added.${filterSays(answer.filterFailed)}`;
     case "commit":
       return typeof sides.from !== "string" && "tree" in sides.from ? `Commit ${sideCommit(sides.to) ?? ""}, the first of its history, against an empty tree.` : `Commit ${sideCommit(sides.to) ?? ""} against its first parent ${from}.`;
     case "turn":
       return `${turnSays(turn, now)}${turn === null ? "" : leavesOutSays(answer.leavesOut ?? [])}`;
   }
+}
+
+/** The end of the bar's sentence where a filter failed: what the list then holds, what to do, and the first and the last line of git's words, where the program says why it failed and git says at which file. */
+function filterSays(words: string | undefined): string {
+  if (words === undefined) return "";
+  const lines = words.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const [first = "", last = ""] = [lines[0], lines.length > 1 ? lines.at(-1) : ""];
+  return ` A filter failed, a program that converts some files when git stores them. Those files are compared as they stand on disk, so one may be listed unchanged, and none can be staged. Install the program, or write its full path in git's configuration. Git says: ${[first, last].filter((line) => line !== "").join(" ... ")}`;
 }
 
 /** The bar's sentence for the source `turn`. */
