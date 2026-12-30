@@ -33,6 +33,13 @@ answerer: the broad run: the broad gate, node scripts/gate.mjs
 state: open
 ```
 
+```aicd
+unverified: 5
+item: Phase 5: the whole suite, and in it the two files of the form beside every other built-app file
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: open
+```
+
 ## Not done
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.

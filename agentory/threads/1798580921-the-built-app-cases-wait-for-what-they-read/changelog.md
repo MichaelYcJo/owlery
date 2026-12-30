@@ -37,3 +37,5 @@ Issues #1614, #1636 and #512 are about the same tests.
 
 - **The tests that bring an inspection back wait for each stage of the chain they start**, and a wait that runs out names the stage that did not come. One wait used to cover the broad gate, the inspector's session and the reading after it, and ran out on a slow machine with every stage at work.
 - **A failed test leaves no open dialog and no unsaved edit to the next one**, in each file whose tests share one running app. One failure in the tests of the Files tab used to fail the ones after it. A test that reads a work item or a file the failed one made can still fail after it.
+- **A slow creation in the tests of the "New work item" form fails its own test and no other.** Each test that creates a work item takes a repository of its own, says whether the worktree or the view did not come, and has the window load again where the answer never came.
+- **Two more tests that a list keeps your place compare where its text stands:** the lists of the sidebar and the inbox as they are drawn again, and the list under the field "Issue".
