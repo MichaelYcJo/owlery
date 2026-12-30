@@ -139,7 +139,7 @@ export interface CreationUses {
   closes: Promise<void>;
   /** The acts of other subjects a creation calls, by the name the root holds each subject under. */
   machine: Pick<MachineSubject, "measureWorktree" | "planDisk">;
-  panes: Pick<PanesSubject, "startSetup" | "startSession">;
+  panes: Pick<PanesSubject, "startSetup" | "startFirst">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   /** The choice of a block of ports, each held until its work item is stored or its making failed. */
   portClaims: Pick<PortClaims, "claim">;
@@ -309,7 +309,7 @@ export class CreationSubject {
         if (this.panes.startSetup(socket, message, stored.item.id, place.worktree, setup)?.state !== "running") this.machine.measureWorktree(stored.item.id);
         const workItem = this.workItemOf(stored);
         // A creation that names no kind of pane opens none.
-        const session = message.kind === undefined ? null : this.panes.startSession(socket, { kind: message.kind, cols: message.cols, rows: message.rows }, workItem.worktree, workItem.id);
+        const session = message.kind === undefined ? null : this.panes.startFirst(socket, { kind: message.kind, cols: message.cols, rows: message.rows }, workItem.worktree, workItem.id);
         this.send(socket, { type: "workItemCreated", requestId: message.requestId, workItem, session });
         this.broadcastInbox();
         // The route the person left to the orchestrator is judged from the issue once its records stand (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`).

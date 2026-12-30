@@ -77,25 +77,40 @@ export function loginShell(env: NodeJS.ProcessEnv): { command: string; args: str
   return { command: env.SHELL || "/bin/zsh", args: ["-l"] };
 }
 
+/** What a person reads where the system refused to start a process, as at its limit on processes or on terminals, which node-pty tells as `posix_spawnp failed.` whatever the cause; any other error's own words. */
+function refusedSays(error: unknown): string {
+  const words = error instanceof Error ? error.message : String(error);
+  return words === "posix_spawnp failed." ? "The system started no process (posix_spawnp failed). Too many processes or terminals may be open. Close some, and try again." : words;
+}
+
 /** One process running in a pseudo-terminal, as one terminal pane shows it. */
 export class TerminalSession {
   private readonly input: TerminalInput;
+  /** Whether the terminal has closed, which comes before the exit is told. Its descriptor's number may be another file's from then on. */
+  private readonly closed: () => boolean;
   private wasKilled = false;
 
   private constructor(private readonly proc: pty.IPty) {
     // Members node-pty's types do not name. The library destroys the socket as it closes the descriptor, on this thread.
     const { fd, _socket } = proc as unknown as { fd: number; _socket: { destroyed: boolean } };
-    this.input = new TerminalInput({ fd, closed: () => _socket.destroyed });
+    this.closed = () => _socket.destroyed;
+    this.input = new TerminalInput({ fd, closed: this.closed });
   }
 
+  /** Starts the command in a terminal of its own. It throws where no process starts, with a sentence each caller shows a person as it is (`refusedSays`). */
   static spawn(options: SpawnOptions): TerminalSession {
-    const proc = pty.spawn(options.command, options.args, {
-      name: "xterm-256color",
-      cwd: options.cwd,
-      cols: options.cols,
-      rows: options.rows,
-      env: terminalEnv(options.env ?? process.env),
-    });
+    let proc: pty.IPty;
+    try {
+      proc = pty.spawn(options.command, options.args, {
+        name: "xterm-256color",
+        cwd: options.cwd,
+        cols: options.cols,
+        rows: options.rows,
+        env: terminalEnv(options.env ?? process.env),
+      });
+    } catch (error) {
+      throw new Error(refusedSays(error), { cause: error });
+    }
     return new TerminalSession(proc);
   }
 
@@ -122,7 +137,9 @@ export class TerminalSession {
     this.input.write(data);
   }
 
+  /** Gives the terminal the size of its pane. Once the terminal has closed it sets none, as node-pty throws on such a size, and the throw would end the daemon and every pane with it. */
   resize(cols: number, rows: number): void {
+    if (this.closed()) return;
     this.proc.resize(Math.max(1, cols), Math.max(1, rows));
   }
 
