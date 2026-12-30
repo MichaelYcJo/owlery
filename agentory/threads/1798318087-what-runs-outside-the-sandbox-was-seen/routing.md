@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2207-a-tool-in-the-home-folder-of-path-is-found |
+| Branch | fix/2028-the-gate-runs-no-file-only-a-session-saw |
 
 Answered 2026-12-27 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
