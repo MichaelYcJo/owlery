@@ -22,7 +22,7 @@ import { type HeadBeside, type UnreadCounts, headApartSays } from "./chain/says"
 import { ASKED_OPEN_SAYS, LET_GO_SAYS, type MergeCall, type OpenAfter, TOOK_SAYS, UNKNOWN_SAYS, askedAt, askedBefore, asksAt } from "./merge-end";
 import type { QueueRead } from "./merge-queue";
 import type { BranchReading } from "./daemon-work-items";
-import { owedWords, readDecisionRecord } from "./decision-record-text";
+import { mergeWords, owedWords, readDecisionRecord } from "./decision-record-text";
 
 /** A work item as the watch reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface WatchedItem {
@@ -207,8 +207,9 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
  * as while the commit of a "Mark taken" is still being made
  * (`decision-record-text.ts#owedWords`). Such a step still holds the merge:
  * its commit is still owed, and the merge carries it, so no merge goes out
- * at the head before it, and `marked` counts those among them; and `apart`,
- * the sentence of what the head alone holds.
+ * at the head before it, and `marked` counts those among them
+ * (`decision-record-text.ts#mergeWords`); and `apart`, the sentence of what the
+ * head alone holds.
  *
  * The merge takes the head and the person reads the worktree, so both are
  * judged. A heavy decision that stands decided at the head holds the merge
@@ -223,7 +224,9 @@ export function fileHere(text: string | null, refused: boolean): HeadBeside["fil
  * A finding's step is counted neither left nor marked, in either record: the
  * issue it files or the list it stands in changes nothing of the pull request,
  * and a mark that held the merge would have the person wait for what the step
- * left alone does not hold.
+ * left alone does not hold. Neither is the step beside a decision whose
+ * reversal `reversed` counts: the merge waits for that reversal, whose commit
+ * holds the step taken too.
  * A reversal of the person's holds the merge whatever its decision weighs,
  * since the merge would go out without that word, and stands in one of two
  * counts. `reversed` counts each that the worktree's record holds and the
@@ -238,8 +241,8 @@ export function unreadBeforeMerge(given: UnreadReads): UnreadCounts {
   const head = readDecisionRecord(given.committed ?? "");
   const holding = (given.read?.steps ?? []).filter(holdingStep).length;
   const findings = new Set(here.steps.filter(isFindingStep).map((step) => step.id));
-  const owed = given.text === null ? { taken: [], reversed: [] } : owedWords(given.committed, given.text);
-  const marked = owed.taken.filter((id) => !findings.has(id)).length;
+  const owed = given.text === null ? { taken: [], reversed: [] } : mergeWords(here.steps, owedWords(given.committed, given.text));
+  const marked = owed.taken.length;
   const refused = refusedLines(given.read?.unread ?? []);
   const weighed = head.decisions.flatMap(({ id, decided, heavy, state }) => (state.is === "decided" && heavy !== null ? [{ id, says: decided, heavy }] : []));
   const undone = new Set(owed.reversed);

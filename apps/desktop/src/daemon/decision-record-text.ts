@@ -19,7 +19,8 @@
 import type { LeftStep } from "../shared/protocol-decisions";
 import type { QuestionSets } from "../shared/protocol-roles";
 import { CHAIN_STAGES } from "../shared/protocol-roles";
-import { reversible } from "../shared/returned-step";
+import { isFindingStep } from "../shared/finding-step";
+import { returnedOf, reversible } from "../shared/returned-step";
 import { isChainStageName } from "../shared/stage-models";
 import { gfmLines, stripped } from "./markdown-walk";
 import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
@@ -312,6 +313,12 @@ export function owedWords(committed: string | null, written: string): OwedWords 
     answered: now.questions.filter((question) => question.state.is === "answered" && before.questions.find((held) => held.id === question.id)?.state.is !== "answered").map((question) => question.id),
     taken: now.steps.filter((step) => step.state === "taken" && before.steps.find((held) => held.id === step.id)?.state !== "taken").map((step) => step.id),
   };
+}
+
+/** The words of `owed` (`owedWords`) that a merge the person gave Owlery waits for the commit of, given the steps of the written text: each reversal, and each step marked taken but two kinds. A step that holds a finding (`shared/finding-step.ts#isFindingStep`) holds no merge. The step beside a decision whose reversal waits for a commit too was taken by that reversal (`chain/reversal-answers.ts#withPersonsReversal`), or the reversal is the person's later word on it, so the reversal alone is what the merge waits for. */
+export function mergeWords(steps: readonly Pick<StepBlock, "id" | "does" | "by" | "grounds">[], { reversed, taken }: Pick<OwedWords, "reversed" | "taken">): Pick<OwedWords, "reversed" | "taken"> {
+  const apart = new Set(steps.filter((step) => isFindingStep(step) || reversed.includes(returnedOf(step.grounds) ?? 0)).map(({ id }) => id));
+  return { reversed, taken: taken.filter((id) => !apart.has(id)) };
 }
 
 /**

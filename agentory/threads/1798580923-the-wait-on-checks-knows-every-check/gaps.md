@@ -66,6 +66,14 @@ state: closed
 closure: ran `agentic gate` at `a832f73dbb5815dfa1be4537ca5f0a0aa9fc00ab`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 9
+item: Phase 5: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files that the listing prints for the phase's changed paths, but for those `trail/phases/phase-5.md` names as run
+answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
+state: closed
+closure: ran `agentic gate` at `5c54f7982145939905fa190eaa4c974e7b4eb5a1`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
@@ -106,3 +114,9 @@ Of phase 4, where a merge given to Owlery waits though it need not, or goes in w
 - GitHub names no pull request of a fork by its commit. Where the pull requests of two forks stand on one commit, a failed run of the one behind a newer run of the other holds nothing, so the merge can go in past it.
 - An earlier run that hangs holds the merge until it ends or a person cancels it, as the line says. No notification comes for it.
 - A pull request whose base was changed, and whose head has no run for a pull request's event, is not held: a repository that runs its workflows at a push alone starts none for a new base.
+
+Of phase 5, what the lists say of a merge that waits for the person's words:
+
+- Once Owlery's commit of the words stands, and while GitHub answers no read, the lists can still say that the merge waits for that commit, since they keep the counts of the last read. The read that GitHub answers ends it, and nothing is lost. Read, not run.
+- Between a second word and the end of the next try of the commit, the lists name the first word alone.
+- Where the person removes the work item's folder by hand while a change of its route waits, the lists say that the merge waits for the route's commit, which Owlery does not try then, until the next read that GitHub answers, five minutes later at most where it answers. They then say that the folder is gone and that the merge is the person's. Nothing is lost. Run in round 8.
