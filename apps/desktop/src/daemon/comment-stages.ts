@@ -19,7 +19,7 @@ import { BUILT_BY_TRAILER, COMMENTS_FOLDER, batchFile, commentsPassSubject } fro
 import { ChainStop, listed } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { Standing, Step } from "./chain/step";
-import { type Lists, heavyRunsOf } from "./build-stages";
+import { heavyRunsOf } from "./build-stages";
 import type { HandedFailure } from "./check-output";
 import { readBatchRecord } from "./comment-batch";
 import { commitNamed, fileAt, holdsCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
@@ -62,7 +62,7 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * it (`commentsCommitted`), each path of the worktree no commit holds but the
  * record of decisions, which a pass the daemon's end cut left
  * (`commit-reads.ts#uncommittedPaths`), and the heavy runs the pass owes,
- * read against the chain's base with `lists`
+ * read against the chain's base
  * (`build-stages.ts#heavyRunsOf`), the sentence the last pass of the
  * kind `fix-pass` stopped with where the daemon's chain gives one
  * (`stopped`), why the work item's closing memo would stop the pass's record
@@ -77,7 +77,7 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * `build-stages.ts#fixPassStage` writes a round record, and the prompt then
  * says so. It gives the record it read with the prompt.
  */
-export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null, failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
+export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, stopped: string | null = null, failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await commentsCommitted(place, standing, step);
   const file = join(place.directory, COMMENTS_FOLDER, batchFile(step.batch));
   const path = relative(place.worktree, file);
@@ -96,7 +96,7 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
   // The batch's `head:`, as `recordComments` reads the memo at it; a name the repository does not hold holds no memo.
   const sent = batch?.head ?? null;
   const before = sent === null ? null : await commitNamed(place.worktree, sent);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, signed, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: before === null ? [standing.head] : [standing.head, before], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, signed, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: before === null ? [standing.head] : [standing.head, before], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
 }
 
 /**

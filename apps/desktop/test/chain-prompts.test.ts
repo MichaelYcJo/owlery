@@ -571,7 +571,7 @@ describe("a stage's prompt", () => {
     expect(before.shown).not.toContain("second finding");
   });
 
-  it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the test files the listing names, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472)", () => {
+  it("names in a crafter's prompt each heavy command whose input `Check inputs` names, its command line and its input, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, each entry no command takes, and the command that lists the test files with the paths it is owed for and the line that runs it, each list cut at its bound with how many more there are (scenarios S1 to S6 of #472, S14 of #314)", () => {
     const shots = [`${DIRECTORY}/screenshots/night-watch-dark-build.png`, `${DIRECTORY}/screenshots/night-watch-light-build.png`];
     const given: HeavyRuns = {
       directory: DIRECTORY,
@@ -581,9 +581,12 @@ describe("a stage's prompt", () => {
         { name: "test:app", command: "pnpm run test:app", input: [`:(top,exclude,literal)${DIRECTORY}`], changed: [], refused: "git refuses a pathspec of `test:app` of `Check inputs` (fatal: Invalid pathspec magic 'bogus' in ':(bogus)src/')", files: [] },
       ],
       unread: ["`lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths"],
-      tests: { command: "node list.mjs", asked: 2, files: ["test/view.test.ts"], failed: null },
+      tests: { command: "node list.mjs", changed: ["src/renderer/view.ts", "src/a.ts"] },
       fast: null,
     };
+    /** The sentence on the command, with what it says of the paths changed. */
+    const listed = (changed: string): string =>
+      `Owlery has not listed the test files that read what changed: \`node list.mjs\`, the command \`Tests reading paths\` of \`agentory/config.json\` names, lists them, and you run it. Since then and before this stage, ${changed}. Once your last commit stands, and before you hand back, run this line at the worktree's top, with \`<scratch>\` as your scratch directory. It gives the command each path changed outside that directory since then, your own change among them. Run the test files it lists, and act where it fails, as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`;
     expect(heavyRunsLines(given)).toEqual([
       `Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of round 1 was recorded:`,
       `- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.`,
@@ -591,7 +594,9 @@ describe("a stage's prompt", () => {
       "- `lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths.",
       "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above.",
       "",
-      "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
+      listed("these paths outside the work item's directory changed: `src/renderer/view.ts`, `src/a.ts`"),
+      "",
+      `${"`".repeat(3)}sh\ngit diff --no-renames --name-only -z ${A} HEAD -- ':(top,exclude,literal)${DIRECTORY}' > "<scratch>/changed-paths" && xargs -0 sh -c 'node list.mjs "$@"' sh < "<scratch>/changed-paths" > "<scratch>/test-files.txt"; echo $?\n${"`".repeat(3)}`,
       "",
       "`agentory/config.json` names no command under `Fast checks`.",
       "",
@@ -602,16 +607,14 @@ describe("a stage's prompt", () => {
     // Each list names as many as its bound, and counts the rest. The bound is the default of `frame/questions.md` Q1.
     expect(HEAVY_RUNS_NAMED).toBe(20);
     const many = Array.from({ length: HEAVY_RUNS_NAMED + 3 }, (_, index) => `src/renderer/view-${String(index).padStart(2, "0")}.ts`);
-    const cut = heavyRunsLines({ ...given, runs: [{ ...given.runs[0]!, changed: many, files: [] }], unread: [], tests: { command: "node list.mjs", asked: many.length, files: many, failed: null } });
+    const cut = heavyRunsLines({ ...given, runs: [{ ...given.runs[0]!, changed: many, files: [] }], unread: [], tests: { command: "node list.mjs", changed: many } });
     const named = many.slice(0, HEAVY_RUNS_NAMED).map((path) => `\`${path}\``).join(", ");
     expect(cut[1]).toBe(`- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in ${named}, and 3 more. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.`);
-    expect(cut.at(-4)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
-    // The listing's other ends: no path to list, a failed command, no file listed, and a value that does not read.
+    expect(cut.at(-6)).toBe(listed(`these paths outside the work item's directory changed: ${named}, and 3 more`));
+    // Where no path changed before the stage, the session's own change alone is what the line lists for; and a value that does not read names no command.
+    expect(heavyRunsLines({ ...given, tests: { command: "node list.mjs", changed: [] } }).at(-6)).toBe(listed("no path outside the work item's directory changed"));
     const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-4);
-    expect(tests({ command: "node list.mjs", asked: 0, files: [], failed: null })).toBe("No path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with `node list.mjs` before you hand back.");
-    expect(tests({ command: "node list.mjs", asked: 2, files: null, failed: "it exited with code 3: no graph here" })).toBe("The command `node list.mjs`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file. List the paths your own change touches with the same command before you hand back.");
-    expect(tests({ command: "node list.mjs", asked: 2, files: [], failed: null })).toBe("The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: none. List the paths your own change touches with the same command before you hand back.");
-    expect(tests({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" })).toBe("In `agentory/config.json`, `Tests reading paths` holds no command line, a text that is not white space alone, so this prompt lists no test file.");
+    expect(tests({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" })).toBe("In `agentory/config.json`, `Tests reading paths` holds no command line, a text that is not white space alone, so this prompt names no command that lists the test files that read given paths.");
     expect(heavyRunsLines(NO_RUNS)).toEqual(NO_RUNS_LINES);
   });
 
@@ -636,7 +639,7 @@ describe("the prompts of the two parties that judge the build", () => {
     const inspection = inspectionPrompt({ ...where, run: 2, target: `${A} against main`, gate: B, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: { run: 1, commit: B }, carried: [{ id: 4, question: "Which base?" }], owed: ["round-1#1"], changed, checks: [{ name: "lint", commit: B }, { name: "types", commit: HEAD, after: true }], checkChanges: [{ check: "lint", key: "`Broad gate`", before: "lint .", after: null }], notes: true, lastRound: { target: B, recordsOnly: ["round-1#2"], unread: [HEAD] }, batches });
     const named = inspectionPrompt({ ...where, run: 1, target: `${A} against main`, gate: null, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: null, testRunner: "suite", runnerChanges: { key: { before: null, after: '"suite"' }, workflows: [".github/workflows/check.yml"] } });
     for (const { shown } of [round, inspection, named]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
-    const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", asked: 1, files: ["test/view.test.ts"], failed: null } });
+    const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", changed: ["src/a.ts"] } });
     expect(ordered.filter((line) => RUN_ORDER.test(line)).some((line) => line.startsWith("Run each command whose input changed"))).toBe(true);
   });
 });
