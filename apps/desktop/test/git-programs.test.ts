@@ -313,6 +313,11 @@ describe("a program that merges a file", () => {
   it.each<[string, string]>([
     ["is not installed", "owl-is-not-there %O %A %B"],
     ["is a script of the tree, whose failure the command hides", "sh scripts/merge %O %A %B || true"],
+    ["is a script of the tree, whose failure the command hides with no word", "sh scripts/merge %O %A %B 2>/dev/null || true"],
+    ["is a script of the tree that the command asks for first", "[ -f scripts/merge ] && sh scripts/merge %O %A %B || true"],
+    ["is a script of a folder of the tree that the command goes to first", "{ cd scripts && sh merge %O %A %B; } 2>/dev/null || true"],
+    ["is a script of the tree found by the top git gives, whose failure the command hides with no word", 'sh "$(git rev-parse --show-toplevel)/scripts/merge" %O %A %B 2>/dev/null || true'],
+    ["took the base's side and then needed the tree, whose failure the command hides", "cp %B %A; sh scripts/merge %O %A %B || true"],
     ["is a script of the tree that is to write the file anew, whose failure the command hides", "sh scripts/merge %O %A %B > %A || true"],
     ["is a script of the tree found by the top git gives", 'sh "$(git rev-parse --show-toplevel)/scripts/merge" %O %A %B'],
     ["is a module of the tree", "perl -I. -MStored -e 1 %A"],
@@ -334,6 +339,10 @@ describe("a program that merges a file", () => {
   it("leaves the file in conflict where it failed and git's own merge of the text has nothing to mark, with both sides' changes in it, and a file that is no text as the branch holds it (S38)", async () => {
     const apart = await meeting("false", { shared: "1\n2\n3\n4\n5\n", ours: "one\n2\n3\n4\n5\n", theirs: "1\n2\n3\n4\nfive\n" });
     expect([await apart.tests(), await apart.merges() !== null, apart.reads()]).toEqual([{ merges: false, paths: [MET] }, true, "one\n2\n3\n4\nfive\n"]);
+    for (const driver of ["git merge-file %A %O %B; exit 137", "echo a notice >&2", "echo a notice >&2; cp %B %A"]) {
+      const other = await meeting(driver, { shared: "1\n2\n3\n4\n5\n", ours: "one\n2\n3\n4\n5\n", theirs: "1\n2\n3\n4\nfive\n" });
+      expect([driver, await other.tests(), await other.merges() !== null, other.reads()]).toEqual([driver, { merges: false, paths: [MET] }, true, "one\n2\n3\n4\nfive\n"]);
+    }
     const binary = await meeting("false", { ours: "a\0b\n", theirs: "c\0d\n" });
     expect([await binary.tests(), await binary.merges() !== null, binary.reads()]).toEqual([{ merges: false, paths: [MET] }, true, "a\0b\n"]);
   });
@@ -365,6 +374,19 @@ describe("a program that merges a file", () => {
     expect([await on.tests(), await on.merges(), on.ran()]).toEqual([{ merges: true }, null, asked]);
     expect([git(on.worktree, "rev-parse", "HEAD^{tree}").trim(), on.left()]).toEqual([tree, NOTHING_LEFT]);
     if (driver.startsWith("owl-locks")) expect(asked).toEqual([`locks 7 ${MET}`]);
+  });
+
+  it("is not believed where it leaves one side with no word and the command names a place of the tree whose name holds a space (S38)", async () => {
+    const on = await meeting(`sh "my tools/merge" %O %A %B 2>/dev/null || true`);
+    put(on.worktree, "my tools/merge", 'cat "$2" "$3" > "$2.t" && mv "$2.t" "$2"\n');
+    git(on.worktree, "add", "my tools");
+    git(on.worktree, "commit", "--quiet", "-m", "a tool");
+    expect([await on.tests(), await on.merges() !== null, on.reads(), on.left()]).toEqual([{ merges: false, paths: [MET] }, true, bothMarked(), NOTHING_LEFT]);
+  });
+
+  it("is taken at its word where it warns and leaves one side, and git's own merge of the text is that side too (S38)", async () => {
+    const on = await meeting("echo merged >&2; git merge-file %A %O %B", { shared: "1\n2\n3\n4\n5\n", ours: "one\n2\n3\n4\n5\n", theirs: "one\n2\n3\n4\nfive\n" });
+    expect([await on.tests(), await on.merges(), on.reads(), on.left()]).toEqual([{ merges: true }, null, "one\n2\n3\n4\nfive\n", NOTHING_LEFT]);
   });
 
   it("leaves the conflict it marked itself, as at git itself, and what it prints is no part of the answer the daemon reads (S38)", async () => {
@@ -503,6 +525,7 @@ describe("a program outside the tree", () => {
     ["git-annex, named alone", "git-annex", () => "git-annex smudge --clean -- %f"],
     ["git-lfs, named as a command of git's", "git-lfs", () => "git lfs clean %f"],
     ["git-lfs, by its full path", "git-lfs", (bin) => `${bin}/git-lfs clean -- %f`],
+    ["git-lfs, by its full path in quotes", "git-lfs", (bin) => `"${bin}/git-lfs" clean -- %f`],
   ])("stores the worktree's file where it opens the file by the name git gives it, whatever the main checkout holds there: %s (S36)", async (_, name, command) => {
     const on = await item();
     const bin = join(on.base, "bin");
@@ -515,6 +538,16 @@ describe("a program outside the tree", () => {
     expect([on.ran(), stored(on.worktree, ":README.md")]).toEqual([["by name"], "the worktree's\n"]);
   });
 
+  it.each([["clean", "false"], ["clean", "true"], ["process", "false"], ["process", "true"]])("does not run by its `%s` where the command names it beside another program and `required` is %s: nothing is staged, the list goes past it, and git's words say how to write it", async (direction, required) => {
+    const on = await item({ [`filter.f.${direction}`]: "env git-lfs clean -- %f", "filter.f.required": required });
+    onPath(join(on.base, "bin"), "git-lfs", `echo ran >> "$OWLERY_CASE_MARKS"; cat`);
+    put(on.worktree, "README.md", "plain and more\n");
+    const tells = "Owlery cannot tell where to start this filter, since its command names git-lfs";
+    await expect(changeIndex(on.worktree, "stage", "README.md", null)).rejects.toThrow(tells);
+    const { files, failed } = await sourceFiles(place(on), { kind: "unstaged" });
+    expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(tells), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
+  });
+
   // `sh` gives the main checkout's program by its full path where it is bash, and by the relative one, which is refused, where it is dash.
   it("is no program of the worktree where PATH names a folder by a relative path, whichever shell `sh` is", async () => {
     const on = await item({ "filter.f.clean": "git-lfs clean -- %f" });
@@ -525,7 +558,6 @@ describe("a program outside the tree", () => {
     put(on.worktree, "README.md", "plain and more\n");
     await changeIndex(on.worktree, "stage", "README.md", null).catch(() => undefined);
     expect(on.ran()).not.toContain("stage");
-    ["git-lfs, by its full path in quotes", "git-lfs", (bin) => `"${bin}/git-lfs" clean -- %f`],
     const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", "git-lfs filter-process"]], { main: on.repo, worktrees: [on.worktree] }, "/home/owl").settings;
     expect(() => execFileSync("/bin/dash", ["-c", String(value)], { cwd: on.worktree, encoding: "utf8", stdio: "pipe" })).toThrow("git-lfs: no full path of PATH holds it");
     expect(on.ran()).toEqual([]);
@@ -538,16 +570,6 @@ describe("a program outside the tree", () => {
     expect(await of(on.worktree, env)).toEqual([["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", "/dev/null"]]);
     expect(await hookEnvironment(on.worktree, env, {}, { hooks: "kept" })).toBe(env);
     expect(await hookEnvironment(on.repo, env, {}, { args: ["worktree", "add", "--quiet", "x"] })).toBe(env);
-  it.each([["clean", "false"], ["clean", "true"], ["process", "false"], ["process", "true"]])("does not run by its `%s` where the command names it beside another program and `required` is %s: nothing is staged, the list goes past it, and git's words say how to write it", async (direction, required) => {
-    const on = await item({ [`filter.f.${direction}`]: "env git-lfs clean -- %f", "filter.f.required": required });
-    onPath(join(on.base, "bin"), "git-lfs", `echo ran >> "$OWLERY_CASE_MARKS"; cat`);
-    put(on.worktree, "README.md", "plain and more\n");
-    const tells = "Owlery cannot tell where to start this filter, since its command names git-lfs";
-    await expect(changeIndex(on.worktree, "stage", "README.md", null)).rejects.toThrow(tells);
-    const { files, failed } = await sourceFiles(place(on), { kind: "unstaged" });
-    expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(tells), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
-  });
-
   });
 
   it("runs as git has it at a git in the main checkout, which reads no configuration for the rule", async () => {
@@ -666,6 +688,9 @@ describe("the main checkout a program starts in", () => {
   });
 });
 
+/** What a filter says that names one of the two stores in a way Owlery does not know. */
+const TELLS = (store: string): string => `Owlery cannot tell where to start this filter, since its command names ${store} in a way Owlery does not know. In git'\\''s configuration, write ${store} or its full path, then its own arguments, and nothing before or after them.`;
+
 describe("a command that names a worktree by its full path", () => {
   const PLACE: ProgramPlace = { main: `/the main/it's "100%"`, worktrees: ["/home/owl/w t", "/home/owl/w t/inner", "/plain/item"] };
   /** What the command prints once it was given the main checkout's path, run by a shell whose home is the worktrees'. */
@@ -688,9 +713,6 @@ describe("a command that names a worktree by its full path", () => {
     expect(runs(command)).toBe("//bin/x");
   });
 
-/** What a filter says that names one of the two stores in a way Owlery does not know. */
-const TELLS = (store: string): string => `Owlery cannot tell where to start this filter, since its command names ${store} in a way Owlery does not know. In git'\\''s configuration, write ${store} or its full path, then its own arguments, and nothing before or after them.`;
-
   it.each<[string, string, string]>([
     ["after an option's letters", "x -I/plain/item/lib", "x -I%/lib"],
     ["in a list of folders", "PYTHONPATH=/lib:/plain/item:/usr/lib x", "PYTHONPATH=/lib:%:/usr/lib x"],
@@ -710,10 +732,14 @@ const TELLS = (store: string): string => `Owlery cannot tell where to start this
     ["by a path that marks a space without quotes", "/opt/My\\ Tools/git-lfs clean -- %f"],
     ["in quotes of its own", `g"it-l"fs clean -- %f`],
     ["beside another command", "git-lfs clean -- %f; sh scripts/clean"],
+    ["before a command for its failure", "git lfs clean -- %f || cat"],
     ["on a line before another", "git-lfs clean -- %f\nsh scripts/clean"],
     ["with a word a shell reads", "git-lfs clean -- $(sh scripts/name)"],
     ["with a variable before it", "PATH=.:$PATH git-lfs clean -- %f"],
     ["under another program", "env git-annex smudge --clean -- %f"],
+    ["in the text of a shell of its own", "sh -c 'git-lfs clean -- %f'"],
+    ["as a command of a git named by its path", "/usr/bin/git lfs clean -- %f"],
+    ["as a command of git's after an option", "git -C . lfs clean -- %f"],
     ["with a path among its words", "git-annex smudge --clean -- ../%f"],
     ["by a name that goes on", "git-lfs-own clean -- %f"],
   ])("does not run where a store that opens the file by its name is named %s, and says how to write it", (_, command) => {
@@ -748,14 +774,10 @@ const TELLS = (store: string): string => `Owlery cannot tell where to start this
     const main = `'/the main/it'\\''s "100%"'`;
     expect(of("process")).toBe(`cd ${main} || exit 1; x ${main}/y %f`);
     expect(of("clean")).toBe(`cd ${main} || exit 1; x ${main}/y %f`.replaceAll("100%", "100%%"));
-    ["before a command for its failure", "git lfs clean -- %f || cat"],
   });
 });
 
 describe("the script git starts the program that signs by", () => {
-    ["in the text of a shell of its own", "sh -c 'git-lfs clean -- %f'"],
-    ["as a command of a git named by its path", "/usr/bin/git lfs clean -- %f"],
-    ["as a command of git's after an option", "git -C . lfs clean -- %f"],
   const program = (value: string, home?: string) => {
     const { settings, variables } = startedElsewhere([["gpg.program", value]], { main: "/main", worktrees: ["/plain/item"] }, home);
     return { file: settings[0]?.[1] ?? null, runs: variables.OWLERY_PROGRAM_OPENPGP ?? null };

@@ -228,6 +228,9 @@ export const leftByPrograms = (said: string): string[] => [...new Set(said.split
 /** Where `mergedApart` makes its folder: the system's temporary folder, or `/tmp` where the first one's path holds a letter that a command could read as another thing than a letter of a path. */
 const apartIn = (): string => (/^\/[\w./+-]*$/u.test(tmpdir()) ? tmpdir() : "/tmp");
 
+/** The parts of a command that can name a place of the tree: each word, and each text between two quotes, which can hold a space. One with a percent sign is left out, since git writes the files it hands over there. */
+const placesIn = (command: string): string[] => [...new Set([...command.split(/[\s'"`;|&()<>=$]+/u), ...command.split(/['"]/u)])].filter((part) => /[^./]/u.test(part) && !part.includes("%"));
+
 /**
  * The command of a `merge.<driver>.driver` that has the program `command` start
  * in `/`. Git hands a program three files at the worktree's top by their
@@ -243,11 +246,13 @@ const apartIn = (): string => (/^\/[\w./+-]*$/u.test(tmpdir()) ? tmpdir() : "/tm
  * also where the sides do not meet, since the program and not the text says
  * whether they fit. A file that is no text stays as the branch holds it, as
  * git leaves one. That holds for a program that failed or crashed, for a
- * command `sh` cannot read, and for one that ended with 0, wrote to its error
- * output and left one side as it stood, or an empty file: a command such as
- * `sh merge.sh %A %B || true` hides that its script was not found, and the
- * other side would be lost with no word. A command that hides it and says
- * nothing is taken at its word, as git takes it.
+ * command `sh` cannot read, and for one that ended with 0 and left one side as
+ * it stood, or an empty file, where it wrote to its error output or a word of
+ * the command is a file or a folder of the worktree (`placesIn`): a command
+ * such as `sh merge.sh %A %B || true` hides that its script was not found, and
+ * the other side would be lost with no word. Where git's own merge then comes
+ * out clean and the same, nothing was lost, and the program's word holds. Any
+ * other command that ends with 0 is taken at its word, as git takes it.
  *
  * A git that is ended at its limit takes none of its three files away, so the
  * command does, with its folder.
@@ -259,7 +264,8 @@ function mergedApart(command: string, place: ProgramPlace, home: string | undefi
   const at = `${apartIn()}/owlery-merge-${randomBytes(8).toString("hex")}`;
   const apart = moved(command, place, home, true).replace(/%[%OAB]/gu, (each) => (each === "%%" ? each : `${at}/${each}`));
   const [program, own, said] = [`${at}/%A`, "%A", `${at}/said`];
-  return `owlery_ran=
+  return `owlery_ran= owlery_tree=
+for owlery_word in ${placesIn(command).map(quoted).join(" ")}; do [ ! -e "./$owlery_word" ] || owlery_tree=yes; done
 owlery_ours=%X owlery_base=%S owlery_theirs=%Y
 [ "$owlery_ours" != '%%X' ] || { owlery_ours=HEAD owlery_base=base owlery_theirs=theirs; }
 owlery_ends() {
@@ -272,7 +278,7 @@ owlery_ends() {
   owlery_takes=
   if [ -n "$owlery_ran" ] && [ -f ${program} ]; then
     if [ "$owlery_ran" -eq 0 ]; then
-      { [ -s ${said} ] && { [ ! -s ${program} ] || cmp -s ${program} ${own} || cmp -s ${program} %B; }; } || owlery_takes=yes
+      { { [ -s ${said} ] || [ -n "$owlery_tree" ]; } && { [ ! -s ${program} ] || cmp -s ${program} ${own} || cmp -s ${program} %B; }; } || owlery_takes=yes
     elif [ "$owlery_ran" -le 128 ] && ! cmp -s ${program} ${own}; then
       LC_ALL=C grep -q '^<\\{%L\\}' ${program} && owlery_takes=yes
     fi
@@ -280,10 +286,13 @@ owlery_ends() {
   if [ -n "$owlery_takes" ]; then
     cat ${program} >${own} || owlery_ran=129
   else
-    printf '\\n%%s%%s\\n' ${quoted(UNMERGED)} %P >&2
-    owlery_ran=1
     git merge-file --marker-size=%L -L "$owlery_ours" -L "$owlery_base" -L "$owlery_theirs" ${own} %O %B >&2
-    [ $? -ne 128 ] || owlery_ran=129
+    case $? in
+      0) [ "$owlery_ran" = 0 ] && cmp -s ${program} ${own} || owlery_ran=1;;
+      128) owlery_ran=129;;
+      *) owlery_ran=1;;
+    esac
+    [ "$owlery_ran" = 0 ] || printf '\\n%%s%%s\\n' ${quoted(UNMERGED)} %P >&2
   fi
   rm -rf ${at}
   exit "$owlery_ran"
@@ -323,6 +332,7 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
   const given: Elsewhere = { settings: [], variables: {} };
   const there = (command: string, percent: boolean): string => `${goesTo(percent ? place.main.replaceAll("%", "%%") : place.main)}${moved(command, place, home, percent)}`;
 
+  const stopping = (command: string, percent: boolean): string | null => (byName(moved(command, place, home, percent), place.main, percent) === null ? stopped(command, percent) : null);
   const drivers = new Set(settings.map(([key]) => /^filter\.(.*)\.[a-z]+$/su.exec(key)?.[1]).filter((driver) => driver !== undefined));
   for (const driver of drivers) {
     const of = (name: string): string | null | undefined => last.get(`filter.${driver}.${name}`);
@@ -333,7 +343,6 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
     if (commands.every(([, command]) => command === "")) continue;
     // Where Owlery itself stops a filter, the failure is Owlery's own, and a list passes over it whatever the configuration marks (`failed-filters.ts`).
     const marked = required !== undefined && booleanOf(required) === true && !commands.some(([name, command]) => stopping(command, name !== "process") !== null);
-  const stopping = (command: string, percent: boolean): string | null => (byName(moved(command, place, home, percent), place.main, percent) === null ? stopped(command, percent) : null);
     // Git writes a path for a `%f` of `clean` and `smudge`, and reads `process` as it stands.
     for (const [name, command] of commands) {
       const percent = name !== "process";
