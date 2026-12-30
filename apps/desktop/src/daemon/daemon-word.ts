@@ -520,14 +520,13 @@ export class WordSubject {
     return this.owed.owesName(held.item.id);
   }
 
-  /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. Where the stored hold is one on the record, the merge waits for every mark and reversal that waits for a commit now, also for one no read of GitHub has counted since the person wrote it. */
+  /** The commit of what the work item owes where its last try was refused and the merge waits for it (`merge-waits.ts#wordsRefused`), and null otherwise. Where the stored hold is one on the record, the merge waits for each word that `owed-reads.ts#OwedReads.mergeWordsOf` gives now, also for one no read of GitHub has counted since the person wrote it. */
   refusedOf(item: Held["item"]): RefusedCommit | null {
     const owed = this.wordOwedOf(item);
-    const words = this.owed.wordsOf(item.id);
-    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owed.owesName(item.id) ? item.branch : null, words, item.pullRequest?.recordHold === undefined ? undefined : { reversed: words.reversed.length, marked: words.taken.length }) : null;
+    return owed?.waits === "retry" ? wordsRefused(owed.why, this.owed.owesName(item.id) ? item.branch : null, this.owed.wordsOf(item.id), item.pullRequest?.recordHold === undefined ? null : this.owed.mergeWordsOf(item.id)) : null;
   }
 
-  /** Whether a mark of a step or a reversal of the person's, as the daemon last read the work item's record, is in no commit, so a merge on GitHub would go out without it. */
+  /** Whether a mark of a step or a reversal of the person's, as the daemon last read the work item's record, is in no commit, so a merge on GitHub would go out without it. The mark of a finding's step is among them, which Owlery's merge does not wait for. */
   markWaits(workItemId: number): boolean {
     const { reversed, taken } = this.owed.wordsOf(workItemId);
     return reversed.length + taken.length > 0;

@@ -39,7 +39,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { ChainRuns, StartRefused, StartWaits } from "../src/daemon/chain-start-refusal";
 import { unreadSays } from "../src/daemon/merge-turns";
-import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
+import { NEXT_READ_SAYS, askedNoneSays } from "../src/daemon/merge-waits";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
@@ -546,7 +546,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([changed, [], null]);
   });
 
-  it("starts no chain for the merge of the base while a change of the route waits for its commit, so none stops over it (#2037)", async () => {
+  it("starts no chain for the merge of the base while a change of the route waits for its commit, so none stops over it, and stores why in words that stand past that commit (#2037, #2180)", async () => {
     const stood = await opened();
     const { a, at, gh } = stood;
     baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
@@ -564,6 +564,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     tests.release();
     expect(await c.asked({ type: "readLists", requestId: 6 })).toEqual({ type: "done", requestId: 6 });
     expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, [], null]);
+    const store = JSON.parse(readFileSync(stood.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] };
+    expect(store.repositories[0]!.workItems.find(({ id }) => id === a.id)?.pullRequest.held?.endsWith(` ${askedNoneSays("route")}`)).toBe(true);
   });
 
   it("runs the broad gate at the merged head where the merge brought a path of its input, commits its run, and pushes the head that holds it, with no round and no inspection (A2)", async () => {

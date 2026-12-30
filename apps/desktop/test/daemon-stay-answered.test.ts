@@ -4,12 +4,16 @@
 // them for, so the store still holds that hold and the lists show it no more
 // (#2049 S3, S4 and S5), over real git with a bare remote and a stand-in for
 // `gh`. The word of theirs is the window's own message and each commit is
-// real. What a hold the lists show does to the wait is `stay.test.ts`'s, from
+// real. It is also a file of what the lists say where git refuses such a
+// commit: the marks and reversals the merge waits for, and no other (#2180).
+// What a hold the lists show does to the wait is `stay.test.ts`'s, from
 // values, and which hold on the record the lists show is
 // `heavy-reads.test.ts`'s.
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
+import { recordHoldOf } from "../src/daemon/chain/says";
+import { commitRefusedSays } from "../src/daemon/merge-waits";
 import { client } from "./chain-run";
 import { DECISION, committed } from "./heavy-merge-cases";
 import { branchOf, git } from "./repositories";
@@ -23,6 +27,8 @@ type Stored = { repositories: [{ workItems: [{ pullRequest: Record<string, unkno
 
 const STEP = withStep("", { does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" });
 const HEAVY = withDecision("", DECISION);
+/** The record with a step that holds a finding met outside the work, whose words open so. */
+const withFinding = (text: string, opens: string): string => withStep(text, { does: `${opens}The archive loses a line.`, how: "By hand.", grounds: "It is outside the work.", by: "crafter" });
 /** The time between two reads of a pull request, so that the failed reads that make the hour of `read-failures.ts` take longer than a case, since a merge whose reads failed for that hour waits as `unread`. */
 const APART = 2_000;
 
@@ -53,10 +59,16 @@ async function held(text: string, by: "step" | "read", from: "start" | "hold") {
     c.socket.close();
     await until(() => (run.d["clients"].size === 0 ? true : undefined), "the daemon's end of the connection");
   };
-  const takes = async (): Promise<void> => expect(await c.asked({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: text === RETURNED ? 2 : 1 })).toMatchObject({ type: "done" });
+  const takes = async (stepId = text === RETURNED ? 2 : 1): Promise<void> => expect(await c.asked({ type: "markStepTaken", requestId: 10 + stepId, workItemId: w.first.id, stepId })).toMatchObject({ type: "done" });
+  /** Reverses the record's one decision. */
+  const reverses = async (): Promise<void> => expect(await c.asked({ type: "reverseDecision", requestId: 2, workItemId: w.first.id, decisionId: 1, message: "Not this." })).toMatchObject({ type: "done" });
+  /** Waits until the lists say that git refused the commit of the person's words. */
+  const refused = () => c.until(() => (c.workItem(w.first.id)?.wordOwed?.waits === "retry" ? true : undefined));
+  /** Waits until the lists say that commit is what the merge waits for, in the words given. */
+  const waitsFor = (what: string, lapses: boolean) => c.until(() => (shown()?.held === commitRefusedSays({ what, why: c.workItem(w.first.id)?.wordOwed?.why ?? "", lapses }) ? true : undefined));
   /** Waits until the lists show no hold of the person's. */
   const lifted = () => c.until(() => (shown()?.personHold === undefined && shown()?.heldForPerson === undefined ? true : undefined));
-  return { ...w, run, c, exits, shown, leaves, takes, lifted, answers: () => fails.forEach((name) => w.gh.unset(name)) };
+  return { ...w, run, c, exits, shown, leaves, takes, reverses, refused, waitsFor, lifted, answers: () => fails.forEach((name) => w.gh.unset(name)) };
 }
 const STAYS = [{ is: "merge", workItemId: 1, unsettled: true }];
 
@@ -85,7 +97,7 @@ describe("a daemon with no client and a merge whose hold the person ended while 
 
   it("ends where they reversed the heavy decision, whose commit lapses the inspection, also where they left before that commit (S4)", async () => {
     const w = await held(HEAVY, "read", "hold");
-    expect(await w.c.asked({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Not this." })).toMatchObject({ type: "done" });
+    await w.reverses();
     await w.leaves();
     await exit(w.exits);
     expect([w.exits, stored(w.run), git(w.first.worktree, "status", "--porcelain")]).toEqual([["idle"], ["open", "open"], ""]);
@@ -99,5 +111,58 @@ describe("a daemon with no client and a merge whose hold the person ended while 
     await w.leaves();
     await exit(w.exits);
     expect([w.exits, stored(w.run), pullRequests(w.run)[0]?.personHold]).toEqual([["idle"], ["open", "open"], "step"]);
+  });
+});
+
+describe("a merge beside a word of the person's that git refused the commit of, by the words the merge waits for (#2180)", () => {
+  it.each(["File an issue for a finding outside this work: ", "Kept in the list, a finding outside this work: "])("shows no hold of the person's and stays where only the mark of a finding's step waits, `%s`, and makes the merge once GitHub answers (A29)", async (opens) => {
+    const w = await held(withFinding(HEAVY, opens), "read", "hold");
+    signsThrough(w.first.worktree, REFUSES);
+    w.read(w.c);
+    await w.takes();
+    await w.refused();
+    await w.lifted();
+    expect(w.c.workItem(w.first.id)?.steps?.map(({ state }) => state)).toEqual(["taken"]);
+    await w.leaves();
+    // A wait that measures time on purpose: an exit of a daemon that nothing keeps would have come within it.
+    await pause(NO_EXIT, "no exit while GitHub does not answer");
+    expect([w.exits, waits(w.run)]).toEqual([[], STAYS]);
+    w.answers();
+    await exit(w.exits);
+    expect([w.exits, stored(w.run)]).toEqual([["idle"], ["merged", "open"]]);
+  });
+
+  it("names the one mark the merge waits for where a finding's step was marked beside it, as the person's hold, and ends (A30)", async () => {
+    const w = await held(withFinding(STEP, "File an issue for a finding outside this work: "), "step", "hold");
+    signsThrough(w.first.worktree, REFUSES);
+    // The finding's step is marked last, so the wait below is for a list that holds both marks.
+    await w.takes(1);
+    await w.takes(2);
+    await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.every(({ state }) => state === "taken") === true ? true : undefined));
+    await w.waitsFor("your mark of 1 step as taken", false);
+    expect([w.shown()?.personHold, w.shown()?.heldForPerson]).toEqual(["commit", true]);
+    await w.leaves();
+    await exit(w.exits);
+    expect([w.exits, stored(w.run)]).toEqual([["idle"], ["open", "open"]]);
+  });
+
+  it.each<[string, string, number, string]>([
+    ["alone", RETURNED, 0, "your reversal of 1 decision"],
+    ["and beside it a step they did mark taken", withStep(RETURNED, { does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }), 1, "your reversal of 1 decision and your mark of 1 step as taken"],
+  ])("names a reversal said again %s, whether or not GitHub answers (A31)", async (_says, text, marked, what) => {
+    const w = await held(text, "step", "hold");
+    signsThrough(w.first.worktree, REFUSES);
+    if (marked > 0) await w.takes(3);
+    await w.reverses();
+    // The reversal takes the step beside the decision too, so every step of the record then stands taken.
+    await w.c.until(() => (w.c.workItem(w.first.id)?.steps?.every(({ state }) => state === "taken") === true ? true : undefined));
+    await w.waitsFor(what, true);
+    w.answers();
+    // The read that GitHub answers counts the same words, and leaves the lists as they were.
+    const { held: says } = recordHoldOf({ heavy: 0, steps: marked, marked, reversed: 1, refused: [] })!;
+    await until(() => (pullRequests(w.run)[0]?.held === says ? true : undefined), "the stored sentence of a read that GitHub answered");
+    await w.c.until(() => (w.shown()?.failure === null ? true : undefined));
+    await w.waitsFor(what, true);
+    expect(stored(w.run)).toEqual(["open", "open"]);
   });
 });
