@@ -21,6 +21,7 @@ import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon } fro
 import { withWorkItem } from "./daemon-work-items-cases";
 import { readKeepings } from "./ready-file";
 import { commitFile, git, temporaryClone, temporaryRepository } from "./repositories";
+import { untilWorktreesHold, worktreesListed } from "./worktrees-listed";
 
 /** A repository whose `.gitignore` ignores `.env`, holding the ignored `.env` and a `.worktreeinclude` that names it, and a run folder beside it; a clone of a remote's `main` where `cloned` says so. */
 function includeOnly(cloned = false) {
@@ -37,8 +38,17 @@ function includeOnly(cloned = false) {
 }
 
 /** The linked worktrees git lists, each with the reason of its lock, or null where it holds none. */
-const linked = (repo: string): [string, string | null][] =>
-  git(repo, "worktree", "list", "--porcelain")
+const linked = (repo: string): [string, string | null][] => linkedIn(git(repo, "worktree", "list", "--porcelain"));
+
+/** The same, for a poll that reads them while the daemon's git makes or removes one: nothing where that git changed the list as it was read (`worktrees-listed.ts`), so the poll reads again. */
+const linkedMeanwhile = (repo: string): [string, string | null][] | undefined => {
+  const listed = worktreesListed(repo);
+  return listed === undefined ? undefined : linkedIn(listed);
+};
+
+/** The linked worktrees of what `git worktree list --porcelain` printed, each with the reason of its lock. */
+const linkedIn = (listed: string): [string, string | null][] =>
+  listed
     .trim()
     .split("\n\n")
     .slice(1)
@@ -90,7 +100,7 @@ describe("a ready worktree through the daemon", () => {
     await c.message("done", (m) => m.requestId === 4);
     await c.message("inbox", (m) => m.repositories[0]?.readyWorktree === null);
     await c.message("machine", (m) => m.machine.worktrees.standing === 1);
-    await c.until(() => (linked(made.repo).every(([folder]) => folder !== ready) ? true : undefined));
+    await untilWorktreesHold(made.repo, `worktree ${ready!}\n`, false, "the ready worktree's removal");
     expect(linked(made.repo)).toEqual([[created.workItem.worktree, null]]);
   });
 
@@ -109,7 +119,7 @@ describe("a ready worktree through the daemon", () => {
     expect(linked(made.repo).map(([, lock]) => String(lock)).sort()).toEqual(["null", READY_REASON]);
     c.send({ type: "removeRepository", requestId: 5, id: 1, workItems: [answer.workItem.id], running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 5);
-    await c.until(() => (linked(made.repo).length === 1 ? true : undefined));
+    await c.until(() => (linkedMeanwhile(made.repo)?.length === 1 ? true : undefined));
     expect(linked(made.repo)).toEqual([[answer.workItem.worktree, null]]);
   });
 
@@ -149,7 +159,7 @@ describe("a ready worktree through the daemon", () => {
     const { url } = await daemon({ runDir: made.runDir, worktreesRoot: made.root });
     const c = await client(url);
     expect((await c.message("ready")).repositories[0]?.readyWorktree).toBeNull();
-    await c.until(() => (linked(made.repo).length === 0 ? true : undefined));
+    await c.until(() => (linkedMeanwhile(made.repo)?.length === 0 ? true : undefined));
     expect(existsSync(ready!)).toBe(false);
   });
 
@@ -220,7 +230,7 @@ describe("a ready worktree through the daemon", () => {
     const worktree = join(made.root, "project", "fix-the-login-bug");
     expect([created.workItem.worktree, created.workItem.setup?.takenReady, created.workItem.setup?.copied, git(worktree, "rev-parse", "HEAD").trim()]).toEqual([worktree, undefined, [".env"], head]);
     await readyAt(c, head);
-    await c.until(() => (linked(made.repo).every(([folder]) => folder !== ready) ? true : undefined));
+    await untilWorktreesHold(made.repo, `worktree ${ready!}\n`, false, "the ready worktree's removal");
     expect(linked(made.repo).map(([folder, lock]) => `${String(folder === worktree)} ${String(lock)}`).sort()).toEqual([`false ${READY_REASON}`, "true null"]);
   });
 
