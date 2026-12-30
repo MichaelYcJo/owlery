@@ -20,6 +20,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon } from "./daemon-run";
 import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
+import { reviewsIn } from "./reviews-answer";
 import { publishFile } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -41,7 +42,7 @@ export const pullLine = (number: number, title: string, state: "open" | "closed"
 export const WORK = pullLine(1001, "feat: the work of 0.8.0", "closed", "2026-12-15T10:00:00Z");
 export const SETTLE_TITLE = "chore: settle the records of release 0.8.0";
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
-export const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
+export const reviewsOf = (...reviews: [string, string, number][]): string => reviewsIn("2026-12-16T08", ...reviews);
 
 /** The environment of the person's git and `gh` in a case: the run's `PATH` and the run's own configuration of git, so no person's configuration is read. */
 export function environment(): Record<string, string> {
@@ -78,7 +79,7 @@ export function write(repo: string, path: string, text: string): void {
  * base alone, read with `--json baseRefName`, as `base-again-<number>` names
  * it where it stands, or failing with the words `base-again-fails-<number>`
  * holds; the repository's methods, the rules on a base that allow a merge
- * commit alone, no workflow run, how many commits of a base the head lacks on
+ * commit alone, the workflow runs of a head from `runs`, or none, how many commits of a base the head lacks on
  * the remote, the reviews of a pull request from `reviews`, or none, a message of a
  * merge that closes no issue; and
  * `pr merge`, which fails with the words `refuse-<number>` holds where it
@@ -166,7 +167,7 @@ export function settleGh(folder: string, remote: string): void {
       '  queue) if [ -e "$d/queue-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; q=true; [ ! -e "$d/let-go" ] || q=false; printf \'{"data":{"repository":{"pullRequest":{"state":"OPEN","isInMergeQueue":%s,"autoMergeRequest":null}}}}\\n\' "$q" ;;',
       '  api) case "$2" in',
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
-      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */actions/runs\\?*) cat "$d/runs" 2>/dev/null || echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) p=${2#*/compare/}; printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${p##*...}..refs/heads/${p%...*}")" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
