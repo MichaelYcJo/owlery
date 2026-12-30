@@ -715,7 +715,7 @@ export class ReadsSubject {
     void answer();
   }
 
-  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. */
+  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. A refusal names the head first where that is what cannot be read. */
   readPath(socket: WebSocket, message: Extract<ClientMessage, { type: "readPath" }>): void {
     const answer = async (): Promise<void> => {
       try {
@@ -726,6 +726,10 @@ export class ReadsSubject {
           // A head that cannot be read is refused, and is no head with no records.
           await recordsHead(held, noRecordsSays);
           return null;
+        }).catch(async (error: unknown) => {
+          // Where the folder is gone and the branch with it, no record is left anywhere, which says more than the folder's end does.
+          await recordsHead(held, noRecordsSays);
+          throw error;
         });
         this.send(socket, { type: "path", requestId: message.requestId, path: path === null ? null : pathSent(path) });
       } catch (error) {
