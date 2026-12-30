@@ -31,6 +31,11 @@ gaps.md:115, in the place of the sentence that opens "A hook of a hooks folder t
 A hook that the configuration names by a relative command runs there as the stage committed it. One of a hooks folder that a relative path names is the main checkout's.
 ```
 
+```aicd
+verdict: fixed b4a5aa807
+answer: the head of `git-hooks.ts` and the row of `gaps.md` now say that a hook the configuration names by a relative command can be the branch's file, and that one of a hooks folder named by a relative path is the main checkout's. The search of the evidence line, run again after the last fix, prints in `gaps.md` the corrected row and two rows on `ssh` and on a full path in `PATH`; in `git-hooks.ts` the sentence on `pathAt`; and in `changelog.md` and `docs/architecture.md:168` sentences on a relative folder of `PATH`. Each stands, since none speaks of a hook. The first two nits, on `gaps.md:131` and `gaps.md:117`, are corrected in the same commit.
+```
+
 ### 2. Three sentences on the programs say more than the tree holds: the release note's title, its "a fetch", and the policy's one exception
 
 ```aicd
@@ -60,6 +65,11 @@ The rule does not reach a command that stands in the place of the remote itself,
 
 docs/architecture.ko.md:168, the same place
 이 규칙은 `core.gitProxy`나 `remote.<name>.receivepack`처럼 원격 자체를 대신하는 명령에는 닿지 않고,
+```
+
+```aicd
+verdict: fixed 260c39d4f
+answer: the three sentences read as the record gives them, in the release note's title, in its line 10 and in the last sentence of `docs/architecture.md:168` with its Korean twin. The searches of the evidence line, run again, print the daemon's own fetches, each of which passes the repository's folder, and the two pushes and one `ls-remote` of a worktree (`github.ts`, `hand-push.ts`). the head of `git-programs.ts` says "A program that stands in for the remote itself" and stands. The third nit, on `frame/plan.md:119`, is corrected in `528f45198`. Two frame lines that the pass does not write still name a fetch: line 28 of `routing.md` and row 8 of `frame/plan.md` *Phases*. The row is true of a git in a worktree that fetches, which a case holds.
 ```
 
 ### 3. A hook of the person's own commit no longer finds a tool that `PATH` names by `~/bin` or by a relative folder, so the commit is refused where it was made before
@@ -93,6 +103,11 @@ Why it matters: `leadingNowhere` rewrites `PATH` for the whole git, so also for 
 
 A case for it belongs in `apps/desktop/test/git-remote-programs.test.ts`, beside "is no `git` and no `gh` of the worktree in a folder that PATH names by a relative path".
 
+```aicd
+verdict: deferred #2207
+answer: a `should` past the chain's third finding, so the code stands as the round read it, and #2207 of this release holds the mend, which was written and taken out again. The release note and *Operational impact* say that a hook looks for its tools in the main checkout's folder. `gaps.md` names a folder that opens with `~`.
+```
+
 ### 4. No case holds that a settle's worktree is made under the settle's own limit and is ended by the daemon's close
 
 ```aicd
@@ -111,6 +126,11 @@ apps/desktop/test/release-settle-worktree.test.ts, one table of two rows, with `
 - the reach holds a short `limitMs`: the making throws the words of a git that was not done within its limit;
 - the reach holds an `ended` that the case aborts once the git hangs: it throws "git worktree add was ended as Owlery's daemon closed".
 In both no worktree of the settle's name is listed afterwards.
+```
+
+```aicd
+verdict: deferred #2207
+answer: a `should` past the chain's third finding. The code is right as the round read it, and #2207 holds the two cases, which were written and taken out again.
 ```
 
 ## Confirmations
