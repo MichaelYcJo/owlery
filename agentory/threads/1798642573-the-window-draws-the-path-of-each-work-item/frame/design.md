@@ -228,7 +228,7 @@ A person who watches several work items reads the path in a work item's view, op
 | The board reads the *Merges first* cell of a plan's overlap table to draw an order between two merges, and no step of a chain waits on that reading | `docs/architecture.md`, *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md`, the same section |
 | A ring of builds that wait for each other is named to the person once the daemon reads the plan that closes it | `docs/architecture.md`, *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md`, the same section |
 | The board reads two work items at a time and holds their paths only while it is in front | `docs/architecture.md`, *Memory design*, and `docs/architecture.ko.md`, the same section |
-| The screenshot run holds a view of the strip whole, one of a question on it and one of the board | `docs/design.md`, *A pull request that changes the window carries its screenshots*, and `docs/design.ko.md`, the same section |
+| The screenshot run holds a view of the strip short, one of it whole with a question and its answer on it, and one of the board | `docs/design.md`, *A pull request that changes the window carries its screenshots*, and `docs/design.ko.md`, the same section |
 | The line the broad gate writes of each of its runs is read by the path of the work item too, in the form `scripts/gate-record.mjs` writes and in no other | `docs/testing.md`, *The runs of a work item*, and `docs/testing.ko.md`, the same section |
 
 ## Statements of a rewritten fact
