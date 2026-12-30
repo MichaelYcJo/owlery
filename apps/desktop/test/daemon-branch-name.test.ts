@@ -18,6 +18,7 @@ import { heldGit } from "./chain-run";
 import { type Client, cleanups, client, daemon, logged, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { DEFAULT, newest, QUICK, RECORD, rests, reversal, WHO, WORKING } from "./daemon-word-cases";
 import { hangingHook } from "./hanging-hook";
+import { heldWork } from "./held-work";
 import { git } from "./repositories";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
@@ -94,11 +95,14 @@ describe("the commit of a renamed branch's new name", () => {
   });
 
   it("waits for a session that works in the work item, with the lists saying so, and is made once the session has ended (#1873's B3)", async () => {
-    const { c, d, a } = await standing({ ...READS, roleAdapter: fakeAdapter({ delayMs: 600 }) });
+    // The session works until the case has read what waits for it.
+    const session = heldWork();
+    const { c, d, a } = await standing({ ...READS, roleAdapter: fakeAdapter({ work: session.work }) });
     await d.startRoleSession(a.id, "Quick?", PROOFER);
     await rename(c, a.id);
     await rests(c, a.id, { ...WORKING, of: "branch" });
     expect(subjects(a.worktree)).toEqual([]);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
     await rests(c, a.id, null);
