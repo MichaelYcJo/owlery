@@ -599,9 +599,10 @@ describe("the files a repository's configuration comes from", () => {
     git(on.repo, "config", "include.path", "team/../here");
     git(on.repo, "config", "includeIf.gitdir:/no/such/.path", "round");
     symlinkSync(".", join(common, "team"));
+    write(on.repo, "here", "[include]\n\tpath = beside\n[owl]\n\tis = here\n");
     write(common, "round", "[include]\n\tpath = ../.git/round\n");
     const files = await configurationSources(on.worktree);
     const ofTheRepository = files.filter((file) => file.startsWith(common));
-    expect(ofTheRepository).toEqual(["config", "team/../here", "round", "config.worktree", "worktrees/item/config.worktree", "../.git/round"].map((name) => `${common}/${name}`));
+    expect(ofTheRepository).toEqual(["config", "team/../here", "team/../beside", "round", "config.worktree", "worktrees/item/config.worktree", "../.git/round"].map((name) => `${common}/${name}`));
   });
 });

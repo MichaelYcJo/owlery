@@ -103,7 +103,7 @@ describe("the settle's worktree", () => {
   it.each([
     { by: "the settle's own limit", limitMs: SHORT_LIMIT_MS, says: notEnded("worktree add") },
     { by: "the daemon's close", limitMs: 30_000, says: "git worktree add was ended as Owlery's daemon closed" },
-  ])("leaves no worktree where $by ends the git that makes it, and says so (`round-18#4` of #314)", async ({ limitMs, says }) => {
+  ])("leaves no worktree where $by ends the git that makes it, and says so (#2207)", async ({ limitMs, says }) => {
     const w = await copied();
     const { hung, ended } = gitThat(cleanups, w.base, '[ "$1 $2" = "worktree add" ]', "hang");
     // Each other git of the daemon's has a limit that neither row's words name.
