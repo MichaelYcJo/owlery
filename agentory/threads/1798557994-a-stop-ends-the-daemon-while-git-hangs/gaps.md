@@ -16,6 +16,13 @@ answerer: the broad run: the broad gate
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite over phase 3, the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-3.md names the files it ran
+answerer: the broad run: the broad gate
+state: open
+```
+
 ## Not done
 
 The three cases of `frame/design.md` *Cases left out*, as the phases built so far leave them:
@@ -23,8 +30,6 @@ The three cases of `frame/design.md` *Cases left out*, as the phases built so fa
 - **A folder that does not answer the daemon itself**, as on a network drive that is gone. Where it holds the thread once a stop began, phase 2 ends the process. A daemon whose thread it held before hears no signal and stays, which phase 4 takes with #2173. `changelog.md` names it as a limit.
 - **A git that removes a worktree when the stop comes.** The stop waits for it for up to ten minutes, as before, and the app says after 15 seconds that the process did not stop. A removal cut in its middle leaves a folder that no git command removes. The case is deferred with nothing owed.
 - **A daemon of a build before this work**, as at the first start after the update. It hangs as it did, and is gone after the first restart on the new build. The case is deferred with nothing owed.
-
-What phase 3 of `frame/plan.md` takes beside that: the reads of a settle and of a release that closes, off the daemon's thread. Until then one that hangs holds everything the daemon does, and a stop asked for after it began does not come.
 
 The repair of the first inspection's verdict:
 
