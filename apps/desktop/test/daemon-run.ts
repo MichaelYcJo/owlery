@@ -507,7 +507,9 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
  * theirs. Git moves the branch before it takes the index's lock away, so a
  * commit that `git log` shows can still be under way, and a git of the case
  * that writes the index is then refused. A case that waited for a commit of
- * the daemon in the log waits for this before it runs such a git. A read of
+ * the daemon in the log waits for this before it runs such a git. Lists that
+ * say nothing is owed are no sign of that end, since a read of the record
+ * finds the word at the new head before it. A read of
  * the status needs no such wait where the commit is one of
  * `src/daemon/worktree-stands.ts#commitPaths`, which stages its paths before
  * the commit starts. After the save of a file (`src/daemon/hand-save.ts`),
