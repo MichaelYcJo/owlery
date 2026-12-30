@@ -25,11 +25,11 @@ const holding = (kib: number): string => `    1     0  9000\n ${String(PID)}    
 /** What `ps` lists while the process is not there. */
 const WITHOUT = "    1     0  9000\n";
 
-/** Answers the reading that has waited longest. */
+/** Answers the reading that has waited longest, a failed one with what `ps` printed before it failed. */
 const answer = (listed: string | Error): void => {
   const next = ps.waiting.shift();
   if (next === undefined) throw new Error("no reading waits for an answer");
-  if (listed instanceof Error) next(listed, "");
+  if (listed instanceof Error) next(listed, holding(9_000));
   else next(null, listed);
 };
 
@@ -52,7 +52,7 @@ describe("the readings of a heavy command's memory", () => {
   it("go on within the first five seconds while none has found the process, whether it was missing, held no memory yet or `ps` failed, and the run is kept with what a later one found (S6)", () => {
     const read: number[] = [];
     const memory = watchMemory(PID, undefined, (bytes) => read.push(bytes));
-    for (const nothing of [WITHOUT, holding(0), new Error("ps did not start")]) {
+    for (const nothing of [WITHOUT, holding(0), new Error("ps failed")]) {
       answer(nothing);
       expect(read).toEqual([]);
       vi.advanceTimersByTime(1_000);
