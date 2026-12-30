@@ -26,6 +26,20 @@ state: closed
 closure: ran `bash verify-r3.sh` at `74ee54ac58f9645549b2e7f59891c57b82492ca5`: exit 0, over the answer a headless session of Claude Code gave in 59 seconds from a clone of the branch. It named 13 built-app files that read the line's second row, the search that found them and one command for them, and no run of all. The sentence on a file that holds many things came after it and does not speak of this change. The script reads the kept answer, in the orchestrator's scratch folder
 ```
 
+```aicd
+unverified: 4
+item: Phase 3 on the real path: the app built from the branch, started as `docs/architecture.md` *Measure before building* has it, follows another open pull request of this repository from its opening. Its line reads "Checks running" until GitHub's last workflow run of the head ended, and "Checks passed" or the failed check after it, and the pull request's list names no workflow run then. Bound: 20 minutes
+answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run needs a pull request that opens during it
+state: open
+```
+
+```aicd
+unverified: 5
+item: Phase 3: the full suite over the work item's tree, the repository-wide lint and the typecheck of the broad gate, among them the files of the layers `process`, `pty` and `app` that the listing prints for the phase's changed paths, but for those of `process` and `pty` that `trail/phases/phase-3.md` names as run
+answerer: the broad run: the orchestrator's broad gate, `node scripts/gate.mjs`
+state: open
+```
+
 ## Not done
 
 Of phase 1, what the wait of `scripts/checks-wait.mjs` does not know:
@@ -41,3 +55,15 @@ Of phase 2, what the rule on the built-app files leaves to the first broad gate,
 - A built-app file fails for a change no search for the view finds: a view that changed through code far from it, or a helper of `apps/desktop/test/` the phase changed where no built-app file beside it changed. The gate then finds it after the rounds, and it costs one fix and one later gate, as `frame/plan.md` *Alternatives considered* accepts.
 - The search reads names, so a file that holds the name for another reason is run too, and a short class such as `.second` names more files than open the view.
 - A crafter that the Owl Chain runs in a pane on this repository is still told by its prompt to run `test:app`, against the rule of `docs/testing.md`, and may run every built-app file at the phase's end. `frame/design.md` *Cases left out* defers it to #2006.
+
+Of phase 3, what the daemon's word of a pull request's checks does not know, or does beside it:
+
+- One read whose call of the runs fails leaves GitHub's list alone, as `frame/design.md` A15 has it. A pull request that read "Checks running" then reads "Checks passed" until the next read, half a minute later, and a notification can say that its work item finished. One that read "Check failed:" does so for up to five minutes and loses that event with the word that it was handed on, and the read after makes the event anew and tells it again.
+- A run that GitHub lists as `waiting`, as for a person's approval of a deployment, reads "Checks running" and not that it waits for a person. GitHub gives a wait for a timer the same status. The daemon stays for it for six hours at most.
+- While a window is open, a run that never ends is read every 30 seconds for as long as it stands, as a check that never ends is at the base.
+- A head with more than 100 workflow runs reads as GitHub's list alone gives it, since one page of the answer holds 100 and the daemon reads one.
+- The open pull request of an archived work item that a build waits for keeps the checks its last stored read gave. One that a read finds only after the archive is stored with GitHub's list alone, until the work item is restored and the watch reads it anew.
+- A press of "Merge" and of the button that opens a pull request, and the chain's stage that opens one, each make the added call, so where GitHub does not answer it each takes up to the limit of one call, 60 seconds, longer.
+- A press of "Merge" that GitHub refuses stores a run that failed among the checks, and its event and notification come with the watch's next read.
+- A read of a pull request with no check listed whose merge Owlery owes can ask for the runs a second time, where it looks for a wait for an approval. Those two calls are not shared.
+- Where GitHub took a merge into a queue, the pull request lists more than 50 checks, a workflow run stands among them, and Owlery starts again, it can ask for that merge a second time, since the list it stored is cut one check shorter. Read, not run.
