@@ -559,6 +559,20 @@ describe("a press in the window while the daemon's answers arrive, in the built 
       expect(await value(`[${button}.textContent, ${text} === null]`)).toEqual(["Show the record", true]);
     });
 
+    it("shows a record that an open line names only now beside the one that stood open", async () => {
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.back .label");
+      await app.until(`document.querySelector('${ROUND} .show')`, "the sheet with round 1's line");
+      await app.click(`${ROUND} .show`);
+      await app.until(`document.querySelector('${ROUND} .record-text')?.textContent.includes("Review round 1")`, "round 1's record");
+      await readsAnew();
+      // The worktree holds no file of the second path, so the daemon refuses it, and the refusal stands under it.
+      await value(`(() => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === "backRecords"); const answer = JSON.parse(window.__late.kept[at]); const stage = answer.records.left.find(({ kind, round }) => kind === "round" && round === 1); stage.paths = [...stage.paths, "trail/rounds/round-1-more.md"]; window.__late.kept[at] = JSON.stringify(answer); })()`);
+      await answers();
+      await app.until(`document.querySelectorAll('${ROUND} .record-path').length === 2 && document.querySelector('${ROUND} .record-text')?.textContent.includes("Review round 1") && document.querySelector('${ROUND} .record-refused')`, "both paths under the line, the new one with the daemon's refusal");
+    });
+
     it("marks the stages of a place of the approval line at its press, before the answers come", async () => {
       // Each scroll of a part of the sheet, by the part's class.
       await value(`(() => { window.__scrolls = []; const scroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (...given) { if (this.closest("#back")) window.__scrolls.push(this.className); return scroll.apply(this, given); }; })()`);
