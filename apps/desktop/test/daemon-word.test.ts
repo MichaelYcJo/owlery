@@ -11,7 +11,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { COMMIT_END_GRACE_MS } from "../src/daemon/bounded-git";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord, withBatchQuestion, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
@@ -494,10 +493,12 @@ describe("the commit of a person's word", () => {
     for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
     const started = signer(made, never(made));
     const said = logged();
+    const sent = signalsSent(cleanups);
     await reversal(c, 1, a.id, 1);
     await reversal(c, 2, a.id, 2);
-    // A bound that measures time on purpose: the first try is ended at the daemon's limit, so the second starts within the limit of each try and the grace of an end.
-    await c.until(() => (started().length === 2 ? true : undefined), 3 * LIMIT_MS + COMMIT_END_GRACE_MS);
+    // The second try starts once the first has ended, which the daemon's limit asked for: SIGTERM ends the program, so no SIGKILL is waited for.
+    await c.until(() => (started().length === 2 ? true : undefined));
+    expect(sent.signals()).toEqual(["SIGTERM"]);
     expect(said).toEqual(["the person's word was not committed: git commit did not end in 2 seconds and was ended"]);
     await d.close();
     await gone(started);
