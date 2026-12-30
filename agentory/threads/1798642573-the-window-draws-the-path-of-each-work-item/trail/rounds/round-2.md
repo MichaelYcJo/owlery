@@ -52,6 +52,11 @@ const CHAIN_WORDS = /^(?:Once its command had ended, (?:the run below|the earlie
   });
 ```
 
+```aicd
+verdict: fixed 9fdce39ee
+answer: A paragraph Owlery's own chain writes around a run is no note: `gate-lines.ts` knows those sentences by `CHAIN_WORDS`, and a run beside them reads "passed". A case holds it and is red without it.
+```
+
 ### 2. A step of the tests or of an inspection does not say which run it is, so a press on "Inspection withheld" can only open the line of the newest inspection
 
 ```aicd
@@ -81,6 +86,11 @@ Phase 2 builds the press now, and phase 6 has the board open the same step. The 
 // and the step's `commit` name one commit, and the newest of all where none does.
 ```
 
+```aicd
+verdict: fixed 0bb104c0b
+answer: A step of the tests and of an inspection names the commit it read. A press opens the line of the sheet that read that commit, and the newest one of the record where none did; the window's side is d5d24a7a0, with a built-app case in 659a97dd7 over two inspections and two runs.
+```
+
 ### 3. The whole line of an inspection that did not clear the work is a paragraph for the pointer and a screen reader
 
 ```aicd
@@ -96,6 +106,11 @@ It is no false sentence and it moves no type, so it can be answered in phase 2, 
 
 ```text
 How much of a verdict's reason the whole line says. The round recommends a bound: the reason up to 200 characters, cut at the end of a word with "…" after it, since the press opens the record with the whole of it. The bound stands in `path-words.ts`, so the strip and the board say the same. Leaving it whole is the other choice, and then S13's name of the step and the pointer's title have to part.
+```
+
+```aicd
+verdict: fixed 6c619a4b4
+answer: The whole line of an inspection that did not clear the work says at most 200 characters of its reason, cut at a word, and the record one press away holds the rest. The cut at a comma is held by a case since ba361d1e2.
 ```
 
 ## Confirmations
