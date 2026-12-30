@@ -71,7 +71,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("opens from a button at the sidebar's foot, and shows what the daemon read under `OWLERY_MACHINE` in one sentence and each cap's default with the numbers it came from (scenarios 1 and 16)", async () => {
     expect(await app.evaluate<{ hidden: boolean; label: string | null; title: string }>(`(() => { const button = document.getElementById("machine-button"); return { hidden: button.hidden, label: button.getAttribute("aria-label"), title: button.title }; })()`)).toEqual({ hidden: false, label: "Machine", title: "Machine…" });
@@ -384,7 +384,7 @@ describe.skipIf(process.platform !== "darwin")("the new work item form and the s
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("warns under the plan that the disk would not hold the worktree, with the free disk, the 10 GB kept free and what a worktree of the repository takes, and that the worktrees are at the cap the same disk proposes, in the theme's ink, and keeps Create enabled (scenarios 11 and 12)", async () => {
     await app.click("#new-work-item");
@@ -488,7 +488,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("lists the sessions that wait under a label of their own, \"Waiting for the machine\", each with its work item's name and, on the line under it in the secondary colour, what it waits to run, and shows no label while none waits", async () => {
     await app.click("#machine-button");
@@ -627,7 +627,7 @@ describe.skipIf(process.platform !== "darwin")("the ready worktree the daemon co
     made?.remove();
   }, STOP_MS);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("names under the caption \"Ready worktrees not removed\", at the end of the row \"Worktrees\", the folder git refused to remove and git's line, keeps it locked and listed, and after the person removed the folder by hand and the daemon started again names nothing and the file lists nothing (scenarios Said in the Machine dialog and Removed by hand)", async () => {
     const runDir = join(app.userData, "run");

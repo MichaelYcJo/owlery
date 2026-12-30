@@ -622,7 +622,16 @@ export function startApp(): void {
     const wayBack = [["round", 2, againLapsedBy], ["gate", 2, againRound], ["inspection", 2, againGated]] as const;
     const backAt = Date.now();
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), wayBack.map(([kind, round, head], at) => `${JSON.stringify({ ...chainEntry(again, kind, round, backAt + at * 5 * 60_000), head })}\n`).join(""), { mode: 0o600 });
-    await until(async () => ((await listed()).workItems.find((workItem) => workItem.id === again.id)?.inspection?.state === "cleared" ? true : undefined), `the inspection of ${CLEARED_AGAIN} read cleared again`, { poll: 100, fails: () => `the inspection of ${CLEARED_AGAIN} never read cleared again` });
+    // The daemon can have read the first inspection as cleared before the commit that lapsed it, so the state alone does not say that it read the way back.
+    let againNow: WorkItem["inspection"] = null;
+    await until(
+      async () => {
+        againNow = (await listed()).workItems.find((workItem) => workItem.id === again.id)?.inspection ?? null;
+        return againNow?.state === "cleared" && againNow.commit === againRound ? true : undefined;
+      },
+      `the inspection of ${CLEARED_AGAIN} read cleared again at ${againRound}`,
+      { poll: 100, fails: () => `the inspection of ${CLEARED_AGAIN} never read cleared again at ${againRound}: ${JSON.stringify(againNow)}` },
+    );
 
     // The look the summary is read against, taken before any inspection but those of the work item cleared again and of the work item that offers "Open pull request": a second client of the daemon sends `looked`, and the daemon writes the look into its run folder. The page's own `looked` is held back from here on, whichever event sends it, the page that leaves among them, so no look of the page holds the inspections the run gives below.
     // So is its report of a heavy decision its view shows, so the line of `BUILDING` counts the decision in every theme.

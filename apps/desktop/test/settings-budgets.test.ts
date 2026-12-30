@@ -66,7 +66,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
   }, STOP_MS);
 
   // The cases share one app, so a dialog a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("draws the budgets the built daemon read from its run folder, each value that did not read as no budget, with a comma at each thousand and two decimals (scenarios 1 and 13)", async () => {
     await open();

@@ -100,7 +100,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     await app.until(`!document.getElementById("records-dialog").open`, "the dialog of the records and the check closed");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();
