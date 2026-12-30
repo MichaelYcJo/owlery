@@ -20,7 +20,8 @@ state: open
 unverified: 3
 item: Phase 2 on the real path: a session on the branch's tree, told that a phase changed `apps/desktop/src/renderer/view/line.ts` and asked, from `docs/testing.md` alone, which built-app files the phase runs before it hands back, names files by the view and no run of all of them. It runs nothing. Bound: 10 minutes
 answerer: before the preflight: the orchestrator takes the run and closes the row, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states; the run starts an agent
-state: open
+state: closed
+closure: ran `bash verify-r3.sh` at `74ee54ac58f9645549b2e7f59891c57b82492ca5`: exit 0, over the answer a headless session of Claude Code gave in 59 seconds from a clone of the branch. It named 13 built-app files that read the line's second row, the search that found them and one command for them, and no run of all. The sentence on a file that holds many things came after it and does not speak of this change. The script reads the kept answer, in the orchestrator's scratch folder
 ```
 
 ## Not done

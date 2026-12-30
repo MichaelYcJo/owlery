@@ -34,6 +34,11 @@ docs/testing.ko.md:181, after the sentence that ends "그 이름을 담은 상�
 `repositories.json`이나 `ready`, `inbox`처럼 그 파일이나 메시지에 여러 가지가 담기면, 그 이름 대신 변경이 건드린 필드의 이름을 넣습니다.
 ```
 
+```aicd
+verdict: fixed 0dd6ad647
+answer: The sentence of the record stands in both editions. The two states the round read beside it stand in `gaps.md` *Not done*.
+```
+
 ## Confirmations
 
 ```aicd
