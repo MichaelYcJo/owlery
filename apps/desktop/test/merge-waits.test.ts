@@ -54,31 +54,33 @@ describe("the pull request as the lists carry it while its merge waits (S6, S7)"
 
   it("is the person's too where a commit of their words or of the branch's new name was refused, in place of a hold that ends by itself, and never of one the person ends, or while the chain runs", () => {
     const { personHold: _, heldForPerson: __, ...rest } = DRAFT;
-    const refused = wordsRefused("a hook says no", "owlery/new", { reversed: [], taken: [] }, undefined);
+    const refused = wordsRefused("a hook says no", "owlery/new", { reversed: [], taken: [] }, null);
     const says = "Owlery's merge of the pull request waits for the commit of the branch's new name owlery/new in its routing.md, which was not made: a hook says no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands, or merge the pull request on GitHub yourself.";
     expect(waitShown({ ...rest, held: "No inspection is cleared." }, ITEM, refused)).toEqual({ ...rest, held: says, personHold: "commit", refusedCommit: "branch owlery/new", heldForPerson: true });
     expect(waitShown(DRAFT, ITEM, refused)).toBe(DRAFT);
     expect(waitShown({ ...rest, held: "No inspection is cleared." }, RUNS, refused)).toEqual({ ...rest, held: CHAIN_WAIT_SAYS });
   });
 
-  it("names the refused commit by the branch's new name, or by the reversals and marks that the merge was counted to wait for and that still wait, and names none for a word the merge does not wait for", () => {
-    const of = (renamed: string | null, words: { reversed: number[]; taken: number[] }, counted?: { reversed?: number; marked?: number }) => {
-      const refused = wordsRefused("no", renamed, words, counted);
+  it("names the refused commit by the branch's new name, or by the reversals and marks the merge waits for, and names none for a word it does not wait for", () => {
+    const of = (renamed: string | null, words: { reversed: number[]; taken: number[] }, waited: typeof words | null) => {
+      const refused = wordsRefused("no", renamed, words, waited);
       return refused === null ? null : [refused.of, refused.what];
     };
     const both = { reversed: [4, 6], taken: [2] };
-    expect(of("owlery/new", both, { marked: 1 })).toEqual(["branch owlery/new", "the branch's new name owlery/new in its routing.md"]);
-    expect(of(null, both, { reversed: 2, marked: 1 })).toEqual(["decision 4", "your reversal of 2 decisions and your mark of 1 step as taken"]);
+    const mark = { reversed: [], taken: [2] };
+    expect(of("owlery/new", both, both)).toEqual(["branch owlery/new", "the branch's new name owlery/new in its routing.md"]);
+    expect(of(null, both, both)).toEqual(["decision 4", "your reversal of 2 decisions and your mark of 1 step as taken"]);
     // The word is what the merge would go out without, so its sentence offers no merge on GitHub, and says what the commit of a reversal costs, which that of a mark alone does not.
-    expect(commitRefusedSays(wordsRefused("no", null, both, { marked: 1 })!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands.');
-    expect(commitRefusedSays(wordsRefused("no", null, both, { reversed: 1, marked: 1 })!)).toMatch(/, judges the merge once it stands\. That commit lapses the inspection, so press "New inspection" after it\.$/u);
-    expect(of(null, both, { marked: 2 })).toEqual(["step 2", "your mark of 2 steps as taken"]);
+    expect(commitRefusedSays(wordsRefused("no", null, mark, mark)!)).toBe('Owlery\'s merge of the pull request waits for the commit of your mark of 1 step as taken, which was not made: no. Put that right and Owlery, which tries the commit again by itself, judges the merge once it stands.');
+    expect(commitRefusedSays(wordsRefused("no", null, both, both)!)).toMatch(/, judges the merge once it stands\. That commit lapses the inspection, so press "New inspection" after it\.$/u);
+    // Of the marks that wait, the first the merge waits for tells the hold, and not a finding's before it.
+    expect(of(null, { reversed: [], taken: [2, 3, 5] }, { reversed: [], taken: [3, 5] })).toEqual(["step 3", "your mark of 2 steps as taken"]);
     // Neither does the sentence of the branch's new name, or of a change of the route, that waits beside such a word: each alone offers it.
     const offers = (refused: ReturnType<typeof routeCommit>) => commitRefusedSays(refused).split("judges the merge once it stands")[1];
-    expect([[4], []].map((reversed) => offers(wordsRefused("no", "owlery/new", { reversed, taken: reversed.length === 0 ? [2] : [] }, undefined)!))).toEqual([".", "."]);
+    expect([[4], []].map((reversed) => offers(wordsRefused("no", "owlery/new", { reversed, taken: reversed.length === 0 ? [2] : [] }, null)!))).toEqual([".", "."]);
     expect([true, false].map((word) => offers(routeCommit("whole", "no", word)))).toEqual([".", ", or merge the pull request on GitHub yourself."]);
-    // An answer, or a decision the merge does not wait for, is a word that holds nothing, and a count of an older read holds nothing once a commit holds the words.
-    expect([of(null, both), of(null, { reversed: [], taken: [] }, { reversed: 1, marked: 1 }), of(null, { reversed: [], taken: [2] }, { reversed: 1, marked: 1 })]).toEqual([null, null, ["step 2", "your mark of 1 step as taken"]]);
+    // Nothing is named where the merge is held on something else than the record, nor where none of the words that wait holds it.
+    expect([of(null, both, null), of(null, mark, { reversed: [], taken: [] })]).toEqual([null, null]);
   });
 
   it("is the stored hold where the folder or the branch is gone, since no commit of the change is tried there, but for the chain's wait", () => {

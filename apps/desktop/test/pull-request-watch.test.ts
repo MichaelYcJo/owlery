@@ -20,9 +20,11 @@ import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
-import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
+import { withPersonsReversal } from "../src/daemon/chain/reversal-answers";
+import { type HeadBeside, headApartSays, recordHoldOf } from "../src/daemon/chain/says";
 import { ASKED_OPEN_SAYS, LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
 import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, READS_AGAIN, askInQueue, endedBefore, mergeChosen, mergeTurn, owesMerge, readsEnded, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadHourSays, unreadStands, unrewrittenSays, watches, withFailedRead, withNoJudgment } from "../src/daemon/pull-request-watch";
+import { ENDED, RETURNED } from "./returned-record";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -227,6 +229,19 @@ describe("what of the record the person has still to read or take before a merge
     expect(unreadBeforeMerge(given({ committed: all }))).toEqual({ ...none, apart: headApartSays(beside("gone"), { heavy: 1, steps: 1, refused: 1 }) });
     // A step at the head that holds the merge is not answered for by a finding the worktree holds under its number.
     for (const text of [left, withStepTaken(left, 1)]) expect(unreadBeforeMerge(given({ read: read(text), committed: withStep("", step), text }))).toEqual({ ...none, apart: headApartSays(beside("read"), { heavy: 0, steps: 1, refused: 0 }) });
+  });
+
+  // One rule says which marks a merge waits for, for the count here and for what the lists say of a refused commit (#2180, A32).
+  it("counts the reversal alone where the person reversed a returned decision again, whether its step was taken with it or before, and beside it a step they did mark taken", () => {
+    const again = withPersonsReversal(RETURNED, 1, "Sign them with the key of the other Mac.");
+    const counts = unreadBeforeMerge(given({ committed: RETURNED, text: again }));
+    expect(counts).toEqual({ heavy: 0, steps: 0, refused: [], reversed: 1 });
+    expect(recordHoldOf(counts)?.held).toBe('Owlery holds the merge until a commit holds your reversal of 1 decision. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.');
+    expect(unreadBeforeMerge(given({ committed: RETURNED, text: withPersonsReversal(ENDED, 1, "Sign them after all.") }))).toEqual(counts);
+    // The mark alone, with no reversal said again, is the person's word on that step.
+    expect(unreadBeforeMerge(given({ committed: RETURNED, text: ENDED }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
+    const beside = withStep(RETURNED, step);
+    expect(unreadBeforeMerge(given({ committed: beside, text: withStepTaken(withPersonsReversal(beside, 1, "Sign them."), 3) }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1, reversed: 1 });
   });
 
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {
