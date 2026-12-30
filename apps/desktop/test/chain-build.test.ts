@@ -183,7 +183,8 @@ describe("a work item's chain", () => {
       const mark = join(made.base, "ran");
       const lister = `touch ${shellQuote(mark)};`;
       write(a.worktree, CONFIG, `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Tests reading paths": lister }, null, 2)}\n`);
-      // A path outside the work item's directory changed since the branch left its base.
+      // Paths outside the work item's directory changed since the branch left its base, the file the fix pass fixes among them.
+      write(a.worktree, "feature.txt", "A greeting\n");
       commitAll(a.worktree, "chore: name the listing of the test files that read given paths");
 
       expect(await c.startChain(a.id)).toBe("done");
