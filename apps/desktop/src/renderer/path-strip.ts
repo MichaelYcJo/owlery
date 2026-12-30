@@ -11,7 +11,9 @@
 // other between. The element is made once and stays in the page while the
 // parts around it are drawn anew (`drawAround`), and what stands in it
 // changes only where what it says does, so the keyboard and the words under
-// the pointer stay.
+// the pointer stay. A view's strip keeps the path it last drew of a work item,
+// and what the person opened in it, for when they come back: the strip then
+// stands with the view, and nothing below it moves as an answer comes.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -26,13 +28,15 @@ export type StepPress = (step: PathStep, keyword: string, address: string) => vo
 /** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
 export interface InView {
   press: StepPress | null;
+  /** Makes the change of the strip that an answer brings, with the view held where the person reads it. */
+  holding: (change: () => void) => void;
 }
 
 export interface PathStrip {
   element: HTMLElement;
   /** Shows the path of a work item, and asks for it where it is not the one held. */
   show: (workItem: WorkItem, view?: InView) => void;
-  /** Lets go of the path and of what the person opened, as when a view is left. */
+  /** Draws no work item, as when a view is left. A view's strip draws the path again as it stood where the person comes back. */
   drop: () => void;
 }
 
@@ -43,6 +47,16 @@ type Taken = (requestId: number, read: PathRead | null) => boolean;
 const takers: Taken[] = [];
 
 const FEWEST: PathChoice = { every: false, turned: new Set() };
+
+/** How many work items a view's strip keeps the path of: the last ones the person looked at. */
+const KEPT_PATHS = 20;
+
+/** An answer, with what it was asked at. Its read is null where the daemon knows no path. */
+interface Held {
+  key: string;
+  hold: HoldAtAsk;
+  read: PathRead | null;
+}
 
 /** Puts `before` and `after` around the child of `holder` that stays, in place of every other child. */
 function around(holder: HTMLElement, stays: HTMLElement, before: readonly HTMLElement[], after: readonly HTMLElement[]): void {
@@ -55,7 +69,8 @@ function around(holder: HTMLElement, stays: HTMLElement, before: readonly HTMLEl
  * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
  * last in the section of its approval line. Where the strip stands in the
  * page already, it and that section stay, and only what is around it is put
- * anew. Parts with no approval line hold no strip.
+ * anew. Parts with no approval line hold no strip. A caller whose parts
+ * hold controls gives the keyboard back (./keyboard, `keepKeyboard`).
  */
 export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], strip: HTMLElement): void {
   const approval = parts.find((each) => each.classList.contains("approval"));
@@ -65,6 +80,9 @@ export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], st
     place.replaceChildren(...parts);
     return;
   }
+  // The engine lays the page out as the element with the keyboard leaves it, and would then hold the column's place in a page with half its parts. So the keyboard leaves first.
+  const on = document.activeElement;
+  if (on instanceof HTMLElement && place.contains(on) && !strip.contains(on)) on.blur();
   const at = parts.indexOf(approval);
   around(stood, strip, [...approval.children] as HTMLElement[], []);
   around(place, stood, parts.slice(0, at), parts.slice(at + 1));
@@ -80,8 +98,10 @@ export function pathStrip(): PathStrip {
   let choice = FEWEST;
   /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
-  /** The last answer for the work item shown, with what it was asked at. Its read is null where the daemon knows no path. */
-  let held: { key: string; hold: HoldAtAsk; read: PathRead | null } | null = null;
+  /** The last answer for the work item shown. */
+  let held: Held | null = null;
+  /** What a view's strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
+  const kept = new Map<number, { held: Held; choice: PathChoice }>();
   let drawn = "";
   /** The nodes on the screen by their addresses, those in a group among them. */
   let nodes = new Map<string, StripNode>();
@@ -91,6 +111,15 @@ export function pathStrip(): PathStrip {
   const whole = part("path-whole", "");
   whole.setAttribute("aria-hidden", "true");
   whole.hidden = true;
+
+  /** Keeps what a view shows of the work item. A refusal is not kept, so the path is asked for again where the person comes back. */
+  function keep(): void {
+    if (workItem === null || view === null) return;
+    kept.delete(workItem.id);
+    if (held === null || held.read === null || "refusal" in held.read) return;
+    kept.set(workItem.id, { held, choice });
+    for (const id of [...kept.keys()].slice(0, -KEPT_PATHS)) kept.delete(id);
+  }
 
   const addressOf = (node: StripNode): string => `path ${String(workItem?.id)} ${node.id}`;
 
@@ -117,6 +146,7 @@ export function pathStrip(): PathStrip {
     const turned = new Set(choice.turned);
     if (!turned.delete(node.id)) turned.add(node.id);
     choice = { ...choice, turned };
+    keep();
     draw();
   }
 
@@ -166,6 +196,7 @@ export function pathStrip(): PathStrip {
       button.dataset.keyboard = `path-every ${String(workItem?.id)}`;
       button.addEventListener("click", () => {
         choice = { every: !choice.every, turned: new Set() };
+        keep();
         draw();
       });
       made.push(button);
@@ -225,21 +256,26 @@ export function pathStrip(): PathStrip {
     const { workItemId, key, hold } = asked;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
-    if (workItem?.id === workItemId) held = { key, hold, read };
+    if (workItem?.id === workItemId) {
+      held = { key, hold, read };
+      keep();
+    }
     ask();
-    draw();
+    if (view === null) draw();
+    else view.holding(draw);
     return true;
   });
 
   return {
     element,
     show(shown, inView) {
-      if (workItem?.id !== shown.id) {
-        held = null;
-        choice = FEWEST;
-      }
+      const another = workItem?.id !== shown.id;
       workItem = shown;
       view = inView ?? null;
+      if (another) {
+        ({ held, choice } = kept.get(shown.id) ?? { held: null, choice: FEWEST });
+        keep();
+      }
       ask();
       draw();
     },

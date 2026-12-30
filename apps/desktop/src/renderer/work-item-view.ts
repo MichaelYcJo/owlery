@@ -45,7 +45,7 @@ import { unsavedIn } from "./file-edit";
 import { startSize, stage, stageShows, showOffers, showSize, initStage } from "./stage";
 import { initOpenPullRequest } from "./open-pull-request";
 import { openCarry } from "./carry";
-import { viewDrawn } from "./decisions-in-sight";
+import { keepInSight, viewDrawn } from "./decisions-in-sight";
 import { tell } from "./sidebar";
 import type { CarryTarget } from "./view/carry";
 import { issueText, type ProposedIssue } from "./failing-case-issue";
@@ -216,7 +216,7 @@ export function showView(): void {
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
   const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
-  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null });
+  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, holding: keepInSight });
   keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
@@ -273,8 +273,6 @@ export function backToView({ workItemId, decision }: CarryTarget, made: string |
 /** Makes a work item the one whose view is drawn, before the view is put in front. Where `pane` is given, that pane is the one in front when the view is drawn, as after a press of its tab. */
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
-  // What a person opened in a path holds while its view is open.
-  path.drop();
   setFront(undefined);
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).

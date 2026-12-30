@@ -10,6 +10,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -29,6 +31,7 @@ const KOREAN = { id: 4, title: "내보내기 정리", records: "1795400804-tidy-
 const ARCHIVED = { id: 5, title: "Keep the export's columns", records: "1795400805-keep-the-exports-columns" };
 const ARCHIVED_GONE = { id: 7, title: "Trim the export", records: "1795400807-trim-the-export" };
 const EMPTY = { id: 6, title: "Read the export", records: "1795400806-read-the-export" };
+const HEAVY = { id: 8, title: "Move the drafts", records: "1795400808-move-the-drafts" };
 const KOREAN_ASKS = "아무도 답하지 않은 줄 댓글의 개수를 파일 목록과 변경 탭 양쪽에 모두 보여줄까요?";
 
 /** The keys that move the selection through a list. */
@@ -45,7 +48,7 @@ describe("the path of a work item under its approval line, in the built app", ()
   const scenes = new Map<number, ReturnType<typeof pathScene>>();
   const scene = ({ id }: { id: number }) => scenes.get(id)!;
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
-  const { keep, keptBack, hand, refuse, sent, countAnew } = lateAnswers(() => app);
+  const { keep, keptBack, hand, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
 
   /** Each node of the strip as it is drawn: its mark, then its words. */
   const nodes = (of = NODES): Promise<string[]> => value(`[...document.querySelectorAll(${JSON.stringify(of)})].map((node) => node.querySelector(".state-icon").className.split(" ").at(-1) + " " + node.querySelector(".path-says").textContent)`);
@@ -66,20 +69,27 @@ describe("the path of a work item under its approval line, in the built app", ()
   const MOVED = [...MOVED_ONCE, "Review 6 no problem"];
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
 
-  /** Leaves the view on screen for the summary, which previews no work item, so no read of a preview's path is on its way beside the one a case keeps back. */
+  /** Leaves the view on screen for the summary, which previews no work item, and waits for the last read of a path, so none is on its way beside the one a case keeps back. */
   const leaveView = async (): Promise<void> => {
     await app.click("#nav-summary");
     await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    await quiet("readPath");
   };
 
-  /** Leaves the view on screen, if any, and opens a work item's from its line of the sidebar, at a path nobody opened anything in. */
+  /** Leaves the view on screen, if any, and opens a work item's from its line of the sidebar. */
   const openView = async ({ id, title }: { id: number; title: string }): Promise<void> => {
     await leaveView();
     await app.click(`#repositories button[data-work-item="${String(id)}"]`);
     await app.until(viewOf(title), `the view of ${title}`);
   };
+  /** Opens the long path in its short form, whatever the case before opened in it. */
   const openLong = async (): Promise<void> => {
     await openView(LONG);
+    await app.until(`document.querySelector("${STRIP} > .path-every")`, "the long path");
+    if (await value(`document.querySelector("${STRIP} > .path-every").textContent === "Show fewer steps"`)) {
+      await value(`document.querySelector("${STRIP} > .path-every").scrollIntoView({ block: "center" })`);
+      await app.click(`${STRIP} > .path-every`);
+    }
     await app.until(nodesAre(SHORT_FORM), "the short form of the long path");
   };
   /** Presses "Show every step" and waits until the strip holds `count` steps. */
@@ -104,7 +114,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records");
     const base = git(made.repo, "rev-parse", "HEAD").trim();
-    const stored = [LONG, SHORT, GONE, KOREAN, ARCHIVED, EMPTY, ARCHIVED_GONE].map(({ id, title, records }) => {
+    const stored = [LONG, SHORT, GONE, KOREAN, ARCHIVED, EMPTY, ARCHIVED_GONE, HEAVY].map(({ id, title, records }) => {
       const branch = `owlery/${records}`;
       const worktree = join(made.root, records);
       git(made.repo, "worktree", "add", "--quiet", "-b", branch, worktree);
@@ -117,6 +127,8 @@ describe("the path of a work item under its approval line, in the built app", ()
     scene(SHORT).record("trail/gate.md", "# Broad gate: x\n\n```aicd\nrun: no commit\n```\n");
     scene(GONE).plan(1);
     scene(KOREAN).plan(2, [{ asks: KOREAN_ASKS, answer: "On hover" }, { asks: `${"가나다라마바사".repeat(20)}?`, answer: null }]);
+    scene(HEAVY).plan(1);
+    scene(HEAVY).record(RECORD_FILE, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", by: "crafter", heavy: "A later change moves every draft." }));
     scene(ARCHIVED).plan(1);
     scene(ARCHIVED).phase(1);
     // An archive leaves the branch and takes the folder.
@@ -133,7 +145,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: stored };
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, {
       writeRun: (runDir) => {
-        writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 8, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
+        writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 9, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
         // The ledger holds the runs of the tests and the inspections of the long path, so the sheet has a line for each of them and not for the newest alone.
         const of = { id: LONG.id, repo: made.repo, branch: stored[0]!.branch } as WorkItem;
         const ran = read.flatMap(({ gate, inspection }, at) => (["gate", "inspection"] as const).map((kind, after) => ({ ...chainEntry(of, kind, at === 0 ? 2 : 4, Date.now() - (40 - at * 20 - after * 5) * 60_000), head: kind === "gate" ? gate : inspection })));
@@ -147,7 +159,8 @@ describe("the path of a work item under its approval line, in the built app", ()
 
   afterEach(async () => {
     const errors = await value(`window.__late.errors.splice(0)`);
-    await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
+    await letGo();
+    await value(`window.__late.swallow = []`);
     expect(errors, "the errors the page's code threw").toEqual([]);
   });
   afterEach(...atRestAfterFailure(() => app));
@@ -185,6 +198,47 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect((await nodes()).slice(0, 8)).toEqual(["finished Plan 4 phases", `question ${LONG_ASKS} On hover`, "finished Phase 1", "finished Phase 2", "finished Phase 3", "finished Phase 4", "finished Review 1 2 problems", "return Fixes 2 fixed"]);
     await app.click(every);
     await app.until(nodesAre(SHORT_FORM), "the short form again");
+  });
+
+  it("comes in above a heavy decision the view was opened to with the decision whole in sight still, and stands as the person left it where they come back (S11)", async () => {
+    // Behind another window nothing is read, so the decision stays the one a view opens to.
+    await value(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); })()`);
+    try {
+      const top = `document.querySelector("#view-detail [data-heavy] .what").getBoundingClientRect().top`;
+      /** Where the decision's words stand, and whether they stand whole in the column. */
+      const decision = `(() => { const [box, last] = [document.getElementById("view-scroll"), document.querySelector("#view-detail [data-heavy] .heavy")].map((each) => each.getBoundingClientRect()); return [Math.round(${top}), ${top} >= box.top && last.bottom <= box.bottom]; })()`;
+      await leaveView();
+      await keep("path");
+      await app.click(`#repositories button[data-work-item="${String(HEAVY.id)}"]`);
+      await app.until(`${viewOf(HEAVY.title)} && document.querySelector("#view-detail [data-heavy]") !== null`, "the view with its heavy decision");
+      await keptBack(1);
+      // The column ends right under the decision, at the top of what it scrolls.
+      const over = await value<number>(`(() => { document.getElementById("view-scroll").scrollTop = 0; return document.getElementById("view-scroll").getBoundingClientRect().bottom - document.querySelector("#view-detail [data-heavy] .heavy").getBoundingClientRect().bottom - 4; })()`);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.round((await value<number>("innerHeight")) - over), deviceScaleFactor: 0, mobile: false });
+      await value(FRAMES_PAST);
+      const opened = await value<[number, boolean]>(decision);
+      expect([opened[1], await value(`document.getElementById("view-scroll").scrollTop`), await value(`document.querySelector("${STRIP}").hidden`)]).toEqual([true, 0, true]);
+      await hand("path");
+      await app.until(`document.querySelector("${NODES}")`, "the strip");
+      await value(FRAMES_PAST);
+      const read = await value<[number, boolean]>(decision);
+      expect(read[1]).toBe(true);
+      // The answers are kept back still, so what the view shows as the person comes back is what it kept.
+      await leaveView();
+      await openView(HEAVY);
+      await value(FRAMES_PAST);
+      expect([await value(decision), await value(`document.querySelectorAll("${NODES}").length`)]).toEqual([read, 1]);
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+      await value(`(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); })()`);
+    }
+    // What the person opened in the path stands too.
+    await letGo();
+    await openLong();
+    await showEvery(16);
+    await openView(SHORT);
+    await openView(LONG);
+    expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
   });
 
   it("brings the sheet to the line a step stands at, with its record open, and leaves the keyboard on the step (S12)", async () => {
@@ -285,7 +339,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     await value(`window.__late.hand(window.__late.stands)`);
     await app.until(viewOf(LONG.title), "the work item's own title again");
     // The step that has the keyboard goes into a group as the path grows, and the keyboard goes with it.
-    await keep();
+    await letGo();
     await app.click(await node("Review 3 1 problem"));
     for (const number of [7, 8]) scene(LONG).review(number);
     await app.until(`[...document.querySelectorAll("${NODES}")].at(-1).textContent === "Review 8 no problem"`, "the eighth review");
@@ -298,19 +352,17 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`[document.querySelector("${STRIP} .path-instead").textContent, document.querySelectorAll("${STRIP} .path-node").length]`)).toEqual([`Owlery has no records to read for this work item, since it cannot read the head of the branch owlery/${GONE.records}.`, 0]);
     await leaveView();
     await keep("path");
+    git(join(made.root, SHORT.records), "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
     await app.click(`#repositories button[data-work-item="${String(SHORT.id)}"]`);
     await keptBack(1);
-    expect(await value(`document.querySelector("${STRIP}").hidden`)).toBe(true);
     await refuse("path", "git failed: no such object");
     await app.until(`document.querySelector("${STRIP} .path-instead")?.textContent === "git failed: no such object"`, "the refusal");
-    await keep();
+    await letGo();
     await openView(SHORT);
     await app.until(nodesAre(["Plan 1 phase", "Show the total? no answer yet", "Phase 1"]), "the path after it");
   });
 
   it("draws the path of an archived work item in its preview while the branch stands and says that no record is left once it is gone, and draws nothing for a work item that has no record yet (S8)", async () => {
-    await openView(EMPTY);
-    await app.until(`document.querySelectorAll("#view-detail .approval .place .note").length === 4`, "the four places");
     await openView(SHORT);
     await app.until(`document.querySelector("${NODES}")`, "the strip of another work item");
     await leaveView();
@@ -320,7 +372,8 @@ describe("the path of a work item under its approval line, in the built app", ()
     await hand("path");
     await value(FRAMES_PAST);
     expect(await value(`document.querySelector("${STRIP}").hidden`)).toBe(true);
-    await keep();
+    await app.until(`document.querySelectorAll("#view-detail .approval .place .note").length === 4`, "the four places");
+    await letGo();
     expect(await value(`[...document.querySelectorAll("#view-detail .approval .place .note")].map((each) => each.textContent)`)).toEqual(["Skipped", "Not started", "Not started", "Not started"]);
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`[...document.querySelectorAll('[role="menuitem"]')].some((each) => each.textContent === "Show archived work items" && each.toggleAttribute("data-case-item", true))`, "the repository's menu");
@@ -334,8 +387,8 @@ describe("the path of a work item under its approval line, in the built app", ()
   it("stands away with no error where the daemon is of an earlier build, which knows no such request (S24)", async () => {
     await leaveView();
     await keep("path");
-    await app.click(`#repositories button[data-work-item="${String(SHORT.id)}"]`);
-    await app.until(viewOf(SHORT.title), "the view of the short path");
+    await app.click(`#repositories button[data-work-item="${String(KOREAN.id)}"]`);
+    await app.until(viewOf(KOREAN.title), "the view of a path not read before");
     await keptBack(1);
     const said = await value(`document.getElementById("status").textContent`);
     await value(`window.__late.hand(JSON.stringify({ type: "error", requestId: JSON.parse(window.__late.take("path")).requestId, message: "This daemon does not know the request readPath.", unknown: true }))`);
@@ -374,14 +427,14 @@ describe("the path of a work item under its approval line, in the built app", ()
   it("holds within its column in every theme and in each appearance, at a narrow window, at text of 200 %, and with Korean words", async () => {
     const choose = (control: "theme" | "appearance", choice: string): Promise<unknown> =>
       value(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    /** Each part of the strip that stands past its column, over the part before it, or with words cut that are no question's. */
+    /** Each part of the strip that stands past its column, over the part before it, or with words cut. */
     const wrong = `(() => {
       const strip = document.querySelector("${STRIP}");
       const box = (each) => each.getBoundingClientRect();
       const faces = [...strip.querySelectorAll(".path-node > .press")];
       const past = [strip, ...strip.querySelectorAll(".path-node, .press, .path-says, .path-every")].filter((each) => box(each).right > box(strip).right + 0.5 || (each !== strip && box(each).left < box(strip).left - 24.5));
       const over = faces.filter((each, at) => faces.slice(0, at).some((other) => { const [a, b] = [box(each), box(other)]; return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5; }));
-      const short = faces.filter((each) => !each.parentElement.classList.contains("question") && each.querySelector(".path-says").scrollHeight > each.querySelector(".path-says").clientHeight + 1);
+      const short = faces.filter((each) => each.querySelector(".path-says").scrollHeight > each.querySelector(".path-says").clientHeight + 1);
       const small = faces.filter((each) => box(each).height < 24);
       return [["past", past], ["over", over], ["cut", short], ["small", small]].flatMap(([what, found]) => found.map((each) => what + ": " + each.textContent)).concat(strip.scrollWidth > strip.clientWidth + 24 ? ["scrolls"] : []);
     })()`;
@@ -390,9 +443,7 @@ describe("the path of a work item under its approval line, in the built app", ()
       for (const each of [LONG, KOREAN]) {
         await openView(each);
         await app.until(`document.querySelector("${NODES}")`, `the strip of ${each.title}`);
-        if (each === LONG) {
-          await showEvery(20);
-        }
+        if (each === LONG) await showEvery(20);
         for (const width of [1440, 900, 720]) {
           await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: width === 720 ? 2 : 1, mobile: false });
           for (const theme of THEMES) {
