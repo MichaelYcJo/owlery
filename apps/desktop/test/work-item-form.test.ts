@@ -133,7 +133,7 @@ describe("the new work item form in the built app", () => {
   };
   /** The commit a worktree's HEAD stands at. A creation with no branch picked leaves it detached at the base. */
   const headOf = (worktree: string): string => git(worktree, "rev-parse", "HEAD").trim();
-  /** The form open on the clone `named`, as the case before leaves it, or opened here where that case failed and the hook closed it. */
+  /** The form open on the clone `named`, as the case before leaves it, or opened here where that case failed and the hook loaded the page anew, which shows no form. */
   const namedForm = async (): Promise<void> => {
     if (await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)) return;
     generated = (await openForm(named.repo)).name;
