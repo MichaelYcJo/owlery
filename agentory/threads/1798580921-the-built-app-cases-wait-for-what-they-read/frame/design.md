@@ -21,6 +21,7 @@ In:
 11. **Each creating case of the form makes its work item in a repository of its own** (#512), in `work-item-form.test.ts` and `work-item-form-choice.test.ts`. It reads the calls of the stand-in `gh` since its own start, and waits for the worktree and then for the view (S11).
 12. **The window of a start in the background stands past every display** (#2060, #1681). It has no frame, `apps/desktop/src/main/background.ts` chooses the place from the displays, and the place is chosen again where the displays change. A start by a person is as it was (S12, S13).
 13. **On a locked Mac the built-app cases open no menu of the system's, and the launcher says the lock before it runs them** (#496). The two cases that open one have the page draw it, as `workflow-edit.test.ts` does, and close it with a key. The reading of the lock is a module of its own, `apps/desktop/scripts/screen-lock.mjs`, which the launcher `apps/desktop/scripts/test-in-electron.mjs` asks (S14, H3).
+14. **A press on a finding's place that stands on the inspection sheet opens it, also while the sheet reads its records anew** (#2187, met by phase 3's fix pass over round 3). `openPlace` in `apps/desktop/src/renderer/sheet.ts` looks the finding up in the records of the request that waits, which holds none, while the lines drawn before stay on the screen. The sheet's other parts that can be pressed in that moment are read for the same loss (S15). It changes the app, not the suite: a wait in the case that failed would have hidden a press a person loses.
 
 Out:
 
@@ -53,10 +54,11 @@ No case an issue names is left without a phase or a row of `frame/questions.md`.
 | S12 the person's pointer | Given a Mac with a person at it, when an agent's or a test's window opens, then no display shows a part of it and no move, press or turn of the wheel of the person's reaches its page | A case that reads the window's place and the displays from the main process at the start and after the displays changed. The measurement on record is F10 and F11, which rested the window under a pointer and moved it, and moved no pointer |
 | S13 the page past the displays | Given that window, when a case presses, hovers, types or captures, then the page answers as on the screen at 1440 by 900 | The whole layer `app` on the owner's Mac, and the job `reading` of the pull request on GitHub's runner |
 | S14 a locked Mac | Given a locked screen, when the launcher runs a built-app file, then it prints H3's line before Vitest starts, and the two menu cases pass. Given an unlocked one, then no line comes | A case of the reading over the text `ioreg` prints for each state. The two cases on a locked Mac are Q1 of `frame/questions.md` |
+| S15 a press while the sheet reads anew | Given a sheet whose records are asked for again and have not come, when a person presses a finding's place that stands on the screen, then the Changes tab opens at that finding. Given records that no longer hold it, or a sheet of another work item, then the press opens nothing of another finding | A case with the daemon's answer held back, red without the change |
 
 ## User flow
 
-The work changes no flow a person follows. S1 keeps standing what stood before and says why a pane did not start, and the rest is seen by whoever runs the suite.
+The work changes no flow a person follows. S1 keeps standing what stood before and says why a pane did not start, S15 lets a press do what it did a moment before, and the rest is seen by whoever runs the suite.
 
 ## Data & interfaces
 
