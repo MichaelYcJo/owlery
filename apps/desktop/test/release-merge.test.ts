@@ -177,7 +177,7 @@ describe("a delegated merge of a pull request that declares no work item", () =>
       const w = mergeGh();
       w.set("runs", JSON.stringify({ total_count: 2, workflow_runs: [run(2, "success"), run(1, conclusion)] }));
       for (const [name, text] of set) w.set(name, text);
-      const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: ({ runs }) => (runs.ended ? { owed: true, method: "merge" } : { owed: false, says: runs.why }) });
+      const end = await delegatedMerge({ stands: () => true, folder: w.folder, cli: w.cli, turns: w.turns, of: "release 0.8.0", calls: w.kept, pullRequest, judge: ({ runs }) => (runs.ended ? { owed: true, method: "merge" } : { owed: false, says: runs.why }) });
       return { end, asked: w.calls().filter((call) => call.includes(`/commits/${HEAD}/pulls?`)).length };
     };
     const other: [string, string] = ["pulls", JSON.stringify([{ number: 81, state: "open", head: { sha: HEAD } }])];
