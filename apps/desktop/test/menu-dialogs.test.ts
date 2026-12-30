@@ -71,7 +71,7 @@ import {
 } from "./menus-app";
 import { approveInApp } from "./approve-in-app";
 import { commitFile, git } from "./repositories";
-import { CASE_MS, until } from "./waits";
+import { CASE_MS } from "./waits";
 import { untilWorktreesHold } from "./worktrees-listed";
 
 describe("the menus in the built app", () => {
