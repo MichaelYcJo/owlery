@@ -24,7 +24,6 @@
 // `github.ts#runProcess` where it runs git, `worktree-snapshot.ts#run`,
 // `worktree-bases.ts#askRemote`, `source-reads.ts#SourceReads.git` and
 // `record-at-commit.ts#printed`, and, with no turn of the event loop,
-// `settle.ts#git`, `earlier-releases.ts#git` and
 // `worktree-repository.ts#repositoryOfSync`.
 //
 // Four acts in a linked worktree keep the hooks, each at its one git: the

@@ -3,9 +3,7 @@
 // a hook, a clean filter, a merge driver or a file system monitor. So what
 // waits for git needs an end of its own. A git of the daemon's starts here or
 // in a module that has an end of its own for it, as a push, a fetch and a
-// snapshot do, but for those of a settle's plan and of a release's records
-// (`settle.ts#git`, `earlier-releases.ts#git`), which hold the daemon's thread
-// until they end (#2156). `execGit` runs one git and gives what `execFile` gives of it, and
+// snapshot do. `execGit` runs one git and gives what `execFile` gives of it, and
 // `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
 // caller's signal, and says whether git was ended. Each git is under way for
@@ -316,8 +314,8 @@ interface ExecOptions {
   hooks?: "kept";
 }
 
-/** Why a git of `execGit` failed: its message, and its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes. */
-type ExecError = Error & { code: number | string | null };
+/** Why a git of `execGit` failed: its message; its exit code, null where a signal ended it, or the name of the error of a git that did not start or that printed more than `maxBuffer` bytes; and `ended` where the limit or the daemon's close ended it, so what it was asked is not known. */
+type ExecError = Error & { code: number | string | null; ended?: true };
 
 /**
  * Runs one git in a folder under a limit, and gives `done` what `execFile`
@@ -339,7 +337,7 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
   };
   const over = ({ stdout, stderr, code, ended, exitedFirst, error }: Over): void => {
     if (error !== null) return give(Object.assign(error, { code: (error as NodeJS.ErrnoException).code ?? null }), stdout, stderr);
-    if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null }), Buffer.alloc(0), Buffer.from(ended));
+    if (ended !== null && !exitedFirst) return give(Object.assign(new Error(ended), { code: null, ended: true as const }), Buffer.alloc(0), Buffer.from(ended));
     give(code === 0 ? null : Object.assign(new Error(`Command failed: git ${args.join(" ")}\n${stderr.toString("utf8")}`), { code }), stdout, stderr);
   };
   // A git the system refuses to start, as with an environment that holds a null byte, throws, and is told as one that did not start.
