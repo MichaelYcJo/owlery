@@ -2,11 +2,11 @@
 
 ```mermaid
 flowchart TD
-    hangs["Git hangs in something you pressed, such as a push or the making of a work item, and not in the list of what a settle would remove or in a release that closes"]
+    hangs["Git hangs in something you pressed, such as a push, the making of a work item or the list of what a settle would remove, or in a release that closes"]
     act{"What do you do?"}
     asks["Owlery names the running sessions and asks whether to go on"]
     go{"Do you go on?"}
-    stays["Nothing ends, and the press goes on waiting"]
+    stays["No session ends, and the press goes on waiting until git's ten minutes are over, and then fails"]
     window["You close Owlery's window or quit, and the background process later ends by itself"]
     writes["The commit, the push or the opening of a pull request you just began gets three seconds"]
     removal{"Does git remove a work item's folder?"}

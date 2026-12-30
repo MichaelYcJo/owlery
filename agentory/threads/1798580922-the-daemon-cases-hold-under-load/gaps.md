@@ -26,8 +26,33 @@ state: closed
 closure: ran `agentic gate` at `f2d1bed89eb12ed3bf39c566cc646f1372f87525`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
+```aicd
+unverified: 4
+item: The whole suite and the typecheck of the whole tree over phase 3's change, whose readings of a heavy command's memory each run of a daemon's check takes
+answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 5
+item: The built-app files (test:app of Heavy commands) over phase 3's change of apps/desktop/src, but for machine-dialog.test.ts and release-dialog.test.ts, which phase 3 ran
+answerer: the broad run: the first broad gate of this pull request, which runs the layer app and which the orchestrator runs
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 6
+item: The whole suite and the typecheck of the whole tree over phase 4's change of the test helper remove-folder.ts, which nearly every test file loads
+answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
+state: closed
+closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 - A module the suite reaches only through an alias or a plugin that a later change adds to `apps/desktop/vitest.config.mts` is not followed by the listing. `frame/design.md` *Cases left out* defers it with nothing owed, and the first broad gate of each work item runs every file.
 - A module a test file reaches only by a form of import that vitest follows and the listing does not, such as `import {} from` or a `file:` address, is not listed. `frame/design.md` *Cases left out* names the forms and defers them with nothing owed.
 - A command that ends before any reading found its process keeps no memory. `frame/design.md` *Cases left out* defers it with nothing owed.
+- What a heavy command held between two readings of its memory is not seen. After the first six seconds the readings stay five seconds apart, as `frame/design.md` S7 has it, since more of them would cost each long run a reading of the whole process list.

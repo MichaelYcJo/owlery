@@ -21,6 +21,7 @@ import type { StoredPersonSetup } from "../src/daemon/person-setup";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
+import { worktreesListed } from "./worktrees-listed";
 
 type Cleanups = (() => Promise<void> | void)[];
 
@@ -158,9 +159,21 @@ export function keeperCases() {
   return { cleanups, keeperOf, readyOne };
 }
 
-/** The linked worktrees git lists, each as its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
-export function linked(repo: string): { folder: string; head: string; detached: boolean; lock: string | null }[] {
-  return git(repo, "worktree", "list", "--porcelain")
+/** One linked worktree as git lists it: its folder, its `HEAD`, whether it stands detached and the reason of its lock. */
+type Linked = { folder: string; head: string; detached: boolean; lock: string | null };
+
+/** The linked worktrees git lists. */
+export const linked = (repo: string): Linked[] => linkedIn(git(repo, "worktree", "list", "--porcelain"));
+
+/** The linked worktrees git lists, for a poll that reads them while the keeper's git makes or removes one: nothing where that git changed the list as it was read (`worktrees-listed.ts`), so the poll reads again. */
+export function linkedMeanwhile(repo: string): Linked[] | undefined {
+  const listed = worktreesListed(repo);
+  return listed === undefined ? undefined : linkedIn(listed);
+}
+
+/** The linked worktrees of what `git worktree list --porcelain` printed. */
+function linkedIn(listed: string): Linked[] {
+  return listed
     .trim()
     .split("\n\n")
     .slice(1)
