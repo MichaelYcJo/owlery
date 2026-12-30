@@ -31,6 +31,11 @@ In `docs/testing.ko.md`, in place of "폴더 이름이나 창을 숨긴 상태�
 폴더 이름이나 창을 숨긴 상태처럼 새 페이지도 넘긴 일도 되돌리지 않는 것을 바꾸는 새 테스트는 `finally`에서 스스로 되돌립니다. 작업 항목의 폴더를 옮기는 `changes-place.test.ts`의 두 테스트처럼 예전에 쓴 몇몇은 아직 그러지 않아서, 실패하면 뒤의 테스트도 실패하게 합니다.
 ```
 
+```aicd
+verdict: fixed cf25804a6
+answer: the cases and not the words: the three move the folder back in a `finally` now, so the sentence of `docs/testing.md` and its twin stands. A search of the built-app files for `renameSync`, `chmodSync` and a hidden window found no other case that moves a work item's folder and leaves it away at a failure. Failed on purpose while the folder was away, the three failed alone, both rows of the one in `diff-view.test.ts` among them. Beside it, the hook on the Escape path empties the search above the sidebar: with the case K5 of `keyboard-place.test.ts` failed on purpose with a letter in it, that case failed alone, and without the new line two others failed after it. The case of the hook in `work-item-form.test.ts` holds it and was seen red without it. Cases that drive another program: `apps/desktop/test/changes-place.test.ts` "draws the list once the work item's folder came back": each move back stands on nothing where the try failed, and it is the act that puts the folder back; `apps/desktop/test/changes-place.test.ts` "reads again the lines of each file that were refused": the same; `apps/desktop/test/diff-view.test.ts` "reads again, once the work item's folder is back": the same; `apps/desktop/test/work-item-form.test.ts` "is left at rest by the hook of a file that goes on in the same page": its hook stands on the search that leaves no line, shown reached by the wait at line 727, on the list open, by line 734, and on the field with no list, by line 740
+```
+
 ## Confirmations
 
 ```aicd
