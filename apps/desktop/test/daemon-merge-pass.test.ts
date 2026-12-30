@@ -34,11 +34,11 @@ import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
 import { viewAt } from "./chain-delegated";
 import { type CrafterWork, askBlock } from "./chain-roles";
 import { client } from "./chain-run";
+import { chainPasses } from "./chain-stages";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { ownStartEnded } from "./cut-stages";
 import { type ConflictingWork, MEETING_CASE, RESETS, conflictingWork, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, nearLimit, resolves, unmerged } from "./merge-pass-world";
 import { git } from "./repositories";
-import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -50,6 +50,9 @@ const handedWork = world(handedCleared);
 
 /** The world's work item in conflict with its base, on a copy of the file's world (`merge-pass-world.ts#conflictingWork`). */
 const conflicting = (crafter: CrafterWork, given: ConflictingWork = {}) => conflictingWork(cleanups, handedWork, crafter, given);
+
+/** The stages of a chain that hands the merge over, up to its rest: the crafter's pass on it, the round that verifies it, and the way to the pushed head. */
+const HANDED_OVER = ["fix-pass", "round", "gate", "inspection", "pull-request"] as const;
 
 describe("a merge of the base that git cannot finish, handed to the crafter", () => {
   it("starts the chain on the conflict, leaves the merge under way for the crafter's pass as a fix pass of round 1 with no ref moved and nothing pushed, records the merge the pass made with the session's trailer, reads it in a verifying round, names the session in the inspection, and pushes the merged head (A1, A3, A4, A5)", async () => {
@@ -63,7 +66,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     });
     const c = await w.start();
     watch = c;
-    const chain = await c.chain(w.a.id, "rested");
+    const chain = await chainPasses(c, w.a.id, HANDED_OVER);
     expect(chain.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["fix-pass finished", "round finished", "gate finished", "inspection finished", "pull-request finished"]);
     expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", round: 1 });
     expect(chain.stages[1]).toMatchObject({ kind: "round", round: 2 });
@@ -108,7 +111,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const round = readFileSync(resolve(w.a.worktree, record), "utf8");
     const moved = baseMoved(w.made, w.remote, { [record]: "Another round\n" });
     const c = await w.start();
-    const chain = await c.chain(w.a.id, "rested");
+    const chain = await chainPasses(c, w.a.id, HANDED_OVER);
     expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", state: "finished" });
     expect([git(w.a.worktree, "merge-base", "HEAD", moved).trim(), git(w.a.worktree, "show", `HEAD:${record}`), status(w.a.worktree)]).toEqual([moved, round, []]);
     expect(git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`)).not.toContain("failed stage");
@@ -127,8 +130,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const [note, forged] = ["note.md", "forged.md"].map((file) => `${directoryOf(w.a.worktree)}/trail/${file}`) as [string, string];
     writeFileSync(resolve(w.a.worktree, note), "By hand.\n");
     const c = await w.start();
-    await until(() => git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`).includes("chore: record") || undefined, "the commit of the pass's record");
-    await c.until(() => (c.workItem(w.a.id)?.chain?.state === "running" ? undefined : true));
+    await chainPasses(c, w.a.id, HANDED_OVER);
     expect(git(w.a.worktree, "log", "--format=%s", `${w.at}..HEAD`)).toContain("fix: take the notes in");
     expect([git(w.a.worktree, "ls-tree", "--name-only", "HEAD", "--", note, forged), status(w.a.worktree)]).toEqual(["", [`?? ${note}`]]);
   });
@@ -142,7 +144,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect([w.crafted, c.workItem(w.a.id)?.pullRequest?.checks, w.gh.calls().filter((call) => call.some((part) => part.includes("/compare/")))]).toEqual([[], "none", []]);
     w.gh.answer("view", viewAt(w.at, { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" }, []));
     c.send({ type: "readLists", requestId: 7 });
-    const chain = await c.chain(w.a.id, "rested");
+    const chain = await chainPasses(c, w.a.id, HANDED_OVER);
     expect(chain.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["fix-pass finished", "round finished", "gate finished", "inspection finished", "pull-request finished"]);
     expect(w.crafted.filter(mergesPrompt)).toHaveLength(1);
     const [merged = ""] = git(w.a.worktree, "rev-list", "--reverse", "--first-parent", `${w.at}..HEAD`).split("\n");
@@ -154,7 +156,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const asks = askBlock({ asks: "Which greeting does the merged branch print first?", grounds: "The two works' records each name their own." });
     const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? `${resolves(cwd)}\n${asks}` : undefined));
     const c = await w.start();
-    const chain = await c.chain(w.a.id, "rested");
+    const chain = await chainPasses(c, w.a.id, ["fix-pass", "ruling", "round", "gate", "inspection", "pull-request"]);
     expect(chain.stages.map(({ kind, round, state }) => `${kind} ${String(round)} ${state}`)).toEqual(["fix-pass 1 finished", "ruling 1 finished", "round 2 finished", "gate 2 finished", "inspection 2 finished", "pull-request 2 finished"]);
     const decisions = `${directoryOf(w.a.worktree)}/decisions.md`;
     expect(readDecisionRecord(git(w.a.worktree, "show", `HEAD:${decisions}`)).decisions).toMatchObject([{ kind: "answered", decided: "The frame answers question 1.", by: "orchestrator" }]);
@@ -204,7 +206,8 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect(await mergeBase(w.a.worktree, w.a.branch, { name: STORED_BASE, commit: w.moved }, [w.trailer], {}, "leaves")).toBe(w.at);
     expect(mergeUnderWay(w.a.worktree)).toBe(true);
     const c = await w.start();
-    await c.until(() => (w.pushed() !== null && w.pushed() === head(w.a.worktree) && c.workItem(w.a.id)?.chain?.state === "rested" ? true : undefined));
+    await chainPasses(c, w.a.id, HANDED_OVER);
+    expect(w.pushed()).toBe(head(w.a.worktree));
     expect(w.crafted.filter(mergesPrompt)).toHaveLength(1);
     const [merged = ""] = git(w.a.worktree, "rev-list", "--reverse", "--first-parent", `${w.at}..HEAD`).split("\n");
     expect([git(w.a.worktree, "log", "-1", "--format=%P", merged).trim(), mergeUnderWay(w.a.worktree)]).toEqual([`${w.at} ${w.moved}`, false]);
