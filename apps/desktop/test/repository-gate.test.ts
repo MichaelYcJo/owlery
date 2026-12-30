@@ -89,7 +89,7 @@ type Ran = { status: number | null; stdout: string; stderr: string; pnpm: string
 function gate(copy: { base: string; repo: string; bin: string }, args: string[] = [], env: Record<string, string> = {}): Ran {
   const calls = join(copy.base, "pnpm-calls");
   writeFileSync(calls, "");
-  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "OWLERY_GATE_NOTES"));
+  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !["OWLERY_GATE_NOTES", "OWLERY_GATE_BRANCH"].includes(name)));
   const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",

@@ -137,7 +137,7 @@ function gate(copy: Copy, records: unknown[], env: Record<string, string> = {}, 
     writeFileSync(file, typeof record === "string" ? record : JSON.stringify(record));
     given[`PNPM_RECORD_${index + 1}`] = file;
   });
-  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES", "OWLERY_TEST_TIMES", "OWLERY_CASE_TIMES"].includes(name)));
+  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_GATE_NOTES", "OWLERY_GATE_BRANCH", "OWLERY_TEST_TIMES", "OWLERY_CASE_TIMES"].includes(name)));
   const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",

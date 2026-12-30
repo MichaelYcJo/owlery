@@ -112,7 +112,7 @@ function gate(copy: Copy, env: Record<string, string> = {}, args: string[] = [])
   const slow = join(copy.base, "pnpm-slow");
   writeFileSync(calls, "");
   writeFileSync(slow, "");
-  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_TEST_SLOW", "OWLERY_BACKGROUND", "OWLERY_GATE_NOTES"].includes(name)));
+  const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_TEST_SLOW", "OWLERY_BACKGROUND", "OWLERY_GATE_NOTES", "OWLERY_GATE_BRANCH"].includes(name)));
   const ran = spawnSync(process.execPath, [GATE, ...args], {
     cwd: copy.repo,
     encoding: "utf8",
