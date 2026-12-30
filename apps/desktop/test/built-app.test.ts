@@ -4,8 +4,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alive, endApp, endAppNow, endNow, untilGone } from "./built-app";
+import { type TestContext, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type BuiltApp, alive, atRestAfterFailure, endApp, endAppNow, endNow, untilGone } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS, until } from "./waits";
 
@@ -184,5 +184,35 @@ describe("endNow", () => {
     expect(endNow([quits.pid!], 5_000)).toEqual([]);
     expect(endNow([stays.pid!], 300)).toEqual([stays.pid]);
     expect(endNow([stays.pid!], 2_000)).toEqual([]);
+  });
+});
+
+describe("the hook that puts an app at rest", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([4, 11])("ends inside its own limit over a page that takes each key just inside its bound, with %i things open, and names what still stands", async (left) => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const after = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+    const open = Array.from({ length: left }, (_, at) => `the dialog ${String(at)}`);
+    let presses = 0;
+    // What stands in for the app: it takes a key 100 ms inside the bound it is given, and closes one thing 1.8 s later.
+    const app = {
+      evaluate: async () => [...open],
+      key: async (_selector: string, _key: unknown, ms: number) => {
+        presses += 1;
+        await after(Math.max(0, ms - 100));
+        void after(1_800).then(() => open.shift());
+      },
+    } as unknown as BuiltApp;
+    const [hook, limit] = atRestAfterFailure(() => app);
+    const began = Date.now();
+    const ended = hook({ task: { result: { state: "fail" } } } as unknown as TestContext).then(
+      () => ({ at: Date.now() - began, says: undefined }),
+      (error: Error) => ({ at: Date.now() - began, says: error.message }),
+    );
+    await vi.advanceTimersByTimeAsync(2 * limit);
+    const { at, says } = await ended;
+    expect(at).toBeLessThan(limit);
+    expect(says).toBe(`Escape did not close what the failed case left open: ${Array.from({ length: left - presses }, (_, nth) => `the dialog ${String(presses + nth)}`).join(", ")}`);
   });
 });

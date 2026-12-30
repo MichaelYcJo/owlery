@@ -834,12 +834,12 @@ const REST_PRESSES = 10;
 /** How long that hook waits for a press to close something. A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing by then ends the presses. */
 const CLOSES_MS = 2_000;
 
-/** The bound of all the presses together: the waits for what each closed, and one `STATE_MS` that the presses share, each of which waits until the page takes a key. */
+/** The time past which that hook starts no press: the waits for what each closed, and one `STATE_MS` that the presses share, each of which waits until the page takes a key. */
 const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
 
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
- * `app` gives, and the hook's limit: the bound of its presses, the last
+ * `app` gives, and the hook's limit: the time its presses start in, the last
  * press's wait past it and 3 s for the reads between. A file spreads both into
  * its `afterEach`, since Vitest's own 10 s for a hook end before the presses
  * do and name none of them. The window opens no dialog and no menu while one stands
@@ -847,7 +847,7 @@ const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
  * opens one. After a case that failed, it presses Escape, as a person closes
  * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
  * open, and it throws with what
- * stays open where a press closes nothing. After a case that passed it does
+ * stays open where a press closes nothing or its time has passed. After a case that passed it does
  * nothing: a passing case that leaves something open still fails the next.
  */
 export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
@@ -856,7 +856,7 @@ export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (con
     if (task.result?.state !== "fail" || started === undefined) return;
     let open = await started.evaluate<string[]>(LEFT_OPEN);
     const by = Date.now() + REST_MS;
-    for (let press = 0; open.length > 0 && press < REST_PRESSES; press += 1) {
+    for (let press = 0; open.length > 0 && press < REST_PRESSES && Date.now() < by; press += 1) {
       const before = JSON.stringify(open);
       // Escape goes to whatever holds the keyboard, which the page's body holds.
       await started.key("body", KEYS.Escape, Math.min(STATE_MS, Math.max(0, by - Date.now())));
