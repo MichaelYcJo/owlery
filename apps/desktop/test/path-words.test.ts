@@ -111,7 +111,7 @@ describe("the whole line of a step", () => {
     [{ ...of, kind: "inspection", outcome: "withheld", says: null, commit: "1" }, "The inspection did not clear the work."],
     [{ ...of, kind: "inspection", outcome: "withheld", says: `${"word ".repeat(39)}ended here`, commit: "1" }, `The inspection did not clear the work: ${"word ".repeat(39)}ended…`],
     [{ ...of, kind: "inspection", outcome: "withheld", says: `${"word ".repeat(39)}words here`.slice(0, 200), commit: "1" }, `The inspection did not clear the work: ${"word ".repeat(39)}words.`],
-    [{ ...of, kind: "inspection", outcome: "withheld", says: `${"word ".repeat(38)}one, cut in the middle`, commit: "1" }, `The inspection did not clear the work: ${"word ".repeat(38)}one, cut…`],
+    [{ ...of, kind: "inspection", outcome: "withheld", says: `${"word ".repeat(38)}clause, cut in the middle`, commit: "1" }, `The inspection did not clear the work: ${"word ".repeat(38)}clause…`],
     [{ ...of, kind: "inspection", outcome: "undecided", says: "가".repeat(201), commit: "1" }, `The inspection could not decide, and asks: ${"가".repeat(200)}…`],
     [{ ...of, kind: "inspection", outcome: "undecided", says: "Which of the two?", commit: "1" }, "The inspection could not decide, and asks: Which of the two?"],
     [{ ...of, kind: "plan-changed", round: 3 }, "The plan was changed after review round 3."],
