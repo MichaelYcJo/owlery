@@ -395,8 +395,8 @@ export class ReleasesSubject {
    * of `OPENING_STEPS`, each marked in the store while it runs
    * (`releases.ts#ReleaseStore.stepping`). A step that fails stops the
    * opening there, with the step and its sentence, sends every client the
-   * lists, and throws its sentence, and so does a step that did not start, or
-   * whose next git or `gh` did not, since the person removed the repository or
+   * lists, and throws its sentence, and so does a step whose next git, `gh`
+   * or hand-over did not start, since the person removed the repository or
    * is removing it (`starts`, #2194). Once every step holds, the release is
    * `open`, its milestone is read at once, and the client is answered with
    * `releaseOpened` after the lists.
@@ -413,7 +413,6 @@ export class ReleasesSubject {
       if (this.closing.signal.aborted) throw new Error("The daemon is closing, so the opening stopped before its next step");
       this.releases.stepping(id, step);
       try {
-        starts();
         await this.step(step, this.releases.release(id) as Release, opening);
       } catch (error) {
         const says = error instanceof Error ? error.message : String(error);
@@ -549,7 +548,7 @@ export class ReleasesSubject {
     return found;
   }
 
-  /** What throws, with `stopped`, where no write for a release of the repository may start: the person removed the repository or is removing it. A press asks it before each step, each git and each `gh` of its own, and the start of its hand-over, with nothing awaited between the two. */
+  /** What throws, with `stopped`, where no write for a release of the repository may start: the person removed the repository or is removing it. A press asks it right before each git and each `gh` of its steps and the start of its hand-over, with nothing awaited between the two. */
   private starts(repositoryId: number, stopped: string): () => void {
     return () => {
       if (!this.uses.stands(repositoryId)) throw new ReleaseLeft(`The repository was removed from Owlery, or is being removed, so ${stopped}`);
