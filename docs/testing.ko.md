@@ -125,7 +125,7 @@ check: apps/desktop/test/daemon-machine-queue.test.ts apps/desktop/test/daemon-w
 check: apps/desktop/test/pull-request-comments-view.test.ts
 
 **화면이 읽던 자리를 지킨다는 테스트는 스크롤한 거리가 아니라, 사람이 읽는 글이 창의 어디에 서 있는지를 비교합니다.** 읽는 글 위로 줄이 늦게 들어올 수 있습니다. 데몬이 브랜치를 다 읽은 뒤 작업 항목 화면에 들어오는 사실 줄이 그렇습니다. 그때 Chromium은 스크롤한 거리를 들어온 줄의 높이만큼 옮기고, 글은 서 있던 자리에 그대로 있습니다. 2026-12-27과 2026-12-28에 거리를 비교하던 테스트 둘이 GitHub 러너에서 실패했습니다. 둘 다 그런 줄 두 개의 높이인 67 px만큼 달랐습니다. 그 두 줄이 늦게 들어오게 한 실행에서 글은 0.1 px 움직였을 뿐입니다(이슈 #2094, #2137). `apps/desktop/test/reading-place.ts`가 테스트가 읽는 동안 그 줄이 들어오게 하므로, 화면이 튀면 어떤 속도의 기계에서도 테스트가 실패합니다.
-check: apps/desktop/test/heavy-decision-view.test.ts apps/desktop/test/kept-findings-view.test.ts
+check: apps/desktop/test/heavy-decision-view.test.ts apps/desktop/test/kept-findings-view.test.ts apps/desktop/test/keyboard-place.test.ts apps/desktop/test/work-item-form.test.ts
 
 **여러 단계를 지나는 과정을 기다리는 테스트는 단계마다 따로 기다립니다.** 과정 전체를 한 번에 기다리면 한도 하나를 모든 단계가 나눠 씁니다. 그래서 느린 컴퓨터에서는 단계마다 일하는 중에 한도가 다 되고, 메시지는 끝이 오지 않았다고만 말합니다. 단계마다 보통의 기다림과 같은 한도와 자기 이름을 가진 기다림을 두면, 다 된 기다림이 오지 않은 단계를 말합니다. 기다리는 표시는 단계가 지난 뒤에도 남는 것이어야 합니다. 빠른 컴퓨터는 페이지를 두 번 읽는 사이에 한 단계를 지날 수 있기 때문입니다. 릴리즈 0.11.0의 pull request에서 그런 기다림 셋이 재실행보다 세 배 가까이 걸린 호스팅 러너에서 다 되었고, 그중 둘은 chain 전체를 기다렸습니다(이슈 #1614). 빌드한 앱의 테스트가 시작한 chain의 단계는 `apps/desktop/test/chain-stages.ts`에 있습니다. 전체 검사, 검수자의 세션, 다시 읽은 검수, 멈춰 쉬는 chain입니다.
 check: apps/desktop/test/open-pull-request-way-back-view.test.ts apps/desktop/test/merge-pull-request-way-back-view.test.ts apps/desktop/test/new-inspection-view.test.ts apps/desktop/test/approval-line.test.ts
