@@ -7,9 +7,9 @@
 // git and a stand-in for `gh`. The holds the store names are in
 // `daemon-stay-merge.test.ts`, and what each does to the wait, from values, in
 // `stay.test.ts`.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { workItemDirectory } from "../src/daemon/decision-record";
 import { INSPECTION_FILE } from "../src/daemon/inspection-records";
@@ -20,7 +20,7 @@ import { onOwlChain } from "./daemon-route-commit-cases";
 import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { branchOf, git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { exit, leaves, NO_EXIT, pullRequests, type Run, RUNS, stored, staying, waits } from "./stay-merges";
 import { pause, until } from "./waits";
 import { BASE, checkRun, cleanups, delegated, urlOf, watching } from "./watch-merge-cases";
@@ -62,7 +62,7 @@ function unnamed(worktree: string, branch: string): [string, string] {
 }
 
 describe("a daemon with no client and a merge the lists show as held for the person (#2049)", () => {
-  it("ends where a hook refused the commit the merge waits for, here the one of a change of the route, which the store holds as no hold (S4)", async () => {
+  it("ends where git refused the commit the merge waits for, here the one of a change of the route, which the store holds as no hold (S4)", async () => {
     const { exits, options } = staying({ wordPassMs: 50, wordRetryMs: 200, commitPollMs: 200 });
     const w = await watching(({ set }) => (set("runs", RUNS), set("draft-2")), {}, null, true, options);
     const { repo } = w.made;
@@ -70,9 +70,7 @@ describe("a daemon with no client and a merge the lists show as held for the per
     git(repo, "update-ref", "refs/remotes/origin/main", "main");
     git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     await until(() => (JSON.stringify(waits(w)) === JSON.stringify([{ is: "merge", workItemId: w.first.id }]) ? true : undefined), "the wait for the first merge", { read: () => waits(w) });
-    const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
-    mkdirSync(dirname(hook), { recursive: true });
-    standIn(hook, "echo no >&2; exit 1");
+    signsThrough(w.first.worktree, REFUSES);
     expect(await w.c.asked({ type: "changeRoute", requestId: 1, workItemId: w.first.id, route: { route: "whole", destination: "merge" }, grounds: "It grew." })).toMatchObject({ type: "done" });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.personHold === "commit" ? true : undefined));
     w.c.socket.close();
