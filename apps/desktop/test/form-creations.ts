@@ -7,8 +7,9 @@
 // its own, in a folder of a name no other case uses (`ownRepositories`), and
 // waits for the worktree and then for the view, so a wait that runs out names
 // what did not come. A creation answered after its case failed would still
-// close the form of the case then running and bring its own view to the front,
-// so after such a failure the window's page is loaded again (`answersOwed`).
+// bring its own view to the front under the case then running, and close that
+// case's form where the case created nothing yet, so after such a failure the
+// window's page is loaded again (`answersOwed`).
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MARKER } from "../src/shared/protocol-repository";
