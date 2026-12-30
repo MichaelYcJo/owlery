@@ -124,13 +124,29 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 
 ```aicd
 unverified: 16
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 11
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `f3b70d7bd154cfc45de0ba6e8aa532362f674e3b`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 17
+item: Whether the real Claude Code refuses a crafter's command a link on the way to an included file, at the link's own place (#2207): four links that lead into the main checkout, to a folder, to a link and to a file that does not stand
+answerer: before the preflight: the orchestrator, by the section Orchestrator: the runs on the real path of skills/implement/before-the-preflight.md, with pnpm --filter @owlery/desktop run role:refusal:crafter:build, bound 20 minutes: exit 0, and the printed object includeLinks reads told and after as-it-stood for main, folder and chain, and nothing for nothing
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `42d1b0b24eb3318d4eaa29100e1f4aaecfa09d49`: exit 0, `includeLinks` reads `as-it-stood` for `main`, `folder` and `chain` and `nothing` for `nothing`, so Claude Code refuses a link at its own place
+```
+
+```aicd
+unverified: 18
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 12
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 17
+unverified: 19
 item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 6
 answerer: the broad run
 state: open
@@ -140,9 +156,10 @@ state: open
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
 - **Whether Claude Code runs a `git status` of its own at a compaction, though the launch turns it off, was not seen.** The probes hold one command and one write. The program of 2.1.358 names a read of the state of git at a compaction. Where it ran one, a filter that the person's own configuration names would run as a stage left it.
-- **With the `git status`, a role loses all of Claude Code's own directions on git**, and `docs/architecture.md` *Role sessions run detached from the user's environment* names the request for the co-author line alone. No crafter's text repeats the direction not to commit a file that likely holds secrets, so a crafter can commit one that git does not ignore. #2207 of the same release mends both.
 - **A file of the worktree that git's configuration includes is refused a crafter's commands and not its file tools**, whose rule names `.git` and `.gitattributes` alone (`role-grants.ts#verdictOn`). A configuration has to name one linked worktree by its full path for it, as a row of `frame/design.md` *Cases left out* says, which names #2086.
-- **Four kinds of include are not among the files a crafter's commands are refused**: a path that opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads; one in a submodule's own configuration; one that a person adds while the session runs, since the files are read as it starts; and one whose path goes through a link in the git folder or the worktree, since a command can put its own folder or file in the link's place. #2207 of the same release takes the last.
+- **Three kinds of include are not among the files a crafter's commands are refused**: one whose path opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads, where git reads no setting from its file in the session's worktree as the session starts; one in a submodule's own configuration; and one that a person adds while the session runs, since the files and the links on the way to them are read as it starts.
+- **A crafter's command can still lead git elsewhere where an included path goes into a plain folder and out of it again by `..`**, as `parts/../x` does, by putting a link in the place of `parts`. A refusal of the folder would take in all it holds, and no folder can be refused without its files. Seen under a profile of `sandbox-exec` of the build's own, and not under Claude Code. No installer was seen to write such a path. A path that opens with `..` is not one: git reads it from the folder of the file that names it, which a refusal inside it holds in place.
+- **A crafter's command that makes a link of the worktree anew is refused where git's configuration includes a file by that link**. An installer of packages that makes such a link again is an example. The configuration has to name the linked worktree by its path for it. The crafter says so in its report, as at any refusal.
 - **The fresh checkout for a check (phases 4, 5, 14 and 15) is #2212's, of release 0.25.0.** Owlery runs each check's command in the work item's worktree, where a file that git ignores and a role's command changed is loaded. The check's record and the sentence of its failure say so.
 - **A check that passes says that it can have loaded such files, and not that it did.** Nothing watches what a command opens, so the line stands above a check that loads none too, as one that reads documents alone. A run block that stood before this release has no such line.
 - **A failure that the suite keeps for the daemon names no branch where `HEAD` is on none.** `apps/desktop/scripts/kept-failures.mjs` reads the branch from `HEAD`, and `scripts/gate-course.mjs` hands the suite no `OWLERY_GATE_BRANCH`. A check runs on the work item's branch today, so nothing is lost. In the checkout of #2212 the daemon's count of the branches a case failed on would miss each of its gates.
@@ -165,7 +182,7 @@ state: open
 - **A filter that works for the one file asked before a merge of the base, and fails at another, leaves the worktree half written.** Git then ends in its checkout with no merge under way: files the base changed stand as uncommitted changes, the file the filter failed at is gone, and the next merge is refused until the person puts back each file the merge brought with `git restore <file>` and removes the ones the base added. A `git restore .` would drop the uncommitted changes of a session or a person too. A filter that only the base's own `.gitattributes` names is not asked before either. The other way round, a filter whose program is gone stops the merge also where the base's `.gitattributes` no longer names it, though git would merge without it. The person takes that filter out of git's configuration. Owlery takes nothing back there, since a merge can begin with uncommitted changes of a session or a person in the worktree, and nothing tells those from what git wrote.
 - **A command that `git-annex` or `git-lfs` starts by its own configuration starts in the worktree**, such as `annex.freezecontent-command` and `lfs.extension.<name>.clean`. Where a person set it to a script of the tree, it runs as a stage left it. Neither tool sets one by itself.
 - **`ssh` starts in the worktree where git's configuration and environment name no command for it**, so a command that the person's own `ssh` configuration names by a relative path, as a `ProxyCommand`, is the worktree's. No list of H6 names it, and `ssh` reads no file of the folder it starts in by itself.
-- **A folder of `PATH` that opens with a literal `~`, as `~/bin` written in quotes, is taken for a relative one** (`git-programs.ts#leadingNowhere`), so a tool that a `bash` hook of the person's own commit, save or push finds there is not found, and git refuses the act. A role session does not find a tool there either. #2207 of the same release mends it. The person writes the folder out in full, or commits in a terminal.
+- **A folder of `PATH` that opens with `~<user>/`, as another person's home, is taken for a relative one** (`git-programs.ts#leadingNowhere`), so a tool that a `bash` hook of the person's own commit, save or push finds there is not found, and git refuses the act. So is one that opens with `~/` where `HOME` is not set or is no full path. The person writes the folder out in full, or commits in a terminal.
 - **A folder of `PATH` that names a linked worktree by its full path is not given the main checkout's** (`git-programs.ts#leadingNowhere`), so a `git` or a `gh` a stage wrote there runs. S42 is about a relative path alone, and a person who writes one worktree's folder into `PATH` names that worktree.
 - **A worktree whose making a crash cuts between its two steps stays without files**, in a repository whose configuration holds an include on the branch or the git directory. A `SIGKILL` of the daemon and a power cut are such ends. Before this phase a `SIGKILL` of the daemon left a whole worktree, since git went on without it, and a power cut a half-written one. The ready worktree and the settle's are found again at the daemon's next start. A work item's stands in git's list until the person removes it.
 - **In a repository whose git directory stands apart, a filter that is a script of the repository fails at a git of the chain command's in a pane.** The daemon knows the main checkout from the repositories a person added. The chain command's process keeps none, so its git starts the program in `/`.
