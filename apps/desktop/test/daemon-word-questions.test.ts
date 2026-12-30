@@ -22,7 +22,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { status } from "./chain-work-item";
-import { cleanups, client, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter, commitsEnded } from "./daemon-run";
+import { cleanups, client, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter } from "./daemon-run";
 import { bareRemote, heldGit } from "./chain-run";
 import { standIn } from "./stand-ins";
 import { ownPath } from "./own-repository";
@@ -266,7 +266,7 @@ describe("the batch of a request", () => {
     const head = "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |";
     const rows = ["| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |", "| Q2 | Draft | Does the screen keep a draft? | a person | **Keep**: it does. **Drop**: it does not. | **Drop** | open |"];
     const questions = ["# Questions for the planner: b", "", head, "|---|---|---|---|---|---|---|", ...rows, ""].join("\n");
-    const { d, c, a, b, directories } = await handed(batchAtFrame("", questions, "") ?? "", TWICE);
+    const { c, a, b, directories } = await handed(batchAtFrame("", questions, "") ?? "", TWICE);
     const frame = "agentory/threads/1-routed/frame/questions.md";
     mkdirSync(join(directories[0], "frame"));
     writeFileSync(join(directories[0], "frame", "questions.md"), questions);
@@ -292,7 +292,6 @@ describe("the batch of a request", () => {
     expect(answers).toEqual(["release", TYPED]);
     const day = dayOf(CLOCK);
     expect(committed).toEqual(questions.split("\n").map((line, at) => (at === 4 ? line.replace("| open |", `| answered ${day} by the person: **release** |`) : at === 5 ? line.replace("| **Drop** | open |", `| **Drop** | answered ${day} by the person: **${TYPED}** |`).replace("**Drop**: it does not.", `**Drop**: it does not. **${TYPED}**: the person's own words in the batch`) : line)));
-    await commitsEnded(d, a.worktree);
     expect(status(a.worktree)).not.toContain(` M ${frame}`);
     expect(git(a.worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual([recordPath, frame]);
   });
@@ -301,7 +300,7 @@ describe("the batch of a request", () => {
     const row = "| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |";
     const questions = ["# Questions for the planner: b", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", row, ""].join("\n");
     // The framer's question of the batch is question 1, and a question that parks the work item is question 2.
-    const { d, c, a, b, directories, base } = await handed(withQuestion(batchAtFrame("", questions, "") ?? "", PUSH), TWICE);
+    const { c, a, b, directories, base } = await handed(withQuestion(batchAtFrame("", questions, "") ?? "", PUSH), TWICE);
     const frame = "agentory/threads/1-routed/frame/questions.md";
     const recordPath = "agentory/threads/1-routed/decisions.md";
     mkdirSync(join(directories[0], "frame"));
@@ -331,7 +330,6 @@ describe("the batch of a request", () => {
     await c.until(() => (git(a.worktree, "ls-tree", "HEAD", "--", recordPath).trim() !== "" && readDecisionRecord(git(a.worktree, "show", `HEAD:${recordPath}`)).questions[0]?.state.is === "answered" ? true : undefined));
     // The commit that carries the answer holds its row answered, and the worktree holds no row that no commit holds.
     expect(git(a.worktree, "show", `HEAD:${frame}`)).toBe(questions.replace("| open |", `| answered ${dayOf(CLOCK)} by the person: **release** |`));
-    await commitsEnded(d, a.worktree);
     expect(status(a.worktree)).not.toContain(` M ${frame}`);
   });
 

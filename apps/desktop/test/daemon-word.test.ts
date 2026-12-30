@@ -21,7 +21,7 @@ import { signalsSent } from "./signals-sent";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { RETURNED } from "./returned-record";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand, commitsEnded } from "./daemon-run";
+import { cleanups, daemon, client, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
 import { heldWork } from "./held-work";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
@@ -79,7 +79,6 @@ describe("the commit of a person's word", () => {
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "기본값 말고 main에서 시작해 주세요" });
     // The record is committed and nothing else moved: the staged file is still staged and not committed, and the other change is still not staged.
     const left = stood.filter((line) => line !== `?? ${record}`);
-    await commitsEnded(d, a.worktree);
     expect(status(a.worktree)).toEqual(left);
 
     c.send({ type: "answerQuestions", requestId: 2, workItemId: a.id, answers: [{ questionId: 2, answer: "Yes, push." }] });
@@ -157,7 +156,6 @@ describe("the commit of a person's word", () => {
     // The commit's subject and its trailer are decided by `word-commit.ts#wordCommit`; this case reads that the daemon's commit carries them.
     expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "AICD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
-    await commitsEnded(d, a.worktree);
     expect(status(a.worktree)).toEqual(["?? agentory/threads/1795388700-renamed/decisions.md"]);
     // The record is read again by the branch's new name. One read of the counts runs at a time, so the second to begin after this point says that the first has ended.
     for (const read of ["a read by the new name", "the read after it"]) {
@@ -447,7 +445,7 @@ describe("the commit of a person's word", () => {
     writeFileSync(join(unrouted, RECORD_FILE), withBatchQuestion("", route));
     const signsNoMore = signsThrough(given.made.repo, REFUSES);
     const said = logged();
-    const { d, c } = await handedOver(given, [[a.id, b.id]], QUICK);
+    const { c } = await handedOver(given, [[a.id, b.id]], QUICK);
     const before = commitsIn(a.worktree);
     c.send({ type: "answerBatch", requestId: 1, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "Inspection only" }, { workItemId: b.id, questionId: 1, answer: "Inspection only" }] });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
@@ -464,12 +462,10 @@ describe("the commit of a person's word", () => {
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "AICD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
-    await commitsEnded(d, a.worktree);
     expect(status(a.worktree)).toEqual([]);
     // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
     await c.until(() => (git(b.worktree, "log", "-1", "--format=%s").trim() === "chore: record the person's answers" ? true : undefined));
     expect(newest(b.worktree).paths).toEqual(["agentory/threads/2-unrouted/decisions.md"]);
-    await commitsEnded(d, b.worktree);
     expect(status(b.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/2-unrouted/routing.md"]);
   });
 

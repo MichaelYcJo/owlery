@@ -282,7 +282,7 @@ describe("a question nothing ruled on, of a work item whose worktree and branch 
 describe("the commits Owlery makes for a question after the merge", () => {
   it("are not counted among those the branch holds past what merged, beside commits of the person's that are (S10, S17)", async () => {
     const s = await left("merged");
-    const { c } = await s.start();
+    const { c, d } = await s.start();
     /** What a client's lists say of the branch once a read of them ended. */
     const since = async () => (await s.lists(c), itemOf(newest(c), s.id)!);
     await since();
@@ -290,6 +290,7 @@ describe("the commits Owlery makes for a question after the merge", () => {
     const told = head(s.worktree);
     const item = await since();
     expect([item.branchHead, item.sinceMerge]).toEqual([told, undefined]);
+    await commitsEnded(d, s.worktree);
     commitFile(s.worktree, "more.txt");
     expect((await since()).sinceMerge).toEqual({ commits: 1 });
     const before = head(s.worktree);
