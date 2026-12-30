@@ -106,7 +106,7 @@ state: open
 
 ```aicd
 unverified: 14
-item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 10
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 10 and the fix pass on round 18
 answerer: the broad run
 state: open
 ```
