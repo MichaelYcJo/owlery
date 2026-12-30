@@ -10,6 +10,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { runsNothing } from "../src/main/daemon-client";
 import { temporaryRepository } from "./repositories";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, withScratch, paneWorkWorld } from "./daemon-run";
+import { heldWork } from "./held-work";
 import { pause } from "./waits";
 import { world } from "./worlds";
 
@@ -44,7 +45,9 @@ describe("idle exit while a pane is alive", () => {
   it("sends in `ready` lists that a load reads as a daemon that runs something while a headless session works, and as one that runs nothing once it and the work item's pane have ended", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), roleAdapter: fakeAdapter({ delayMs: 1500 }) });
+    // The session works until the second client has read it.
+    const session = heldWork();
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), roleAdapter: fakeAdapter({ work: session.work }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Asked", kind: "shell", cols: 80, rows: 24 });
@@ -54,6 +57,7 @@ describe("idle exit while a pane is alive", () => {
     const working = await (await client(url)).message("ready");
     expect(working.headless.map((session) => session.state)).toEqual(["working"]);
     expect(runsNothing(working)).toBe(false);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     const ended = await (await client(url)).message("ready");
     expect([ended.sessions.map((session) => session.alive), ended.headless.map((session) => session.state)]).toEqual([[false], ["finished"]]);

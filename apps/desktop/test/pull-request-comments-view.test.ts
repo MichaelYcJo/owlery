@@ -30,9 +30,9 @@
 // or agent starts.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
-import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 import { missedPress } from "./built-app-presses";
 import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
@@ -124,6 +124,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10); and so say the merge button, which stays pressable, the approval line, the inspection sheet's head, the line, its preview, one notification and the summary (#1542 S1, S4, S7, S8, S10, S11)", async () => {
     const posted = "https://github.com/owner/project/runs/153371347421";

@@ -13,13 +13,13 @@
 // session, so a chain that leaves the hold stops at the stage it runs.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { heldSays } from "../src/daemon/usage-hold";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { AccountLimit } from "../src/shared/protocol-accounts";
 import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { commitAll, write } from "./chain-work-item";
 import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
@@ -132,6 +132,7 @@ describe("the hold on the usage limit in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("runs the broad gate a press of New inspection starts and holds the chain before the inspection's session, saying why and until when at the view's foot with Start now, and in the line's second row under Working (S1, S2, S3, H5)", async () => {
     await heldByPress();

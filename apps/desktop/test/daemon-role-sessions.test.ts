@@ -265,7 +265,7 @@ describe("headless sessions", () => {
     // Which places a crafter is refused is `role-grants.test.ts`'s; here, that they are those of this worktree, of its own git directory and of the repository's git folder.
     const directory = realpathSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-dir").trim());
     expect(dirname(directory)).toBe(join(common, "worktrees"));
-    const { refuse: control } = commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder: common, gitDirectory: directory, unread }, () => "").commands;
+    const { refuse: control } = commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder: common, gitDirectory: directory, unread, configured: [] }, () => "").commands;
     for (const pair of ROLE_STAGES) await d.startRoleSession(workItem.id, "Q", pair);
     await c.until(() => (seen.started.length === ROLE_STAGES.length ? true : undefined));
     // Keyed by the pair, since the crafter holds two: the build and the fix pass (scenario 5 of #54).
@@ -467,9 +467,11 @@ describe("headless sessions", () => {
     await d.startRoleSession(workItem.id, "Q", role);
     const limited = (await c.message("headless", (m) => m.headless.id === 1 && m.headless.state === "failed")).headless;
     expect([limited.stopped, limited.error, limited.role]).toEqual(["limit", "the session reached its time limit and was stopped", role]);
-    const headless = await d.startRoleSession(workItem.id, "Q", role);
-    c.send({ type: "stopHeadless", requestId: 3, id: headless.id });
-    const stopped = (await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
+    // The session a request stops works on a daemon with no limit of the case's, which could end it before the request comes.
+    const asked = await withWorkItem({ roleAdapter: adapter });
+    const headless = await asked.daemon.startRoleSession(asked.workItem.id, "Q", role);
+    asked.c.send({ type: "stopHeadless", requestId: 3, id: headless.id });
+    const stopped = (await asked.c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless;
     expect([stopped.stopped, stopped.role]).toEqual(["request", role]);
     // The stop can arrive while git still names the repository's folder the inspector's commands are refused, before the run has started; the run is stopped once it starts.
     await until(() => (seen.stopped === 2 ? true : undefined), "both runs stopped", { read: () => seen.stopped });

@@ -16,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -24,7 +24,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { answered, listDrawnAt, NOTHING_READ } from "./answered-acts";
 import { commitInspection } from "./chain-roles";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { pause, until } from "./waits";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -162,6 +162,7 @@ describe("the staging controls and the commit bar of the Changes tab in the buil
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("stages one hunk of two by pointer, so the changes not staged read again hold the other alone, and stages a file and a hunk by keyboard, with Tab to reach each control and Space or Enter to press it (scenarios 1 and 2)", async () => {
     await app.click(`#repositories button[data-work-item="${String(item.id)}"]`);

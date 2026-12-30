@@ -13,8 +13,8 @@
 // app, stand in `slowed-page-setting.test.ts`. Each slowed case records the
 // time of each run of the loop it compares, and how far it stood from its
 // order, in the run's record of times (`recorded-times.ts`, issue #1141).
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { runRate, SLOW_VARIABLE, SLOWED } from "./slowed-page";
 
@@ -102,6 +102,7 @@ describe("the built app started with OWLERY_TEST_SLOW=1", () => {
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   /** Reads the slowing in the page's document as it stands. */
   async function slowed(started: BuiltApp, document: string): Promise<void> {

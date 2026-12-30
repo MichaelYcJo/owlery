@@ -24,6 +24,7 @@ import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { heldWork } from "./held-work";
 import { branchOf, git, writeStore } from "./repositories";
 import { requestBatch } from "../src/shared/batch";
 import { world } from "./worlds";
@@ -72,7 +73,8 @@ describe("a work item's chain", () => {
     });
 
     it("stops its one chain where a client stops a round's session: the chain names the round and what stopped it, no record is written, and the other work item's chain runs to its end", async () => {
-      const slow = roles({}, { delayMs: 150 });
+      // The session works until the stop ends it.
+      const slow = roles({}, { work: heldWork().work });
       const quick = roles();
       const { c, a, b } = await beside({ roleAdapter: { ...quick, start: (options, listener) => (options.cwd.endsWith("stopped-here") ? slow : quick).start(options, listener) } });
       expect(await c.startChain(a.id)).toBe("done");
@@ -97,7 +99,7 @@ describe("a work item's chain", () => {
 
     it("stops the chain where a round's answer holds no record, and where an archive ends the round's session", async () => {
       let answer = "I read the branch and have nothing to add.";
-      const { c, workItems } = await standing(cleanups, ["Stopped here"], { world: stoppedWork, roleAdapter: roles({ proofer: () => answer }, { delayMs: 60 }) });
+      const { c, workItems } = await standing(cleanups, ["Stopped here"], { world: stoppedWork, roleAdapter: roles({ proofer: () => answer }, { work: () => (answer === "still nothing" ? heldWork().work() : undefined) }) });
       const a = workItems[0]!;
       expect(await c.startChain(a.id)).toBe("done");
       const chain = await c.chain(a.id, "stopped");
@@ -106,6 +108,7 @@ describe("a work item's chain", () => {
       expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.id === chain.stages[0]?.headlessId ? [m.headless.state] : [])).at(-1)).toBe("finished");
       noRecord(a.worktree, "stopped-here");
 
+      // The second round's session works until the archive ends it.
       answer = "still nothing";
       expect(await c.startChain(a.id)).toBe("done");
       const { headless } = await c.message("headless", (m) => m.headless.id !== chain.stages[0]?.headlessId && m.headless.state === "working");

@@ -21,6 +21,7 @@ import { removeFolder } from "./remove-folder";
 import { buildInto, runApp, runAppDist } from "./run-app";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
+import { letUnsavedEditsGo } from "./unsaved-edits-left";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
 import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
 
@@ -377,6 +378,9 @@ class PortError extends Error {
   }
 }
 
+/** What a call fails with where its session's connection has closed, as when the app has ended: the port answers it no more. */
+const closedConnection = (call: string): Error => new Error(`${call}: the connection to the debugging port has closed, as it does when the app ends`);
+
 /** One session of a debugging port: of the window's page, or of the main process's inspector. */
 class DebugSession {
   private nextId = 1;
@@ -393,6 +397,10 @@ class DebugSession {
       if (message.error) waiting.reject(new PortError(waiting.call, message.error));
       else waiting.resolve(message.result);
     });
+    socket.addEventListener("close", () => {
+      for (const { call, reject } of this.pending.values()) reject(closedConnection(call));
+      this.pending.clear();
+    });
   }
 
   /** Opens the session at the address a debugging port listed. */
@@ -405,11 +413,12 @@ class DebugSession {
     return new DebugSession(socket);
   }
 
-  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`). */
+  /** One call, answered with its result. It sends nothing, and fails at once, where the body of a case Vitest has ended made it (`endedCall`) or the connection has closed, and a call still out as it closes fails then. */
   call<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const call = describeCall(method, params);
     const refused = endedCall(call);
     if (refused !== undefined) return Promise.reject(refused);
+    if (this.socket.readyState !== WebSocket.OPEN) return Promise.reject(closedConnection(call));
     if (method === "Input.dispatchMouseEvent") this.pointerSent.push({ x: Number(params.x), y: Number(params.y) });
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
@@ -791,9 +800,9 @@ export class BuiltApp {
    * the app's helpers, which end with the main process. It answers with the
    * process ids of the app, its daemons and its helpers that did not end
    * within their share of `APP_END_MS`, which it killed. It fails where a
-   * file came into the folder during the removal, naming each path that did
-   * not stand before it (`remove-folder.ts`). A second call answers what the
-   * first did.
+   * process wrote into the folder during the removal and kept it from going,
+   * naming each path that came into it or was written meanwhile
+   * (`remove-folder.ts`). A second call answers what the first did.
    */
   stop(): Promise<number[]> {
     this.stopped ??= this.end();
@@ -831,49 +840,92 @@ const LEFT_OPEN = `[...document.querySelectorAll('dialog[open], [role="menu"], [
 /** How many times the hook that puts an app at rest presses Escape: a press closes one thing at most, a submenu before its menu among them, and the window holds a few at once. */
 const REST_PRESSES = 10;
 
-/** How long that hook waits for a press to close something. A bound shorter than `STATE_MS` whose fact is the wait running out: a press that closed nothing by then ends the presses. */
+/** How long that hook waits for a press to close something. A bound shorter than `STATE_MS` whose fact is the wait running out: two presses in a row that closed nothing by then end the presses. */
 const CLOSES_MS = 2_000;
 
 /** The time past which that hook starts no press: the waits for what each closed, and one `STATE_MS` that the presses share, each of which waits until the page takes a key. */
 const REST_MS = STATE_MS + REST_PRESSES * CLOSES_MS;
 
+/** The time that hook lets the unsaved edits go in (`unsaved-edits-left.ts`), which its steps share: a failed case leaves one work item's edit, and each step comes in a moment where the window works. */
+const EDITS_MS = 2 * STATE_MS;
+
+/** The time that hook gives a file's own act after it, which is the bound of `STATE_MS` of each of the four steps that put the Files tab of a work item's view in front, and two more, for a file of the tree opened and drawn or for what the file sets right beside them. */
+const NEXT_MS = 6 * STATE_MS;
+
+/** The page's expression that holds once a screen stands in front, as it does once the window has taken the daemon's lists. */
+export const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;
+
+/** Empties the search above the sidebar, which filters the lines and the lists while it holds a letter. */
+const EMPTY_SEARCH = `(() => { const field = document.getElementById("search-field"); if (field.value === "") return; field.value = ""; field.dispatchEvent(new Event("input")); })()`;
+
+/**
+ * Presses Escape, as a person closes a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands open, and
+ * throws with what stays open where the presses close nothing more or their time has passed. One press that closes nothing
+ * is followed by another: the "Issue" field of the "New work item" form takes the first Escape for itself where it holds
+ * the keyboard and shows no list (#512).
+ */
+async function closeLeftOpen(app: BuiltApp): Promise<void> {
+  let open = await app.evaluate<string[]>(LEFT_OPEN);
+  let idle = 0;
+  const by = Date.now() + REST_MS;
+  for (let press = 0; open.length > 0 && idle < 2 && press < REST_PRESSES && Date.now() < by; press += 1) {
+    const before = JSON.stringify(open);
+    // Escape goes to whatever holds the keyboard, which the page's body holds.
+    await app.key("body", KEYS.Escape, Math.min(STATE_MS, Math.max(0, by - Date.now())));
+    const changed = await within(
+      async () => {
+        const now = await app.evaluate<string[]>(LEFT_OPEN);
+        return JSON.stringify(now) === before ? undefined : now;
+      },
+      { ms: CLOSES_MS, poll: PAGE_POLL_MS },
+    );
+    idle = changed === undefined ? idle + 1 : 0;
+    open = changed ?? open;
+  }
+  if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
+}
+
 /**
  * The `afterEach` hook of a file whose cases share one started app, which
- * `app` gives, and the hook's limit: the time its presses start in, the last
- * press's wait past it and 3 s for the reads between. A file spreads both into
- * its `afterEach`, since Vitest's own 10 s for a hook end before the presses
- * do and name none of them. The window opens no dialog and no menu while one stands
- * open, so a case that fails with one open would fail every later case that
- * opens one. After a case that failed, it presses Escape, as a person closes
- * a dialog, a menu or a field's list, until nothing `LEFT_OPEN` names stands
- * open, and it throws with what
- * stays open where a press closes nothing or its time has passed. After a
- * case that passed it does nothing: a passing case that leaves something open
- * still fails the next.
+ * `app` gives, and the hook's limit. A file spreads both into its
+ * `afterEach`, since Vitest's own 10 s for a hook end before its steps do and
+ * name none of them. After a case that failed it puts away what the case left
+ * in the window, in one of two ways.
+ *
+ * A file that gives `start` has the window's page loaded anew. That takes
+ * whatever stands in the page alone: a dialog, a list, a menu, the keyboard's
+ * place, a send or a read the case changed or keeps, and a text no hand-over
+ * took to the daemon. The daemon answers what the old page still asked to a
+ * connection that has gone. Then `start` runs, the act that puts back what the
+ * file's cases start from: the part of the window in front, what the file
+ * itself put into the page before its first case, and what stands beside the
+ * page, in the daemon, on the disk or in the debugging port.
+ *
+ * A file that gives none goes on in the page as it stands, since what it put
+ * there before its first case, or the view it opened then, is what its later
+ * cases read. The hook presses Escape until nothing stands open
+ * (`closeLeftOpen`) and empties the search above the sidebar, and what else
+ * the case changed in the page stays.
+ *
+ * In both, the hook lets go the unsaved edits of the Files tab, over which the
+ * window asks before each other file and which a new page takes back from the
+ * daemon (`letUnsavedEditsGo`), before `start`. After a case that passed the
+ * hook does nothing: a passing case that leaves something open still fails the
+ * next. Nor does it where the app has ended, as in a file whose last cases
+ * quit it.
  */
-export function atRestAfterFailure(app: () => BuiltApp | undefined): [hook: (context: TestContext) => Promise<void>, limit: number] {
+export function atRestAfterFailure(app: () => BuiltApp | undefined, start?: () => unknown): [hook: (context: TestContext) => Promise<void>, limit: number] {
   const hook = async ({ task }: TestContext): Promise<void> => {
     const started = app();
-    if (task.result?.state !== "fail" || started === undefined) return;
-    let open = await started.evaluate<string[]>(LEFT_OPEN);
-    const by = Date.now() + REST_MS;
-    for (let press = 0; open.length > 0 && press < REST_PRESSES && Date.now() < by; press += 1) {
-      const before = JSON.stringify(open);
-      // Escape goes to whatever holds the keyboard, which the page's body holds.
-      await started.key("body", KEYS.Escape, Math.min(STATE_MS, Math.max(0, by - Date.now())));
-      const changed = await within(
-        async () => {
-          const now = await started.evaluate<string[]>(LEFT_OPEN);
-          return JSON.stringify(now) === before ? undefined : now;
-        },
-        { ms: CLOSES_MS, poll: PAGE_POLL_MS },
-      );
-      if (changed === undefined) break;
-      open = changed;
-    }
-    if (open.length > 0) throw new Error(`Escape did not close what the failed case left open: ${open.join(", ")}`);
+    if (task.result?.state !== "fail" || started === undefined || !alive(started.pid)) return;
+    if (start === undefined) {
+      await closeLeftOpen(started);
+      await started.evaluate(EMPTY_SEARCH);
+    } else await started.reload(SCREEN, "a screen in front, once the page was loaded again after a failed case");
+    await letUnsavedEditsGo(started, Date.now() + EDITS_MS);
+    await start?.();
   };
-  return [hook, REST_MS + CLOSES_MS + 3_000];
+  return [hook, (start === undefined ? REST_MS + CLOSES_MS : STATE_MS + NEXT_MS) + EDITS_MS + 3_000];
 }
 
 /**

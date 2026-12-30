@@ -8,7 +8,7 @@
 // it read, with the commit's paths, subject and trailer, in
 // `word-commit.test.ts`. Every daemon runs on the fake adapter, on a temporary
 // repository, and no case starts an agent.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -17,8 +17,9 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { interruptToolCall, sessionLog } from "./interrupted-turn";
 import { git } from "./repositories";
-import { cleanups, client, watchedGit, PROOFER, silent, withStoredWorkItems, storedWorlds, withDirectory, recordIn } from "./daemon-run";
+import { cleanups, client, commitsEnded, watchedGit, PROOFER, silent, withStoredWorkItems, storedWorlds, withDirectory, recordIn } from "./daemon-run";
 import { DEFAULT, WHO, QUICK, RECORD, WORKING, commitsIn, newest, carried, rests, reversal } from "./daemon-word-cases";
+import { heldWork } from "./held-work";
 import { pause } from "./waits";
 
 /** The work items a case starts from, in a world this file builds once for each list of titles, with no pane: each case starts its own. */
@@ -35,8 +36,10 @@ describe("the commit of a person's word", () => {
   };
 
   it("leaves the record written and not committed while a headless session of the work item is working, and while a pane of it is, with `wordOwed` saying so, and commits it within a turn of the pass once the session has stopped working, with no word sent after: a commit of the record alone with the subject and the trailer of the reversal, and `wordOwed` null; the other work item's word is committed meanwhile", async () => {
+    // The headless session works until the case has read what waits for it.
+    const session = heldWork();
     // The daemon reads the branches 30 ms apart, so the lists that say no word is owed after each commit come at once and not up to 3 s after it: the case asserts no interval of that read.
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ delayMs: 400 }), commitPollMs: 30 });
+    const { d, c, workItems } = await withStoredWorkItems(stored(["Worked in", "Quiet"]), { ...QUICK, roleAdapter: fakeAdapter({ work: session.work }), commitPollMs: 30 });
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const directory = withDirectory(a);
     withDirectory(b);
@@ -51,7 +54,10 @@ describe("the commit of a person's word", () => {
     await reversal(c, 3, b.id, 1);
     await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
     expect(newest(b.worktree).subject).toBe("chore: record the person's reversal of decision 1");
+    // The lists say so before the first try has ended.
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(1);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
     expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
@@ -64,6 +70,7 @@ describe("the commit of a person's word", () => {
     await carried(c, a.id, WORKING, later);
     await reversal(c, 6, b.id, 2);
     await c.until(() => (commitsIn(b.worktree) === 3 ? true : undefined));
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(2);
     d.agentEvent(pane, "Stop", {});
     await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
@@ -109,6 +116,7 @@ describe("the commit of a person's word", () => {
     await reversal(c, 2, a.id, 1);
     await reversal(c, 3, b.id, 1);
     await c.until(() => (commitsIn(b.worktree) === 2 ? true : undefined));
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(1);
 
     // The person presses Esc during the pane's Bash call, and the pane's process stays.
@@ -120,9 +128,11 @@ describe("the commit of a person's word", () => {
   });
 
   it("commits a word left for a working pane once the pane's process exits while the pane still says it is working, within a turn of the pass: a pane that is not alive holds no word", async () => {
-    // A pane of the kind that reports its state ends by itself after a second and a half, and every other pane stays.
-    const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", "sleep 1.5"], env: {} } : silent());
-    const { d, c, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
+    // A pane of the kind that reports its state ends by itself once the case has read what waits for it, and every other pane stays.
+    let base = "";
+    const commandFor = (kind: string) => (kind === "claude" ? { command: "/bin/sh", args: ["-c", `while [ ! -e '${join(base, "exits")}' ] && [ -d '${base}' ]; do sleep 0.05; done`], env: {} } : silent());
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["Exited"]), { ...QUICK, commandFor });
+    base = made.base;
     const a = workItems[0]!;
     withDirectory(a);
     d.decided(a.id, DEFAULT);
@@ -130,7 +140,9 @@ describe("the commit of a person's word", () => {
     const from = c.messages.length;
     await reversal(c, 2, a.id, 1);
     await carried(c, a.id, WORKING, from);
+    await commitsEnded(d, a.worktree);
     expect(commitsIn(a.worktree)).toBe(1);
+    writeFileSync(join(base, "exits"), "");
     // The exit leaves the pane's state as its agent last said it, working.
     await c.message("exit", (m) => m.id === pane);
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));

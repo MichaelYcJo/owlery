@@ -27,7 +27,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, APP_END_MS, BuiltApp, freePort, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
+import { alive, APP_END_MS, atRestAfterFailure, BuiltApp, freePort, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
 import { CASE_MS, pause, STATE_MS, until } from "./waits";
 import { ANSWER_WAIT_MS } from "../src/renderer/view/connection";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
@@ -107,6 +107,7 @@ describe("a restart of the daemon in the built app", () => {
     if (bystanderDir) rmSync(bystanderDir, { recursive: true, force: true });
     repository?.remove();
   }, 60_000);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("starts the daemon of an app started from a checkout from the app's own dist/daemon.js, which daemon.json names as its script, and writes nothing under builds/ of the run folder", async () => {
     const runDir = join(app.userData, "run");

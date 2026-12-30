@@ -160,6 +160,16 @@ export interface Place {
   file: string;
 }
 
+/** Opens `FILE` for editing from the Files tab of the work item's view, which it puts in front: at the start, and after a failed case, whose hook leaves a page loaded anew. */
+export async function openFile({ app }: Pick<Place, "app">): Promise<void> {
+  await app.click("#repositories button[data-work-item]");
+  await app.until(`!document.getElementById("work-item-view").hidden`, "the work item's view in front");
+  await app.click("#place-tabs .tab.files .label");
+  await app.until(`document.querySelector('#files .tree-row[data-path="${FILE}"]')`, `${FILE} listed in the Files tab`);
+  await app.click(`#files .tree-row[data-path="${FILE}"]`);
+  await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(FILE)} && document.querySelector(${JSON.stringify(`${CONTENT} .cm-line`)})`, `${FILE} drawn`);
+}
+
 /**
  * Starts the built app on a temporary repository, makes a work item with a
  * shell pane through the form, writes `FILE` into its worktree with an empty
@@ -177,10 +187,7 @@ export async function startEditor(repository: ReturnType<typeof temporaryReposit
   await openReceiverPane(app, repository.repo, receivedFile);
   const file = join(worktreeOf(app.userData), FILE);
   writeFileSync(file, fileOf(""));
-  await app.click("#place-tabs .tab.files .label");
-  await app.until(`document.querySelector('#files .tree-row[data-path="${FILE}"]')`, `${FILE} listed in the Files tab`);
-  await app.click(`#files .tree-row[data-path="${FILE}"]`);
-  await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(FILE)} && document.querySelector(${JSON.stringify(`${CONTENT} .cm-line`)})`, `${FILE} drawn`);
+  await openFile({ app });
   if (typed) await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
   return { app, file };
 }

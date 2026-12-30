@@ -445,7 +445,7 @@ describe("a program that merges a file", () => {
 
   it("leaves both sides marked by plain names at a git that gives a program no names of the sides", async () => {
     const on = await meeting("false");
-    const [[, value] = ["", ""]] = startedElsewhere([["merge.m.1.driver", "false"]], { main: "/", worktrees: [] }, undefined).settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["merge.m.1.driver", "false"]], { main: "/", worktrees: [] }, {}).settings;
     for (const [file, text] of [["o", "shared\n"], ["a", "ours\n"], ["b", "theirs\n"]] as const) put(on.base, file, text);
     // As git 2.39 fills the command: what it does not know stays as it is written.
     const filled = value.replace(/%[%OABLP]/gu, (each) => ({ "%%": "%", "%O": "o", "%A": "a", "%B": "b", "%L": "7", "%P": "'a.txt'" })[each] ?? each);
@@ -586,7 +586,7 @@ describe("a program outside the tree", () => {
     put(on.worktree, "README.md", "plain and more\n");
     await changeIndex(on.worktree, "stage", "README.md", null).catch(() => undefined);
     expect(on.ran()).not.toContain("stage");
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", "git-lfs filter-process"]], { main: on.repo, worktrees: [on.worktree] }, "/home/owl").settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", "git-lfs filter-process"]], { main: on.repo, worktrees: [on.worktree] }, { HOME: "/home/owl" }).settings;
     expect(() => execFileSync("/bin/dash", ["-c", String(value)], { cwd: on.worktree, encoding: "utf8", stdio: "pipe" })).toThrow("git-lfs: no full path of PATH holds it");
     expect(on.ran()).toEqual([]);
   });
@@ -778,7 +778,7 @@ describe("a command that names a worktree by its full path", () => {
   const PLACE: ProgramPlace = { main: `/the main/it's "100%"`, worktrees: ["/home/owl/w t", "/home/owl/w t/inner", "/plain/item"] };
   /** What the command prints once it was given the main checkout's path, run by a shell whose home is the worktrees'. */
   const runs = (command: string): string => {
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/" }, "/home/owl").settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/" }, { HOME: "/home/owl" }).settings;
     return execFileSync("sh", ["-c", value], { encoding: "utf8", env: { HOME: "/home/owl", PATH: process.env.PATH } }).trim();
   };
 
@@ -805,7 +805,7 @@ describe("a command that names a worktree by its full path", () => {
     ["not at the end of another path", "x /backup/plain/item/y", "x /backup/plain/item/y"],
     ["not by a relative path", "./x scripts/y", "./x scripts/y"],
   ])("%s", (_, command, given) => {
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, { HOME: "/home/owl" }).settings;
     expect(value).toBe(`cd '/main' || exit 1; ${given.replaceAll("%", "/main")}`);
   });
 
@@ -827,7 +827,7 @@ describe("a command that names a worktree by its full path", () => {
     ["by a name that goes on", "git-lfs-own clean -- %f"],
   ])("does not run where a store that opens the file by its name is named %s, and says how to write it", (_, command) => {
     for (const direction of ["clean", "process"]) {
-      const [[, value] = ["", ""]] = startedElsewhere([[`filter.f.${direction}`, command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+      const [[, value] = ["", ""]] = startedElsewhere([[`filter.f.${direction}`, command]], { ...PLACE, main: "/main" }, { HOME: "/home/owl" }).settings;
       expect(value).toBe(`echo '${TELLS(command.includes("annex") ? "git-annex" : "git-lfs")}' >&2; ${direction === "clean" ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; /bin/cat >/dev/null`}`);
     }
   });
@@ -837,7 +837,7 @@ describe("a command that names a worktree by its full path", () => {
     ["another command's word", "git show HEAD:key | sed s/lfs/x/"],
     ["a part of a word of git's", "git -C /lfs/keys lfsx"],
   ])("starts in the main checkout where such a store's name is only %s", (_, command) => {
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, { HOME: "/home/owl" }).settings;
     expect(value).toBe(`cd '/main' || exit 1; ${command}`);
   });
 
@@ -858,18 +858,18 @@ describe("a command that names a worktree by its full path", () => {
     mkdirSync(join(folder, "linked"));
     // The stand-in finds what it does beside the name it was started by.
     for (const name of ["git-lfs", "git-lfs.body"]) symlinkSync(`../bin/${name}`, join(folder, "linked", name));
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", `${spelt(folder)} filter-process --skip`]], { ...PLACE, main: "/" }, folder).settings;
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", `${spelt(folder)} filter-process --skip`]], { ...PLACE, main: "/" }, { HOME: folder }).settings;
     expect(execFileSync("sh", ["-c", String(value)], { cwd: folder, env: { ...process.env, HOME: folder }, encoding: "utf8" })).toBe(`${folder} filter-process --skip\n`);
   });
 
   it("is the main checkout's for such a store too, which then starts in the worktree", () => {
-    const of = (command: string) => startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings[0]?.[1];
+    const of = (command: string) => startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, { HOME: "/home/owl" }).settings[0]?.[1];
     expect(of("/plain/item/bin/git-lfs filter-process")).toMatch(/^owlery_at=\/main\/bin\/git-lfs; /u);
     expect(of("git-annex filter-process")).toContain("cd '/main' && command -v git-annex)");
   });
 
   it("holds each percent sign twice where git reads the command for the path of a file, and once where it does not", () => {
-    const of = (name: string) => startedElsewhere([[`filter.f.${name}`, "x /plain/item/y %f"], ["filter.f.required", null]] satisfies Setting[], PLACE, undefined).settings[0]?.[1];
+    const of = (name: string) => startedElsewhere([[`filter.f.${name}`, "x /plain/item/y %f"], ["filter.f.required", null]] satisfies Setting[], PLACE, {}).settings[0]?.[1];
     const main = `'/the main/it'\\''s "100%"'`;
     expect(of("process")).toBe(`cd ${main} || exit 1; x ${main}/y %f`);
     expect(of("clean")).toBe(`cd ${main} || exit 1; x ${main}/y %f`.replaceAll("100%", "100%%"));
@@ -878,8 +878,8 @@ describe("a command that names a worktree by its full path", () => {
 
 describe("the script git starts the program that signs by", () => {
   const program = (value: string, home?: string) => {
-    const { settings, variables } = startedElsewhere([["gpg.program", value]], { main: "/main", worktrees: ["/plain/item"] }, home);
-    return { file: settings[0]?.[1] ?? null, runs: variables.OWLERY_PROGRAM_OPENPGP ?? null };
+    const { settings, variables } = startedElsewhere([["gpg.program", value]], { main: "/main", worktrees: ["/plain/item"] }, { HOME: home });
+    return { file: settings[0]?.[1] ?? null, runs: variables.OWLERY_PROGRAM_SIGNS_OPENPGP ?? null };
   };
 
   it("stands in the folder the process was given, and is written again where it was changed", () => {
