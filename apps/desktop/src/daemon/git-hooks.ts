@@ -14,9 +14,10 @@
 // environment one there has (`worktree-loss.ts#removeWorktree`). A
 // `git worktree add` keeps the hooks, but for a settle's worktree, which no
 // person works in: a repository's `post-checkout` prepares a new worktree.
-// The hooks a configuration names, and those of a hooks folder named by a
-// relative path, can then be files of the commit the worktree is made from. No
-// other git Owlery starts in a main checkout starts one in a linked worktree.
+// A hook a configuration names by a relative command can then be a file of the
+// commit the worktree is made from. One of a hooks folder named by a relative
+// path is the main checkout's. No other git Owlery starts in a main checkout
+// starts one in a linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
 // no caller of a start passes it, but for that removal, which names the
