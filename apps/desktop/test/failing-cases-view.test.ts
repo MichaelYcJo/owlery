@@ -80,7 +80,7 @@ describe("the inbox's group of the cases that fail on this machine in the built 
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

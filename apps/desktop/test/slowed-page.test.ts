@@ -14,7 +14,7 @@
 // time of each run of the loop it compares, and how far it stood from its
 // order, in the run's record of times (`recorded-times.ts`, issue #1141).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { runRate, SLOW_VARIABLE, SLOWED } from "./slowed-page";
 
@@ -98,7 +98,7 @@ describe("the built app started with OWLERY_TEST_SLOW=1", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
-  }, 60_000);
+  }, START_STOP_MS);
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
@@ -133,7 +133,7 @@ describe("the built app started with OWLERY_TEST_SLOW absent", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
-  }, 60_000);
+  }, START_STOP_MS);
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);

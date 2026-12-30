@@ -12,13 +12,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BuiltApp, GH_CALLS, STOP_MS } from "./built-app";
+import { BuiltApp, GH_CALLS, START_STOP_MS, STOP_MS } from "./built-app";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { asSecondClient } from "./terminal-pane";
-import { until } from "./waits";
+import { CASE_MS, until } from "./waits";
 
-describe("the gh a built-app case's daemon calls (A22)", () => {
+// Each case starts an app of its own.
+describe("the gh a built-app case's daemon calls (A22)", { timeout: CASE_MS + START_STOP_MS }, () => {
   let app: BuiltApp | undefined;
   let made: ReturnType<typeof temporaryRepository> | undefined;
 

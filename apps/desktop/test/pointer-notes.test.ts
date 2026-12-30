@@ -6,7 +6,7 @@
 // cases whose misses the notes explain.
 import { describe, expect, it } from "vitest";
 import { KEYS } from "./built-app-presses";
-import { withNotes } from "./pointer-notes";
+import { moveOffLink, withNotes } from "./pointer-notes";
 import { app, CARD_SHOWN, cell, EMPTY_ROW, OVER_LINK, pointAt, pointAway, startApp } from "./terminal-pane";
 
 describe("the notes of what reached the page of the built app", () => {
@@ -46,6 +46,6 @@ describe("the notes of what reached the page of the built app", () => {
     // The main process sends the move, as the system does one of a person's.
     await app.evaluateMain(`void electron.BrowserWindow.getAllWindows()[0].webContents.sendInputEvent(${JSON.stringify({ type: "mouseMove", x: Math.floor(rest.x), y: Math.floor(rest.y) })})`);
     await app.until(`!(${OVER_LINK}) && !(${CARD_SHOWN})`, "no link under the pointer, and no card, at the move");
-    await expect(cardComes()).rejects.toThrow(new RegExp(`a move of the pointer to ${Math.floor(rest.x)}, ${Math.floor(rest.y)}, which the harness did not send; at \\d+ ms the link under the pointer went`));
+    await expect(cardComes()).rejects.toThrow(new RegExp(`; at \\d+ ms ${moveOffLink(`a move of the pointer to ${Math.floor(rest.x)}, ${Math.floor(rest.y)}, which the harness did not send`)}`));
   });
 });

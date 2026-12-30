@@ -104,7 +104,7 @@ describe("the control that opens a work item's pull request in the built app", (
     made?.remove();
   }, STOP_MS);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && !document.querySelector('[data-pull-request-act="open"]').hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
   const SAYS = `document.querySelector("[data-pull-request-says]")?.textContent`;

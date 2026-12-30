@@ -11,6 +11,7 @@
 // anew under the case, and how it came. The module reads the page through the
 // session it is given, so its cases run with a stand-in session in
 // `apps/desktop/test/page-documents.test.ts`.
+import { held, type Truth, truthOf } from "./page-truth";
 import { PAGE_POLL_MS, STATE_MS, until } from "./waits";
 
 /** The window's global that holds the mark of the document the harness waited on last. */
@@ -105,7 +106,8 @@ export class PageDocuments {
    * page starts a navigation with an error, and the calls of this wait are the
    * ones that meet the navigation this call asked for, so it reads that answer
    * as the old page leaving and asks again. `fails` words the message of a
-   * wait that ran out.
+   * wait that ran out. It fails where `shown` is a promise in the new
+   * document, since a promise is always true (`page-truth.ts`).
    */
   async reload(shown: string, what: string, ms: number, fails: () => Promise<string>): Promise<void> {
     // The bound counts from the call, so the wait below takes what is left of it once the page has been asked to reload.
@@ -116,10 +118,10 @@ export class PageDocuments {
     } catch (error) {
       if (!this.page.navigated(error)) throw error;
     }
-    const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (${MARK} = ${JSON.stringify(mark)}, true) : false`;
+    const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete") ? ((truth) => truth === true ? (${MARK} = ${JSON.stringify(mark)}, true) : truth)(${truthOf(shown)}) : false`;
     const read = async (): Promise<true | undefined> => {
       try {
-        return (await this.page.evaluate<boolean>(arrived)) ? true : undefined;
+        return held(await this.page.evaluate<Truth>(arrived), what, shown) ? true : undefined;
       } catch (error) {
         if (!this.page.navigated(error)) throw error;
         return undefined;
