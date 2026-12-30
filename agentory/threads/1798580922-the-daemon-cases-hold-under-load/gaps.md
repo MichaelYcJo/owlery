@@ -54,7 +54,8 @@ closure: ran `agentic gate` at `f47945397f11835939e0c79080150ee2df1deab3`: exit 
 unverified: 7
 item: The whole suite and the typecheck of the whole tree over phase 5's change of apps/desktop/test/daemon-run.ts, which most test files of the daemon load, and of the cases it holds at work
 answerer: the broad run: the first broad gate of this pull request, which the orchestrator runs
-state: open
+state: closed
+closure: ran `agentic gate` at `43246b4d9033ff4e97290246d8d04f145cbbff6b`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
