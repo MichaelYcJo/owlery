@@ -46,7 +46,8 @@ closure: ran `agentic gate` at `060a2a83913f53a3cf266a9473e9573bc5fef9f9`: exit 
 unverified: 6
 item: The repair after the inspection of f88eddd3e: the whole suite, and in it every built-app file whose hook still presses Escape and now goes on after one press that closed nothing
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `42da55be50370a14fe2f50c07e1e8b303848df14`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
