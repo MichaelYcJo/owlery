@@ -57,6 +57,11 @@ With these lines the chain waited for the session, committed the change, and ope
 
 ```
 
+```aicd
+verdict: fixed 50896959e
+answer: The line of the record, after the commit of the changed route in `runChain`: where the change still waits and a session works, the turn opens again and waits. The record's case holds the chain at its read of the head's routing while the session begins, and is red without the line, with the round started at the old route. The session's end alone then sends the chain on, which commits the change and runs no round. The other commits of what the person said, read in `runChain` and its callees: the branch's new name waits or stops the chain (`commitName`). The words before a build have the turn read again where a session works, and where their commit failed the record's commit carries them (`commitWords`). The declaration of a directory writes the stored route and stops the chain where it fails (`chainDirectory`). `commitLeftRoute` stops over a person's change of the routing. `finishCut`, `cutFiles`, `commitRouteOwes`, `recordNoBatch` and the merge of the base commit nothing of the person's as their own act. One limit stays, older than this work, in `gaps.md` *Not done*: a change held by git's refusal, or by a pane's stage or a gate with no agent at work, does not hold the chain. Cases that drive another program: `apps/desktop/test/chain-branch-name.test.ts` "holds a change of the route for a session that began to work": the chain's start stands on the failed first commit, shown reached by the wait for `routeOwed`; the session's start on the held read of the head's routing, shown reached by the wait on `held.waiting`; the first read on the chain's sentence that it waits or on a started session; the last read on the chain at rest
+```
+
 ### 2. Owlery still merges a release into the default branch and tags it after the person removed the repository from Owlery
 
 ```aicd
@@ -87,6 +92,11 @@ The gap is older than this work, which built the look that can close it. With th
     expect([w.gh.calls().filter((call) => call.startsWith("pr merge")), w.remoteAt("refs/tags/v0.8.0")]).toEqual([[], ""]);
   });
 
+```
+
+```aicd
+verdict: deferred #2194
+answer: A `should` where a chain of findings stands at its third is put off, and no code changes for it here. The issue holds the finding with its fix and its case
 ```
 
 ## Confirmations
