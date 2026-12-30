@@ -55,6 +55,11 @@ The repair puts back only the files that are gone:
 
 The case passed with the repair, and the edit was lost in the probe without it.
 
+```aicd
+verdict: fixed 641691a9f
+answer: The `catch` of `settleRecords` takes the paths back into the index, as before, then asks `git ls-files --deleted` which of them are gone and writes those alone. The writer is `git checkout-index` with the names on its input, where the record's repair has `git checkout <commit>` with a pathspec for each: it writes over no file that stands, also one written between the two gits, and thousands of names meet no limit of a command's length. What it replaced, the commit's text over every path, handled three things. A file `git rm` removed before the commit failed or was ended is put back (`settle-removal.test.ts` "puts each removed file back in the index and the working tree"): `git ls-files` names it since the `reset` before it put it into the index again, and where git was ended between the disk and the index, the index held it all along. Where that `reset` itself fails, such a file is not put back; the checkout before needed the same lock of the index. A file the person deleted in that moment is put back too, since nothing tells it from one git removed, and its text is the commit's, so nothing is lost. An edit is the third, and stays now. The case "keeps what the person wrote after its plan was read" holds the edit and the deleted file in one directory. With the commit's text written over every path it failed for the lost line, and with nothing put back for the deleted file. Cases that drive another program: `apps/desktop/test/settle-removal.test.ts` "keeps what the person wrote after its plan was read": what the person does stands in the plan's last git, before it ends; the reads stand on the refusal, awaited in the line before
+```
+
 ### 2. A new case of the second thread fails where a timer comes a millisecond early
 
 ```aicd
@@ -77,6 +82,11 @@ Without the wait the case is there for, the first reading comes at about 20 ms, 
 ```
 
 The two other new measures of the file, at 226 and 233, hold as they are: `endHeld` reads the clock again there and goes on only once the time has passed.
+
+```aicd
+verdict: fixed f49d65e21
+answer: The bound is 150, as the record has it. With the wait taken out the case failed with a first reading at 21 ms. The other bounds on time in the file were read against the code: the two of the latest time and of a first thread that runs, and the one of a deletion's 300 ms, each stand on a loop that reads the clock again and goes on only once the time has passed, so none can come early. Cases that drive another program: `none in` `apps/desktop/test/stop-limit.test.ts`: notes, readings and ends the case gives itself
+```
 
 ## Confirmations
 
