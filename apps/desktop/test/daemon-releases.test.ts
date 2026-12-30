@@ -39,7 +39,7 @@ import { type Release, releaseMergeWords } from "../src/shared/protocol-release"
 import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
-import { NONE_RUNNING, approveSetup, cleanups, client, daemon } from "./daemon-run";
+import { NONE_RUNNING, approveSetup, cleanups, client, daemon, heldGit } from "./daemon-run";
 import { hangingProgram } from "./hanging-hook";
 import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
@@ -679,6 +679,20 @@ describe("a removal of the repository while a release of it opens (#2194, S5)", 
     expect([d["parts"].releases.releases.releases(), remoteAt(remote, "release/next")]).toEqual([[], null]);
   });
 
+  it("pushes no branch where it came while the opening fetched what the branch is cut from", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-held-fetch-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const held = heldGit(folder, 'case " $* " in *" fetch "*) true ;; *) false ;; esac');
+    const { repo, remote, c } = await releasing();
+    c.send(press(repo, 1));
+    await c.until(() => (held.waiting() ? true : undefined));
+    c.send(remove(2));
+    await c.message("done", (m) => m.requestId === 2);
+    held.release();
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(STOPPED);
+    expect(remoteAt(remote, "release/next")).toBeNull();
+  });
+
   it("runs no step after the push of the release's branch under way, says what stays, and leaves the repository off the lists", async () => {
     const { base, repo, remote, gh, d, c } = await releasing();
     // The remote takes the push once the case lets it, or once the case's folder is gone.
@@ -930,18 +944,24 @@ describe("issues an open release takes on (#1238)", () => {
     expect(await until(() => sent[1], "the answer of an opening after the close")).toEqual({ type: "error", requestId: 4, message: "The daemon is closing, so the release was not opened" });
   });
 
-  it("writes nothing for a take-on whose reads were under way as the person pressed the removal of the repository, and says so (#2194)", async () => {
+  it.each([
+    ["writes nothing", "its reads were under way", 0],
+    ["hands nothing over", "its hand-over waited for its turn", 1],
+  ])("%s for a take-on where the person pressed the removal of the repository while %s, and says so (#2194)", async (_does, _moment, described) => {
     const { gh, d, c, from } = await opened();
     const { goes } = changesWait(d);
-    gh.gate("read");
+    const queued = vi.spyOn(d["parts"].creation, "handOverFrom");
+    if (described === 0) gh.gate("read");
     c.send(takeOn(2, [9]));
-    await c.until(() => (gh.gated().length === 1 ? true : undefined));
+    await c.until(() => (gh.gated().length + queued.mock.calls.length === 1 ? true : undefined));
     c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [1, 2], running: NONE_RUNNING });
     c.send({ type: "answerReleaseMerge", requestId: 4, release: 9, releaseMerge: "person", words: "" });
     await c.message("error", (m) => m.requestId === 4);
-    gh.open();
+    if (described === 0) gh.open();
+    else goes();
     expect((await c.message("error", (m) => m.requestId === 2)).message).toContain("The repository was removed from Owlery, or is being removed, so the issues were not handed over");
-    expect(takeOnCalls(gh.calls(), from, [9]).filter((call) => call.includes("-X PATCH"))).toEqual([]);
+    const calls = takeOnCalls(gh.calls(), from, [9]);
+    expect([calls.filter((call) => call.includes("-X PATCH")).length, calls.filter((call) => call.includes("--json number,"))]).toEqual([described, []]);
     goes();
   });
 

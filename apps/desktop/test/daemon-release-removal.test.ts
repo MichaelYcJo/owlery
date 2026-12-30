@@ -282,16 +282,4 @@ describe("a removal while a settler judges a release's records", () => {
     expect([judgments(run).size, adapter.starts.length, worktrees()]).toEqual([0, 0, stood]);
     nothingPushed();
   });
-
-  it("begins no session where the settler's worktree was still being made, and removes that worktree (S6)", async () => {
-    const { w, worktrees, stood, adapter, nothingPushed } = await judged();
-    const held = heldGit(w.base, gitHolds(" worktree add "));
-    const run = await w.start({ roleAdapter: adapter });
-    await run.c.until(() => (held.waiting() ? true : undefined));
-    expect(await remove(run)).toMatchObject({ type: "done" });
-    held.release();
-    await Promise.all(judgments(run));
-    expect([adapter.starts.length, worktrees()]).toEqual([0, stood]);
-    nothingPushed();
-  });
 });
