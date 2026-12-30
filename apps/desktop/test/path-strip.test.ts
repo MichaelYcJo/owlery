@@ -20,6 +20,7 @@ import { KEYS, type KeyStroke } from "./built-app-presses";
 import { chainEntry } from "./chain-roles";
 import { LATE, lateAnswers } from "./late-answers";
 import { LONG_ASKS, longPath, pathScene } from "./path-scene";
+import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -98,6 +99,17 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.click(`${STRIP} > .path-every`);
     await app.until(`document.querySelectorAll("${NODES}").length === ${String(count)}`, "every step");
   };
+  /** Hands the page the lists it has with another title of the long path, so the view is drawn anew while its path stays, and `titleBack` takes that back. */
+  const anotherTitle = async (): Promise<void> => {
+    await value(`window.__late.stands = window.__late.lists`);
+    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(LONG.id)} ? { ...each, title: "Another title" } : each)) }))(JSON.parse(window.__late.lists))))`);
+    await app.until(viewOf("Another title"), "the list taken");
+  };
+  const titleBack = async (): Promise<void> => {
+    await value(`window.__late.hand(window.__late.stands)`);
+    await app.until(viewOf(LONG.title), "the work item's own title again");
+  };
+
   /** Whether the element stands at the top of the sheet's own box, or as near to it as the sheet's end lets it. */
   const atTop = (selector: string): string => `(() => {
     const [back, found] = [document.getElementById("back"), document.querySelector(${JSON.stringify(selector)})];
@@ -154,6 +166,9 @@ describe("the path of a work item under its approval line, in the built app", ()
     });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await value(LATE);
+    // The page's own copy of the lists begins with the next ones, which a refresh brings.
+    await pressRefresh(app);
+    await app.until("window.__late.lists !== null", "the lists after a refresh");
     await openLong();
   }, 180_000);
 
@@ -239,6 +254,21 @@ describe("the path of a work item under its approval line, in the built app", ()
     await openView(SHORT);
     await openView(LONG);
     expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
+  });
+
+  it("leaves the column where the person reads as the view is drawn anew, the keyboard on a control under the strip (S10)", async () => {
+    await openLong();
+    await value(`(() => { const under = [...document.querySelectorAll("#view-detail > :not(.approval) button[data-keyboard]")].at(-1); under.scrollIntoView({ block: "center" }); under.focus({ preventScroll: true }); window.__late.under = under; })()`);
+    await value(FRAMES_PAST);
+    const stands = `[document.activeElement.dataset.keyboard, document.getElementById("view-scroll").scrollTop, Math.round(document.activeElement.getBoundingClientRect().top)]`;
+    const read = await value<[string, number, number]>(stands);
+    expect([read[0] !== undefined, read[1] > 0]).toEqual([true, true]);
+    await anotherTitle();
+    await value(FRAMES_PAST);
+    expect([await value(stands), await value(`window.__late.under.isConnected`)]).toEqual([read, false]);
+    await titleBack();
+    // The page keeps one place of the column for every view.
+    await value(`document.getElementById("view-scroll").scrollTop = 0`);
   });
 
   it("brings the sheet to the line a step stands at, with its record open, and leaves the keyboard on the step (S12)", async () => {
@@ -331,13 +361,10 @@ describe("the path of a work item under its approval line, in the built app", ()
     // A list that changes neither the head nor the records asks for nothing and draws nothing: the nodes are the same elements.
     await value(`document.querySelector("${NODES} > .press").focus()`);
     await value(`window.__late.left = 0; window.__late.stood = document.activeElement; document.activeElement.addEventListener("blur", () => (window.__late.left += 1))`);
-    await value(`window.__late.stands = window.__late.lists`);
-    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(LONG.id)} ? { ...each, title: "Another title" } : each)) }))(JSON.parse(window.__late.lists))))`);
-    await app.until(viewOf("Another title"), "the list taken");
+    await anotherTitle();
     expect(await value(`[document.activeElement === window.__late.stood, window.__late.left]`)).toEqual([true, 0]);
     expect(await sent("readPath")).toHaveLength(2);
-    await value(`window.__late.hand(window.__late.stands)`);
-    await app.until(viewOf(LONG.title), "the work item's own title again");
+    await titleBack();
     // The step that has the keyboard goes into a group as the path grows, and the keyboard goes with it.
     await letGo();
     await app.click(await node("Review 3 1 problem"));
