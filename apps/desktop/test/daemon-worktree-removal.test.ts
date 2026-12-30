@@ -1,10 +1,11 @@
 // layer: daemon
 // What a running daemon answers where a program git starts for the repository
 // does not end while the daemon deletes a work item: the file system monitor
-// `core.fsmonitor` names, which each `git status` asks. No hook runs at a
-// delete (`git-hooks.test.ts`). A client sends the window's own messages, on
-// real git with a real program. What the removal says of each state git can leave is `worktree-loss.test.ts`'s. No
-// case starts a pane or an agent.
+// `core.fsmonitor` names, which each `git status` asks. The removal of the
+// worktree runs no hook (`git-hooks.test.ts`). A client sends the window's own
+// messages, on real git with a real program. What the removal says of each
+// state git can leave is `worktree-loss.test.ts`'s. No case starts a pane or
+// an agent.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

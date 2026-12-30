@@ -334,7 +334,7 @@ describe("the names of the hooks the configuration names", () => {
     git(folder, "config", `hook.${name}.command`, `${on.notes(name)}; true`);
   };
   const commits = (folder: string) => gitText(folder, ["commit", "--quiet", "--allow-empty", "-m", "one"]);
-  /** The worktree with a submodule in it, its files older than the readings that follow. */
+  /** The worktree with a submodule in it. */
   const holding = async () => {
     const on = item();
     adds(on.worktree, library(cleanups));
@@ -464,10 +464,13 @@ describe("the names of the hooks the configuration names", () => {
     symlinkSync(first, included);
     git(on.repo, "config", "include.path", included);
     const read = () => gitText(on.worktree, ["rev-parse", "HEAD"]);
+    // The stand-in stands before the first reading, since the path is part of what a reading is kept by.
+    const armed = join(on.base, "armed");
+    const hold = holdsOne(on, `[ -e '${armed}' ] && [ "$1" = config ]`);
     await read();
     await read();
     git(on.repo, "config", "owlery.any", "value");
-    const hold = holdsOne(on, '[ "$1" = config ]');
+    writeFileSync(armed, "");
     const reading = read();
     await hold.held();
     changes(included, later);

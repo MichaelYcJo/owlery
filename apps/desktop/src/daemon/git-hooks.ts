@@ -16,7 +16,8 @@
 // checkout starts one in a linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
-// no caller of a start passes it. The starts are `bounded-git.ts#environmentOf`,
+// no caller of a start passes it, but for that removal, which names the
+// worktree its git enters. The starts are `bounded-git.ts#environmentOf`,
 // `github.ts#runProcess` where it runs git, `worktree-snapshot.ts#run`,
 // `worktree-bases.ts#askRemote`, `source-reads.ts#SourceReads.git` and
 // `record-at-commit.ts#printed`, and, with no turn of the event loop,
@@ -350,9 +351,10 @@ export function hookEnvironmentSync(folder: string, env?: NodeJS.ProcessEnv, lim
 /**
  * The environment of a git that runs no hook wherever its folder stands, for
  * what Owlery takes back or puts back in a main checkout, for the making of a
- * settle's worktree, and for the look into a submodule. Where the hooks' names cannot be read, the hooks folder
- * alone is off, and git says itself what it cannot read. The same holds where
- * the daemon's close ended a reading that hung.
+ * settle's worktree, and for the look into a submodule. Where the hooks'
+ * names cannot be read, the hooks folder alone is off, and git says itself
+ * what it cannot read. The same holds where the daemon's close ended a reading
+ * that hung.
  */
 export async function withoutHooks(folder: string, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
   try {
