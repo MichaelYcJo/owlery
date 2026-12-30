@@ -26,7 +26,7 @@ import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commi
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
-import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
+import { CUTS, type Cut, cutStages, ended, ownStartEnded, under } from "./cut-stages";
 import { TITLES, conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -281,7 +281,7 @@ describe("the questions a stage's answer asks", () => {
     writeFileSync(file, JSON.stringify(store));
     const { adapter: another, started } = adapter();
     const c = await client(await start({ roleAdapter: another }), cleanups);
-    const held = await c.until(() => (c.workItem(id)?.chain?.state === "running" ? undefined : (c.workItem(id)?.chain ?? undefined)));
+    const held = await ownStartEnded(c, id);
     expect([held.state, held.waits, stagesOf(held)], held.says).toEqual(["rested", "usage", [["build", 1, "finished"]]]);
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
     const chain = await c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, state }) => kind === "round" && state === "finished") ? (c.workItem(id)?.chain ?? undefined) : undefined));

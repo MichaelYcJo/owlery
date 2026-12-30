@@ -35,6 +35,7 @@ import { viewAt } from "./chain-delegated";
 import { type CrafterWork, askBlock } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { ownStartEnded } from "./cut-stages";
 import { type ConflictingWork, MEETING_CASE, RESETS, conflictingWork, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, nearLimit, resolves, unmerged } from "./merge-pass-world";
 import { git } from "./repositories";
 import { until } from "./waits";
@@ -215,7 +216,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect(() => git(w.a.worktree, "merge", "--no-edit", STORED_BASE)).toThrow();
     const message = readFileSync(resolve(w.a.worktree, git(w.a.worktree, "rev-parse", "--git-path", "MERGE_MSG").trim()), "utf8");
     const c = await w.start();
-    const stopped = await c.chain(w.a.id, "stopped");
+    const stopped = await ownStartEnded(c, w.a.id);
     expect(stopped.says).toContain("a merge is under way in the worktree");
     expect([mergeUnderWay(w.a.worktree), readFileSync(resolve(w.a.worktree, git(w.a.worktree, "rev-parse", "--git-path", "MERGE_MSG").trim()), "utf8"), head(w.a.worktree), unmerged(w.a.worktree), w.crafted]).toEqual([true, message, w.at, ["feature.txt"], []]);
   });

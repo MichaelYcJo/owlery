@@ -100,6 +100,19 @@ export const ended = (c: Client) =>
     return chain != null && chain.state !== "running" ? chain : undefined;
   });
 
+/**
+ * The chain of a work item the store held as running, once the daemon that
+ * loaded it has started it again and it runs no more, or refused that start.
+ * The daemon's first lists give such a chain as stopped, with the sentence
+ * "The daemon ended while …", and the start comes after them in the queue of
+ * changes, so a case that waits for `stopped` alone can act before it (#2206).
+ */
+export const ownStartEnded = (c: Client, id: number) =>
+  c.until(() => {
+    const chain = c.workItem(id)?.chain;
+    return chain != null && chain.state !== "running" && !chain.says.startsWith("The daemon ended while ") ? chain : undefined;
+  });
+
 /** Changes the text of the worktree's record of decisions, as a person's word leaves it. */
 export const rewrites = (change: (text: string) => string) => (worktree: string): void => writeFileSync(join(worktree, DECISIONS), change(readFileSync(join(worktree, DECISIONS), "utf8")));
 /** Puts the work item's directory back as the head holds it, as an end of the daemon before its first write leaves it. */
