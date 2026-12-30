@@ -153,7 +153,7 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
     expect(errors, "the errors the page's code threw").toEqual([]);
   });
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

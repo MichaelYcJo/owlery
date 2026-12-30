@@ -107,7 +107,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await approveInApp(app.userData, 1, readFileSync(join(made.repo, ".worktreesetup"), "utf8"));
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();
@@ -431,7 +431,7 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

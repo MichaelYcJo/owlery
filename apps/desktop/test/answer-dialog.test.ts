@@ -105,7 +105,7 @@ describe("the dialog of an answer to a kept directory's row in the built app", (
     await app.until(`!${opensIn("records-dialog")}`, "the dialog of the records and the check closed");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

@@ -25,9 +25,9 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
-import { alive, BuiltApp, untilGone } from "./built-app";
+import { alive, BuiltApp, START_STOP_MS, untilGone } from "./built-app";
 import { buildInto, runAppDist } from "./run-app";
-import { until } from "./waits";
+import { CASE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -274,7 +274,8 @@ describe("the built app's role bundle", () => {
 });
 
 // The window's status line against the daemon the app starts, whose adapter finds a stand-in for the CLI through a stand-in for the login shell.
-describe("the built app's notice of an old CLI", () => {
+// The case starts and stops an app of its own.
+describe("the built app's notice of an old CLI", { timeout: CASE_MS + START_STOP_MS }, () => {
   it("says in the status line that the CLI the daemon found is older than the oldest version checked, says it again in a page loaded anew, and shows the daemon's state once the CLI is a checked version", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-old-cli-")));
     const script = (name: string, body: string): string => {
@@ -326,7 +327,8 @@ describe("the built app's notice of an old CLI", () => {
 });
 
 // The window's status line against the daemon the app starts on a run folder whose `repositories.json` and `accounts.json` hold no JSON.
-describe("the built app's notice of the files kept aside", () => {
+// The case starts and stops an app of its own.
+describe("the built app's notice of the files kept aside", { timeout: CASE_MS + START_STOP_MS }, () => {
   it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` and an `accounts.json` it could not read, the repositories first, and both stand under those names", async () => {
     const unread = { repositories: "{ not json", accounts: "[ not json" };
     // The login shell names no CLI, so the person's own Claude Code is not read.

@@ -110,7 +110,7 @@ describe("the dialog that publishes a draft release in the built app", () => {
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelector(${JSON.stringify(ITEM)}) && document.querySelector("#inbox-lines .failed-tag")`, "the inbox's group with the draft's row and the failed tag's row");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();

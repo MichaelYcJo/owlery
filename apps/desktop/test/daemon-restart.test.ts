@@ -27,8 +27,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { alive, APP_END_MS, BuiltApp, freePort, STOP_MS, untilGone } from "./built-app";
-import { pause, STATE_MS, until } from "./waits";
+import { alive, APP_END_MS, BuiltApp, freePort, START_STOP_MS, STOP_MS, untilGone } from "./built-app";
+import { CASE_MS, pause, STATE_MS, until } from "./waits";
 import { ANSWER_WAIT_MS } from "../src/renderer/view/connection";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -248,7 +248,8 @@ describe("a complete quit in the built app", () => {
   });
 });
 
-describe("a request a daemon of an earlier build leaves unanswered, in the built app", () => {
+// The case starts an app of its own.
+describe("a request a daemon of an earlier build leaves unanswered, in the built app", { timeout: CASE_MS + START_STOP_MS }, () => {
   let app: BuiltApp | undefined;
   /** The stand-in for a daemon of an earlier build, which the case started. */
   let standIn: ChildProcess | undefined;

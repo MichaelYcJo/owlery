@@ -90,7 +90,7 @@ describe.skipIf(process.platform !== "darwin")("the words of a spend expected pa
   }, STOP_MS);
 
   // The cases share one app, so a dialog a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("says Likely over budget on the line of a work item made through the form, before any stage of it begins, with the budget, the expected spend and the work items it was read from to a pointer and a screen reader (S1)", async () => {
     await app.click("#new-work-item");

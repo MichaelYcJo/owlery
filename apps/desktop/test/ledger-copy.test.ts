@@ -89,7 +89,7 @@ describe("a repository's ledger copied from its menu in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   const clipboard = (): Promise<string> => app.evaluate<string>("window.owlery.clipboardText()");
 

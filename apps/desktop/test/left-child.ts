@@ -45,6 +45,12 @@ export function commandLine(pid: number): string {
   return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).trim();
 }
 
+/** The paragraph directly above the run block of a gate's record, which says what the run left running. A case compares it by itself and hands it to `expect` as the message too, so a failure's first line holds it whole, and whatever keeps that line keeps what the record says. */
+export function aboveRunBlock(record: string): string | undefined {
+  const paragraphs = record.split("\n\n");
+  return paragraphs[paragraphs.findIndex((paragraph) => paragraph.startsWith("```aicd\nrun: ")) - 1];
+}
+
 /** Ends the child by its id, where it still runs. */
 export function endChild(pid: number): void {
   try {

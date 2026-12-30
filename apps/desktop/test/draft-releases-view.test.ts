@@ -148,7 +148,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
   }, 120_000);
 
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     await app?.stop();
