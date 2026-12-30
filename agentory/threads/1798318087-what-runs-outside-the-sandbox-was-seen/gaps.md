@@ -126,7 +126,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 16
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 11
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `f3b70d7bd154cfc45de0ba6e8aa532362f674e3b`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
