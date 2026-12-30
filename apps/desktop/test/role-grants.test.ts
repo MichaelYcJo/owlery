@@ -393,7 +393,7 @@ describe("what stops a role session's start, and the folders its tools and comma
   /** The places each role's commands are given, with how many scratch folders were made. */
   const placed = (role: RoleStage): { places: unknown; made: number } => {
     let made = 0;
-    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: ["/run"] }, () => {
+    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: ["/run"], configured: [] }, () => {
       made += 1;
       return "/run/scratch/1-a";
     });
@@ -406,7 +406,7 @@ describe("what stops a role session's start, and the folders its tools and comma
 
   /** Whether a crafter's commands are refused a path: a refused place is it or stands above it, with a `**` part read as any folders between, or none, as the sandbox of Claude Code 2.1.341 read it. */
   const refusedToCrafter = (path: string): boolean => {
-    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: [] }, () => "/run/scratch/1-a");
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: [], configured: [] }, () => "/run/scratch/1-a");
     const literal = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     return commands.refuse.some((place) => new RegExp(`^${place.split("/**/").map(literal).join("/(?:.*/)?")}(?:/|$)`, "u").test(path));
   };
@@ -418,7 +418,7 @@ describe("what stops a role session's start, and the folders its tools and comma
   });
 
   it("refuses them the worktree's own places by their whole paths too, so those hold under a sandbox that reads no pattern (#470, A1)", () => {
-    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [] }, () => "/run/scratch/1-a");
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [], configured: [] }, () => "/run/scratch/1-a");
     expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`, `${OWN}/owlery-route-judgment.json`]));
   });
 
@@ -431,6 +431,29 @@ describe("what stops a role session's start, and the folders its tools and comma
       ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `/r/.git/worktrees/five/${name}`),
     ];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
+  });
+
+  it("refuses a crafter's commands each file git's configuration comes from or would include, by its own name and by where a link of that name leads, whether or not it stands, in the git folder and in the worktree, and no such file elsewhere and no folder one names (S48 of #314)", () => {
+    const { worktree } = worktreeOf();
+    const main = join(worktree, "..", "..", "main");
+    const gitFolder = join(main, ".git");
+    const own = join(gitFolder, "worktrees", "asked-in");
+    for (const folder of [own, join(gitFolder, "worktrees", "five"), join(gitFolder, "team")]) mkdirSync(folder, { recursive: true });
+    for (const file of [join(gitFolder, "config"), join(gitFolder, "team", "stands"), join(gitFolder, "led"), join(main, "of-the-checkout")]) writeFileSync(file, "");
+    symlinkSync("led", join(gitFolder, "link"));
+    const refused = (...configured: string[]): string[] => {
+      const places = (files: string[]): string[] => commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder, gitDirectory: own, unread: [], configured: files }, () => "/run/scratch/1-a").commands.refuse;
+      const before = places([]);
+      expect(places(configured).slice(0, before.length)).toEqual(before);
+      return places(configured).slice(before.length);
+    };
+    const git = (path: string): string => join(gitFolder, path);
+    expect(refused(git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg"))).toEqual([git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg")]);
+    expect(refused(git("link"))).toEqual([git("link"), git("led")]);
+    // A command could move a folder that holds the file to a folder that does not stand, so that folder is refused.
+    expect(refused(git("new/deep/none"), git("new/other"))).toEqual([git("new")]);
+    // The configuration and a worktree's own are refused already, no command writes the main checkout or the home, and a refusal of the git folder would stop each commit.
+    expect(refused(git("config"), git("worktrees/five/config.worktree"), join(main, "of-the-checkout"), join(main, "none"), "/home/person/.gitconfig", gitFolder, join(gitFolder, "refs", ".."))).toEqual([]);
   });
 
   it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {

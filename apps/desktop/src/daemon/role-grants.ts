@@ -6,7 +6,7 @@
 // grants stand what stops a role session's start, and the folders its file
 // tools and its commands write in and are refused by its grant, which the
 // roles' subject (`daemon-role-sessions.ts#RoleSessionsSubject`) calls.
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
@@ -279,6 +279,27 @@ const OWN_CONTROL = [...GIT_REDIRECTS, JUDGMENT_WAITS_FILE];
 const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECTS];
 
 /**
+ * The places by which a command could write a file of git's configuration in
+ * one of `folders`, each folder by its real path: the file by its own name,
+ * and where a write through it lands where a link leads there. Where a folder
+ * on its path does not stand, the place is that folder, since a command would
+ * else move one there that holds the file already. A file elsewhere, as in
+ * the person's home or the main checkout, gives none, since no command of a
+ * role writes there. Neither does a folder that an include names, which git
+ * reads no setting from and whose refusal could take in all a commit writes.
+ */
+function refusedSources(files: readonly string[], folders: readonly string[]): string[] {
+  const inside = (place: string): boolean => folders.some((folder) => place.startsWith(`${folder}${sep}`));
+  const stands = (place: string): boolean => lstatSync(place, { throwIfNoEntry: false }) !== undefined;
+  const made = (place: string): string => (inside(dirname(place)) && !stands(dirname(place)) ? made(dirname(place)) : place);
+  const places = files.flatMap((file) => {
+    const folder = realLocation(dirname(file));
+    return [folder === null ? null : join(folder, basename(file)), realLocation(file)];
+  });
+  return [...new Set(places.filter((place): place is string => place !== null && inside(place) && statSync(place, { throwIfNoEntry: false })?.isDirectory() !== true).map(made))];
+}
+
+/**
  * The places that decide what a git run in the worktree runs, or in another
  * checkout of the repository, and what Owlery takes a judgment of the route
  * for its own by, as the sandbox takes them: a `**` stands for
@@ -297,6 +318,8 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  *   worktree's.
  * - `OWN_CONTROL` of the git folder and of each worktree's git directory,
  *   the other work items' among them.
+ * - Each file of git's configuration that stands or would stand in the
+ *   worktree or the git folder (`refusedSources`).
  * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
  *   among them. The rest of a submodule's git directory is not refused, so a
  *   commit inside it is made.
@@ -304,8 +327,8 @@ const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECT
  * A move of a folder, a link to one and a commit write no such place, so a
  * command still brings in a submodule by them.
  */
-function gitControl(worktree: string, gitFolder: string, gitDirectory: string): string[] {
-  return [
+function gitControl(worktree: string, gitFolder: string, gitDirectory: string, configured: readonly string[]): string[] {
+  const places = [
     join(worktree, ".git"),
     join(worktree, "**", ".git"),
     ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...OWN_CONTROL].map((name) => join(gitFolder, name)),
@@ -313,25 +336,28 @@ function gitControl(worktree: string, gitFolder: string, gitDirectory: string): 
     ...OWN_CONTROL.map((name) => join(gitFolder, "worktrees", "**", name)),
     ...SUBMODULE_CONTROL.map((name) => join(gitDirectory, "modules", "**", name)),
   ];
+  const named = (place: string): boolean => places.includes(place) || (place.startsWith(join(gitFolder, "worktrees", sep)) && OWN_CONTROL.includes(basename(place)));
+  return [...places, ...refusedSources(configured, [worktree, gitFolder]).filter((place) => !named(place))];
 }
 
 /**
  * The places a role session's commands write in and are refused, by the
  * role's grant, from the worktree's real path, the repository's git folder,
  * the worktree's own git directory in it and the places the commands may not
- * read (`unread`), which it passes on whole for every role, with the scratch folder `scratch` makes, which it
- * calls only for a grant that names one. A grant that writes the worktree
+ * read (`unread`), which it passes on whole for every role, and the files
+ * git's configuration comes from or would include (`configured`), with the
+ * scratch folder `scratch` makes, which it calls only for a grant that names one. A grant that writes the worktree
  * writes it, the git folder, which a commit in a linked worktree writes, and
  * the scratch folder, and is refused what `gitControl` names in them.
  * A grant of the scratch folder writes it alone, and one of no folder writes
  * none; each of those is refused the worktree and the git folder.
  */
-export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
-  const { worktree, gitFolder, gitDirectory, unread } = places;
+export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[]; configured: string[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
+  const { worktree, gitFolder, gitDirectory, unread, configured } = places;
   const { commands } = grantOf(role);
   if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };
   const made = scratch();
-  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: gitControl(worktree, gitFolder, gitDirectory), unread }, scratch: made };
+  if (commands === "worktree") return { commands: { write: [worktree, gitFolder, made], refuse: gitControl(worktree, gitFolder, gitDirectory, configured), unread }, scratch: made };
   return { commands: { write: [made], refuse: [worktree, gitFolder], unread }, scratch: made };
 }
 
