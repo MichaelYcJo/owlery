@@ -54,7 +54,7 @@ Between this work's own pull requests, phase 1 goes first, since a person meets 
 
 No migration, no new variable and no new dependency. This work does not move the version. `apps/desktop/test/built-app.ts`, `apps/desktop/test/work-item-form.test.ts` and `apps/desktop/test/file-edit.test.ts` stand near the 1,000 lines `scripts/file-sizes.mjs` allows, so a part that would pass it goes into a module of its own.
 
-The first pull request finishes `#305`. The second finishes `#2067`, `#2093`, `#2094`, `#2137` and `#1219`. The third finishes `#2187` and `#1636`, and is `Part of` `#1614` and `#512`, and of `#879`, until Q2's run has passed. The fourth finishes `#2060` and `#1681` and is `Part of` `#496` until Q1's.
+The first pull request finishes `#305`. The second finishes `#2067`, `#2093`, `#2094`, `#2137` and `#1219`. The third finishes `#2187` and `#1636`. The fourth finishes `#2060` and `#1681`, and `#879`, `#1614` and `#512`, whose cases held in each of the eleven runs of Q2. It is `Part of` `#496` until Q1's.
 
 ## Judgments of the run
 
