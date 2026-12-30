@@ -1,6 +1,6 @@
 // layer: daemon
 // A merge the person delegated over a decision they reversed that is not heavy
-// (#2048 S13 to S15): it waits for the commit of the reversal, then for the
+// (#2048 S13 to S15; #2037 S17): it waits for the commit of the reversal, then for the
 // inspection that commit lapsed, and where a new inspection cleared a head that
 // still holds the reversal, on a route with no fix pass, for the person. The
 // cases run on the world of `heavy-merge-cases.ts` with its stand-in for `gh`.
@@ -12,8 +12,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { reversalUnansweredSays } from "../src/daemon/chain/says";
 import { withDecision, withReversal } from "../src/daemon/decision-record-text";
+import { declaredBranch } from "../src/daemon/routing-declaration";
 import { roundRecord } from "./chain-roles";
 import { client } from "./chain-run";
 import { head } from "./chain-work-item";
@@ -48,6 +50,29 @@ describe("a delegated merge over a decision the person reversed that is not heav
     await c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal of decision 1") ? true : undefined));
     await readUntil(c, () => w.hold(c).held === LAPSED);
     expect([w.hold(c).personHold, w.merges()]).toEqual([undefined, []]);
+  });
+
+  it.each<[string, (text: string) => string]>([
+    ["a line of a pane's session", (text) => `${text}A note.\n`],
+    ["a judgment of the route the orchestrator did not make", (text) => judgedRoutingText(text, { route: "direct", grounds: "One line.", look: null }, null, "2026-12-30")],
+  ])("waits for the inspection the commit lapsed, and for nothing of the person's, where that commit left out a routing that holds %s, with the branch read by no pass (#2037 S17)", async (_left, edits) => {
+    const w = await committed(["running-2"], (record) => {
+      const routing = join(dirname(record), "routing.md");
+      const left = routingText(basename(dirname(record)), declaredBranch(readFileSync(routing, "utf8"))!, "2026-12-29", null, { route: "left", destination: "merge", answered: "2026-12-29" });
+      writeFileSync(routing, judgedRoutingText(left, { route: "inspection", grounds: "One file.", look: null }, head(dirname(record)), "2026-12-29"));
+      git(dirname(record), "add", "--", routing);
+      writeFileSync(record, MADE);
+    });
+    const routing = join(w.at.folder, "routing.md");
+    const c = await w.window({ commitPollMs: 60_000 });
+    await c.until(() => (c.workItem(w.first.id)?.inspection?.state === "cleared" ? true : undefined));
+    const edited = edits(readFileSync(routing, "utf8"));
+    writeFileSync(routing, edited);
+    expect(await c.asked({ type: "reverseDecision", requestId: 1, workItemId: w.first.id, decisionId: 1, message: "Keep them." })).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (c.workItem(w.first.id)?.inspection?.state === "lapsed" ? true : undefined));
+    expect(git(w.first.worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual(["chore: record the person's reversal of decision 1", w.at.path]);
+    await readUntil(c, () => w.hold(c).held === LAPSED);
+    expect([w.hold(c).personHold, c.workItem(w.first.id)?.wordOwed, w.merges(), readFileSync(routing, "utf8")]).toEqual([undefined, null, [], edited]);
   });
 
   it("waits for a new inspection where the branch's head holds the reversal on a route with a review (S14)", async () => {
