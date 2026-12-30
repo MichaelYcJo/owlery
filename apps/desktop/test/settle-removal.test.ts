@@ -606,7 +606,7 @@ describe("the settle's commit", () => {
     const [question, done] = [join(base, "question.md"), join(base, "done")];
     writeFileSync(question, record(OPEN));
     // The plan's last git: what the person does then changes no answer of the plan.
-    gitThat(cleanups, base, `[ ! -e '${done}' ] && case " $* " in *" status --porcelain=v1 "*) true ;; *) false ;; esac`, `echo > '${done}'\n${does(question)}`);
+    gitThat(cleanups, base, `[ ! -e '${done}' ] && case " $* " in *" status "*) true ;; *) false ;; esac`, `echo > '${done}'\n${does(question)}\nexit 0`);
     await expect(settleRecords(repo, stamp)).rejects.toThrow(SETTLE_CHANGED_SAYS);
     expect([existsSync(done), git(repo, "log", "--format=%s", `--grep=${SETTLE_SUBJECT}`), status(repo), existsSync(join(repo, `${T}/1-x/routing.md`))]).toEqual([true, "", "", true]);
     expect((await planSettle(repo)).removes).toEqual(removes);
