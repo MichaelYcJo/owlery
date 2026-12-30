@@ -53,7 +53,7 @@ import { insideSays } from "./submodule-loose";
 import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
-import { ROUTE_WAIT_SAYS } from "./merge-waits";
+import { askedNoneSays } from "./merge-waits";
 import { takenBackFolder } from "./taken-back-copies";
 import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
 import { readPhases } from "./plan-record";
@@ -392,8 +392,8 @@ export class ChainStartSubject {
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       // The person can take the merge back while the bring-up reads the base and while this start waits for the turn.
       if (takes !== null && !mergeChosen(held.item)) throw new StartRefused({ says: MERGE_TAKEN_BACK, ends: "itself" });
-      // The chain would stop over a change of the route no commit holds, and the merge waits for that commit anyway.
-      if (takes !== null && held.item.routeChange !== null) throw new StartRefused({ says: ROUTE_WAIT_SAYS, ends: "itself" });
+      // The chain would stop over a change of the route no commit holds, and the merge waits for that commit anyway. The pull request stores the sentence, which stands past that commit until the watch's next read.
+      if (takes !== null && held.item.routeChange !== null) throw new StartRefused({ says: askedNoneSays("route"), ends: "itself" });
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       dropsStood(this.options.runDir, workItemId);
