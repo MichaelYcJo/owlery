@@ -14,7 +14,8 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 2
 item: The whole suite, the repository-wide lint and the repository-wide typecheck over phases 1 and 2
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `223b028d297fb7efc0ba29a9a3ad2528bc32dd99`: exit 0, as `trail/gate.md` says, but for the 18 files a person runs, which it names
 ```
 
 ```aicd
