@@ -44,7 +44,7 @@ export const SUITE_READERS = {
   "docs/testing.md": ["apps/desktop/test/load-rule.test.ts"],
   "docs/testing.ko.md": ["apps/desktop/test/load-rule.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
-  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
+  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/role-session-listing.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives and the title of a hotfix branch, and the names of the files of a worktree's setup and of the variables of its ports.
   "README.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
@@ -74,7 +74,7 @@ export const PATH_READERS = {
   "scripts/file-sizes-notice.mjs": ["apps/desktop/test/file-sizes-notice.test.ts"],
   // A case copies the command beside a record of its own, which the command finds from its own place.
   "scripts/agenticseal-changes.mjs": ["apps/desktop/test/agenticseal-changes.test.ts"],
-  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/tests-reading.test.ts"],
+  "apps/desktop/scripts/tests-reading.mjs": ["apps/desktop/test/role-session-listing.ts", "apps/desktop/test/tests-reading.test.ts"],
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],

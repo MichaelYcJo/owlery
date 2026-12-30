@@ -12,7 +12,7 @@
 // directory, the standing the order was read from and the answer. Each
 // refusal is thrown as a `ChainStop`, with nothing written, unless the
 // function says otherwise.
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
 import { BUILT_BY_TRAILER, CUT_STAGE_SUBJECT, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, STAGE_QUESTIONS_SUBJECT, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
@@ -45,15 +45,6 @@ import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
 import { branchedAt, commitNamed, diffBetween, fileAt, fileReadAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { git, gitIn } from "./worktree-git";
-
-/**
- * What a caller gives a crafter's stage to run the command of `Tests
- * reading paths` with (`gate.ts#runListing`): the command line, the paths
- * it is given, each from the worktree's top, and the worktree it runs in;
- * it gives the code the command exited with, null where the command was
- * ended before it exited, and what it printed.
- */
-export type Lists = (command: string, paths: readonly string[], worktree: string) => Promise<{ exitCode: number | null; output: string }>;
 
 /** The stage a subject of Owlery's names where it is the subject of the commit that records a phase (`chain/record-names.ts#buildSubject`), a fix pass (`chain/record-names.ts#fixPassSubject`), the pass of a batch of line comments (`chain/record-names.ts#commentsPassSubject`) or the pass on a failure of a check (`chain/record-names.ts#failurePassSubject`), and null for any other subject. */
 function stageRecorded(subject: string): HeavyRuns["since"]["stage"] {
@@ -111,15 +102,14 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
  * directory as the input where its entry did not read or git refuses a pathspec
  * of it, and the files the head holds in the folder of the work item's
  * directory named as the command; and, where `Tests reading paths` names a
- * command, what `lists` gives for the paths changed outside the work item's
- * directory since that commit, each line a file the worktree holds, once each.
- * The command is run once, and not where no such path changed. A command that
- * exits with a code other than 0, or is ended, names no file, and the block
- * quotes the first line it printed. The command of `Fast checks` is given
- * as that `config.json` names it (`records-place.ts#fastChecksOf`), and is
- * not run.
+ * command, that command with the paths changed outside the work item's
+ * directory since that commit. The command of `Fast checks` is given as that
+ * `config.json` names it (`records-place.ts#fastChecksOf`). Neither command
+ * is run here: an earlier stage's session can have written the
+ * `config.json`, and the scripts it names, that the head holds, and no round
+ * has read them yet, so the crafter's session runs both (issue #314).
  */
-export async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase, lists: Lists): Promise<HeavyRuns> {
+export async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase): Promise<HeavyRuns> {
   const directory = standing.directory.split("\\").join("/");
   const text = await fileAt(worktree, standing.head, posix.join(posix.dirname(posix.dirname(directory)), "config.json"));
   const heavy = heavyCommandsFrom(text);
@@ -142,33 +132,8 @@ export async function heavyRunsOf(worktree: string, standing: Standing, base: Ch
     runs.push({ name, command: heavy[name] ?? "", input, changed, refused, files: await filesAt(worktree, standing.head, posix.join(directory, name)) });
   }
   const reading = testsReadingOf(text);
-  let tests: HeavyRuns["tests"] = null;
-  if (reading !== null && "unread" in reading) tests = reading;
-  else if (reading !== null) {
-    const asked = await pathsBetween(worktree, since.commit, standing.head, outside);
-    if (asked.length === 0) tests = { command: reading.command, asked: 0, files: [], failed: null };
-    else {
-      const { exitCode, output } = await lists(reading.command, asked, worktree);
-      const first = output.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
-      if (exitCode === 0) {
-        const files = [...new Set(output.split("\n").map((line) => line.trim()))].filter((path) => path !== "" && isFileIn(worktree, path));
-        tests = { command: reading.command, asked: asked.length, files, failed: null };
-      } else {
-        const failed = exitCode === null ? `it was ended before it exited${first === "" ? "" : `, after it printed: ${first}`}` : `it exited with code ${String(exitCode)}${first === "" ? "" : `: ${first}`}`;
-        tests = { command: reading.command, asked: asked.length, files: null, failed };
-      }
-    }
-  }
+  const tests = reading === null || "unread" in reading ? reading : { command: reading.command, changed: await pathsBetween(worktree, since.commit, standing.head, outside) };
   return { directory, since, runs, unread, tests, fast: fastChecksOf(text) };
-}
-
-/** Whether a path, from the worktree's top, names a plain file the worktree holds, through no link. */
-function isFileIn(worktree: string, path: string): boolean {
-  try {
-    return lstatSync(join(worktree, path)).isFile();
-  } catch {
-    return false;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -313,13 +278,13 @@ async function forkOf(worktree: string, standing: Standing): Promise<string> {
  * stage starts from, at the commit at which that head and the chain's
  * base went apart (`forkOf`) and at each commit on the branch's line since
  * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
- * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
+ * change owes, read against the chain's base (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
  * where such a path, the person's words left out, is a record the build does
  * not write, which `recordBuild` would refuse, and where `runsSince` finds no
  * commit the head shares with the base.
  */
-export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase, lists: Lists): Promise<StagePrompt> {
+export async function buildStage(place: Place, standing: Standing, step: Extract<Step, { is: "build" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree, directory } = place;
   const all = (await uncommittedPaths(worktree)).sort();
   const words = await wordPaths(worktree, standing.directory, all, standing.head);
@@ -340,7 +305,7 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
       const rulings = [...decisions.filter(opens).map(({ id, decided, state }) => `decision ${String(id)}, "${decided}"${state.is === "reversed" ? `, which the person reversed: "${state.message}"` : ""}`), ...steps.filter(opens).map(({ id, does, state }) => `step ${String(id)}, ${state === "taken" ? "which the person has taken" : "left for the person"}, "${does}"`), ...questions.filter(opens).flatMap(({ id, state }) => (state.is === "answered" ? [`question ${String(id)}, which the person answered: "${state.answer}"`] : []))];
       return [{ asks: question.asks, ruling: rulings.join(" and ") }];
     });
-  return buildPrompt({ ruled, worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  return buildPrompt({ ruled, worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base) });
 }
 
 /**
@@ -586,7 +551,7 @@ export async function passRecorded(worktree: string, standing: Pick<Standing, "r
  * text of a pass whose record commit did not land, which the pass's recorder
  * would refuse as the pass's edit.
  */
-export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, lists: Lists, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
+export async function fixPassStage(place: Place, standing: Standing, step: Extract<Step, { is: "fix-pass" }>, base: ChainBase, stopped: string | null = null): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await fixPassCommitted(place, standing, step);
   const file = join(place.directory, ROUNDS_FOLDER, roundFile(step.round));
   const path = relative(place.worktree, file);
@@ -608,7 +573,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // An earlier part is asked of git only where a settlement stands that may be its own.
   const settles = settled !== null || (standing.settlements.length > 0 && settledBefore(standing.settlements, step.round, await earlierRound(place.worktree, standing)));
   const returning = !settles ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, passFrom(standing)], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, passFrom(standing)], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base) }), committed };
 }
 
 /**

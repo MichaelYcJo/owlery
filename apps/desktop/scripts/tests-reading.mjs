@@ -1,8 +1,10 @@
 // The test files of the desktop app's suite that read given paths, the
 // command `Tests reading paths` of this repository's `agentory/config.json`
-// names. The daemon runs it in a work item's worktree before a build or a fix
-// pass, over the paths changed since the newest building stage ended, and a
-// crafter runs it over the paths its own change touches.
+// names. A crafter's session runs it, once the last commit of its build or
+// fix pass stands, over the paths changed since the newest building stage
+// before it ended, by the line its prompt gives
+// (`apps/desktop/src/daemon/chain/prompts.ts#listingLine`). The daemon does
+// not run it.
 //
 //   node apps/desktop/scripts/tests-reading.mjs <path>...
 //
@@ -233,7 +235,7 @@ export async function testsReading(paths, { desktop, top, readers = [SUITE_READE
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = process.argv.slice(2);
-  // A stage's prompt quotes the first line a listing that failed printed (`apps/desktop/src/daemon/build-stages.ts`), so the error stands on one line, before any other.
+  // A crafter whose run of the listing failed quotes the line that says why (`apps/desktop/role-bundle/skills/verify/SKILL.md` *Scope: cheap and often, broad and once*), so the error stands on one line, before any other.
   const files = await testsReading(paths, { desktop: DESKTOP, top: TOP }).catch((/** @type {unknown} */ error) => {
     process.stderr.write(`${(error instanceof Error ? error.message : String(error)).split("\n").join(" ")}\n`);
     process.exit(1);

@@ -254,6 +254,32 @@ whose `item:` quotes the line that refused it and whose `answerer:` opens
 with `the broad gate`. The run is no broad gate, and the suite stays
 `unverified`.
 
+**The command of `Tests reading paths` is the crafter's to run, once its
+last commit stands.** `Tests reading paths` of the `agentory/` root's
+`config.json` names the command that lists the test files that read given
+paths, and the crafter's prompt holds the line that runs it. Owlery runs it
+for no prompt: it is the branch's own code, which an earlier session can have
+written and which no party may have read, so it runs in your session alone, as
+your other commands do. Run the line as the prompt gives it. It writes the list to a
+file of your scratch directory and prints its exit code. Then run each test
+file it lists that the worktree holds and that no other run of your set ran,
+under the suite that owns it. Leave out a file that the repository's document
+on its tests, or an entry of `Heavy commands`, gives to another run. Where
+you commit again after the line ran, run the line again. Name in the
+hand-back and, in a build, in the phase's record the exit code, how many test
+files the line listed, how many of them you ran, and which run takes each of
+the others.
+Where the code is not 0, the command's own words say why. Where they name a
+file the branch changed, as one that holds an import the command cannot read,
+change that file as they say, commit it, and run the line again. Where they
+name anything else, as a file the sandbox refuses, a tool that is missing or a
+file the branch did not change, no list stands, and you make one: search the
+suite with `git grep -l` for the path and for the name of each unit the branch
+changed, run each test file the search names, and write one row of `gaps.md`
+*Not verified*, whose `item:` says the list was made by such a search and
+quotes the line that refused the command, and whose `answerer:` opens with
+`the broad gate`. Never hand back as though the list were empty.
+
 **A suite's command runs to its exit code in one call.** The party running
 a set types each suite's command in one call that ends when the command
 does, with its output in a file under its scratch directory (contract rule

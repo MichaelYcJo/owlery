@@ -12,7 +12,6 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Lists } from "../src/daemon/build-stages";
 import { failurePassSubject } from "../src/daemon/chain/record-names";
 import { ChainStop } from "../src/daemon/chain/says";
 import type { ChainBase } from "../src/daemon/chain/standing";
@@ -34,9 +33,6 @@ const F = "```";
 
 /** What the failed run left: one failing case in its output, and its notes' line of the failing file. */
 const RAN: FailedRunText = { output: " FAIL  test/greet.test.ts > greets with a full stop\n", cut: false, notes: "The broad gate failed in test/greet.test.ts.\n" };
-
-/** A runner of the listing for a stage whose records root names no listing: a call of it fails the case. */
-const NO_LISTING: Lists = () => Promise.reject(new Error("the stage ran a listing its records root names none of"));
 
 /** An answer that holds the lines given in one `iadd` block. */
 const answered = (...lines: string[]): string => ["The greeting ends with a full stop again.", "", `${F}iadd`, ...lines, F, ""].join("\n");
@@ -81,7 +77,7 @@ function fix(worktree: string): string {
 describe("the stage of the pass on a failure of a check", () => {
   it("hands the crafter the record as the order's head commits it and the run's text, and writes the record back first where the worktree or its index holds it otherwise, which the prompt then says (S1 of #147)", async () => {
     const { worktree, place, standing, failure, base, committed } = failed();
-    const first = await failureStage(place, standing, failure, RAN, base, NO_LISTING);
+    const first = await failureStage(place, standing, failure, RAN, base);
     expect(first.committed).toBe(committed);
     // A commit that holds no record gives an empty text.
     expect(await failureCommitted(place, { head: failure.head }, failure)).toBe("");
@@ -91,14 +87,14 @@ describe("the stage of the pass on a failure of a check", () => {
     // A close block a pass appended by hand, which the index holds too, as a cut between a record's `git add` and its commit leaves it.
     writeFileSync(join(worktree, RECORD), `${committed}\n${F}iadd\nverdict: rejected\nanswer: Appended by hand.\n${F}\n`);
     git(worktree, "add", "--", RECORD);
-    const again = await failureStage(place, standing, failure, RAN, base, NO_LISTING, "the pass on failure 1 handed back no close block");
+    const again = await failureStage(place, standing, failure, RAN, base, "the pass on failure 1 handed back no close block");
     expect(again.prompt.shown).toContain("\n- The worktree did not hold the failure record as the branch commits it, so Owlery wrote it back before the pass");
     expect(again.prompt.shown).toContain("\n- The chain's last pass stopped: the pass on failure 1 handed back no close block.");
     expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
     expect(status(worktree)).toEqual([]);
     // A record the worktree lost, one it holds otherwise with nothing staged, and one only its index holds otherwise, are each written back.
     const writtenBack = async (): Promise<void> => {
-      expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain("so Owlery wrote it back before the pass");
+      expect((await failureStage(place, standing, failure, RAN, base)).prompt.shown).toContain("so Owlery wrote it back before the pass");
       expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
       expect(status(worktree)).toEqual([]);
     };
@@ -113,7 +109,7 @@ describe("the stage of the pass on a failure of a check", () => {
     // A path an earlier stage left uncommitted is a draft, and the person's words in the record of decisions are none.
     write(worktree, "src/draft.ts", "export {};\n");
     write(worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
-    const drafted = (await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown;
+    const drafted = (await failureStage(place, standing, failure, RAN, base)).prompt.shown;
     expect(drafted).toContain("\nThese paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.\n- `src/draft.ts`\n\n");
     expect(drafted).not.toContain(`\n- \`${DIRECTORY}/decisions.md\``);
   });
@@ -226,12 +222,12 @@ describe("the stage of the pass on a failure of a check", () => {
     const { worktree, place, standing, failure, base, committed } = failed();
     const fixed = fix(worktree);
     write(worktree, MEMO, OLD_FORM_MEMO);
-    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
+    expect((await failureStage(place, standing, failure, RAN, base)).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
     const given = { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" };
     await expect(recordFailure(place, standing, failure, given)).rejects.toThrow(new ChainStop(`${OLD_FORM_STOPS}; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
     expect([head(worktree), readFileSync(join(worktree, RECORD), "utf8"), status(worktree)]).toEqual([fixed, committed, [`?? ${MEMO}`]]);
     write(worktree, MEMO, READING_MEMO);
-    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    expect((await failureStage(place, standing, failure, RAN, base)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
     await recordFailure(place, standing, failure, given);
     expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
   });
@@ -249,7 +245,7 @@ describe("the stage of the pass on a failure of a check", () => {
     const row = "holds a row out of its form: row 2 at line 13 was closed since the stage started, and its `closure:` line opens with neither opening of a closed row. In that form";
     await expect(recordFailure(place, standing, failure, given)).rejects.toThrow(row);
     expect(head(worktree)).toBe(fixed);
-    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(row);
+    expect((await failureStage(place, standing, failure, RAN, base)).prompt.shown).toContain(row);
     write(worktree, MEMO, memoOf(before, { answerer: "before the inspection", closure: `ran \`make\` at \`${fixed}\`: it passed` }));
     await recordFailure(place, standing, failure, given);
     expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
@@ -263,7 +259,7 @@ describe("the stage of the pass on a failure of a check", () => {
     const dropped = head(worktree);
     const next: Standing = { ...standing, head: dropped };
     const removed = `the closing memo ${MEMO} was removed: the branch held it at ${failedOn.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
-    expect((await failureStage(place, next, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(memoSaid(removed));
+    expect((await failureStage(place, next, failure, RAN, base)).prompt.shown).toContain(memoSaid(removed));
     const given = { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" };
     await expect(recordFailure(place, next, failure, given)).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
     expect([head(worktree), status(worktree)]).toEqual([dropped, []]);

@@ -11,13 +11,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { reviewedSays, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import type { ChainStage } from "../src/shared/protocol-chain";
-import { builds, crafterRouting, framedForBuild, phaseOf, phaseRecord, planOf, clean, noted, roles } from "./chain-roles";
+import { builds, clean, crafterRouting, fixes, framedForBuild, noted, phaseOf, phaseRecord, planOf, proofs, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
-import { standIn } from "./stand-ins";
 import { adds, library, put } from "./submodule-worktrees";
 
 const cleanups: Cleanups = [];
@@ -175,21 +174,24 @@ describe("a work item's chain", () => {
 
   describe("the heavy runs a crafter's prompt names (#472)", () => {
     const CONFIG = "agentory/config.json";
-    it("starts no crafter's session where the daemon closes while its chain runs the command of `Tests reading paths`: the close ends the command, and the build stage ends with the close before its session", async () => {
-      const { adapter, started } = noted(roles({ proofer: clean, crafter: builds, crafterSays: () => "The phase is built." }));
-      const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, commitCloseWaitMs: 0 });
+    it("names the command of `Tests reading paths` to the crafter of a build and of a fix pass, and the daemon starts it for neither, where a stage before them can have written it (S13 of #314)", async () => {
+      const { adapter, started } = noted(roles({ proofer: proofs, crafter: (cwd, prompt) => (prompt.startsWith("The build ") ? builds(cwd, prompt) : fixes(cwd, prompt)) }));
+      const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
       const a = workItems[0]!;
-      framedForBuild(a);
-      // The listing notes that it started, then waits until it is ended.
-      const lister = standIn(join(made.base, "lists"), 'touch "$0.started"\nexec sleep 30');
-      write(a.worktree, CONFIG, `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Tests reading paths": shellQuote(lister) }, null, 2)}\n`);
-      // A path outside the work item's directory changed since the branch left its base, so the build stage runs the listing.
+      framedForBuild(a, planOf([""]));
+      // What a program of the worktree would leave once it started.
+      const mark = join(made.base, "ran");
+      const lister = `touch ${shellQuote(mark)};`;
+      write(a.worktree, CONFIG, `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Tests reading paths": lister }, null, 2)}\n`);
+      // A path outside the work item's directory changed since the branch left its base.
       commitAll(a.worktree, "chore: name the listing of the test files that read given paths");
 
       expect(await c.startChain(a.id)).toBe("done");
-      await c.until(() => (existsSync(`${lister}.started`) ? true : undefined));
-      await d.close();
-      expect(started).toEqual([]);
+      expect((await c.chain(a.id, "rested")).stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["build", 1, "finished"], ["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"]]);
+      const crafters = started.filter(({ role }) => role?.role === "crafter");
+      expect(crafters.map(({ role }) => role?.stage)).toEqual(["build", "fix-pass"]);
+      for (const { prompt } of crafters) expect(prompt).toContain(`\`${lister}\`, the command \`Tests reading paths\` of \`${CONFIG}\` names, lists them, and you run it.`);
+      expect(existsSync(mark)).toBe(false);
     });
   });
 });
