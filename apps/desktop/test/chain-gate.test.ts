@@ -602,10 +602,10 @@ describe("the broad gate of a work item's chain", () => {
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
     const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     // The child runs with an empty environment, so nothing shows where it comes from; and where a gate runs the suite, the child's arguments name the folder of that run too, since the case's folder stands in it.
-    // The paragraph directly above the run block is compared by itself, so a failure prints what the record says of what the run left.
+    // The paragraph directly above the run block is compared by itself and stands in the failure's first line whole, so whatever keeps that line keeps what the record says of what the run left.
     const paragraphs = git(a.worktree, "show", `HEAD:${GATE_PATH}`).split("\n\n");
     const says = paragraphs[paragraphs.findIndex((paragraph) => paragraph.startsWith("```aicd\nrun: ")) - 1];
-    expect([says]).toEqual([expect.stringMatching(new RegExp(`^${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.$`, "u"))]);
+    expect(says, says).toMatch(new RegExp(`^${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.$`, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
