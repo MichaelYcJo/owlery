@@ -758,7 +758,7 @@ describe("the new work item form in the built app", () => {
       await app.type("#work-item-title", "Still typed");
       writeFileSync(released, "");
       // The daemon answers the creation before it sends the lists that hold the work item.
-      await app.until(`[...document.querySelectorAll("#inbox-lines button.line .title")].some((title) => title.textContent === ${JSON.stringify(heldName)})`, "the line of the work item whose creation was held");
+      await app.until(`[...document.querySelectorAll("#repositories button[data-work-item]")].some((line) => line.textContent.includes(${JSON.stringify(heldName)}))`, "the sidebar's line of the work item whose creation was held");
       expect(await app.evaluate<(string | boolean)[]>(`[document.getElementById("work-item-dialog").open, document.getElementById("work-item-title").value, document.getElementById("view-title").textContent]`)).toEqual([true, "Still typed", name]);
     } finally {
       writeFileSync(released, "");
