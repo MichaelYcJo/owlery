@@ -12,7 +12,7 @@ import { commandAt } from "./submodule-pointers";
 /** How long, in milliseconds, `/bin/ps` may take to give the list. */
 export const LIST_LIMIT_MS = 2000;
 
-/** How long, in milliseconds, after the SIGTERM each process of the list is sent SIGKILL. */
+/** How long, in milliseconds, after the SIGHUP and the SIGTERM each process of the list is sent SIGKILL. */
 export const CHILDREN_GRACE_MS = 1000;
 
 /** How much `/bin/ps` may print: every process of the machine with its whole command line. */
@@ -90,9 +90,11 @@ function signals({ pid, leads }: DaemonChild, name: NodeJS.Signals): void {
 
 /**
  * Ends the processes that the process `parent` started, as `childrenOf` lists
- * them, but the gits that delete: SIGTERM to each, to its
+ * them, but the gits that delete: SIGHUP and then SIGTERM to each, to its
  * process group where it leads one, and `CHILDREN_GRACE_MS` later SIGKILL,
- * also to what `again` lists then. It gives the names of what it ended, each once.
+ * also to what `again` lists then. A pane's shell ignores SIGTERM, and at the
+ * hangup it writes its history and ends the jobs it holds, as at a stop in
+ * order. It gives the names of what it ended, each once.
  *
  * It throws and signals nothing where the list holds a process of another
  * parent, and passes over such a list of `again`, so a fault in the listing
@@ -102,7 +104,7 @@ export async function endChildren(parent: number, children: readonly DaemonChild
   const its = (list: readonly DaemonChild[]): boolean => list.every((child) => child.parent === parent);
   if (!its(children)) throw new Error("the list of what a process started holds a process of another parent");
   const ended = children.filter(({ deletes }) => !deletes);
-  for (const child of ended) signals(child, "SIGTERM");
+  for (const name of ["SIGHUP", "SIGTERM"] as const) for (const child of ended) signals(child, name);
   await new Promise((resolve) => setTimeout(resolve, CHILDREN_GRACE_MS));
   const later = (await again()) ?? [];
   ended.push(...(its(later) ? later : []).filter(({ pid, deletes }) => !deletes && !ended.some((one) => one.pid === pid)));

@@ -161,7 +161,7 @@ describe("what a process has started", () => {
     expect(listed!.map(({ pid }) => pid).filter((pid) => [process.pid, process.ppid, below.pid()].includes(pid))).toEqual([]);
   });
 
-  it("is ended with what starts in the second after SIGTERM, and nothing of a list is that holds a process of another parent", async () => {
+  it("is ended with what starts in the second after the signals, and nothing of a list is that holds a process of another parent", async () => {
     const base = folder();
     const [below, later] = [sleeping(base, "below"), sleeping(base, "later")];
     const first = sleeping(base, "first", `'${below.file}' &`);
@@ -174,6 +174,18 @@ describe("what a process has started", () => {
     expect(await endChildren(process.pid, [child(one)], async () => [child(other)])).toEqual(["sleep"]);
     await until(() => ([one, other].some(runs) ? undefined : true), "the end of both");
     expect(runs(strange.pid)).toBe(true);
+  });
+
+  it("is sent a hangup before the end, at which a pane's shell, which ignores SIGTERM, writes its history and ends its jobs", async () => {
+    const base = folder();
+    const [told, ready] = [join(base, "told"), join(base, "ready")];
+    standIn(join(base, "shell"), `trap "echo > '${told}'; exit 0" HUP\ntrap '' TERM\necho > '${ready}'\nwhile [ -e "$0" ]; do sleep 0.05; done`);
+    const one = starts({ file: join(base, "shell") });
+    endsLater(() => [one]);
+    await until(() => (existsSync(ready) ? true : undefined), "the shell");
+    await endChildren(process.pid, [child(one)]);
+    await until(() => (runs(one) ? undefined : true), "the end of the shell");
+    expect(existsSync(told)).toBe(true);
   });
 
   it.each<[string, string, boolean]>([
