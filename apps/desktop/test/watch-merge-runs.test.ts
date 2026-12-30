@@ -87,7 +87,7 @@ describe("the merge given to Owlery, held by the workflow runs of its head (#212
     const { exits, options } = staying({ prPollMs: NO_READ });
     // A read that failed is made again at the rest wait, 50 ms here.
     const w = await world(twoRuns("completed", "failure"), () => undefined, { ...WHOLE, ...options });
-    const says = "Owlery could not read which pull requests stand on the pull request's head, where an earlier run of the workflow check did not pass, so it does not merge it: gh api exited with code 1: HTTP 502.";
+    const says = `Owlery could not read which pull requests stand on the pull request's head, where an earlier run of the workflow check did not pass, so it does not merge it: gh api repos/{owner}/{repo}/commits/${head(w.first.worktree)}/pulls?per_page=100 exited with code 1: HTTP 502.`;
     await w.c.until(() => (line(w).held === `${says} ${READS_AGAIN}` ? true : undefined));
     expect(line(w)).toMatchObject({ personHold: undefined, heldForPerson: undefined });
     w.gh.set("draft-2");

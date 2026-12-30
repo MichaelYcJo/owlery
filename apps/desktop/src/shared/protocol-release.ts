@@ -58,7 +58,8 @@ export interface OpeningStop {
  * gave Owlery the release's merge (H3 of #2016): GitHub did not make the merge
  * Owlery asked for, or its queue let the pull request go (`merge`); a review
  * requests changes (`changes`); a check or a workflow failed or judged nothing,
- * or a check the merge needs stays unlisted (`check`); the release's pull
+ * a check the merge needs stays unlisted, or an earlier workflow run or a
+ * changed base leaves the merge in doubt (`daemon/merge-runs.ts`) (`check`); the release's pull
  * request, or its settle's, is not one Owlery merges as it stands, such as a
  * draft or one closed without a merge, or, once the close has begun, another
  * pull request is open into the release's branch or no work item of the release
