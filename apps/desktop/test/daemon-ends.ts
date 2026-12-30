@@ -10,8 +10,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** What the clause of a failure opens with, before the line that says how the daemon ended. */
-export const DAEMON_ENDED = "; the daemon ended under the case: ";
+/** What the clause of a failure opens with, before the line that says how the daemon ended. It counts from the app's start, so in a file whose cases share one app the end can be one an earlier case asked for. */
+export const DAEMON_ENDED = "; a daemon of the app has ended since the app's start: ";
 
 /** The process id `daemon.json` of the run folder names at this call, or nothing where the folder holds no such file: before a daemon wrote it, and after a daemon that stopped removed it. */
 export function daemonPidIn(runDir: string): number | undefined {

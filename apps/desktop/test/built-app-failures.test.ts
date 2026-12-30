@@ -45,12 +45,12 @@ describe("a failed call of the built app's harness", () => {
     const first = app.daemonPid() as number;
     process.kill(first, "SIGKILL");
     // The next daemon starts as the page loads anew, so a failure in between reads either form of the clause.
-    const clause = new RegExp(`; the daemon ended under the case: (process ${String(first)}, which daemon\\.json still names, runs no more, and no line of the log says how it ended yet|owlery daemon \\d+ started at \\S+ after daemon ${String(first)} ended without stopping)$`, "u");
+    const clause = new RegExp(`; a daemon of the app has ended since the app's start: (process ${String(first)}, which daemon\\.json still names, runs no more, and no line of the log says how it ended yet|owlery daemon \\d+ started at \\S+ after daemon ${String(first)} ended without stopping)$`, "u");
     expect(await untilGone([first], STATE_MS), "the killed daemon, still there").toEqual([]);
     expect(await failure(app.until("false", "nothing", 0))).toMatch(clause);
     const next = await until(() => (app.daemonPid() === first ? undefined : app.daemonPid()), "the daemon the page's next load started");
     await app.until(RUNNING, "the state of the next daemon");
-    const line = `; the daemon ended under the case: owlery daemon ${String(next)} started at \\S+ after daemon ${String(first)} ended without stopping$`;
+    const line = `; a daemon of the app has ended since the app's start: owlery daemon ${String(next)} started at \\S+ after daemon ${String(first)} ended without stopping$`;
     expect(await failure(app.until("false", "nothing", 0))).toMatch(new RegExp(`^the window never showed nothing; the page loaded anew under the case, .*${line}`, "u"));
     expect(await failure(app.evaluate("null.nothing"))).toMatch(new RegExp(`the page loaded anew under the case, .*${line}`, "u"));
     expect(await failure(app.click(missing, {}, 0))).toMatch(new RegExp(`^the click of ${missing} was not sent in 0 s: .*${line}`, "u"));
