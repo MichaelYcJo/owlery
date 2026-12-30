@@ -2,42 +2,41 @@
 
 ## Claims re-run
 
-The rows are of the fourth pull request, which holds phases 8 and 10. The tables of the inspections before it stand in this file as commits `63038ab54` (#2184), `f52412a1f` (#2188) and `7a4e4c274` (#2204) hold it, and their verdict blocks stand below. `<scratch>` is the inspector's scratch directory. Each run of the suite's files stood in a clone there of `970a65c46`, which only the work item's records follow, with the installed packages copied. A probe called the daemon's own functions, bundled once from `970a65c46` and once from `4c0d95140`, the base, over scratch repositories with a `HOME` and a global configuration of the probe's own. No run started a session of Claude Code or reached a remote of a person's.
+The rows are of the fifth pull request, which holds phase 11. The tables of the inspections before it stand in this file as commits `63038ab54` (#2184), `f52412a1f` (#2188), `7a4e4c274` (#2204) and `37578610d` (#2210) hold it, and their verdict blocks stand below. `<scratch>` is the inspector's scratch directory. Each run of the suite's files stood in a clone there of `f3b70d7bd`, which only the work item's records follow, with the installed packages copied. A probe called the daemon's own functions, bundled once from `f3b70d7bd` and once from `37578610d`, the base, over scratch repositories with a `HOME` and a global configuration of the probe's own. No run started a session of Claude Code or reached a remote of a person's.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The form of `ssh` told, the list of login helpers emptied first, `GIT_CONFIG_PARAMETERS` taken out and the program of `SSH_ASKPASS` are each held by a case | `trail/phases/phase-8.md`, "Seen red and broken" | `agentic mutate src/daemon/git-programs.ts` with four breaks, one for each, and `--bail 1` over `test/git-remote-programs.test.ts` | holds: 4 mutants, 4 red |
-| What was read in the empty worktree is given to the making of the whole one | the same block | `agentic mutate src/daemon/worktree-making.ts`, the reading left out of the second making, over the same file | holds: red |
-| A `gh` in a worktree is under the rule (S43); a role's launch gives the variable (S49) and the main checkout's folder of `PATH` (S42); the configuration of every worktree is asked for its files (S48) | the same block, and `trail/phases/phase-10.md`, "Seen red and broken" | four breaks at once in `github.ts`, `claude.ts` and `git-hooks.ts`, over `test/git-remote-programs.test.ts`, `test/claude-role-launch.test.ts` and `test/git-hooks.test.ts` with `-t "S42\|S43\|S48\|S49"` | holds: one case red for each break, and the case of S42 on `git` and `gh`, which none of the four touches, passed |
-| A folder that does not stand is refused in the place of the included file in it | `trail/phases/phase-10.md`, the same block | `agentic mutate src/daemon/role-grants.ts`, that step left out, over `test/role-grants.test.ts` | holds: red at the case of S48 |
-| No program that reaches a remote runs as a stage left it, however the command finds it | `frame/design.md` S41 | a probe, `p6.sh`: `core.sshCommand` as an assignment before a script, by the top git gives, by `$PWD` and as a function, each at the read of the remote's branch and at a push | holds: the stage's script ran on the base and the main checkout's at the target, and each act ended the same on both, with the commit pushed or with the same words of git |
-| No `git`, no helper of a remote and no login that `gh` asks for is the worktree's | `frame/design.md` S42 and S43 | the same probe: a `PATH` that opens with an empty name, one that names `./s`, a remote of a helper found there, and a `gh` that asks for a login and lists the remote | holds: the stage's file ran on the base in each and the main checkout's at the target |
-| A filter that includes name for a new worktree alone starts in the main checkout | `docs/architecture.md:168` | the same probe: an include on the git directory in the main checkout's `config.worktree`, whose file includes another on the branch, which names the filter | holds: the stage's script on the base, the main checkout's at the target, run once, and the worktree is clean |
-| A crafter's commands are refused each file the configuration includes | `changelog.md:13`, `docs/architecture.md:177` | the same probe and `p7.sh`: an included file of the git folder and of the worktree, one behind a linked folder, one at the end of two links, and one that stands under `~<user>/` | holds for each file that stands. A link on the way is not refused, as `gaps.md` and #2207 say |
-| The making of a settle's worktree ends at the settle's own limit and at the daemon's close, which no case holds | `trail/rounds/round-18.md` finding 4, "right by reading" | the two cases of `06d2bd8ab`, which were put off to #2207, over the code of `970a65c46` | holds: both passed |
-| The variable takes precedence over the setting | `docs/architecture.md:304` and `:313` | Claude Code's page on environment variables, read 2026-12-31 | holds: "Takes precedence over the `includeGitInstructions` setting when set" |
+| Each of these is held by a case: the home's folder in `PATH`, the `..` of an include left to the system, the sentence on files that hold a secret, and the settle's own limit and the daemon's close given to the making of its worktree | `trail/phases/phase-11.md`, "Seen red and broken" | the breaks at once in `git-programs.ts`, `git-hooks.ts`, `claude-roles.ts` and `release-settle-worktree.ts`, over the changed cases of `test/git-remote-programs.test.ts`, `test/git-hooks.test.ts`, `test/release-settle-worktree.test.ts`, `test/role-grants.test.ts`, `test/claude-roles.test.ts` and `test/claude-role-launch.test.ts`, which all passed without them | holds: each break has a red case of its own, the two rows of the settle's making among them, which ended at 20 s |
+| A link is refused at its own place | the same block | the link's own name left out of `role-grants.ts#waysTo`, the bound on a cycle kept, over `test/role-grants.test.ts` | holds: each layout of the case that holds a link is red |
+| The home a role's launch gives, the bound of `~` to `PATH` alone, and a folder on the way taken by its real place and its links from the root | the same block | the breaks at once in `claude.ts`, `git-programs.ts` and `role-grants.ts`, over the three files of their cases | holds: the launch's case, the case on `GIT_EXEC_PATH` and the cases on the way are red |
+| A person's commit whose hook calls a tool of `~/bin`, or of `~`, is made again | `trail/rounds/round-20.md`, `changelog.md:11` | a probe, `p2.sh`: a commit that keeps the hooks, in `bash` and `sh`, with a tool of the same name in the home, in the worktree's folder `~` and in the main checkout's | holds: refused on the base; made at the target, with the home's tool run and neither other. `~<user>/bin` stays refused, and with a relative `HOME` the folder stays the main checkout's, as `gaps.md` says |
+| No command of a crafter's puts its own file in the place of an included one, or of a link on the way | `changelog.md:13`, `docs/architecture.md:177` | a probe, `p3.sh`, under `sandbox-exec` with what `commandPlaces` gives: a link into the main checkout, to a folder, to a link, to nothing, in a deeper folder that is moved away, one the path goes up again from, and one on the way of a file that an included file includes | holds: on the base git read the command's file, or lost the included one, in each of them; at the target in none. A commit in the worktree passed in each |
+| `parts/../x` stays open | `gaps.md` *Not done* | the same probe | holds as told: git read the command's file on both |
+| The main checkout is found as before, though a file's path is no longer settled in the text | `trail/rounds/round-20.md` | a probe, `p1.sh`: a submodule's linked worktree, one of a git directory that stands apart with `core.worktree`, and a plain one, each with a relative link to its repository | holds: the same folder on both |
 
 No run left a path in a clone that git lists.
 
 ## The change against the issue
 
-The pull request is a part of #314 and closes no issue. The items are those of the issue's comments of 2026-12-25 and 2026-12-30.
+The pull request closes #2207 and is a part of #314. The items are those of #2207 and of its comment.
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| No program a stage wrote runs outside the sandbox by a commit of the daemon's before a review round, or the person, has read it | `git-programs.ts#reachedElsewhere`, `#leadingNowhere`, `git-hooks.ts#ruled`, `github.ts#runProcess`, `worktree-making.ts#runAdd`, `claude.ts` | holds, and now for a push, the read of a remote's branch, a git that `gh` starts, a new worktree's own filter and the start of a role too. What stays is named in `docs/architecture.md:168`, `changelog.md:41` and `gaps.md`: a command in the place of the remote itself and a program in the git folder where a commit may write (#2086) |
-| The later part lists every setting of git's configuration that Owlery's git reads in a worktree and that names a program | `frame/design.md` H6 and `git-programs.ts#READS` | holds: `core.sshCommand`, which the comment names, a login helper, `core.askPass` and `core.alternateRefsCommand` are read now, with the four variables of the environment |
-| The hooks of a repository whose hooks the stage did not touch go on, or the documents and the release note say what changes | `changelog.md` whole, against HEAD; the changed sentences of `docs/architecture.md`, `docs/aicd.md` and their Korean twins | holds. The making of a worktree in two steps shows a hook the making once. Line 11 says that a hook of the person's own act looks for its tools in the main checkout's folder of `PATH`. The twins say the same as the English |
-| A case holds it, red without the change | `test/git-remote-programs.test.ts`, `test/claude-role-launch.test.ts`, `test/role-grants.test.ts`, `test/git-hooks.test.ts` | holds, as the first table shows |
+| A folder of `PATH` that opens with `~/`, or is `~`, is the person's home's at each git, `gh` and role session Owlery starts, and a case holds a commit whose hook finds a tool there | `git-programs.ts#leadingNowhere`, which `git-hooks.ts` gives each git and `gh` in a linked worktree, `daemon-pull-request.ts`, `worktree-archive.ts` and `claude.ts`; the case in `test/git-remote-programs.test.ts` | holds. In a main checkout `PATH` goes on unchanged, and `bash` reads it as before |
+| A case holds the limit and the end of the making of a settle's worktree | `test/release-settle-worktree.test.ts` | holds, as the first table shows. The close is sent once the git that hangs has started |
+| Each link on the way to an included file is refused to a crafter's commands at its own place, and a run with the real Claude Code shows whether it refuses a link itself | `role-grants.ts#waysTo`; `gaps.md` item 17; `test/role-session-links.ts` | holds. The run was the orchestrator's and was read, not run: the case compares what git reads after the session with what stood before, so it cannot pass where a link was replaced |
+| The policy says what a role loses, and a crafter's rules say not to commit a file that likely holds secrets | `docs/architecture.md:313` and its twin; `claude-roles.ts#COMMITS_NO_SECRET` | holds |
 
-The four findings put off to #2207 hold nothing back. Each was named by a round, stands in `gaps.md` *Not done*, and is an item of #2207 in the same milestone. The likeliest to meet a person is the folder of `PATH` with a literal `~`: a commit from the window that passed before is refused where a hook run by `bash` finds its tool there. It loses nothing, git says which command is missing, and it opens no way to a stage's file. A release with this change and without #2207 would ship it.
+The changed sentences of `docs/architecture.md:168`, `:177` and `:313` say what the code does, and their Korean twins say the same. `changelog.md` was read whole against HEAD, and no sentence of it is made false. The two notes of the inspection before this one are settled by lines 6 and 11 of the note as they stand now, and by `:177`.
+
+The limits that `gaps.md` *Not done* names hold nothing back. `parts/../x` holds no link, so it is outside the item, and a person has to write a path into git's configuration that leaves a folder it has just entered. It was open before this change too.
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `changelog.md:6` | "runs the hooks as before" does not hold for a hook whose tool stands in a folder of `PATH` with a literal `~`, and line 11 names relative folders alone. #2207 makes it true. A release that goes out before #2207 owes the note a sentence |
-| `docs/architecture.md:177` | It says that an include git alone can read is not among the refused files. One that stands and holds is, since git's own listing names it (`p7.sh`). The sentence promises less than the code does |
+| `gaps.md` *Not done*, the row on `parts/../x` | It says that no folder can be refused without its files. A refusal of one name in `parts` that does not stand would hold the folder where it is and leave its files writable, as the row's last sentence says of a path that opens with `..`. Run under `sandbox-exec`: the move of `parts` was refused, and a file in it was written. So the limit has a small mend, for whoever takes #2086 |
+| `pr.md:1` | It names #314 alone, as round 20 says. The body owes `Closes #2207` |
 
 ```aicd
 target: 1f71e71e2e93218538ef8f38f93879db3fd7efcd against 2c3b17365d8c8d49b79a64664ee09c0bd9c8d23a
@@ -81,5 +80,10 @@ Verdict: cleared
 
 ```aicd
 target: 0e14db8b6acf5bda0026ed4b834143f857fc2aef against 4c0d95140bd97844aab1e0ec3cc011ce29846280
+Verdict: cleared
+```
+
+```aicd
+target: aaf21ac313c24cc0c82b241c40864d3d2857d3ef against 37578610d2b0c050c982922ce2fa82c90c52eace
 Verdict: cleared
 ```
