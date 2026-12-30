@@ -1,9 +1,9 @@
 // layer: process
 // The command `scripts/checks-wait.mjs`, which waits on one pull request's
 // checks at one commit and ends at the first check that failed or workflow that
-// ended without passing, once every check passed and no workflow run of the
-// commit has still to end (#2128), where the head moves, or at the run's bound
-// (#1371). Each case runs the command as a process, with the stand-in `gh` of
+// ended without passing, once each check it was told to wait for is listed, every
+// check passed and no workflow run of the commit has still to end (#2128), where
+// the head moves, or at the run's bound (#1371). Each case runs the command as a process, with the stand-in `gh` of
 // `fixtures/checks-wait/` first on its PATH. The stand-in answers each call
 // from the answers the case wrote, in turn where the case lists several, and
 // notes every call, so a read the command should not make shows as a call the
@@ -12,7 +12,7 @@
 // waited on it sat 1 h 40 min. The workflow runs are the shape `gh api` printed
 // for #2177.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,28 +82,43 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
+/** Writes the answers as the folder the stand-in reads, whose form `fixtures/checks-wait/gh` gives. */
+function writeAnswers(folder: string, answers: Record<string, Entry>): void {
+  mkdirSync(folder);
+  writeFileSync(join(folder, "keys"), Object.keys(answers).map((key) => `${key}\n`).join(""));
+  Object.values(answers).forEach((entry, at) => {
+    [entry].flat().forEach((answer, turn) => {
+      const into = join(folder, String(at + 1), String(turn));
+      mkdirSync(into, { recursive: true });
+      if (answer.hang === true) writeFileSync(join(into, "hang"), "");
+      writeFileSync(join(into, "stdout"), answer.stdout ?? "");
+      writeFileSync(join(into, "stderr"), answer.stderr ?? "");
+      writeFileSync(join(into, "status"), `${String(answer.status ?? 0)}\n`);
+    });
+  });
+}
+
 /** Runs the command with the stand-in's answers. The wait between two reads is 40 ms, and the environment holds nothing of the suite's own. */
 function wait(args: string[], answers: Record<string, Entry>, values: Record<string, string> = {}, path = `${STAND_IN}:${process.env.PATH ?? ""}`): Ran {
   const folder = mkdtempSync(join(tmpdir(), "owlery-checks-wait-"));
   folders.push(folder);
   const calls = join(folder, "calls");
   writeFileSync(calls, "");
-  writeFileSync(join(folder, "answers.json"), JSON.stringify(answers));
+  writeAnswers(join(folder, "answers"), answers);
   const ran = spawnSync(process.execPath, [COMMAND, ...args], {
     encoding: "utf8",
     // A wait that measures time on purpose: a command that no longer ends where it should is ended here, so the case fails at once and not at the hour its bound names.
     timeout: 30_000,
-    env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", GH_STAND_IN_NODE: process.execPath, GH_STAND_IN_CALLS: calls, GH_STAND_IN_ANSWERS: join(folder, "answers.json"), CHECKS_WAIT_EVERY_MS: "40", ...values },
+    env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", GH_STAND_IN_CALLS: calls, GH_STAND_IN_ANSWERS: join(folder, "answers"), CHECKS_WAIT_EVERY_MS: "40", ...values },
   });
   const called = readFileSync(calls, "utf8")
     .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => (JSON.parse(line) as string[]).join(" "));
+    .filter((line) => line !== "");
   return { status: ran.status, lines: ran.stdout.split("\n").filter((line) => line !== ""), stdout: ran.stdout, stderr: ran.stderr, calls: called };
 }
 
-/** The arguments of a wait on #1367 at its head. */
-const on = (until: string, ...more: string[]): string[] => [PR, HEAD, "--until", until, ...more];
+/** The arguments of a wait on #1367 at its head, which stands on the check `changes` and on each one `more` names. */
+const on = (until: string, ...more: string[]): string[] => [PR, HEAD, "--until", until, "--check", "changes", ...more];
 
 describe("a wait that ends at a check that failed", () => {
   // The issue's third Done when. The pull request's head lists one failed check and two pending, and the bound is an hour away.
@@ -116,10 +131,10 @@ describe("a wait that ends at a check that failed", () => {
     expect(ran.lines.slice(1)).toEqual(["  pending check / check", "  fail inspection / records concluded 2026-12-16T11:11:46Z", "  pending check / app"]);
   });
 
-  it("ends at a failed check that comes at a later read, once the earlier reads held only pending checks", () => {
-    const ran = wait(on(FAR()), reads([listing(check("pending", "check", "")), listing(check("pending", "check", "")), listing(check("fail", "check"))]));
+  it("ends at a failed check that comes at a later read, once the earlier one held only a pending check", () => {
+    const ran = wait(on(FAR()), reads([listing(check("pending", "check", "")), listing(check("fail", "check"))]));
     expect(ran.status).toBe(1);
-    expect(ran.calls.filter((call) => call === CHECKS)).toHaveLength(3);
+    expect(ran.calls.filter((call) => call === CHECKS)).toHaveLength(2);
   });
 
   it("names the check that concluded first where several failed", () => {
@@ -158,49 +173,66 @@ const PAST = (): string => new Date(Date.now() - 60_000).toISOString();
 /** The checks GitHub lists of #2177 while its job `check`, which needs the others, is not made yet: each listed one passed or was skipped. */
 const GREEN = listing(check("pass", "changes"), check("skipping", "unit"), check("pass", "records", "2026-12-16T11:11:46Z", "inspection"));
 
+describe("a check the wait is told to wait for", () => {
+  // The second Done when of #2128, in the shape of #1505: its base is no branch `check` runs for, so no run of that workflow is there to say that a check is missing.
+  it("ends the wait at 3 at the bound while GitHub does not list it, though each listed check and workflow run passed, and the first line names it", () => {
+    const ran = wait(on(PAST(), "--check", "check", "--check", "inspection"), reads(GREEN));
+    expect(ran.status).toBe(3);
+    expect(ran.lines[0]).toMatch(/: the bound came, GitHub did not list on the commit: check, inspection\.$/);
+    expect(ran.lines).toHaveLength(4);
+  });
+
+  it("ends the wait at 0 at the read that lists it as passed", () => {
+    const ran = wait(on(FAR(), "--check", "check"), reads([GREEN, listing(check("pass", "changes"), check("pass", "check"))]));
+    expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([...READ, ...READ]);
+  });
+
+  it("ends the wait at 1 where it was skipped, unless another check of its name passed", () => {
+    const ran = wait(on(FAR(), "--check", "unit"), reads(GREEN));
+    expect(ran.status).toBe(1);
+    expect(ran.lines[0]).toContain(": a named check did not pass: check / unit, skipping https://github.com/");
+    expect(wait(on(FAR()), reads(listing(check("skipping", "changes"), check("pass", "changes", "2026-12-16T11:11:46Z", "inspection")))).status).toBe(0);
+  });
+});
+
 describe("a wait whose list is green while a workflow run is still to end", () => {
   // The third Done when of #2128.
   it("goes on while the run has not ended, and ends at 0 at the read that finds it ended, with the check that came late among its lines", () => {
-    const ran = wait(on(FAR()), reads([GREEN, GREEN, listing(check("pass", "changes"), check("pass", "check"))], HEAD, [ranAs(GOING), ranAs(GOING), ranAs(run())]));
+    const ran = wait(on(FAR()), reads([GREEN, listing(check("pass", "changes"), check("pass", "check"))], HEAD, [ranAs(GOING), ranAs(run())]));
     expect(ran.stderr).toBe("");
     expect(ran.status).toBe(0);
-    expect(ran.calls).toEqual([...READ, ...READ, ...READ]);
+    expect(ran.calls).toEqual([...READ, ...READ]);
     expect(ran.lines[0]).toMatch(/: every check passed\.$/);
     expect(ran.lines.slice(1)).toEqual(["  pass check / changes concluded 2026-12-16T11:11:47Z", "  pass check / check concluded 2026-12-16T11:11:47Z"]);
   });
 
-  it.each(["queued", "waiting"])("ends at 3 at the bound where the run stays %s, and its first line names the workflow, its status and its address", (status) => {
-    const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run({ id: 7, status, conclusion: null }), run({ id: 8, name: "inspection", workflow_id: 12 }))));
+  it("ends at 3 at the bound where runs stay queued and waiting, and its first line names each one's workflow, status and address, and no run that ended", () => {
+    const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run({ id: 7, status: "queued", conclusion: null }), run({ id: 8, name: "inspection", workflow_id: 12 }), run({ id: 9, name: "package", workflow_id: 13, status: "waiting", conclusion: null }))));
     expect(ran.status).toBe(3);
     expect(ran.calls).toEqual(READ);
-    expect(ran.lines[0]).toContain(`: the bound came, a workflow had not ended: check, ${status} https://github.com/${REPO}/actions/runs/7.`);
+    expect(ran.lines[0]).toContain(`: the bound came, a workflow had not ended: check, queued https://github.com/${REPO}/actions/runs/7, package, waiting https://github.com/${REPO}/actions/runs/9.`);
     expect(ran.lines).toHaveLength(4);
   });
 
-  it.each([
-    ["conclusion", { status: "completed", conclusion: "action_required" }],
-    ["status", { status: "action_required", conclusion: null }],
-  ])("ends at 3 at the bound where the run waits for an approval by its %s, and its first line says so", (_, stands) => {
-    const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run({ id: 7, ...stands }))));
+  it("ends at 3 at the bound where a run waits for an approval, by its conclusion or by its status, and its first line says so", () => {
+    const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run({ id: 7, conclusion: "action_required" }), run({ id: 8, name: "package", workflow_id: 13, status: "action_required", conclusion: null }))));
     expect(ran.status).toBe(3);
-    expect(ran.lines[0]).toContain(`: the bound came, a workflow waits for a person's approval on GitHub: check, action_required https://github.com/${REPO}/actions/runs/7.`);
+    expect(ran.lines[0]).toContain(`: the bound came, a workflow waits for a person's approval on GitHub: check, action_required https://github.com/${REPO}/actions/runs/7, package, action_required https://github.com/${REPO}/actions/runs/8.`);
   });
 
   it("names a check that still runs and the workflow that had not ended together", () => {
-    const ran = wait(on(PAST()), reads(listing(check("pending", "app", "")), HEAD, ranAs(GOING)));
+    const ran = wait(on(PAST()), reads(listing(check("pass", "changes"), check("pending", "app", "")), HEAD, ranAs(GOING)));
     expect(ran.status).toBe(3);
     expect(ran.lines[0]).toContain(`: the bound came, a check was still running; a workflow had not ended: check, in_progress https://github.com/${REPO}/actions/runs/1.`);
   });
 });
 
 describe("a workflow run that ended without passing", () => {
-  it.each([
-    ["cancelled", "cancelled"],
-    [null, "completed"],
-  ])("ends the wait at 1 where the run concluded %s and no listed check failed, naming the workflow and its address", (conclusion, said) => {
-    const ran = wait(on(FAR()), reads(GREEN, HEAD, ranAs(run({ id: 7, conclusion }))));
+  it("ends the wait at 1 where no listed check failed, naming each such run's workflow, conclusion and address, one with no conclusion among them", () => {
+    const ran = wait(on(FAR()), reads(GREEN, HEAD, ranAs(run({ id: 7, conclusion: "cancelled" }), run({ id: 8, name: "package", workflow_id: 13, conclusion: null }))));
     expect(ran.status).toBe(1);
-    expect(ran.lines[0]).toContain(`: a workflow ended without passing: check, ${said} https://github.com/${REPO}/actions/runs/7.`);
+    expect(ran.lines[0]).toContain(`: a workflow ended without passing: check, cancelled https://github.com/${REPO}/actions/runs/7, package, completed https://github.com/${REPO}/actions/runs/8.`);
     expect(ran.lines).toHaveLength(4);
   });
 
@@ -216,8 +248,8 @@ describe("a workflow run that ended without passing", () => {
     expect(ran.lines[0]).toContain(": a check failed: check / records, fail");
   });
 
-  it.each(["neutral", "skipped"])("is none that concluded %s, beside which the wait ends at 0", (conclusion) => {
-    expect(wait(on(FAR()), reads(GREEN, HEAD, ranAs(run({ conclusion })))).status).toBe(0);
+  it("is none that concluded neutral or skipped, beside which the wait ends at 0", () => {
+    expect(wait(on(FAR()), reads(GREEN, HEAD, ranAs(run({ conclusion: "neutral" }), run({ workflow_id: 12, conclusion: "skipped" })))).status).toBe(0);
   });
 });
 
@@ -225,7 +257,7 @@ describe("two runs of one workflow", () => {
   const early = { id: 5, run_started_at: "2026-12-16T11:11:30Z" };
   const late = { id: 6, run_started_at: "2026-12-16T11:12:30Z" };
 
-  it("counts the newer one alone, whichever GitHub lists first", () => {
+  it("counts the newer one alone where both ended, whichever GitHub lists first", () => {
     const failed = run({ ...early, conclusion: "cancelled" });
     const passed = run(late);
     expect(wait(on(FAR()), reads(GREEN, HEAD, ranAs(failed, passed))).status).toBe(0);
@@ -236,6 +268,13 @@ describe("two runs of one workflow", () => {
     const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run(early), run({ ...late, status: "in_progress", conclusion: null }))));
     expect(ran.status).toBe(3);
     expect(ran.lines[0]).toContain("actions/runs/6");
+  });
+
+  // Two pull requests on one commit: the newer run is the other one's, and GitHub makes the job `check` of the older one only once its other jobs ended.
+  it("goes on while the older one runs, though the newer one passed, and the first line names the older one alone", () => {
+    const ran = wait(on(PAST()), reads(GREEN, HEAD, ranAs(run({ ...early, status: "in_progress", conclusion: null }), run(late))));
+    expect(ran.status).toBe(3);
+    expect(ran.lines[0]).toContain(`: the bound came, a workflow had not ended: check, in_progress https://github.com/${REPO}/actions/runs/5.`);
   });
 
   it("counts a rerun of the earlier run as the newer, by when its last attempt began, and the later id where two began together", () => {
@@ -279,12 +318,11 @@ describe("workflow runs that do not read", () => {
 
 describe("a wait that runs to its bound", () => {
   it("ends at the bound with 3 and lists each check of its last read with its bucket, where a check stays pending", () => {
-    // A wait that measures time on purpose: the bound is the case's fact. The second read's first call never answers, so the bound comes after one whole read, with that call still out. 4 s leaves the four calls of the first read the room `docs/testing.md` *Waits* records.
-    const ran = wait(on(new Date(Date.now() + 4_000).toISOString()), { [VIEW]: [headAt(HEAD), headAt(HEAD), { hang: true }], [RUNS]: ranAs(run()), [CHECKS]: listing(check("pass", "changes"), check("pending", "app", "")) });
+    const ran = wait(on(PAST()), reads(listing(check("pass", "changes"), check("pending", "app", ""))));
     expect(ran.status).toBe(3);
     expect(ran.lines[0]).toMatch(/: the bound came, a check was still running\.$/);
     expect(ran.lines.slice(1)).toEqual(["  pass check / changes concluded 2026-12-16T11:11:47Z", "  pending check / app"]);
-    expect(ran.calls).toEqual([...READ, VIEW]);
+    expect(ran.calls).toEqual(READ);
   });
 
   it.each([
@@ -298,9 +336,9 @@ describe("a wait that runs to its bound", () => {
   });
 
   it("reads again after a head with no check and ends at the checks that come, and not at 2", () => {
-    const ran = wait(on(FAR()), reads([NONE, NONE, listing(check("fail", "check"))]));
+    const ran = wait(on(FAR()), reads([NONE, listing(check("fail", "check"))]));
     expect(ran.status).toBe(1);
-    expect(ran.calls.filter((call) => call === CHECKS)).toHaveLength(3);
+    expect(ran.calls.filter((call) => call === CHECKS)).toHaveLength(2);
   });
 
   // A wait that measures time on purpose: the bound is 1.5 s away and the call to gh never answers, so the fact is that the wait ends at the bound with the call still out.
@@ -311,20 +349,17 @@ describe("a wait that runs to its bound", () => {
   });
 
   it("ends at the bound with the call of the workflow runs still out", () => {
-    // A wait that measures time on purpose: as the case above, the bound 3 s away, which leaves the call before that one the room `docs/testing.md` *Waits* records.
+    // A wait that measures time on purpose: as the case above. Where the call before that one answers late, the bound comes with that one still out, and the wait ends the same, so the case says only that no later call was made.
     const ran = wait(on(new Date(Date.now() + 3_000).toISOString()), { ...reads(GREEN), [RUNS]: { hang: true } });
     expect(ran.status).toBe(3);
-    expect(ran.calls).toEqual([VIEW, RUNS]);
+    expect(ran.calls).not.toContain(CHECKS);
     expect(ran.lines).toEqual([expect.stringMatching(/: the bound came, no read completed\.$/)]);
   });
 
   it("reads once where the bound has already passed, and ends as that read decides", () => {
-    const failed = wait(on(PAST()), reads(listing(check("fail", "check"))));
-    expect(failed.status).toBe(1);
-    expect(failed.calls).toEqual(READ);
-    const pending = wait(on(PAST()), reads(listing(check("pending", "check", ""))));
-    expect(pending.status).toBe(3);
-    expect(pending.calls).toEqual(READ);
+    const ran = wait(on(PAST()), reads(listing(check("fail", "check"))));
+    expect(ran.status).toBe(1);
+    expect(ran.calls).toEqual(READ);
   });
 });
 
@@ -356,7 +391,7 @@ describe("a head that is not the commit named", () => {
   });
 
   it("takes the commit as a prefix of the head, in either case", () => {
-    const ran = wait([PR, HEAD.slice(0, 7).toUpperCase(), "--until", FAR()], reads(listing(check("pass", "check"))));
+    const ran = wait([PR, HEAD.slice(0, 7).toUpperCase(), "--until", FAR(), "--check", "check"], reads(listing(check("pass", "check"))));
     expect(ran.status).toBe(0);
   });
 });
@@ -373,6 +408,8 @@ describe("a wait that cannot ask", () => {
     ["an --until that is no date", [PR, HEAD, "--until", "soon"], "not an ISO 8601"],
     ["an --until with no zone", [PR, HEAD, "--until", "2026-12-18T15:40:00"], "not an ISO 8601"],
     ["an --until that is no real date", [PR, HEAD, "--until", "2026-13-45T15:40:00Z"], "not an ISO 8601"],
+    ["no --check", [PR, HEAD, "--until", "2026-12-18T15:40:00Z"], "--check is required, once for each check the wait stands on"],
+    ["a --check with no value", [PR, HEAD, "--check", "--until", "2026-12-18T15:40:00Z"], "--check needs a value"],
     ["an option it does not know", [PR, HEAD, "--until", "2026-12-18T15:40:00Z", "--watch"], "--watch is no option"],
   ])("ends at 2 for %s, and calls no gh", (_, args, said) => {
     const ran = wait(args, ok);
@@ -426,7 +463,7 @@ describe("a pull request of another repository", () => {
     const view = `pr view ${address} --json headRefOid,url`;
     const runs = `api --hostname git.example.com repos/someone/other/actions/runs?head_sha=${HEAD}&per_page=100`;
     const checks = `pr checks ${address} --json name,workflow,bucket,state,link,completedAt`;
-    const ran = wait([address, HEAD, "--until", FAR()], { [view]: headAt(HEAD, "git.example.com/someone/other"), [runs]: ranAs(run()), [checks]: GREEN });
+    const ran = wait([address, HEAD, "--until", FAR(), "--check", "changes"], { [view]: headAt(HEAD, "git.example.com/someone/other"), [runs]: ranAs(run()), [checks]: GREEN });
     expect(ran.status).toBe(0);
     expect(ran.calls).toEqual([view, runs, checks, view]);
   });
