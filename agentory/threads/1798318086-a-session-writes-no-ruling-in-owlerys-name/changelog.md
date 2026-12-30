@@ -38,6 +38,14 @@ Issue #2037: Owlery's chain runs an agent for each stage of a work item. Such an
 - **A judgment of the route in that file counts only where Owlery's own orchestrator made it.** Where you leave the route to Owlery, it writes the judgment there. An agent in a pane could write one in the same form, and Owlery then committed that route, with no review rounds for instance, with your next word. Now it is a change like any other, and a chain that needs the route judged stops and names the file.
 - **An answer to a question of the agent that planned the work takes the frame's `questions.md` along only where the rows you answered are the file's one change.**
 
+**What you change just before Owlery acts counts.** Owlery judges first and then waits for git and GitHub, often for seconds and for a release's merge for minutes. It now looks again right before the act:
+
+- **The commit of a step you marked is not pushed once you have changed the route.** Owlery used to push it where the changed route had just been committed. The next read of the pull request judges the branch as it then stands.
+- **The base is not merged into the branch once you have taken the merge back.**
+- **A commit you amended meanwhile is not pushed.** Where you pressed "Open the pull request", press it again.
+- **A route you changed is not committed under an agent that has just begun to work.** Owlery commits it once the agent has stopped.
+- **A release is not merged where a work item came into it meanwhile,** as one you brought back from the archive, or where you changed whether Owlery settles its releases. The next read of the release says what it waits for.
+
 **What you see where a file is edited by hand:** an edit of `routing.md` that you make while no agent of the chain works takes effect once you commit it. Owlery no longer commits it with your next word.
 
 **The session in a Claude Code pane is not held to the put-back.** The chain in a pane commits these files as they stand in the worktree. What the session writes into `decisions.md` is read as written by hand. Its change of `routing.md` is no longer committed with a word you give in the window.

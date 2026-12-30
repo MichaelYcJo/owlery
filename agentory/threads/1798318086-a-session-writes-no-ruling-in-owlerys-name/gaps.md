@@ -83,7 +83,20 @@ What phase 4 leaves:
 - **What a cut session committed can come to the head again by three acts in a row.** Git refuses Owlery's commit, a person takes the file back with git, which brings the session's text, and then edits it by hand. The file then holds a change no commit holds, so Owlery leaves it and commits it as the person's.
 - **A second end of the daemon before it ended the cut stage's process leaves the process id on the stage.** Owlery then asks no merge until the chain starts, since it cannot tell whether the session still writes.
 
+What the look right before an act leaves:
+
+- **A pull request that somebody opens into a release's branch on GitHub while the release's merge waits for its turn of the base does not hold that merge.** The list of the open ones is read before the turn, and the last look reads what Owlery holds itself (`daemon-release-close.ts#ReleaseCloseSubject.lookOver`). A merge of that pull request moves the head, and GitHub then refuses the release's merge.
+- **A route the person changes while the chain's pull request stage or their own press opens the pull request does not stop the opening.** The change waits for the stage, as at every stage, and for the press, which is the person's own.
+- **Where the person turns the settle of releases off while a read of a release runs, that read can still push the settle's branch and open its pull request.** Owlery does not merge it.
+- **The push of the Changes tab sends the commit it read at the press, also where the person amends it while git and GitHub answer.** It is their own press, and it forces no push.
+- **A commit made by hand in the moment between the last read of the branch and a push is not seen.** A merge names its head to GitHub, which refuses another one.
+
 Cases that drive another program, of the repair after the inspection, which writes no close block:
 
 - `apps/desktop/test/pull-request-left.test.ts`, the presses: each press is asked of the daemon and its answer waited for, so the reads after it stand on a press that has ended, and the next press on the answer before it.
 - `apps/desktop/test/pull-request-left.test.ts`, the rewrite of the body: the reads stand on the lists that carry the sentence, shown reached by the wait in `watched`, and on the answer to the read asked for next. The last case waits for the sentence that takes the stored one's place.
+- `apps/desktop/test/watch-marks.test.ts`, the change of the route between the read and the send: the daemon's call of `gh repo view` is held and seen in the calls, the change's commit is seen at the head and its wait over in the lists, and only then the call goes on. The reads stand on the answer to the read asked for next.
+- `apps/desktop/test/daemon-bring-up.test.ts`, the merge taken back: git's test of the merge is held and seen to wait, and the change's commit is seen at the head before it goes on. The reads stand on the answer to the read asked for next.
+- `apps/desktop/test/daemon-release-close.test.ts`, the work item back from the archive: the case holds the turn of `main`, sees the close ask for it, and has the restore's answer before it lets the turn go. The read stands on the sentence that names what the close waits for.
+- `apps/desktop/test/daemon-route-commit-panes.test.ts`, the session that begins to work: the read of the head's routing is held and seen to wait, and the session is told to work before it goes on. The reads stand on the lists that say what the change waits for.
+- `apps/desktop/test/pull-request-send-head.test.ts`, the amended head: the list of the pull requests is held and seen to wait, and the amend has ended before it goes on. The reads stand on what the sending gave.
