@@ -813,6 +813,7 @@ describe("the role bundle", () => {
       "Where Owlery's daemon hands you a check that failed alone, your prompt names its failure record, the check, the commit it failed on and the code its command exited with, and what the run printed and the notes it left follow the prompt.",
       "Neither stands in any commit and either can hold a secret, so a file you commit quotes no more of them than a case's name.",
       "hand back one close block for the failure: `fixed <commit>` with one `case:` line for each failing case the fix answers, each a text the run printed or its notes hold as written, or `rejected` with an `answer:` line where no change of the work answers the failure",
+      "The check ran in the work item's worktree and loaded the files there that git ignores, such as an installed package, as they stood, and no commit holds one and no diff shows one. So where nothing in the tree explains the failure, read whether such a file does before you change the tree: where one is the cause and no commit can mend it, close the failure `rejected` and name the file.",
       "Owlery refuses a `deferred` close and a case that neither text holds, a round reads the fix against the failure, and a later failure whose output holds a case you named stops the chain for the person",
     ])
       expect(rule, said).toContain(said);

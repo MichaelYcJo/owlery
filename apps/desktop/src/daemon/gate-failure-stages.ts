@@ -117,7 +117,8 @@ export function failureCloseOf(answer: string, failure: Pick<Failure, "number">,
  * with a line after it where the pass's stage wrote the committed record
  * back over the worktree's (`rewritten`, `failureStage`), and a line that says
  * why the work item's closing memo would stop the pass's record commit where
- * it would (`memo`, `stage-commit.ts#memoStops`, `prompts.ts#memoLine`). Then that what the
+ * it would (`memo`, `stage-commit.ts#memoStops`, `prompts.ts#memoLine`). Then where the check ran, that
+ * a file git ignores there can be why it failed, and that what the
  * run printed and the notes it left follow the prompt, stand in no commit
  * and may hold a secret, so no file the pass commits quotes more of them
  * than a case's name; that each fix is made and committed in the worktree,
@@ -150,7 +151,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     ...(given.rewritten === true ? ["- The worktree did not hold the failure record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for the failure."] : []),
     ...memoLine(given.memo ?? null),
     "",
-    "The check's command exited by itself with that code, with the machine not over its load or in a run alone, so the failure is the tree's at that commit. What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.",
+    "The check's command exited by itself with that code, with the machine not over its load or in a run alone, so neither the load nor a stop is why. It ran in the work item's worktree, on that commit and with the files there that git ignores, such as an installed package or a build's output. No commit holds such a file and no diff shows it, so where nothing in the tree explains the failure, read whether one of them does before you change the tree. What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.",
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     "",
@@ -160,7 +161,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     "answer: <what the pass did, or why it made no change, on one line>",
     "```",
     "",
-    "A `fixed` close names the commit that made the fix, and holds one `case:` line for each failing case the fix answers, each a text that what the run printed or its notes hold as written, such as the case's name or its file's path, and an `answer:` line where you write one. Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person, so name what failed and nothing every run prints. A `rejected` close holds no `case:` line and an `answer:` line that says why no change of the work answers the failure, such as a case that fails at the base too: the check then runs again, and where it fails alone the chain stops for the person. Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.",
+    "A `fixed` close names the commit that made the fix, and holds one `case:` line for each failing case the fix answers, each a text that what the run printed or its notes hold as written, such as the case's name or its file's path, and an `answer:` line where you write one. Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person, so name what failed and nothing every run prints. A `rejected` close holds no `case:` line and an `answer:` line that says why no change of the work answers the failure, such as a case that fails at the base too, or a file git ignores that is the cause and that no commit can mend, which the line then names: the check then runs again, and where it fails alone the chain stops for the person. Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.",
     "",
     "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.",
     "",
