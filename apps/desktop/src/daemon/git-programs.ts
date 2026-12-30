@@ -19,9 +19,10 @@
 //   checkout, whose file can be another or none. No command says whether its
 //   program does. Two that do are known, `git-annex` and `git-lfs`, and load
 //   no program from the folder they start in, so each starts in the worktree
-//   (`BY_NAME`). A command that names one of them in any other way does not
-//   run: it fails and says how to write it (`stopped`). A command that the
-//   configuration has one of them start, such as an
+//   (`BY_NAME`). A version manager's shim by their name does load one, so it
+//   does not start (`byName`). A command that names one of them in any other
+//   way does not run either: it fails and says how to write it (`stopped`). A
+//   command that the configuration has one of them start, such as an
 //   `annex.freezecontent-command` or an `lfs.extension.<name>.clean`, starts
 //   there with it.
 // - `gpg.program`, `gpg.<format>.program` and `gpg.ssh.defaultKeyCommand` start
@@ -168,13 +169,30 @@ function moved(command: string, place: ProgramPlace, home: string | undefined, p
   return `${made}${command.slice(done)}`;
 }
 
-/** The command `command` of a filter where it is one of `BY_NAME`, which starts in the worktree, or null for any other. A program named alone is the one `PATH` finds from the main checkout, by a full path, so a `PATH` that names a folder by a relative path finds none of the tree. `percent` is that of `moved`, which gave the command. */
+/** What stands in the place of a filter's command that Owlery does not run: it says why and fails. For a `process`, git ends with no filter's name where it gets no answer, so that one answers as a filter that can do nothing, and git then fails at the file with the filter's name. */
+const fails = (says: string, percent: boolean): string => `echo ${quoted(says)} >&2; ${percent ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; /bin/cat >/dev/null`}`;
+
+/** The words that open what a filter says whose program is a version manager's shim, by which a list knows that failure as Owlery's own (`failed-filters.ts`). */
+export const NOT_STARTED = "Owlery does not start git-";
+
+/**
+ * The command `command` of a filter where it is one of `BY_NAME`, which starts
+ * in the worktree, or null for any other. A program named alone is the one
+ * `PATH` finds from the main checkout, by a full path, so a `PATH` that names a
+ * folder by a relative path finds none of the tree. The name does not say what
+ * the program is: a version manager's shim bears it, and starts what a file of
+ * the folder it starts in names, which a stage can write. So the program starts
+ * only where its path, with each link followed, still ends in its own name and
+ * no folder of either is named `shims`. `percent` is that of `moved`, which
+ * gave the command.
+ */
 function byName(command: string, main: string, percent: boolean): string | null {
   const { at, store = "", words = "" } = BY_NAME.exec(command)?.groups ?? {};
   if (store === "") return null;
-  if (at !== undefined) return command;
   const program = `git-${store}`;
-  return `owlery_at=$(cd ${quoted(percent ? main.replaceAll("%", "%%") : main)} && command -v ${program}); case $owlery_at in /*) exec "$owlery_at"${words};; esac; echo '${program}: no full path of PATH holds it' >&2; exit 127`;
+  const found = at === undefined ? `$(cd ${quoted(percent ? main.replaceAll("%", "%%") : main)} && command -v ${program})` : command.trim().slice(0, -words.length);
+  const says = `${NOT_STARTED}${store} through a version manager's shim, since a file of the worktree can say what a shim starts. In git's configuration, write the full path of ${program} itself, as "mise which ${program}" or "asdf which ${program}" prints it.`;
+  return `owlery_at=${found}; owlery_is=$(/usr/bin/readlink -f "$owlery_at" 2>/dev/null || echo "$owlery_at"); case $owlery_at:$owlery_is in */shims/*) ;; /*/${program}) exec "$owlery_at"${words};; [!/]*) echo '${program}: no full path of PATH holds it' >&2; exit 127;; esac; ${fails(says, percent)}`;
 }
 
 /**
@@ -183,16 +201,14 @@ function byName(command: string, main: string, percent: boolean): string | null 
  * neither. It fails, and says how to write the filter: in the main checkout
  * the program would read another file by the name and could store that one, or
  * a file cut to its size, with no word, and in the worktree whatever else the
- * command names would run as a stage left it. For a `process`, git ends with
- * no filter's name where it gets no answer, so that one answers as a filter
- * that can do nothing, and git then fails at the file with the filter's name.
+ * command names would run as a stage left it.
  */
 function stopped(command: string, percent: boolean): string | null {
   const [, one, other] = NAMES_ONE.exec(lettersOf(command, percent).map(({ is }) => is).join("")) ?? [];
   const named = one ?? other;
   if (named === undefined) return null;
   const program = `git-${named.toLowerCase()}`;
-  return `echo ${quoted(`Owlery cannot tell where to start this filter, since its command names ${program} in a way Owlery does not know. In git's configuration, write ${program} or its full path, then its own arguments, and nothing before or after them.`)} >&2; ${percent ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; cat >/dev/null`}`;
+  return fails(`Owlery cannot tell where to start this filter, since its command names ${program} in a way Owlery does not know. In git's configuration, write ${program} or its full path, then its own arguments, and nothing before or after them.`, percent);
 }
 
 /** What `startedElsewhere` puts before the command of a filter that starts in the main checkout. */

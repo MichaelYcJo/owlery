@@ -553,6 +553,29 @@ describe("a program outside the tree", () => {
     expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(tells), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
   });
 
+  it.each<[string, "clean" | "process", (shims: string) => string]>([
+    ["by its name", "clean", () => "git-lfs clean -- %f"],
+    ["by its full path", "clean", (shims) => `${shims}/git-lfs clean -- %f`],
+    ["by its name, for a `process`", "process", () => "git-lfs filter-process"],
+    ["by its name, where it is a link to a program of another name", "clean", () => "git-annex smudge --clean -- %f"],
+  ])("does not start a version manager's shim, which starts what a file of the worktree names, where it is named %s: nothing is staged, and the list goes past it though the filter is required (S36)", async (_, direction, command) => {
+    const on = await item({ "filter.f.required": "true" });
+    const shims = join(on.base, "manager/shims");
+    const starts = 'exec "$(cat .versions)/scripts/program"';
+    onPath(shims, "git-lfs", starts);
+    standIn(join(on.base, "manager/manager"), starts);
+    onPath(join(on.base, "links"), "other", "");
+    symlinkSync("../manager/manager", join(on.base, "links/git-annex"));
+    standIn(join(on.worktree, "scripts/program"), 'echo stage >> "$OWLERY_CASE_MARKS"; cat');
+    put(on.worktree, ".versions", on.worktree);
+    on.sets({ [`filter.f.${direction}`]: command(shims) });
+    put(on.worktree, "README.md", "plain and more\n");
+    const words = `Owlery does not start ${command(shims).includes("annex") ? "git-annex" : "git-lfs"} through a version manager's shim, since`;
+    await expect(changeIndex(on.worktree, "stage", "README.md", null)).rejects.toThrow(words);
+    const { files, failed } = await sourceFiles(place(on), { kind: "unstaged" });
+    expect([files.map(({ path: at }) => at).includes("README.md"), failed?.startsWith(words), git(on.worktree, "diff", "--cached", "--name-only"), on.ran()]).toEqual([true, true, "", []]);
+  });
+
   // `sh` gives the main checkout's program by its full path where it is bash, and by the relative one, which is refused, where it is dash.
   it("is no program of the worktree where PATH names a folder by a relative path, whichever shell `sh` is", async () => {
     const on = await item({ "filter.f.clean": "git-lfs clean -- %f" });
@@ -750,7 +773,7 @@ describe("a command that names a worktree by its full path", () => {
   ])("does not run where a store that opens the file by its name is named %s, and says how to write it", (_, command) => {
     for (const direction of ["clean", "process"]) {
       const [[, value] = ["", ""]] = startedElsewhere([[`filter.f.${direction}`, command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
-      expect(value).toBe(`echo '${TELLS(command.includes("annex") ? "git-annex" : "git-lfs")}' >&2; ${direction === "clean" ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; cat >/dev/null`}`);
+      expect(value).toBe(`echo '${TELLS(command.includes("annex") ? "git-annex" : "git-lfs")}' >&2; ${direction === "clean" ? "exit 1" : `printf '0016git-filter-server\\n000eversion=2\\n00000000'; /bin/cat >/dev/null`}`);
     }
   });
 
@@ -763,14 +786,30 @@ describe("a command that names a worktree by its full path", () => {
     expect(value).toBe(`cd '/main' || exit 1; ${command}`);
   });
 
-  it.each(["/opt/bin/git-lfs clean -- %f", `"/opt/My Tools/git-lfs" clean -- %f`, "'/opt/도구 (2)/git-annex' smudge --clean -- %f", "~/bin/git-lfs clean -- %f", `"$HOME/My Tools/git-lfs" clean -- %f`])("starts in the worktree as it is written where it is %s", (command) => {
-    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.clean", command]], { ...PLACE, main: "/main" }, "/home/owl").settings;
-    expect(value).toBe(command);
+  it.each<[string, (folder: string) => string]>([
+    ["its full path", (folder) => `${folder}/bin/git-lfs`],
+    ["its full path in double quotes", (folder) => `"${folder}/My 도구 (2)/git-lfs"`],
+    ["its full path in single quotes", (folder) => `'${folder}/My 도구 (2)/git-lfs'`],
+    ["a path below the home", () => "~/bin/git-lfs"],
+    ["a path below the variable of the home, in quotes", () => `"$HOME/My 도구 (2)/git-lfs"`],
+    ["the path of a package manager's link to it", (folder) => `${folder}/linked/git-lfs`],
+  ])("starts in the worktree where it is %s", (_, spelt) => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-stores-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    for (const bin of ["bin", "My 도구 (2)"]) {
+      mkdirSync(join(folder, bin));
+      standIn(join(folder, bin, "git-lfs"), 'echo "$PWD $*"');
+    }
+    mkdirSync(join(folder, "linked"));
+    // The stand-in finds what it does beside the name it was started by.
+    for (const name of ["git-lfs", "git-lfs.body"]) symlinkSync(`../bin/${name}`, join(folder, "linked", name));
+    const [[, value] = ["", ""]] = startedElsewhere([["filter.f.process", `${spelt(folder)} filter-process --skip`]], { ...PLACE, main: "/" }, folder).settings;
+    expect(execFileSync("sh", ["-c", String(value)], { cwd: folder, env: { ...process.env, HOME: folder }, encoding: "utf8" })).toBe(`${folder} filter-process --skip\n`);
   });
 
   it("is the main checkout's for such a store too, which then starts in the worktree", () => {
     const of = (command: string) => startedElsewhere([["filter.f.process", command]], { ...PLACE, main: "/main" }, "/home/owl").settings[0]?.[1];
-    expect(of("/plain/item/bin/git-lfs filter-process")).toBe("/main/bin/git-lfs filter-process");
+    expect(of("/plain/item/bin/git-lfs filter-process")).toMatch(/^owlery_at=\/main\/bin\/git-lfs; /u);
     expect(of("git-annex filter-process")).toContain("cd '/main' && command -v git-annex)");
   });
 
