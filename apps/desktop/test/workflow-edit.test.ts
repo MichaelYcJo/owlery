@@ -34,6 +34,7 @@ import { KEYS } from "./built-app-presses";
 import { BUNDLE } from "./chain-command-run";
 import { RECEIVER } from "./korean-pane";
 import { KeptReads } from "./late-refusals";
+import { menuInPage } from "./menu-in-page";
 import { git, temporaryRepository } from "./repositories";
 import { pause, until } from "./waits";
 
@@ -627,7 +628,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await open(TEAM);
     await freshOffered();
     await says(READS, false);
-    await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); document.querySelector(${JSON.stringify(INSPECTOR)}).kept = true; })()`);
+    const systems = await menuInPage(app, "#files .draft-choices select");
+    await app.evaluate(`document.querySelector(${JSON.stringify(INSPECTOR)}).kept = true`);
     const standing = `(() => { const menu = document.querySelector(${JSON.stringify(INSPECTOR)}); return { kept: menu.kept === true, open: menu.matches(":open"), offers: [...menu.options].map((each) => each.value), keyboard: menu.contains(document.activeElement) }; })()`;
     const before = { kept: true, open: true, offers: ["owl-chain", "fresh"], keyboard: true };
     // The open menu gives the keyboard to its chosen option, and gives it back as it closes.
@@ -672,7 +674,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     feed("Stop");
     await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).disabled === false`, "the menu taking a choice again");
     await app.evaluate(`document.querySelector(${JSON.stringify(INSPECTOR)}).focus()`);
-    await app.evaluate(`document.getElementById("in-page").remove()`);
+    await systems();
     await app.key(INSPECTOR, UNDO);
     await app.until(`document.querySelector("${UNSAVED}") === null`, "the choice undone");
     // The head is drawn again at the next commit, since nothing is unsaved, and the keyboard stays on its menu.
@@ -695,7 +697,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
   it("keeps an open menu where the daemon refuses a read of the file, and says the refusal in the file's place once the menu closed (S16, S21)", async () => {
     await open(TEAM);
     await says(READS, false);
-    await app.evaluate(`(() => { const form = document.createElement("style"); form.id = "in-page"; form.textContent = "#files .draft-choices select, #files .draft-choices select::picker(select) { appearance: base-select; }"; document.head.append(form); })()`);
+    const systems = await menuInPage(app, "#files .draft-choices select");
     await holdAsks();
     await releaseAsks();
     await app.click(INSPECTOR);
@@ -713,7 +715,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
       await app.until(`document.querySelector("#files .file-refused")?.textContent.includes("is gone") && document.querySelector(${JSON.stringify(INSPECTOR)}) === null`, "the refusal in the file's place");
     } finally {
       renameSync(`${item.worktree}.away`, item.worktree);
-      await app.evaluate(`document.getElementById("in-page").remove()`);
+      await systems();
     }
     await app.click("#files .files-bar button");
     await says(READS, false);
