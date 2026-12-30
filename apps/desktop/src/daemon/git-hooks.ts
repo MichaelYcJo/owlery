@@ -53,7 +53,7 @@ const CONFIGURATION_BYTES = 64 * 1024 * 1024;
 /** What git is asked for the names of the hooks a configuration names: every setting it reads in the folder, each after the file that holds it. */
 export const CONFIG_OF_HOOKS = ["config", "--null", "--show-origin", "--list"];
 
-/** How many readings of a configuration are kept, the oldest given up first. One is kept for each folder that holds a `.git` file, and each environment of git. */
+/** How many readings of a configuration are kept, the oldest given up first. One is kept for each repository or worktree a `.git` file names, and each environment of git. */
 const KEPT_READINGS = 256;
 
 /** The files git's configuration of the machine stands in, by where git was installed. One that stands elsewhere is watched from the first reading that takes a setting from it. */
@@ -238,7 +238,7 @@ interface Reading {
   stood: string[] | null;
 }
 
-/** The last readings, each by its folder, the repository there and its environment of git, and by that environment alone where it names no repository. */
+/** The last readings, each by the git directories of its repository, null where git has none, and its environment of git. */
 const readings = new Map<string, Reading>();
 
 /** What each file is now, as a text that differs wherever it was written, replaced, made or removed. */
@@ -252,16 +252,15 @@ const standing = (stats: readonly (BigIntStats | null)[]): string[] => stats.map
  * asks, and of the time each of them is read at. A reading is taken again only
  * where each of these is the same:
  *
- * - the folder is the same, and its own `.git` file, read each time, names the
- *   same git directories. Where the folder holds no such file, or the
- *   environment names another repository, what git finds is not known here,
- *   and each call reads anew. An environment whose `GIT_DIR` is the null
- *   device has no repository, wherever the folder stands;
+ * - the folder's own `.git` file, read each time, names the same git
+ *   directories. Where the folder holds no such file, or the environment names
+ *   a repository, what git finds is not known here, and each call reads anew.
+ *   With the null device as its `GIT_DIR`, git has no repository, wherever the
+ *   folder stands;
  * - the environment is the same;
- * - each file is what it was, and the reading saw it whole: it was the same
- *   before git began to read as after, and was last written before that. A
- *   reading that names a file no reading there named before was not preceded
- *   by a look at it, so the next one is the first that is kept.
+ * - each file is what it was, and was the same after git read as before it
+ *   began. A reading that names a file no reading there named before had no
+ *   look at it first, so the next one is the first that is kept.
  *
  * A hook that comes into a file after the look, and before the git the names
  * are for starts, runs at that one git.
@@ -270,19 +269,17 @@ function* namesAt(folder: string, repository: Repository | null, env: NodeJS.Pro
   const alone = env.GIT_DIR === devNull;
   if (env.GIT_COMMON_DIR !== undefined || (!alone && (env.GIT_DIR !== undefined || repository === null))) return readListing(yield* take(configurationOf(folder, env)), folder, env.HOME).names;
   const read = alone ? null : repository;
-  const key = JSON.stringify([alone ? null : folder, read?.own, read?.common, configuredBy(env)]);
+  const key = JSON.stringify([read, configuredBy(env)]);
   const places = placesOf(read, env);
   const held = readings.get(key);
   const known = held?.files ?? places;
   const before = standing(yield* take(statsOf(known)));
   if (held?.stood?.join(" ") === before.join(" ")) return held.names;
-  const began = BigInt(Date.now()) * 1_000_000n;
   const listed = readListing(yield* take(configurationOf(folder, env)), folder, env.HOME);
   const files = [...new Set([...places, ...listed.files])];
-  const stats = yield* take(statsOf(files));
-  const after = standing(stats);
+  const after = standing(yield* take(statsOf(files)));
   const seen = new Map(known.map((file, at) => [file, before[at]]));
-  const whole = listed.whole && files.every((file, at) => isAbsolute(file) && seen.get(file) === after[at] && (stats[at]?.ctimeNs ?? 0n) < began);
+  const whole = listed.whole && files.every((file, at) => isAbsolute(file) && seen.get(file) === after[at]);
   readings.delete(key);
   readings.set(key, { names: listed.names, files, stood: whole ? after : null });
   for (const oldest of readings.keys()) {

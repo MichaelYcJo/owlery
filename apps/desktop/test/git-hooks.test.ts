@@ -12,6 +12,7 @@
 // person's commit, save and push are `hand-commit.test.ts`'s,
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
@@ -300,14 +301,13 @@ describe("the names of the hooks the configuration names", () => {
     return [started.filter((args) => args.join(" ") === CONFIG_OF_HOOKS.join(" ")).length, started.length];
   };
 
-  // A wait that measures time on purpose: a file written in the millisecond git began to read is read again the next time.
+  // A wait that measures time on purpose: a reading that asked only whether a file is older than itself would be kept after it.
   const settled = () => pause(5, "the millisecond a file was written in");
 
   it("are read by one git for the reads of a worktree while its configuration's files stay as they are, and again once one of them, or a file it includes, is written (S9)", async () => {
     const on = item();
     const included = join(on.base, "included");
     git(on.repo, "config", "include.path", included);
-    await settled();
     const read = () => gitText(on.worktree, ["rev-parse", "HEAD"]);
     const reads = async () => (await read(), await read(), await read());
     // The first reading names a file no look came before, so the second is the first that is kept.
@@ -322,8 +322,10 @@ describe("the names of the hooks the configuration names", () => {
     git(on.worktree, "status");
     expect(on.ran()).toEqual(["late"]);
     git(on.repo, "config", "owlery.any", "value");
-    await settled();
     expect(await counted(reads)).toEqual([1, 4]);
+    // A git with no repository reads the configuration of the person and of the machine alone.
+    const none = () => hookEnvironment(on.worktree, { ...process.env, GIT_DIR: devNull });
+    expect(await counted(async () => (await none(), await none(), await none()))).toEqual([1, 1]);
   });
 
   /** Has the configuration of the repository at `folder` name a hook of a commit that notes `name`. */
@@ -406,7 +408,7 @@ describe("the names of the hooks the configuration names", () => {
     const on = item();
     const inside = join(on.worktree, "inside");
     mkdirSync(inside);
-    await settled();
+    await gitText(inside, ["rev-parse", "HEAD"]);
     await gitText(inside, ["rev-parse", "HEAD"]);
     git(inside, "init", "--quiet");
     configures(on, inside, "made");
@@ -414,6 +416,38 @@ describe("the names of the hooks the configuration names", () => {
     expect(on.ran()).toEqual([]);
     git(inside, "commit", "--quiet", "--allow-empty", "-m", "by hand");
     expect(on.ran()).toEqual(["made"]);
+  });
+
+  it("are read anew in a submodule whose `.git` file names another git directory since", async () => {
+    const on = await holding();
+    const other = join(on.base, "other");
+    git(on.base, "init", "--quiet", other);
+    configures(on, other, "swapped");
+    await gitText(on.sub, ["rev-parse", "HEAD"]);
+    await gitText(on.sub, ["rev-parse", "HEAD"]);
+    writeFileSync(join(on.sub, ".git"), `gitdir: ${join(other, ".git")}\n`);
+    await commits(on.sub);
+    expect(on.ran()).toEqual([]);
+    git(on.sub, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["swapped"]);
+  });
+
+  it.each<[string, (on: Item, other: string) => [env: Record<string, string>, file: string]]>([
+    ["the configuration of the repository `GIT_DIR` names", (_, other) => [{ GIT_DIR: join(other, ".git") }, join(other, ".git", "config")]],
+    ["the configuration of the repository `GIT_COMMON_DIR` names", (_, other) => [{ GIT_COMMON_DIR: join(other, ".git") }, join(other, ".git", "config")]],
+    ["a file the environment includes", (on) => [{ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "include.path", GIT_CONFIG_VALUE_0: join(on.base, "given") }, join(on.base, "given")]],
+    ["a file the environment names from the folder on", (on) => [{ GIT_CONFIG_GLOBAL: "from-the-folder" }, join(on.worktree, "from-the-folder")]],
+  ])("are read each time where %s can come to stand unseen", async (_, names) => {
+    const on = item();
+    const other = join(on.base, "other");
+    git(on.base, "init", "--quiet", other);
+    const [env, file] = names(on, other);
+    rmSync(file, { force: true });
+    const given = async () => Object.values((await hookEnvironment(on.worktree, { ...process.env, ...env })) ?? {});
+    await given();
+    expect(await given()).not.toContain("hook.late.enabled");
+    writeFileSync(file, '[hook "late"]\n\tevent = pre-commit\n\tcommand = true\n');
+    expect(await given()).toContain("hook.late.enabled");
   });
 
   it.each<[string, (included: string, later: string) => void]>([
@@ -430,16 +464,13 @@ describe("the names of the hooks the configuration names", () => {
     symlinkSync(first, included);
     git(on.repo, "config", "include.path", included);
     const read = () => gitText(on.worktree, ["rev-parse", "HEAD"]);
-    await settled();
     await read();
     await read();
     git(on.repo, "config", "owlery.any", "value");
-    await settled();
     const hold = holdsOne(on, '[ "$1" = config ]');
     const reading = read();
     await hold.held();
     changes(included, later);
-    await settled();
     hold.goes();
     await reading;
     await commits(on.worktree);
