@@ -260,7 +260,7 @@ describe("the caps on the machine", () => {
   });
 
   it("ends a work item's queued session before its working one at an archive, so the place the working one frees starts none of them, and writes the one entry of the run that ran (scenario 9)", async () => {
-    const { roleAdapter, starts } = noting(1_000);
+    const { roleAdapter, starts } = noting(600_000);
     const { daemon: d, c } = await machined({ roleAdapter });
     c.send({ type: "setCaps", requestId: 1, agents: 1 });
     await c.message("done", (m) => m.requestId === 1);
