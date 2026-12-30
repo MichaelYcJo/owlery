@@ -81,6 +81,10 @@ describe("a person's stop of a chain that waits for the work its build is built 
   it("is judged behind a start the watch makes for the merge of the base, outside the queue of changes, so the chain that started runs on and the stop is refused (S11)", async () => {
     const { c, made, worktree, stop, word, daemon } = await waiting(cleanups);
     const at = head(worktree);
+    // The bring-up starts for no work item whose merge the person keeps.
+    const { store } = daemon["parts"];
+    const given = store.setRoute(1, { route: "whole", destination: "merge" }, "Merge it once it is green.")?.item.routeChange?.at;
+    if (given !== undefined) store.routeWritten(1, given);
     // The start's read of the paths no commit holds, one of its checks.
     const starting = heldGit(cleanups, made.base, `case "$*" in "--no-optional-locks status "*" -z --untracked-files=all") true;; *) false;; esac`);
     const bringsUp = daemon["parts"].chainStart.startBringUp(1, { name: "main", commit: git(made.repo, "rev-parse", "main").trim() });
