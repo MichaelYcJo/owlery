@@ -48,6 +48,12 @@ In `docs/architecture.ko.md:168`, after "`/`에서 시작합니다.":
 
 The release note's sentence is in finding 5.
 
+```aicd
+verdict: fixed d67cd9192
+answer: `git-annex` and `git-lfs` start in the worktree (`git-programs.ts#BY_NAME`), and every other filter starts in the main checkout and gets `%f` as before; the documents are `893d01517`. `git-lfs` is added to the record's one name, because the real 3.6.1 under the settings phase 7 gives stored a pointer of `size 1024` for a file of 5,000 bytes where the main checkout held one of 300: it asks the disk for the size by the name, in its `process` form too. So the sentence of `trail/phases/phase-7.md` that a real store of large files gives what git gives held only where both checkouts held the file alike; at HEAD the whole object is stored. The record's pattern was not taken: `/^\s*git-annex\s/` passes for `git-annex smudge; sh scripts/clean`, which would run the tree again. A command passes only where each word after the program is a name, an option or `%f`, and the program is named alone or by a full path; one under another program, by a relative path, beside a second command or with a variable before it starts in the main checkout, which the nine rows of "starts in the main checkout where a store that opens the file by its name is named" hold. A program named alone is looked up by `PATH` from the main checkout, so a relative folder of `PATH` finds nothing of the worktree, held under both kinds of `sh`. The real `git-annex` 10.20261216 showed one more thing: it puts a link in the place of the worktree's `.git` file, which Owlery then took for no linked worktree, so the hooks ran and its programs started in the worktree; `git-hooks.ts#standsAt` now reads such a link too. With both, the real program stores, lists and commits through the daemon's functions what it does at git by hand, in its `clean` and its `process` form. Four breaks of the fix each turned a case red. The branch that was added replaces no mechanism. Cases that drive another program: none in `apps/desktop/test/git-programs.test.ts`: units of the daemon called in the case's own process, on real git, each awaited
+location: `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/src/daemon/git-hooks.ts`, `docs/architecture.md:168`, `docs/architecture.ko.md:168`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/changelog.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
+
 ### 2. One filter that fails takes away the whole list of changes, where a mere read stores nothing
 
 ```aicd
@@ -99,6 +105,12 @@ A filter of git's configuration did not run, so a file it changes is compared as
 
 The cases are a list with the two files and the words, red against `required` alone; a hunk of `a.md` still refused; and a list that fails where the configuration says `required`. `docs/architecture.md:168` then says "A filter that fails there fails each git that stores or writes a file, with git's words, whether or not the configuration marks it `required`, because git would otherwise store or write the file unchanged and go on. A list of changes is read again as the configuration has it, and says that the filter did not run." The Korean twin: "거기서 실패한 필터는, 설정이 `required`라고 적었든 아니든 파일을 저장하거나 써내는 git을 실패하게 하고 git의 말을 남깁니다. 그러지 않으면 git은 파일을 바꾸지 않은 채 저장하거나 써내고 그대로 나아가기 때문입니다. 변경 목록은 설정이 적은 대로 다시 읽고, 필터가 돌지 않았다고 말합니다." The `chosen` row of `frame/plan.md` on a filter's failure, S35, H6 and `gaps.md:46` state the old fact.
 
+```aicd
+verdict: fixed 9bf314aa1
+answer: a list is read under the rule first, and once more only where git ended with 128 and named a driver whose `required` Owlery alone set. The second read gives git `-c filter.<driver>.required=false` for those drivers and nothing else, so the filter still starts in the main checkout and only its failure is passed over; the case of the list asserts that the main checkout's script ran and the stage's did not. This is not the record's code, which hands a new option through three modules, two of which another work item changes, and which knows a failed filter by git's English words; the driver's name stands in git's words in every language. It gives way at the lists of the Changes tab with the file a list shows, `uncommittedPaths`, the status of a deletion's loss, and the marks of the Files tab, which failed in the same way and which the finding did not name. A staging, whole or by a hunk, a commit, a snapshot, a merge and the making of a worktree keep the rule, and so do a comment on a line and the other reads that `gaps.md` names. A filter that the configuration or the daemon's own environment marks `required` fails the list as before. The Changes tab says it in its bar, in shorter words than the record's and with what to do, and the screenshot run draws it in a view of its own, `filter-failed`. The policy is `893d01517`. Twelve breaks of the fix, nine in the daemon's reads, two in the answer to the window and one in the sentence, each turned a case red. `trail/phases/phase-7.md` holds no sentence this made false. Cases that drive another program: none in `apps/desktop/test/failed-filters.test.ts`, `apps/desktop/test/view-diff.test.ts` and `apps/desktop/test/screenshot-command.test.ts`: units called in the case's own process, on real git, each awaited; none in `apps/desktop/test/daemon-diffs.test.ts`: each request to the daemon is awaited by its answer before the next act; `apps/desktop/test/screenshots-filter.ts` `filter-failed`: the choice of the source stands on the drawn tab, shown reached by the wait for its chooser, and the shot on the sentence and the file's lines, shown reached by the wait for both
+location: `apps/desktop/src/daemon/failed-filters.ts`, `apps/desktop/src/daemon/diff-reads.ts`, `apps/desktop/src/daemon/daemon-diffs.ts`, `apps/desktop/src/daemon/commit-reads.ts`, `apps/desktop/src/daemon/worktree-loss.ts`, `apps/desktop/src/daemon/file-reads.ts`, `apps/desktop/src/renderer/view/diff.ts`, `docs/architecture.md:168`, `docs/architecture.ko.md:168`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
+
 ### 3. A filter that only the new worktree's configuration names still runs the stage's script when Owlery makes the worktree
 
 ```aicd
@@ -120,6 +132,11 @@ And in the Korean twin, after the sentence that ends "메인 체크아웃의 경
 
 ```text
 새 워크트리의 브랜치나 git 디렉터리를 조건으로 거는 include로만 이름을 댄 필터는 예외여서, 워크트리를 만들 때 그 워크트리에서 시작합니다.
+```
+
+```aicd
+verdict: deferred phase 8 of `frame/plan.md`
+answer: the repair goes into phase 8, which rewrites how an include is read, as the coordinator decided. What stands until then is named since `893d01517` in `docs/architecture.md:168` with its Korean twin, in `gaps.md` *Not done* and in the last paragraph but one of `changelog.md`: a filter that an include names for the new worktree alone starts there
 ```
 
 ### 4. In a repository whose git directory stands apart, a filter that is a script of the repository fails at every git of Owlery's in a worktree, and no advice helps
@@ -153,6 +170,12 @@ if (main === null) {
 
 Where the orchestrator puts it off, the release note says that such a repository has to name the script by its full path.
 
+```aicd
+verdict: fixed 30e6c52b3
+answer: where a git directory names no main checkout, `git-hooks.ts#mainOf` asks each repository a person added and takes the one whose git directory it is, by the reading that says what a folder is to git (`standsAt`) in the place of the record's second reading of a `.git` file. The two other kinds of place, a `core.worktree` and a git directory named `.git`, are decided first and as before. The chain command's process keeps no repositories, so there such a program still starts in `/`; the policy and `gaps.md` say so. The case of the unit gives a folder that is gone, another repository's and the right one, and the case of the daemon lists and shows a file through a window's requests; three breaks each turned one red. Cases that drive another program: none in `apps/desktop/test/git-programs.test.ts` and `apps/desktop/test/daemon-diffs.test.ts`: each git and each request is awaited before the next act
+location: `apps/desktop/src/daemon/git-hooks.ts`, `apps/desktop/src/daemon/daemon.ts`, `docs/architecture.md:168`, `docs/architecture.ko.md:168`
+```
+
 ### 5. The release note says more than the tree holds, gives advice that does not work, and names things its reader has not met
 
 ```aicd
@@ -183,6 +206,12 @@ In the place of lines 24 and 25, where findings 1 and 2 are fixed as given:
 ```
 
 "`git-annex` works as before" goes out of the first text where the fix of finding 1 names no program.
+
+```aicd
+verdict: fixed 893d01517
+answer: line 9 and the two lines on a failed filter and on a worktree that is not made are written again. A filter and the main checkout are explained where they first stand, `git-lfs` and `git-annex` are named as working, each other filter that opens a file by its name has a line of its own with what it costs and what to do, and the advice that did not work is gone. The nit's text on a `process` filter stands in `gaps.md`. The finding's search, run again after the last commit, prints in `changelog.md` only the line that says "same result as before", which holds now that it leaves out a filter that asks for a file by its name, and otherwise `trail/rounds/round-10.md`, which quotes the old text
+location: `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/changelog.md`, `agentory/threads/1798318087-what-runs-outside-the-sandbox-was-seen/gaps.md`
+```
 
 ## Confirmations
 
