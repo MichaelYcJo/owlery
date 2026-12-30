@@ -9,7 +9,10 @@
 //
 // `holdRows` has the rows come late on a machine of any speed: it keeps from
 // the page what the daemon read of the branch's workflow, and `letRowsIn` gives
-// it with the next refresh, as the daemon's next lists carry it.
+// it with the next refresh, as the daemon's next lists carry it. The daemon's
+// lists come as `ready` to a window that connects and as `inbox` from then on,
+// so both are read without it: a page's `ready` can come after the case has
+// begun to hold the rows, and it drops a refresh pressed before that.
 import { expect } from "vitest";
 import { type BuiltApp, FRAMES_PAST } from "./built-app";
 import { pressRefresh } from "./refresh-press";
@@ -29,7 +32,7 @@ export async function holdRows(app: BuiltApp): Promise<void> {
       const text = read.get.call(this);
       if (!window.__rowsHeld || typeof text !== "string" || !(this.target instanceof WebSocket)) return text;
       const message = JSON.parse(text);
-      if (message.type !== "inbox") return text;
+      if (message.type !== "ready" && message.type !== "inbox") return text;
       for (const workItem of message.workItems) delete workItem.workflow;
       return JSON.stringify(message);
     } });
