@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lines, REPLY_ESC, replay, SECOND_PROMPT, sessionLog, TOOL_ESC } from "./interrupted-turn";
 import { type ServerMessage } from "../src/shared/protocol";
-import { NO_STATE, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, logged, paneWorkWorld } from "./daemon-run";
+import { NO_STATE, NO_MARKS, cleanups, daemon, client, daemonWithWorkItem, logged, paneWorkWorld, settled } from "./daemon-run";
 import { world } from "./worlds";
 import { START, repository, inboxes, stateOf } from "./daemon-inbox-cases";
+import { heldSilence } from "./held-silence";
 import { runs } from "./repositories";
 import { watchArmed } from "./session-log-watch";
 import { pause, until } from "./waits";
@@ -269,14 +270,15 @@ describe("the inbox", () => {
   });
 
   it.each(["SessionStart", "SubagentStop"])("never calls a pane waiting by silence once an event arrived under its id: %s, though it leaves no state", async (hook) => {
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { ...SILENT, silentStartMs: 200, readyWaitMs: 5000 });
+    const silence = heldSilence(cleanups);
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { ...SILENT, ...silence.options, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
     d.agentEvent(session.id, hook, {});
-    // A wait that measures time on purpose: the silent start passes within it, and a pane that had an event is never called waiting.
-    await pause(450, "the silent start");
+    silence.passes();
+    await settled(c);
     expect((await (await client(url)).message("ready")).sessions).toEqual([session]);
     // The one inbox is the pane's start.
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null]);
@@ -329,14 +331,15 @@ describe("the inbox", () => {
   });
 
   it("never calls a pane waiting whose process exited before the time passed", async () => {
-    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), silentStartMs: 300, readyWaitMs: 5000 });
+    const silence = heldSilence(cleanups);
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), ...silence.options, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
     await c.message("exit");
-    // A wait that measures time on purpose: the silent start passes within it, and a pane whose process exited is never called waiting.
-    await pause(550, "the silent start");
+    silence.passes();
+    await settled(c);
     expect((await (await client(url)).message("ready")).sessions).toEqual([{ ...session, alive: false }]);
     // One inbox for the pane's start and one for its end.
     expect(inboxes(c).map((m) => stateOf(m, session.id))).toEqual([null, null]);
@@ -344,7 +347,8 @@ describe("the inbox", () => {
 
   it("sends nothing for the silence of a pane a client closed before the time passed", async () => {
     // The pane's shell ignores the signal a close sends, so its end does not come before the time passes.
-    const { url } = await daemonWithWorkItem(paneWork, { commandFor: deaf, silentStartMs: 200, readyWaitMs: 5000 });
+    const silence = heldSilence(cleanups);
+    const { url } = await daemonWithWorkItem(paneWork, { commandFor: deaf, ...silence.options, readyWaitMs: 5000 });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -352,18 +356,19 @@ describe("the inbox", () => {
     const pid = await deafened(c, session.id);
     c.send({ type: "close", id: session.id });
     await c.message("inbox", (m) => m.sessions.length === 0);
-    // A slow machine can take the pane's silence before the close, which sends an inbox of its own, so the case counts from the close on.
-    const closed = inboxes(c).length;
-    // A wait that measures time on purpose: an inbox for the silence of the closed pane would have come within it.
-    await pause(450, "no inbox for the closed pane's silence");
-    expect([runs(pid), inboxes(c).length, inboxes(c).at(-1)?.sessions]).toEqual([true, closed, []]);
+    silence.passes();
+    await settled(c);
+    expect(runs(pid)).toBe(true);
+    // One inbox for the pane's start and one for its close, which lists no pane.
+    expect(inboxes(c).map((m) => m.sessions.map((s) => s.state))).toEqual([[null], []]);
     expect((await (await client(url)).message("ready")).sessions).toEqual([]);
   });
 
   it("calls no pane waiting after the daemon closed, though the pane's process outlives the close", async () => {
     let read = 0;
     // The shell ignores the signal here too.
-    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: deaf, silentStartMs: 150, now: () => ++read });
+    const silence = heldSilence(cleanups);
+    const { daemon: d, url } = await daemonWithWorkItem(paneWork, { commandFor: deaf, ...silence.options, now: () => ++read });
     const c = await client(url);
     await c.message("ready");
     c.send({ ...START, kind: "claude", requestId: 1, workItemId: 1 });
@@ -371,8 +376,7 @@ describe("the inbox", () => {
     const pid = await deafened(c, session.id);
     await d.close();
     const before = read;
-    // A wait that measures time on purpose: a silence called after the close would have read the clock within it.
-    await pause(400, "no silence after the close");
+    silence.passes();
     // A silence that is called reads the clock for the state's time.
     expect([runs(pid), read]).toEqual([true, before]);
   });
