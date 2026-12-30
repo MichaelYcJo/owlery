@@ -519,7 +519,7 @@ export const includesByWorktree = (folder: string, env: NodeJS.ProcessEnv = proc
 /** Each file that git's configuration comes from in the repository a folder stands in, or in a worktree of it, and each file it would include, as `Named.sources` has them. It throws as `hookEnvironment` does. */
 export const configurationSources = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<string[]> => waited(sourcesAt(folder, env), bounds);
 
-/** The `PATH` by which a program that starts in the folder is found, with each folder it names by a relative path as the one of the main checkout, read with no turn of the event loop. */
+/** The `PATH` by which a program that starts in the folder is found, with each folder it names by a relative path as `git-programs.ts#leadingNowhere` has it, read with no turn of the event loop. */
 export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefined => atOnce(pathOf(folder, env));
 
 /**
