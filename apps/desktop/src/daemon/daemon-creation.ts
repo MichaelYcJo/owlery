@@ -39,7 +39,6 @@ import type { Held, RepositoryStore } from "./repositories";
 import { commandFrom, keptIn } from "./setup-command";
 import { recordIssue } from "./stages-before-build";
 import type { BaseFetches } from "./worktree-bases";
-import { withoutHooks } from "./git-hooks";
 import { closed, git } from "./worktree-git";
 import { removeBranch, removeWorktree } from "./worktree-loss";
 import { repositoryOf } from "./worktree-repository";
@@ -76,7 +75,7 @@ async function undoCreation(place: Worktree, owned: string | null, number: numbe
         return left;
       }
     }
-    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, { env: await withoutHooks(place.repo) });
+    const said = owned === null ? null : await removeBranch(place.repo, owned, configLimitMs, { hooks: "none" });
     if (said !== null) console.error(said);
   } catch (undo) {
     console.error(`the creation from issue #${String(number)} was not undone: ${undo instanceof Error ? undo.message : String(undo)}`);

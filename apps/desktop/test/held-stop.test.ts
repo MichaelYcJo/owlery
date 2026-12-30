@@ -1,0 +1,168 @@
+// layer: process
+// The end of a process whose thread a call holds once its stop has begun
+// (`src/daemon/held-stop.ts`), and what the process had started, listed and
+// ended from outside that thread (`src/daemon/daemon-children.ts`). Each case
+// of the first runs `held-stop-process.ts`, whose thread stands in the open of
+// a named pipe nobody writes to. The built daemon held so is
+// `daemon-stop-hangs.test.ts`'s, and what the second thread does with a
+// reading that gives nothing `stop-limit.test.ts`'s.
+import { execFileSync, spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { childrenOf, deletesFiles, endChildren } from "../src/daemon/daemon-children";
+import { HELD_TIMES, type HeldTimes } from "../src/daemon/held-stop";
+import type { HeldCase } from "./held-stop-process";
+import { ownPath } from "./own-repository";
+import { removeFolder } from "./remove-folder";
+import { runs } from "./repositories";
+import { standIn } from "./stand-ins";
+import { pause, until } from "./waits";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const made = (): string => mkdtempSync(join(tmpdir(), "owlery-held-stop-"));
+const folder = (): string => {
+  const base = made();
+  cleanups.push(() => removeFolder(base));
+  return base;
+};
+
+/** The two scripts the cases run, bundled once for the file. */
+let [stops, thread] = ["", ""];
+beforeAll(async () => {
+  const base = made();
+  [stops, thread] = [join(base, "held-stop-process.js"), join(base, "held-stop.js")];
+  const entries = [[ownPath("apps/desktop/test/held-stop-process.ts", __filename), stops], [ownPath("apps/desktop/src/daemon/held-stop-main.ts", __filename), thread]] as const;
+  for (const [entry, outfile] of entries) await build({ entryPoints: [entry], outfile, bundle: true, platform: "node", format: "cjs", logLevel: "error" });
+  return () => removeFolder(base);
+});
+
+/** The thread's times of a case, short, whose latest one no case comes to where it names none. */
+const SHORT: HeldTimes = { endMs: 600, deletedWaitMs: 400, latestMs: 60_000, lookMs: 50 };
+
+/** Ends each process of the ids that still runs, at the case's end. */
+const endsLater = (pids: () => readonly number[]): void => {
+  cleanups.push(() => {
+    for (const pid of pids()) if (runs(pid)) process.kill(pid, "SIGKILL");
+  });
+};
+
+/** A program that does `body`, notes its id and sleeps, with that id once the file `noted` holds it. */
+function sleeping(base: string, name: string, body = ":"): { file: string; noted: string; pid: () => number | undefined } {
+  const [file, noted] = [join(base, name), join(base, `${name.replaceAll("/", "-")}.pid`)];
+  standIn(file, `${body}\necho $$ > '${noted}.part'\nmv '${noted}.part' '${noted}'\nexec sleep 120`);
+  const pid = (): number | undefined => (existsSync(noted) ? Number(readFileSync(noted, "utf8")) || undefined : undefined);
+  endsLater(() => [pid()].flatMap((one) => one ?? []));
+  return { file, noted, pid };
+}
+
+/** A process that stops as the case has it, with its output in a file as the daemon's log is. */
+function stopping(base: string, given: Partial<HeldCase>) {
+  const [pipe, log] = [join(base, "pipe"), join(base, "log")];
+  execFileSync("mkfifo", [pipe]);
+  const out = openSync(log, "a");
+  const child = spawn(process.execPath, [stops, JSON.stringify({ thread, times: SHORT, programs: [], after: [], step: "holds", pipe, ...given } satisfies HeldCase)], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", out, out] });
+  closeSync(out);
+  cleanups.push(() => void child.kill("SIGKILL"));
+  let over = false;
+  const ended = new Promise<[number | null, NodeJS.Signals | null]>((resolve) => child.once("exit", (code, signal) => ((over = true), resolve([code, signal]))));
+  const lines = (): string[] => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
+  return { child, ended, over: () => over, lines };
+}
+
+describe("a stop that began and whose thread a call then holds", () => {
+  it("ends the process with what it had started, a program that ignores SIGTERM and one of a group a program leads among them, leaves a git that removes a worktree to itself, and names the programs alone in one line of the log (S21, S22, S25)", async () => {
+    const base = folder();
+    const inGroup = sleeping(base, "in-group");
+    const leader = sleeping(base, "leader", `'${inGroup.file}' &`);
+    const deaf = sleeping(base, "a-deaf-one", "trap '' TERM");
+    const removes = join(base, "bin", "git");
+    mkdirSync(join(base, "bin"));
+    standIn(removes, `while [ -e "$0" ]; do sleep 0.05; done`);
+    const programs = [{ file: leader.file, args: ["--title", "a secret"], leads: true }, { file: deaf.file, args: [], leads: false }, { file: removes, args: ["worktree", "remove", join(base, "a tree")], leads: true }];
+    // The git runs on past the latest time, which ends the process beside it.
+    const { ended, lines } = stopping(base, { programs, after: [inGroup, leader, deaf].map(({ noted }) => noted), times: { ...SHORT, latestMs: 1500 } });
+    expect(await ended).toEqual([null, "SIGKILL"]);
+    const [started = "", ...said] = lines();
+    const [ledBy, deafOne, git] = started.split(" ").slice(1).map(Number) as [number, number, number];
+    endsLater(() => [git]);
+    expect([ledBy, deafOne]).toEqual([leader.pid(), deaf.pid()]);
+    await until(() => ([inGroup.pid()!, ledBy, deafOne].some(runs) ? undefined : true), "the end of what the process had started");
+    expect(runs(git)).toBe(true);
+    // The system names a script by the shell or the program it became.
+    expect(said).toEqual([expect.stringMatching(/^the stop of owlery daemon \d+ was cut \d+\.\d s after it began, since a call held the daemon's thread, and ended sleep, at \S+Z$/u)]);
+  });
+
+  it("waits for a git that removes a worktree, and ends the process once that one has ended (S23)", async () => {
+    const base = folder();
+    const [go, removes] = [join(base, "go"), join(base, "git")];
+    standIn(removes, `while [ ! -e '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    const { ended, over, lines } = stopping(base, { programs: [{ file: removes, args: ["worktree", "remove", "x"], leads: true }] });
+    const git = await until(() => Number(lines()[0]?.split(" ")[1]) || undefined, "the git that removes");
+    endsLater(() => [git]);
+    // A wait that measures time on purpose: the thread's end passes twice within it, and the process stands while git deletes.
+    await pause(2 * SHORT.endMs, "the thread's end passed by a deletion");
+    expect([over(), runs(git)]).toEqual([false, true]);
+    writeFileSync(go, "");
+    expect(await ended).toEqual([null, "SIGKILL"]);
+    expect(lines().slice(1)).toEqual([expect.stringMatching(/since a call held the daemon's thread, at \S+Z$/u)]);
+  });
+});
+
+describe("a stop that ends by itself beside the second thread", () => {
+  it("keeps its exit code, and the thread writes nothing (S24)", async () => {
+    const { ended, lines } = stopping(folder(), { step: "ends", times: HELD_TIMES });
+    expect(await ended).toEqual([7, null]);
+    expect(lines()).toEqual(["started "]);
+  });
+
+  it("goes on where the thread cannot start, and the log says so with no path", async () => {
+    const { ended, lines } = stopping(folder(), { step: "ends once a line is logged", thread: join(folder(), "none.js") });
+    expect(await ended).toEqual([7, null]);
+    expect(lines().slice(1)).toEqual([expect.stringMatching(/^the stop of owlery daemon \d+ has no second thread, so a call that holds the daemon's thread holds the stop \([A-Z_]+\), at \S+Z$/u)]);
+  });
+});
+
+describe("what a process has started", () => {
+  it("holds its own children alone, without the reading's, and is ended with what starts in the second after SIGTERM", async () => {
+    const base = folder();
+    const [first, later] = [sleeping(base, "first"), sleeping(base, "later")];
+    const starts = ({ file }: { file: string }): number => {
+      const { pid } = spawn(file, [], { stdio: "ignore" });
+      return pid!;
+    };
+    const one = starts(first);
+    await until(first.pid, "the first program");
+    const listed = await childrenOf(process.pid);
+    expect(listed!.filter(({ pid }) => pid === one)).toEqual([{ pid: one, leads: false, name: "sleep", deletes: false }]);
+    expect(listed!.map(({ name }) => name)).not.toContain("ps");
+    let other = 0;
+    const names = await endChildren([{ pid: one, leads: false, name: "sleep", deletes: false }], async () => {
+      other = starts(later);
+      await until(later.pid, "the later program");
+      return (await childrenOf(process.pid))!.filter(({ pid }) => pid === other);
+    });
+    expect(names).toEqual(["sleep"]);
+    await until(() => ([one, other].some(runs) ? undefined : true), "the end of both");
+  });
+
+  it.each<[string, string, boolean]>([
+    ["git", "git worktree remove --force /a/tree", true],
+    ["git", "/Applications/A name.app/Contents/usr/bin/git worktree add --quiet /a/tree main", true],
+    ["git", "git -c core.fsmonitor=false worktree remove x", true],
+    ["bash", "/bin/sh /a name/bin/git worktree remove x", true],
+    ["git", "git worktree list --porcelain", false],
+    ["git", "git commit -m git worktree remove", false],
+    ["git", "git check-ignore /usr/bin/git worktree remove", false],
+    ["zsh", "/bin/zsh -l -i -c /usr/bin/git worktree remove x", false],
+    ["claude", "claude -p run git worktree remove x", false],
+  ])("reads whether %s, run as `%s`, deletes a worktree's files: %s", (name, command, deletes) => {
+    expect(deletesFiles(name, command)).toBe(deletes);
+  });
+});

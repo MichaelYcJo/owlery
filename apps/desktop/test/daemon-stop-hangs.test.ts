@@ -3,13 +3,15 @@
 // not answer: the ignore file of the repository's configuration is a named
 // pipe nobody writes to, so the `git check-ignore` of a push waits on it for
 // good (issue #2156). A stand-in before the real git hangs where a case says
-// which command does. Each case starts the daemon by the app's own
+// which command does. A call that holds the daemon's thread is a git of a
+// settle's plan, or a look at a pipe that stands where the daemon keeps a
+// file. Each case starts the daemon by the app's own
 // `ensureDaemon` and stops it by the app's own `stopDaemon` or by a signal,
 // and starts the next one on the same run folder. The limit of the stop alone
 // is `stop-limit.test.ts`'s, and what the daemon's close leaves of each act
 // `daemon-stop-reads.test.ts`'s.
 import { execFileSync } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
@@ -165,29 +167,48 @@ describe("a stop of the built daemon over a git that no step of it waits for", (
 });
 
 describe("a stop of the built daemon over what it cannot end by itself", () => {
+  it("ends the process where a git of a settle's plan holds the daemon's thread once the stop began, with that git, says so in the log, and leaves the folder to the next daemon (S21, S22, S25)", async () => {
+    const stood = await pushing();
+    const [armed, stops] = [join(stood.base, "armed"), join(stood.runDir, "daemon.json")];
+    const path = process.env.PATH;
+    // The plan's first git, which the daemon waits for with its thread free, ends once the stop took `daemon.json` away. The next one reads the plan's commit, holds the thread (`src/daemon/settle.ts#git`) and never ends.
+    const reads = gitThat(cleanups, stood.base, `[ -e '${armed}' ] && case "$*" in "rev-parse --is-inside-work-tree"|*"^{commit}") true ;; *) false ;; esac`, `[ "$2" != --is-inside-work-tree ] || { while [ -e '${stops}' ]; do sleep 0.05; done; exit 0; }`);
+    const first = await stood.started();
+    process.env.PATH = path;
+    const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
+    await c.message("ready");
+    writeFileSync(armed, "");
+    c.send({ type: "planSettle", requestId: 1, id: 1 });
+    await until(() => childrenOf(first.pid, "--is-inside-work-tree")[0], "the plan's first git");
+    const began = performance.now();
+    await stopDaemon(stood.runDir);
+    recordReading("the milliseconds the app's stop of a daemon took whose thread a git held", performance.now() - began);
+    expect(alive(first.pid)).toBe(false);
+    expect(await reads.ended()).toBe(1);
+    // The stand-in has become the program that sleeps.
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, since a call held the daemon's thread, and ended ([\\w.-]+, )*sleep(, [\\w.-]+)*, at \\S+Z$`, "u"))]);
+    const next = await stood.started();
+    expect(await answers(next)).toBe(true);
+  }, 2 * CASE_MS);
+
   it("ends the process at the stop's limit while an archive still writes its store, says so in the log, and the next daemon removes the half-written store and lists the work item as not archived, its folder standing (S8, S12, S15)", async () => {
     const stood = await pushing();
     writeFileSync(join(stood.worktree, "staged.txt"), "staged\n");
     git(stood.worktree, "add", "staged.txt");
     const path = process.env.PATH;
-    // The daemon reads this file of the worktree's git directory itself before each git there (`src/daemon/git-hooks.ts`). A pipe nobody writes to takes its place once the archive's read of the staged file ended, so the read before the archive's next git never ends, and no part of the daemon names it to the stop.
-    const pointer = join(git(stood.worktree, "rev-parse", "--absolute-git-dir").trim(), "commondir");
-    const common = readFileSync(pointer, "utf8");
-    gitThat(cleanups, stood.base, '[ "$1" = cat-file ] && [ "$2" = blob ]', `rm '${pointer}'; mkfifo '${pointer}'; exit 0`);
+    const store = join(stood.runDir, ARCHIVES_FOLDER, "1");
+    // The daemon writes the staged file itself once git printed it. A pipe nobody reads stands at its path in the store by then, so the write never ends, and no part of the daemon names it to the stop.
+    gitThat(cleanups, stood.base, '[ "$1" = cat-file ] && [ "$2" = blob ]', `mkfifo '${join(store, "staged", "0")}'; exit 0`);
     const first = await stood.started();
     process.env.PATH = path;
     const c = await client(`ws://127.0.0.1:${String(first.port)}`, first.token);
     await c.message("ready");
     const plan = await archivePlanOf(c, 1);
     c.send({ type: "archiveWorkItem", requestId: 1, id: 1, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } });
-    const store = join(stood.runDir, ARCHIVES_FOLDER, "1");
     await until(() => (existsSync(join(store, "staged", "0")) ? true : undefined), "the staged file in the archive's store");
     await stopDaemon(stood.runDir);
     expect([alive(first.pid), existsSync(store)]).toEqual([false, true]);
-    rmSync(pointer);
-    writeFileSync(pointer, common);
-    // A git that began before the pipe stood reads it too, and is ended by its name.
-    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} (ended git [a-z-]+(, git [a-z-]+)* and )?was cut 1\\d\\.\\d s after it began, with work it cannot name still under way, at \\S+Z$`, "u"))]);
+    expect(stood.stopLines()).toEqual([expect.stringMatching(new RegExp(`^the stop of owlery daemon ${String(first.pid)} was cut 1\\d\\.\\d s after it began, with work it cannot name still under way, at \\S+Z$`, "u"))]);
     const next = await stood.started();
     const later = await client(`ws://127.0.0.1:${String(next.port)}`, next.token);
     expect(await later.message("ready")).toMatchObject({ workItems: [{ id: 1 }], archived: [] });

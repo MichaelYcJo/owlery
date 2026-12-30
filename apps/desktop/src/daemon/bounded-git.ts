@@ -1,10 +1,11 @@
-// The start of a git under a limit, for the gits of the daemon's process
-// which can start a program of the person's repository: a hook, a clean
-// filter, a merge driver or a file system monitor. A push
-// (`github.ts#runProcess`), a fetch (`worktree-bases.ts`) and a snapshot
-// (`worktree-snapshot.ts`) have starts and limits of their own. Git waits for such a
-// program for as long as it runs, so what waits for git needs an end of its
-// own. `execGit` runs one git and gives what `execFile` gives of it, and
+// The start of a git of the daemon's process under a limit. Git waits for as
+// long as a folder that does not answer holds it, or a program it starts runs:
+// a hook, a clean filter, a merge driver or a file system monitor. So what
+// waits for git needs an end of its own. A git of the daemon's starts here or
+// in a module that has an end of its own for it, as a push, a fetch and a
+// snapshot do, but for those of a settle's plan and of a release's records
+// (`settle.ts#git`, `earlier-releases.ts#git`), which hold the daemon's thread
+// until they end (#2156). `execGit` runs one git and gives what `execFile` gives of it, and
 // `gitWith` one with a text on its input, as its exit code and what it printed.
 // `commitRunner` runs the commands of one act under one limit and the
 // caller's signal, and says whether git was ended. Each git is under way for
@@ -12,7 +13,7 @@
 // one that deletes a worktree's files.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import { HooksUnread, hookEnvironment } from "./git-hooks";
+import { HooksUnread, hookEnvironment, withoutHooks } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { commandAt, namingPointers } from "./submodule-pointers";
 import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
@@ -58,8 +59,8 @@ export interface CommitBounds {
   holds?: (folder: string) => Promise<string | null>;
   /** The environment of each git the runner starts. A person's own commit from the view runs with the `PATH` of their login shell (`hand-commit.ts`), and every commit of Owlery's with the daemon's environment. */
   env?: Record<string, string>;
-  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, and `of` the worktree a git that starts elsewhere enters, whose environment it then has. */
-  hooks?: "kept" | { of: string };
+  /** Which hooks of the repository the git runs where it is not the folder it starts in that says so (`git-hooks.ts`): `kept` for the one git of an act that runs them in a linked worktree too, `none` for one that takes back or puts back what Owlery made and runs them nowhere, and `of` the worktree a git that starts elsewhere enters, whose environment it then has. */
+  hooks?: "kept" | "none" | { of: string };
 }
 
 /** What one git run under a commit's bounds gave: its exit code, null where a signal ended it or it was not started; what it printed; and why it was ended, or null where it was not. */
@@ -77,7 +78,7 @@ export function commandOf(args: readonly string[]): string {
 }
 
 /** The sentence, without its period, that says a git was ended at its limit. */
-const overdue = (args: readonly string[], limitMs: number): string => `${commandOf(args)} did not end in ${String(limitMs / 1000)} seconds and was ended`;
+export const overdue = (args: readonly string[], limitMs: number): string => `${commandOf(args)} did not end in ${String(limitMs / 1000)} seconds and was ended`;
 
 /** The sentence, without its period, that says a git the daemon's close ended was ended, for the `aborted` of an act that is no commit. */
 export const endedAtClose = (args: readonly string[]): string => `${commandOf(args)} was ended as Owlery's daemon closed`;
@@ -121,8 +122,9 @@ const unstarted = (said: string, ended: string | null, code: number | null): Ove
  */
 async function environmentOf(args: readonly string[], options: Pick<Start, "cwd" | "env" | "waitMs" | "overdue" | "ended" | "aborted" | "hooks">): Promise<{ env: NodeJS.ProcessEnv | undefined } | { over: Over }> {
   if (options.hooks === "kept") return { env: options.env };
+  const bounds = { limitMs: options.waitMs, ended: options.ended };
   try {
-    return { env: await hookEnvironment(options.hooks?.of ?? options.cwd, options.env, { limitMs: options.waitMs, ended: options.ended }) };
+    return { env: options.hooks === "none" ? await withoutHooks(options.cwd, bounds, options.env) : await hookEnvironment(options.hooks?.of ?? options.cwd, options.env, bounds) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     if (error.by === "close") return { over: unstarted("", endedAtClose(args), null) };

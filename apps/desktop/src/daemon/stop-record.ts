@@ -1,5 +1,6 @@
 // The lines the daemon writes to its log of how a daemon ended: one when it
-// stops, one where the stop ended what still ran, and one when it starts on
+// stops, one where the stop ended what still ran or its process was ended
+// with a call holding its thread, and one when it starts on
 // the `daemon.json` of a daemon that ended without stopping. The daemon's standard output is `daemon.log` of the run
 // folder (src/main/daemon-client.ts, `ensureDaemon`), and src/daemon/main.ts
 // writes the lines there. Each holds process ids, a time, a cause and
@@ -40,6 +41,23 @@ export function stopLimitLine(pid: number, at: Date, { stopped, cut }: { stopped
   const ended = stopped.length === 0 ? [] : [`ended ${stopped.join(", ")}`];
   const over = cut === null ? [] : [`was cut ${(cut.afterMs / 1000).toFixed(1)} s after it began, with ${cut.still.length === 0 ? "work it cannot name" : cut.still.join(", ")} still under way`];
   return `the stop of owlery daemon ${String(pid)} ${[...ended, ...over].join(" and ")}, at ${at.toISOString()}`;
+}
+
+/**
+ * The line of a stop whose process its second thread ended, since a call held
+ * the daemon's own (`held-stop.ts#endHeld`): how long after its beginning, and
+ * the programs that were ended with it, by the names the system keeps of them,
+ * which hold no argument and no path. `ended` is null where `/bin/ps` did not
+ * give what the process had started.
+ */
+export function heldStopLine(pid: number, at: Date, { afterMs, ended }: { afterMs: number; ended: readonly string[] | null }): string {
+  const also = ended === null ? " with what it had started not read," : ended.length === 0 ? "" : ` and ended ${ended.join(", ")},`;
+  return `the stop of owlery daemon ${String(pid)} was cut ${(afterMs / 1000).toFixed(1)} s after it began, since a call held the daemon's thread,${also} at ${at.toISOString()}`;
+}
+
+/** The line of a stop whose second thread did not start, with the name of why. */
+export function heldUnstartedLine(pid: number, at: Date, why: string): string {
+  return `the stop of owlery daemon ${String(pid)} has no second thread, so a call that holds the daemon's thread holds the stop (${why}), at ${at.toISOString()}`;
 }
 
 /**

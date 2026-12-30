@@ -11,16 +11,17 @@
 // process whose stop ends by itself first kills each git and `gh` it can name
 // that nothing of the stop waited for, such as one of a settle's plan.
 //
-// Each time is counted by the process's own timers, so a call that holds its
-// thread, as a look at a folder the system does not answer for, holds the
-// stop too.
+// Each of these times is counted by the timers of the process's own thread,
+// which do not run while a call holds that thread, as a look at a folder the
+// system does not answer for. A second thread, which the stop starts before
+// its first step, ends the process then (`held-stop.ts`).
 import { stopLimitLine } from "./stop-record";
 import { killUnderWay, namesUnderWay, sinceDeletion, stoppedNames } from "./under-way";
 
 /** How long, in milliseconds, after the acts that write were given their time the reads that still run are ended. */
 export const READS_WAIT_MS = 2000;
 
-/** How long, in milliseconds, after it began a stop ends the process at the latest, where no git deletes a worktree's files and no call holds the process's thread. The app waits longer for the process to be gone (`src/main/daemon-client.ts#STOP_WAIT_MS`). */
+/** How long, in milliseconds, after it began a stop ends the process at the latest, where no git deletes a worktree's files. Where a call holds the process's thread then, the stop's second thread ends it later (`held-stop.ts#HELD_TIMES`). The app waits longer for the process to be gone (`src/main/daemon-client.ts#STOP_WAIT_MS`). */
 export const STOP_LIMIT_MS = 10_000;
 
 /** How long, in milliseconds, after a git that deletes has ended its act has to store what became of it. */
@@ -48,6 +49,8 @@ export interface StopUses {
   kill?: () => void;
   /** Whether a file request is under way that `exit` would wait for. */
   filesAtWork?: () => boolean;
+  /** Starts the thread that ends the process where a call holds this one (`held-stop.ts#startHeldStop`), before the first step. Without it nothing does. */
+  held?: () => void;
   limitMs?: number;
   deletedWaitMs?: number;
 }
@@ -68,6 +71,7 @@ export interface StopUses {
 export async function stopWithin(steps: () => Promise<void>, code: number, uses: StopUses): Promise<void> {
   const { log, exit = (with_) => process.exit(with_), kill = () => process.kill(process.pid, "SIGKILL"), filesAtWork = threadsAtWork, limitMs = STOP_LIMIT_MS, deletedWaitMs = DELETED_WAIT_MS } = uses;
   const began = performance.now();
+  uses.held?.();
   const tells = (cutAfterMs: number | null): void => {
     const stopped = stoppedNames();
     if (stopped.length > 0 || cutAfterMs !== null) log(stopLimitLine(process.pid, new Date(), { stopped, cut: cutAfterMs === null ? null : { afterMs: cutAfterMs, still: namesUnderWay() } }));

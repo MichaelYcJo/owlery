@@ -41,15 +41,16 @@
 // by its name, through git's environment, which stands over each file of the
 // configuration. The names are read with one `git config`, and kept, as
 // `namesAt` states. Where git cannot read the configuration, no git starts,
-// and the caller is given git's words. While it runs, that `git config` is
-// under way for the daemon's stop (`under-way.ts`), which ends it with the
-// reads.
+// and the caller is given git's words. A reading that is waited for ends at
+// one limit, its files and its `git config` together, and is under way for
+// the daemon's stop (`under-way.ts`), which ends it with the reads
+// (`waited`).
 import { execFile, spawnSync } from "node:child_process";
 import { type BigIntStats, readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { begins, endedLate, LATE_GIT_MS, readsEnded } from "./under-way";
+import { type EndedBy, boundRead } from "./read-bound";
 
 /** The most bytes a repository's configuration is read from git with. */
 const CONFIGURATION_BYTES = 64 * 1024 * 1024;
@@ -63,6 +64,9 @@ const KEPT_READINGS = 256;
 /** The files git's configuration of the machine stands in, by where git was installed. One that stands elsewhere is watched from the first reading that takes a setting from it. */
 const SYSTEM_FILES = ["/etc/gitconfig", "/opt/homebrew/etc/gitconfig", "/usr/local/etc/gitconfig"];
 
+/** How a reading of the hooks' names is named to the daemon's stop and to a person: by the one git it runs. */
+const READING = "git config";
+
 /** How long the reading of the hooks' names may take, and a signal that ends it. */
 interface ReadBounds {
   limitMs?: number;
@@ -71,15 +75,15 @@ interface ReadBounds {
 
 /** That the names of the hooks a repository's configuration names could not be read, so no git was started. The message is git's words. `code` is git's exit code, or the name of the error of a git that did not start, and null where git was ended: `by` then says whether the limit, the signal or the daemon's close ended it. */
 export class HooksUnread extends Error {
-  constructor(message: string, readonly code: number | string | null, readonly by: "limit" | "signal" | "close" | null = null) {
+  constructor(message: string, readonly code: number | string | null, readonly by: EndedBy | null = null) {
     super(message);
   }
 }
 
-/** One step of the reading, taken while the event loop turns or with no turn of it. */
+/** One step of the reading, taken while the event loop turns, where `ended` ends what it started, or with no turn of it, under a limit. */
 interface Step<T> {
-  wait: (bounds: ReadBounds) => Promise<T>;
-  now: (bounds: ReadBounds) => T;
+  wait: (ended: AbortSignal) => Promise<T>;
+  now: (limitMs?: number) => T;
 }
 type Steps<T> = Generator<Step<unknown>, T, unknown>;
 
@@ -110,35 +114,23 @@ const statsOf = (paths: readonly string[]): Step<(BigIntStats | null)[]> => ({
   now: () => paths.map((path) => orNull(() => statSync(path, { bigint: true }))),
 });
 
-/** What git prints for `CONFIG_OF_HOOKS` in the folder. It throws a `HooksUnread` where git failed or was ended. The end of the reads of the daemon's close ends one that is waited for, and one that starts after it once it ran for `LATE_GIT_MS`, as it does each git of `bounded-git.ts#begin`. */
+/** What git prints for `CONFIG_OF_HOOKS` in the folder. It throws a `HooksUnread` where git failed. */
 const configurationOf = (cwd: string, env: NodeJS.ProcessEnv): Step<string> => {
   // `git config` takes no lock and starts no program, so nothing of it is left by a SIGKILL.
-  const how = (limitMs?: number) => ({ cwd, env, encoding: "utf8" as const, maxBuffer: CONFIGURATION_BYTES, killSignal: "SIGKILL" as const, ...(limitMs === undefined || !Number.isFinite(limitMs) ? {} : { timeout: Math.max(1, Math.ceil(limitMs)) }) });
+  const how = { cwd, env, encoding: "utf8" as const, maxBuffer: CONFIGURATION_BYTES, killSignal: "SIGKILL" as const };
   return {
-    wait: ({ limitMs = Infinity, ended }) =>
+    wait: (ended) =>
       new Promise((done, failed) => {
-        const name = "git config";
-        const closed = (): void => failed(new HooksUnread(`${name} was ended as Owlery's daemon closed`, null, "close"));
-        const late = readsEnded() && limitMs > LATE_GIT_MS;
-        const child = execFile("git", CONFIG_OF_HOOKS, { ...how(late ? LATE_GIT_MS : limitMs), ...(ended === undefined ? {} : { signal: ended }) }, (error, stdout, stderr) => {
-          over();
-          if (error === null) return done(stdout);
-          if (ended?.aborted === true) return failed(new HooksUnread(`${name} was ended`, null, "signal"));
-          if (error.killed === true && error.signal === "SIGKILL") {
-            if (!late) return failed(new HooksUnread(`${name} did not end in time and was ended`, null, "limit"));
-            endedLate(name);
-            return closed();
-          }
-          failed(new HooksUnread(stderr.trim() || error.message, error.code ?? null));
+        execFile("git", CONFIG_OF_HOOKS, { ...how, signal: ended }, (error, stdout, stderr) => {
+          if (error === null) done(stdout);
+          else failed(new HooksUnread(stderr.trim() || error.message, error.code ?? null));
         });
-        const kill = (): void => void child.kill("SIGKILL");
-        const over = begins({ name, deletes: () => false, end: () => (closed(), kill()), kill });
       }),
-    now: ({ limitMs }) => {
-      const ran = spawnSync("git", CONFIG_OF_HOOKS, how(limitMs));
+    now: (limitMs) => {
+      const ran = spawnSync("git", CONFIG_OF_HOOKS, { ...how, ...(limitMs === undefined ? {} : { timeout: Math.max(1, Math.ceil(limitMs)) }) });
       if (ran.status === 0) return ran.stdout;
       const code = (ran.error as NodeJS.ErrnoException | undefined)?.code;
-      if (code === "ETIMEDOUT") throw new HooksUnread("git config did not end in time and was ended", null, "limit");
+      if (code === "ETIMEDOUT") throw new HooksUnread(`${READING} did not end in time and was ended`, null, "limit");
       throw new HooksUnread((ran.stderr ?? "").trim() || (ran.error?.message ?? "git config failed"), code ?? ran.status);
     },
   };
@@ -314,23 +306,32 @@ function* offAt(folder: string, env: NodeJS.ProcessEnv): Steps<Record<string, st
   return turnedOff(env, yield* namesAt(folder, repository, env));
 }
 
-/** Takes the steps while the event loop turns. A step that outlasts the signal is given up, since a folder that does not answer holds a read of it with no end. */
+/**
+ * Takes the steps while the event loop turns, under one bound for all of them,
+ * the files and the `git config` together (`read-bound.ts`). At its end it
+ * kills the `git config` and throws a `HooksUnread` that says what ended it. A
+ * read of a file is given up then and not ended, since a folder that does not
+ * answer holds it with no end.
+ */
 async function waited<T>(steps: Steps<T>, bounds: ReadBounds): Promise<T> {
-  const { ended } = bounds;
-  let give: (() => void) | undefined;
-  const over = new Promise<never>((_, reject) => {
-    give = () => reject(new HooksUnread("git was ended before it started", null, "signal"));
+  const bound = boundRead(READING, bounds);
+  const why = { limit: `did not end in ${String((bounds.limitMs ?? 0) / 1000)} seconds and was ended`, signal: "was ended", close: "was ended as Owlery's daemon closed" };
+  const cut = new Promise<never>((_, reject) => {
+    const refuse = (): void => {
+      const by = bound.by() ?? "signal";
+      reject(new HooksUnread(`${READING} ${why[by]}`, null, by));
+    };
+    if (bound.signal.aborted) refuse();
+    else bound.signal.addEventListener("abort", refuse, { once: true });
   });
   // The rejection of a race already over is nobody's.
-  over.catch(() => undefined);
-  if (ended?.aborted === true) give?.();
-  else if (give !== undefined) ended?.addEventListener("abort", give, { once: true });
+  cut.catch(() => undefined);
   try {
     let next = steps.next();
-    while (next.done !== true) next = steps.next(await Promise.race([over, next.value.wait(bounds)]));
+    while (next.done !== true) next = steps.next(await Promise.race([cut, next.value.wait(bound.signal)]));
     return next.value;
   } finally {
-    if (give !== undefined) ended?.removeEventListener("abort", give);
+    bound.over();
   }
 }
 
@@ -347,7 +348,7 @@ export const hookEnvironment = (folder: string, env?: NodeJS.ProcessEnv, bounds:
 export function hookEnvironmentSync(folder: string, env?: NodeJS.ProcessEnv, limitMs?: number): NodeJS.ProcessEnv | undefined {
   const steps = ruled(folder, env);
   let next = steps.next();
-  while (next.done !== true) next = steps.next(next.value.now({ limitMs }));
+  while (next.done !== true) next = steps.next(next.value.now(limitMs));
   return next.value;
 }
 
@@ -356,13 +357,15 @@ export function hookEnvironmentSync(folder: string, env?: NodeJS.ProcessEnv, lim
  * branch Owlery takes back or puts back in a main checkout, for the making of a
  * settle's worktree, and for the look into a submodule. Where the hooks'
  * names cannot be read, the hooks folder alone is off, and git says itself
- * what it cannot read. The same holds where the daemon's close ended a reading
- * that hung.
+ * what it cannot read. The same holds where the daemon's close ended the
+ * reading. At the limit and at the caller's signal it throws the
+ * `HooksUnread` that says so, and the caller then starts no git.
  */
-export async function withoutHooks(folder: string, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
+export async function withoutHooks(folder: string, bounds: ReadBounds & { limitMs: number }, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
   try {
-    return await waited(offAt(folder, env), {});
-  } catch {
+    return await waited(offAt(folder, env), bounds);
+  } catch (error) {
+    if (error instanceof HooksUnread && (error.by === "limit" || error.by === "signal")) throw error;
     return turnedOff(env, []);
   }
 }
