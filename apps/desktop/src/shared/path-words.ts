@@ -125,6 +125,18 @@ function testsSay({ outcome, check, onBase, rerun, failedIn, answer, notes }: Te
   };
 }
 
+/** The most characters of an inspection's reason its whole line says. The press on the step opens the record, which holds all of it. */
+const REASON = 200;
+
+/** A reason as a whole line says it: ended as a sentence, and one past `REASON` cut there, at the end of a word where one ends near, with "…" after it. */
+function reasonSays(says: string): string {
+  const letters = [...says];
+  if (letters.length <= REASON) return ended(says);
+  const kept = letters.slice(0, REASON).join("");
+  const word = letters[REASON] === " " ? kept.length : kept.lastIndexOf(" ");
+  return `${(word > kept.length - 40 ? kept.slice(0, word) : kept).replace(/[\s.,;:]+$/u, "")}…`;
+}
+
 /** What a step says, or null for a kind this build does not know, which a daemon of a later build sends. */
 export function stepWords(step: PathStep): StepWords | null {
   switch (step.kind) {
@@ -150,7 +162,7 @@ export function stepWords(step: PathStep): StepWords | null {
     case "tests":
       return { keyword: step.check === null ? "Tests" : "Check", ...testsSay(step) };
     case "inspection": {
-      const says = step.says === null ? null : ended(step.says);
+      const says = step.says === null ? null : reasonSays(step.says);
       const outcome = { cleared: "The inspection cleared the work.", withheld: `The inspection did not clear the work${says === null ? "." : `: ${says}`}`, undecided: `The inspection could not decide${says === null ? "." : `, and asks: ${says}`}` }[step.outcome];
       return { keyword: "Inspection", note: step.outcome, whole: outcome };
     }
