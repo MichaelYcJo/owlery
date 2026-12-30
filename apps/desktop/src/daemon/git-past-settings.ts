@@ -39,8 +39,8 @@
 // context without its space, which `diff-text.ts` reads as one with it.
 //
 // The rule stands here alone in the daemon. The starts of git that apply it
-// are `bounded-git.ts#begin`, `release-close-github.ts#releaseGit`,
-// `settle.ts#git` and `github.ts#gitRun`.
+// are `bounded-git.ts#begin`, `release-close-github.ts#releaseGit` and
+// `github.ts#gitRun`.
 // A git whose output one of these settings changes starts through one of them.
 import { commandAt } from "./submodule-pointers";
 

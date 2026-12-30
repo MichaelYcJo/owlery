@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { copyHash, wholeCopy } from "../src/main/daemon-files";
+import { copyHash, DIST_MEMBERS, wholeCopy } from "../src/main/daemon-files";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
@@ -107,7 +107,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
 
     // The stand-in app folder, in a package's layout: the built files a copy takes, and the modules the build leaves out, as folders of its own.
     app = join(made.base, "Owlery.app", "Contents", "Resources", "app");
-    for (const name of ["daemon.js", "chain.js", "bundle"]) cpSync(join(runAppDist(), name), join(app, "dist", name), { recursive: true });
+    for (const name of DIST_MEMBERS) cpSync(join(runAppDist(), name), join(app, "dist", name), { recursive: true });
     for (const name of ["node-pty", "ws"]) cpSync(join(APP_DIR, "node_modules", name), join(app, "node_modules", name), { recursive: true, dereference: true });
     runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-copy-run-")));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));

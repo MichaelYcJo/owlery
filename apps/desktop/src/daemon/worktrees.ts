@@ -22,7 +22,6 @@ import { commitRunner, endedAtClose } from "./bounded-git";
 import { branchTakenBack, commitAt } from "./branch-making";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
 import { type BaseFetches, baseRef, fetchRef, noBase, remoteOf } from "./worktree-bases";
-import { withoutHooks } from "./git-hooks";
 import { BRANCH_OUTPUT_BYTES, branchExists, branchOfHead, closed, git } from "./worktree-git";
 import { listedWorktrees, removeBranch } from "./worktree-loss";
 import { addWorktree } from "./worktree-making";
@@ -279,7 +278,7 @@ async function trackingBranch(repo: string, local: string, tracks: string, limit
       // A hook can have put a commit on the branch since it was made, so where it stands is read before it is removed.
       const kept = await commitAt(repo, local).then((at) => (at === null || at === from ? null : `it stands at the commit ${at}, which Owlery did not make it at`), (error: unknown) => (error instanceof Error ? error.message : String(error)));
       if (kept !== null) throw new Error(`${words}\nThe branch ${local} was not removed again: ${kept}`);
-      const removed = await commitRunner({ limitMs, env: await withoutHooks(repo) })(repo, ["branch", "--quiet", "-D", local]);
+      const removed = await commitRunner({ limitMs, hooks: "none" })(repo, ["branch", "--quiet", "-D", local]);
       if (removed.code === 0) throw new Error(words);
       const why = removed.ended ?? removed.said;
       // Git can end with an error, or be ended, after it took the branch away, so what stands says which it is.
@@ -363,7 +362,7 @@ export async function createWorktree(options: Naming & { folder: string; root: s
       const undone = async (): Promise<void> => {
         const at = await commitAt(repo, local);
         if (at !== null && at !== made) throw new Error(`it stands at the commit ${at}, which Owlery did not make it at`);
-        const said = await removeBranch(repo, local, options.configLimitMs, { env: await withoutHooks(repo) });
+        const said = await removeBranch(repo, local, options.configLimitMs, { hooks: "none" });
         if (said !== null) console.error(said);
       };
       await undone().catch((undo: unknown) => console.error(`the branch ${local} of a refused creation was not removed: ${undo instanceof Error ? undo.message : String(undo)}`));

@@ -33,6 +33,7 @@ import { type ListedRelease, type Release, releaseMergeWords } from "../src/shar
 import { MARKER } from "../src/shared/protocol-repository";
 import { answerTo, issueText } from "./daemon-archive-cases";
 import { cleanups, client, daemon, withDirectory } from "./daemon-run";
+import { gitThat } from "./hanging-hook";
 import { messageAnswer } from "./merge-message-answer";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { reviewsIn } from "./reviews-answer";
@@ -213,7 +214,7 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
  * squash on the release's; `gh` lists the merge once the case sets
  * `newest-merged` to the `newestMerged` this gives (#2013).
  */
-async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, unseen = false, version, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; unseen?: boolean; version?: string; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
+async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, unseen = false, version, gitLimitMs, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; unseen?: boolean; version?: string; gitLimitMs?: number; before?: (gh: ReturnType<typeof closeGh>, base: string) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -279,8 +280,8 @@ async function closing(releases: readonly Release[], { unsettled = false, everyM
   store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => (index < releases.length ? { ...item, pullRequest: unseen && index === 0 ? null : pullRequest(index) } : { ...item, archivedAt: NOW }));
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: releases.length + 1, releases }), { mode: 0o600 });
-  before(gh);
-  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 200, prRestPollMs: 200 });
+  before(gh, made.base);
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 200, prRestPollMs: 200, gitLimitMs });
   const c = await client(url);
   await c.message("ready");
   /** Waits for the lists, in `ready` or in an `inbox`, that carry the release of the version as `where` takes it, and gives it. */
@@ -426,6 +427,29 @@ describe("the daemon's close of a release", () => {
     w.gh.drop("pending-80");
     await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again. Owlery asks again at each read of the release's close.");
     w.gh.drop("refuse-80");
+    await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("opens, merges and tags nothing on a read of the branch whose git came to its limit, says so with the command and the limit while the daemon answers, and closes the release at a read that ends (#2156, S19)", async () => {
+    let [hangs, hung] = ["", (): number[] => []];
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], {
+      everyMs: 200,
+      gitLimitMs: 5000,
+      before: (_gh, base) => {
+        hangs = join(base, "hangs");
+        writeFileSync(hangs, "");
+        // The read of the records root's `README.md` at the tip: one that gave nothing would read as no records to settle, and the release would close.
+        ({ hung } = gitThat(cleanups, base, `[ -e '${hangs}' ] && [ "$1 $2" = "ls-tree -z" ] && [ "$5" = agentory/README.md ]`, "hang"));
+      },
+    });
+    await until(() => (hung().length > 0 ? true : undefined), "the read of the branch, which hangs");
+    w.c.send({ type: "addRepository", requestId: 1, folder: join(w.base, "nowhere") });
+    await w.c.message("error", (m) => m.requestId === 1);
+    expect(w.c.messages.some((m) => m.type === "inbox" && m.releases?.some(({ close }) => typeof close?.says === "string"))).toBe(false);
+    const failed = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read") === true);
+    expect([failed.state, failed.close?.says]).toEqual(["open", `Owlery could not read the close of release 0.8.0, and reads it again: git ls-tree -z ${w.remoteAt("refs/heads/release/v0.8.0")} -- agentory/README.md failed: git ls-tree did not end in 5 seconds and was ended.`]);
+    expect([w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge")), git(w.remote, "tag", "--list")]).toEqual([[], ""]);
+    rmSync(hangs);
     await w.release("0.8.0", (release) => release.state === "closed");
   });
 
