@@ -40,7 +40,7 @@
 Phase 1 merged by itself. It holds #2156's case and every read that does not hold the daemon's thread. What remains takes two pull requests, in this order:
 
 1. Phases 2 and 3. After it a stop that has begun ends the daemon whatever hangs, and no git holds the daemon's thread.
-2. Phase 4, which closes #2156 and #2173. After it the person can end from the window a daemon that no longer answers.
+2. Phase 4, which closes `#2156` and #2173. After it the person can end from the window a daemon that no longer answers.
 
 Phase 2 can merge by itself, and does where it is cleared while phase 3 still waits for #2048: its rules name the two holds of the thread that stay until phases 3 and 4. Phase 4 can be built beside phase 3 once phase 2's H4 stands on its branch or the base. Each of the three phases is one crafter's spawn.
 
