@@ -4,7 +4,7 @@ The tree as read at `060c452a292298ba4b5d8ab9c90d1ad7c67f0264`.
 
 ## Scope
 
-A role session's commands run in the sandbox. Owlery's own process does not, and it starts four kinds of program from the worktree a crafter writes: the repository's hooks at Owlery's git, the command of `Tests reading paths`, a check's command, and a program that git's configuration names. `frame/grounding.md` F1 to F6 hold the runs that show the first three. The work stops the first two. It gives the third a checkout no session wrote wherever a setup runs in the repository's new worktrees, and elsewhere it says what the check loaded. The fourth is a later phase's, as the judgment on `round-1#1` in `frame/plan.md` states.
+A role session's commands run in the sandbox. Owlery's own process does not, and it starts four kinds of program from the worktree a crafter writes: the repository's hooks at Owlery's git, the command of `Tests reading paths`, a check's command, and a program that git's configuration names. `frame/grounding.md` F1 to F6 hold the runs that show the first three. The work stops the first two. It gives the third a checkout no session wrote wherever a setup runs in the repository's new worktrees, and elsewhere it says what the check loaded. The fourth is items 8 to 12, framed on 2026-12-30 over `63038ab54`, as the judgment on `round-1#1` in `frame/plan.md` asks: such a program goes on running, and starts where no session writes, so a file of the tree it names or loads is the main checkout's and not the stage's.
 
 In:
 
@@ -15,6 +15,11 @@ In:
 5. **This repository's own gate reads its branch from the variable of H3** (S23), in `scripts/gate-course.mjs`. In a checkout whose `HEAD` is detached it would otherwise find no work item, and run every test file at every gate (`frame/grounding.md` F12).
 6. **The documents say it, in both editions** (`## Rule changes`), and the release note says what changes for a repository with hooks and for one whose suite needs what a session made (`frame/plan.md` *Operational impact*).
 7. **Where no setup runs in the repository's new worktrees, the check runs in the work item's worktree, and the gate's record and the view say what it loaded there** (#2028's second way; S18, S27, S29 to S31, H5). A repository whose person installed by hand keeps a gate that passes. Which files git ignores changed while a session wrote is one subject, a read before and after each stage whose grant writes, in a module of its own, `apps/desktop/src/daemon/ignored-files.ts`.
+8. **A program that git's configuration names to change a file or to sign starts in the main checkout, at every git Owlery starts in a linked worktree** (#314; S32 to S37, S39, S40, S47 and S50, H6). No list says which files such a program loads (`frame/grounding.md` F18), and no session writes the main checkout (F8). So the program is neither read nor judged: it is started in another folder, where a relative path and a module of the working folder are the main checkout's. A program that tells git which files changed is not started, since it would answer for the main checkout's files, and turning it off changes no content. The rule is one judgment, in a module of its own, `apps/desktop/src/daemon/git-programs.ts`, asked where the rule of item 1 is asked. It holds at the acts that keep the hooks too, and at the making of a worktree.
+9. **A program that reaches a remote starts in the main checkout too, and so does a git that `gh` starts, with item 1's rule and item 8's** (S41 to S45, H6). With it go the ways by which git itself, or the reading of its configuration, parted from the rule: a folder that `PATH` names by a relative path, two variables of git's environment, and an include that asks for the branch.
+10. **A program that merges a file starts where nothing of the tree is found, and one that needs the tree leaves a conflict** (S38, H6). It gets the files git hands it by their full paths. It does not start in the main checkout, because such a program can write the file it merges by its path, which there is the person's own file (`frame/grounding.md` F22).
+11. **Staging a submodule from the window starts nothing in it** (S46), in `apps/desktop/src/daemon/index-acts.ts`.
+12. **What Claude Code's own process starts before a role session's first command runs nothing of the tree** (S42, S48 and S49). The launch, in `apps/desktop/src/daemon/adapters/claude.ts`, has Claude Code read no `git status` at the session's start (`frame/grounding.md` F24). A crafter's commands are refused each file in the repository's git folder that git's configuration is read from, in `apps/desktop/src/daemon/role-grants.ts`.
 
 Out, each with why:
 
@@ -33,6 +38,9 @@ Out, each with why:
 | #2028: "the broad gate then runs it outside the sandbox with the person's rights" | The `gate` of the chain command, which a pane's session runs. | The check runs in the work item's worktree, as at the commit read. | A pane's session runs as the person, outside the sandbox, so nothing in that worktree was bounded before the check. | The checkout of item 4 for the chain command, which runs in a process of its own with no daemon to remove what it left. | deferred 2026-12-27, nothing owed: a pane's session runs with the person's rights, so nothing there was bounded before |
 | #2028: "what it loads from paths git ignores is made again from what git holds" | A setup whose package manager links each installed file to one store that every checkout shares, on a file system that makes no copy at a write. | A file a session wrote through such a link is the file the checkout's setup links again. On the machine read, pnpm 10.33.0 made each installed file with one link (F13), so it does not come there. | The store is the package manager's, outside the worktree and outside what Owlery makes. | A read of the installed files' link counts after the setup, and a stop where one is linked, or a store of the checkout's own. | deferred 2026-12-27, #2006: it does not come there on this machine, and the store is the package manager's |
 | #314: "a hook ... runs a script of the tree" | The making of a worktree for a branch a stage wrote, as the restore of an archive makes one, where the main checkout's `post-checkout` hook runs a script of the new worktree. | The hook runs, as at the commit read: `git worktree add` runs in the main checkout, which item 1 leaves. | A hook that prepares a worktree is how some repositories install what a worktree needs, and the worktree's setup runs the tree's scripts in the same way. | The making with no hook, with the release note naming it, and the setup as the one way to prepare a worktree. | deferred 2026-12-27, #2086: the hook of the main checkout is how some repositories install what a worktree needs |
+| #314: "No program a stage wrote runs outside the sandbox by a commit of the daemon's before a review round, or the person, has read it" | A push, a fetch or a listing of a remote's branches where the configuration names what stands in for the remote: `remote.<name>.receivepack` or `uploadpack` of a remote in a folder of this machine, `core.gitProxy`, or an address of the form `ext::`. | The program starts in the worktree, as at the commit read (`frame/grounding.md` F21). | No commit of Owlery's starts it. Of a remote over SSH the same setting names a program of the other machine, which a change of the working folder would break, so the rule would have to read the remote's address. | A read of each remote's address and of the settings that rewrite it, and a rule for each form, with its cases. | deferred #2086 |
+| #314's comment of 2026-12-30: "every setting of git's configuration that Owlery's git reads in a worktree and that names a program" | The archive of a worktree that holds a submodule, whose own configuration names a program that is a file of the submodule, and a stage that rewrote that file. | The program runs with the person's rights at the archive's plan, as at the commit read (`frame/grounding.md` F23). | Git hands none of Owlery's settings to the git it starts inside a submodule. The archive is the person's act, as the third row's three are. | The archive's look through `apps/desktop/src/daemon/submodule-look.ts`, which reads a submodule with a configuration Owlery writes, and what the archive then says of a submodule it could not read. | deferred #2086 |
+| #314: the same words | A program whose file stands in the repository's git folder at a place a crafter's commands may write, or a configuration that takes its settings from a file of a linked worktree by its full path. | The program, or what the file names, runs as the stage left it. | No file of the main checkout stands for either. No installer read or run for this frame writes one there. | A refusal of every place of the git folder but those git itself writes, which would also refuse what a tool keeps there, as a store of large files. | deferred #2086 |
 
 ## User scenarios & acceptance *(mandatory)*
 
@@ -69,10 +77,29 @@ Out, each with why:
 | S29 Nothing changed | Given S18's repository and no file git ignores changed while a stage wrote. Then the paragraph says where the check ran and that no such file changed, and no decision is written. | A case. |
 | S30 A read that failed, or was cut | When a read before or after a stage fails, or the daemon ends during a stage. Then the read before the stage stands in the run folder, and the next daemon reads against it. Where no read stands, the paragraph and the decision say that the files were not read. | A case for each. |
 | S31 A work item an older build ran | Given a work item whose earlier stages ran under a daemon that kept no such read. Then the paragraph and the decision say that the files were not read for those stages. | A case. |
+| S32 A program that is a file of the tree | Given a repository whose configuration names, by a relative path, a script that changes a file as git stores it, one that changes it as git writes it out and one that signs, and a stage that rewrote each script. When Owlery commits a record, reads the worktree's changes, writes a turn's snapshot, stages a path, or merges the base. Then the main checkout's scripts ran and none of the stage's, and the content and the signature are what the main checkout's scripts give. | A case for each act, red without item 8 (`frame/grounding.md` F19 ran each as at the commit read). |
+| S33 A program that loads a file of the tree | Given a configuration that names `python3 -m <module>` for a filter, and a stage that wrote a file of that module's name at the worktree's top. When git runs the filter at one of Owlery's acts. Then the stage's file is not loaded. | A case, red without item 8 (F20). |
+| S34 A full path into a worktree | Given a configuration that names a program by a full path into a linked worktree of the repository, this work item's or another's, as an installer run there writes it. When git runs it at one of Owlery's acts. Then the main checkout's file at the same place runs. | A case for a path into the worktree itself and one into another, each also with a space and a quote in both folders' paths. |
+| S35 A program the main checkout does not hold | Given a filter whose script stands in the worktree alone. When Owlery's git needs it. Then git fails and the caller gets git's words, also where the configuration does not mark the filter `required`, so no content the filter was to change is staged or committed as it stood. A program that signs and is not there fails the commit with git's words, as one that refuses does at the commit read. | A case for a filter that is not marked `required`, whose stage from the window is refused with nothing staged, and one for a filter that names one direction alone, which works. |
+| S36 A program outside the tree | Given a filter, a signing program or a credential helper that is found through `PATH` or by a full path outside the repository, as the store of large files and the system's keychain helper are. Then the content, the signature and the reach to the remote are as at the commit read. A repository whose configuration names no program gets no setting more than item 1 gives it. | Cases with a stand-in for each on `PATH`; `frame/grounding.md` F20 ran a store of large files. |
+| S37 A program that tells which files changed | Given `core.fsmonitor` with a command. When Owlery starts a git in a linked worktree. Then the command does not start and git gives the same changes. Where the setting is `true`, git's own monitor stays as the person set it. | A case for each, red without item 8. |
+| S38 A program that merges a file | Given a file that both sides changed and a merge program the configuration names. When Owlery merges the base, or tests a merge. Then a program that reads only the files git hands it merges as at the commit read, as `true` does. One that is a file of the tree, or needs one, does not start from it: the path is left in conflict with both sides' text marked in the file, and the merge goes the way a conflict goes. In each case no file of the main checkout changed, and the worktree holds no file of the rule's own afterwards, also where the merge was ended at its limit. | A case for each, one with the worktree's path holding a space and a quote, and one for a program that writes the file by its path. |
+| S39 The making of a worktree | When Owlery makes a worktree, at a creation, at a restore or for a settle. Then a filter that writes its files out starts in the main checkout. The hooks stay as H1 states. | A case at a restore whose branch holds the stage's script, red without item 8. |
+| S40 Git's own cleaning | Given `gc.recentObjectsHook`, which git starts when it cleans the repository by itself after a commit. When Owlery's git runs in a linked worktree. Then it starts no such cleaning. A repository that does not name the setting is cleaned as before. | A case for each, red without item 8 (F21). |
+| S41 The reach to a remote | Given a repository whose configuration names, by a relative path, the command that reaches a remote over SSH, a credential helper, the program that asks for a password, or the one that lists another repository's refs. When Owlery pushes, or reads the remote's branch, from a linked worktree. Then the main checkout's program ran. An address with a port is reached as before. A helper that a setting for one address names still answers for that address alone. | A case for each on the push of the window, the push of a pull request's branch and the read of the remote's branch, red without item 9. |
+| S42 A relative folder in `PATH` | Given a login shell whose `PATH` names `./bin`, and a stage that wrote a `git` there. When Owlery starts git or `gh` in the worktree, or starts a role session. Then the stage's file does not start: a relative folder of `PATH` is the main checkout's there. | A case for git, one for `gh` and one on the launch's environment, red without items 9 and 12 (F25). |
+| S43 A git that `gh` starts | When Owlery calls `gh` in a linked worktree. Then each git that `gh` starts runs none of the repository's hooks, and starts a program as H6 states. | A case with a stand-in `gh` that runs a `git status`. |
+| S44 Two variables of git's environment | Given `GIT_CONFIG` or `GIT_CONFIG_PARAMETERS` in the environment Owlery's background process was started with. When it starts a git in a linked worktree. Then neither variable reaches git, so the hooks stay off and the programs start as H6 states. | A case for each, red without item 9. |
+| S45 An include that asks for the branch | Given a configuration with an include on `onbranch:`, and a `HEAD` on a branch whose ref names another ref. When the ref it names changes. Then the hooks and the programs of the next git are read from the configuration git reads. | A case, red without item 9. |
+| S46 A submodule staged from the window | Given a submodule whose own configuration names a program and a hook, and whose commit moved. When the person stages it from the window. Then the index holds the commit the submodule stands at, and nothing ran in the submodule. | A case, red without item 11 (F23). |
+| S47 A program that shows a file as text | Given `diff.<driver>.textconv` for a file. When the daemon reads which commit wrote a line. Then the program does not start. | A case, red without item 8 (F21). |
+| S48 A file the configuration includes | Given a configuration that includes a file of the repository's git folder, whether or not the file stands. When a crafter's command writes it. Then the write is refused. | A case on the places the launch refuses. |
+| S49 The start of a role session | Given a filter that the person's own configuration names, whose program is a file of the tree. When a role session starts. Then no git that Claude Code's own process starts before the first command runs the program outside the sandbox. | A case on the launch's settings, and the run on the real path of phase 10 (F24). |
+| S50 The person's own acts | When a person commits, saves a file with its commit, or pushes from the window. Then the repository's hooks run as S5 states, and a program of H6 starts as at any other git. | A case for the commit with a hook and a signing program that both leave a mark. |
 
 ## User flow
 
-The work changes no flow a user follows: no screen, press or dialog changes. What changes is which programs Owlery starts, and the decision of H5 is one more line among the decisions the view already shows.
+The work changes no flow a user follows: no screen, press or dialog changes. What changes is which programs Owlery starts and in which folder, and the decision of H5 is one more line among the decisions the view already shows.
 
 ## Data & interfaces
 
@@ -83,6 +110,7 @@ The work changes no flow a user follows: no screen, press or dialog changes. Wha
 | H3 | **What a check's command runs with.** Its working folder is the top of the checkout, whose `HEAD` is detached at the head commit, or the top of the work item's worktree where no setup runs in the repository's new worktrees. In both it gets the variables it gets at the commit read, and `OWLERY_GATE_BRANCH`, the short name of the work item's branch. | A repository's check command, and `scripts/gate-course.mjs` in phase 5. |
 | H4 | **How a gate's checkout is known.** It is a worktree of the repository in Owlery's folder of worktrees, beside the work items' worktrees, named `.owlery-gate-` and eight hexadecimal digits, locked with the reason `owlery gate checkout`. | Phase 5, the removal of the ones a daemon left, and a person who reads `git worktree list`. |
 | H5 | **What a run in the work item's worktree says.** A run that passes there carries, directly above its run block in `trail/gate.md`, a paragraph that opens `This check ran in the work item's worktree`. It says that the check loaded what stands there where git ignores it, names what S27 states, and says that a setup command for the repository's new worktrees makes the gate run in a checkout of its own. Where S27 names a file, the work item's record of decisions gets one decision of the kind `local` with the same text and no `heavy:` line, so the view shows it and no merge waits for it. A run that fails there says where it ran in the sentence of its failure. | The inspector, which reads `trail/gate.md`; the person, in the work item's view; phase 6's cases; and each reader of `trail/gate.md`'s paragraphs. |
+| H6 | **Where a program that git starts by its configuration runs, at a git Owlery starts in a linked worktree, in a repository inside one, or for the making of one.** The main checkout is the one that shares the linked worktree's repository; where Owlery cannot tell it, the program starts in `/`. In the main checkout start: `filter.<driver>.clean`, `smudge` and `process`, whose failure fails git whether or not `filter.<driver>.required` is set; `gpg.program`, `gpg.<format>.program` and `gpg.ssh.defaultKeyCommand`; `core.sshCommand`, `credential.helper` and `credential.<address>.helper` in the order the configuration gives them, `core.askPass` and `core.alternateRefsCommand`; and what `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_ASKPASS` and `SSH_ASKPASS` of the environment name. `merge.<driver>.driver` starts in `/`, with git's temporary files by their full paths; where it fails and left the file as it was, the file gets git's own merge of the text, and the path stays in conflict. Not started: a command of `core.fsmonitor`; the cleaning git starts by itself where `gc.recentObjectsHook` is set; `diff.external`, `diff.<driver>.command` and `diff.<driver>.textconv`. A command that names a linked worktree of the repository by its full path names the main checkout in its place, and a relative folder of `PATH` is the main checkout's. Each program keeps its arguments, its input and the variables git gives it. An empty setting stays empty. | The callers of each start of git, phases 8 to 10, the making of phase 4's checkout, and a person whose repository names such a program, through the documents and the release note. |
 
 ## Rule changes
 
@@ -97,6 +125,12 @@ The work changes no flow a user follows: no screen, press or dialog changes. Wha
 | Who runs the command of `Tests reading paths`. | `docs/aicd.md` and `docs/aicd.ko.md`, the heading *The root and its configuration* |
 | Which hooks git runs is the person's to set where Owlery's git runs any. | `docs/aicd.md` and `docs/aicd.ko.md`, the heading *The three states, as Owlery reads them* |
 | What the view says of a branch git was ended before it finished making, and that a creation from an issue is taken back where its commit fails. Neither names a hook as the cause, since none runs there. | `docs/product.md` and `docs/product.ko.md`, the heading *Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call* |
+| A program that git's configuration names starts in the main checkout at Owlery's git in a worktree, one that merges starts where nothing of the tree is found, and one that tells which files changed does not start; why that needs no list of files; what no such rule reaches. | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Agent adapters* |
+| A crafter's commands are refused each file of the git folder that git's configuration is read from. | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Agent adapters* |
+| A role's launch has Claude Code read no `git status` at the session's start, and no folder that `PATH` names relatively is the worktree's. | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Role sessions run detached from the user's environment* |
+| Staging a submodule from the window enters it no more. | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Agent adapters* |
+| A program that watches the files for changes is started by no git of Owlery's in a worktree. | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Records are committed to the repository* |
+| Which program git signs with and how it reaches a remote stay the person's to set, and where the program starts is Owlery's in a worktree. | `docs/aicd.md` and `docs/aicd.ko.md`, the heading *The three states, as Owlery reads them* |
 
 ## Statements of a rewritten fact
 
@@ -191,7 +225,63 @@ git grep -n -E "whyStartStops|starts by a person's word alone" -- 'docs/*.md' ap
 
 The search does not print two statements that state the fact in other words, and the build rewrites both: the head comment of `apps/desktop/src/daemon/planted-gitlinks-kept.ts`, "or until the person starts the chain again after", and `docs/architecture.md` with `docs/architecture.ko.md`, *Agent adapters*, "or keeps either by continuing the chain", under the first row of `## Rule changes`.
 
+### R5 A program that git's configuration names runs in the worktree as the stage left it
+
+Items 8 to 10 and H6 change it. The search ran at `63038ab54`.
+
+```
+git grep -n -o -E "[^.]{0,60}(programs that git's configuration names|does not reach a git that|file system monitor|which signing program it runs|watches the files for changes|what that command can run is|whether and with what it signs|filter among it, but for|with the person's git settings as they)[^.]{0,40}" -- 'docs/*.md' apps/desktop/src
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md`, *Agent adapters*, "The rule does not reach a git that `gh` starts", "Nor does it reach the programs that git's configuration names to sign a commit" and the two sentences after it | rewritten |
+| `docs/architecture.md`, *Agent adapters*, "ur acts that the rule on hooks below names, and it runs the programs that git's configuration names to sign, to filter, to merge, to watch" | rewritten |
+| `docs/architecture.md`, *Agent adapters*, "'s own commits on a work item's branch outside the sandbox, with the person's git settings as they are" | stands: the settings that say whether git signs are followed, and the program's folder is the rule's to say |
+| `docs/architecture.md`, *Agent adapters*, "names a filter whose command only the configuration gives; what that command can run is in the rule on hooks above" | stands, where the build writes the rule on programs into the rule on hooks, and is rewritten where it writes a rule of its own |
+| `docs/architecture.md`, *Overall layout*, "ry git the daemon starts that can run a hook, a filter or a file system monitor" | stands: git's own monitor and a git in the main checkout can start one |
+| `docs/architecture.md`, *Records are committed to the repository*, "a program that signs the commit, a filter, a program that watches the files for changes" | rewritten |
+| `docs/aicd.md`, *The three states, as Owlery reads them*, "whether and with what it signs, whose name a commit carries and how git reaches a remote" | rewritten |
+| `apps/desktop/src/daemon/bounded-git.ts`, "filter, a merge driver or a file system monitor" | stands, as the sentence of *Overall layout* does |
+| `apps/desktop/src/daemon/git-past-settings.ts`, "as a change of a file, how it merges, which signing program it runs, which" | stands for the program, and the sentence before it on what a `blame` is told is rewritten |
+
+The search does not print the opening comment of `apps/desktop/src/daemon/git-hooks.ts`, whose list of the acts and the starts the build brings up to the rule.
+
+### R6 What Claude Code is told at a role's launch
+
+Item 12 changes it. The search ran at `63038ab54`.
+
+```
+git grep -n -E "disableAllHooks|includeGitInstructions" -- 'docs/*.md' apps/desktop/src apps/desktop/role-bundle
+git grep -n -o -E "Refused are a[^;]{0,120}|the places in both that decide what git runs" -- docs/architecture.md apps/desktop/src
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/src/daemon/adapters/claude.ts`, "JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false," | rewritten |
+| `docs/architecture.md` and `docs/architecture.ko.md`, *Role sessions run detached from the user's environment*, the row "Other hooks" | stands: it names the option for hooks alone, and the build adds a row for the new one |
+| `docs/architecture.md` and `docs/architecture.ko.md`, *Reading usage limits*, the rule that opens "A Claude Code pane hands the daemon the limit values" | stands: it is a pane's |
+| `docs/architecture.md`, *Agent adapters*, "Refused are a `.git` entry at any depth of the worktree" | rewritten |
+| `docs/architecture.md`, *Agent adapters*, "the places in both that decide what git runs" | stands: it lists none of them |
+
+### R7 A submodule staged from the window is entered
+
+Item 11 changes it. The search ran at `63038ab54`.
+
+```
+git grep -n -E "git add. of a submodule|commands that enter a submodule|whole file is staged with" -- 'docs/*.md' apps/desktop/src
+```
+
+| Statement | The build |
+|---|---|
+| `docs/architecture.md`, *Agent adapters*, "and so do a `git add` of a submodule and a merge of the base" | rewritten |
+| `apps/desktop/src/daemon/submodule-pointers.ts`, "commands that enter a submodule and take no such option: `add` of a" | stands: git's command does, and the act no longer asks it |
+| `apps/desktop/src/daemon/index-acts.ts`, "whole file is staged with `git add` and unstaged with `git reset`" | rewritten |
+
 ## What the daemon could do beyond the issue
+
+- **Say that a program git's configuration names is a file of the repository.** The daemon reads the configuration, so the view could tell a person that such a program runs as the main checkout holds it, before a change of the program surprises them. It costs a guess at which words of a command are files, a sentence in the view, its cases and its shots. Not taken: a guess is what items 8 to 10 avoid, and the release note says it once.
+- **Try each such program once at a repository's connection.** A filter whose program is missing would be named there and not at the first act that needs it. It costs a run of each program with a made input and the cases of one that hangs or asks a person. Not taken.
 
 - **Set the gate's checkout up while the rounds still run.** The daemon knows the order of the chain, so the checkout could stand ready when the rounds settle. It costs a second turn on the machine beside a round, and a checkout made again at each fix pass. Not taken: the time one setup adds is not measured yet (`frame/questions.md` Q2).
 - **Keep one checkout for a work item between its gates.** It would save a setup at each later run. It costs disk for each open work item and a rule for when a kept checkout is stale. Not taken, for the same reason.
@@ -199,7 +289,7 @@ The search does not print two statements that state the fact in other words, and
 
 ## Removes
 
-The first four rows are phase 3's and leave the tree with its pull request. The pull request of phases 1 and 2 removes what the last row names.
+The first four rows are phase 3's and leave the tree with its pull request. The pull request of phases 1 and 2 removes what the last row names. Phases 7 to 10 take nothing out of the tree: each adds what a start of git or a launch is told, and no unit loses its caller.
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
