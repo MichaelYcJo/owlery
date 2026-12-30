@@ -32,7 +32,8 @@ import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } f
 import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens, placeInFront, putInFront } from "./screens";
-import { setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } from "./sheet";
+import { drawAround, pathStrip } from "./path-strip";
+import { setPicked, pickPlace, picked, pickStep, back, showBack, dropBack, backAsked } from "./sheet";
 import { showQuestions, showBatch, showInspection, showPullRequest, showChainList, initColumn } from "./column";
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
@@ -64,6 +65,8 @@ const viewFactsTitle = byId("view-facts-title");
 const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
+/** The strip of the path of the view on screen. */
+const path = pathStrip();
 /** The work items whose list of kept findings the person opened in this window. */
 const keptOpened = new Set<number>();
 const stripWorktree = byId("strip-worktree");
@@ -213,7 +216,8 @@ export function showView(): void {
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
   const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
-  keepKeyboard(viewDetail, () => viewDetail.replaceChildren(...parts));
+  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null });
+  keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
@@ -269,6 +273,8 @@ export function backToView({ workItemId, decision }: CarryTarget, made: string |
 /** Makes a work item the one whose view is drawn, before the view is put in front. Where `pane` is given, that pane is the one in front when the view is drawn, as after a press of its tab. */
 export function enterView(workItemId: number, pane?: number): void {
   held.viewing = workItemId;
+  // What a person opened in a path holds while its view is open.
+  path.drop();
   setFront(undefined);
   setPicked(null);
   // A view entered with no pane opens to the back where the work item holds an inspection (./view/inspection, `opensToBack`).
@@ -283,6 +289,7 @@ export function enterView(workItemId: number, pane?: number): void {
 export function leaveView(): number | undefined {
   const left = held.viewing;
   held.viewing = undefined;
+  path.drop();
   setFront(undefined);
   putInFront(null);
   setPicked(null);

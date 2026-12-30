@@ -1,0 +1,265 @@
+// The strip that draws a work item's path under the four places of its
+// approval line, in a view and in a list's preview: its element, the read of
+// the path it asks the daemon for, and what the person opened in it. What it
+// holds is ./view/path's.
+//
+// The path is read again as the work goes on. A list that names another head
+// asks for it anew (./view/path, `pathKey`), and until the answer comes the
+// strip stands as it was drawn and a press on a node opens the step it
+// shows. One read of a strip is under way at a time, so a person who runs
+// through a list with the keyboard asks for the path they stop at and for no
+// other between. The element is made once and stays in the page while the
+// parts around it are drawn anew (`drawAround`), and what stands in it
+// changes only where what it says does, so the keyboard and the words under
+// the pointer stay.
+import type { ServerMessage } from "../shared/protocol";
+import type { PathStep } from "../shared/protocol-path";
+import type { WorkItem } from "../shared/protocol-work-item";
+import { keepKeyboard } from "./keyboard";
+import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
+import { NOT_ANSWERED_SAYS } from "./view/connection";
+import { asksPath, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
+
+/** What a press on a step hands on: the step, the words of its node, and the address of the node, which the keyboard comes back to. */
+export type StepPress = (step: PathStep, keyword: string, address: string) => void;
+
+/** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
+export interface InView {
+  press: StepPress | null;
+}
+
+export interface PathStrip {
+  element: HTMLElement;
+  /** Shows the path of a work item, and asks for it where it is not the one held. */
+  show: (workItem: WorkItem, view?: InView) => void;
+  /** Lets go of the path and of what the person opened, as when a view is left. */
+  drop: () => void;
+}
+
+/** The nodes, or null while nothing is known of the path. */
+type Taken = (requestId: number, read: PathRead | null) => boolean;
+
+/** What takes the answer to a read, one for each strip of the window. */
+const takers: Taken[] = [];
+
+const FEWEST: PathChoice = { every: false, turned: new Set() };
+
+/** Puts `before` and `after` around the child of `holder` that stays, in place of every other child. */
+function around(holder: HTMLElement, stays: HTMLElement, before: readonly HTMLElement[], after: readonly HTMLElement[]): void {
+  for (const child of [...holder.children]) if (child !== stays) child.remove();
+  stays.before(...before);
+  stays.after(...after);
+}
+
+/**
+ * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
+ * last in the section of its approval line. Where the strip stands in the
+ * page already, it and that section stay, and only what is around it is put
+ * anew. Parts with no approval line hold no strip.
+ */
+export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], strip: HTMLElement): void {
+  const approval = parts.find((each) => each.classList.contains("approval"));
+  const stood = strip.parentElement;
+  if (approval === undefined || stood === null || stood.parentElement !== place) {
+    approval?.append(strip);
+    place.replaceChildren(...parts);
+    return;
+  }
+  const at = parts.indexOf(approval);
+  around(stood, strip, [...approval.children] as HTMLElement[], []);
+  around(place, stood, parts.slice(0, at), parts.slice(at + 1));
+}
+
+/** Makes a strip, which the window holds from its load on. */
+export function pathStrip(): PathStrip {
+  const element = document.createElement("div");
+  element.className = "path-strip";
+  element.hidden = true;
+  let workItem: WorkItem | null = null;
+  let view: InView | null = null;
+  let choice = FEWEST;
+  /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
+  let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
+  /** The last answer for the work item shown, with what it was asked at. Its read is null where the daemon knows no path. */
+  let held: { key: string; hold: HoldAtAsk; read: PathRead | null } | null = null;
+  let drawn = "";
+  /** The nodes on the screen by their addresses, those in a group among them. */
+  let nodes = new Map<string, StripNode>();
+  let drawing = false;
+
+  /** The whole line of the node that has the keyboard, for a person who sees no words under a pointer. It lies over what follows and moves nothing. */
+  const whole = part("path-whole", "");
+  whole.setAttribute("aria-hidden", "true");
+  whole.hidden = true;
+
+  const addressOf = (node: StripNode): string => `path ${String(workItem?.id)} ${node.id}`;
+
+  /** Shows the whole line of the node with the keyboard's ring under it, or hides it where no node has that ring. */
+  function showWhole(): void {
+    const on = document.activeElement?.closest<HTMLElement>(".path-node > .press") ?? null;
+    const node = on !== null && element.contains(on) && on.matches(":focus-visible") ? nodes.get(on.dataset.keyboard ?? "") : undefined;
+    whole.hidden = node === undefined;
+    if (on === null || node === undefined) return;
+    whole.textContent = node.whole;
+    whole.style.top = `${String(on.getBoundingClientRect().bottom - element.getBoundingClientRect().top)}px`;
+    // The person moved the keyboard here, so the line may come into sight. A drawing that gives the keyboard back scrolls nothing.
+    if (!drawing) whole.scrollIntoView({ block: "nearest" });
+  }
+  element.addEventListener("focusin", showWhole);
+  element.addEventListener("focusout", () => (whole.hidden = true));
+
+  function pressed(node: StripNode): void {
+    if (node.group === null) {
+      const [step] = node.steps;
+      if (step !== undefined) view?.press?.(step, node.keyword, addressOf(node));
+      return;
+    }
+    const turned = new Set(choice.turned);
+    if (!turned.delete(node.id)) turned.add(node.id);
+    choice = { ...choice, turned };
+    draw();
+  }
+
+  /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record and a group its steps, in a view alone. */
+  function nodeElement(node: StripNode): HTMLElement {
+    const presses = view !== null && (node.group !== null || view.press !== null);
+    const face = document.createElement(presses ? "button" : "span");
+    const says = part("path-says", "");
+    says.append(part("keyword", node.keyword), ...(node.note === null ? [] : [" ", part("note", node.note)]), ...(node.answer === null ? [] : [" ", part("answer", node.answer)]));
+    face.append(iconOf(node.mark, null), says);
+    face.setAttribute("aria-label", node.whole);
+    face.title = node.whole;
+    const address = addressOf(node);
+    nodes.set(address, node);
+    if (face instanceof HTMLButtonElement) {
+      face.type = "button";
+      face.className = "press";
+      face.dataset.keyboard = address;
+      if (node.group !== null) face.setAttribute("aria-expanded", String(node.group.open));
+      face.addEventListener("click", () => pressed(node));
+    } else {
+      face.className = "face";
+      face.setAttribute("role", "img");
+    }
+    const open = view !== null && node.group?.open === true;
+    const list = item(`path-node ${node.mark}${node.mark === "question" && node.answer === null ? " unanswered" : ""}${open ? " open" : ""}`, face);
+    if (open && node.group !== null) list.append(nodeList(node.group.inside, node.keyword, node.group.ordered));
+    return list;
+  }
+
+  function nodeList(inside: readonly StripNode[], name: string, ordered: boolean): HTMLElement {
+    const list = document.createElement(ordered ? "ol" : "ul");
+    list.className = ordered ? "path-nodes" : "path-nodes unordered";
+    list.setAttribute("aria-label", name);
+    list.append(...inside.map(nodeElement));
+    return list;
+  }
+
+  function parts(shown: StripShown): HTMLElement[] {
+    const made: HTMLElement[] = [];
+    if (shown.nodes.length > 0) made.push(nodeList(shown.nodes, PATH_NAME, true));
+    if (shown.button !== null && view !== null) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiet path-every";
+      button.textContent = shown.button;
+      button.dataset.keyboard = `path-every ${String(workItem?.id)}`;
+      button.addEventListener("click", () => {
+        choice = { every: !choice.every, turned: new Set() };
+        draw();
+      });
+      made.push(button);
+    }
+    if (shown.says !== null) made.push(part("path-instead", shown.says));
+    if (shown.unread !== null) {
+      const unread = part("path-unread", shown.unread.says);
+      unread.title = shown.unread.paths.join("\n");
+      unread.append(part("unseen", ` ${shown.unread.paths.join(", ")}`));
+      made.push(unread);
+    }
+    return made;
+  }
+
+  /** Draws what is known of the path, where that says something else than what stands. */
+  function draw(): void {
+    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice);
+    const now = shown === null ? "" : JSON.stringify([workItem?.id, shown, view !== null, view?.press != null]);
+    if (now === drawn) return;
+    drawn = now;
+    drawing = true;
+    const before = nodes;
+    nodes = new Map();
+    const made = shown === null ? [] : parts(shown);
+    const last = document.activeElement?.closest<HTMLElement>("[data-keyboard]")?.dataset.keyboard ?? "";
+    // The step that had the keyboard may stand in a group now.
+    const inGroup = (): HTMLElement | null => {
+      const name = before.get(last)?.id;
+      const [address] = [...nodes].find(([, { group }]) => group?.inside.some(({ id }) => id === name)) ?? [];
+      return address === undefined ? null : element.querySelector<HTMLElement>(`[data-keyboard="${CSS.escape(address)}"]`);
+    };
+    keepKeyboard(element, () => {
+      element.replaceChildren(...made, whole);
+      element.hidden = made.length === 0;
+    }, inGroup);
+    showWhole();
+    drawing = false;
+  }
+
+  /** Asks for the path where none is held for the head the lists name now, once the read under way has ended. */
+  function ask(): void {
+    if (workItem === null || !asksPath(workItem)) return;
+    const { id } = workItem;
+    if (asked !== null) {
+      // What holds the work item can change while the read is under way, which a refusal then asks again for.
+      if (asked.workItemId === id) asksAgain(id, asked.hold, false);
+      return;
+    }
+    const key = pathKey(workItem);
+    if (held?.key === key && !asksAgain(id, held.hold, held.read !== null && "refusal" in held.read)) return;
+    asked = { requestId: request(), workItemId: id, key, hold: holdAtAsk(id) };
+    send({ type: "readPath", requestId: asked.requestId, workItemId: id });
+  }
+
+  takers.push((requestId, read) => {
+    if (asked?.requestId !== requestId) return false;
+    const { workItemId, key, hold } = asked;
+    asked = null;
+    // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
+    if (workItem?.id === workItemId) held = { key, hold, read };
+    ask();
+    draw();
+    return true;
+  });
+
+  return {
+    element,
+    show(shown, inView) {
+      if (workItem?.id !== shown.id) {
+        held = null;
+        choice = FEWEST;
+      }
+      workItem = shown;
+      view = inView ?? null;
+      ask();
+      draw();
+    },
+    drop() {
+      workItem = null;
+      held = null;
+      choice = FEWEST;
+      draw();
+    },
+  };
+}
+
+const taken = (requestId: number, read: PathRead | null): boolean => takers.some((take) => take(requestId, read));
+
+/** Takes the daemon's `path`. An answer no strip waits for is let go. */
+export function takePath({ requestId, path }: Extract<ServerMessage, { type: "path" }>): void {
+  taken(requestId, { path });
+}
+
+/** Takes a refusal of a strip's read, which the strip says in place of the path, and answers whether it was one. A daemon of an earlier build, which knows no such request, gives a work item no strip and no error. */
+export function takePathRefusal(requestId: number, { message, unknown }: { message: string; unknown?: true }): boolean {
+  return taken(requestId, unknown === true || message === NOT_ANSWERED_SAYS ? null : { refusal: message });
+}
