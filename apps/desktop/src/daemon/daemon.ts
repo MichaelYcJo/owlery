@@ -6,6 +6,7 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
+import { checkoutsFrom } from "./git-hooks";
 import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
@@ -282,6 +283,7 @@ export class Daemon {
     wirePullRequest(wiring);
     wireChain(wiring);
     wireClients(wiring);
+    checkoutsFrom(() => this.parts.store.repositories().map(({ folder }) => folder));
     this.parts.chainStart.resumeCuts();
     this.parts.resume.restore();
   }

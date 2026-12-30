@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sourceFile, sourceFiles } from "../src/daemon/diff-reads";
-import { hookEnvironment } from "../src/daemon/git-hooks";
+import { checkoutsFrom, hookEnvironment } from "../src/daemon/git-hooks";
 import { type ProgramPlace, type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
 import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
@@ -40,6 +40,7 @@ import { world } from "./worlds";
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   startersIn(null);
+  checkoutsFrom(() => []);
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -599,6 +600,18 @@ describe("the main checkout a program starts in", () => {
     // Where the configuration no longer says which checkout is the main one, no folder of the person's is taken for it.
     git(sub, "config", "--unset", "core.worktree");
     expect(await startsIn(linked)).toBe("/");
+  });
+
+  it("is the one Owlery keeps for a repository whose git directory stands apart, and none where Owlery keeps none", async () => {
+    const on = await item({ "filter.where.process": "pwd -P" });
+    git(on.repo, "init", "--quiet", "--separate-git-dir", join(on.base, "apart.git"));
+    expect(await startsIn(on.worktree)).toBe("/");
+    const other = temporaryRepository("other");
+    cleanups.push(other.remove);
+    checkoutsFrom(() => [join(on.base, "gone"), other.repo, on.repo]);
+    expect(await startsIn(on.worktree)).toBe(on.repo);
+    checkoutsFrom(() => [other.repo]);
+    expect(await startsIn(on.worktree)).toBe("/");
   });
 });
 

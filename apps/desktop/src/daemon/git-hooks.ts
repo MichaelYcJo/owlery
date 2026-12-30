@@ -200,6 +200,14 @@ function* standsAt(folder: string): Steps<Stands> {
   return { folder: real, shares: null, repository: own };
 }
 
+/** The main checkouts Owlery keeps, none in a process that keeps no repository. */
+let keptCheckouts: () => readonly string[] = () => [];
+
+/** Has `mainOf` ask `folders` for the main checkouts Owlery keeps. */
+export function checkoutsFrom(folders: () => readonly string[]): void {
+  keptCheckouts = folders;
+}
+
 /** How many linked worktrees may stand in each other's main checkouts before `mainOf` names none. */
 const NESTED = 8;
 
@@ -207,12 +215,15 @@ const NESTED = 8;
  * The main checkout of the repository whose shared git directory is `common`:
  * the folder its own configuration names as `core.worktree`, as a submodule's
  * does, and otherwise the folder that holds a `common` named `.git`. It is `/`
- * where neither says one. A checkout that stands in a linked worktree itself
+ * where neither says one, unless one of the checkouts Owlery keeps
+ * (`checkoutsFrom`) is that repository's, as one made with
+ * `--separate-git-dir` is. A checkout that stands in a linked worktree itself
  * is a repository a session could have made there, so the main checkout of
  * that worktree is given in its place.
  */
 function* mainOf(common: string, named: string | null, left = NESTED): Steps<string> {
-  const main = named ?? (basename(common) === ".git" ? dirname(common) : null);
+  let main = named ?? (basename(common) === ".git" ? dirname(common) : null);
+  for (const kept of main === null ? keptCheckouts() : []) if ((yield* standsAt(kept)).repository?.common === common) main ??= kept;
   if (main === null || left === 0) return "/";
   const { shares } = yield* standsAt(main);
   return shares === null ? main : yield* mainOf(shares, null, left - 1);
