@@ -2,42 +2,56 @@
 
 ## What this phase found
 
+The phase was built, then built again after the frame took up review round 1. This record says what stands at the commit the Status cell names.
+
 ### The two real work items, as the code draws them
 
-`apps/desktop/test/fixtures/work-path/` holds the records of the two work items `frame/design.md` *What the window shows* draws. The path composed from the trimmed records and the path composed from git at the same commits were the same text. The code gives the frame's steps in the frame's order, and one node more: "Route", which H1 and S1 hold and the frame's three drawings leave out. "Pull request merged" of the short drawing is H5's, which phase 5 delivers.
+`apps/desktop/test/fixtures/work-path/` holds the records of the two work items `frame/design.md` *What the window shows* draws, with the whole of each gate record. The path composed from the trimmed records and the path composed from git at the same commits were the same text. The code gives the frame's steps in the frame's order, and "Route" first, which the strip leaves out. "Pull request merged" of the short drawing is H5's, which phase 5 delivers.
 
 - Short form of `1798318086-a-session-writes-no-ruling-in-owlerys-name` at `793fb97be`: Route Whole Owl Chain, Plan 4 phases, Earlier part merged, Phases 3–4, Reviews 6–8 8 problems, Inspection withheld, Review 9 1 problem, Inspection withheld, Review 10 2 problems, Fixes 1 fixed, Review 11 2 problems, Fixes 2 fixed, Review 12 1 problem.
-- `1798317026-a-refused-read-tells-the-folder-went` at `53e882377`: Route Whole Owl Chain, Plan 1 phase, Phase 1, Review 1 4 problems, Fixes 4 fixed, Review 2 no problem, Tests passed, Inspection cleared.
+- `1798317026-a-refused-read-tells-the-folder-went` at `53e882377`: Route Whole Owl Chain, Plan 1 phase, Phase 1, Review 1 4 problems, Fixes 4 fixed, Review 2 no problem, Tests passed on a rerun, Inspection cleared.
 
-The reading was also run over each branch of `origin` that held records of its own on 2026-12-31. No record was refused, and two steps stood under "Order unknown": a phase whose Status cell reads `done`, and a review whose commit the branch does not hold.
+### The merged work items of this repository
 
-### Departures from H1, H2 and the order of the steps
+The path of each merged pull request whose branch names one work item, 417 of them, was composed in a copy of round 1's clone and held against what round 1's code gave of it. 222 paths say something else than before, and none refused. One path may stand in several rows.
 
-Each is judged against `frame/design.md` as named, and each gives a fact H2 asks for or keeps the picture from saying something false.
+| What changed | Paths |
+|---|---|
+| A review says that a problem of it stands in the same place as an earlier one's | 109 |
+| A run of the tests passed on a rerun | 95 |
+| A review says that a problem of it came back | 66 |
+| Fixes say that a problem they fixed came back | 59 |
+| A failed run of the tests is a step that was none before | 43 |
+| A question of the frame's table stands after a later step | 17 |
+| A question of the frame's table stands in "Earlier part" | 5 |
+| A run of the tests passed, with notes | 4 |
+| Phases, reviews or inspections stand in another order | 3 |
+| No option is said to be passed over, where the answer names none | 3 |
 
-- `tests` also holds `check` and `onBase`. A workflow can hold other checks than the broad gate, and H2 names the broad gate for "Tests", which would be false of them. Such a run takes the keyword "Check", and its whole line names the check. `onBase` says that a run failed only in tests that fail on the base branch too, which the whole line says of either keyword. The note then reads "no new failure" (S36).
-- `sent-back` also holds `checks`, how many of `count` are failed checks, since H2 has the note say comments or checks.
-- `review` also holds `putOffTo`, since H2 has the whole line name the issue.
-- A member of `returns` also holds `how`: `again` for a problem that came back though it was closed (`reopens:`), and `by-fix` for a new problem a fix made (`regression:`). Its `number` is null where the record names the review alone. The frame's whole line of "Review 7" reads "It came back from round 6", and that problem is a new one that a fix of round 6 made. The code says "It came from the fixes of round 6."
-- A review's whole line ends with the titles of its problems, which H2 asks for and the frame's example leaves out.
-- `plan-changed.round` is null where the record's last line names the review by no number. The step then stands under "Order unknown".
-- A path takes 4 gits as the frame measured, and 6 where a step's commit is not on the branch: one names the copies the clone holds of the base branch, and one reads those steps' records at each copy (S35). Where the base holds the branch's own commits, as after a merge that made no squash, no commit is left on the line. The line is then read again from the commit the work was made from, by one git more, so the order is not lost.
+The runs of the tests are 649 passed, 113 passed on a rerun, 44 failed, 14 with no new failure and 4 passed with notes, as the count the framer took of the records with a reading of its own. The links the paths hold are 86 `reopens:`, 329 `regression:` and 218 `recurs:`, as a count of those lines in the records gives with no code of Owlery's, for each work item by itself. Ten changed paths were read beside their records: #2204, #2189, #2157, #1934, #1819, #1652, #1317, #1013, #439 and #370. None said anything its records do not. No merged work item holds a record of a failed run or of comments sent back, so their fixes are held by cases alone.
+
+### What the build adds to the order of the steps
+
+- A path takes 4 gits. It takes one more where the frame's table holds a question for a person, since git is asked which commit added each row, and two more where a step's commit is not on the branch: one names the copies the clone holds of the base branch, and one reads those steps' records at each copy (S35). Where the base holds the branch's own commits, as after a merge that made no squash, no commit is left on the line. The line is then read again from the commit the work was made from, by one git more, so the order is not lost.
 - The copies of the base come from `baseCopies` of `apps/desktop/src/daemon/worktree-bases.ts`, a new function. The daemon had none that names them: `basePatterns` and `baseRef` there give the one ref a name reads as, `since-merge.ts` reads each remote's branch of a name and no local one, and `pull-request-find.ts` takes from a branch it follows its name alone. `baseCopies` also gives the remote's branch a local base follows under another name, by one git more, since the first list does not hold it. Where the base's name names no branch at all, the commit the work was made from is read, as before.
 
 ### Gaps of the frame filled
 
-- Comments sent back stand last at a commit, since they were sent on what that commit held. A failed run of a check stands before a run that passed at the same commit.
-- Fixes stand at the newest commit their closes name, and never before their own review, although a problem can be closed by a commit the review had read.
-- In "Earlier part" the fixes of a review give no step of their own, as the frame's drawing has it. `docs/architecture.md` and the type say so.
-- A phase with several commits in its Status cell stands at the newest of them. A shortened name that two commits of the line open with gives no place.
-- Questions: an open one is a step with `answer` null, whose note is "no answer yet". A row of `frame/questions.md` gives a step only where a person answers it and `decisions.md` does not hold the same question. Where `decisions.md` does not read, an open row is left out, since its answer may stand there. A question the work was parked with, and one of a stage that is not on the path, stand under "Order unknown". The ruling on a stage's question is its answer, and an answered question that only rules on one is no step.
-- `plan.md` is named in `unread`, and its phases that read still give steps, where a Phase cell holds no number or the `build-after:` block does not read. Every other record that does not read gives no step at all, since the rest of an inspection could show the work cleared where the unread verdict withheld it.
-- `orderInWords` leaves out a cell that reads `either` and an empty one, since neither states an order. A cell that names the work's own issue reads as `this work`. Two rows that order one issue both ways give no order and count as one in words.
-- `unverified` is null where a later review, or a cleared inspection, has no known order, since it may have read the fixes. A cleared inspection of the part that merged before counts for none.
+- S41 says that a run that failed and one that passed at one commit are two steps, and *The order of the steps* says that the last run told above a block at its commit is the block's own. Both hold as the code reads them: such a run is the block's own only where it can have ended as the block says, which a run that failed for good did not, but for a block that fails as the base does.
+- The sentence of Owlery's chain about an earlier run is joined with the run below it at that commit, whatever that run's own line says, since the sentence itself says that the run below ran alone. It names no files, so `failedIn` is null for it.
+- `failedIn` of a failed run that a failure's record tells of comes from the gate's line of the same run where one stands. For a block that fails as the base does it counts the files the block names.
+- A row of the frame's table with an empty number stands under "Order unknown", since git cannot be asked for it. A row that one commit takes away and gives again, in other words or at another place, was not added by it.
+- A question of the frame's table that stands on the branch is drawn after "Earlier part", since it was asked after that part merged. One the record of decisions holds stands before it, as it did.
+- A failed run of a check stands before a run that passed at the same commit. Fixes that share a commit stand in the order of what they answer.
+- A shortened name that two commits of the line open with gives no place.
+- Questions: a row of `frame/questions.md` gives a step only where a person answers it and `decisions.md` does not hold the same question. Where `decisions.md` does not read, an open row is left out, since its answer may stand there. A question the work was parked with, and one of a stage that is not on the path, stand under "Order unknown". The ruling on a stage's question is its answer, and an answered question that only rules on one is no step.
+- `plan.md` is named in `unread`, and its phases that read still give steps, where a Phase cell holds no number or the `build-after:` block does not read. Every other record with a line its reader refuses gives no step at all, since the rest of an inspection could show the work cleared where the unread verdict withheld it.
 - H3: "more than 12 steps" counts "Earlier part" and "Order unknown" as one each, and the 14 nodes leave the route out of the count as the 12 do. A question before the newest six joins the reviews where no phase stands between the two kept steps, and stays its own node where only questions do. Numbers that do not follow each other are listed, "Phases 2, 4–5". Tests and inspections with no review among them take the words of the last of them.
 - A client is sent each text of a record cut at 2000 characters, as the other records are (`apps/desktop/src/daemon/daemon-text.ts`).
 
-### Choice from a `left to the build` row
+### Choices from the `left to the build` rows
+
+*How git is asked for the commit that added a row*: one `git log --patch` of the table's file over the line, whose last commit to add a row of a number is the first that did. It passes over a commit that also takes a row of that number away.
 
 *How a moving record is held off while a path is read*: the first git resolves the names of the head and the base to commits, and every later git is given those commits.
 
@@ -45,12 +59,16 @@ Each is judged against `frame/design.md` as named, and each gives a fact H2 asks
 
 - `everyNode(path)` and `shortNodes(path)` of `apps/desktop/src/shared/path-short.ts` give the nodes, each with its `steps` and, for a group, `group`: `steps`, `earlier` or `unplaced`. `isLong(path)` says whether "Show every step" is owed.
 - The window's handler of `path` in `apps/desktop/src/renderer/renderer.ts` takes nothing yet. The daemon refuses `readPath` where it refuses `readBackRecords`, with a sentence, and answers null where the head holds no directory of the work item.
-- `apps/desktop/test/path-records.ts` gives the paths of the two fixtures (`heldPath`), and builders of records for a case.
+- `apps/desktop/test/path-records.ts` gives the paths of the two fixtures (`heldPath`), builders of records for a case, and builders of a review, of fixes, of comments sent back and of a run of the tests as steps (`reviewStep`, `fixesStep`, `sentBackStep`, `testsStep`).
+- `unverified` names the newest fixes nobody read by what they answer and its number, `{ answers, number }`, which is the `answers` and the `number` of their step.
+- `returns` and `cameBack` hold one entry for each link, so a drawing that wants one edge for a pair of steps joins them.
 - `renderer.ts` is two lines longer, and `node scripts/file-sizes.mjs` passes.
 
 ### Runs
 
 The files that read a changed path are nearly the whole suite, since `protocol.ts` and `acts.ts` are read nearly everywhere. So the phase ran each file it changed, each file a search with `git grep -l` found for a changed unit whose output or signature moved, and `citations.test.ts` and `tests-reading.test.ts`. The rest is the broad gate's.
+
+The runs that follow were taken as the phase was first built and as the frame took up what it found. The last part of this section holds those taken after round 1.
 
 The search for each changed unit was `git grep -l <unit> -- apps/desktop/test` for `unruledQuestions`, `stage-rulings`, `plan-parts`, `filesUnderThreads`, `record-at-commit`, `daemon/acts`, `daemon-handlers`, `daemon-reads"` and `readBackRecords`. The files it printed and the phase did not run call `unruledQuestions` through a whole chain or read `readBackRecords`, whose code did not change: `chain-failed-gate`, `chain-settlement`, `chain-skeletons`, `chain`, `gate-failure-stages`, `pr-check-records`, `stages-before-build`, `chain-start-refusal`, `merged-rounds`, `chain-pull-request`, `daemon-branch-facts`, `daemon-odd-base`, `inspection-sheet-view` and `test-runner-merge`.
 
@@ -281,6 +299,168 @@ agentic mutate apps/desktop/src/daemon/work-path-reads.ts --timeout 0 --tests "s
 agentic mutate: 4 mutants, 4 red, 0 SURVIVED, 0 with no verdict (132.2s)
 ```
 
+### Runs after round 1
+
+The paths of the merged work items, `agentic mutate` and the cases below were run as the frame took up round 1. A mutant that a first run left standing is red in a later run, after its case was written, but for four that no input could turn red, whose code went: a fallback to the second run's count where a first run has none, a condition on a line in a fence whose fence is words already, one on a path with no part that merged, which draws the same, and the options of the git that finds a question's rows which `apps/desktop/src/daemon/git-past-settings.ts` gives every git. The runs of `path-short.ts`, `acts.ts` and `frame-questions.ts` that stand last were taken in a clone that held the same code. A first run over `work-path-reads.ts` was stopped at its tenth mutant, while it waited for the machine, and is not printed below. It had left six standing, over how the first of several commits is chosen, over merges, over a side line of the history and over two options of git. The code was made simpler and three cases written, and the run printed below is over what stands.
+
+```
+agentic mutate apps/desktop/src/daemon/gate-lines.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts'" --out <scratch>/mutA-gate \
+ --replace 'sameCommit(last.commit, block.commit) && (' '(' \
+ --replace '!last.failed || last.goesOn ||' '!last.failed ||' \
+ --replace ' || block.failedAtBase !== null) ? last' ') ? last' \
+ --replace '(again || last.goesOn) && sameCommit' '(again) && sameCommit' \
+ --replace '(again || last.goesOn) && sameCommit(last.commit, run.commit)' '(again || last.goesOn)' \
+ --replace 'block.check === null && sameCommit' 'sameCommit' \
+ --replace 'if (block.check === null) last = null;' 'last = null;' \
+ --replace 'if (block.check === null) last = null;' '' \
+ --replace 'notes: words });' 'notes: false });' \
+ --replace '      words = false;' '' \
+ --replace 'wordsBelow: words }' 'wordsBelow: false }' \
+ --replace 'words ||= kinds[at] !== "live" || !SKIPPED_LINE.test(line);' 'words ||= !SKIPPED_LINE.test(line);' \
+ --replace 'words ||= kinds[at] !== "live" || !SKIPPED_LINE.test(line);' 'words = true;' \
+ --replace 'kinds[at] === "live" ? toldIn(line) : null' 'toldIn(line)' \
+ --replace 'second.failed ? second.failedIn : (first.failedIn ?? second.failedIn)' 'second.failedIn' \
+ --replace '(first.failedIn ?? second.failedIn)' 'first.failedIn' \
+ --replace 'run.failed ? [{ block: null' 'true ? [{ block: null' \
+ --replace 'passed && own?.reran === true' 'own?.reran === true' \
+ --replace '(own?.failedIn ?? null)' 'null'
+agentic mutate: 19 mutants, 13 red, 6 SURVIVED, 0 with no verdict (39.5s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/work-path.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts'" --out <scratch>/mutA-path \
+ --replace 'if (verdicts.length === 0 || refusals' 'if (refusals' \
+ --replace 'if (runs.length === 0) return null;' '' \
+ --replace 'if (gate?.wordsBelow) unread.add(GATE_PATH);' '' \
+ --replace 'if (at === null) unread.add(path);' '' \
+ --replace 'const built = placed.step.kind === "phase" ? places.filter((place) => !closing.has(place)) : [];' 'const built: number[] = [];' \
+ --replace 'round > step.number && number !== null' 'number !== null' \
+ --replace 'closes === undefined || closes.includes(problem)' 'true' \
+ --replace 'if (status === "" || /^open\b/iu.test(status))' 'if (status === "" || /^open\b/u.test(status))' \
+ --replace 'taken === undefined ? [] : options.map' 'options.map' \
+ --replace 'step.kind === "tests" && step.check === null' 'step.kind === "tests"' \
+ --replace 'known.has(oneLine(question)))) return' 'false)) return' \
+ --replace 'told.delete(known);' '' \
+ --replace '(known.step as TestsStep).failedIn = failedIn;' '' \
+ --replace 'return found >= own ?' 'return found > own ?' \
+ --replace 'fixes.answers !== "review" || step.number > fixes.number' 'step.number > fixes.number' \
+ --replace 'answers !== "review" || step.number > fixes.number' 'answers !== "review" || true' \
+ --replace 'records.asked[index]?.row !== null' 'true' \
+ --replace 'question: 0, phase: 1' 'question: 1.5, phase: 1' \
+ --replace 'const beforeRuns = (failure: number): number => failure - 1_000_000;' 'const beforeRuns = (failure: number): number => failure;' \
+ --replace 'earlier.some(({ name }) => name === answers)' 'false' \
+ --replace '${block === null ? "failed" : ""}`' '`'
+agentic mutate: 21 mutants, 14 red, 7 SURVIVED, 0 with no verdict (50.2s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/gate-lines.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts'" --out <scratch>/mutC-gate \
+ --replace 'sameCommit(last.commit, block.commit) && (' '(' \
+ --replace '(again || last.goesOn) && sameCommit(last.commit, run.commit)' '(again || last.goesOn)' \
+ --replace 'if (block.check === null) last = null;' '' \
+ --replace 'words ||= kinds[at] !== "live" || !SKIPPED_LINE.test(line);' 'words ||= !SKIPPED_LINE.test(line);' \
+ --replace 'kinds[at] === "live" ? toldIn(line) : null' 'toldIn(line)' \
+ --replace 'second.failed ? second.failedIn : first.failedIn' 'first.failedIn'
+agentic mutate: 6 mutants, 5 red, 1 SURVIVED, 0 with no verdict (13.0s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/work-path.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts'" --out <scratch>/mutC-path \
+ --replace 'round > step.number && number !== null' 'number !== null' \
+ --replace 'step.kind === "tests" && step.check === null' 'step.kind === "tests"' \
+ --replace 'known.has(asks) || known.has(oneLine(question))' 'known.has(asks)' \
+ --replace 'told.delete(known);' '' \
+ --replace 'return found >= own ?' 'return found > own ?' \
+ --replace 'answers !== "review" || step.number > fixes.number' 'answers !== "review" || true' \
+ --replace '${block === null ? "failed" : ""}`' '`'
+agentic mutate: 7 mutants, 6 red, 1 SURVIVED, 0 with no verdict (14.5s)
+```
+
+```
+agentic mutate apps/desktop/src/shared/path-words.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-words.test.ts test/path-short.test.ts test/work-path.test.ts'" --out <scratch>/mutB-words \
+ --replace 'new Set(links.map(({ problem }) => problem)).size' 'links.length' \
+ --replace 'of("by-fix").filter(({ number }) => number !== null)' 'of("by-fix")' \
+ --replace 'other.problem === problem && other.round === round' 'other.problem === problem' \
+ --replace 'other.how !== "same-place" && other.problem === problem && other.round' 'other.how !== "same-place" && other.round' \
+ --replace 'const unknown = returns.filter(({ how }) => !["again", "by-fix", "same-place"].includes(how));' 'const unknown: PathReturn[] = [];' \
+ --replace '...endedSays(step, all), ...cameBackSays(cameBack, all), `' '...endedSays(step, all), `' \
+ --replace '[what, ...cameBackSays(cameBack, fixed)]' '[what]' \
+ --replace 'back === fixed ? ", came back"' 'back > fixed ? ", came back"' \
+ --replace '...(open === 0 ? ["answered"] : [])' '' \
+ --replace '[sent, ...endedSays(step, count)]' '[sent]' \
+ --replace '...(rerun ? [atFirst] : []),' '' \
+ --replace 'failedIn === 1 ? "it" : "they"' '"they"' \
+ --replace 'outcome === "passed" || onBase' 'outcome === "passed"' \
+ --replace 'rerun ? "passed on a rerun" : notes ? "passed, with notes" : outcome' 'notes ? "passed, with notes" : rerun ? "passed on a rerun" : outcome' \
+ --replace 'fixed === 0 ? null : `${String(fixed)}' 'fixed < 0 ? null : `${String(fixed)}' \
+ --replace 'its record names no review it was changed after.' 'a review came before.'
+agentic mutate: 16 mutants, 16 red, 0 SURVIVED, 0 with no verdict (31.6s)
+```
+
+```
+agentic mutate apps/desktop/src/shared/path-short.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-words.test.ts test/path-short.test.ts test/work-path.test.ts'" --out <scratch>/mutB-short \
+ --replace '(earlier.length === 0 || step.record !== FRAME_TABLE)' 'true' \
+ --replace '(earlier.length === 0 || step.record !== FRAME_TABLE)' 'step.record !== FRAME_TABLE'
+agentic mutate: 2 mutants, 1 red, 1 SURVIVED, 0 with no verdict (5.7s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/acts.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/acts.test.ts'" --out <scratch>/mutB-acts \
+ --replace "  \"readPath\",
+" ""
+red: the cases failed against the mutation (exit 1) (2.5s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/work-path-reads.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/work-path-reads.test.ts'" --out <scratch>/mutD-reads \
+ --replace '"rev-list", "--date-order"' '"rev-list", "--topo-order"' \
+ --replace '"log", "--date-order", ' '"log", "--reverse", ' \
+ --replace 'if (!gone.has(row)) first' 'first' \
+ --replace '"--full-history", ' '' \
+ --replace '"--no-merges", ' '"--diff-merges=first-parent", ' \
+ --replace '...(outside === null ? [] : [`^${outside}`]), "--", `:(top' '"--", `:(top' \
+ --replace 'reading.asks ? await' 'true ? await' \
+ --replace '(outside = from)' 'from' \
+ --replace 'return reading.path({ onBase, added });' 'return reading.path({ onBase });' \
+ --replace 'if (reading.offLine.length === 0) return reading.path({ added });' 'if (reading.offLine.length === 0) return reading.path();'
+agentic mutate: 10 mutants, 10 red, 0 SURVIVED, 0 with no verdict (59.9s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/frame-questions.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/work-path-reads.test.ts'" --out <scratch>/mutD-frame \
+ --replace '(stripped(line).startsWith("|") ? cellsOf(line)[0] || null : null)' '(cellsOf(line)[0] || null)' \
+ --replace 'head[0] === NUMBER_COLUMN ? cells[0] || null : null' 'null'
+agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (16.3s)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/work-path.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts test/path-short.test.ts test/acts.test.ts'" --out <scratch>/mutE-path --replace '${block === null ? "failed" : ""}`' '`'
+red: the cases failed against the mutation (exit 1)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/gate-lines.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts test/path-short.test.ts test/acts.test.ts'" --out <scratch>/mutE-gate --replace 'words ||= !SKIPPED_LINE.test(line);' 'words = true;' --replace 'words ||= !SKIPPED_LINE.test(line);' ''
+agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (10.4s)
+```
+
+```
+agentic mutate apps/desktop/src/shared/path-short.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts test/path-short.test.ts test/acts.test.ts'" --out <scratch>/mutE-short --replace 'step?.kind === "question" && step.record !== FRAME_TABLE' 'step?.kind === "question"'
+red: the cases failed against the mutation (exit 1)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/acts.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts test/path-short.test.ts test/acts.test.ts'" --out <scratch>/mutE-acts --replace '  "readPath",
+' ''
+red: the cases failed against the mutation (exit 1)
+```
+
+```
+agentic mutate apps/desktop/src/daemon/frame-questions.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/gate-lines.test.ts test/work-path.test.ts test/path-short.test.ts test/acts.test.ts'" --out <scratch>/mutE-frame --replace 'head[0] === NUMBER_COLUMN ? cells[0] || null : null' 'cells[0] || null'
+red: the cases failed against the mutation (exit 1)
+```
+
+### Runs over real records and what the cases drive
+
 On real records: in a clone of this repository, the path of `1798318086-a-session-writes-no-ruling-in-owlerys-name` at `793fb97be` was read against a local base set to the commit before its first part merged. Following no remote's branch, the ten steps of the first part and its fixes stood under "Order unknown". Following the remote's branch at `dfcd9af6b`, and with the local base deleted, the ten steps stood under "Earlier part" and none under "Order unknown".
 
 Cases that drive another program:
@@ -289,4 +469,4 @@ Cases that drive another program:
 - `apps/desktop/test/daemon-work-path.test.ts` "is null for a work item with no branch yet": the `readPath` stands on the daemon's `ready`, shown reached by the wait in `daemonWithoutBranch`; the answer is read through `c.message`
 - `apps/desktop/test/daemon-work-path.test.ts` "is read in the repository's main checkout while": the removal of the folder stands on the first daemon's end, shown reached by `await stood.d.close()`; the `readPath` after it on the second daemon's `ready`, shown reached by `chainClient`; the second `readPath` on the branch's removal, shown reached by the git call, which returned
 - `apps/desktop/test/daemon-gone-reads.test.ts` "is refused and tells every client that the folder is gone": the new row sends `readPath` through the case's own acts and waits, `asked` for the answer and `until` for the lists
-- none in `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-plan.test.ts`, `apps/desktop/test/path-words.test.ts`, `apps/desktop/test/path-short.test.ts`, `apps/desktop/test/plan-parts.test.ts`, `apps/desktop/test/unruled-questions.test.ts`, `apps/desktop/test/answers.test.ts` and `apps/desktop/test/path-records.ts`: calls in the case's own process; `apps/desktop/test/work-path-reads.test.ts`: calls of the daemon's reads and of git, each awaited until it returned
+- none in `apps/desktop/test/gate-lines.test.ts`, `apps/desktop/test/acts.test.ts`, `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-plan.test.ts`, `apps/desktop/test/path-words.test.ts`, `apps/desktop/test/path-short.test.ts`, `apps/desktop/test/plan-parts.test.ts`, `apps/desktop/test/unruled-questions.test.ts`, `apps/desktop/test/answers.test.ts` and `apps/desktop/test/path-records.ts`: calls in the case's own process; `apps/desktop/test/work-path-reads.test.ts`: calls of the daemon's reads and of git, each awaited until it returned
