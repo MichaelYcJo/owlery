@@ -23,6 +23,20 @@ answerer: the broad run: the broad gate of the work item, once its rounds end
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The whole suite over phase 4's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran those `trail/phases/phase-4.md` names, and none of the app layer
+answerer: the broad run: the broad gate of the work item, once its rounds end
+state: open
+```
+
+```aicd
+unverified: 5
+item: S19, S20 and S23 to S26 against GitHub itself: a pull request that the daemon opens and a merge it asks for, with nothing a person does beside them. The later act applies the promise first; before it, the case's log of the calls of gh and the remote on the disk hold it
+answerer: a later act, phase 4: the first pull request the daemon opens in the next work item it runs, which the orchestrator reads
+state: open
+```
+
 ## Not done
 
 - Phase 1: a daemon that started again knows of a merge an earlier one asked GitHub for by the release's stored sentence alone. Where no such sentence stands, since the earlier daemon ended during the call itself or a later read put another sentence in its place, the removal's answer says that the pull request stays on GitHub and how to publish the release, and not that GitHub may merge it by itself.
@@ -33,3 +47,7 @@ state: open
 - Phase 2: a delete or such an archive that was pressed on what no longer holds, as where a session started since, is refused only once what is under way has ended, and not at once.
 - Phase 2: a git that a person, a session in a pane or an agent starts by itself holds no turn, so a rename or a delete may still run beside it, as before the change.
 - Phase 2: while an act waits, the other changes of the same repository wait behind it, creations among them, up to the 5 minutes of a commit or a push that hangs. The words of S11 stand in the four dialogs, and the form of a new work item says nothing of such a wait.
+- Phase 4: a delete, or an archive that removes the folder, pressed while a press of "Open pull request" pushes, waits for that push, as phase 2 left it. The push then changes what the delete would lose, so the delete is refused and shows it, and the press opens no pull request. The person presses "Delete" again. The chain's own push does not do this, since a delete does not wait for it.
+- Phase 4: a change of the route that arrives while GitHub already opens the pull request does not keep it from opening. The change is committed after it, and the pull request stays open for the person to close.
+- Phase 4: a push to a pull request that is open already, as of a merge of the base or of steps marked taken, and an edit of its body ask for no look in the step that starts them. A removal pressed in the short wait before one is carried out beside it, and the branch of the open pull request on GitHub gets those commits.
+- Phase 4: an act that waits long, as behind a creation in the same repository, holds the merges and the openings of its work items until it has its answer.
