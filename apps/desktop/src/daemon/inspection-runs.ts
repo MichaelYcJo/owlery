@@ -12,9 +12,10 @@
 // does not say which. So the first run's heading or block it holds, up to the
 // line that ends it or the file's end, is refused, and no block it holds is
 // given (`commentedOut`). One that holds a comment of its own may go on past the
-// end of that one, where Markdown ends both, up to the end that pairs with it. Owlery writes no such text: it ends each comment a
-// section leaves open, on the line that opens it, where it hides nothing
-// (`commentsEnded`), as it is handed over and before the next is written below.
+// end of that one, where Markdown ends both, up to the end that pairs with it.
+// Owlery writes no such text: it ends each comment that a section leaves with no
+// end of its own on the line that opens it (`commentsEnded`), as the section is
+// handed over and before the next is written below.
 //
 // A heading of a run in a fence that closes is a quotation the cut parts, or
 // stands below a fence that a section left open. What the parts are refused for
@@ -67,18 +68,22 @@ function partsOf(lines: readonly string[]): Part[] {
   return starts.map((above, at) => ({ above, lines: lines.slice(above, starts[at + 1]) }));
 }
 
-/** The line at which a comment ends that opens at the line `first`: the end that pairs with its opener, each comment opened within it ended first; where none does, the first end from there on, as Markdown has it; and the text's length where the text holds no end. */
-function endOf(lines: readonly string[], first: number): number {
+/** The line that holds the end that pairs with the opener of the comment that opens at the line `first`, each comment opened within it ended first, or undefined where none does. */
+function pairOf(lines: readonly string[], first: number): number | undefined {
   let depth = 0;
-  let last = lines.length;
   for (let index = first; index < lines.length; index += 1) {
     for (const [mark] of (lines[index] ?? "").matchAll(COMMENT_MARKS)) {
       depth += mark === COMMENT_OPENER ? 1 : mark === COMMENT_CLOSER ? -1 : 0;
-      if (mark !== COMMENT_OPENER) last = Math.min(last, index);
       if (depth === 0) return index;
     }
   }
-  return last;
+  return undefined;
+}
+
+/** The line at which a comment may end that opens at the line `first`: the one of `pairOf`; where there is none, the first below that ends a comment, as Markdown has it; and the text's length where none does. */
+function endOf(lines: readonly string[], first: number): number {
+  const ends = pairOf(lines, first) ?? lines.findIndex((line, index) => index >= first && line.includes(COMMENT_CLOSER));
+  return ends === -1 ? lines.length : ends;
 }
 
 /** The comments that open in the parts, outside each other, each by its 0-based line in the file with the line that ends it (`endOf`). */
@@ -117,12 +122,16 @@ function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
   return { ...got, blocks, refusals };
 }
 
-/** The text with each comment that a part of it leaves open ended on the line that opens it, which hides no other line. A part that holds a line the records' rule refuses stays as it is. */
+/** The text with each comment that a part of it leaves with no end that pairs with it ended on the line that opens it, so what a later part holds cannot end it. A part that holds a line the records' rule refuses stays as it is. */
 export function commentsEnded(text: string): string {
   const pieces = text.split(/(\r\n|\r|\n)/u);
   for (const { above, lines } of partsOf(gfmLines(text))) {
-    const { refusals, comments } = recordLines(lines);
-    for (const { first, last } of refusals.length === 0 ? comments : []) if (last === lines.length) pieces[2 * (above + first)] += ` ${COMMENT_CLOSER}`;
+    const open = (): number | undefined => recordLines(lines).comments.find(({ first }) => pairOf(lines, first) === undefined)?.first;
+    for (let at = recordLines(lines).refusals.length === 0 ? open() : undefined; at !== undefined; at = open()) {
+      // A line that opens two takes two ends.
+      while (pairOf(lines, at) !== at) lines[at] += ` ${COMMENT_CLOSER}`;
+      pieces[2 * (above + at)] = lines[at];
+    }
   }
   return pieces.join("");
 }

@@ -161,6 +161,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   it.each<[left: string, above: string[], below: string[]]>([
     ["a comment open below its verdict", [], ["<!-- a note"]],
     ["a comment open above its verdict", ["<!-- a note", "", "  <!--"], []],
+    ["a comment open that holds one of its own above its verdict, which Markdown ends with that one", ["<!-- a note", "<!-- b -->"], []],
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
@@ -171,8 +172,8 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   });
 
   it("ends a comment a section leaves open on the line that opens it, as the section is taken and before the next is written below one a person left, and changes no other line (S39)", () => {
-    const open = section(1, "withheld reason: a", ["<!-- whole", "-->", "<!-- a note", "It goes on."], ["Done.", "  <!--"]);
-    const taken = open.replace("<!-- a note", "<!-- a note -->").replace("  <!--", "  <!-- -->");
+    const open = section(1, "withheld reason: a", ["<!-- whole", "-->", "<!-- a note", "It goes on.", "<!-- one <!-- two", "<!-- b", "-->"], ["Done.", "  <!--"]);
+    const taken = open.replace("<!-- a note", "<!-- a note -->").replace("<!-- one <!-- two", "<!-- one <!-- two --> -->").replace("  <!--", "  <!-- -->");
     for (const end of ["\n", "\r\n"]) expect(sectionOf(open.replaceAll("\n", end), { run: 1, target: TARGET })).toBe(taken.replaceAll("\n", end));
     const first = `${inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", [], []), { run: 1, target: TARGET }), PARTIES)}<!-- a person's\n`;
     const next = sectionOf(section(2, "cleared", [], ["-->"]), { run: 2, target: TARGET });
