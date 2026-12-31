@@ -56,7 +56,7 @@ describe("reading the login shell's answer for claude", () => {
   });
 
   it("says that claude was not found where the shell answered and named no file (S4 of #2099), that the shell gave no PATH where it named one and gave none, and reads no answer where it printed no marked line", () => {
-    expect(failure(read("zsh", ""))).toBe("claude was not found by the login shell (/shells/zsh)");
+    for (const kind of ["zsh", "ksh"]) expect(failure(read(kind, ""))).toBe(`claude was not found by the login shell (/shells/${kind})`);
     // The shell the daemon asks where the environment names none.
     expect(failure(parseLookup("\n__owlery_cli=\n", {}))).toBe("claude was not found by the login shell (/bin/zsh)");
     for (const path of ["", "$PATH"]) expect(failure(read("zsh", "/bin/claude", "", path)), path).toBe("the login shell (/shells/zsh) gave Owlery no PATH to start claude with");
