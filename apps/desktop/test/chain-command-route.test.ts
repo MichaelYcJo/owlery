@@ -9,7 +9,7 @@
 // daemon's own writer. What the daemon itself lets hold the commit stands in
 // `daemon-route-commit-asked.test.ts`. No case starts an agent.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:net";
+import { createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENDED_SAYS, changedSays, directSays, heldRouteSays } from "../src/daemon/chain-command-route";
@@ -45,6 +45,8 @@ const gated = (on: Command): boolean => existsSync(join(on.folder, "gated"));
 const roundHolds = async (on: Command, owed: Owed): Promise<void> => {
   await on.said(["round", on.answer("round-1.md", clean(givenRound(read(owed.prompt))))]);
 };
+/** Records the inspection `owed` handed as cleared, the `run`th of the work item. */
+const inspected = (on: Command, owed: Owed, run: number): Promise<Owed> => on.said(["inspect", on.answer(`inspection-${String(run)}.md`, runSection(givenInspection(read(owed.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
 /** What a call prints under `routeChanged` once it had this change committed as the head. */
 const followed = (on: Command, route: "whole" | "inspection" | "review" | "left", destination: "stop" | "pull-request" | "merge", grounds: string) => ({ route, destination, grounds, commit: head(on.repo), says: changedSays({ route, destination }) });
 
@@ -58,16 +60,16 @@ describe("a route the person changed while a pane's session runs the chain", () 
     changed(keeper, "inspection", "stop", "One file of copy.");
     await on.said(["round", on.answer("round-1.md", finds(givenRound(read(round.prompt))))]);
     expect(subjects(on).at(-1)).toBe("chore: record review round 1");
-    const before = told.length;
+    await until(() => (told.length === 2 ? true : undefined), "the round's stage and its end", { read: () => told });
     const owed = await on.said<Followed>(["owed"]);
     expect(kept).toEqual([{ is: "commit-route", folder: on.repo, pane: 4 }]);
     expect(subjects(on).slice(-2)).toEqual(["chore: record review round 1", CHANGED]);
-    expect(owed).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate", routeChanged: followed(on, "inspection", "stop", "One file of copy.") });
+    expect(owed).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate", routeChanged: followed(on, "inspection", "stop", "One file of copy.") });
     expect(existsSync(join(on.repo, DIRECTORY, "trail/rounds/round-1.md"))).toBe(true);
     // The step of the old route was told to nobody: the one line since is that no stage runs.
-    await until(() => (told.length > before ? true : undefined), "the stage line of the `owed` that followed the change", { read: () => told });
-    expect(told.slice(before)).toEqual([{ is: "stage-ended", folder: on.repo }]);
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate" });
+    await until(() => (told.length > 2 ? true : undefined), "the stage line of the `owed` that followed the change", { read: () => told });
+    expect(told.slice(2)).toEqual([{ is: "stage-ended", folder: on.repo }]);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
     expect(status(on.repo)).toEqual([]);
   });
 
@@ -170,7 +172,7 @@ describe("a route the person changed while a pane's session runs the chain", () 
     await on.said(["start"]);
     await on.said(["gate"]);
     const inspection = await on.said(["owed"]);
-    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    await inspected(on, inspection, 1);
     expect(await on.said(["owed"])).toMatchObject({ step: "cleared", destination: "pull-request" });
     changed(keeper, "whole", "pull-request", "It grew.");
     expect(await on.run(["body"])).toEqual({
@@ -193,11 +195,19 @@ describe("a route the person changed while a pane's session runs the chain", () 
     await on.said(["owed"]);
     const again = await on.said<Followed>(["owed"]);
     expect(again.routeChanged).toBeUndefined();
-    // The change moved the head past the inspection, so the check and the inspection are owed again before the end.
-    expect(again.step).toBe("gate");
-    await on.said(["gate"]);
-    const next = await on.said(["owed"]);
-    expect(next.step).toBe("inspection");
+    // The change moved the head past the inspection, so an inspection is owed again before the end.
+    expect(again.step).toBe("inspection");
+    await inspected(on, again, 2);
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: again.commit, destination: "stop" });
+    expect(await on.said<Followed>(["body"])).toMatchObject({ destination: "stop", says: STAYS_SAYS });
+
+    // The person takes the inspection out while the inspector reads: its answer is recorded, and the chain ends at the review.
+    changed(keeper, "whole", "pull-request", "Open it.");
+    const last = await on.said(["owed"]);
+    expect(last.step).toBe("inspection");
+    changed(keeper, "review", "stop", "A review is enough.");
+    await inspected(on, last, 3);
+    expect(await on.said<Followed>(["owed"])).toEqual({ step: "reviewed", round: 1, destination: "stop", routeChanged: followed(on, "review", "stop", "A review is enough.") });
   });
 
   it("starts nothing where something holds the change, for `owed`, `gate` and `body` alike: the refusal says the route the person chose, what holds it, that no further step starts, what stays and what to do, and commits nothing (S15)", async () => {
@@ -205,6 +215,7 @@ describe("a route the person changed while a pane's session runs the chain", () 
     const { keeper, told } = await routesKept(on, WHOLE);
     await on.said(["start"]);
     await roundHolds(on, await on.said(["owed"]));
+    await until(() => (told.length === 1 ? true : undefined), "the end of the round's stage", { read: () => told });
     const before = [head(on.repo), told.length];
     changed(keeper, "inspection", "stop", "One file of copy.");
     keeper.held = "An agent that your session started has not ended. Wait until it has, and record its answer first where it is a stage's.";
@@ -229,7 +240,7 @@ describe("a route the person changed while a pane's session runs the chain", () 
     changed(keeper, "inspection", "stop", "One file of copy.");
     await on.said(["fix-pass", closesFixed(on, 1), "--by", "the session"]);
     expect(kept).toHaveLength(1);
-    expect(await on.said<Followed>(["owed"])).toMatchObject({ step: "gate", round: 1, routeChanged: { route: "inspection", destination: "stop" } });
+    expect(await on.said<Followed>(["owed"])).toMatchObject({ step: "gate", round: 0, routeChanged: { route: "inspection", destination: "stop" } });
   });
 
   it("tells the session to run the chain command no more where the change is to the direct route (S12)", async () => {
@@ -247,11 +258,11 @@ describe("a route the person changed while a pane's session runs the chain", () 
     await on.said(["start"]);
     const today = await on.said<Followed>(["owed"]);
     expect([today.step, today.routeChanged]).toEqual(["round", undefined]);
-    for (const reply of ['{"is":"route","stands":{"route":"inspection","destination":"pull-request","answered":"2026-11-29","in":"form"}}\n', '{"is":"refused","why":"This daemon keeps no route on this socket."}\n', ""]) {
-      const { server } = await answersWith(on, () => reply);
+    let reply = "";
+    await answersWith(on, () => reply);
+    for (reply of ['{"is":"route","stands":{"route":"inspection","destination":"pull-request","answered":"2026-11-29","in":"form"}}\n', '{"is":"refused","why":"This daemon keeps no route on this socket."}\n', ""]) {
       const owed = await on.said<Followed>(["owed"]);
       expect([owed.step, owed.routeChanged], reply).toEqual(["round", undefined]);
-      await new Promise((resolve) => server.close(resolve));
     }
   });
 
@@ -268,7 +279,7 @@ describe("a route the person changed while a pane's session runs the chain", () 
 });
 
 /** A turn socket in the command's run folder that answers each line it reads with what `answer` gives, and closes with no answer at an empty text, as a daemon that ends does. `lines` holds what it read. */
-async function answersWith(on: Command, answer: (line: string) => string): Promise<{ server: Server; lines: string[] }> {
+async function answersWith(on: Command, answer: (line: string) => string): Promise<{ lines: string[] }> {
   const lines: string[] = [];
   const socketPath = join(on.runDir, TURN_SOCKET);
   const server = createServer((socket) => {
@@ -292,5 +303,5 @@ async function answersWith(on: Command, answer: (line: string) => string): Promi
   cleanups.push(() => {
     server.close();
   });
-  return { server, lines };
+  return { lines };
 }
