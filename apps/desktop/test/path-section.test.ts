@@ -65,8 +65,8 @@ describe("the section of the path", () => {
     expect(drawn(path([phase(2)], { earlier: [review(1), review(2, [link(1, "again", 1)])] })).filter((line) => line.includes("-.->"))).toEqual([]);
   });
 
-  it("puts an answer on the line that leaves its question, and in the question's node where no line leaves it, and says that a question has no answer yet where it names no default", () => {
-    expect(drawn(path([question("Show it?", "On hover"), question("Keep it?", null), question("Ship it?", "Yes")]))).toEqual(['s1{{"Show it?"}}', 's1 -->|"On hover"| s2{{"Keep it? (no answer yet)"}}', 's2 --> s3{{"Ship it? (Yes)"}}']);
+  it("puts an answer on the line that leaves its question, and in the question's node where no line leaves it, and says that a question has no answer", () => {
+    expect(drawn(path([question("Show it?", "On hover"), question("Keep it?", null), question("Ship it?", "Yes")]))).toEqual(['s1{{"Show it?"}}', 's1 -->|"On hover"| s2{{"Keep it? (no answer)"}}', 's2 --> s3{{"Ship it? (Yes)"}}']);
     const cut = drawn(path([question("why ".repeat(40), "because ".repeat(40)), phase(1)]));
     expect(cut).toEqual([`s1{{"${"why ".repeat(20).trim()}…"}}`, `s1 -->|"${"because ".repeat(5).trim()}…"| s2["Phase 1"]`]);
   });

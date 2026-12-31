@@ -59,15 +59,15 @@ export const drawnText = (text: string): string =>
     .trim()
     .replace(SIGNS, (sign) => `#${NAMES[sign] ?? ""};`);
 
-/** A step in one line, its question and its answer cut. A question nobody answered names the default its record names, which the window says in the whole line beside the node: a body has no such line, and "no answer yet" alone reads there as work that waits. */
+/** A step in one line, its question and its answer cut. A question nobody answered says so without the window's "yet", which reads in a body as work that waits, and names the default where the path holds one, which the window says in the whole line beside the node. */
 function stepText(step: PathStep, answered: boolean): string {
   const words = stepWords(step);
   if (words === null) return "";
   const { keyword, note } = words;
   if (step.kind !== "question") return drawnText(note === null ? keyword : `${keyword}: ${note}`);
   const asks = drawnText(shortened(keyword, ASKS_DRAWN));
-  if (answered || note === null) return asks;
-  const says = step.answer === null && step.fallback !== null ? `no answer, default “${shortened(step.fallback, ANSWER_DRAWN)}”` : shortened(note, ANSWER_DRAWN);
+  if (answered) return asks;
+  const says = step.answer !== null ? shortened(step.answer, ANSWER_DRAWN) : `no answer${step.fallback === null ? "" : `, default “${shortened(step.fallback, ANSWER_DRAWN)}”`}`;
   return `${asks} (${drawnText(says)})`;
 }
 
