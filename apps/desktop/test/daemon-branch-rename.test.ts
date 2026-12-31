@@ -142,21 +142,29 @@ describe("a rename of a work item's branch while Owlery works in its worktree (#
     const made = repository();
     const { c, daemon: d, workItem } = await withWorkItem(made, {}, null);
     committedDirectory(workItem);
-    writeFileSync(join(workItem.worktree, "by-hand.txt"), "By hand\n");
-    git(workItem.worktree, "add", "by-hand.txt");
+    /** Writes a file and stages it. */
+    const staged = (name: string): void => {
+      writeFileSync(join(workItem.worktree, name), "By hand\n");
+      git(workItem.worktree, "add", name);
+    };
+    // The daemon reads the login shell's environment at the first commit by hand, so the one asked for beside the rename starts at once.
+    staged("first.txt");
+    c.send({ type: "commitStaged", requestId: 3, workItemId: workItem.id, message: "First by hand" });
+    await c.message("committed", (m) => m.requestId === 3);
+    staged("by-hand.txt");
     const held = heldGit(made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
     c.send(rename(1, workItem.id, "Second name") as Parameters<Client["send"]>[0]);
     await until(() => (held.waiting() ? true : undefined), "the rename's git, held");
     expect(await sentBehind(d, c, workItem.worktree, { type: "commitStaged", requestId: 2, workItemId: workItem.id, message: "By hand" })).toBe("waits");
     // A wait that measures time on purpose: a commit that ran beside the rename is made within it.
     await pause(500, "a commit beside the rename");
-    expect([subjects(made.repo, OLD), c.messages.some((m) => "requestId" in m && m.requestId === 2)]).toEqual([["chore: declare the routing"], false]);
+    expect([subjects(made.repo, OLD), c.messages.some((m) => "requestId" in m && m.requestId === 2)]).toEqual([["First by hand", "chore: declare the routing"], false]);
     held.release();
     expect(await c.message("committed", (m) => m.requestId === 2)).toMatchObject({ workItemId: workItem.id });
     expect(c.messages.flatMap((m) => ("requestId" in m && [1, 2].includes(m.requestId as number) ? [[m.type, m.requestId]] : []))).toEqual([["done", 1], ["committed", 2]]);
     await commitsEnded(d, workItem.worktree);
     expect(git(workItem.worktree, "status", "--porcelain", "--untracked-files=all")).toBe("");
-    expect([branches(made.repo), subjects(made.repo, NEW).slice().sort()]).toEqual([[NEW], ["By hand", "chore: declare the routing", RENAMED_ROUTING_SUBJECT].sort()]);
+    expect([branches(made.repo), subjects(made.repo, NEW).slice().sort()]).toEqual([[NEW], ["By hand", "First by hand", "chore: declare the routing", RENAMED_ROUTING_SUBJECT].sort()]);
   });
 
   it.each([

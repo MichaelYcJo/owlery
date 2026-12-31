@@ -202,6 +202,8 @@ describe("the commit of a person's word", () => {
     c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Not 1." });
     // The word stands in the order of the record's commits behind the rename, or is answered with no wait.
     await until(() => (d["parts"].word["recordCommits"].get(a.worktree) !== written || c.messages.some((m) => "requestId" in m && m.requestId === 2) ? true : undefined), "the word behind the rename");
+    // A wait that measures time on purpose: a word that waited for no rename is written within it.
+    await pause(500, "a word written beside the rename");
     expect([c.messages.some((m) => "requestId" in m && m.requestId === 2), recordIn(directory)?.decisions[0]?.state.is]).toEqual([false, "decided"]);
     held.release();
     expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 2))).toEqual({ type: "done", requestId: 2 });
@@ -223,6 +225,8 @@ describe("the commit of a person's word", () => {
     c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Not 1." });
     // The word stands in the order of the record's commits behind the delete, or is answered with no wait.
     await until(() => (d["parts"].word["recordCommits"].get(a.worktree) !== written || c.messages.some((m) => "requestId" in m && m.requestId === 2) ? true : undefined), "the word behind the delete");
+    // A wait that measures time on purpose: a word that waited for no delete is written within it.
+    await pause(500, "a word written beside the delete");
     expect([c.messages.some((m) => "requestId" in m && m.requestId === 2), recordIn(directory)?.decisions[0]?.state.is]).toEqual([false, "decided"]);
     held.release();
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
