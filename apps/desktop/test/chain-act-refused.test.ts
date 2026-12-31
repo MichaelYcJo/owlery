@@ -4,7 +4,7 @@
 // of the repository that deletes its work items, each pressed while the chain
 // commits. The act waits for that commit, which changes what the person read,
 // and the chain, which reaches its next steps before the act has read again,
-// goes on to the end of its route (`src/daemon/daemon-work-items.ts#WorkItemsSubject.deleteAsked`,
+// goes on up to its pull request, which it opens once the act was refused (`src/daemon/daemon-work-items.ts#WorkItemsSubject.deleteAsked`,
 // `src/daemon/daemon-archive.ts#ArchiveSubject.archiveWorkItem`,
 // `src/daemon/daemon-repositories.ts#RepositoriesSubject.removeRepository`).
 // Every case reads real git, and its roles are the fake adapter's, so no case
@@ -14,10 +14,12 @@
 import { existsSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { ARCHIVE_CHANGED, LOSS_CHANGED_SAYS } from "../src/daemon/archive-delete";
+import type { Chain } from "../src/shared/protocol-chain";
 import { clean, roles } from "./chain-roles";
 import { heldGit, stageWorld, standing } from "./chain-run";
 import type { Cleanups } from "./chain-work-item";
 import { NONE_RUNNING, sentBehind } from "./daemon-run";
+import { git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -36,7 +38,7 @@ const ACTS = [
 ];
 
 it.each(ACTS)("goes on to the end of its route where an act that takes the work item away waited for the chain's commit and is refused for it, however long that act then reads: $act (#2198, round 4)", async ({ message, refused }) => {
-  const { d, c, workItems, made } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
+  const { d, c, workItems, made, gh, remote } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
   const item = workItems[0]!;
   const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
   expect(await c.startChain(item.id)).toBe("done");
@@ -58,11 +60,15 @@ it.each(ACTS)("goes on to the end of its route where an act that takes the work 
   };
   expect(await sentBehind(d, c, item.worktree, { requestId: 3, ...message(item.id, loss.stamp, plan.stamp) })).toBe("waits");
   commit.release();
-  // The chain rests at the end of its route while the act still reads.
+  // The chain runs its route up to the pull request while the act still reads, and opens none before the act has its answer (#2218).
+  const opens = (chain: Chain | null | undefined): boolean => chain?.stages.some(({ kind }) => kind === "pull-request") === true;
+  const listed = (): (Chain | null | undefined)[] => c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id }) => id === item.id).map(({ chain }) => chain) : []));
+  await c.until(() => (listed().some(opens) && !opens(listed().at(-1)) ? true : undefined));
+  expect([gh.calls().filter((call) => call[1] === "create"), git(remote, "for-each-ref", "refs/heads")]).toEqual([[], ""]);
+  reads();
+  expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: refused });
   const chain = await c.until(() => { const now = c.workItem(item.id)?.chain; return now === undefined || now === null || now.state === "running" ? undefined : now; });
   expect([chain.state, chain.atEnd]).toEqual(["rested", true]);
   expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-  reads();
-  expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: refused });
   expect([c.workItem(item.id)?.chain?.state, existsSync(item.worktree)]).toEqual(["rested", true]);
 });

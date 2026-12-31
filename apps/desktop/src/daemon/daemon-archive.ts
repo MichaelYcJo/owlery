@@ -43,6 +43,7 @@ import { type PortsOptions, noBlockSaid } from "./worktree-ports";
 import { personSetupIn } from "./person-setup";
 import { commandFrom, keptIn } from "./setup-command";
 import { beginSetup } from "./worktree-setup";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** What an archive that removes the folder is refused with where its turn of the worktree comes after the daemon's close. */
 const ARCHIVE_LATE = "Nothing was archived: the daemon closed before the archive's turn came.";
@@ -59,6 +60,8 @@ export interface ArchiveOptions {
 export interface ArchiveUses {
   /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
   answered: Pick<AnsweredMeanwhile, "since" | "note">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "asked">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The work items an archive is under way for, by their ids. */
@@ -108,6 +111,7 @@ export class ArchiveSubject {
   private readonly left: Manifest[] = [];
   private readonly store: ArchiveUses["store"];
   private readonly answered: ArchiveUses["answered"];
+  private readonly writes: ArchiveUses["writes"];
   private readonly archiving: ArchiveUses["archiving"];
   private readonly deleting: ArchiveUses["deleting"];
   private readonly chains: ArchiveUses["chains"];
@@ -134,6 +138,7 @@ export class ArchiveSubject {
   constructor(private readonly options: ArchiveOptions, uses: ArchiveUses) {
     this.store = uses.store;
     this.answered = uses.answered;
+    this.writes = uses.writes;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
     this.chains = uses.chains;
@@ -303,9 +308,15 @@ export class ArchiveSubject {
     void plan();
   }
 
-  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s, asked once more after the wait of one that removes the folder, and a work item the person restored since the press is not archived (`answered-meanwhile.ts`). Until that wait has ended and the plan read then allows the archive (`asked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by an archive that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s, asked once more after the wait of one that removes the folder, and a work item the person restored since the press is not archived (`answered-meanwhile.ts`). Until that wait has ended and the plan read then allows the archive (`asked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by an archive that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and an archive pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
   archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
     const meanwhile = this.answered.since();
+    let asked: ReturnType<WorkItemWrites["asked"]>;
+    try {
+      asked = this.writes.asked(message.id, "archive");
+    } catch (error) {
+      return this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
     const archive = async (): Promise<void> => {
       let begun = false;
       try {
@@ -342,7 +353,7 @@ export class ArchiveSubject {
         this.record.readRecord(held);
         this.record.flushTimes();
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the archive.
-        this.send(socket, { type: "done", requestId: message.requestId });
+        this.send(socket, { type: "done", requestId: message.requestId, ...(asked.pushed === null ? {} : { said: asked.pushed }) });
         this.broadcastInbox();
         // An archived work item holds back no other of its request.
         if (held.item.request !== null) this.startRequest(held.item.request);
@@ -355,8 +366,8 @@ export class ArchiveSubject {
       }
     };
     // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then for what is under way in its worktree (`asked`).
-    if (message.removeFolder === undefined) void archive();
-    else void this.queueChange({ workItem: message.id }, archive);
+    if (message.removeFolder === undefined) void archive().finally(asked.ends);
+    else void this.queueChange({ workItem: message.id }, archive).finally(asked.ends);
   }
 
   /** Reads what an archive that removes the folder keeps, and refuses where the folder cannot be removed, where the stamp is another than the person read, and where `keep` names a folder the plan does not leave out (`archive-delete.ts#archivePlanChecked`). */

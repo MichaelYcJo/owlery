@@ -57,6 +57,7 @@ import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
 function planOf(asked: PlanAsked): Promise<RenamePlan> {
@@ -125,6 +126,8 @@ export interface WorkItemsOptions {
 export interface WorkItemsUses {
   /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
   answered: Pick<AnsweredMeanwhile, "since" | "drop">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "asked">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, which a pane's stage that ended gets one entry of. */
@@ -233,6 +236,7 @@ export class WorkItemsSubject {
   private readonly chains: WorkItemsUses["chains"];
   private readonly isClosed: WorkItemsUses["isClosed"];
   private readonly answered: WorkItemsUses["answered"];
+  private readonly writes: WorkItemsUses["writes"];
   private readonly accountsSubject: WorkItemsUses["accountsSubject"];
   private readonly machine: WorkItemsUses["machine"];
   private readonly roleSessions: WorkItemsUses["roleSessions"];
@@ -283,6 +287,7 @@ export class WorkItemsSubject {
     this.chains = uses.chains;
     this.isClosed = uses.isClosed;
     this.answered = uses.answered;
+    this.writes = uses.writes;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
     this.roleSessions = uses.roleSessions;
@@ -466,9 +471,15 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and a delete pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
     const meanwhile = this.answered.since();
+    let asked: ReturnType<WorkItemWrites["asked"]>;
+    try {
+      asked = this.writes.asked(message.id, "delete");
+    } catch (error) {
+      return this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
     const remove = async (): Promise<void> => {
       let begun = false;
       try {
@@ -488,7 +499,8 @@ export class WorkItemsSubject {
           this.deleting.delete(id);
         }
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the delete.
-        this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
+        const says = [said, asked.pushed].filter((each) => each !== null).join(" ");
+        this.send(socket, { type: "done", requestId: message.requestId, ...(says === "" ? {} : { said: says }) });
         this.broadcastInbox();
         this.checkIdle();
       } catch (error) {
@@ -497,7 +509,7 @@ export class WorkItemsSubject {
       }
     };
     // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for what is under way in its worktree (`deleteAsked`).
-    void this.queueChange({ workItem: message.id }, remove);
+    void this.queueChange({ workItem: message.id }, remove).finally(asked.ends);
   }
 
   /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last, by `folderStands`). */

@@ -1,0 +1,179 @@
+// layer: daemon
+// The opening of a work item's pull request, by the chain's stage and by a
+// press of "Open pull request", beside what a person does meanwhile: a change
+// of the route, and an act that takes the work item away
+// (`src/daemon/pull-request-send.ts`, `src/daemon/daemon-pull-request-stage.ts`,
+// `src/daemon/work-item-writes.ts`; `frame/design.md` S19 and S20 of #2200 and
+// S24 to S26 of #2218). Each case holds one step of the sending: a git before
+// the push, the push at the remote, the last list of `gh` before the opening,
+// or the opening itself. The work item's chain was cleared, on real git with a
+// bare remote and a stand-in for `gh`, so the stage runs alone, no case starts
+// an agent and none reaches GitHub. The merge beside such an act stands in
+// `daemon-merge-taken-away.test.ts`.
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { LOSS_CHANGED_SAYS } from "../src/daemon/archive-delete";
+import type { Chain } from "../src/shared/protocol-chain";
+import { onOwlChain } from "./chain-delegated";
+import { clean, roles } from "./chain-roles";
+import { heldGit, standing, stageWorld } from "./chain-run";
+import { type Cleanups, commitsAfterMain, head } from "./chain-work-item";
+import { git } from "./repositories";
+import { standIn } from "./stand-ins";
+import { ARCHIVE, ARCHIVE_REMOVING, DELETE, REMOVAL, answerTo, heldChanges, pressedBehind, pushedAway, refusedWhile } from "./taken-away";
+import { until } from "./waits";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const clearedWork = world(() => stageWorld("cleared"));
+
+/** The steps of the sending a case holds: git's list of the remotes, before the push; the push itself, in a hook of the remote; the list of the branch's merged pull requests, between the push and the opening; and the opening. */
+type Step = "before the push" | "the push" | "before the opening" | "the opening";
+
+/** A daemon on the cleared work item whose sending stops at the step given, until `release`. */
+async function holding(step: Step) {
+  const built = await clearedWork.copy(cleanups);
+  const remotes = step === "before the push" ? heldGit(cleanups, built.base, 'case " $* " in *" remote ") true ;; *) false ;; esac') : null;
+  const stood = await standing(cleanups, ["Cleared work"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: roles({ proofer: clean }) });
+  const { c, gh, remote } = stood;
+  const item = stood.workItems[0]!;
+  const [arrived, released] = [join(built.base, "push-arrived"), join(built.base, "push-released")];
+  if (step === "the push") {
+    standIn(join(remote, "hooks", "pre-receive"), `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    cleanups.push(() => (existsSync(built.base) ? writeFileSync(released, "") : undefined));
+  }
+  const kind = step === "the opening" ? "create" : "merged";
+  if (step === "before the opening" || step === "the opening") gh.answer(kind, { held: true });
+  const creates = (): number => gh.calls().filter((call) => call[1] === "create").length;
+  const reached = (): boolean => (remotes !== null ? remotes.waiting() : step === "the push" ? existsSync(arrived) : gh.calls().some((call) => (kind === "create" ? call[1] === "create" : call.includes("merged"))));
+  return {
+    ...stood,
+    item,
+    at: head(item.worktree),
+    creates,
+    /** The branches the remote holds, each as `<name> <commit>`. */
+    pushed: (): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== ""),
+    waits: () => until(() => (reached() ? true : undefined), `the sending at its step ${step}`),
+    release: () => (remotes !== null ? remotes.release() : step === "the push" ? writeFileSync(released, "") : gh.release(kind)),
+    chain: (): Chain | null | undefined => c.workItem(item.id)?.chain,
+    /** Starts the chain, whose one stage sends the head, and waits until that stage stands at the step. */
+    async starts(): Promise<void> {
+      expect(await c.startChain(item.id)).toBe("done");
+      await this.waits();
+    },
+    /** Waits until the chain runs no more. */
+    ended: () => until(() => (stood.d["chains"].has(item.id) ? undefined : true), "the chain's end"),
+  };
+}
+
+const kinds = (chain: Chain | null | undefined): [string, string][] | undefined => chain?.stages.map(({ kind, state }) => [kind, state]);
+
+describe("the chain's stage beside a change of the route", () => {
+  it.each(["before the push", "before the opening"] as const)("sends nothing after a change of the route to one that ends at the branch, made %s, commits the change and goes on at the new route with no failed stage; a branch pushed by then stays (S19)", async (step) => {
+    const on = await holding(step);
+    onOwlChain(on.made.repo);
+    await on.starts();
+    expect(await answerTo(on.c, { type: "changeRoute", workItemId: on.item.id, route: { route: "whole", destination: "stop" }, grounds: "Keep the branch." })).toMatchObject({ type: "done" });
+    on.release();
+    const chain = await on.c.chain(on.item.id, "rested");
+    expect(kinds(chain)?.filter(([kind, state]) => kind === "pull-request" || state === "failed")).toEqual([]);
+    expect(commitsAfterMain(on.item.worktree).map(({ subject }) => subject)).toContain("chore: record the person's change of the work item's route");
+    expect([on.creates(), on.pushed(), on.c.workItem(on.item.id)?.pullRequest]).toEqual([0, step === "before the push" ? [] : [`${on.item.branch!} ${on.at}`], null]);
+  });
+});
+
+describe("the chain's stage beside an act that takes the work item away", () => {
+  it.each([REMOVAL, DELETE, ARCHIVE_REMOVING].flatMap((act) => (["before the push", "before the opening"] as const).map((step) => ({ ...act, step }))))("sends nothing from the press on, while the act waits for its turn, and leaves no failed stage: $act, $step (S20)", async ({ step, ...act }) => {
+    const on = await holding(step);
+    await on.starts();
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, act, on.item.id);
+    on.release();
+    await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
+    expect(on.creates()).toBe(0);
+    goes();
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, ...(step === "before the push" ? {} : { said: pushedAway("Cleared work", on.item.branch!) }) });
+    await on.ended();
+    expect([on.creates(), on.pushed()]).toEqual([0, step === "before the push" ? [] : [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it.each([REMOVAL, DELETE, ARCHIVE])("has the act carried out while the push still runs, names in its answer the branch that can stand on the remote, and opens no pull request: $act (S25)", async (act) => {
+    const on = await holding("the push");
+    await on.starts();
+    expect(await answerTo(on.c, await act.message(on.c, on.item.id))).toMatchObject({ type: "done", said: pushedAway("Cleared work", on.item.branch!) });
+    expect(on.pushed()).toEqual([]);
+    on.release();
+    await on.ended();
+    expect([on.creates(), on.pushed()]).toEqual([0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it("has each act refused while gh opens the pull request, with nothing changed, and the archive carried out once the pull request is stored (S24)", async () => {
+    const on = await holding("the opening");
+    await on.starts();
+    for (const act of [REMOVAL, DELETE, ARCHIVE, ARCHIVE_REMOVING]) expect(await answerTo(on.c, await act.message(on.c, on.item.id)), act.act).toMatchObject({ type: "error", message: refusedWhile('opening the pull request of "Cleared work"', act) });
+    on.release();
+    expect(kinds(await on.c.chain(on.item.id, "rested"))).toEqual([["pull-request", "finished"]]);
+    expect(on.c.workItem(on.item.id)).toMatchObject({ archivedAt: null, pullRequest: { number: 1, state: "open" } });
+    expect(await answerTo(on.c, await ARCHIVE.message(on.c, on.item.id))).toEqual({ type: "done", requestId: expect.any(Number) as number });
+  });
+
+  it("waits for the answer of a delete, and opens the pull request once that delete is refused on a ground of its own, with one stage that finished (S26)", async () => {
+    const on = await holding("before the opening");
+    await on.starts();
+    const goes = heldChanges(on.d);
+    const read = await DELETE.message(on.c, on.item.id);
+    const { answer } = await pressedBehind(on.c, { ...DELETE, message: () => Promise.resolve({ ...read, stamp: "another loss" }) }, on.item.id);
+    on.release();
+    await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
+    expect([on.creates(), on.chain()?.state]).toEqual([0, "running"]);
+    goes();
+    expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
+    const chain = await on.c.chain(on.item.id, "rested");
+    expect([kinds(chain), on.creates(), chain.says]).toEqual([[["pull-request", "finished"]], 1, "Pull request #1 is open."]);
+  });
+});
+
+describe("a press of Open pull request beside an act that takes the work item away", () => {
+  /** Presses, and gives the answer to come once the sending stands at its step. */
+  async function pressed(on: Awaited<ReturnType<typeof holding>>): Promise<{ press: ReturnType<typeof on.c.asked> }> {
+    const press = on.c.asked({ type: "openPullRequest", requestId: 90, workItemId: on.item.id });
+    await on.waits();
+    return { press };
+  }
+
+  it.each([REMOVAL, DELETE, ARCHIVE_REMOVING].flatMap((act) => (["before the push", "before the opening"] as const).map((step) => ({ ...act, step }))))("is refused with why, and sends nothing, from the act's press on, and names the branch where it was pushed by then: $act, $step (S20)", async ({ step, ...act }) => {
+    const on = await holding(step);
+    const { press } = await pressed(on);
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, act, on.item.id);
+    on.release();
+    const stays = step === "before the push" ? "" : `. Its commit ${on.at.slice(0, 7)} was pushed to the branch ${on.item.branch!} on origin before that, and stays there`;
+    expect(await press).toEqual({ type: "error", requestId: 90, message: `The pull request does not open: ${act.holds(on.item.id)}${stays}.` });
+    goes();
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, ...(step === "before the push" ? {} : { said: pushedAway("Cleared work", on.item.branch!) }) });
+    expect([on.creates(), on.pushed()]).toEqual([0, step === "before the push" ? [] : [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it("is refused where the work item is archived while its push runs, and the archive's answer names the branch (S25)", async () => {
+    const on = await holding("the push");
+    const { press } = await pressed(on);
+    expect(await answerTo(on.c, await ARCHIVE.message(on.c, on.item.id))).toMatchObject({ type: "done", said: pushedAway("Cleared work", on.item.branch!) });
+    on.release();
+    expect(await press).toMatchObject({ type: "error", message: `The pull request does not open: work item 1 is archived, restore it first. Its commit ${on.at.slice(0, 7)} was pushed to the branch ${on.item.branch!} on origin before that, and stays there.` });
+    expect([on.creates(), on.pushed()]).toEqual([0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it("has each act refused while gh opens the pull request, with nothing changed, and the delete carried out once the press was answered (S24)", async () => {
+    const on = await holding("the opening");
+    const { press } = await pressed(on);
+    for (const act of [REMOVAL, DELETE, ARCHIVE, ARCHIVE_REMOVING]) expect(await answerTo(on.c, await act.message(on.c, on.item.id)), act.act).toMatchObject({ type: "error", message: refusedWhile('opening the pull request of "Cleared work"', act) });
+    on.release();
+    expect(await press).toMatchObject({ type: "pullRequestOpened", opened: true });
+    expect(await answerTo(on.c, await DELETE.message(on.c, on.item.id))).toEqual({ type: "done", requestId: expect.any(Number) as number });
+  });
+});

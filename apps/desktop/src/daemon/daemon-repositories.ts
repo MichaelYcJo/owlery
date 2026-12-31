@@ -36,6 +36,7 @@ import { idleLines, idleSays } from "./idle-patterns";
 import { changedPersonSetup, personSetupOf, textOrNone } from "./person-setup";
 import { refuseMovedApproval } from "./worktree-setup";
 import { planWorktree, worktreesRoot } from "./worktrees";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** What a removal carries where the person chose to delete the repository's work items from disk: the stamp of each one's loss, by the work item's id, and whether the deletes are forced. */
 const isDeletion = (value: unknown): value is { stamps: Record<number, unknown>; force: boolean } => {
@@ -55,6 +56,8 @@ export interface RepositoriesOptions {
 export interface RepositoriesUses {
   /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
   answered: Pick<AnsweredMeanwhile, "since">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "leaves">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** What was last read of each work item's branch, by the work item's id: the head it was read at among it. */
@@ -117,6 +120,7 @@ export class RepositoriesSubject {
   private readonly releaseNumber: RepositoriesUses["releaseNumber"];
   private readonly releaseClose: RepositoriesUses["releaseClose"];
   private readonly releaseRemovals: RepositoriesUses["releaseRemovals"];
+  private readonly writes: RepositoriesUses["writes"];
   private readonly send: RepositoriesUses["send"];
   private readonly broadcastInbox: RepositoriesUses["broadcastInbox"];
   private readonly checkIdle: RepositoriesUses["checkIdle"];
@@ -143,6 +147,7 @@ export class RepositoriesSubject {
     this.releaseNumber = uses.releaseNumber;
     this.releaseClose = uses.releaseClose;
     this.releaseRemovals = uses.releaseRemovals;
+    this.writes = uses.writes;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -224,7 +229,7 @@ export class RepositoriesSubject {
     void set();
   }
 
-  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. From the press to its end no write of a release's opening, take-on of issues, settle or close starts for the repository, and one pressed while a release's merge or tag is under way is refused at once, before any session ends (`release-removal.ts`, #2194). One of a work item the person archived or restored since the press is refused at it. Its answer names each release that has not closed, with what is left of it and what the person does. */
+  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. From the press to its end no write of a release's opening, take-on of issues, settle or close starts for the repository, and no merge, opening or push for the opening of a work item's pull request. One pressed while a release's merge or tag, or such a merge or opening, is under way is refused at once, before any session ends (`release-removal.ts`, #2194, `work-item-writes.ts`, #2218). One of a work item the person archived or restored since the press is refused at it. Its answer names each release that has not closed, with what is left of it and what the person does, and the branch of each push for a pull request that had begun. */
   removeRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "removeRepository" }>): void {
     const meanwhile = this.answered.since();
     // Why the removal leaves a work item: the person archived or restored it since the press (`answered-meanwhile.ts`).
@@ -242,6 +247,8 @@ export class RepositoriesSubject {
     } catch (error) {
       return this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
     }
+    // What the answer says of each work item whose push for a pull request had begun at the press (`work-item-writes.ts`).
+    const pushed = this.writes.leaves(message.id);
     // The answer, with what git left of each branch's removal where it did not end well, and what is left of each release.
     const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
     const remove = async (): Promise<void> => {
@@ -328,7 +335,7 @@ export class RepositoriesSubject {
         this.releaseNumber.dropped(repository.id);
         // A settler's session of the repository's releases stops too, and the answer says what becomes of each release.
         const left = this.releaseClose.dropped(repository.id);
-        if (left.length > 0) done.said = [...(done.said === undefined ? [] : [done.said]), ...left].join(" ");
+        if (left.length + pushed.length > 0) done.said = [...(done.said === undefined ? [] : [done.said]), ...pushed, ...left].join(" ");
         // A repository the daemon no longer keeps keeps no worktree ready.
         this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.

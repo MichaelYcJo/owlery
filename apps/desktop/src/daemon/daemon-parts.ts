@@ -90,6 +90,7 @@ import type { RecordTimes } from "./record-times";
 import type { RepositoryStore } from "./repositories";
 import type { BaseFetches } from "./worktree-bases";
 import type { SourceReads } from "./source-reads";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** Every part the root builds, each under its name, in the order the builders build them. */
 export interface DaemonParts {
@@ -175,8 +176,10 @@ export interface DaemonParts {
   creation: CreationSubject;
   /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
   releases: ReleasesSubject;
-  /** Which release writes are under way and which repositories are being removed, which exclude each other. */
+  /** Which writes on GitHub are under way in each repository and which repositories are being removed, which exclude each other. */
   releaseRemovals: ReleaseRemovals;
+  /** Which merges, openings and pushes of a work item's pull request are under way, and which work items a person is taking away. */
+  writes: WorkItemWrites;
   /** What the person was answered of a work item while another act on it waited. */
   answered: AnsweredMeanwhile;
   /** The follow of each open release's milestone: when the daemon reads its issues through the person's `gh` while a client is connected, and what it holds of what it read. */

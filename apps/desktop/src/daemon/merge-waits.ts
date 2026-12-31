@@ -18,7 +18,7 @@ import type { MergeWords } from "./owed-reads";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import { THREADS } from "./record-at-commit";
 
-/** What a merge given to Owlery waits for: the chain that runs, the commit of a change of the route, or, as a sentence, why nothing starts in the work item (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
+/** What a merge given to Owlery waits for: the chain that runs, the commit of a change of the route, or, as a sentence, why no merge of the work item starts (`work-item-writes.ts#WorkItemWrites.held`). */
 export type MergeWait = "chain" | "route" | { nothingStarts: string };
 
 /** What the merge of a work item waits for now, or null where nothing here holds it: the chain first, since the commit of a change of the route waits for it too. */

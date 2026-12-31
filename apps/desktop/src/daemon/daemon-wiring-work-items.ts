@@ -33,6 +33,7 @@ import { dropsStood } from "./planted-gitlinks-kept";
 import { dropRunFiles } from "./run-files-kept";
 import { dropKeptCommit } from "./stage-commit-kept";
 import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
+import { WorkItemWrites } from "./work-item-writes";
 
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
@@ -40,8 +41,11 @@ export function wireWorkItems(root: Wiring): void {
   parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, placeOf: (held) => parts.record.placeOf(held) });
   parts.sinceMerge = new SinceMergeSubject(options.now ?? Date.now);
   parts.answered = new AnsweredMeanwhile();
+  parts.releaseRemovals = new ReleaseRemovals((repositoryId) => parts.store.repository(repositoryId) !== undefined);
+  parts.writes = new WorkItemWrites({ workItem: (id) => parts.store.workItem(id), whyNoRun: (id) => parts.workItems.whyNoRun(id), removals: parts.releaseRemovals });
   parts.workItems = new WorkItemsSubject(options, {
     answered: parts.answered,
+    writes: parts.writes,
     store: parts.store,
     ledger: parts.ledger,
     sessions: root.sessions,
@@ -91,6 +95,7 @@ export function wireWorkItems(root: Wiring): void {
   parts.heldTold = new HeldTold((held, folderStands) => parts.workItems.handHeldNow(held, folderStands));
   parts.archive = new ArchiveSubject(options, {
     answered: parts.answered,
+    writes: parts.writes,
     store: parts.store,
     archiving: root.archiving,
     deleting: root.deleting,
@@ -117,9 +122,9 @@ export function wireWorkItems(root: Wiring): void {
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.publishDraft = new PublishDraftSubject({ store: parts.store, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), send: (socket, message) => parts.clientsSubject.send(socket, message), readDraftsNow: (repositoryId) => void parts.drafts.readNow(repositoryId) });
   parts.failingCases = new FailingCasesSubject(options, { store: parts.store, clients: root.clients, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
-  parts.releaseRemovals = new ReleaseRemovals((repositoryId) => parts.store.repository(repositoryId) !== undefined);
   parts.repositories = new RepositoriesSubject(options, {
     answered: parts.answered,
+    writes: parts.writes,
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseProposal: { dropped: (repositoryId) => parts.releaseProposal.dropped(repositoryId) },
