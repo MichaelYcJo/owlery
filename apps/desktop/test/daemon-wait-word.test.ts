@@ -235,8 +235,8 @@ describe("a person's word that a build starts without work it waits for (#1248)"
 
   it("starts the chain at the next daemon's start where the daemon ended after the commit and before it read the wait again (S8)", async () => {
     const stood = await waiting(cleanups);
-    // The hold's read of the plan at the word's commit is held, so the daemon closes with the wait unread.
-    const held = heldGit(cleanups, stood.made.base, `case "$*" in *" ${head(stood.worktree)}:${PLAN}") false;; "show "*":${PLAN}") true;; *) false;; esac`);
+    // The list of the records at the word's commit is held, which the hold's read of the plan asks, so the daemon closes with the wait unread.
+    const held = heldGit(cleanups, stood.made.base, `case "$*" in "ls-tree -r -t -z ${head(stood.worktree)} "*) false;; "ls-tree -r -t -z "*) true;; *) false;; esac`);
     expect(await stood.word([7, 8])).toMatchObject({ type: "done" });
     await until(() => (held.waiting() ? true : undefined), "the read of the wait after the word's commit, held");
     const closing = stood.close();
