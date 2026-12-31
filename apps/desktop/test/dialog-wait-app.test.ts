@@ -139,17 +139,20 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
       await dialog.again?.();
       await app.until(`!${button(name)}.disabled`, "the button on again");
 
-      // Pressed again and closed meanwhile, the refusal stands in the status line, and the next opening says nothing of a wait.
+      // Pressed again and closed meanwhile, the next opening says nothing of that wait, and the refusal stands in the status line.
       await waits(dialog);
       expect(await value(text(`${name}-error`))).toBe("");
-      await app.click(`#${name}-cancel`);
-      await app.until(`!${isOpen(name)}`, "the dialog closed");
-      await refuse(sends, "Refused once closed.");
-      await app.until(`${text("status")} === "Refused once closed."`, "the refusal in the status line");
+      const closes = async (): Promise<void> => {
+        await app.click(`#${name}-cancel`);
+        await app.until(`!${isOpen(name)}`, "the dialog closed");
+      };
+      await closes();
       await dialog.open();
       expect([await value(text(`${name}-waits`)), await value(text(`${name}-error`))]).toEqual(["", ""]);
-      await app.click(`#${name}-cancel`);
-      await app.until(`!${isOpen(name)}`, "the dialog closed");
+      await closes();
+      await refuse(sends, "Refused once closed.");
+      await app.until(`${text("status")} === "Refused once closed."`, "the refusal in the status line");
+      expect(await value(isOpen(name))).toBe(false);
     });
   }
 

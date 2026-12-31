@@ -368,7 +368,7 @@ export class ArchiveSubject {
     await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", "A session did not end in time, so the folder was kept. Try again.");
     // The turn each ended pane ran writes its end snapshot of the folder as the pane left it, before the store keeps the work and the folder goes (`turn-bounds.ts#TurnBounds.written`).
     await this.turns.written(worktree);
-    await this.word.onWorkItem(worktree, "Nothing was archived: the daemon closed before the archive's turn came.", async () => this.removed(held, store, await read(), removal));
+    await this.word.onWorkItem(worktree, "Nothing was archived: the daemon closed before the archive's turn came.", false, async () => this.removed(held, store, await read(), removal));
   }
 
   /** Keeps the work of an archive's plan in the store and removes the folder (`removing`). */

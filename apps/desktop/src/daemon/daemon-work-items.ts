@@ -429,7 +429,7 @@ export class WorkItemsSubject {
     const inTurn = async (): Promise<void> => {
       const taken = this.renameTakenNow(message);
       // A turn that never opened the rename has nothing else to say it: `rename` answers what it throws itself.
-      await ("refused" in taken ? rename() : this.word.onWorkItem(taken.held.item.worktree, LATE_RENAME, rename).catch((error: unknown) => this.saidAtClose(message.id, String((error as Error).message))));
+      await ("refused" in taken ? rename() : this.word.onWorkItem(taken.held.item.worktree, LATE_RENAME, true, rename).catch((error: unknown) => this.saidAtClose(message.id, String((error as Error).message))));
     };
     const asked = this.queueChange({ workItem: message.id }, inTurn);
     this.renames.set(message.id, asked);
@@ -629,7 +629,7 @@ export class WorkItemsSubject {
     };
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    return this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", remove).catch((error: unknown) => {
+    return this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", true, remove).catch((error: unknown) => {
       this.saidAtClose(id, error instanceof Error ? error.message : String(error));
       throw error;
     });

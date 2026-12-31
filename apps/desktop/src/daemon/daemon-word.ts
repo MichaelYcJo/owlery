@@ -322,7 +322,7 @@ export class WordSubject {
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
    * and written one after another, in the order they came, each once a commit
    * the daemon has under way in the worktree that stages the work item's
-   * record, a try of `tryWord`, a stage's commit or an act of `onWorkItem`, has ended
+   * record, a try of `tryWord`, a stage's commit, a rename or a delete of `onWorkItem`, has ended
    * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
    * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
@@ -889,14 +889,17 @@ export class WordSubject {
 
   /**
    * Runs a person's act on a work item itself, a rename of its branch, its
-   * delete or an archive that removes its folder, in the worktree's turn and
-   * in the order a person's word is written in. So nothing Owlery does in the
-   * worktree, and no word, falls between the act's last read and its last
-   * write. An act whose turn comes after the daemon's close changes nothing
-   * and throws `late`.
+   * delete or an archive that removes its folder, in the worktree's turn, so
+   * nothing Owlery does there falls between the act's last read and its last
+   * write. Where `holdsWords`, as for a rename and a delete, the act also
+   * takes the order a person's word is written in, and a word sent meanwhile
+   * is written, or refused, once it has ended. An archive does not: a word
+   * is refused at once while one is under way (`folderTakesNoWord`). An act
+   * whose turn comes after the daemon's close changes nothing and throws
+   * `late`.
    */
-  onWorkItem<T>(worktree: string, late: string, act: () => Promise<T>): Promise<T> {
-    return this.inWorktree(worktree, () => (this.isClosed() ? Promise.reject(new Error(late)) : act()), true);
+  onWorkItem<T>(worktree: string, late: string, holdsWords: boolean, act: () => Promise<T>): Promise<T> {
+    return this.inWorktree(worktree, () => (this.isClosed() ? Promise.reject(new Error(late)) : act()), holdsWords);
   }
 
   /**
