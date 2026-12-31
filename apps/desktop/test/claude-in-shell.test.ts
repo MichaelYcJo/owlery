@@ -4,12 +4,13 @@
 // and stand-ins for a shell this Mac lacks and for one that refuses the line.
 // No case reads the person's own shell files. What the lookup reads out of
 // each shell's answer, given as text, is `claude-in-shell-reads.test.ts`'s.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type ClaudeInShell, findClaude, LOOKUP_SCRIPT, parseLookup } from "../src/daemon/claude-in-shell";
 import { CREDENTIAL_NAMES } from "../src/daemon/credential-places";
+import { tryLine } from "../src/daemon/login-shell";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
 
 afterEach(() => {
@@ -81,24 +82,60 @@ describe("finding the user's CLI", () => {
     }
   });
 
+  const MORE = "an alias that Owlery cannot read as the path of one file";
+
   it("names no file for a function and for an alias that is more than a path, also where a claude stands on PATH, and runs neither (S5 of #2099)", async () => {
     for (const [kind, line, says] of [
       ["zsh", 'claude() { echo ran > "$HOME/ran"; }', "a function"],
-      ["bash", "alias claude='touch ~/ran; claude --foo'", 'the alias "touch ~/ran; claude --foo"'],
-      ["tcsh", "alias claude 'touch ~/ran; claude --foo'", 'the alias "touch ~/ran; claude --foo"'],
+      ["bash", "alias claude='touch ~/ran; claude --foo'", MORE],
+      ["tcsh", "alias claude 'touch ~/ran; claude --foo'", MORE],
     ] as const) {
       const { home, env } = homeOf(kind, line);
       const onPath = marking(join(home, "bin", "claude"));
-      await expect(findClaude({ ...env, PATH: `${join(home, "bin")}:/usr/bin:/bin` }, LOOKUP_MS), kind).rejects.toThrow(`the login shell (/bin/${kind}) answers claude with ${says}. Owlery starts the file of claude alone, and runs neither an alias nor a function.`);
+      await expect(findClaude({ ...env, PATH: `${join(home, "bin")}:/usr/bin:/bin` }, LOOKUP_MS), kind).rejects.toThrow(`the login shell (/bin/${kind}) answers claude with ${says}, as \`${kind === "tcsh" ? "which" : "type"} claude\` in a terminal shows. Owlery starts the file of claude alone, and runs neither an alias nor a function.`);
       expect([join(home, "ran"), `${onPath}.ran`].filter((file) => existsSync(file))).toEqual([]);
     }
   });
 
-  it("says that a shell could not run what Owlery asked, with what it printed as an error and its exit code, where it printed no marked line (S6 of #2099)", async () => {
+  /** The sentence `findClaude` rejects with. */
+  const says = (env: NodeJS.ProcessEnv, limitMs = LOOKUP_MS): Promise<string> => findClaude(env, limitMs).then((found) => `found ${found.cli}`, (error: Error) => error.message);
+
+  it("shows no key a person's files hold, in an alias of this Mac's shells and in what a shell told to print each line it reads prints (H2 of #2099)", async () => {
+    for (const [kind, line] of [
+      ["zsh", "alias claude='ANTHROPIC_API_KEY=sk-SECRET claude'"],
+      ["zsh", "alias claude=$'/bin/claude\\nsk-SECRET'"],
+      ["bash", "alias claude='claude --api-key sk-SECRET'"],
+      ["bash", "alias claude='/bin/claude\nsk-SECRET'"],
+      ["tcsh", "alias claude 'setenv ANTHROPIC_API_KEY sk-SECRET; ~/bin/claude'"],
+    ] as const) {
+      const said = await says(homeOf(kind, line).env);
+      expect(said, line).toContain(`answers claude with ${MORE}, as`);
+      expect(said, line).not.toContain("sk-SECRET");
+    }
+    const traced = await says(homeOf("zsh", "set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3").env);
+    expect(traced).toContain("the login shell (/bin/zsh) could not run what Owlery asked it to find claude with. It ended with the exit code 3. Run `/bin/zsh -l -i -c 'echo ok'` in a terminal.");
+    expect(traced).not.toContain("sk-SECRET");
+  });
+
+  it("names a command that prints ok in the shells this Mac has, and shows the error of a shell that stops in its own files (S6 of #2099)", () => {
+    const run = (line: string, env: NodeJS.ProcessEnv): string => {
+      const { stdout, stderr } = spawnSync("/bin/sh", ["-c", line], { env, encoding: "utf8", input: "" });
+      return `${stdout}${stderr}`;
+    };
+    for (const kind of Object.keys(STARTUP) as Kind[]) expect(run(tryLine(`/bin/${kind}`), homeOf(kind, "").env), kind).toMatch(/^ok$/m);
+    expect(run(tryLine("/bin/tcsh"), homeOf("tcsh", "nosuch\nexit 3").env)).toMatch(/nosuch: Command not found/);
+  });
+
+  it("ends a shell that does not answer within the wait, also one that ignores the signal a program is asked to end with, as an interactive zsh does (S7 of #2099)", async () => {
+    // A wait of the shell's own, so its end leaves no process behind. A lookup that waited for the shell would end only after those ten minutes, past the case's own bound.
+    expect(await says(homeOf("zsh", "zmodload zsh/zselect; zselect -t 60000").env, 1000)).toBe("the login shell (/bin/zsh) did not answer where claude is");
+  });
+
+  it("says that a shell could not run what Owlery asked, with its exit code, where it printed no marked line (S6 of #2099)", async () => {
     const folder = temporaryFolder();
     const refusing = script(folder, "elvish", "echo 'no such option' >&2; exit 127");
-    await expect(findClaude({ SHELL: refusing }, LOOKUP_MS)).rejects.toThrow(`the login shell (${refusing}) could not run what Owlery asked it to find claude with. It ended with the exit code 127 and printed this as an error: no such option`);
+    expect(await says({ SHELL: refusing })).toContain(`the login shell (${refusing}) could not run what Owlery asked it to find claude with. It ended with the exit code 127. Run \``);
     const silent = script(folder, "zsh", "exit 0");
-    await expect(findClaude({ SHELL: silent }, LOOKUP_MS)).rejects.toThrow(`the login shell (${silent}) could not run what Owlery asked it to find claude with. It ended with the exit code 0 and printed no error`);
+    expect(await says({ SHELL: silent })).toContain(`the login shell (${silent}) could not run what Owlery asked it to find claude with. It ended with the exit code 0. Run \``);
   });
 });

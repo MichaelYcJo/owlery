@@ -86,23 +86,42 @@ describe("reading the login shell's answer for claude", () => {
     expect(read("fish", "", `\n__owlery_definition=\nfunction claude --description 'alias claude ${cli}'\n\t${cli}  $argv;\nend\n`)).toEqual(named);
   });
 
-  it("says of any other alias and of a function what the shell answers, that Owlery runs neither, and what to do, also where the shell's PATH holds a claude (S5 of #2099)", () => {
-    const alias = (kind: string, text: string, why = ""): string => `the login shell (/shells/${kind}) answers claude with the alias "${text}"${why}. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file and nothing else, or give the alias another name and have claude's folder on PATH`;
-    const func = (kind: string): string => `the login shell (/shells/${kind}) answers claude with a function. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file and nothing else, or give the function another name and have claude's folder on PATH`;
-    const lacks = ", which names no file you can run";
-    expect(failure(read("bash", "alias claude='claude --foo'"))).toBe(alias("bash", "claude --foo"));
-    expect(failure(read("zsh", "alias claude=/gone/claude"))).toBe(alias("zsh", "/gone/claude", lacks));
-    expect(failure(read("zsh", "alias claude='~/.claude/local/plain'"))).toBe(alias("zsh", "~/.claude/local/plain", lacks));
-    expect(failure(read("zsh", `alias claude=${join(home, ".claude")}`))).toBe(alias("zsh", join(home, ".claude"), lacks));
-    expect(failure(read("zsh", "claude"))).toBe(func("zsh"));
+  /** The sentence of an alias or a function no session starts from: what the shell answers claude with, and the command of that shell that shows it. */
+  const answered = (kind: string, what: string): string => `the login shell (/shells/${kind}) answers claude with ${what}, as \`${["tcsh", "csh", "nu"].includes(kind) ? "which" : "type"} claude\` in a terminal shows. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file, with no space in it and nothing else, or give the ${what === "a function" ? "function" : "alias"} another name and have claude's folder on PATH`;
+  const MORE = "an alias that Owlery cannot read as the path of one file";
+
+  it("says of any other alias and of a function what the shell answers, where the person sees it, that Owlery runs neither, and what to do, also where the shell's PATH holds a claude (S5 of #2099)", () => {
+    const lacks = (text: string): string => `the alias "${text}", which names no file you can run`;
+    expect(failure(read("zsh", "alias claude=/gone/claude"))).toBe(answered("zsh", lacks("/gone/claude")));
+    expect(failure(read("zsh", "alias claude='~/.claude/local/plain'"))).toBe(answered("zsh", lacks("~/.claude/local/plain")));
+    expect(failure(read("zsh", `alias claude=${join(home, ".claude")}`))).toBe(answered("zsh", lacks(join(home, ".claude"))));
+    expect(failure(read("zsh", "claude"))).toBe(answered("zsh", "a function"));
+    expect(failure(read("zsh", "alias claude='/a b/claude'"))).toBe(answered("zsh", MORE));
     for (const onPath of ["", "/usr/bin/claude"]) {
-      expect(failure(read("tcsh", onPath, "\n__owlery_alias=claude --foo\n"))).toBe(alias("tcsh", "claude --foo"));
-      expect(failure(read("nu", onPath, "\n__owlery_alias=^claude --foo\n"))).toBe(alias("nu", "claude --foo"));
-      expect(failure(read("nu", onPath, "\n__owlery_alias=\n__owlery_functions=1\n"))).toBe(func("nu"));
-      expect(failure(read("fish", onPath, fishAlias("command claude --foo")))).toBe(alias("fish", "command claude --foo"));
-      expect(failure(read("fish", onPath, "\n__owlery_definition=\n# Defined in /f @ line 1\nfunction claude\n  command claude --x $argv\nend\n"))).toBe(func("fish"));
+      expect(failure(read("nu", onPath, "\n__owlery_alias=\n__owlery_functions=1\n"))).toBe(answered("nu", "a function"));
+      expect(failure(read("fish", onPath, "\n__owlery_definition=\n# Defined in /f @ line 1\nfunction claude\n  command claude --x $argv\nend\n"))).toBe(answered("fish", "a function"));
       // An alias the person saved and then edited keeps its description, and its text is no longer what it runs.
-      expect(failure(read("fish", onPath, fishAlias(cli).replace("\nend", "\n  echo done\nend")))).toBe(func("fish"));
+      expect(failure(read("fish", onPath, fishAlias(cli).replace("\nend", "\n  echo done\nend")))).toBe(answered("fish", "a function"));
+    }
+  });
+
+  it("shows no text of an alias that holds more than a path, in whichever way it gives claude a key, also where the shell's PATH holds a claude (H2 of #2099)", () => {
+    const given = ["ANTHROPIC_API_KEY=sk-SECRET claude", "env ANTHROPIC_API_KEY=sk-SECRET claude", "export ANTHROPIC_API_KEY=sk-SECRET; claude", "setenv ANTHROPIC_API_KEY sk-SECRET; ~/bin/claude", "set -x ANTHROPIC_API_KEY sk-SECRET; command claude", "claude --api-key sk-SECRET", 'claude --settings {"env":{"ANTHROPIC_AUTH_TOKEN":"sk-SECRET"}}', 'claude --header "Authorization: Bearer sk-SECRET"', "~/bin/claude;K=sk-SECRET", "~/bin/claude\tsk-SECRET"];
+    for (const text of given) {
+      for (const kind of ["zsh", "bash", "ksh"]) expect(failure(read(kind, kind === "ksh" ? `'${text}'` : `alias claude='${text}'`)), `${kind} ${text}`).toBe(answered(kind, MORE));
+      for (const onPath of ["", "/usr/bin/claude"]) {
+        for (const kind of ["tcsh", "csh", "nu"]) expect(failure(read(kind, onPath, `\n__owlery_alias=${text}\n`)), `${kind} ${text}`).toBe(answered(kind, MORE));
+        expect(failure(read("fish", onPath, fishAlias(text))), `fish ${text}`).toBe(answered("fish", MORE));
+      }
+    }
+    // A value of two lines as a shell prints it, and a key inside the quoting each kind of shell writes around a quote.
+    for (const word of ["'claude --api-key \nsk-SECRET'", "'/bin/claude\nsk-SECRET'", "$'/bin/claude\\nsk-SECRET'", "'claude --k '\\''sk-SECRET'\\'''", `'claude --k '"'"'sk-SECRET'"'"''`, "$'claude --k \\'sk-SECRET\\''"]) expect(failure(read("zsh", `alias claude=${word}`)), word).toBe(answered("zsh", MORE));
+  });
+
+  it("reads the file ksh names on PATH where its folder holds a space or an apostrophe, which ksh prints in its own quoting (S3 of #2099)", () => {
+    for (const [name, quoted] of [["my tools", (path: string) => `'${path}'`], ["it's", (path: string) => `$'${path.replace("'", "\\'")}'`]] as const) {
+      const folder = join(home, name);
+      expect(read("ksh", quoted(join(folder, "claude")), "", `${folder}:/usr/bin`), name).toEqual({ cli: join(folder, "claude"), path: `${folder}:/usr/bin`, configDir: null, names: {}, aliased: false });
     }
   });
 
@@ -113,20 +132,16 @@ describe("reading the login shell's answer for claude", () => {
     expect(read("nu", "/usr/bin/claude", "\n__owlery_alias=\n__owlery_functions=0\n")).toEqual(found);
   });
 
-  it("leaves the value of each variable an alias sets out of the sentence, since it may be a key, and cuts a long text", () => {
-    expect(failure(read("zsh", "alias claude='API_KEY=sk-1 B=\"two words\" claude --foo'"))).toContain('the alias "API_KEY=… B=… claude --foo".');
-    // The same text as bash, dash, zsh and ksh each quote it, and a value a space is escaped in.
-    for (const word of [`'K='\\''s 1'\\'' claude'`, `'K='"'"'s 1'"'"' claude'`, `$'K=\\'s 1\\' claude'`, "'K=s\\ 1 claude'"]) expect(failure(read("bash", `alias claude=${word}`)), word).toContain('the alias "K=… claude".');
-    expect(failure(read("zsh", `alias claude='claude ${"x".repeat(300)}'`))).toContain(`the alias "claude ${"x".repeat(193)}…".`);
-  });
-
-  it("says of a shell that refused the line how it ended and the end of what it printed as an error, and does not say that claude is missing (S6 of #2099)", () => {
-    const refused = "the login shell (/s/fish) could not run what Owlery asked it to find claude with";
-    const error = (given: object): Parameters<typeof refusedSays>[1] => Object.assign(new Error("Command failed"), given) as Parameters<typeof refusedSays>[1];
-    expect(refusedSays("/s/fish", error({ code: 127 }), "\u001b[31mfish: Unsupported\u001b[0m\n")).toBe(`${refused}. It ended with the exit code 127 and printed this as an error: fish: Unsupported`);
-    expect(refusedSays("/s/fish", null, " \n")).toBe(`${refused}. It ended with the exit code 0 and printed no error`);
-    expect(refusedSays("/s/fish", error({ code: null, signal: "SIGSEGV" }), "")).toBe(`${refused}. It was ended by SIGSEGV and printed no error`);
-    expect(refusedSays("/s/fish", error({ code: 1 }), `${"a".repeat(500)}end`)).toBe(`${refused}. It ended with the exit code 1 and printed this as an error: …${"a".repeat(397)}end`);
-    expect(refusedSays("/s/fish", error({ code: "ENOENT", message: "spawn /s/fish ENOENT" }), "")).toBe(`${refused}: spawn /s/fish ENOENT`);
+  it("says of a shell that refused the line how it ended and which command shows why, with nothing the shell printed, and does not say that claude is missing (S6 of #2099)", () => {
+    const refused = (shell: string): string => `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
+    const error = (given: object): Parameters<typeof refusedSays>[1] => Object.assign(new Error("Command failed: sk-SECRET"), given) as Parameters<typeof refusedSays>[1];
+    const then = "in a terminal. Where that does not print ok, mend the error it shows, or take out the line of its files that ends it or starts another shell in its place, such as `exec fish`; `chsh` is what makes another shell your login shell";
+    const line = "Run `/s/fish -l -i -c 'echo ok'`";
+    expect(refusedSays("/s/fish", error({ code: 127 }))).toBe(`${refused("/s/fish")}. It ended with the exit code 127. ${line} ${then}`);
+    expect(refusedSays("/s/fish", null)).toBe(`${refused("/s/fish")}. It ended with the exit code 0. ${line} ${then}`);
+    expect(refusedSays("/s/fish", error({ code: null, signal: "SIGSEGV" }))).toBe(`${refused("/s/fish")}. It was ended by SIGSEGV. ${line} ${then}`);
+    // tcsh and csh take no -l beside another option.
+    for (const kind of ["tcsh", "csh"]) expect(refusedSays(`/bin/${kind}`, error({ code: 1 }))).toBe(`${refused(`/bin/${kind}`)}. It ended with the exit code 1. Run \`/bin/bash -c 'exec -a -${kind} /bin/${kind} -i -c "echo ok"'\` ${then}`);
+    expect(refusedSays("/s/fish", error({ code: "ENOENT", message: "spawn /s/fish ENOENT" }))).toBe(`${refused("/s/fish")}: spawn /s/fish ENOENT`);
   });
 });

@@ -10,14 +10,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { CREDENTIAL_NAMES } from "./credential-places";
-import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, SHELL_KILL, type ShellStart, shellOf } from "./login-shell";
+import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, SHELL_KILL, type ShellStart, shellOf, tryLine } from "./login-shell";
 import { terminalEnv } from "./pty";
-
-/** How much of the end of what a shell printed on its error stream a sentence holds, in a string's characters. */
-const SHELL_ERROR_CHARS = 400;
-
-/** How much of an alias's text a sentence holds, in a string's characters. */
-const ALIAS_CHARS = 200;
 
 /**
  * What the lookup has a POSIX shell print: what it answers for `claude`, its
@@ -82,10 +76,11 @@ function unquoted(word: string): string {
   return word.replace(/\$'((?:[^'\\]|\\.)*)'|'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/gs, (_whole, ansi?: string, single?: string, double?: string, escaped?: string) => ansi?.replace(/\\(['\\])/g, "$1") ?? single ?? double?.replace(/\\(["\\$`])/g, "$1") ?? escaped ?? "");
 }
 
-/** What a POSIX shell holds, from what it answered `command -v`: `alias claude=` with the text, the name alone for a function, and in ksh the alias's text with no more, which is an alias where its folder is not on `PATH`. */
+/** What a POSIX shell holds, from what it answered `command -v`: `alias claude=` with the text, the name alone for a function, and in ksh, whose answer comes without its quoting, the alias's text with no more, which is an alias where its folder is not on `PATH`. */
 function posixHeld(kind: string, cli: string, path: string | null): Held | null {
   if (cli === "claude") return "function";
-  const alias = /^alias claude=(.*)$/.exec(cli)?.[1] ?? (kind === "ksh" && cli !== "" && !(path ?? "").split(":").includes(dirname(cli)) ? cli : undefined);
+  if (kind === "ksh") return cli === "" || (path ?? "").split(":").includes(dirname(cli)) ? null : { alias: cli };
+  const alias = /^alias claude=(.*)$/.exec(cli)?.[1];
   return alias === undefined ? null : { alias: unquoted(alias) };
 }
 
@@ -123,10 +118,14 @@ export function lookupStart(env: NodeJS.ProcessEnv): ShellStart {
   return inLoginShell(env, LOOKUP_SCRIPT, ASKS[kindOf(shellOf(env))]?.ask);
 }
 
-/** An alias's text as a sentence shows it: cut, and with the value of each variable it sets left out, since such a value may be a key and the sentence is kept with a failed stage. */
-function shownAlias(text: string): string {
-  const masked = text.replace(/\b([A-Za-z_]\w*=)(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])+/gs, "$1…");
-  return masked.length > ALIAS_CHARS ? `${masked.slice(0, ALIAS_CHARS)}…` : masked;
+/**
+ * Where a person reads what their shell holds for `claude`, by the shell's
+ * kind. No sentence of a lookup shows it, since an alias or a function may
+ * hold a key, and a failed stage keeps its sentence, in the window, in
+ * Owlery's files and in the prompt of the next stage.
+ */
+function shownBy(kind: string): string {
+  return ["tcsh", "csh", "nu"].includes(kind) ? "which claude" : "type claude";
 }
 
 /**
@@ -139,17 +138,19 @@ function shownAlias(text: string): string {
  * line, so it did not run what it was asked.
  */
 export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInShell | { failure: string } | undefined {
-  const answer = markedLine(printed, "cli");
-  if (answer === undefined) return undefined;
+  const printedCli = markedLine(printed, "cli");
+  if (printedCli === undefined) return undefined;
   const shell = shellOf(env);
   const kind = kindOf(shell);
+  // ksh quotes a path it answers with where the path holds a character a shell would read, such as a space.
+  const answer = kind === "ksh" ? unquoted(printedCli) : printedCli;
   const path = printedPath(printed);
   const held = ASKS[kind]?.held(printed) ?? posixHeld(kind, answer, path);
   const file = held === null || held === "function" ? undefined : aliasPath(held.alias, env.HOME || homedir());
   const aliased = file !== undefined && runnable(file);
   if (held !== null && !aliased) {
-    const says = held === "function" ? "a function" : `the alias "${shownAlias(held.alias)}"${file === undefined ? "" : ", which names no file you can run"}`;
-    return { failure: `the login shell (${shell}) answers claude with ${says}. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file and nothing else, or give the ${held === "function" ? "function" : "alias"} another name and have claude's folder on PATH` };
+    const says = held === "function" ? "a function" : file === undefined ? "an alias that Owlery cannot read as the path of one file" : `the alias "${held.alias}", which names no file you can run`;
+    return { failure: `the login shell (${shell}) answers claude with ${says}, as \`${shownBy(kind)}\` in a terminal shows. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file, with no space in it and nothing else, or give the ${held === "function" ? "function" : "alias"} another name and have claude's folder on PATH` };
   }
   const cli = aliased ? file : answer;
   if (!cli.startsWith("/")) return { failure: `claude was not found by the login shell (${shell})` };
@@ -158,16 +159,13 @@ export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInSh
   return { cli, path, configDir: markedLine(printed, "config") || null, names, aliased };
 }
 
-/** What a person reads of a shell that did not run what it was asked: how it ended, and the end of what it printed as an error. */
-export function refusedSays(shell: string, error: ExecFileException | null, printed: string): string {
+/** What a person reads of a shell that did not run what it was asked: how it ended, and the command that shows them why. What the shell printed as an error is left out, since a shell told to print each line it reads prints a key its files set, and a failed stage keeps the sentence. */
+export function refusedSays(shell: string, error: ExecFileException | null): string {
   const refused = `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
   // A shell that never started has a system's code in place of an exit code.
   if (typeof error?.code === "string") return `${refused}: ${error.message}`;
   const ended = error?.signal ? `was ended by ${error.signal}` : `ended with the exit code ${String(error?.code ?? 0)}`;
-  // Without the colours a shell prints its errors in.
-  const words = printed.replace(/\u001b\[[0-9;]*m/g, "").trim();
-  const end = words.length > SHELL_ERROR_CHARS ? `…${words.slice(-SHELL_ERROR_CHARS)}` : words;
-  return `${refused}. It ${ended} and printed ${end === "" ? "no error" : `this as an error: ${end}`}`;
+  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal. Where that does not print ok, mend the error it shows, or take out the line of its files that ends it or starts another shell in its place, such as \`exec fish\`; \`chsh\` is what makes another shell your login shell`;
 }
 
 /** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */
@@ -175,12 +173,12 @@ export function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<C
   const { command, args, env: given } = lookupStart(env);
   const shell = shellOf(env);
   return new Promise((resolve, reject) => {
-    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (error, stdout, stderr) => {
+    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (error, stdout) => {
       // The exit code is the profile's last word, not the lookup's: what was printed decides.
       const answer = parseLookup(stdout, env);
       if (answer !== undefined && !("failure" in answer)) resolve(answer);
       else if (error?.killed) reject(new Error(`the login shell (${shell}) did not answer where claude is`));
-      else reject(new Error(answer?.failure ?? refusedSays(shell, error, stderr)));
+      else reject(new Error(answer?.failure ?? refusedSays(shell, error)));
     }).stdin?.end();
   });
 }
