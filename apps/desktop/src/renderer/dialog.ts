@@ -79,6 +79,8 @@ export function answered(requestId: number, refusal: string | null, said?: strin
   asking.delete(requestId);
   of.waits?.ends();
   if (!of.dialog.open) return false;
+  // The dialog takes this answer, so the status line says nothing of the request.
+  closedSays.delete(requestId);
   const text = refusal ?? of.said?.(said);
   if (text === undefined) {
     of.dialog.close();
