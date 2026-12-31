@@ -129,8 +129,9 @@ export function commentsEnded(text: string): string {
     const open = (): number | undefined => recordLines(lines).comments.find(({ first }) => pairOf(lines, first) === undefined)?.first;
     for (let at = recordLines(lines).refusals.length === 0 ? open() : undefined; at !== undefined; at = open()) {
       // A line that opens two comments comes round again and takes a second end.
-      lines[at] += ` ${COMMENT_CLOSER}`;
-      pieces[2 * (above + at)] = lines[at];
+      const ended = `${lines[at] ?? ""} ${COMMENT_CLOSER}`;
+      lines[at] = ended;
+      pieces[2 * (above + at)] = ended;
     }
   }
   return pieces.join("");
