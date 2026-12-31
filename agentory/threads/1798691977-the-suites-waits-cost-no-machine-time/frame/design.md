@@ -4,7 +4,7 @@ The tree as read at `e0c95e242`.
 
 ## Scope
 
-Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 6 are #2223's.
+Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 7 are #2223's.
 
 1. **A wait of the chain client that names no bound of its own counts its 30 s anew at each step of a chain.** The client is `apps/desktop/test/chain-run.ts`'s, and its `chain`, `until`, `message`, `asked` and `startChain` all wait through one function, which is the one place this item changes. A step is the begin or the end of a stage, or another state of the chain, as `apps/desktop/test/chain-stages.ts` counts it for `chainEnds`; that module holds the one statement of a step and of the loop over steps, and `chainEnds` and the client both use it. The item mends every call of `c.chain`, those of the 48 files #2221 counts among them, and every wait #2221 names in its nine other files, since each of those is a wait of the same client. No test file is edited for either.
 2. **The two waits of `apps/desktop/test/chain-stage-refused.test.ts` that call `waits.ts#until` directly over several stages of a chain wait through the client instead.** They are the only direct waits of the suite with that shape (`frame/grounding.md` F4).
@@ -12,6 +12,7 @@ Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #222
 4. **The run that holds the turn names the slots it does not need, and a run that waits takes what it asks from those.** The handovers are H1 and H2. The order in which runs get the turn stays #2105's.
 5. **The rule on the spare slots is a subject of its own, in `apps/desktop/scripts/suite-spare.mjs`,** with its cases in `apps/desktop/test/suite-spare.test.ts` and a row in `PATH_READERS` of `scripts/suite-reads.mjs`, as each module the launcher imports has one.
 6. **The wait of a one-file run beside a wide run is measured before and after on one mix of runs,** with the base's modules and the branch's, and the figures stand in the phase's record.
+7. **What a run that waits in the line opens to the other runs no longer grows with the line at each reading.** Today it asks every place each 10 s and again each time a run before it leaves, so a line of 40 runs can use up the ports the Mac gives out, and every program's connections then fail (`frame/grounding.md` F14 to F16). The change stands in `apps/desktop/scripts/suite-line.mjs`, which answers for the line.
 
 Out:
 
@@ -45,6 +46,8 @@ Out:
 | S12 A suspended run | Given a run suspended with slots in its hand, or suspended while it holds the turn, then the runs behind it go on as today. At the base: a holder of slots that gives no line keeps those slots alone, and the first of the line goes past a suspended holder of the turn (`docs/testing.md`, "A run that is suspended while it holds the turn or slots keeps from the runs that wait the slots it holds, and no others"). A suspended holder of the turn gives no line, so nobody reads spare slots from it | The cases of #2170 as they stand, and one in which the suspended run's slots are the ones the holder of the turn does not wait for |
 | S13 A run ended while it passes | Given a run that is killed at any moment of taking spare slots, then the system frees what it held and its place, as today for every port of the launcher | The launcher's case on ended runs, beside a run that passed |
 | S14 Launchers of two builds | Given launchers from before and after this work on one machine, then no slot is taken twice, and a later run waits as today wherever either the holder of the turn or itself is the older one | A case that gives the holder's line without the field; the prototype ran both builds together (F12) |
+| S15 A long line | Given a run that waits in the line with several before it, and that has read the whole line once, when a run that is not the nearest one before it leaves, or 10 s pass, then it opens no connection in the first case and one in the second, to the nearest run before it; it reads every place again only once no run it knows of is left before it, or a place that gave no line gives one | A case whose own servers hold the places and count the connections they are given |
+| S16 A suspended run in the line | Given a run suspended in the line at any place before another, then the other passes it within 15 s of the time nobody else stands before it, and stands behind it again once it goes on. At the base: a run that is suspended in the line is passed within 15 seconds and stands in its place again (`docs/testing.md`, "A run that ended while it waited frees its place with its process") | The cases of `suite-line.test.ts` on a suspended run as they stand, and one with two suspended runs one after the other |
 
 ## User flow
 
@@ -121,6 +124,22 @@ git grep -nE 'later run that would|later run that asks|later run of one file|bef
 | `apps/desktop/test/suite-turn.test.ts`, "starts the runs that wait in the order they began to", with its comment | `stands`: each of its runs asks more than the first leaves spare, which the case's own condition holds |
 | `apps/desktop/test/suite-line.test.ts`, "starts them in the order they began to wait" | `stands`: its holder is a program of the case's whose line names no spare slot |
 | `apps/desktop/test/suite-ended-runs.test.ts`, "It holds the turn while it waits for its slot" | `stands`: the run it speaks of still does |
+
+### R4 Which runs of the line a waiting run asks, and when
+
+*Scope* item 7 changes it.
+
+```
+git grep -nE 'is asked again every|asks no place|passed within 15|15초 안에|asks it again|Asks every place' -- docs/testing.md docs/testing.ko.md apps/desktop/scripts 'apps/desktop/test/suite-*'
+```
+
+| Statement | The build |
+|---|---|
+| `apps/desktop/scripts/suite-line.mjs`, the comment of `joinLine`, "A run that stands before this one is asked again every `readAgainMs`" and "so once `first` has settled it asks no place again" | `rewritten`: the nearest one is asked |
+| `apps/desktop/scripts/suite-line.mjs`, "How long a run waits behind another", with "before it asks it again" | `stands`: it gives the time between two questions, which stays |
+| `apps/desktop/scripts/suite-line.mjs`, the comment on the reading, "Asks every place but those that gave no line yet" | `stands`: a whole reading still does |
+| `docs/testing.md`, *The runs of a work item*, "a run that is suspended in the line is passed within 15 seconds", and `docs/testing.ko.md`, the same rule | `stands`: S16 |
+| `apps/desktop/test/suite-line.test.ts`, "has its places after the machine's last slot", with "lets a suspended run be passed within 15 s" | `stands`: the times it holds stay |
 
 ## Removes
 

@@ -64,6 +64,21 @@ What the orders cost:
 - **F12** (executed, a prototype of H1 and H2 made from the base's two modules, with processes that call the real `takeSlots` on ports of their own, times cut to seconds) Beside a run of 7 slots for 12 s and a second that asks 7, 14 runs of one and two slots, one each 0.7 s, waited 7.5 to 10.6 s with the base's module and 0.0 to 4.0 s with the prototype, 10 of the 14 not at all; the second wide run started at 12.1 s in both. With 60 one-slot runs, one each 0.3 s, the second wide run started at 8.1 s in both, which is the end of the first. With a run of two slots suspended, it started at 8.6 s in both. An older launcher beside a newer one took no slot twice, and at no point were more than 10 slots held.
 - **F13** (read) What keeps the bound is that the holder keeps as many slots as it asks and nobody else takes one of them. A runner that gives the tests one or three cores has no room for two runs, so a hosted runner's jobs, one launcher each, meet none of this.
 
+What the line opens (added 2026-12-31, after a broad gate failed two files with `connect EADDRNOTAVAIL`). macOS gives outgoing connections the ports 49152 to 65535, 16,384 of them, and a closed connection keeps its port for 30 s (executed, `sysctl net.inet.ip.portrange net.inet.tcp.msl`):
+
+- **F14** (executed for the counts, computed for the total) The probe of F12 was the cause. The two files ran from 13:54:38 to 13:55:40 by the gate's own record, and F12's worlds of 60 runs ran in those minutes, with the 10 s between two readings cut to 1 s. Counted anew, its smallest world, 14 small runs in 18 s, opened 2,102 connections with the base's modules, 679 in its busiest second, and left 2,148 ports in `TIME_WAIT`; with spare slots it opened 154. The world of 60 was not run again. A model of the readings, which gives 1,723 where 2,102 were counted, gives it 20,254 connections within 28 s with the base's modules, 3,042 in the busiest second, and 10,700 with spare slots straight after it. **So a probe of the line runs with the launcher's own times, or with at most 10 runs that wait at once.**
+- **F15** (executed for 1, 10, 13 and 20 waiting runs, computed for 40) The present launcher at its own times. A reading asks all 64 places and connects to each run that stands there, so n waiting runs open about n × n connections each 10 s, and up to that many again each time one of them leaves the line. A refused connection keeps no port: 10,816 refusals left none. The loops of `suite-turn.mjs` that try again after 20 ms end 2 s after the first unanswered try and meet refusals, so they are not what counts.
+
+| Waiting runs | Each 10 s while nobody leaves, as today | With spare slots | As ten slots free at once, runs of 10 s, as today |
+|---|---|---|---|
+| 1 | 8, of which 7 are the wide run's to the slots it waits for | the same, or none where a slot is spare | not run |
+| 10 | 107 | 117, with 13 runs started, of which 3 passed | not run |
+| 20 | about 370 | not run | 1,915 in 2 s; 2,922 ports in `TIME_WAIT` at most, 18 % of all |
+| 40 | about 1,600 | about 1,640 | about 9,800 at once and some 14,600 in 30 s, 89 % of all; with the next ten served 10 s later, past the limit |
+
+  About 20 runs behind one were seen on 2026-12-30 (#2223). Spare slots add one connection for each waiting run and reading, and shorten the line, so the fault is the present launcher's and not the new order's.
+- **F16** (executed, a sketch of *Scope* item 7 on the base's modules) The same scene at the launcher's own times: 20 waiting runs opened 529 connections in all, against 2,797, and 40 opened 1,894 in 45 s, with 1,725 ports in `TIME_WAIT` at most, some 500 of them there before it. Each run got its slot.
+
 Structural assumptions of the plan:
 
 - **A1** (read) `chain-stages.ts` imports only a type of `chain-run.ts`, so the client can import the loop from it with no cycle at run time.
@@ -90,4 +105,7 @@ No check of the repository's was run for this frame, and no run of the suite.
 | #2223: a wide run cut into parts | Each part waits in the line again, and one run's build, record and list of failures become several | F10: it saves the least, and makes the sum longer on a machine more than half used |
 | #2223: the wide run keeps the highest slots always, and no run is told | A suspended run on a kept slot holds the wide run up while spare ones are free | The longest wait of a small run in the replay was 29.7 minutes against 4.4 |
 | #2223: the wide run keeps a count of slots and names none | Two runs that pass at once each read the same count and take one slot too many | H1 names ports, and the system gives a port to one process |
+| #2223, the line's connections: more than 10 s between two readings | Half the load of a line where nobody leaves, and the same burst as one does; a suspended run is passed later | F15: the burst is the larger part |
+| #2223, the line's connections: another try where a port is refused with `EADDRNOTAVAIL` | The launcher goes on and every other program on the Mac still fails | It answers the symptom; the line's readings make it |
+| #2223, the line's connections: left as they are, since the new order shortens the line | A run that asks every slot, or many runs of four files and more, still draw a long line | F15 |
 | #2223: the spare slots in `suite-turn.mjs`, with no module of their own | That file already answers for taking and holding slots, and the choice of slots could be tested only through it | *Scope* item 5 |
