@@ -6,7 +6,8 @@
 unverified: 1
 item: The suite over this change, each test file that reads `apps/desktop/test/waits.ts`, `apps/desktop/test/chain-run.ts`, `apps/desktop/test/chain-stages.ts` or `apps/desktop/test/daemon-run.ts` and is not named in the Verified by cells of phases 1 and 2 among them, with the repository-wide typecheck
 answerer: the broad run: the orchestrator
-state: open
+state: closed
+closure: ran `agentic gate` at `dbc9903ee17964d05e157213c9ff65c60c667447`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
