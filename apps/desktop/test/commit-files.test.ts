@@ -8,7 +8,7 @@
 // readers of one commit share a git; what the bound lets go; and a folder made
 // again at its path. How often a chain asks git is
 // `daemon-commit-files.test.ts`'s.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { join } from "node:path";
@@ -57,21 +57,17 @@ const gave = (read: Promise<string | string[] | null>): Promise<unknown> => read
 
 /** What git itself says in the folder, for the four readers, by the commands each ran before anything was kept. */
 function byGit(folder: string, commit: string) {
-  const ran = (...args: string[]) => spawnSync("git", args, { cwd: folder, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const printed = (...args: string[]): string | { threw: string } => {
-    const { status, stdout, stderr } = ran(...args);
-    return status === 0 ? stdout : { threw: stderr.trim() };
-  };
+  const printed = (...args: string[]) => new Promise<string | { threw: string }>((resolve) => execFile("git", args, { cwd: folder, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => resolve(error === null ? stdout : { threw: stderr.trim() })));
   const textOr = (of: string | { threw: string }): string | null => (typeof of === "string" ? of : null);
   return {
-    fileAt: (path: string): unknown => textOr(printed("show", `${commit}:${path}`)),
-    fileReadAt: (path: string): unknown => {
-      const listed = printed("ls-tree", "-z", "--name-only", commit, "--", path);
+    fileAt: async (path: string): Promise<string | null> => textOr(await printed("show", `${commit}:${path}`)),
+    fileReadAt: async (path: string): Promise<unknown> => {
+      const listed = await printed("ls-tree", "-z", "--name-only", commit, "--", path);
       return listed === "" ? null : typeof listed === "string" ? printed("show", `${commit}:${path}`) : listed;
     },
-    blobAt: (path: string): unknown => textOr(printed("cat-file", "blob", `${commit}:${path}`)),
-    filesAt: (inside: string, ...beside: string[]): unknown => {
-      const listed = printed("ls-tree", "-z", "--name-only", commit, "--", `${inside.replace(/\/+$/u, "")}/`, ...beside);
+    blobAt: async (path: string): Promise<string | null> => textOr(await printed("cat-file", "blob", `${commit}:${path}`)),
+    filesAt: async (inside: string, ...beside: string[]): Promise<unknown> => {
+      const listed = await printed("ls-tree", "-z", "--name-only", commit, "--", `${inside.replace(/\/+$/u, "")}/`, ...beside);
       return typeof listed === "string" ? [...new Set(listed.split("\0").filter((path) => path !== ""))] : listed;
     },
   };
@@ -144,23 +140,22 @@ describe("each reader of a commit's files", () => {
     const besides = [[`${ITEM}/frame/plan.md`], [`${ITEM}/none.md`], [ITEM], ["agentory/sub"], ["agentory/link", "agentory/config.json"], ["outside.md"], [`${ITEM}/trail/rounds/round-2.md`]];
     const below = join(repo, "below");
     mkdirSync(below, { recursive: true });
-    let compared = 0;
+    const asked = paths.filter((one) => !one.includes("\0"));
+    const listings = [...folders.map((one) => [one]), ...besides.map((more) => [`${ITEM}/trail/rounds`, ...more])] as [string, ...string[]][];
+    // The one long text is named by a short one, so a comparison that fails prints no 8 MB.
+    const large = "x".repeat(KEPT_BYTES + 1);
+    const short = (text: unknown): unknown => (text === large ? "the large text" : text);
     for (const folder of [repo, below]) {
-      const said = byGit(folder, commit);
+      const git = byGit(folder, commit);
+      const said = { texts: await several(asked, async (path) => [path, ...(await Promise.all([git.fileAt(path), git.fileReadAt(path), git.blobAt(path)])).map(short)]), names: await several(listings, async (of) => [of, await git.filesAt(...of)]) };
+      expect(said.texts.find(([path]) => path === `${ITEM}/large.md`)?.[1]).toBe("the large text");
       for (const _ of ["first", "later"]) {
-        for (const [path, file, read, blob] of await several(paths.filter((one) => !one.includes("\0")), async (path) => [path, ...(await Promise.all([gave(fileAt(folder, commit, path)), gave(fileReadAt(folder, commit, path)), gave(blobAt(folder, commit, path))]))] as const)) {
-          expect([path, file === said.fileAt(path), read, blob === said.blobAt(path)]).toEqual([path, true, said.fileReadAt(path), true]);
-          compared += 1;
-        }
-        for (const [[inside, ...beside], listed] of await several([...folders.map((one) => [one]), ...besides.map((more) => [`${ITEM}/trail/rounds`, ...more])] as [string, ...string[]][], async (of) => [of, await gave(filesAt(folder, commit, ...of))] as const)) {
-          expect([inside, beside, listed]).toEqual([inside, beside, said.filesAt(inside, ...beside)]);
-          compared += 1;
-        }
+        expect(await several(asked, async (path) => [path, ...(await Promise.all([gave(fileAt(folder, commit, path)), gave(fileReadAt(folder, commit, path)), gave(blobAt(folder, commit, path))])).map(short)])).toEqual(said.texts);
+        expect(await several(listings, async (of) => [of, await gave(filesAt(folder, commit, ...of))])).toEqual(said.names);
       }
       // A path that holds a null byte starts no git, so each reader gives that failure.
       expect(await fileAt(folder, commit, "agentory/a\0b")).toBeNull();
     }
-    expect(compared).toBe(4 * (paths.length - 1 + folders.length + besides.length));
   });
 
   it("asks git once for a commit's list and once for each text, whichever reader asks and whichever commit holds it, and in each folder of a repository of its own (S2)", async () => {
@@ -212,9 +207,9 @@ describe("a git that gave no answer", () => {
     const { repo, base } = repository();
     const commit = committed(repo, { [PLAN]: "The plan.\n" });
     const { broken } = refusing(base, command);
-    // Each reader runs its own command after a refused one, and the stand-in refuses those that list.
+    // Each reader runs its own command after a refused one, and the stand-in refuses the readers' too that are of the refused kind.
     const words = { threw: "the drive is gone" };
-    const expected = command === "ls-tree" ? ["The plan.\n", words, "The plan.\n", words] : ["The plan.\n", "The plan.\n", "The plan.\n", [PLAN]];
+    const expected = command === "ls-tree" ? ["The plan.\n", words, "The plan.\n", words] : ["The plan.\n", "The plan.\n", null, [PLAN]];
     expect([await fileAt(repo, commit, PLAN), await gave(fileReadAt(repo, commit, PLAN)), await blobAt(repo, commit, PLAN), await gave(filesAt(repo, commit, `${ITEM}/frame`))]).toEqual(expected);
     rmSync(broken);
     expect([await fileAt(repo, commit, PLAN), await fileReadAt(repo, commit, PLAN), await blobAt(repo, commit, PLAN), await filesAt(repo, commit, `${ITEM}/frame`)]).toEqual(["The plan.\n", "The plan.\n", "The plan.\n", [PLAN]]);
@@ -255,7 +250,7 @@ describe("a git that gave no answer", () => {
     for (const _ of ["first", "later"]) {
       expect(await Promise.all([at(ITEM), at(other)])).toEqual([
         ["The plan.\n", "The plan.\n", "The plan.\n", [`${ITEM}/frame`]],
-        [null, said.fileReadAt(`${other}/frame/plan.md`), null, said.filesAt(other)],
+        [null, await said.fileReadAt(`${other}/frame/plan.md`), null, await said.filesAt(other)],
       ]);
     }
     expect(await readsIn(() => fileAt(repo, commit, PLAN))).toEqual(["ls-tree", "show"]);
@@ -270,8 +265,8 @@ describe("a git that gave no answer", () => {
     const text = git(repo, "rev-parse", `HEAD:${PLAN}`).trim();
     rmSync(join(repo, ".git", "objects", text.slice(0, 2), text.slice(2)), { force: true });
     const said = byGit(repo, commit);
-    expect(said.fileReadAt(PLAN)).toEqual({ threw: expect.stringContaining(PLAN) as string });
-    expect([await fileAt(repo, commit, PLAN), await gave(fileReadAt(repo, commit, PLAN)), await blobAt(repo, commit, PLAN), await gave(filesAt(repo, commit, `${ITEM}/frame`))]).toEqual([null, said.fileReadAt(PLAN), null, [PLAN]]);
+    expect(await said.fileReadAt(PLAN)).toEqual({ threw: expect.stringContaining(PLAN) as string });
+    expect([await fileAt(repo, commit, PLAN), await gave(fileReadAt(repo, commit, PLAN)), await blobAt(repo, commit, PLAN), await gave(filesAt(repo, commit, `${ITEM}/frame`))]).toEqual([null, await said.fileReadAt(PLAN), null, [PLAN]]);
   });
 
   it("is given for the id of a file named as a commit, also where the file's text is kept (S4)", async () => {
@@ -282,7 +277,7 @@ describe("a git that gave no answer", () => {
     const file = git(repo, "rev-parse", "HEAD:agentory/listed").trim();
     expect(await fileAt(repo, commit, "agentory/listed")).toContain(PLAN);
     const said = byGit(repo, file);
-    expect([await fileAt(repo, file, PLAN), await gave(fileReadAt(repo, file, PLAN)), await gave(filesAt(repo, file, `${ITEM}/frame`))]).toEqual([null, said.fileReadAt(PLAN), said.filesAt(`${ITEM}/frame`)]);
+    expect([await fileAt(repo, file, PLAN), await gave(fileReadAt(repo, file, PLAN)), await gave(filesAt(repo, file, `${ITEM}/frame`))]).toEqual([null, await said.fileReadAt(PLAN), await said.filesAt(`${ITEM}/frame`)]);
   });
 
   it("is given for a commit the clone does not hold yet, and the file once a fetch brought it, in a shallow clone too (S4)", async () => {
@@ -293,7 +288,7 @@ describe("a git that gave no answer", () => {
     git(base, "clone", "--quiet", "--depth", "1", `file://${repo}`, shallow);
     const at = (commit: string): Promise<unknown> => Promise.all([fileAt(shallow, commit, PLAN), gave(fileReadAt(shallow, commit, PLAN)), blobAt(shallow, commit, PLAN), gave(filesAt(shallow, commit, `${ITEM}/frame`))]);
     const said = byGit(shallow, before);
-    expect(await at(before)).toEqual([null, said.fileReadAt(PLAN), null, said.filesAt(`${ITEM}/frame`)]);
+    expect(await at(before)).toEqual([null, await said.fileReadAt(PLAN), null, await said.filesAt(`${ITEM}/frame`)]);
     expect(await fileAt(shallow, commitOf(shallow, "HEAD"), PLAN)).toBe("The second plan.\n");
     git(shallow, "fetch", "--quiet", "--unshallow");
     expect(await at(before)).toEqual(["The first plan.\n", "The first plan.\n", "The first plan.\n", [PLAN]]);
@@ -372,7 +367,7 @@ describe("a folder that goes", () => {
     // Another repository at the path, which does not hold the commit until it fetches it.
     git(base, "init", "--quiet", linked);
     const said = byGit(linked, commit);
-    expect(await at()).toEqual([null, said.fileReadAt(PLAN), said.filesAt(ITEM)]);
+    expect(await at()).toEqual([null, await said.fileReadAt(PLAN), await said.filesAt(ITEM)]);
     git(linked, "fetch", "--quiet", repo, "HEAD");
     expect(await at()).toEqual(whole);
     rmSync(linked, { recursive: true });
@@ -380,7 +375,7 @@ describe("a folder that goes", () => {
     expect(await at()).toEqual(whole);
     // The worktree's file that names its repository is written over in its place, and names none.
     writeFileSync(join(linked, ".git"), "gitdir: /nonexistent/owlery-gitdir\n");
-    expect(await at()).toEqual([null, byGit(linked, commit).fileReadAt(PLAN), byGit(linked, commit).filesAt(ITEM)]);
+    expect(await at()).toEqual([null, await byGit(linked, commit).fileReadAt(PLAN), await byGit(linked, commit).filesAt(ITEM)]);
   });
 });
 
