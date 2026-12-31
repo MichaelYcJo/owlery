@@ -11,7 +11,7 @@ flowchart TD
     gone["The records cannot be read, or the work ended and left none: a sentence stands in place of the path and says so"]
     part["Some records did not read: the path stands, and a line under it says how many. Point at it for their names"]
     long{"Are there more than 12 steps?"}
-    every["Every step stands"]
+    every["Every step stands, and those whose order is not known as one group you can press"]
     short["Phases and reviews that follow each other stand together, such as #quot;Phases 1–4#quot;"]
     all["You press #quot;Show every step#quot;, and #quot;Show fewer steps#quot; takes you back"]
     group["You press one group, and its steps stand under it until you press it again"]
@@ -66,6 +66,6 @@ flowchart TD
     ends -->|"time, or its request"| others --> moves
     ends -->|"a chain that stopped"| stopped --> moves
     ends -->|"a pull request"| pull --> github --> moves
-    pull -->|"it merges"| merged --> archived
+    pull -->|"it merges"| merged -->|"you archive it"| archived
     moves --> reads
 ```
