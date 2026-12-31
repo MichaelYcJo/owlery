@@ -9,6 +9,13 @@ answerer: the broad run: the broad gate
 state: open
 ```
 
+```aicd
+unverified: 2
+item: The shots of the views settings and settings-setup, whose settings dialog holds a longer sentence under "Your setup command" since fix pass 1: what the window draws of it was not looked at.
+answerer: before the preflight: the orchestrator takes the screenshot run of the two views and opens their shots.
+state: open
+```
+
 ## Not done
 
 Two cases of `frame/design.md` *Cases left out*, as phase 1 leaves them, each `deferred 2026-12-31, nothing owed`:
