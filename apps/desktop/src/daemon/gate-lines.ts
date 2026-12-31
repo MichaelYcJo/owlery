@@ -127,7 +127,7 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
     if (line.trim() === "" || (kinds[at] === "live" && line.startsWith("# "))) continue;
     const where = kinds[at] === "live" ? whereTold(line) : null;
     if (where !== null) {
-      ignored = { changed: ignored.changed || where.changed, unread: ignored.unread || where.unread };
+      ignored = where;
       continue;
     }
     const told = kinds[at] === "live" ? toldIn(line) : null;

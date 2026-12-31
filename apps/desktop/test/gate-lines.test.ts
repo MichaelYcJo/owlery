@@ -124,7 +124,7 @@ describe("the paragraph of where a check ran", () => {
 
   it("is words where it is not whole, stands in a fence or goes on in no form, and is said to stand below the last block where it names something", () => {
     const [changed, unread] = [where({ folders: [folder] }), where({ unread: ["The build of phase 1"] })];
-    const cut = [changed.slice(0, -1), unread.slice(0, -1), `${changed} And more.`, `${changed.slice(0, -1)} ${unread.slice(RAN_IN_WORKTREE.length + 1)}`, `${RAN_IN_WORKTREE} Files changed: \`a\`.`, changed.slice(RAN_IN_WORKTREE.length + 1), `\`\`\`\n${changed}\n\`\`\``];
+    const cut = [changed.slice(0, -1), unread.slice(0, -1), `${changed} And more.`, `${RAN_IN_WORKTREE} Something else. ${unread.slice(RAN_IN_WORKTREE.length + 1)}`, `${changed.slice(0, -1)} ${unread.slice(RAN_IN_WORKTREE.length + 1)}`, `${RAN_IN_WORKTREE} Files changed: \`a\`.`, changed.slice(RAN_IN_WORKTREE.length + 1), `\`\`\`\n${changed}\n\`\`\``];
     for (const each of cut) expect(told(each, block(1)).runs).toEqual([["block", 1, null, "notes"]]);
     expect([where(), changed, unread].map((each) => told(block(1), each).wordsBelow)).toEqual([false, true, true]);
   });
