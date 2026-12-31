@@ -171,18 +171,16 @@ export function viewOpened(): void {
   places.set(first.read.workItemId, scroller.scrollTop);
 }
 
-/** Makes a change of the view that comes on its own, such as an answer drawn above the decision, and keeps the first unread heavy decision in sight where its words stood whole in the column. At the column's top the engine holds no place, so the change would push the decision out. The change may draw the column anew, so the decision is found again after it. */
+/** Makes a change of the view that comes on its own, such as an answer drawn above the decision, and keeps the first unread heavy decision in sight where its words stood whole in the column. At the column's top the engine holds no place, so the change would push the decision out. */
 export function keepInSight(change: () => void): void {
   const [first] = waiting();
-  const whole = (element: HTMLElement): boolean => {
-    const [box, words] = [scroller.getBoundingClientRect(), wordsOf(element)];
+  const whole = (): boolean => {
+    const [box, words] = [scroller.getBoundingClientRect(), first === undefined ? null : wordsOf(first.element)];
     return words !== null && words.top >= box.top && words.bottom <= box.bottom;
   };
-  const stood = first !== undefined && whole(first.element);
+  const stood = whole();
   change();
-  if (!stood) return;
-  const element = waiting().find(({ read }) => nameOf(read) === nameOf(first.read))?.element;
-  if (element !== undefined && !whole(element)) element.scrollIntoView({ block: "nearest" });
+  if (stood && !whole()) first?.element.scrollIntoView({ block: "nearest" });
 }
 
 /** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. It is not told where a daemon of an earlier build would take the look as a read of a heavy decision nobody saw (./view/sight, `withholdsLook`). */

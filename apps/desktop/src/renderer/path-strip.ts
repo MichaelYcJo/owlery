@@ -73,6 +73,28 @@ function around(holder: HTMLElement, stays: HTMLElement, before: readonly HTMLEl
   stays.after(...after);
 }
 
+/** Takes the keyboard off an element of `place` that a drawing puts anew. The engine lays the page out as the element with the keyboard leaves it, and would then hold the column's place in a page with half its parts. So the keyboard leaves first. */
+function keyboardLeaves(place: HTMLElement, strip: HTMLElement): void {
+  const on = document.activeElement;
+  if (on instanceof HTMLElement && place.contains(on) && !strip.contains(on)) on.blur();
+}
+
+/**
+ * Draws the approval line over the strip anew, as `approval` holds it
+ * (./shared, `approvalSection`), and nothing else of the page. An answer
+ * that brings the phases of the plan grows the strip too, and the engine
+ * holds the place of what the person reads under it by an element that
+ * stays, so the parts under the line are not put anew with it.
+ */
+export function drawApproval(approval: HTMLElement | null, strip: HTMLElement): void {
+  const stood = strip.parentElement;
+  if (approval === null || stood === null) return;
+  keepKeyboard(stood, () => {
+    keyboardLeaves(stood, strip);
+    around(stood, strip, [...approval.children] as HTMLElement[], []);
+  });
+}
+
 /**
  * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
  * last in the section of its approval line. Where the strip stands in the
@@ -88,9 +110,7 @@ export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], st
     place.replaceChildren(...parts);
     return;
   }
-  // The engine lays the page out as the element with the keyboard leaves it, and would then hold the column's place in a page with half its parts. So the keyboard leaves first.
-  const on = document.activeElement;
-  if (on instanceof HTMLElement && place.contains(on) && !strip.contains(on)) on.blur();
+  keyboardLeaves(place, strip);
   const at = parts.indexOf(approval);
   around(stood, strip, [...approval.children] as HTMLElement[], []);
   around(place, stood, parts.slice(0, at), parts.slice(at + 1));
@@ -108,8 +128,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. `redraw` draws what stands around it anew, and is called where an answer changed the phases of the plan, which the approval line over the strip counts. */
-export function pathStrip(redraw: () => void): PathStrip {
+/** Makes a strip, which the window holds from its load on. `counted` draws the approval line over the strip anew (`drawApproval`), and is called where an answer changed the phases of the plan, which that line counts. */
+export function pathStrip(counted: () => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -292,7 +312,7 @@ export function pathStrip(redraw: () => void): PathStrip {
     ask();
     const change = (): void => {
       draw();
-      if (JSON.stringify(phases()) !== before) redraw();
+      if (JSON.stringify(phases()) !== before) counted();
     };
     if (view === null) change();
     else view.holding(change);

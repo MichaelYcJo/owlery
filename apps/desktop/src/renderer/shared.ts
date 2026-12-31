@@ -477,7 +477,7 @@ export function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * started and a place skipped each stay a mark, as does every place where
  * `pick` is not given.
  */
-function approvalSection(entry: Entry, phases: readonly PathPhase[] | null, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
+export function approvalSection(entry: Entry, phases: readonly PathPhase[] | null, pick?: (role: Role) => void, picked: Role | null = null): HTMLElement | null {
   const places = approvalPlaces(entry.workItem, phases);
   if (places === null) return null;
   const now = Date.now();
@@ -616,7 +616,7 @@ export function detail(entry: Entry, gained: number, { phases, reverse, carry, t
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
-  const approval = approvalSection(entry, phases ?? null, pick, picked ?? null);
+  const approval = approvalSection(entry, phases ?? null, pick, picked);
   if (approval) parts.push(approval);
   // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
   const took = tookUnmerged(entry.workItem);

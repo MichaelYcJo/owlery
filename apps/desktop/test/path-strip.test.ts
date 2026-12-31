@@ -495,6 +495,8 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`[document.querySelectorAll("${PREVIEW} button").length, ...[document.querySelector("${PREVIEW} .face")].flatMap((each) => [each.getAttribute("role"), each.getAttribute("aria-label") === each.title && each.title !== ""])]`)).toEqual([0, "img", true]);
     expect(lines[0]).toBe(LONG.id);
     expect((await nodes(`${PREVIEW} > .path-nodes > .path-node`)).slice(0, 2)).toEqual(["finished Plan 4 phases", "stack Phases 1–4"]);
+    // A read of the first line's path still under way would hold back the next line's, and its answer be taken for it.
+    await quiet("readPath");
     await keep("path");
     await countAnew();
     for (const id of lines.slice(1)) {

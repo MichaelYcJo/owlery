@@ -23,7 +23,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { frontDraws } from "./draws";
 import { keepKeyboard } from "./keyboard";
 import { openMenu as openItemMenu } from "./menu";
-import { byId, detail, entries, held, icon, openFileButton, part, request, send, showState, stateClass } from "./shared";
+import { approvalSection, byId, detail, entries, held, icon, openFileButton, part, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
 import { viewFacts } from "./view/facts";
 import { hasBack, opensToBack } from "./view/inspection";
@@ -32,7 +32,7 @@ import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } f
 import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens, placeInFront, putInFront } from "./screens";
-import { drawAround, pathStrip } from "./path-strip";
+import { drawApproval, drawAround, pathStrip } from "./path-strip";
 import { setPicked, pickPlace, picked, pickStep, back, showBack, dropBack, backAsked } from "./sheet";
 import { showQuestions, showBatch, showInspection, showPullRequest, showChainList, initColumn } from "./column";
 import { initLinks } from "./links";
@@ -60,6 +60,9 @@ let openAnother: (workItemId: number) => void = () => undefined;
 // What a press of "Reverse" on a decision of the view's work item does: it opens the dialog that takes the message.
 let reverseDecision: (workItemId: number, decisionId: number) => void = () => {};
 
+/** The work item of the view on screen as the lists hold it, or undefined where they hold it no more. */
+const entryShown = (): ReturnType<typeof entries>[number] | undefined => entries().find((listed) => listed.workItem.id === held.viewing);
+
 const viewTitle = byId("view-title");
 const viewBranch = byId("view-branch");
 const viewRepo = byId("view-repo");
@@ -69,7 +72,8 @@ const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
 /** The strip of the path of the view on screen. */
 const path = pathStrip(() => {
-  if (held.viewing !== undefined) showView();
+  const entry = entryShown();
+  if (entry !== undefined) drawApproval(approvalSection(entry, path.phases(), pickPlace, picked), path.element);
 });
 /** The work items whose list of kept findings the person opened in this window. */
 const keptOpened = new Set<number>();
@@ -169,7 +173,7 @@ function conversationsButton(): HTMLButtonElement[] {
  * (./draws) and where that view is still the one on screen then.
  */
 export function showView(): void {
-  const entry = entries().find((listed) => listed.workItem.id === held.viewing);
+  const entry = entryShown();
   if (!entry) {
     const gone = held.viewing;
     frontDraws.draw(() => {
