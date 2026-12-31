@@ -276,7 +276,7 @@ describe("the chain command", () => {
     expect(text).toContain("ran outside Owlery's daemon");
     // The path of the work stands last, read at the head against the base the pane names (#724, H4).
     expect(text.endsWith(`\n${BACK_CLOSE}\n\n${pathSection(await readWorkPath({ branch: BRANCH, baseBranch: "main", baseCommit: null }, { folder: on.repo, directory: join(on.repo, DIRECTORY) })) ?? ""}\n`)).toBe(true);
-    expect(text).toMatch(/<summary>The path of this work: .*1 review, 1 problem found, inspection cleared<\/summary>/u);
+    expect(text).toContain("<summary>The path of this work: 1 review, no problem found, inspection cleared</summary>");
   });
 
   it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the command that lists the test files, which the pane's session runs and `owed` does not (S7 of #472, S15 of #314)", async () => {

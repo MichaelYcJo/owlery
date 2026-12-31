@@ -349,7 +349,7 @@ describe("the path a pull request's body carries", () => {
   it("is read at the commit the body is for, though the branch stands at another by then (#724, H4)", async () => {
     const { repo, from } = await given();
     const [at, place] = [head(repo), { folder: repo, directory: join(repo, DIRECTORY) }];
-    record(repo, inspectionsOf([at, "withheld"]));
+    record(repo, inspectionsOf([at, "withheld reason: the greeting has no end"]));
     const drawn = (commit: string): Promise<string | null> => pathSectionAt({ baseBranch: "main", baseCommit: from }, place, commit);
     expect(await drawn(at)).toContain("1 phase, 1 review, 1 problem found, inspection cleared</summary>");
     expect(await drawn(head(repo))).toContain("inspection withheld</summary>");
