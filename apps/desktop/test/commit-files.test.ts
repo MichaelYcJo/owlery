@@ -161,7 +161,7 @@ describe("each reader of a commit's files", () => {
     const { repo, base } = repository();
     const first = committed(repo, { [PLAN]: "The plan.\n", "agentory/config.json": "{}\n" });
     const second = committed(repo, { [`${ITEM}/routing.md`]: "The routing.\n" });
-    const all = async (folder: string, commit: string): Promise<unknown> => [await fileAt(folder, commit, PLAN), await fileReadAt(folder, commit, PLAN), await blobAt(folder, commit, "agentory/config.json"), await fileAt(folder, commit, "agentory/none"), await filesAt(folder, commit, ITEM)];
+    const all = async (folder: string, commit: string): Promise<unknown> => [await fileAt(folder, commit, PLAN), await fileReadAt(folder, commit, PLAN), await blobAt(folder, commit, "agentory/config.json"), await fileAt(folder, commit, "agentory/none"), await filesAt(folder, commit, ITEM), await filesAt(folder, commit, `${ITEM}/`)];
     expect(await readsIn(() => all(repo, first))).toEqual(["ls-tree", "cat-file", "cat-file"]);
     expect(await readsIn(() => all(repo, first))).toEqual([]);
     expect(await readsIn(() => all(repo, second))).toEqual(["ls-tree"]);
