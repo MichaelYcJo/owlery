@@ -48,6 +48,8 @@ describe("a write of a work item's pull request beside an act that takes the wor
     const acts = [() => subject.asked(1, "delete"), () => subject.asked(1, "archive"), () => removals.removal(1)];
     const LATER = "That takes seconds, or a few minutes at most where GitHub does not answer.";
     subject.begins(1, "watch", write);
+    // A write takes the place of the one the same party had, so one end ends both.
+    subject.begins(1, "watch", write);
     subject.begins(1, "merge press", write);
     for (const [act, done] of [["Delete", "deleted"], ["Archive", "archived"], ["Remove", "removed"]].entries()) expect(acts[act]).toThrow(`${says}${done[1]!}. ${LATER} Press "${done[0]!}" again then.`);
     // A refused act holds no write, and one of another work item or repository is not refused.
