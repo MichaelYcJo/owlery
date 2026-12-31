@@ -66,3 +66,5 @@ Read on 2026-12-31. Nothing of 0.25.0 merges before `v0.24.0` is tagged, so each
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2027-01-01 | In which parts does the work merge? Each phase in a pull request of its own: phase 1 (`#2099`), phase 8 (`#2236`), phase 2 (`#2104`), phase 7 (`#2237`), phase 3 (`#2080`), and phases 4 to 6 (`#2082`). None merges before `v0.24.0` is tagged | *Phases*; the framer's hand-back | `CLAUDE.md`, *A unit of work stays small enough to finish* |
+| 2027-01-01 | Which prefix the pull request's title takes: `fix:`. It holds phase 3: a pattern of branches that matches no branch held nothing at the merge, and nobody was told | `#2080` | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
