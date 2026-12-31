@@ -180,7 +180,7 @@ function silentHolder(dir: string, env: NodeJS.ProcessEnv = {}): Promise<number>
 /** What a start says of a process that holds the folder and does not answer: which it is, what can hold it up, and the ways out. */
 function silentIn(dir: string, pid: number | undefined): string {
   const [which, end] = pid === undefined ? ["", "restart the Mac"] : [` It is process ${pid}.`, 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again'];
-  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, ${end}. See ${join(dir, "daemon.log")}`;
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one. Owlery connects by itself once the process answers. If it still does not answer, ${end}. See ${join(dir, "daemon.log")}`;
 }
 
 /** How many times a script of `holds` started on the folder. */

@@ -1,5 +1,7 @@
 // The one place that orders the daemon's stop and its start. The window asks
-// the main process for the daemon at every load, and a person asks it from
+// the main process for the daemon at every load, and after a load whose start
+// failed it looks for one through ./daemon-look, which stops nothing and starts
+// nothing and reads here only how a person's end of the daemon stands. A person asks it from
 // the menu to end the daemon, for a restart or for a complete quit, and to
 // end by force one that did not hear that. The functions that find or start a
 // daemon, stop one, end one by force and quit the app are passed in, and the
@@ -25,9 +27,21 @@ export interface DaemonControl<Found> {
   daemon(): Promise<Found>;
   /** Ends the daemon, for `"restart"` or for `"quit"`, and answers null, or `held` with the process of a daemon that did not hear it, or why it did not, as a sentence the window shows as it is. With `held`, the process such an answer named and the person chose to end, it ends that one by force. */
   end(then: unknown, held?: unknown): Promise<DaemonEndAnswer>;
+  /** Whether an end of the daemon that a person asked for is under way, a complete quit whose daemon has stopped and whose app has not quit yet among them. */
+  ending(): boolean;
+  /** Why the last complete quit did not quit the app, or nothing where none ended so, or a later one is under way. */
+  unquit(): Error | undefined;
 }
 
 const QUITTING = "Owlery is quitting.";
+
+/** The rejection of a window's request for the daemon while a complete quit is under way. */
+export class Quitting extends Error {
+  constructor() {
+    super(QUITTING);
+  }
+}
+
 const NEITHER = "Owlery was asked for neither a restart nor a quit.";
 const NO_PROCESS = "Owlery was asked to end no process it had named.";
 
@@ -50,6 +64,9 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
   let quitting = false;
   // The answer of the complete quit that waits for its stop. A person can press Cancel while the app waits and choose an entry again.
   let under: Promise<DaemonEndAnswer> | undefined;
+  // How many ends wait for their stop, and why the last complete quit did not quit.
+  let ends = 0;
+  let unquit: Error | undefined;
   let last: Promise<unknown> = Promise.resolve();
   /** Runs `act` once everything asked before it has ended, however it ended. */
   const inTurn = <T>(act: () => Promise<T>): Promise<T> => {
@@ -59,7 +76,7 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
   };
   return {
     daemon() {
-      if (quitting) return Promise.reject(new Error(QUITTING));
+      if (quitting) return Promise.reject(new Quitting());
       return inTurn(acts.start);
     },
     end(then, held) {
@@ -67,14 +84,17 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
       if (then !== "restart" && then !== "quit") return Promise.resolve(NEITHER);
       if (held !== undefined && !(Number.isSafeInteger(held) && (held as number) > 0)) return Promise.resolve(NO_PROCESS);
       const quits = then === "quit";
+      ends += 1;
       const answer = (async (): Promise<DaemonEndAnswer> => {
         try {
           await inTurn(held === undefined ? acts.stop : () => acts.force(held as number));
         } catch (error) {
           // A quit can have begun while a restart waited, and its mark is not the restart's to clear.
-          if (quits) [quitting, under] = [false, undefined];
+          if (quits) [quitting, under, unquit] = [false, undefined, error instanceof Error ? error : new Error(String(error))];
           if (error instanceof DaemonHeld) return { held: error.pid };
           return error instanceof Error ? error.message : String(error);
+        } finally {
+          ends -= 1;
         }
         if (quits) {
           under = undefined;
@@ -82,8 +102,10 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
         }
         return null;
       })();
-      if (quits) [quitting, under] = [true, answer];
+      if (quits) [quitting, under, unquit] = [true, answer, undefined];
       return answer;
     },
+    ending: () => quitting || ends > 0,
+    unquit: () => unquit,
   };
 }

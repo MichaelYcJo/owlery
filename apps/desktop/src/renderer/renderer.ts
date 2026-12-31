@@ -1,6 +1,8 @@
-// The window: its connection to the daemon, which of its five screens is in
+// The window: which of its five screens is in
 // front, the keys it reads, the table that takes each kind of the daemon's
-// messages to its handler, and the wiring of its parts. The "New work item"
+// messages to its handler, and the wiring of its parts. The page's
+// connection to the daemon, with the look for one after a failed start, is
+// ./connect. The "New work item"
 // form, with the plan and the fetch of a base it asks the daemon for and its
 // choice to register a repository alone, is ./form. The menus of a work item
 // and of a repository, with what the press of each item does, a work item's
@@ -35,7 +37,7 @@
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
 import { type Notice, noticesBetween } from "../shared/notices";
-import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { ListedRelease } from "../shared/protocol-release";
@@ -51,6 +53,7 @@ import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sig
 import { type Handlers, intake } from "./answers";
 import { answerDraws, draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
+import { connect } from "./connect";
 import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
@@ -859,32 +862,6 @@ const onMessage = intake(HANDLERS, answerDraws, (message) => waits.answered(mess
 // A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
 whenUnanswered(onMessage);
 
-async function connect(): Promise<void> {
-  const answer = await window.owlery.daemon();
-  if ("error" in answer) {
-    // No daemon to reach: the status line says why, and stays until the person starts the app again.
-    tell(answer.error);
-    return;
-  }
-  const { url, token } = answer;
-  // Said in the status line from the socket's opening on, in place of the daemon's state, until a restart replaces the daemon and the window loads again.
-  held.daemonNotice = daemonNotice(answer.otherBuild);
-  const ws = new WebSocket(url);
-  connectedBy(ws);
-  ws.addEventListener("open", () => {
-    tell("");
-    ws.send(JSON.stringify({ type: "hello", token } satisfies ClientMessage));
-  });
-  ws.addEventListener("message", (event) => onMessage(JSON.parse(String(event.data)) as ServerMessage));
-  ws.addEventListener("close", () => {
-    // The daemon went away: reload, which finds or starts it again and opens as any load does.
-    tell("Reconnecting to the daemon…");
-    // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
-    releaseConnectionClosed();
-    setTimeout(() => window.location.reload(), 1000);
-  });
-}
-
 initSidebar(
   {
     openScreen,
@@ -978,4 +955,21 @@ window.owlery.onNoticeClicked(() => {
   if (held.ready) void openClicked();
 });
 
-void connect();
+// The page's daemon at its load, or once the look after a failed start found one that answers (./connect). At the close of its connection the page loads again, which finds the daemon or starts it.
+void connect({
+  daemon: () => window.owlery.daemon(),
+  daemonAgain: () => window.owlery.daemonAgain(),
+  open: (url) => new WebSocket(url),
+  after: (ms, run) => void setTimeout(run, ms),
+  now: () => performance.now(),
+  tell,
+  reached(ws, otherBuild) {
+    // Said in the status line in place of the daemon's state, until a restart replaces the daemon and the window loads again.
+    held.daemonNotice = daemonNotice(otherBuild);
+    connectedBy(ws);
+  },
+  take: onMessage,
+  // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
+  closed: releaseConnectionClosed,
+  load: () => window.location.reload(),
+});

@@ -4,11 +4,15 @@
 // of `src/renderer/removal.ts`), in the built app, started in the background:
 // the dialog that names the process and offers its end, Cancel, which ends
 // nothing, and the end with the pane's process, after a restart and before a
-// quit; what an app says that finds a daemon held at its start; and where the
+// quit; what an app says that finds a daemon held at its start; how its window
+// connects by itself once a daemon it could not reach goes on; and where the
 // answer to a press stands once its dialog was closed, with the main process's
 // answer stood in for. The held daemon is the app's own, held by a named pipe:
 // `fixtures/held-at-pipe.cjs` opens one on its thread once its window stands,
-// and at a start its own read of an archive's `manifest.json` does. Each
+// and at a start its own read of an archive's `manifest.json` does. The one the
+// window waits for is stopped by a signal, at its start by itself
+// (`fixtures/stopped-at-start.cjs`) and later by the case, and let go by the
+// case. Each
 // pane's process is the receiver of ./fixtures, so no shell of the person's
 // starts.
 import { execFileSync } from "node:child_process";
@@ -16,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lookAtHold } from "../src/daemon/run-folder-hold";
+import { LOOK_MS } from "../src/renderer/connect";
 import { daemonWaits, silentBehindDialog } from "../src/renderer/view/removal";
 import { Channel } from "../src/shared/ipc";
 import { alive, APP_END_MS, BuiltApp, untilGone } from "./built-app";
@@ -161,7 +166,7 @@ describe("a daemon of the built app that does not answer", () => {
     });
     await app.until(`(${STATUS} ?? "").startsWith(${JSON.stringify(SILENT)})`, "the status line's sentence for a daemon that does not answer");
     const holder = await until(holding, "the held daemon's id");
-    expect(await app.evaluate(STATUS)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
+    expect(await app.evaluate(STATUS)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one. Owlery connects by itself once the process answers. If it still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
 
     expect(await choose(app, "quit-completely")).toBe(true);
     await app.until(OPEN, "the dialog before a complete quit");
@@ -170,6 +175,67 @@ describe("a daemon of the built app that does not answer", () => {
     expect(await untilGone([holder], STATE_MS), "the held daemon, still there").toEqual([]);
     expect(await untilGone([app.pid], APP_END_MS), "the app after its daemon, still there").toEqual([]);
   }, 2 * CASE_MS);
+});
+
+/** Notes in the main process, from now on, each program it starts and each signal it sends but the 0 that asks whether a process exists. */
+const NOTES_ACTS = `(() => {
+  const programs = (typeof require === "function" ? require : process.mainModule.require)("node:child_process");
+  globalThis.acts = [];
+  for (const name of ["spawn", "execFile"]) {
+    const run = programs[name];
+    programs[name] = (...args) => (globalThis.acts.push([name, args[0]]), run(...args));
+  }
+  const kill = process.kill.bind(process);
+  process.kill = (pid, signal) => (signal === 0 || globalThis.acts.push(["kill", pid, signal]), kill(pid, signal));
+  return true;
+})()`;
+/** Notes in the page, from now on, the kind of each message it sends its daemon. */
+const NOTES_SENT = `(() => { window.sent = []; const { send } = WebSocket.prototype; WebSocket.prototype.send = function (text) { window.sent.push(JSON.parse(text).type); return send.call(this, text); }; return true; })()`;
+const SAYS_SILENT = `(${STATUS} ?? "").startsWith(${JSON.stringify(SILENT)})`;
+
+describe("a window that found no daemon", () => {
+  it("connects by itself once the daemon goes on, at its start and later, with one hello, and until then keeps the sentence, loads nothing again, starts no program and sends no signal (S7, S8, S9)", async () => {
+    const preload = join(__dirname, "fixtures", "stopped-at-start.cjs");
+    const app = await BuiltApp.start({ NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require "${preload}"`].filter(Boolean).join(" ") }, { inspectMain: true });
+    cleanups.push(() => app.stop());
+    const runDir = join(app.userData, "run");
+    // A case that fails while the daemon stands still lets it go, so the harness's stop of the app ends it: the process the case's own app started, while it holds the case's own folder.
+    cleanups.push(() => {
+      const pid = lookAtHold(runDir)?.pid;
+      if (pid !== undefined) process.kill(pid, "SIGCONT");
+    });
+
+    /** Reads that the window waits on the stopped daemon `pid` and does nothing else, lets the daemon go, and reads that the window connects to it. */
+    const connects = async (pid: number, how: string): Promise<void> => {
+      await app.evaluateMain(NOTES_ACTS);
+      await app.evaluate(NOTES_SENT);
+      const says = await app.evaluate<string>(STATUS);
+      expect(says).toContain(`It is process ${String(pid)}.`);
+      // A wait that measures time on purpose: a few looks, each of which finds a daemon that stands still.
+      await pause(3 * LOOK_MS, "the looks beside a daemon that stands still");
+      expect([await app.evaluate(STATUS), await app.evaluate("window.sent")]).toEqual([says, []]);
+      const from = performance.now();
+      process.kill(pid, "SIGCONT");
+      await app.until(`${STATUS} === "Daemon running, no agent" && document.querySelector(".screen:not([hidden])") !== null`, "the window connected to the daemon that goes on, with its lists");
+      recordReading(`the milliseconds until the window connected to a daemon stopped ${how}`, performance.now() - from);
+      // Neither note stands in a page loaded since.
+      expect((await app.evaluate<string[]>("window.sent")).filter((type) => type === "hello")).toEqual(["hello"]);
+      expect(await app.evaluateMain("globalThis.acts")).toEqual([]);
+      expect(await app.loadedAnew()).toBe(false);
+      expect(app.daemonPid()).toBe(pid);
+    };
+
+    await app.until(SAYS_SILENT, "the sentence for a daemon that does not answer");
+    const pid = await until(() => lookAtHold(runDir)?.pid, "the stopped daemon's id");
+    // It names no address yet, so the window has none to wait at.
+    expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
+    await connects(pid, "at its start");
+
+    // The same daemon named its address by now, and the window waits there.
+    process.kill(pid, "SIGSTOP");
+    await app.reload(SAYS_SILENT, "the sentence for a daemon that does not answer");
+    await connects(pid, "after its start");
+  }, 3 * CASE_MS);
 });
 
 describe("the answer to a press of the dialog before the daemon ends", () => {
