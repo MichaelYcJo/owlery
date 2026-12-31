@@ -55,6 +55,12 @@ Right after an opening nobody reads what follows the strip yet, so a strip that 
 
 The comment of the second pair was not true either: at the column's end the approval line's section still ended 56 px under the view's top. The case's title says "or scrolled to where it was" of a strip that comes in, and those words go too. A pointer that lay in the column before the view opened adds up in the same way, 140, 220, 245 px over three openings by the keyboard. That is rarer, and may stay as a named limit or count only a pointer that moved since the view opened.
 
+```aicd
+verdict: fixed 498a9caa1
+answer: The answer that a work item's opening waits for holds what follows the strip no longer, so the column stays where it stood over any number of openings. The rule is what the strip knows of its reads (`opening`) and not the round's `part.hidden`: the column also went down where a path the strip had kept grew with the opening's answer, which `part.hidden` lets through, and a strip that first comes in while the person reads is still held. The pointer counts only where it moved since the work item was opened (`points`), so one that lay in the column by chance holds nothing. The case "leaves the column where it stood" opens two work items in turn, four times, in the view and in the inbox's preview, without and with the pointer lying there, and then one whose kept path grows; it finds the column at 10 px each time. The answers the old case asked for, and the two lines for the keyboard's bound, are the record's. The first mutation run left four breaks alive: the column at its top, held now by a third growth in "grows with"; a second line that ended the opening, taken out in `28b35eb52` since the one after the ask does the same; and two of finding 2. At `28b35eb52` the seven breaks run again are red, and those of the opening, of the keyboard's bound and of `columnOpened` were red at `498a9caa1`. The list's case failed since the inbox's strip kept the first line's path from the app's start and read it again: with the daemon's answer slowed by 500 ms that read was under way as the keys went down, and the page sent `[8]` alone, in the one run taken so. The case waits for it with `quiet("readPath")`, and the whole file passes with the same delay. Cases that drive another program: `apps/desktop/test/path-strip.test.ts` "leaves the column where it stood": each opening stands on its title and on the kept answer, shown reached by the `until` and `answerKept`; each read of the column on the refusal or the third review, shown reached by the `until` for it and two frames; the kept path that grows on the lists that name the new head, shown reached by `moveShort`; "comes in late with": as the round gives it; "grows with": as the round gives it, and the press of the second view on the first one's kept answer, shown reached by `answerKept`, and the growth on no read under way, shown reached by `quiet`; "stands in a list's preview": the keys stand on no read under way, shown reached by `quiet`.
+location: `apps/desktop/src/renderer/path-strip.ts`, `apps/desktop/src/renderer/list.ts`, `apps/desktop/test/path-strip.test.ts`
+```
+
 ### 2. A heavy decision that the pointer let out of sight is never brought into sight again
 
 ```aicd
@@ -79,6 +85,12 @@ That the pointer wins the first time is right, since the other choice takes a bu
 +  if (first === undefined || !stood || whole()) return;
 +  if (pointed) brought.delete(nameOf(first.read));
 +  else first.element.scrollIntoView({ block: "nearest" });
+```
+
+```aicd
+verdict: fixed 498a9caa1
+answer: The record's change is in as it stands. The case the pass wrote first stayed green with it taken out, since the strip came late at the next opening too and the decision stood whole without it. In `28b35eb52` "comes in above a heavy decision" lets the path in while the person points at the approval line, sees the decision pushed out, opens the view again with the strip standing, and finds the decision whole. Both breaks of the change are red on it. Cases that drive another program: `apps/desktop/test/path-strip.test.ts` "comes in above a heavy decision": the reads stand on the refusal, on the strip's nodes and on the view with its decision, each shown reached by its `until` and two frames, and the kept answers by `keptBack(1)`.
+location: `apps/desktop/test/path-strip.test.ts`
 ```
 
 ### 3. A column that shows all it holds still moves under the pointer, and two sentences say it does not
@@ -114,6 +126,12 @@ In `trail/phases/phase-2.md`:
 @@
 -A press there comes with the pointer on its target, which holds it.
 +A press there comes with the pointer on its target, which holds it where the column can scroll by the strip's height. A column that shows all it holds cannot, as a short work item's in a window 1100 px high, and there the target moves down once too.
+```
+
+```aicd
+verdict: fixed 498a9caa1
+answer: Both editions and the phase record say that a column too short to scroll keeps nothing in place. The text is the record's with two changes that finding 1 makes: a pointer that has not moved since the opening points at nothing, and what is told apart is the answer the opening waits for and a later one, not a strip that comes in and one that grows. The phase record's sentence that the button stood at 621 px with no pointer on it was true of `a733aa332` alone, so `28b35eb52` says what holds now.
+location: `docs/design.ko.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/trail/phases/phase-2.md`
 ```
 
 ## Confirmations
