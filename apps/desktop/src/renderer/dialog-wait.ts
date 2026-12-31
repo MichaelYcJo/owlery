@@ -1,9 +1,9 @@
 // What a dialog says while the daemon has not answered its request: that
-// Owlery first finishes what the act has to wait for, and that the act then
-// follows. The daemon says nothing of its wait, so the window writes the
-// words by its own clock, and the words also fit an act that takes long by
-// itself. ./dialog begins a wait at a dialog's press and ends it at the
-// answer, and at the dialog's next opening.
+// Owlery first finishes what is under way, and that the act then follows. The
+// daemon says nothing of its wait, so the window writes the words by its own
+// clock, and the words also fit an act that takes long by itself. ./dialog
+// begins a wait at a dialog's press and ends it at the answer, and at the
+// dialog's next opening.
 
 /** How long a dialog waits for the daemon's answer before it says so, in milliseconds. An answer that comes sooner shows no such words. */
 export const WAIT_SAYS_MS = 1000;
