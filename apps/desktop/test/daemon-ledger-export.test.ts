@@ -257,7 +257,8 @@ describe("an export under way when the daemon closes", () => {
   it("waits for the read of a work item's head under way, and then starts no read of its records (A12)", async () => {
     const { before, calls } = await closedDuring((greeting) => `[ "$1" = rev-parse ] && case "$*" in *"refs/heads/${branchOf(greeting)}"*) true ;; *) false ;; esac`);
     expect(before).toBe(false);
-    expect(calls.filter((call) => call.includes(GREETING))).toEqual([]);
+    // The first read of a work item's records at a head lists all the head holds of them, and names no directory (`commit-files.ts`).
+    expect(calls.filter((call) => call.includes(GREETING) || call.startsWith("ls-tree -r -t"))).toEqual([]);
   });
 
   it("waits for the read of a work item's records under way, and then starts no read of a further work item (A12)", async () => {
