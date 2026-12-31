@@ -130,8 +130,6 @@ describe("the end of a work item's path", () => {
     const both = waits(seven, { issue: 9, says: "Owlery holds no work item for #9", person: true });
     expect(now(both, { workItems: [searching] })).toEqual(["waiting / Waits for / #9 and 1 more"]);
     expect(whole(both, { workItems: [searching] })).toBe("The build waits for #9 and “Speed up search” (#7). Owlery cannot end the wait for #9, so it is yours.");
-    // A work item of another repository does another issue 7.
-    expect(now(waits({ issue: 7, says: "x", person: true }), { workItems: [{ ...searching, repoId: 5 }] })).toEqual(["waiting / Waits for / #7"]);
     expect(now(waits())).toEqual(["no-agent / Waits for / other work"]);
     expect(now({ chain: chain("running", { stages: [stage("build", 1)] }) }, { workItems: [searching] })).toEqual(["working / Building / phase 1"]);
   });
@@ -150,6 +148,9 @@ describe("the end of a work item's path", () => {
     expect(now(person, { workItems: [first, second] })).toEqual(["waiting / Waits for / #7"]);
     // The only one is built on another base, where its merge ends no wait here.
     expect(now(person, { workItems: [{ ...second, baseBranch: "origin/main" }] })).toEqual(["waiting / Waits for / #7"]);
+    // A work item of another repository does another issue 7, and one of this repository another issue.
+    expect(now(person, { workItems: [{ ...first, repoId: 5 }] })).toEqual(["waiting / Waits for / #7"]);
+    expect(now(person, { workItems: [{ ...first, issue: { ...issue, number: 8 } }] })).toEqual(["waiting / Waits for / #7"]);
     // The work item that waits was made from the same issue, and is not what it waits for.
     expect(now(person)).toEqual(["waiting / Waits for / #7"]);
     expect(now(person, { workItems: [{ ...first, chain: chain("stopped") }] })).toEqual(["waiting / Waits for / “Speed up search”"]);
