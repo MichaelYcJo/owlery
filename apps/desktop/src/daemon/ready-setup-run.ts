@@ -10,7 +10,7 @@
 // daemon's keeper of ready worktrees runs it, and nothing here reads git or
 // the repository's files.
 import type { WorkItemPorts } from "../shared/protocol-work-item";
-import { watchMemory } from "./heavy-runs";
+import { watchMemory } from "./command-memory";
 import { withoutPaneVariables } from "./hooks";
 import { runPs, wholeList } from "./process-list";
 import { TerminalSession } from "./pty";
@@ -183,7 +183,7 @@ export async function runReadySetup(setup: ReadySetup, options: ReadySetupOption
     try {
       running = start(launch, setup.folder, base);
     } catch (error) {
-      options.giver.ran(asked, turn, { exitCode: null, peakMemory: null });
+      options.giver.ran(asked, turn, { exitCode: null, peakFootprint: null });
       return { state: "failed", exitCode: null, failure: `The setup could not start: ${error instanceof Error ? error.message : String(error)}`, startedAt, endedAt: now() };
     }
     options.told?.("setting up");
@@ -203,7 +203,7 @@ export async function runReadySetup(setup: ReadySetup, options: ReadySetupOption
     turn.wanted.removeEventListener("abort", wanted);
     options.stop?.removeEventListener("abort", stopped);
     const endedAt = now();
-    options.giver.ran(asked, turn, { exitCode: signal === 0 ? exitCode : null, peakMemory: running.stopMemory() });
+    options.giver.ran(asked, turn, { exitCode: signal === 0 ? exitCode : null, peakFootprint: running.stopMemory() });
     // Read through a function: the listeners above set it, which the compiler does not follow.
     const why = ((): typeof cut => cut)();
     if (why === "wanted") continue;

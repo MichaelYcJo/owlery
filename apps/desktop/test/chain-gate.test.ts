@@ -335,7 +335,7 @@ describe("the broad gate of a work item's chain", () => {
       // Each run has its line in the runs' file: the first over the load it started at, and the second alone, over the load it started at too: it waited for no load.
       // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
-        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakMemory: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
+        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakFootprint: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
         { workItemId: item.id, exitCode: 0, load: 9, beside: false, alone: true },
       ]);
     });

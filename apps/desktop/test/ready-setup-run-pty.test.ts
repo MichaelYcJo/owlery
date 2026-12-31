@@ -9,11 +9,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { footprintOf } from "../src/daemon/command-memory";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
 import { cleanups, client, daemon } from "./daemon-run";
-import { REFUSED, psStandsIn } from "./ps-stand-in";
+import { REFUSED, programStandsIn, psStandsIn } from "./ps-stand-in";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -62,9 +63,16 @@ async function standing() {
 }
 
 describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
-  it("runs the command in the login shell with the block of ports at `ready`, ends the shell and the job it leads in a group of its own once a command asks at `build` on the turn socket, gives that command the turn, and starts again in the next turn; the runs' file names the main checkout and no work item", async () => {
+  it("runs the command in the login shell with the block of ports at `ready`, ends the shell and the job it leads in a group of its own once a command asks at `build` on the turn socket, gives that command the turn, and starts again in the next turn; the runs' file names the main checkout and no work item, and holds the memory read of the first start", async () => {
     const { made, runDir, folder, out, socket, giver, env, children, setup } = await standing();
     const told: string[] = [];
+    // What each reading of the setup's memory printed, once it ended by itself.
+    const readings: string[] = [];
+    programStandsIn("/usr/bin/footprint", cleanups, () => null, (child) => {
+      let printed = "";
+      child.stdout?.on("data", (chunk) => (printed += String(chunk)));
+      child.once("close", (code) => code === 0 && readings.push(printed));
+    });
     const stop = new AbortController();
     const run = runReadySetup(setup, { giver, env, told: (state) => told.push(state), stop: stop.signal });
     let ended: ReadySetupEnd | undefined;
@@ -82,12 +90,13 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect([job !== shell, stands(-job), stands(-shell), stands(child)]).toEqual([true, true, true, true]);
     expect(told).toEqual(["waiting", "setting up"]);
 
+    await until(() => (readings.some((printed) => footprintOf(printed, shell) !== null) ? true : undefined), "a reading of the first start's memory");
     const taken = await takeTurn(socket, { folder: made.repo, name: "test", place: "build", alone: false }, () => {});
     expect(taken.held).toBe(true);
     await until(() => (!stands(-job) && !stands(-shell) && !stands(child) ? true : undefined), "the end of the shell's group and the job's, the job's second process among it");
     expect(told).toEqual(["waiting", "setting up", "waiting"]);
     expect(ended).toBeUndefined();
-    if (taken.held) await taken.end({ exitCode: 0, peakMemory: null });
+    if (taken.held) await taken.end({ exitCode: 0, peakFootprint: null });
 
     const again = await until(() => (existsSync(join(out, "child.pid")) && Number(readFileSync(join(out, "child.pid"), "utf8").trim()) !== child ? Number(readFileSync(join(out, "child.pid"), "utf8").trim()) || undefined : undefined), "the second process of the second start's job");
     children.push(again);
@@ -96,7 +105,9 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect(await run).toEqual({ state: "stopped" });
     await until(() => (!stands(again) ? true : undefined), "the end of the second start's job");
 
-    const lines = readHeavyRuns(runDir).map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
+    const kept = readHeavyRuns(runDir);
+    expect(kept[0]?.peakFootprint).toEqual(expect.any(Number));
+    const lines = kept.map(({ repo, workItemId, folder: ranIn, name, exitCode }) => ({ repo, workItemId, folder: ranIn, name, exitCode }));
     expect(lines).toEqual([
       { repo: made.repo, workItemId: null, folder, name: READY_SETUP_NAME, exitCode: null },
       { repo: null, workItemId: null, folder: made.repo, name: "test", exitCode: 0 },
@@ -104,7 +115,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     ]);
   });
 
-  it("ends the shell and the job it leads once the command runs past its bound, fails with the bound's sentence, and keeps the most memory the run read", async () => {
+  it("ends the shell and the job it leads once the command runs past its bound, and fails with the bound's sentence", async () => {
     const { runDir, out, giver, env, children, setup } = await standing();
     // A bound of 3 s is the case's fact: the command never ends by itself, and 3 s leaves the login shell time to start the job before the bound ends it.
     const run = runReadySetup(setup, { giver, env, boundMs: 3_000 });
@@ -114,8 +125,6 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect([stands(-job), stands(child)]).toEqual([true, true]);
     expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
-    // The memory is read at the command's start and a few times more within the 3 s of the run (`heavy-run-memory.test.ts`), so one reading that did not find the shell leaves the run its memory. A run ended at once may end before any reading does.
-    expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
   });
 
   it("ends the shell and settles at its stop where macOS refuses to start `/bin/ps`, and the log says that what the setup had started was not read (S2 of #402)", async () => {

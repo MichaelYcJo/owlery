@@ -212,7 +212,7 @@ describe("the folder of a heavy command's run", () => {
       expect([target.raised, target.listeners.size]).toEqual([[[signal, []]], 0]);
       runs.push(run.end);
     }
-    await holding.end({ exitCode: 0, peakMemory: null });
+    await holding.end({ exitCode: 0, peakFootprint: null });
     expect(await Promise.all(runs)).toEqual(END_SIGNALS.map((signal) => ({ code: 128 + constants.signals[signal], out: "", err: "" })));
     expect(existsSync(join(on.folder, "ran"))).toBe(false);
     expect(readdirSync(parent)).toEqual([]);
@@ -308,7 +308,7 @@ describe("the stage lines of the turn socket", () => {
     const taken = await takeTurn(socketPath, { ...request, place: "outside" }, () => {});
     expect(taken.held).toBe(true);
     expect(turns.queue()).toMatchObject([{ name: "install", place: "outside", state: "running" }]);
-    if (taken.held) await taken.end({ exitCode: 0, peakMemory: null });
+    if (taken.held) await taken.end({ exitCode: 0, peakFootprint: null });
   });
 
   it("settles a stage line's tell at its wait where the daemon accepts the connection and never reads, so a chain command ends within its bound (issue #223)", async () => {

@@ -18,6 +18,7 @@ import { ChainStop, StageStopped, gateNotRunSays, withRunnerUnread } from "./cha
 import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
+import { watchMemory } from "./command-memory";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
@@ -32,7 +33,6 @@ import { type EarlierLeftovers, type Leftovers, type ReadProcesses, earlierLeftW
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
 import { ignoredSays, ranWhere } from "./gate-where";
-import { watchMemory } from "./heavy-runs";
 import { type IgnoredReads, writingStages } from "./ignored-reads";
 import type { Ledger } from "./ledger";
 import { endRunLeftovers } from "./leftover-ends";
@@ -452,7 +452,7 @@ export class GateSubject {
       this.chainStart.chainSet(item.id, { ...listing, says: withRunnerUnread(gateRunsSays(check, earlier?.again.left ?? null, unread), runner), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
-      const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakMemory: memory.stop() });
+      const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakFootprint: memory.stop() });
       clearTimeout(gate.limit);
       const endedAt = now();
       /** Enters the run in the ledger. A daemon that closed since the command started reads the ledger again right before the append (`ledger.ts#Ledger.addLater`), since the next daemon may have entered the run meanwhile. One that has not closed is the only writer. */

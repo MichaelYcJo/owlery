@@ -7,6 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { basename, join, relative } from "node:path";
 import { roundNumber } from "./chain/record-names";
+import { watchMemory } from "./command-memory";
 import { ROUTING_FILE, workItemDirectories } from "./decision-record";
 import { routingAnswer } from "./routing-declaration";
 import { shellQuote } from "./hooks";
@@ -15,7 +16,6 @@ import { listed } from "./record-blocks";
 import { ROOT } from "../shared/protocol-repository";
 import { heavyCommandsOf } from "./records-migration";
 import { repositoryFileText } from "./repository-file";
-import { watchMemory } from "./heavy-runs";
 import { type Ran, type RunEnd, type TurnRequest, takeTurn } from "./turn-socket";
 import { type CommandContext, type CommandEnd, USAGE, gitSays, parsed, turnSocket } from "./chain-command-here";
 import { routeStanding } from "./chain-command-setup";
@@ -131,14 +131,14 @@ async function turnPlace(worktree: string): Promise<TurnPlace> {
   return (rounds ?? "").split("\n").some((path) => roundNumber(basename(path)) !== null) ? "review" : "build";
 }
 
-/** Runs a command line with `/bin/sh -c` in the folder, with this process's input and output, hands its process to `started` once it is spawned, and gives its exit code, 128 and the signal's number where a signal ended it, and 127 where it did not start, with the peak memory of its process and its descendants (`heavy-runs.ts#watchMemory`). */
-function runLine(command: string, cwd: string, env: NodeJS.ProcessEnv, memoryRead: ((bytes: number) => void) | undefined, started: (child: ChildProcess) => void): Promise<{ code: number; peakMemory: number | null }> {
+/** Runs a command line with `/bin/sh -c` in the folder, with this process's input and output, hands its process to `started` once it is spawned, and gives its exit code, 128 and the signal's number where a signal ended it, and 127 where it did not start, with the peak memory of its process and its descendants (`command-memory.ts#watchMemory`). */
+function runLine(command: string, cwd: string, env: NodeJS.ProcessEnv, memoryRead: ((bytes: number) => void) | undefined, started: (child: ChildProcess) => void): Promise<{ code: number; peakFootprint: number | null }> {
   return new Promise((done) => {
     const child = spawn("/bin/sh", ["-c", command], { cwd, env, stdio: "inherit" });
     started(child);
-    const memory = watchMemory(child.pid, undefined, memoryRead);
-    child.once("error", () => done({ code: 127, peakMemory: memory.stop() }));
-    child.once("close", (code, signal) => done({ code: code ?? 128 + (signal === null ? 0 : constants.signals[signal]), peakMemory: memory.stop() }));
+    const memory = watchMemory(child.pid, { onRead: memoryRead });
+    child.once("error", () => done({ code: 127, peakFootprint: memory.stop() }));
+    child.once("close", (code, signal) => done({ code: code ?? 128 + (signal === null ? 0 : constants.signals[signal]), peakFootprint: memory.stop() }));
   });
 }
 
@@ -245,7 +245,7 @@ export async function run(context: CommandContext, args: readonly string[]): Pro
     // The launcher sets ELECTRON_RUN_AS_NODE for the Node it runs this script with (`pane-chain.ts`). The command runs in the session's environment, which a pane gives without it (`pty.ts#terminalEnv`), so an Electron program it starts runs as Electron, and with the run's folder's `TMPDIR` in place of the session's.
     const env: NodeJS.ProcessEnv = { ...context.env, ...folder.variables };
     delete env.ELECTRON_RUN_AS_NODE;
-    let ran: { code: number; peakMemory: number | null } | undefined;
+    let ran: { code: number; peakFootprint: number | null } | undefined;
     try {
       // A signal that came while the command waited has removed the folder and ends the runner, which runs nothing then.
       const left = kept.left();
@@ -257,7 +257,7 @@ export async function run(context: CommandContext, args: readonly string[]): Pro
       });
       return { code: ran.code, out: "", err: "" };
     } finally {
-      await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakMemory: ran.peakMemory });
+      await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakFootprint: ran.peakFootprint });
     }
   } finally {
     await folder.remove();

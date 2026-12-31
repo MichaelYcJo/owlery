@@ -76,7 +76,7 @@ describe("the run of a ready worktree's setup", () => {
     const end = await run;
     expect(end).toEqual({ state: "succeeded", exitCode: 0, failure: null, startedAt: expect.any(Number), endedAt: expect.any(Number) });
     if (end.state !== "stopped") expect(end.endedAt).toBeGreaterThan(end.startedAt);
-    expect(kept).toMatchObject([{ repo: SETUP.repo, folder: SETUP.folder, name: "Ready worktree", exitCode: 0, peakMemory: 4_096, beside: false, alone: false }]);
+    expect(kept).toMatchObject([{ repo: SETUP.repo, folder: SETUP.folder, name: "Ready worktree", exitCode: 0, peakFootprint: 4_096, beside: false, alone: false }]);
     expect(turns.queue()).toEqual([]);
   });
 
@@ -101,7 +101,7 @@ describe("the run of a ready worktree's setup", () => {
     expect(started[0]?.ended).toBe(true);
     expect(shown(turns)).toEqual(["running Broad gate at gate", "waiting Ready worktree at ready"]);
     expect(told).toEqual(["waiting", "setting up", "waiting"]);
-    expect(kept).toMatchObject([{ name: "Ready worktree", exitCode: null, peakMemory: 4_096 }]);
+    expect(kept).toMatchObject([{ name: "Ready worktree", exitCode: null, peakFootprint: 4_096 }]);
     gateTurn.end();
     await until(() => (started.length === 2 ? true : undefined), "the command's second start");
     expect(started[1]?.ended).toBe(false);
@@ -162,7 +162,7 @@ describe("the run of a ready worktree's setup", () => {
     const { turns, giver: other, kept } = machine(1);
     expect(await runReadySetup(SETUP, { giver: other, env: ENV, start: refused })).toMatchObject({ state: "failed", exitCode: null, failure: "The setup could not start: posix_spawnp failed." });
     expect(turns.queue()).toEqual([]);
-    expect(kept).toMatchObject([{ name: "Ready worktree", exitCode: null, peakMemory: null }]);
+    expect(kept).toMatchObject([{ name: "Ready worktree", exitCode: null, peakFootprint: null }]);
   });
 
   it("ends a command that runs past its bound and fails with the bound's sentence, and bounds each start at 30 minutes where it is given none", async () => {
