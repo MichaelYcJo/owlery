@@ -52,7 +52,7 @@ describe("the path of a work item under its approval line, in the built app", ()
   const scenes = new Map<number, ReturnType<typeof pathScene>>();
   const scene = ({ id }: { id: number }) => scenes.get(id)!;
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
-  const { keep, keptBack, hand, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
+  const { answerKept, keep, keptBack, hand, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
 
   /** Each node of the strip as it is drawn: its mark, then its words. */
   const nodes = (of = NODES): Promise<string[]> => value(`[...document.querySelectorAll(${JSON.stringify(of)})].map((node) => node.querySelector(".state-icon").className.split(" ").at(-1) + " " + node.querySelector(".path-says").textContent)`);
@@ -455,9 +455,10 @@ describe("the path of a work item under its approval line, in the built app", ()
     // The lists say nothing of an archived work item's branch, so where the person comes back the path stands as it was kept and is asked for again.
     git(made.repo, "branch", "--quiet", "-D", `owlery/${ARCHIVED.records}`);
     await quiet("readPath");
-    await keep("path");
+    await countAnew();
+    await keep("error");
     await app.click(`#archived-lines button[data-work-item="${String(ARCHIVED.id)}"]`);
-    await keptBack(1);
+    await answerKept("readPath");
     expect(await nodes("#archived-preview-detail .approval .path-strip > .path-nodes > .path-node")).toEqual(["finished Plan 1 phase", "finished Phase 1"]);
     await letGo();
     await app.until(`document.querySelector("#archived-preview-detail .path-instead")?.textContent.endsWith("owlery/${ARCHIVED.records}.")`, "why nothing is read any more of the one whose branch went since");
