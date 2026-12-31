@@ -5,7 +5,7 @@
 //
 // The path is read again as the work goes on. A list that names another head
 // asks for it anew (./view/path, `pathKey`), and until the answer comes the
-// strip stands as it was drawn and a press on a node opens the step it
+// steps stand as they were drawn and a press on one opens the step it
 // shows. One read of a strip is under way at a time, so a person who runs
 // through a list with the keyboard asks for the path they stop at and for no
 // other between. The element is made once and stays in the page while the
@@ -27,9 +27,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
 import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
-import { machineWaits } from "./view/line";
-import { machineAhead } from "./view/machine";
-import { asksPath, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
+import { asksPath, besideOf, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
 
 /** What a press on a step hands on: the step, the words of its node, and the address of the node, which the keyboard comes back to. */
 export type StepPress = (step: PathStep, keyword: string, address: string) => void;
@@ -241,15 +239,9 @@ export function pathStrip(redraw: () => void): PathStrip {
     return held?.read && "path" in held.read ? (held.read.path?.phases ?? null) : null;
   }
 
-  /** What stands beside the path as the lists hold it now: a wait for the machine is the one the work item's line says. */
-  function beside(of: WorkItem): Parameters<typeof pathShown>[3] {
-    const ahead = machineAhead(of, lists.headless, lists.machine);
-    return { workItems: lists.workItems, turn: ahead === null ? null : machineWaits(ahead), now: Date.now() };
-  }
-
   /** Draws what is known of the path and what happens now, where that says something else than what stands. */
   function draw(): void {
-    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice, beside(workItem));
+    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice, besideOf(workItem, lists, Date.now()));
     const now = shown === null ? "" : JSON.stringify([workItem?.id, shown, view !== null, view?.press != null]);
     if (now === drawn) return;
     drawn = now;

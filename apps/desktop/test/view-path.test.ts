@@ -6,13 +6,13 @@
 // step stands at. The words of a step are ./path-words.test.ts's, and which
 // steps the short form joins ./path-short.test.ts's.
 import { describe, expect, it } from "vitest";
-import { type PathChoice, asksPath, EVERY_STEP, FEWER_STEPS, keepLast, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
+import { type PathChoice, asksPath, besideOf, EVERY_STEP, FEWER_STEPS, keepLast, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
 import { type Back, composeBack } from "../src/shared/inspection-sheet";
 import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { fixesStep, heldPath, LONG_WORK, reviewStep, sentBackStep, SHORT_WORK, testsStep } from "./path-records";
-import { LOGIN } from "./view-fixtures";
+import { LOGIN, MACHINE, secondRow } from "./view-fixtures";
 
 const WORK: WorkItem = { ...LOGIN, recorded: { framed: true, rounds: 1, gate: null, verdict: null }, branchHead: "a".repeat(40) };
 const FEWEST: PathChoice = { every: false, turned: new Set() };
@@ -133,6 +133,15 @@ describe("the nodes of the strip", () => {
     expect(read(path, EVERY, working).nodes.map(({ keyword }) => keyword).slice(-2)).toEqual(["Reviewing", "Pull request"]);
     // A path that did not read, and one of a work item with no records, says nothing of now.
     expect([pathShown(working, { refusal: "No." }, FEWEST, BESIDE).nodes, read(null, FEWEST, working).nodes]).toEqual([[], []]);
+  });
+
+  it("say that a stage waits for the machine in the words of the work item's line, and nothing of it once the wait ended", () => {
+    const stage = { kind: "build", round: 1, state: "working", failure: null, startedAt: 5, endedAt: null, headlessId: null, refusals: 0, gate: null } as const;
+    const waits: WorkItem = { ...WORK, chain: { state: "running", says: "Phase 1 is being built.", stages: [stage], since: 5 }, machineWait: { name: "test", since: 5, ahead: 2 } };
+    const live = (workItem: WorkItem): string[] => pathShown(workItem, { path: pathOf([]) }, FEWEST, besideOf(workItem, { workItems: [workItem], headless: [], machine: MACHINE }, 5)).nodes.map(words);
+    expect(live(waits)).toEqual(["working / Building / phase 1, waiting for the machine (2 ahead)"]);
+    expect(secondRow(waits, undefined, false, 2).text).toBe("Waiting for the machine (2 ahead)");
+    expect(live({ ...waits, machineWait: null })).toEqual(["working / Building / phase 1"]);
   });
 
   it("show an answer the lists hold while its commit waits, so a question is not open in the strip and answered beside it", () => {

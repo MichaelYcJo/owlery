@@ -380,7 +380,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(boxes)).toBe(before);
   });
 
-  it("stands as it was until the path of a moved branch comes, and a press meanwhile opens the step it shows (S10)", async () => {
+  it("keeps its steps as they were until the path of a moved branch comes, and a press meanwhile opens the step it shows (S10)", async () => {
     await openLong();
     await keep("path");
     await countAnew();

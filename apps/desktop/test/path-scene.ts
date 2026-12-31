@@ -1,6 +1,7 @@
 // The records of a work item's path, committed on its branch as the work
 // goes on, for the cases and the views that draw the strip of it in the
-// built app: ./path-strip.test.ts and ./screenshots-path.ts. Each step stands
+// built app: ./path-strip.test.ts, ./path-strip-now.test.ts and the screenshot
+// run's (./screenshots-app.ts, ./screenshots-path.ts). Each step stands
 // in a commit of its own, through the forms the daemon reads.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

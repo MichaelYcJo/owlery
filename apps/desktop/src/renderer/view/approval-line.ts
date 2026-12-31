@@ -110,7 +110,7 @@ function buildReached(workItem: WorkItem, recorded: Recorded, phases: readonly P
   return { state: "finished", note: words ?? "Built", label: words ?? "Built", since: null, text: null };
 }
 
-/** How far a role came by what the work item's records say (`Recorded`, which says where the daemon reads each); for the crafter by the phases of the plan that are built, and by what the branch's head holds where no plan names phases (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the records give. */
+/** How far a role came by what the work item's records say (`Recorded`, which says where the daemon reads each); for the crafter by the phases of the plan that are built, and by what the branch's head holds where none reads built (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the records give. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded, phases: readonly PathPhase[] | null): Reached {
   switch (role) {
     case "framer":

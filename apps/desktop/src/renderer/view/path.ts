@@ -11,9 +11,13 @@ import { everyNode, isLong, type PathNode, shortNodes } from "../../shared/path-
 import { counted, shortened, stepWords } from "../../shared/path-words";
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
+import type { Machine } from "../../shared/protocol-machine";
+import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { mergedWorkItem, questionsOf } from "../../shared/work-item-reads";
 import { approvalPlaces } from "./approval-line";
+import { machineWaits } from "./line";
+import { machineAhead } from "./machine";
 
 /** What the strip's list is named to a screen reader. */
 export const PATH_NAME = "The steps of this work so far, in their order, and what happens now";
@@ -133,6 +137,12 @@ function namesOf({ steps, earlier, unplaced }: WorkPath): Map<PathStep, string> 
     names.set(step, `${name} ${String(before)}`);
   }
   return names;
+}
+
+/** What stands beside the path of a work item, as the lists hold it: a wait for the machine is the one its line says. */
+export function besideOf(workItem: WorkItem, { workItems, headless, machine }: { workItems: readonly WorkItem[]; headless: readonly HeadlessInfo[]; machine: Machine | null }, now: number): LiveBeside {
+  const ahead = machineAhead(workItem, headless, machine);
+  return { workItems, turn: ahead === null ? null : machineWaits(ahead), now };
 }
 
 /**
