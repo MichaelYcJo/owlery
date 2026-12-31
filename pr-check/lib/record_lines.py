@@ -1,9 +1,8 @@
 """Where the blocks of a work item's record stand among the lines of its
 prose.
 
-A record is prose an agent or a person wrote with blocks in it, so the rule
-asks of each line that opens a block whether it can be a quotation, and of no
-other line what Markdown makes of it:
+A record is prose an agent or a person wrote with blocks in it. One rule finds
+them: a block is read only where Markdown has no fence open at its line.
 
   a block       opens at a line that is an opener whole (`OPENERS`), and ends
                 at the first line below that closes a fence of three backticks
