@@ -28,9 +28,7 @@ import { rulesText } from "../src/daemon/adapters/claude-roles";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
-import { BACK_CLOSE, BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
-import { pathSection } from "../src/daemon/path-section";
-import { readWorkPath } from "../src/daemon/work-path-reads";
+import { BACK_OPEN, SECTION_OPEN } from "../src/daemon/github";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { workflowReader } from "../src/daemon/workflow-choice";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
@@ -259,7 +257,7 @@ describe("the chain command", () => {
     expect(prompt).toContain(`, of \`${merged.slice(0, 7)}\`, whose message reads:\n  > Merge main, without base.txt\n  - \`base.txt\`, line 1, added by \`${merged.slice(0, 7)}\`:\n    | from the base\n`);
   });
 
-  it("writes the pull request body's inspection section, the back's section and the path's section into the run folder, the back saying that the stages ran outside the daemon, and refuses a branch with no verdict", async () => {
+  it("writes the pull request body's inspection section and the back's section into the run folder, the back saying that the stages ran outside the daemon, and refuses a branch with no verdict", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
     const none = await on.run(["body"]);
@@ -274,9 +272,6 @@ describe("the chain command", () => {
     expect(text).toContain(`target: ${cleared} against main@${on.main}`);
     expect(text).toContain(`${BACK_OPEN}\n## Inspection sheet`);
     expect(text).toContain("ran outside Owlery's daemon");
-    // The path of the work stands last, read at the head against the base the pane names (#724, H4).
-    expect(text.endsWith(`\n${BACK_CLOSE}\n\n${pathSection(await readWorkPath({ branch: BRANCH, baseBranch: "main", baseCommit: null }, { folder: on.repo, directory: join(on.repo, DIRECTORY) })) ?? ""}\n`)).toBe(true);
-    expect(text).toContain("<summary>The path of this work: 1 review, no problem found, inspection cleared</summary>");
   });
 
   it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the command that lists the test files, which the pane's session runs and `owed` does not (S7 of #472, S15 of #314)", async () => {

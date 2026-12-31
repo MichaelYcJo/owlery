@@ -19,11 +19,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { backSection, bodyRecords, inspectionSection, pullRequestBody, withBackSection, withInspectionSection, withShotsSection } from "../src/daemon/github";
 import { backRecords } from "../src/daemon/inspection-sheet-records";
-import { PATH_OPEN } from "../src/daemon/path-section";
+import { pathSection } from "../src/daemon/path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, linksOf, refuseUnlinked, shotLink, unlinkedShots, unlinkedSays } from "../src/daemon/shot-links";
+import { readWorkPath } from "../src/daemon/work-path-reads";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
-import { commandOn } from "./chain-command-run";
+import { BRANCH as COMMAND_BRANCH, commandOn } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY } from "./chain-command-cases";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -214,7 +215,7 @@ describe("the section of the screenshots' links in a body", () => {
 });
 
 describe("the body the chain command writes", () => {
-  it("writes the section of the screenshots' links after the two others into the file of the chain command's `body`, and refuses, naming the file, and writes no file where the body's count refuses one (S9, S11)", async () => {
+  it("writes the section of the screenshots' links after the two others, and the path's section last, into the file of the chain command's `body`, and refuses, naming the file, and writes no file where the body's count refuses one (S9, S11)", async () => {
     const on = await commandOn(cleanups);
     await on.said(["start"]);
     const shot = `${COMMAND_DIRECTORY}/screenshots/the greeting.png`;
@@ -235,8 +236,9 @@ describe("the body the chain command writes", () => {
     const at = head(on.repo);
     const records = await bodyRecords(on.repo, at, COMMAND_DIRECTORY);
     const back = composeBack(await backRecords(on.repo, join(on.repo, COMMAND_DIRECTORY), at, null), [], 0);
-    // The path's section stands below them (`path-section.test.ts`).
-    const text = readFileSync(file, "utf8");
-    expect(text.slice(0, text.indexOf(`\n${PATH_OPEN}`))).toBe(`${[inspectionSection(records), backSection(back, COMMAND_DIRECTORY), sectionAt(at, COMMAND_DIRECTORY, [shot])].join("\n\n")}\n`);
+    // The path of the work stands last, read at the head against the base the pane names (#724, H4).
+    const path = pathSection(await readWorkPath({ branch: COMMAND_BRANCH, baseBranch: "main", baseCommit: null }, { folder: on.repo, directory: join(on.repo, COMMAND_DIRECTORY) }));
+    expect(path).toContain("<summary>The path of this work: 1 review, no problem found, inspection cleared</summary>");
+    expect(readFileSync(file, "utf8")).toBe(`${[inspectionSection(records), backSection(back, COMMAND_DIRECTORY), sectionAt(at, COMMAND_DIRECTORY, [shot]), path].join("\n\n")}\n`);
   });
 });
