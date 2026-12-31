@@ -45,7 +45,7 @@ it("commits a passed run with one line that says it ran in the work item's workt
   c.messages.length = 0;
   expect(await c.startChain(a.id)).toBe("done");
   const failed = await c.chain(a.id, "stopped");
-  const why = "in the work item's worktree, with the files there that git ignores, the command exited with code 3";
+  const why = "the command exited with code 3 in the work item's worktree, with the files there that git ignores";
   expect(failed.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", failure: why });
   expect(failed.says).toBe(`The broad gate failed: ${why}.`);
   expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(record);

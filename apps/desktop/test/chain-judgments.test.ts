@@ -312,7 +312,7 @@ describe("a work item's chain", () => {
       expect(started[2]?.prompt).not.toContain("A settlement stands after an earlier round");
       expect(givenSettlement(started[5]?.prompt ?? "")).toEqual({ round: 4, open: [1], offered: ["fix", "reject", "defer"] });
       expect(started[5]?.prompt).toContain("\nRound 4 is the ceiling of rounds, 4, so the rounds end in your settlement of its open findings:");
-      expect(chain.says).toBe(`The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 1, and round 5 is at the ceiling of rounds, 4, or past it, so no fix pass is handed the failure.`);
+      expect(chain.says).toBe(`The broad gate failed: the command exited with code 1${FAILED_IN_WORKTREE}, and round 5 is at the ceiling of rounds, 4, or past it, so no fix pass is handed the failure.`);
     });
 
     it("has a crafter's two questions ruled on once the pass's record is committed: the one decided is a decision by orchestrator and the one whose answer leaves the machine a step left by orchestrator, both committed in the ruling's commit, and the chain goes on with no person's word to the fix pass on the same record (#55, Scope items 9 and 11, scenario 8)", async () => {

@@ -117,7 +117,7 @@ describe("the processes a run of the broad gate left", () => {
     const at = git(a.worktree, "rev-parse", "HEAD").trim();
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    const failure = new RegExp(`^${FAILED_IN_WORKTREE}the command exited with code 3, and once its command had ended it left 1 process running: ${named(out, "failed")}$`, "u");
+    const failure = new RegExp(`^the command exited with code 3${FAILED_IN_WORKTREE}, and once its command had ended it left 1 process running: ${named(out, "failed")}$`, "u");
     expect(stopped.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", failure: expect.stringMatching(failure) as string });
     expect(stopped.says).toBe(`The broad gate failed: ${stopped.stages.at(-1)?.failure ?? ""}.`);
     expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(at);
@@ -149,7 +149,7 @@ describe("the processes a run of the broad gate left", () => {
     expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     const first = named(out, "first");
     const second = named(out, "second");
-    expect(chain.stages[1]?.failure).toMatch(new RegExp(`^${FAILED_IN_WORKTREE}the command exited with code 3, and once its command had ended it left 1 process running: ${first}$`, "u"));
+    expect(chain.stages[1]?.failure).toMatch(new RegExp(`^the command exited with code 3${FAILED_IN_WORKTREE}, and once its command had ended it left 1 process running: ${first}$`, "u"));
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: earlierLeftWords({ left: [] }) }));
@@ -222,7 +222,7 @@ describe("the processes a run of the broad gate left", () => {
     expect(alive(spun)).toBe(false);
     const words = new RegExp(`${spunNamed(spun)}, which Owlery ended`, "u").exec(waiting.says)?.[0] ?? "";
     expect(waiting.says).toBe(gateAgainSays(BROAD_GATE, words));
-    expect(waiting.stages.at(-2)?.failure).toBe(`${FAILED_IN_WORKTREE}the command exited with code 3, and ${words}`);
+    expect(waiting.stages.at(-2)?.failure).toBe(`the command exited with code 3${FAILED_IN_WORKTREE}, and ${words}`);
     (await other.turn)?.end();
     await c.chain(a.id, "rested");
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
@@ -246,7 +246,7 @@ describe("the processes a run of the broad gate left", () => {
       ["gate", "failed"],
       ["gate", "failed"],
     ]);
-    expect(stopped.says).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 3 on its first run, while the machine was over its load and ${spunNamed(spun)}, which Owlery ended, and the command exited with code 3 on its second, which ran alone\\.$`, "u"));
+    expect(stopped.says).toMatch(new RegExp(`^The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and ${spunNamed(spun)}, which Owlery ended, and the command exited with code 3 on its second, which ran alone, both${FAILED_IN_WORKTREE}\\.$`, "u"));
     expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(at);
   });
 

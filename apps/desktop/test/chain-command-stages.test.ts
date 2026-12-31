@@ -500,7 +500,7 @@ describe("the chain command", () => {
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 3.\nthe suite is red\n` });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The broad gate failed: the command exited with code 3${FAILED_IN_WORKTREE}.\nthe suite is red\n` });
     expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
@@ -673,7 +673,7 @@ describe("the chain command", () => {
     const round = await signalled.said(["owed"]);
     await signalled.said(["round", signalled.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(signalled.repo);
-    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `${FAILED_IN_WORKTREE}the signal SIGKILL ended the command`)}\n` });
+    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the signal SIGKILL ended the command${FAILED_IN_WORKTREE}`)}\n` });
     expect(head(signalled.repo)).toBe(before);
 
     const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while [ -d "$HOME" ]; do sleep 0.05; done`, gateLimitMs: 300 });
@@ -684,7 +684,7 @@ describe("the chain command", () => {
     // What the stopped shell printed follows the sentence, so the sentence is read from the start.
     const end = await limited.run(["gate"]);
     expect(end.code).toBe(1);
-    expect(end.err.startsWith(`${stoppedSays("gate", 1, `${FAILED_IN_WORKTREE}the command reached its time limit and was stopped`)}\n`)).toBe(true);
+    expect(end.err.startsWith(`${stoppedSays("gate", 1, `the command reached its time limit and was stopped${FAILED_IN_WORKTREE}`)}\n`)).toBe(true);
     // The run's folder went with what the command left in it (S3 of #604).
     expect(existsSync(dirname(read(join(limited.folder, "tmp")).trim()))).toBe(false);
     expect(head(limited.repo)).toBe(held);
@@ -731,14 +731,14 @@ describe("the chain command", () => {
     const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3", gateFolderParent: outside() });
     await answering(twice);
     const before = head(twice.repo);
-    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy(`${FAILED_IN_WORKTREE}the command exited with code 3`, "the command exited with code 3", none))}\nthe suite is red\n` });
+    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `${twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none)}, both${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(head(twice.repo)).toBe(before);
 
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
     load.now = 1;
     const calm = await commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
     await answering(calm);
-    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `${FAILED_IN_WORKTREE}the command exited with code 3`)}\nthe suite is red\n` });
+    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the command exited with code 3${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(readdirSync(calm.folder).filter((name) => name.startsWith("gate."))).toHaveLength(1);
   });
 

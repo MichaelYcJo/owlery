@@ -56,8 +56,8 @@ export async function gateOutcome(input: GateOutcomeInput): Promise<{ failure: s
 }
 
 /**
- * The words that say where the command ran, which open the sentence of its
- * failure, or none where the command is not what failed. They stand where it
+ * The words that say where the command ran, which follow the sentence of how
+ * it ended (`gate-stage.ts#lastFailedWhy`), or none where the command is not what failed. They stand where it
  * exited with a code other than 0, a signal Owlery did not send ended it or
  * it reached its time limit: what it loaded can be why. A command that did
  * not start, one a person, the daemon's close or a signal to the chain

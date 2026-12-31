@@ -1,6 +1,6 @@
 // Where a check's command ran, in the words its record and its failure carry:
 // the paragraph above the run block of a run that passed
-// (`inspection-records.ts#gateText`) and what opens the sentence of a command
+// (`inspection-records.ts#gateText`) and what stands behind the end of a command
 // that failed (`gate-outcome.ts#gateOutcome`). The daemon's gate and a pane's
 // chain command run each check in the work item's worktree, whether or not a
 // setup runs in the repository's new worktrees, so the command loads what
@@ -21,8 +21,8 @@ import { listedWords } from "./chain/says";
 /** What opens the paragraph of a passed run, which a reader of `trail/gate.md` knows it by. It is the whole paragraph where the daemon read nothing, as in a pane's chain command and in a work item none of whose sessions could write. */
 export const RAN_IN_WORKTREE = "This check ran in the work item's worktree, so any file it loaded at a path git ignores was loaded as it stood there, and no review is shown such a file.";
 
-/** What opens the failure of a command that ran and failed, before the sentence of how it ended. */
-export const FAILED_IN_WORKTREE = "in the work item's worktree, with the files there that git ignores, ";
+/** What stands in the failure of a command that ran and failed, right behind the sentence of how it ended: the inbox cuts a long line at its end, and its reader needs the exit code first. */
+export const FAILED_IN_WORKTREE = " in the work item's worktree, with the files there that git ignores";
 
 /** What the paragraph says further where each stage whose session may write was read and no such file changed (S29). */
 const NONE_CHANGED = "Owlery read the files git ignores before and after each stage whose session may write, and none was new, changed or gone.";

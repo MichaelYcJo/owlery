@@ -80,7 +80,7 @@ async function overLoad(on: Awaited<ReturnType<typeof commandOn>>): Promise<void
 }
 
 /** The pattern of a failure whose command exited with code 3 and left the process `item` names. */
-const exited3 = (item: string): string => `${escaped("the command exited with code 3, and once its command had ended it left 1 process running: ")}${item}`;
+const exited3 = (item: string, where = ""): string => `${escaped(`the command exited with code 3${where}, and once its command had ended it left 1 process running: `)}${item}`;
 
 describe("the processes a run of the chain command's `gate` left", () => {
   it("are named in the record a pass commits, above the paragraph of where the check ran and its run block, and the inspection's prompt then names the inspector's paragraph on the text above a run block (S9, S10)", async () => {
@@ -100,7 +100,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${exited3(leftNamed(out, "failed"))}\\.\\nthe suite is red\\n$`, "u"));
+    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${exited3(leftNamed(out, "failed"), FAILED_IN_WORKTREE)}\\.\\nthe suite is red\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, GATE_PATH))).toBe(false);
   });
@@ -136,7 +136,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await twice.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("FIRST", "SECOND", none)).replace("FIRST", () => exited3(leftNamed(outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(outFailed, "second")));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\n`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}, both${FAILED_IN_WORKTREE}\\.\\n`, "u"));
     expect(head(twice.repo)).toBe(before);
   });
 
@@ -163,7 +163,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await failing.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => spunNamed(left));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}, both${FAILED_IN_WORKTREE}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
   });
@@ -192,7 +192,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const refused = await failing.run(["gate"]);
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => words(left));
-    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${FAILED_IN_WORKTREE}${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}, both${FAILED_IN_WORKTREE}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(alive(left)).toBe(false);
   });
@@ -203,7 +203,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const end = await on.run(["gate"]);
     expect(end.code).toBe(1);
     const pid = leftPid(out, "deaf");
-    expect(end.err).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${FAILED_IN_WORKTREE}${GATE_LIMIT_SAYS}, and once its command had ended it left 1 process running: `)}\`/usr/bin/perl [^\`]*\` \\(pid ${pid}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)\\.\\n`, "u"));
+    expect(end.err).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${GATE_LIMIT_SAYS}${FAILED_IN_WORKTREE}, and once its command had ended it left 1 process running: `)}\`/usr/bin/perl [^\`]*\` \\(pid ${pid}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)\\.\\n`, "u"));
     await until(() => (alive(Number(pid)) ? undefined : true), "the end of the process that goes on at `SIGTERM`");
   });
 

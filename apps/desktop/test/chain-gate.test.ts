@@ -196,8 +196,8 @@ describe("the broad gate of a work item's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     expect(await c.startChain(b.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    const failed = gateStage({ round: 0, state: "failed", failure: `${FAILED_IN_WORKTREE}the command exited with code 3`, gate: { command: gate, exitCode: 3, output: true } });
-    expect(stopped).toEqual({ state: "stopped", says: `The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 3.`, since: NOW, stages: [failed] });
+    const failed = gateStage({ round: 0, state: "failed", failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, gate: { command: gate, exitCode: 3, output: true } });
+    expect(stopped).toEqual({ state: "stopped", says: `The broad gate failed: the command exited with code 3${FAILED_IN_WORKTREE}.`, since: NOW, stages: [failed] });
     expect([existsSync(join(a.worktree, GATE_PATH)), existsSync(join(a.worktree, DIRECTORY, "trail", "gate-failures"))]).toEqual([false, false]);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1.slice(0, 2));
     expect(status(a.worktree)).toEqual([]);
@@ -313,7 +313,7 @@ describe("the broad gate of a work item's chain", () => {
         const stages = c.workItem(item.id)?.chain?.stages ?? [];
         return stages.filter((stage) => stage.kind === "gate").length === 2 ? stages : undefined;
       });
-      expect(waiting.at(-2)).toEqual(gateStage({ state: "failed", failure: `${FAILED_IN_WORKTREE}the command exited with code 3`, gate: { command: FAILS_ONCE, exitCode: 3, output: false } }));
+      expect(waiting.at(-2)).toEqual(gateStage({ state: "failed", failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, gate: { command: FAILS_ONCE, exitCode: 3, output: false } }));
       expect(waiting.at(-1)).toMatchObject({ kind: "gate", state: "working", gate: { exitCode: null, waits: true } });
       expect(c.workItem(item.id)?.chain?.says).toBe(gateAgainSays(BROAD_GATE, NONE_LEFT));
       const held = await other.turn;
@@ -359,7 +359,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
       // The sentence of two runs is `gate-stage.test.ts`'s call of `lastFailedWhy`; the case reads the one the chain says.
-      expect(twice.says).toBe(`The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 3 on its first run, while the machine was over its load and no process left by an earlier run was running, and the signal SIGTERM ended the command on its second, which ran alone.`);
+      expect(twice.says).toBe(`The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and no process left by an earlier run was running, and the signal SIGTERM ended the command on its second, which ran alone, both${FAILED_IN_WORKTREE}.`);
       expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
       expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed", stopped: null }, { state: "failed", stopped: null }]);
       // No record of a run or of a failure was written.
@@ -414,8 +414,8 @@ describe("the broad gate of a work item's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     const [, shell = 0] = await pidsIn(out);
     const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe(`The broad gate failed: ${FAILED_IN_WORKTREE}the command reached its time limit and was stopped.`);
-    expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: `${FAILED_IN_WORKTREE}the command reached its time limit and was stopped`, gate: { command: gate, exitCode: 0, output: false } }));
+    expect(chain.says).toBe(`The broad gate failed: the command reached its time limit and was stopped${FAILED_IN_WORKTREE}.`);
+    expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: `the command reached its time limit and was stopped${FAILED_IN_WORKTREE}`, gate: { command: gate, exitCode: 0, output: false } }));
     expect(runFolders(out).map(existsSync)).toEqual([false]);
     await gone([shell]);
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
@@ -435,7 +435,7 @@ describe("the broad gate of a work item's chain", () => {
     await pause(700, "past the limit, before the kill");
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
     const chain = await c.chain(a.id, "stopped");
-    expect(chain.says).toBe(`The broad gate failed: ${FAILED_IN_WORKTREE}the command reached its time limit and was stopped.`);
+    expect(chain.says).toBe(`The broad gate failed: the command reached its time limit and was stopped${FAILED_IN_WORKTREE}.`);
     expect(chain.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: null } });
     expect(await gateEntries(c, a.id, 3)).toMatchObject([{ state: "failed", stopped: "limit" }]);
     await gone(pids);
@@ -548,7 +548,7 @@ describe("the broad gate of a work item's chain", () => {
     const { c, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), roundsCeiling: 1 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    expect((await c.chain(a.id, "stopped")).says).toBe(`The broad gate failed: ${FAILED_IN_WORKTREE}the command exited with code 1, and round 1 is at the ceiling of rounds, 1, or past it, so no fix pass is handed the failure.`);
+    expect((await c.chain(a.id, "stopped")).says).toBe(`The broad gate failed: the command exited with code 1${FAILED_IN_WORKTREE}, and round 1 is at the ceiling of rounds, 1, or past it, so no fix pass is handed the failure.`);
     expect(existsSync(join(a.worktree, DIRECTORY, "trail", "gate-failures"))).toBe(false);
     expect(await output(c, a.id, 2)).toEqual({ text: "run 1\n", cut: false });
     expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
@@ -792,7 +792,7 @@ describe("the broad gate of a work item's chain", () => {
       const merged = head(a.worktree);
       const rested = await again(c, a.id, "rested");
       expect(kinds(rested)).toEqual([["round", "finished"], ["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-      expect(rested.stages[1]).toEqual(gateStage({ round: 1, state: "failed", failure: `${FAILED_IN_WORKTREE}the command exited with code 3`, gate: { command: LINTS, check: "lint", exitCode: 3, output: true } }));
+      expect(rested.stages[1]).toEqual(gateStage({ round: 1, state: "failed", failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, gate: { command: LINTS, check: "lint", exitCode: 3, output: true } }));
       expect(rested.stages.slice(4, 6).map(({ gate }) => [gate?.command, gate?.check])).toEqual([[LINTS, "lint"], ["true", BROAD_GATE]]);
       expect(passSays).toBe("The fix pass of failure 1 of the check lint is running.");
       expect(git(a.worktree, "show", `${merged}..HEAD`, "--format=", "--", `${DIRECTORY}/trail/gate-failures/failure-1.md`)).toContain(`+check: lint\n+head: ${merged}\n+exit: 3\n`);

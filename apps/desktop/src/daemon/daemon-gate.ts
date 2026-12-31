@@ -504,19 +504,19 @@ export class GateSubject {
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }
-      // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs carry.
-      if (failure !== null) failure = withLeftClause(failure, left);
-      // The stage also says where the command ran, and keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
+      // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs (`bare`) carry.
+      const bare = failure === null ? null : withLeftClause(failure, left);
+      // The stage also says where the command ran, right behind how it ended, and keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
       const { where } = outcome;
-      const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
-      const done = gateEnded(withoutLive(working), run, kept === null ? null : `${where}${kept}`, endedAt, end.exitCode, output, gate.stopped);
+      const kept = failure === null ? null : withEarlierClause(withLeftClause(`${failure}${where}`, left), earlierEnded);
+      const done = gateEnded(withoutLive(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
       // The daemon may have closed while the run's record was committed.
       await enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
-      if (failure === null || kept === null) return null;
+      if (bare === null || kept === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure: again === null ? kept : failure, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes(), ignored: ignoredCame }, left };
+      return { failure: kept, bare, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes(), ignored: ignoredCame }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
