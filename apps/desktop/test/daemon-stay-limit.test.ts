@@ -51,7 +51,7 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     await pause(NO_EXIT, "no exit while the program shows the notice");
     expect([exits, stored(w)]).toEqual([[], ["merged", "open"]]);
     writeFileSync(join(folder, "shown"), "");
-    await exit(exits);
+    await exit(w, exits);
     // The last read also finds the workflow run of each head over, which finishes both, and says so beside the wait that stopped.
     const told = program.runs().flat().filter(({ body }) => body !== "Finished");
     expect([exits, told.map(({ title, body }) => ({ title, body }))]).toEqual([["wait limit"], [{ title: w.second.title, body: STOPPED_WAITING.merge }]]);
@@ -67,7 +67,7 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     if (muted) expect(await w.c.asked({ type: "setWorkItem", requestId: 7, id: w.first.id, muted })).toMatchObject({ type: "done" });
     await leaves(w, w.first.id, w.second.id);
     clock.now += STAY_LIMIT_MS;
-    await exit(exits);
+    await exit(w, exits);
     expect(exits).toEqual(["wait limit"]);
     return log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith("notifications not shown"));
   }
@@ -99,7 +99,7 @@ describe("a daemon with no client whose waits reached their limit (#2049)", () =
     await leaves(run, 1, 2);
     expect(started.d["parts"].releaseClose.stays().map(({ is }) => is)).toEqual(["release", "release"]);
     clock.now += STAY_LIMIT_MS;
-    await exit(exits);
+    await exit(run, exits);
     expect([exits, program.said()]).toEqual([["wait limit"], [[{ title: "Owlery", body: "Owlery stopped waiting for 2 merges and 2 releases in the background after six hours. Open Owlery to go on" }]]]);
   });
 });

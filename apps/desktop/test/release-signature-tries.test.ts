@@ -6,20 +6,21 @@
 // between. No git runs here: the settle and the tag that sign with a real one
 // stand in `daemon-release-signature.test.ts`.
 import { describe, expect, it } from "vitest";
+import { ReleaseLeft } from "../src/daemon/release-removal";
 import { SignatureStop, SignatureTries, type SigningGit } from "../src/daemon/release-signature-tries";
 
 const MINUTE = 60_000;
 
 /** The tries on a clock of the case's own, with a step for a release by its id that signs while `on.signs`, and fails with the words of `on.fails` while they stand. `made` counts the runs of what the step makes, signed or not. */
 function tries() {
-  const on: { now: number; signs: boolean | Error; fails: string | null } = { now: 0, signs: true, fails: null };
+  const on: { now: number; signs: boolean | Error; fails: string | Error | null } = { now: 0, signs: true, fails: null };
   const made = { signed: 0, unsigned: 0 };
   const git: SigningGit = () => Promise.resolve("signed");
   const all = new SignatureTries(() => on.now);
   const read = (id = 1): Promise<string> =>
     all.step(id, { signs: () => (on.signs instanceof Error ? Promise.reject(on.signs) : Promise.resolve(on.signs)), git }, (error) => new SignatureStop(`stopped: ${(error as Error).message}`, true))(async (sign) => {
       made[sign === null ? "unsigned" : "signed"] += 1;
-      if (on.fails !== null) throw new Error(on.fails);
+      if (on.fails !== null) throw on.fails instanceof Error ? on.fails : new Error(on.fails);
       return sign === null ? "unsigned" : sign([]);
     });
   return { on, made, read };
@@ -57,6 +58,14 @@ describe("the tries to sign for a release", () => {
     const before = made.signed;
     await expect(read(1)).rejects.toThrow();
     expect(made.signed).toBe(before + 1);
+  });
+
+  it("counts no try where the push after the signature was not started, throws that on, and signs at the next read (#2194)", async () => {
+    const { on, made, read } = tries();
+    on.fails = new ReleaseLeft("the release is left");
+    await expect(read()).rejects.toBe(on.fails);
+    on.fails = null;
+    expect([await read(), made.signed]).toEqual(["signed", 2]);
   });
 
   it("makes it unsigned at the next read once the setting reads off, and forgets the waits", async () => {

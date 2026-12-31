@@ -33,6 +33,7 @@ import { readRoundRecord } from "../src/daemon/round-record";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, stageWorld, standing } from "./chain-run";
+import { untilStored } from "./chain-stages";
 import { type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { heldWork } from "./held-work";
 import { branchOf, git, traced } from "./repositories";
@@ -232,7 +233,7 @@ describe("a work item's chain", () => {
   it("goes on with no client connected: the chain is cleared after the client left, the daemon asks for no exit before it rests and holds the Mac awake from the start to the rest with no gap, the display too while the broad gate holds its turn, and a client that connects later is sent the chain in its ready", async () => {
     let idle = 0;
     const holds: string[] = [];
-    const { c, url, workItems } = await standing(cleanups, ["Cleared work"], {
+    const { c, d, url, workItems } = await standing(cleanups, ["Cleared work"], {
       world: builtWork,
       roleAdapter: roles(),
       // The daemon stays after the last stage sent the head until the watch has read the pull request once (#2049, S2).
@@ -253,8 +254,8 @@ describe("a work item's chain", () => {
     holds.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     c.socket.close();
-    // No client is connected, so the daemon's own request to exit says when the chain has rested.
-    await until(() => (idle === 0 ? undefined : true), "the daemon's own request to exit", { read: () => holds });
+    // No client is connected, so the daemon's own request to exit says when the chain has rested, and its store the steps the chain takes until then.
+    await untilStored(d, () => (idle === 0 ? undefined : true), "the daemon's own request to exit", () => holds);
     // A hold from the chain's start to its rest, and no exit asked before it: between two stages no session works, git runs for longer than the idle wait of 1 ms, and the hold and the daemon both stood. The broad gate is a heavy command, so for its turn the hold is replaced by one that holds the display too, each release followed at once by the next hold.
     expect(holds).toEqual(["held", "released", "held with the display", "released", "held", "released", "asked to exit"]);
     const later = await client(url, cleanups);
