@@ -502,7 +502,7 @@ describe("a run that waits", () => {
     used = true;
     const now = Date.now;
     vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
-    cleanups.push(() => vi.restoreAllMocks());
+    cleanups.push(() => void vi.restoreAllMocks());
     for (const socket of sockets) socket.destroy();
     const asked = tries(port + 1);
     await until(() => (tries(port + 1) > asked + 3 ? true : undefined));
