@@ -16,7 +16,8 @@ interface AskedInFrame {
   answer: string | null;
 }
 
-const questionsText = (questions: readonly AskedInFrame[]): string =>
+/** The frame's table of questions with a row for each given. */
+export const questionsText = (questions: readonly AskedInFrame[]): string =>
   ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...questions.map(({ asks, answer }, at) => `| Q${String(at + 1)} | ${asks} | ${asks} | a person | **On hover**: hides it. **Always**: it stands. | **Always**: as today. | ${answer === null ? "open" : `answered ${TODAY} by the owner: **${answer}**`} |`), ""].join("\n");
 
 /** The acts that carry a work item's path on by a step each, in the worktree `folder` of its branch. */

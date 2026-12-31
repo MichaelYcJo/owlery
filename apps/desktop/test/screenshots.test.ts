@@ -69,7 +69,8 @@
 // (./screenshots-way-back.ts), each taken back after its shot, the view of the
 // work item at review with the records of a long work on its branch, its path
 // in the short form and with every step (./screenshots-path.ts), the records
-// taken back after the last of them, and the summary with the status line's notice of a
+// taken back after the second, the view of the one whose build waits with its
+// path, which holds a question and its answer and ends in the wait, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
 // and that dialog saying the update's failure, and after every other shot
