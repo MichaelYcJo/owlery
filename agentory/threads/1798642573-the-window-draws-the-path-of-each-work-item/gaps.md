@@ -45,3 +45,8 @@ The cases `frame/design.md` *Cases left out* defers, each with nothing owed by i
 - What each earlier attempt of a workflow ended in is not shown, and the count of its runs is.
 - A frame changed by hand, with no `Reframed` line, gives no step.
 - An order of two merges that a plan states in words gives no arrow, and the path counts it (`orderInWords`).
+
+Limits that review round 10 named and the work leaves:
+
+- A command that a person's own session runs in a pane, with no stage at work, can wait for the machine. The work item's line says so, and the path has no node for it.
+- Where the node with the keyboard goes, as "Checks" once the pull request merged, the keyboard goes to no other node, and Tab begins at the top of the view.
