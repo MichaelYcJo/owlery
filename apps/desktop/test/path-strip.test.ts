@@ -442,6 +442,15 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await nodes("#archived-preview-detail .approval .path-strip > .path-nodes > .path-node")).toEqual(["finished Plan 1 phase", "finished Phase 1"]);
     await app.click(`#archived-lines button[data-work-item="${String(ARCHIVED_GONE.id)}"]`);
     await app.until(`document.querySelector("#archived-preview-detail .path-instead")?.textContent === "Owlery has no records to read for this work item, since it cannot read the head of the branch owlery/${ARCHIVED_GONE.records}."`, "why nothing is read of the one whose branch is gone");
+    // The lists say nothing of an archived work item's branch, so where the person comes back the path stands as it was kept and is asked for again.
+    git(made.repo, "branch", "--quiet", "-D", `owlery/${ARCHIVED.records}`);
+    await quiet("readPath");
+    await keep("path");
+    await app.click(`#archived-lines button[data-work-item="${String(ARCHIVED.id)}"]`);
+    await keptBack(1);
+    expect(await nodes("#archived-preview-detail .approval .path-strip > .path-nodes > .path-node")).toEqual(["finished Plan 1 phase", "finished Phase 1"]);
+    await letGo();
+    await app.until(`document.querySelector("#archived-preview-detail .path-instead")?.textContent.endsWith("owlery/${ARCHIVED.records}.")`, "why nothing is read any more of the one whose branch went since");
   });
 
   it("stands away with no error where the daemon is of an earlier build, which knows no such request (S24)", async () => {

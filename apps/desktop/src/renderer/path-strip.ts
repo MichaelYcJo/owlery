@@ -14,7 +14,9 @@
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer comes.
+// answer comes. Where the lists name no head, as for an archived work item,
+// nothing tells that the branch moved or went, so a path that was kept is
+// asked for again as the person comes back.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -270,6 +272,8 @@ export function pathStrip(): PathStrip {
       view = inView ?? null;
       if (another) {
         ({ held, choice } = kept.get(shown.id) ?? { held: null, choice: FEWEST });
+        // Under no key it has, the path stands and `ask` reads it again.
+        if (held !== null && shown.branchHead === undefined) held = { ...held, key: "" };
         keep();
       }
       ask();
