@@ -6,12 +6,12 @@
 // adapter to the broad gate. What two reads compare and each form of the line
 // are `ignored-files.test.ts`'s, and what is kept between two reads
 // `ignored-reads.test.ts`'s.
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
-import { type CrafterWork, fixes, noted, roles, runSection } from "./chain-roles";
+import { type CrafterWork, clean, fixes, noted, proofs, roles, runSection } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded } from "./cut-stages";
@@ -41,14 +41,19 @@ const rests = async (c: Parameters<typeof ended>[0]): Promise<void> => {
 };
 const decided = (worktree: string) => (git(worktree, "ls-tree", "--name-only", "HEAD", DECISIONS) === "" ? [] : recorded(worktree).decisions.filter(({ kind }) => kind === "local"));
 
-it("names in the gate's record the dependency file a fix pass wrote again and the count of its build's output, and holds the same words as one decision that no merge waits for, which the work item's view shows (S27 and H5 of #2028)", async () => {
-  const { c, worktree, starts } = await upTo(
-    passes((cwd) => {
-      write(cwd, "node_modules/dep/index.js", "module.exports = true;\n");
-      for (let at = 0; at < 9; at += 1) write(cwd, `dist/page-${String(at)}.js`, "\n");
-    }),
-    { before: installs },
-  );
+it("names in the gate's record the dependency file a fix pass wrote again and the count of its build's output, and holds the same words as one decision that no merge waits for, which the work item's view shows, names nothing that another program changed between two stages, and keeps no read once the work item is deleted (S27 and H5 of #2028)", async () => {
+  let top = "";
+  const fixing = passes((cwd) => {
+    top = cwd;
+    write(cwd, "node_modules/dep/index.js", "module.exports = true;\n");
+    for (let at = 0; at < 9; at += 1) write(cwd, `dist/page-${String(at)}.js`, "\n");
+  });
+  const proofer: NonNullable<Cut["given"]["proofer"]> = (given) => {
+    // Round 2 judges, and its session may not write: what changes meanwhile is another program's.
+    if (given.round === 2) write(top, "node_modules/dep/between.js", "\n");
+    return proofs(given);
+  };
+  const { c, worktree, runDir, starts } = await upTo({ ...fixing, given: { ...fixing.given, proofer } }, { before: installs });
   await starts();
   await rests(c);
   const says = `${RAN_IN_WORKTREE} While a stage whose session may write ran, files git ignores changed: in \`node_modules/\`, \`node_modules/dep/index.js\` changed; in \`dist/\`, 9 new. ${LIMITS}`;
@@ -58,6 +63,12 @@ it("names in the gate's record the dependency file a fix pass wrote again and th
   expect(commitsAfterMain(worktree).filter(({ subject }) => subject === "chore: record the broad gate's run").map(({ paths }) => paths)).toEqual([[`${DIRECTORY}/decisions.md`, `${DIRECTORY}/trail/gate.md`]]);
   expect(status(worktree)).toEqual([]);
   expect(await c.until(() => c.workItem(1)?.decisions?.find((each) => each.says === says))).toMatchObject({ kind: "local", by: "owlery" });
+  const kept = join(runDir, "ignored-files", "1");
+  expect(existsSync(kept)).toBe(true);
+  const loss = await c.asked({ type: "readLoss", requestId: 2, id: 1 });
+  const stamp = loss.type === "workItemLoss" ? loss.loss.stamp : "";
+  expect((await c.asked({ type: "deleteWorkItem", requestId: 3, id: 1, stamp, force: true, running: { panes: [], headless: [] } })).type).toBe("done");
+  expect(existsSync(kept)).toBe(false);
 });
 
 it("tells the crafter who is handed the check's failure which file git ignores changed (S27 of #2028)", async () => {
@@ -71,7 +82,7 @@ it("tells the crafter who is handed the check's failure which file git ignores c
     write(cwd, "fixed.txt", "fixed\n");
     return ["```aicd", `verdict: fixed ${commitAll(cwd, "fix: answer the failed check")}`, "case: test/greet.test.ts > greets", "answer: The greeting ends.", "```", ""].join("\n");
   };
-  const { c, worktree, starts } = await upTo({ ...CUTS["fix-pass"], given: { crafter } }, { before: installs, options: { gateCommand: '[ -e fixed.txt ] && exit 0; echo " FAIL  test/greet.test.ts > greets"; exit 3' } });
+  const { c, worktree, starts } = await upTo({ ...CUTS["fix-pass"], given: { crafter, proofer: (given) => (given.round < 3 ? proofs(given) : clean(given)) } }, { before: installs, options: { gateCommand: '[ -e fixed.txt ] && exit 0; echo " FAIL  test/greet.test.ts > greets"; exit 3' } });
   await starts();
   await rests(c);
   const says = `While a stage whose session may write ran, files git ignores changed: in \`node_modules/\`, \`node_modules/dep/index.js\` changed. ${LIMITS}`;
@@ -107,7 +118,9 @@ it("names what a fix pass that the daemon's end cut had changed, once the next d
     await c.until(() => (c.workItem(1)?.chain?.stages.at(-1)?.kind === "fix-pass" ? true : undefined));
     await d.close();
     if (!kept) rmSync(join(runDir, "ignored-files"), { recursive: true });
-    const next = await client(await start({ roleAdapter: noted(roles({}, { session: () => ({ id: "next", model: "fake" }) })).adapter }), cleanups);
+    // Each session has an id of its own, since no inspection is taken from a session that built.
+    let sessions = 0;
+    const next = await client(await start({ roleAdapter: noted(roles({}, { session: () => ({ id: `next-${String((sessions += 1))}`, model: "fake" }) })).adapter }), cleanups);
     await next.until(() => (next.workItem(1)?.chain?.state === "rested" ? true : undefined));
     const says = kept
       ? `While a stage whose session may write ran, files git ignores changed: in \`node_modules/\`, \`node_modules/dep/index.js\` changed. ${LIMITS}`

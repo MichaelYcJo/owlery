@@ -1,6 +1,6 @@
 // A build's daemon files outside the app's folder. A daemon outlives the app
 // and goes on reading its script, the chain command, the second thread of its
-// stop, the role bundle and the modules the build leaves outside those scripts, and an update or a
+// stop, the thread that reads the files git ignores, the role bundle and the modules the build leaves outside those scripts, and an update or a
 // person replaces the app's folder whole. So the packaged app starts its
 // daemon from a copy of those files in `builds/` of the run folder, under the
 // name of the daemon's build, and removes each copy but the one the daemon

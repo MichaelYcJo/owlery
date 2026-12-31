@@ -131,7 +131,7 @@ function acts(app: string, runDir: string, given: { answering?: Found; packaged?
 }
 
 describe("findOrStart in a packaged app", () => {
-  it("makes a whole copy of the app's build in builds/<build> of the run folder where no daemon answers and no copy stands, and starts the daemon from its script: the copy holds the script, the chain command, the second thread of a stop, the role bundle and each module the build leaves out that the app holds, as files with their sources' bytes, and no source map, no other file of dist/ and no other module", async () => {
+  it("makes a whole copy of the app's build in builds/<build> of the run folder where no daemon answers and no copy stands, and starts the daemon from its script: the copy holds the script, the chain command, the second thread of a stop, the thread that reads the files git ignores, the role bundle and each module the build leaves out that the app holds, as files with their sources' bytes, and no source map, no other file of dist/ and no other module", async () => {
     const base = folder();
     const app = standInApp(base);
     const runDir = join(base, "run");
