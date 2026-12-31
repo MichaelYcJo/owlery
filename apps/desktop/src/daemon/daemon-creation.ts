@@ -549,15 +549,19 @@ export class CreationSubject {
    * release branch (`daemon-releases.ts#ReleasesSubject`). It runs in the
    * queue of changes as a creation does, hands the issues over as `handOver`
    * does, each routing with the sentences of the release `given` names, the setup pane of each work item sized as `given` names it, starts
-   * each chain, and gives the request the work items share. It throws the
+   * each chain, and gives the request the work items share. Once its turn has
+   * come it asks `given.starts`, which throws where the repository was removed
+   * meanwhile, since the hand-over would add it to the lists again (#2194). No
+   * removal runs beside it from then on. It throws the
    * sentence of the issue it failed at, and keeps no work item then.
    */
-  async handOverFrom(socket: WebSocket, given: HandOverGiven): Promise<number> {
+  async handOverFrom(socket: WebSocket, given: HandOverGiven & { starts: () => void }): Promise<number> {
     let request: number | null = null;
     let failure: unknown = null;
     await this.queueChange({ folder: given.repo }, async (unread) => {
       try {
         if (unread !== null) throw unread;
+        given.starts();
         const stored = await this.handIssuesOver(socket, given);
         request = stored[0]?.item.request ?? null;
         for (const held of stored) this.startHandedOver(held.item.id);
