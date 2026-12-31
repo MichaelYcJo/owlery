@@ -32,13 +32,15 @@ afterEach(async () => {
 
 const clearedWork = world(() => stageWorld("cleared"));
 
-/** The steps of the sending a case holds: git's list of the remotes, before the push; the push itself, in a hook of the remote; the list of the branch's merged pull requests, between the push and the opening; and the opening. */
+/** The steps of the sending a case holds: git's read of the paths the repository ignores, before the push; the push itself, in a hook of the remote; the list of the branch's merged pull requests, between the push and the opening; and the opening. */
 type Step = "before the push" | "the push" | "before the opening" | "the opening";
+
+const kinds = (chain: Chain | null | undefined): [string, string][] | undefined => chain?.stages.map(({ kind, state }) => [kind, state]);
 
 /** A daemon on the cleared work item whose sending stops at the step given, until `release`. */
 async function holding(step: Step) {
   const built = await clearedWork.copy(cleanups);
-  const remotes = step === "before the push" ? heldGit(cleanups, built.base, 'case " $* " in *" remote ") true ;; *) false ;; esac') : null;
+  const ignored = step === "before the push" ? heldGit(cleanups, built.base, 'case " $* " in *" check-ignore --no-index "*) true ;; *) false ;; esac') : null;
   const stood = await standing(cleanups, ["Cleared work"], { world: { copy: () => Promise.resolve(built) }, roleAdapter: roles({ proofer: clean }) });
   const { c, gh, remote } = stood;
   const item = stood.workItems[0]!;
@@ -50,7 +52,7 @@ async function holding(step: Step) {
   const kind = step === "the opening" ? "create" : "merged";
   if (step === "before the opening" || step === "the opening") gh.answer(kind, { held: true });
   const creates = (): number => gh.calls().filter((call) => call[1] === "create").length;
-  const reached = (): boolean => (remotes !== null ? remotes.waiting() : step === "the push" ? existsSync(arrived) : gh.calls().some((call) => (kind === "create" ? call[1] === "create" : call.includes("merged"))));
+  const reached = (): boolean => (ignored !== null ? ignored.waiting() : step === "the push" ? existsSync(arrived) : gh.calls().some((call) => (kind === "create" ? call[1] === "create" : call.includes("merged"))));
   return {
     ...stood,
     item,
@@ -59,19 +61,18 @@ async function holding(step: Step) {
     /** The branches the remote holds, each as `<name> <commit>`. */
     pushed: (): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== ""),
     waits: () => until(() => (reached() ? true : undefined), `the sending at its step ${step}`),
-    release: () => (remotes !== null ? remotes.release() : step === "the push" ? writeFileSync(released, "") : gh.release(kind)),
+    release: () => (ignored !== null ? ignored.release() : step === "the push" ? writeFileSync(released, "") : gh.release(kind)),
     chain: (): Chain | null | undefined => c.workItem(item.id)?.chain,
     /** Starts the chain, whose one stage sends the head, and waits until that stage stands at the step. */
     async starts(): Promise<void> {
       expect(await c.startChain(item.id)).toBe("done");
       await this.waits();
+      await until(() => (kinds(this.chain())?.at(-1)?.[0] === "pull-request" ? true : undefined), "the lists with the stage");
     },
     /** Waits until the chain runs no more. */
     ended: () => until(() => (stood.d["chains"].has(item.id) ? undefined : true), "the chain's end"),
   };
 }
-
-const kinds = (chain: Chain | null | undefined): [string, string][] | undefined => chain?.stages.map(({ kind, state }) => [kind, state]);
 
 describe("the chain's stage beside a change of the route", () => {
   it.each(["before the push", "before the opening"] as const)("sends nothing after a change of the route to one that ends at the branch, made %s, commits the change and goes on at the new route with no failed stage; a branch pushed by then stays (S19)", async (step) => {
@@ -131,9 +132,10 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     on.release();
     await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
     // A chain that did not wait for the act's answer would try its stage again and again in this time.
-    const calls = on.gh.calls().length;
+    const tried = (): number => on.c.messages.filter((m) => m.type === "inbox" && kinds(m.workItems[0]?.chain)?.length === 1).length;
+    const before = tried();
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect([on.gh.calls().length - calls, on.creates(), on.chain()?.state]).toEqual([0, 0, "running"]);
+    expect([tried() - before, on.creates(), on.chain()?.state]).toEqual([0, 0, "running"]);
     goes();
     expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
     const chain = await on.c.chain(on.item.id, "rested");
