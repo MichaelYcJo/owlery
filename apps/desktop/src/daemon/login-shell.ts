@@ -68,10 +68,17 @@ export function inLoginShell(env: NodeJS.ProcessEnv, line: string, first = ""): 
   return { command: shell, args: ["-l", "-i", "-c", words], env: { [LINE_VARIABLE]: line } };
 }
 
-/** The command a person types in a terminal to see what their login shell does with a line Owlery starts in it, whose files it reads as `inLoginShell` has it read them: it prints `ok` where the shell runs the line. */
+/**
+ * The command a person types in a terminal to see whether their login shell
+ * runs a line as Owlery asks it: the shell reads the files `inLoginShell` has
+ * it read, with no terminal on its input and its output, and is replaced by
+ * another program where Owlery's line has it replaced. It prints `ok` where
+ * the shell runs the line.
+ */
 export function tryLine(shell: string): string {
   const kind = kindOf(shell);
-  return LOGIN_BY_NAME.has(kind) ? `/bin/bash -c 'exec -a -${kind} ${shell} -i -c "echo ok"'` : `${shell} -l -i -c 'echo ok'`;
+  if (LOGIN_BY_NAME.has(kind)) return `echo | /bin/bash -c 'exec -a -${kind} ${shell} -i -c "exec /bin/echo ok"' | cat`;
+  return `echo | ${shell} -l -i -c '${POSIX_SHELLS.has(kind) ? "" : "exec /bin/"}echo ok' | cat`;
 }
 
 /** How a start of the login shell ended. */

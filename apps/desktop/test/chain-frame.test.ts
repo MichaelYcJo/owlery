@@ -164,7 +164,7 @@ describe("a work item's chain", () => {
       const failures: string[] = [];
       for (const [file, says] of [
         ["alias claude='claude --api-key sk-SECRET'", "answers claude with an alias that Owlery cannot read as the path of one file, as `type claude` in a terminal shows"],
-        ["set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3", "It ended with the exit code 3. Run `/bin/zsh -l -i -c 'echo ok'` in a terminal"],
+        ["set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3", "It ended with the exit code 3. Run `echo | /bin/zsh -l -i -c 'echo ok' | cat` in a terminal"],
         // The Mac's own files put /usr/local/bin on a login shell's PATH, where a claude of the machine may stand.
         ["export PATH=/usr/bin:/bin", "claude was not found by the login shell (/bin/zsh)"],
       ] as const) {

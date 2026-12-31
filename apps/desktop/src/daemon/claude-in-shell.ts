@@ -163,7 +163,7 @@ export function refusedSays(shell: string, end: Pick<ShellEnd, "code" | "signal"
   const refused = `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
   if (end.unstarted !== null) return `${refused}: ${end.unstarted}`;
   const ended = end.signal === null ? `ended with the exit code ${String(end.code)}` : `was ended by ${end.signal}`;
-  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal. Where that does not print ok, mend the error it shows, or take out the line of the shell's files that ends the shell or starts another one in its place, such as \`exec fish\`; \`chsh\` is what makes another shell your login shell`;
+  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal: it should print ok. Where it does not, mend the error it shows, or take out the line of the shell's files that ends the shell, if only where no terminal is open, or that starts another shell, such as \`exec fish\`. To keep that other shell, make it your login shell: add its path to /etc/shells where it is not listed, then run \`chsh -s\` with that path`;
 }
 
 /** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */

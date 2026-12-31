@@ -113,7 +113,7 @@ describe("finding the user's CLI", () => {
       expect(said, line).not.toContain("sk-SECRET");
     }
     const traced = await says(homeOf("zsh", "set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3").env);
-    expect(traced).toContain("the login shell (/bin/zsh) could not run what Owlery asked it to find claude with. It ended with the exit code 3. Run `/bin/zsh -l -i -c 'echo ok'` in a terminal.");
+    expect(traced).toContain("the login shell (/bin/zsh) could not run what Owlery asked it to find claude with. It ended with the exit code 3. Run `echo | /bin/zsh -l -i -c 'echo ok' | cat` in a terminal:");
     expect(traced).not.toContain("sk-SECRET");
   });
 
