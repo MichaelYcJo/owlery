@@ -117,7 +117,8 @@ describe("a daemon of the built app that does not answer", () => {
     await asked(app, "restart-daemon");
     first.over();
     await app.click("#daemon-submit");
-    expect(await untilGone([first.pid, pane], STATE_MS), "the held daemon and its pane's process, still there").toEqual([]);
+    expect(await untilGone([first.pid], STATE_MS), "the held daemon, still there").toEqual([]);
+    expect(await untilGone([pane], STATE_MS), "its pane's process, still there").toEqual([]);
     const next = await until(() => {
       const pid = app.daemonPid();
       return pid === first.pid ? undefined : pid;
@@ -137,7 +138,8 @@ describe("a daemon of the built app that does not answer", () => {
     // A main process whose inspector holds a session waits for it at its end.
     app.leaveMain();
     await app.click("#daemon-submit");
-    expect(await untilGone([app.pid, next], APP_END_MS), "the app and its held daemon, still there").toEqual([]);
+    expect(await untilGone([next], STATE_MS), "the held daemon, still there").toEqual([]);
+    expect(await untilGone([app.pid], APP_END_MS), "the app after its daemon, still there").toEqual([]);
   }, 3 * CASE_MS);
 
   it('is named by the window of an app whose daemon is held as it starts, and "Quit Owlery Completely…" ends it and quits the app (S33)', async () => {
@@ -165,7 +167,8 @@ describe("a daemon of the built app that does not answer", () => {
     await app.until(OPEN, "the dialog before a complete quit");
     app.leaveMain();
     await app.click("#daemon-submit");
-    expect(await untilGone([app.pid, holder], APP_END_MS), "the app and its held daemon, still there").toEqual([]);
+    expect(await untilGone([holder], STATE_MS), "the held daemon, still there").toEqual([]);
+    expect(await untilGone([app.pid], APP_END_MS), "the app after its daemon, still there").toEqual([]);
   }, 2 * CASE_MS);
 });
 
