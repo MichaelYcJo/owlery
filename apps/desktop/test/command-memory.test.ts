@@ -2,23 +2,27 @@
 // A reading of a heavy command's memory on real processes
 // (`src/daemon/command-memory.ts`, issue #2226): what macOS's own
 // `footprint` gives for processes that share a block, and the end of a
-// reading that does not end by itself. Which answers count and when the
-// readings come stands in `heavy-run-memory.test.ts`. No case signals a
-// process but the stand-in a reading started.
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync } from "node:fs";
+// reading that does not end by itself; and the figure a pane's broad gate
+// hands the daemon. Which answers count and when the readings come stands in
+// `heavy-run-memory.test.ts`. No case signals a process but the stand-in a
+// reading started.
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { watchMemory } from "../src/daemon/command-memory";
-import { programStandsIn } from "./ps-stand-in";
+import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
+import { type HeavyRunTaken, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
+import { cleanups, read as textOf } from "./chain-command-cases";
+import { commandOn } from "./chain-command-run";
+import { clean, givenRound } from "./chain-roles";
+import { memoryWasRead, programStandsIn } from "./ps-stand-in";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 const MIB = 1024 * 1024;
@@ -65,5 +69,21 @@ describe("the memory of a command and what it started, read from the machine", (
     cleanups.push(() => void memory.stop());
     await until(() => (started[0]?.signalCode === "SIGKILL" ? true : undefined), "the end of the program that hung");
     expect([read, memory.stop()]).toEqual([[], null]);
+  });
+
+  it("goes to the daemon with the end of a pane's broad gate (H1)", async () => {
+    const on = await commandOn(cleanups, { gate: 'while [ -d "$HOME" ] && [ ! -e "$HOME/gate.go" ]; do sleep 0.05; done' });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(textOf(round.prompt))))]);
+    const kept: HeavyRunTaken[] = [];
+    const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(new MachineTurns({ limit: 1 }), { cores: null, kept: (run) => kept.push(run) }));
+    cleanups.push(() => server.close());
+    const read = memoryWasRead(cleanups);
+    const gate = on.run(["gate"]);
+    await until(() => (read() ? true : undefined), "a reading of the gate's memory");
+    writeFileSync(join(on.folder, "gate.go"), "");
+    expect((await gate).code).toBe(0);
+    expect(kept).toMatchObject([{ name: BROAD_GATE_NAME, exitCode: 0, peakFootprint: expect.any(Number) }]);
   });
 });

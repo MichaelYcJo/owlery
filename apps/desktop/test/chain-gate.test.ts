@@ -21,6 +21,7 @@ import { alive } from "./built-app";
 import { clean, fixes, gateRecord, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
+import { memoryWasRead } from "./ps-stand-in";
 import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
@@ -301,11 +302,12 @@ describe("the broad gate of a work item's chain", () => {
     it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended, whatever the load, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
       const load = { now: 9 };
+      const read = memoryWasRead(cleanups);
       const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [item] = stood.workItems as [(typeof stood.workItems)[number]];
       expect(await c.startChain(item.id)).toBe("done");
-      await c.until(() => (existsSync(join(out, `${basename(item.worktree)}.failed`)) ? true : undefined));
+      await c.until(() => (existsSync(join(out, `${basename(item.worktree)}.failed`)) && read() ? true : undefined));
       // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and for nothing else.
       const other = stood.d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false });
       writeFileSync(join(out, "go"), "");
@@ -333,9 +335,9 @@ describe("the broad gate of a work item's chain", () => {
       expect(folders.map(existsSync)).toEqual([false, false]);
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
       // Each run has its line in the runs' file: the first over the load it started at, and the second alone, over the load it started at too: it waited for no load.
-      // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
+      // The first run ended after a reading of its memory had come. The second may end before one does, as a loaded run met (#510), so its memory is not read here.
       expect(readHeavyRuns(stood.runDir).filter((run) => run.name === BROAD_GATE_NAME)).toMatchObject([
-        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakFootprint: expect.toSatisfy((peak: unknown) => peak === null || typeof peak === "number", "a number, or null") },
+        { workItemId: item.id, exitCode: 3, load: 9, beside: false, alone: false, peakFootprint: expect.any(Number) },
         { workItemId: item.id, exitCode: 0, load: 9, beside: false, alone: true },
       ]);
     });

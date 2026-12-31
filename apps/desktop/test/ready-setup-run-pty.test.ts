@@ -9,12 +9,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { footprintOf } from "../src/daemon/command-memory";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
 import { cleanups, client, daemon } from "./daemon-run";
-import { REFUSED, programStandsIn, psStandsIn } from "./ps-stand-in";
+import { REFUSED, memoryWasRead, psStandsIn } from "./ps-stand-in";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -66,13 +65,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
   it("runs the command in the login shell with the block of ports at `ready`, ends the shell and the job it leads in a group of its own once a command asks at `build` on the turn socket, gives that command the turn, and starts again in the next turn; the runs' file names the main checkout and no work item, and holds the memory read of the first start", async () => {
     const { made, runDir, folder, out, socket, giver, env, children, setup } = await standing();
     const told: string[] = [];
-    // What each reading of the setup's memory printed, once it ended by itself.
-    const readings: string[] = [];
-    programStandsIn("/usr/bin/footprint", cleanups, () => null, (child) => {
-      let printed = "";
-      child.stdout?.on("data", (chunk) => (printed += String(chunk)));
-      child.once("close", (code) => code === 0 && readings.push(printed));
-    });
+    const read = memoryWasRead(cleanups);
     const stop = new AbortController();
     const run = runReadySetup(setup, { giver, env, told: (state) => told.push(state), stop: stop.signal });
     let ended: ReadySetupEnd | undefined;
@@ -90,7 +83,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect([job !== shell, stands(-job), stands(-shell), stands(child)]).toEqual([true, true, true, true]);
     expect(told).toEqual(["waiting", "setting up"]);
 
-    await until(() => (readings.some((printed) => footprintOf(printed, shell) !== null) ? true : undefined), "a reading of the first start's memory");
+    await until(() => (read() ? true : undefined), "a reading of the first start's memory");
     const taken = await takeTurn(socket, { folder: made.repo, name: "test", place: "build", alone: false }, () => {});
     expect(taken.held).toBe(true);
     await until(() => (!stands(-job) && !stands(-shell) && !stands(child) ? true : undefined), "the end of the shell's group and the job's, the job's second process among it");

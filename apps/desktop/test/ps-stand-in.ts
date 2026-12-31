@@ -2,9 +2,11 @@
 // the machine, of its own process do in the program's place: a shell command
 // line, or the refusal of a sandbox, which Node throws at the call. No other
 // program's start is touched, and the program that stands in starts nothing
-// and signals nobody.
+// and signals nobody. And whether a reading of a heavy command's memory by the
+// machine's own program has come, for a case that ends the command after it.
 import { ChildProcess } from "node:child_process";
 import { vi } from "vitest";
+import { footprintOf } from "../src/daemon/command-memory";
 
 /** What a start macOS refuses throws, as inside a sandbox. */
 export const REFUSED = Object.assign(new Error("spawn EPERM"), { code: "EPERM", errno: -1, syscall: "spawn" });
@@ -39,3 +41,21 @@ export function programStandsIn(path: string, cleanups: { push(cleanup: () => vo
 
 /** `programStandsIn` for `/bin/ps`. */
 export const psStandsIn = (cleanups: { push(cleanup: () => void): unknown }, standsIn: StandsIn, begun?: (child: ChildProcess) => void): (() => number) => programStandsIn("/bin/ps", cleanups, standsIn, begun);
+
+/** Leaves each run of macOS's `footprint` this process starts as it is, and gives whether one of them has given the memory of the process it was asked for. The reader has then kept the figure, since it takes the run's end in the same turn. */
+export function memoryWasRead(cleanups: { push(cleanup: () => void): unknown }): () => boolean {
+  let read = false;
+  programStandsIn(
+    "/usr/bin/footprint",
+    cleanups,
+    () => null,
+    (child) => {
+      let printed = "";
+      child.stdout?.on("data", (chunk) => (printed += String(chunk)));
+      child.once("close", (code) => {
+        if (code === 0 && footprintOf(printed, Number(child.spawnargs.at(-1))) !== null) read = true;
+      });
+    },
+  );
+  return () => read;
+}
