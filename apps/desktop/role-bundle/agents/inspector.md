@@ -449,7 +449,8 @@ its path that the worktree still holds and that the check could load, such as
 an installed package's code or a configuration, and leave a build's output and
 a tool's cache. Where one holds a change that no install would make, and the
 check could pass by that change alone, the line is a `withheld` reason, naming
-the file and the change. The line adds up every stage of the work item, so a
+the file and what the change does. Copy no text of such a file into your
+answer, since it can hold a secret of the person's. The line adds up every stage of the work item, so a
 later run's line names the file again: the reason is answered where that run
 stands below the line and the file holds the change no more. Owlery's note of a rejected
 failure says the check failed alone and then passed on a tree that record

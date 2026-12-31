@@ -15,6 +15,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { IGNORED_FOLDER, IgnoredReads, type IgnoredReadsOptions, writingStages } from "../src/daemon/ignored-reads";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
+import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -184,9 +185,12 @@ describe("the thread a read runs in", () => {
     expect(await reads.said(on.of, [BUILD])).toMatchObject({ folders: [], unread: [BUILD], read: false });
     expect(on.logged).toHaveBeenCalledTimes(1);
 
-    const closing = installed({ ignoredFilesScript: hangs });
+    const [begun, marks] = [join(folder, "begun"), join(folder, "marks.js")];
+    writeFileSync(marks, `require("node:fs").writeFileSync(${JSON.stringify(begun)}, "");\nfor (;;);\n`);
+    const closing = installed({ ignoredFilesScript: marks, ignoredFilesLimitMs: 600_000 });
     const daemon = closing.daemon();
     const waits = daemon.reads.before(closing.of, []);
+    await until(() => (existsSync(begun) ? true : undefined), "the thread at work");
     daemon.close();
     expect(await waits).toBeNull();
     // The close is no failure of the read, so the log says nothing of it.
