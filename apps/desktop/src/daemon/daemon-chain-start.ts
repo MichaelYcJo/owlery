@@ -42,6 +42,7 @@ import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
 import { whyNoStartOver } from "./loose-records";
 import { overCommitted } from "./session-left";
+import type { CutSessionRecords } from "./cut-session-records";
 import { readRecordsPlace, rootOf } from "./records-place";
 import { earlierRecordsSays } from "./records-migration";
 import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
@@ -52,11 +53,12 @@ import { insideSays } from "./submodule-loose";
 import { type TakenBase, handedBackSays, handedUnderWay, takeBackHanded } from "./take-base";
 import { withCopyNamed } from "./chain/taken-back";
 import type { TakenBack } from "./merge-take-back";
+import { askedNoneSays } from "./merge-waits";
 import { takenBackFolder } from "./taken-back-copies";
 import { FRAME_FOLDER, PLAN_FILE, ROUTING_TRAILER } from "./chain/record-names";
 import { readPhases } from "./plan-record";
 import { type Stands, noCommitFrom, standsAt } from "./worktree-stands";
-import { withoutHold } from "./pull-request-watch";
+import { mergeChosen, withoutHold } from "./pull-request-watch";
 import { restsOnLimit } from "./usage-hold";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
@@ -67,6 +69,9 @@ export function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">,
 
 /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end, and then again after `SIGKILL`, where the options name no time (`resumeCut`). */
 const CUT_WAIT_MS = 10_000;
+
+/** Why a chain does not start for the merge of the base once the person took back the merge that was held on the base. */
+export const MERGE_TAKEN_BACK = "You took the merge of the pull request back, so Owlery merges nothing into the branch for it.";
 
 /** How often the daemon asks whether a cut stage's process group has ended. */
 const CUT_POLL_MS = 50;
@@ -118,6 +123,8 @@ export interface ChainStartUses {
   queueChange: QueueChange;
   /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
+  /** The records a cut stage's session changed, which this daemon holds from its start and puts back at the chain's (`cut-session-records.ts`). */
+  cutSessions: Pick<CutSessionRecords, "resume" | "putsBack" | "standsGiven">;
   /** Has the bring-up of a branch to its base forget the start it made of the work item's chain for a merge of the base (`daemon-bring-up.ts#BringUpSubject.forgetsStart`). */
   forgetsStart: (workItemId: number) => void;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
@@ -144,6 +151,7 @@ export class ChainStartSubject {
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
   private readonly runChain: ChainStartUses["runChain"];
+  private readonly cutSessions: ChainStartUses["cutSessions"];
   private readonly forgetsStart: ChainStartUses["forgetsStart"];
   private readonly chainBase: ChainStartUses["chainBase"];
 
@@ -161,6 +169,7 @@ export class ChainStartSubject {
     this.send = uses.send;
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
+    this.cutSessions = uses.cutSessions;
     this.forgetsStart = uses.forgetsStart;
     this.chainBase = uses.chainBase;
     // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
@@ -214,8 +223,9 @@ export class ChainStartSubject {
     return this.isClosed();
   }
 
-  /** Starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
+  /** Holds what the daemon before this one held of each cut stage's records, and starts again, through the queue of changes, each chain the daemon's end cut (`resumeCut`). The root calls it once it has built every subject. */
   resumeCuts(): void {
+    this.cutSessions.resume();
     // Each chain the daemon's end cut goes on from its records, after it finished the commit of a stage's record that the end cut, through the queue of changes, so nothing starts after a close.
     for (const id of this.cut) void this.queueChange({ workItem: id }, () => this.resumeCut(id));
   }
@@ -352,11 +362,14 @@ export class ChainStartSubject {
    * stopped on a repository a stage planted in the worktree starts by a
    * person's word alone, and a worktree a stage that the daemon's end cut
    * left is read for one (`planted-gitlinks-kept.ts#whyStartStops`): the
-   * start is refused with the sentence that names it. The person's word lets
-   * go of the record of that repository once the chain is stored `running`:
-   * what still stands is theirs, and the read after each stage that writes
-   * holds the worktree from there. A start refused at any check leaves the
-   * record, and every git it holds.
+   * start is refused with the sentence that names it. What that stage's session
+   * did to the records no role writes is put back next
+   * (`cut-session-records.ts#CutSessionRecords.putsBack`), and where it cannot
+   * be, the start is refused with why. The person's word lets go of the record
+   * of a repository a stage planted once the chain is stored `running`: what
+   * still stands is theirs, and the read after each stage that writes holds the
+   * worktree from there. A start refused at any check leaves the record, and
+   * every git it holds.
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
@@ -366,6 +379,9 @@ export class ChainStartSubject {
       const item = this.store.workItem(workItemId)?.item;
       const planted = item === undefined || this.chains.has(workItemId) ? null : await whyStartStops(this.options.runDir, item, byPerson);
       if (planted !== null) throw new StartRefused({ says: planted, ends: "person" });
+      // What a cut stage's session left in the records is put back before anything here reads them, as one it wrote for a later stage would refuse the start.
+      const unput = item === undefined || this.chains.has(workItemId) ? null : await this.cutSessions.putsBack(item);
+      if (unput !== null) throw new StartRefused({ says: unput, ends: "person" });
       // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);
       // Whether a chain runs is the first thing `whyNoChain` asks, before it waits for anything, so this is what it refuses by.
@@ -374,6 +390,10 @@ export class ChainStartSubject {
       if (why !== null) throw "waits" in why ? new StartWaits(why) : runs ? new ChainRuns(why.says) : new StartRefused(why);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      // The person can take the merge back while the bring-up reads the base and while this start waits for the turn.
+      if (takes !== null && !mergeChosen(held.item)) throw new StartRefused({ says: MERGE_TAKEN_BACK, ends: "itself" });
+      // The chain would stop over a change of the route no commit holds, and the merge waits for that commit anyway. The pull request stores the sentence, which stands past that commit until the watch's next read.
+      if (takes !== null && held.item.routeChange !== null) throw new StartRefused({ says: askedNoneSays("route"), ends: "itself" });
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       dropsStood(this.options.runDir, workItemId);
@@ -554,7 +574,8 @@ export class ChainStartSubject {
    * the first that holds: a pane of the work item runs a stage
    * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
    * merge would change under it and which the start's own reads do not see;
-   * and the start is refused as any start is (`whyNoChain`). The watch
+   * the start is refused as any start is (`whyNoChain`); and the person no
+   * longer chose the merge the base is taken for, or a change of the route waits for its commit, both read last in the start's turn (`beginChain`). The watch
    * begins no read that merges for a work item already archived, though one
    * under way at the archive can still merge, and the run's first turn stops,
    * before the merge, the chain of one that was archived meanwhile, is being
@@ -792,7 +813,10 @@ export class ChainStartSubject {
       uncommitted: uncommittedPaths,
       insideSays,
       head: worktreeHead,
-      looseRecord: ({ item }, directory, head, paths) => whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths),
+      looseRecord: async ({ item }, directory, head, paths) => {
+        const given = await this.cutSessions.standsGiven(item, paths);
+        return whyNoStartOver(this.options.runDir, item, item.worktree, relative(item.worktree, directory), head, paths.filter((path) => !given.includes(path)));
+      },
       baseReads: (held, stands) => baseReads(held.item, stands),
       recordedBase,
       chainBase: (held, directory, head, reads) => this.chainBase(held.item, directory, head, reads),

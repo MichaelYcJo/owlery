@@ -11,15 +11,16 @@
 // The settle's worktree is `release-settle-worktree.test.ts`'s, and the
 // person's commit, save and push are `hand-commit.test.ts`'s,
 // `hand-save.test.ts`'s and `hand-push.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { devNull } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { earlierReleases } from "../src/daemon/earlier-releases";
-import { CONFIG_OF_HOOKS, hookEnvironment } from "../src/daemon/git-hooks";
+import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
+import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
 import { repositoriesIn } from "../src/daemon/planted-gitlinks";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
@@ -257,7 +258,7 @@ describe("where the repository's hooks run", () => {
     expect([on.ran(), existsSync(on.worktree)]).toEqual([[], false]);
   });
 
-  it("starts every git in a linked worktree with the hooks off, whichever of the daemon's modules starts it (Scope item 1)", async () => {
+  it("starts every git in a linked worktree with the hooks off, but for the git of an act that keeps them, and with no program that watches the files, whichever of the daemon's modules starts it (Scope items 1 and 8)", async () => {
     const made = clone();
     const on = linked(made);
     write(on.worktree, RECORD, "# Routing\n");
@@ -272,22 +273,31 @@ describe("where the repository's hooks run", () => {
       "record-at-commit.ts": () => filesUnderThreads(on.worktree, "HEAD", new AbortController().signal),
       "worktree-repository.ts": () => repositoryOfSync(on.worktree),
     };
+    const keeps: typeof starts = {
+      "hand-commit.ts": () => commitStaged(on.worktree, "from the window"),
+      "commit-sending.ts": async () => pushCommit({ cwd: on.worktree, env: { ...process.env } as Record<string, string>, limitMs: 60_000 }, "origin", "HEAD", "sent"),
+    };
+    write(on.worktree, "staged.md", "staged\n");
+    git(on.worktree, "add", "staged.md");
+    git(on.repo, "config", "core.fsmonitor", "./scripts/watch");
     const bin = join(on.base, "bin");
     const log = join(on.base, "starts.txt");
     mkdirSync(bin);
     const path = process.env.PATH ?? "";
     // The rule's own read of the configuration runs with the hooks as they stand, and starts none.
-    standIn(join(bin, "git"), `export PATH='${path}'\ncase "$*" in '${CONFIG_OF_HOOKS.join(" ")}') ;; *) [ "$(git config core.hooksPath)" = /dev/null ] && echo off >> '${log}' || echo "on: $*" >> '${log}' ;; esac\nexec git "$@"`);
+    standIn(join(bin, "git"), `export PATH='${path}'\ncase "$*" in '${CONFIG_OF_HOOKS.join(" ")}') ;; *) echo "hooks $([ "$(git config core.hooksPath)" = /dev/null ] && echo off || echo on), watch $(git config core.fsmonitor)" >> '${log}' ;; esac\nexec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     const seen: Record<string, string[]> = {};
-    for (const [module, start] of Object.entries(starts)) {
+    for (const [module, start] of Object.entries({ ...starts, ...keeps })) {
       rmSync(log, { force: true });
       await start();
       if (!existsSync(log)) throw new Error(`${module} started no git`);
       seen[module] = [...new Set(readFileSync(log, "utf8").trim().split("\n"))];
     }
-    expect(seen).toEqual(Object.fromEntries(Object.keys(starts).map((module) => [module, ["off"]])));
+    const kept = Object.keys(keeps).map((module) => [module, seen[module]?.filter((git) => git !== "hooks off, watch false")]);
+    expect(Object.fromEntries(kept)).toEqual({ "hand-commit.ts": ["hooks on, watch false"], "commit-sending.ts": ["hooks on, watch false"] });
+    expect(Object.fromEntries(Object.keys(starts).map((module) => [module, seen[module]]))).toEqual(Object.fromEntries(Object.keys(starts).map((module) => [module, ["hooks off, watch false"]])));
   });
 });
 
@@ -479,6 +489,22 @@ describe("the names of the hooks the configuration names", () => {
     expect(on.ran()).toEqual(["late"]);
   });
 
+  it("are read again once a file changed that the configuration includes by a `..` after a link, which git reads from where the link leads (#2207)", async () => {
+    const on = item();
+    mkdirSync(join(on.repo, "tools", "git"), { recursive: true });
+    symlinkSync("../tools/git", join(on.repo, ".git", "team"));
+    write(on.repo, "tools/included", "");
+    git(on.repo, "config", "include.path", "team/../included");
+    await settled();
+    await commits(on.worktree);
+    await commits(on.worktree);
+    write(on.repo, "tools/included", `[hook "late"]\n\tevent = pre-commit\n\tcommand = "${on.notes("late")}; true"\n`);
+    await commits(on.worktree);
+    expect(on.ran()).toEqual([]);
+    git(on.worktree, "commit", "--quiet", "--allow-empty", "-m", "by hand");
+    expect(on.ran()).toEqual(["late"]);
+  });
+
   it("are read for each environment of its own, so a hook of the settings one names is off in it", async () => {
     const on = item();
     const global = join(on.base, "global");
@@ -524,5 +550,59 @@ describe("the names of the hooks the configuration names", () => {
     expect(await ending).toMatchObject({ code: null, ended: "git commit was ended as Owlery's daemon closed" });
     expect(await held.ended()).toBe(2);
     expect(readFileSync(asked, "utf8")).toBe("config\nconfig\n");
+  });
+});
+
+describe("the files a repository's configuration comes from", () => {
+  it("are each file it includes in one of its worktrees, whether or not it stands, its condition holds or another included file names it, and the files of a worktree's own configuration, past one that git cannot read (S48 of #314)", async () => {
+    const on = item();
+    const common = join(on.repo, ".git");
+    const own = join(common, "worktrees", "item");
+    const other = join(on.base, "other");
+    git(on.repo, "worktree", "add", "--quiet", "--detach", other);
+    const home = join(on.base, "home");
+    write(home, ".gitconfig", `[include]\n\tpath = ~/of-the-home\n[includeIf "onbranch:elsewhere"]\n\tpath = ${join(common, "by-the-person")}\n`);
+    git(on.repo, "config", "include.path", "stands");
+    git(on.repo, "config", "includeIf.gitdir:**/worktrees/other.path", "for-the-other");
+    write(common, "stands", "[include]\n\tpath = team/none\n[user]\n\tname = Team\n");
+    write(common, "for-the-other", "[include]\n\tpath = deep\n");
+    write(common, "deep", "[include\n");
+    write(common, "worktrees/other/config.worktree", "[include]\n\tpath = of-the-other\n");
+    const { GIT_CONFIG_GLOBAL: _, ...env } = process.env;
+    const files = await configurationSources(on.worktree, { ...env, HOME: home });
+    const real = (path: string): string => join(realpathSync(on.repo), ".git", path);
+    expect(files.sort()).toEqual([
+      join(home, ".gitconfig"),
+      join(home, "of-the-home"),
+      join(common, "by-the-person"),
+      ...["config", "stands", "team/none", "for-the-other", "deep", "config.worktree", "worktrees/item/config.worktree", "worktrees/other/config.worktree", "worktrees/other/of-the-other"].map(real),
+    ].sort());
+    expect(existsSync(join(own, "config.worktree"))).toBe(false);
+  });
+
+  it("are one whose path git alone can read only where git reads a setting from it in the folder, where git names it (#2207)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    write(common, "read", "[owl]\n\tis = here\n");
+    write(common, "holds-none", "");
+    write(common, "holds-not", "[owl]\n\tis = elsewhere\n");
+    const prefixed = (name: string): string => `%(prefix)/${"../".repeat(12)}${join(common, name).slice(1)}`;
+    for (const name of ["read", "holds-none", "none"]) git(on.repo, "config", "--add", "include.path", prefixed(name));
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", prefixed("holds-not"));
+    const files = await configurationSources(on.worktree);
+    expect(files.map((file) => resolve(file)).filter((file) => file.startsWith(common))).toEqual(["config", "read", "config.worktree", "worktrees/item/config.worktree"].map((name) => join(common, name)));
+  });
+
+  it("are named as git finds them, with a `..` after a link left to the system, and end where files include each other by one (#2207)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    git(on.repo, "config", "include.path", "team/../here");
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", "round");
+    symlinkSync(".", join(common, "team"));
+    write(on.repo, "here", "[include]\n\tpath = beside\n[owl]\n\tis = here\n");
+    write(common, "round", "[include]\n\tpath = ../.git/round\n");
+    const files = await configurationSources(on.worktree);
+    const ofTheRepository = files.filter((file) => file.startsWith(common));
+    expect(ofTheRepository).toEqual(["config", "team/../here", "team/../beside", "round", "config.worktree", "worktrees/item/config.worktree", "../.git/round"].map((name) => `${common}/${name}`));
   });
 });

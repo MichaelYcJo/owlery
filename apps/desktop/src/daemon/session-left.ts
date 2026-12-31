@@ -1,17 +1,22 @@
 // What a stage's session left in the work item's records and Owlery has not
-// given back yet, and what waits for it (#2037). Two states hold it. Where
+// given back yet, and what waits for it (#2037). Three states hold it. Where
 // Owlery put nothing back as the stage ended, since the worktree stood
 // elsewhere than on the work item's branch or a record could not be put back,
 // the stored stage says so (`ChainStage.recordsLeft`) until the chain's next
-// start has looked at the records (`cut-commit.ts#finishCut`). Where a commit
+// start has looked at the records (`cut-commit.ts#finishCut`). So does a stage
+// that the daemon's end cut, from the next daemon's start until what its
+// session changed is put back and told (`cut-session-records.ts`), before a
+// merge too. Where a commit
 // of Owlery's that gives a record back is kept (`stage-commit-kept.ts`), the
 // worktree can hold that record as the session committed it, once a person
 // took Owlery's text out of it again. A word of the person's committed over
 // either text would make it theirs, so the word, the change of the route and a
 // merge ask here first (`daemon-word.ts`, `daemon-route.ts`,
 // `cut-stage-files.ts`). The chain's next start gives the worktree Owlery's
-// text of such a record first (`givesWorktree`), and so does the act that tells
-// what a stage left once the work merged, after which no start comes.
+// text of such a record first (`givesWorktree`), and so do each look at what a
+// cut stage's session left (`cut-session-records.ts`), whose commit takes the
+// record as the worktree holds it, and the act that tells what a stage left once
+// the work merged, after which no start comes.
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { Chain, ChainStage } from "../shared/protocol-chain";

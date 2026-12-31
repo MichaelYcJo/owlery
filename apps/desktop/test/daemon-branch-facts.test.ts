@@ -127,7 +127,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     writeFileSync(join(s.worktree, DIRECTORY, RECORD_FILE), withDecision("", decided("Not committed.")));
     const watched = watchedGit(s.base);
     expect(await factsNow(c, s.id)).toEqual(s.stood);
-    // The facts cost no read. The one there is asks whether HEAD's routing names the branch (`daemon-word.ts#WordSubject.readOwed`), which this daemon, started with the folder gone, had not asked yet.
+    // The facts cost no read. The one there is asks whether HEAD's routing names the branch (`owed-reads.ts#OwedReads.read`), which this daemon, started with the folder gone, had not asked yet.
     expect(watched.noted().filter((line) => /\b(show|cat-file|log|rev-list|diff-tree)\b/u.test(line))).toEqual([pastSettings(namingPointers(["show", `HEAD:${DIRECTORY}/routing.md`])).join(" ")]);
     watched.stop();
     expect(itemOf(newest(c), s.id)?.decisions).toMatchObject([{ says: "Not committed." }]);

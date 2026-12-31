@@ -97,8 +97,9 @@ describe("the stage a pane's session runs", () => {
     const on = await stagesOn(["Ended work", "Other work"], { apart: true, endWaitMs: 200 });
     const [a, b] = on.workItems as [(typeof on.workItems)[number], (typeof on.workItems)[number]];
     const other = await on.opened(b.id);
-    // The pane's process ignores the signal that ends it, says so, and exits by itself after a moment.
-    on.pane.command = "trap '' HUP; echo deaf; sleep 3";
+    // The pane's process ignores the signal that ends it, says so, and exits by itself once the case lets it.
+    const exits = join(on.made.base, "exits");
+    on.pane.command = `trap '' HUP; echo deaf; while [ ! -e '${exits}' ] && [ -d '${on.made.base}' ]; do sleep 0.05; done`;
     const deaf = await on.opened(a.id);
     await on.c.until(() => (on.c.messages.some((m) => m.type === "output" && m.id === deaf && m.data.includes("deaf")) ? true : undefined));
     // A stage told before the daemon ends the pane: the end drops it, and sends the lists that say so.
@@ -125,6 +126,7 @@ describe("the stage a pane's session runs", () => {
     on.d.stageTold({ is: "stage", folder: b.worktree, pane: other, kind: "fix-pass", round: 1, model: null });
     await on.carried(b.id, (stage) => stage?.kind === "fix-pass");
     expect(on.c.workItem(a.id)?.recorded?.rounds).toBe(0);
+    writeFileSync(exits, "");
     await on.c.message("exit", (m) => m.id === deaf);
   });
 

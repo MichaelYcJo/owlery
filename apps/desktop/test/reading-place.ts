@@ -1,6 +1,6 @@
-// The place a person reads at in the column of a work item's view, for the
-// built-app cases that hold that a drawing of the view keeps it (issues #2094
-// and #2137). Rows can come in above what the person reads, as the facts
+// The place a person reads at in a part of the window that scrolls, the column
+// of a work item's view where a case names no other, for the built-app cases
+// that hold that a drawing keeps it (issues #2094 and #2137). Rows can come in above what the person reads, as the facts
 // "Workflow" and "Inspector module" do once the daemon has read the branch,
 // which a slow machine does after the view opened. Chromium's scroll anchoring
 // then moves the column's scrolled distance by the rows' height, so the text in
@@ -48,17 +48,21 @@ export async function letRowsIn(app: BuiltApp): Promise<void> {
   await app.until(ROWS, "the view with the rows that came in above the reader's place");
 }
 
-/** A text of the column as a person reads it: its words, and how far its top stands below the window's, in CSS pixels. */
+/** The column of a work item's view. */
+const VIEW = "#view-scroll";
+
+/** A text of a column as a person reads it: its words, and how far its top stands below the window's, in CSS pixels, with the selector of the column. */
 interface Reading {
   words: string;
   top: number;
+  column: string;
 }
 
 /** Each text the column holds that is drawn, in the page's order, with whether it stands wholly in sight. The column's frame is past, so a scroll the page's own layout asks for has been made. */
-const texts = async (app: BuiltApp): Promise<(Reading & { inSight: boolean })[]> => {
+const texts = async (app: BuiltApp, selector: string): Promise<(Omit<Reading, "column"> & { inSight: boolean })[]> => {
   await app.evaluate(FRAMES_PAST);
   return app.evaluate(`(() => {
-    const column = document.getElementById("view-scroll");
+    const column = document.querySelector(${JSON.stringify(selector)});
     const sight = column.getBoundingClientRect();
     const walker = document.createTreeWalker(column, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -72,17 +76,17 @@ const texts = async (app: BuiltApp): Promise<(Reading & { inSight: boolean })[]>
   })()`);
 };
 
-/** What the person reads in the column: the first text wholly in sight whose words the column holds once, so a drawing of the view can be asked where the same text stands. */
-export async function readingNow(app: BuiltApp): Promise<Reading> {
-  const all = await texts(app);
+/** What the person reads in the column that the selector `column` finds, the view's where the case names none: the first text wholly in sight whose words the column holds once, so a drawing of the view can be asked where the same text stands. */
+export async function readingNow(app: BuiltApp, column = VIEW): Promise<Reading> {
+  const all = await texts(app, column);
   const [first] = all.filter(({ words, inSight }) => inSight && all.filter((each) => each.words === words).length === 1);
-  if (first === undefined) throw new Error("no text that the column holds once stands wholly in sight");
-  return { words: first.words, top: first.top };
+  if (first === undefined) throw new Error(`no text that ${column} holds once stands wholly in sight in it`);
+  return { words: first.words, top: first.top, column };
 }
 
 /** Asserts that what the person read stands where it stood, or has moved by less than a person sees. */
 export async function expectInPlace(app: BuiltApp, read: Reading, when: string): Promise<void> {
-  const now = (await texts(app)).filter(({ words }) => words === read.words).map(({ top }) => top);
+  const now = (await texts(app, read.column)).filter(({ words }) => words === read.words).map(({ top }) => top);
   expect(now, `${when}, the text "${read.words}" stands once in the column`).toHaveLength(1);
   expect(Math.abs((now[0] ?? NaN) - read.top), `${when}, how far the text "${read.words}" moved from ${String(read.top)} px`).toBeLessThan(IN_PLACE_PX);
 }

@@ -318,7 +318,7 @@ describe("the broad gate's record as the standing reads it", () => {
     const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
     writeFileSync(file, unread);
     commitAll(repo, "docs: note the gate");
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 7 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 9 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
     expect([readFileSync(file, "utf8"), status(repo)]).toEqual([unread, []]);
 
     writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main]]));
@@ -339,7 +339,7 @@ describe("the broad gate's record as the standing reads it", () => {
     writeFileSync(file, `${gateRecord(NAME, [[at, main]])}${failed}`);
     commitAll(repo, "chore: record the plugin's gate run");
     const says = (what: string, line: number, files: string): string => `${what} in ${GATE}, at line ${String(line)}, failed on ${at} in ${files}, which its block records as failing at the base too; Owlery takes no such run as a pass, so the person decides whether the check runs again`;
-    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the broad gate's newest run", 7, "`a/x.test.ts`, `a/y.test.ts`")));
+    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the broad gate's newest run", 9, "`a/x.test.ts`, `a/y.test.ts`")));
 
     writeFileSync(file, `${gateRecord(NAME, [[at, main]])}${failed}${block()}`);
     commitAll(repo, "chore: record the broad gate's run");
@@ -347,7 +347,7 @@ describe("the broad gate's record as the standing reads it", () => {
 
     appendFileSync(file, block("on-base: `a/x.test.ts`", "check: lint"));
     commitAll(repo, "chore: record the plugin's run of lint");
-    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the newest run of the check lint", 18, "`a/x.test.ts`")));
+    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the newest run of the check lint", 20, "`a/x.test.ts`")));
   });
 });
 

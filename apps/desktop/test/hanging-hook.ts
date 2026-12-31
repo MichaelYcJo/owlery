@@ -4,6 +4,9 @@
 // hook of git's rename, removal and making of a branch
 // (`src/daemon/config-turns.ts`), which git calls at each phase of each
 // change of a ref, so a case picks the point git is ended at (`hangingHook`).
+// A git of Owlery's in a linked worktree starts no file system monitor
+// (`src/daemon/git-programs.ts`), so a case that holds one there names a
+// filter (`hangingFilter`).
 // Where Owlery takes back a worktree or a branch no hook runs, and neither does
 // one at a git of Owlery's in a linked worktree (`src/daemon/git-hooks.ts`), so a `git` before the real one
 // on the path refuses such a command or hangs after it (`gitThat`), and one
@@ -11,9 +14,9 @@
 // (`switchThat`).
 // Each program that hangs writes its process id, and its cleanup ends each
 // that still runs, so a case that failed before git was ended leaves none.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { runs } from "./repositories";
+import { git, runs } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -55,6 +58,22 @@ export function hangingProgram(cleanups: (() => Promise<void> | void)[], file: s
  */
 export function hangingHook(cleanups: (() => Promise<void> | void)[], repo: string, when: string, body = ":"): Hanging {
   return hangingProgram(cleanups, join(repo, ".git", "hooks", "reference-transaction"), join(repo, ".git", "hung-hooks.txt"), { when, body: `refs=$(cat)\n${body}` });
+}
+
+/**
+ * Names a clean filter in the repository that hangs, as `hangingProgram`
+ * states, at each git that reads what changed in the linked worktree, until
+ * `gone` takes it out of the configuration. Git asks it of the worktree's
+ * `README.md`, whose time this moves, so git has to read the file. The filter
+ * starts in the main checkout, and does `body` in the worktree.
+ */
+export function hangingFilter(cleanups: (() => Promise<void> | void)[], { repo, base }: { repo: string; base: string }, worktree: string, { when = "true", body = "cat" } = {}): Hanging & { gone: () => void } {
+  const file = join(base, "filter");
+  const made = hangingProgram(cleanups, file, join(base, "hung.txt"), { when, body: `cd '${worktree}'; ${body}` });
+  appendFileSync(join(repo, ".git", "info", "attributes"), "README.md filter=held\n");
+  git(repo, "config", "filter.held.clean", file);
+  utimesSync(join(worktree, "README.md"), 1, 1);
+  return { ...made, gone: () => void git(repo, "config", "--remove-section", "filter.held") };
 }
 
 /**

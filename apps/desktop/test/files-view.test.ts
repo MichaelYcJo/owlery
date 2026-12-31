@@ -25,12 +25,12 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { KEYS } from "./built-app-presses";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -198,6 +198,7 @@ describe("the Files tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
     // The setup opened this view with the page's `send` already wrapped, so the reads below hold those of its opening; the press only keeps the view in front, and the sidebar ignores it while that view is open.

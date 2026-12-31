@@ -124,6 +124,12 @@ async function refuseUnsent(worktree: string, from: string, head: string, baseBr
   if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
 }
 
+/** Whether the clone's branch still holds the commit, read right before a push, since the person can amend the branch while git and GitHub answer. */
+async function stillHeld(worktree: string, branch: string, commit: string): Promise<boolean> {
+  const stands = await branchHead(worktree, branch);
+  return stands !== null && (await holdsCommit(worktree, stands, commit));
+}
+
 /**
  * Sends the head and its pull request. It refuses a head where a commit of
  * the branch after `from` adds or changes a path the repository's ignore
@@ -133,7 +139,9 @@ async function refuseUnsent(worktree: string, from: string, head: string, baseBr
  * told (`github.ts#pushTarget`). It then composes the body and reads the
  * branch the remote holds the work item's branch under by the rule the
  * Changes tab's push reads too (`push-name.ts#pushName`), which may list that
- * branch's open pull requests before the push. It pushes the
+ * branch's open pull requests before the push. Where the branch then holds
+ * the head no more, as one the person amended meanwhile, it pushes nothing.
+ * It pushes the
  * head by its id to that branch with the person's git, writes it as the local
  * branch's upstream where the repository's `config` does not name it yet
  * (`github.ts#writeUpstream`), at once, or, where the upstream names another
@@ -169,6 +177,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const { name: sentTo, upstream, pruned, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, earlier: sending.earlier, cli: () => cli });
   // An upstream of another name whose merged pull requests are asked for, one the clone pruned among them, is written over only right before the pull request is opened or tied, so a sending that fails before then leaves the next one that name to ask for.
   const renames = upstream !== sentTo || pruned !== null;
+  if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
   if (renames) await pushCommit(cli, target.remote, head, sentTo);
   else await pushBranch(cli, target.remote, branch, head, sentTo);
   // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
@@ -265,7 +274,7 @@ export async function followCleared(given: { cli: GitHubCli; worktree: string; b
   return { listed: 1, branch };
 }
 
-/** How a send of marks ended: they stand on GitHub with the body written for them; they stand there and the body was not written, with why; or the branch held the commit no more, or something the caller names kept the push back, and nothing was sent. */
+/** How a send of marks ended: they stand on GitHub with the body written for them; they stand there and the body was not written, with why; or the branch held the commit no more or another `routing.md`, or something the caller names kept the push back, and nothing was sent. */
 export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } | { is: "moved" } | { is: "in-the-way"; by: W };
 
 /**
@@ -284,12 +293,16 @@ export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } 
  * The body is composed before the push, so one Owlery cannot write into keeps
  * the push back, and again after it from what GitHub then holds, so an edit
  * the person made meanwhile stays. A commit the branch `local` of the clone
- * holds no more, as one the person amended meanwhile, is not pushed, while one
- * that landed after it leaves the push as it is. `inTheWay` is asked with nothing awaited between it and the
+ * holds no more, as one the person amended meanwhile, is not pushed. Nor is
+ * one after which the branch took another text of `routing`, the path of the
+ * work item's `routing.md` from the worktree's top: the caller judged the
+ * routing at `head`, and a change of the route whose commit has landed waits
+ * no more, so `inTheWay` cannot say it. Any other commit that landed after it
+ * leaves the push as it is. `inTheWay` is asked with nothing awaited between it and the
  * push. It throws, with the second half of a sentence, where a step before the
  * push or the push itself fails.
  */
-export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
+export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; routing: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
   const { cli, worktree, at, head } = given;
   await refuseUnsent(worktree, given.from, head, given.baseBranch);
   const { branch, listed } = await followedOn(cli, given.branches, given.url);
@@ -304,6 +317,7 @@ export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; br
   if (there !== at && there !== head) throw new Error(there === null ? `${remote} holds no branch ${branch} now` : `the branch ${branch} on ${remote} moved to ${there.slice(0, 7)}, and Owlery forces no push`);
   const stands = await branchHead(worktree, given.local);
   if (stands === null || !(await holdsCommit(worktree, stands, head))) return { is: "moved" };
+  if (stands !== head && (await fileAt(worktree, stands, given.routing)) !== (await fileAt(worktree, head, given.routing))) return { is: "moved" };
   const by = given.inTheWay();
   if (by !== null) return { is: "in-the-way", by };
   if (there !== head) await pushCommit(cli, remote, head, branch);

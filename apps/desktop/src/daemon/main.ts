@@ -19,6 +19,7 @@ import { eventsTo, HookServer, hookSettings, paneCommands, setupPaneCommand, wri
 import { carriedIn, writePaneChain, writeRunner } from "./pane-chain";
 import { Daemon } from "./daemon";
 import { buildOf, readDiscovery, readyOf, writeDiscovery } from "./discovery";
+import { startersIn } from "./git-programs";
 import { holdAwakeFor, wakeDisplayFor } from "./keep-awake";
 import { type MachineReader, readMachine, turnReading } from "./machine";
 import { startHeldStop } from "./held-stop";
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
   // work item's workflow again, as it reads the bundle's documents (./workflow).
   if (process.argv[1] !== undefined) loadWorkflow(join(dirname(process.argv[1]), "bundle"));
   // Owlery's own directory, readable by the user alone, holds the file whose lock this daemon takes, the hook socket, the
-  // settings files passed to `claude`, the discovery file, the repositories with their work items, the last look, the heavy decisions the person read, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
+  // settings files passed to `claude`, the discovery file, the repositories with their work items, the last look, the heavy decisions the person read, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the scripts git starts a signing program by, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
   // ~/.claude is never written.
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   // Taken before this daemon writes any other file there, and kept until its process ends, so a daemon that finds the folder held leaves the
@@ -69,6 +70,8 @@ async function main(): Promise<void> {
   const token = randomBytes(32).toString("hex");
   // The build of the script this process runs, taken once, before the daemon listens. The app compares it with the script it would start.
   const build = process.argv[1] === undefined ? undefined : buildOf(process.argv[1]);
+  // Git starts the program that signs by a script of Owlery's in this folder, at a git in a linked worktree (./git-programs).
+  startersIn(runDir);
   const hookSettingsFile = writeHookSettings(runDir);
   // Beside it, the settings a Claude Code pane takes where the daemon read the person's own status line: the hooks and Owlery's status line command (./adapters/claude-status-line).
   const statusLineFile = writeStatusLineSettings(runDir, hookSettings());
@@ -131,6 +134,8 @@ async function main(): Promise<void> {
     // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
     // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
+    // The files git ignores in a worktree are read in a thread of their own, so no window waits on it.
+    ...(beside === undefined ? {} : { ignoredFilesScript: join(beside, "ignored-files.js") }),
     // Each repository's draft releases, and the runs at its tags, are read through the person's `gh` while a window is connected, for the inbox's group of them.
     draftReleases: true,
     // Each repository's kept records of the suite's failed runs are read while a window is connected, for the inbox's group of the cases that fail on this machine.

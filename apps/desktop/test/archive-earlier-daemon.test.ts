@@ -15,8 +15,8 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alive, BuiltApp, untilGone } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { alive, atRestAfterFailure, BuiltApp, untilGone } from "./built-app";
 import { until } from "./waits";
 import { LOGIN, PROJECT } from "./view-fixtures";
 
@@ -34,6 +34,7 @@ describe("an archive through a daemon of an earlier build, in the built app", ()
     }
     if (dir) rmSync(dir, { recursive: true, force: true });
   }, 60_000);
+  afterEach(...atRestAfterFailure(() => app));
 
   let folder = "";
   /** Each message the stand-in received, in order. */

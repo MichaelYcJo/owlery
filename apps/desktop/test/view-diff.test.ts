@@ -67,6 +67,13 @@ describe("the Changes tab's source and bar", () => {
     expect(says(["sub"], null)).toBe(says(undefined, null));
   });
 
+  it("says after what the unstaged changes are read between that a filter failed, what that does to the list, what to do, and the first and the last line of git's words (#314)", () => {
+    const says = (filterFailed?: string) => sourceSays({ source: { kind: "unstaged" }, sides: { from: "index", to: "worktree" }, turn: null, ...(filterFailed === undefined ? {} : { filterFailed }) }, LOGIN, NOW);
+    const filter = "A filter failed, a program that converts some files when git stores them. Those files are compared as they stand on disk, so a file can be listed though it did not change, and none of them can be staged. Install the program, or write its full path in git's configuration. Git says:";
+    expect(says("sh: owl: command not found\nerror: external filter 'owl %f' failed 127\nfatal: a.md: clean filter 'f' failed")).toBe(`${says()} ${filter} sh: owl: command not found ... fatal: a.md: clean filter 'f' failed`);
+    expect(says("fatal: a.md: clean filter 'f' failed")).toBe(`${says()} ${filter} fatal: a.md: clean filter 'f' failed`);
+  });
+
   it("says apart from the files and their lines how many submodules changed inside and how many were not looked inside (W3)", () => {
     const at = (submodule: "changed" | "unread"): DiffFileEntry => ({ path: submodule, status: "modified", binary: false, added: null, removed: null, submodule });
     expect(filesSays([{ path: "a.ts", status: "modified", binary: false, added: 3, removed: 1 }, at("changed"), at("unread")])).toBe("1 file, +3 −1, 1 submodule changed inside, 1 submodule not looked inside");

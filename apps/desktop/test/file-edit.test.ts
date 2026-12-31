@@ -16,13 +16,14 @@
 // of its turn, by handing the daemon the hook's events, as the hook's own
 // command does. The last case deletes the work item.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, type TestContext } from "vitest";
+import { UNSAVED_EDITS_FOLDER } from "../src/daemon/unsaved-edits";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { commitInspection } from "./chain-roles";
 import { RECEIVER } from "./korean-pane";
@@ -67,10 +68,34 @@ describe("the edit of a file in the Files tab in the built app", () => {
     execFileSync("/usr/bin/nc", ["-U", "-w", "2", "hooks.sock"], { cwd: join(app.userData, "run"), input: `${String(pane)}\n${JSON.stringify({ hook_event_name: hook })}` });
   };
 
+  /** Puts the Files tab of the work item's view in front, from any screen. */
+  const viewFiles = async (): Promise<void> => {
+    await app.click(line());
+    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view with its Files tab");
+    await app.click("#place-tabs .tab.files .label");
+    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the worktree's top listed");
+  };
+
+  /** Notes each save the page sends from here on, in `window.saves` and `window.order`, until the page loads anew. */
+  const noteSaves = (): Promise<unknown> =>
+    app.evaluate(`(() => { window.saves = 0; window.order = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { if (JSON.parse(data).type === "saveWorktreeFile") { window.saves += 1; window.order.push("save"); } } catch {} send.call(this, data); }; })()`);
+
   /** Opens a file of the worktree from the Files tab's tree, at its top folder, and waits for its text drawn. */
   const open = async (path: string): Promise<void> => {
     await app.click(`#files .tree-row[data-path="${path}"]`);
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("${CONTENT} .cm-line")`, `${path} drawn`);
+  };
+
+  /** Commits `text` as the file at `path`, as the case before the one that calls it does where it passes. */
+  const commits = (path: string, text: string, message = "chore: the text a later case starts from"): void => {
+    writeFileSync(join(item.worktree, path), text);
+    git(item.worktree, "commit", "--quiet", "--allow-empty", "-m", message, "--", path);
+  };
+  /** Opens a file at the text a case before this one leaves in it, which this commits itself where that case failed before it did. */
+  const openAs = async (path: string, text: string): Promise<void> => {
+    if (readFileSync(join(item.worktree, path), "utf8") !== text) commits(path, text);
+    await open(path);
+    await app.until(`[...document.querySelectorAll("${CONTENT} .cm-line")].map((each) => each.textContent).join("\\n") === ${JSON.stringify(text.trimEnd().replaceAll("\r", ""))}`, `${path} drawn with the text the case starts from`);
   };
 
   /** Presses a file of the worktree's top in the tree while another file holds an unsaved edit, presses "Discard" in the dialog that asks, and waits for the file's text drawn. */
@@ -194,12 +219,8 @@ describe("the edit of a file in the Files tab in the built app", () => {
     commitInspection(item.worktree, { workItem: RECORDS, branch: item.branch ?? "", base: item.baseCommit ?? "" });
     writeFileSync(join(item.worktree, ".env"), "SECRET=one\n");
     await app.until(`document.querySelector('${line()} .mark[data-inspection="cleared"]')`, "the work item's inspection cleared");
-    await app.click(line());
-    await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the view with its Files tab");
-    await app.click("#place-tabs .tab.files .label");
-    await app.until(`document.querySelector('#files .tree-row[data-path="notes.txt"]')`, "the worktree's top listed");
-    // Each save the page sends from here on is noted.
-    await app.evaluate(`(() => { window.saves = 0; window.order = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { if (JSON.parse(data).type === "saveWorktreeFile") { window.saves += 1; window.order.push("save"); } } catch {} send.call(this, data); }; })()`);
+    await viewFiles();
+    await noteSaves();
   }, 180_000);
 
   afterAll(async () => {
@@ -207,6 +228,14 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  // The cases start from the tree of the Files tab in a page that notes its saves, over a free work item whose commits no hook refuses.
+  const start = async (): Promise<void> => {
+    hook("pre-commit", null);
+    feed("Stop");
+    await viewFiles();
+    await noteSaves();
+  };
+  afterEach(...atRestAfterFailure(() => app, start));
 
   it("takes typing, undo and redo in a file of a free work item, takes copy, cut and paste, marks the head and the tab unsaved until the text is the text read again, and lets Tab leave the drawing (E1)", async () => {
     await open("notes.txt");
@@ -311,7 +340,12 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("saves a tracked file at ⌘↩ with the message ⌘S moved the keyboard to, as one commit of that path alone with the person's identity and no trailer, which lapses the inspection and offers a new one in the file's head and at the view's foot (E4, Done when 1 and 2)", async () => {
-    // The edit the case before left stands unsaved; ⌘S with no message moves the keyboard to the field.
+    // The edit the case before left stands unsaved, or, where that case failed and the hook let it go, one this case types; ⌘S with no message moves the keyboard to the field.
+    if (!(await head()).unsaved) {
+      await open("notes.txt");
+      await caretAtEnd("the first line");
+      await app.type(CONTENT, " once");
+    }
     await app.click(`${CONTENT} .cm-line`);
     await app.key(CONTENT, COMMAND.s);
     await app.until(`document.activeElement === document.querySelector("${FIELD}")`, "the keyboard in the message field");
@@ -336,7 +370,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("keeps a marked line marked where typing moves it, in a file opened at a line from the Changes tab (E1)", async () => {
-    await app.evaluate(`[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "fix: the first line").click()`);
+    // The commit the case before made, or, where that case failed before it, one of this case.
+    if (git(item.worktree, "log", "--format=%s", "--grep=^fix: the first line$").trim() === "") commits("notes.txt", "the first line once\na second line\na third line\n", "fix: the first line");
+    const commit = `[...document.querySelectorAll("#view-detail section.commits .commit > .open")].find((open) => open.querySelector(".subject").textContent === "fix: the first line")`;
+    await app.until(`${commit} !== undefined`, "the commit of the first line in the view");
+    await app.evaluate(`${commit}.click()`);
     const file = '#changes [data-path="notes.txt"]';
     await app.until(`document.querySelector("#place-tabs .tab.changes.active") && document.querySelector('${file} .cm-line.diff-added')`, "the commit's change of notes.txt drawn");
     await app.click(`${file} .file-head > button.quiet`);
@@ -366,7 +404,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it('waits with "Save" while its save is on its way and until the file is read after it, keeps what is typed meanwhile unsaved, and saves it next (E4)', async () => {
-    await open("crlf.txt");
+    await openAs("crlf.txt", "one\r\ntwo\r\nthree\r\n");
     const release = join(made.base, "release");
     // A hook that holds the commit until the case lets it go, or its folder is gone.
     hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);
@@ -397,7 +435,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("leaves the file written and not staged where a hook refuses the save's commit, with git's output as git printed it under the head's sentence (E7)", async () => {
-    await open("notes.txt");
+    await openAs("notes.txt", "the first line once\na second line\na third line\n");
     hook("pre-commit", "echo 'the hook refused this' >&2; exit 1");
     await caretAtEnd("a second line");
     await app.type(CONTENT, " refused");
@@ -415,7 +453,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
   });
 
   it("turns read-only in place with the daemon's sentence while a session of the work item works, keeps an unsaved text there, and takes typing again once it ends its turn; a file opened meanwhile is read-only (E2, E9, E10, Done when 1)", async () => {
-    await open("notes.txt");
+    await openAs("notes.txt", "the first line once\na second line refused\na third line\n");
     await app.evaluate(`document.querySelector("#files .file-text .cm-editor").dataset.before = ""`);
     feed("UserPromptSubmit");
     await app.until(`document.querySelector("${CONTENT}")?.getAttribute("contenteditable") === "false"`, "the drawing read-only");
@@ -771,7 +809,7 @@ describe("the edit of a file in the Files tab in the built app", () => {
 
   it('takes the answer of a save sent before the Changes tab came in front, and, where it leaves nothing unsaved, lets the edit go, so the tab "Files" loses its mark and comes back with no file open (E15)', async () => {
     const crlf = join(item.worktree, "crlf.txt");
-    await open("crlf.txt");
+    await openAs("crlf.txt", "one 11\r\ntwo\r\nthree\r\n");
     const release = join(made.base, "release-away");
     // A hook that holds the commit until the case lets it go, or its folder is gone.
     hook("pre-commit", `while [ ! -e '${release}' ]; do [ -e "$0" ] || exit 1; sleep 0.1; done`);
@@ -806,8 +844,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     // On macOS a close hides the window and keeps its page (src/main/main.ts, `closeHides`), and a click on the Dock icon shows it. An app started in the background closes its window at a close, and its page is never throttled, so the case hides the window through the main process with the page's throttling on, as the app as it ships runs it, and shows it again.
     await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.webContents.setBackgroundThrottling(true); win.hide(); return true; })()`);
-    await app.until(`document.visibilityState === "hidden"`, "the page hidden with its window");
-    await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.showInactive(); win.webContents.setBackgroundThrottling(false); return true; })()`);
+    try {
+      await app.until(`document.visibilityState === "hidden"`, "the page hidden with its window");
+    } finally {
+      await app.evaluateMain(`(() => { const [win] = electron.BrowserWindow.getAllWindows(); win.showInactive(); win.webContents.setBackgroundThrottling(false); return true; })()`);
+    }
     await app.until(`document.visibilityState === "visible"`, "the page shown again with its window");
     expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null`)).toBe(true);
     await app.click("#place-tabs .tab.files .label");
@@ -830,8 +871,11 @@ describe("the edit of a file in the Files tab in the built app", () => {
     expect(await app.evaluate(`document.querySelector("#place-tabs .tab.files .unsaved-mark") !== null`)).toBe(true);
     // The archive keeps the folder and ends the pane; the lists then hold the work item among the archived.
     expect(await asked({ type: "archiveWorkItem", requestId: 30, id: item.id, running: { panes: [pane], headless: [] } })).toMatchObject({ type: "done" });
-    await app.until(`!document.querySelector('${line()}')`, "the work item's line gone from the sidebar");
-    expect(await asked({ type: "restoreWorkItem", requestId: 31, id: item.id })).toMatchObject({ type: "done" });
+    try {
+      await app.until(`!document.querySelector('${line()}')`, "the work item's line gone from the sidebar");
+    } finally {
+      expect(await asked({ type: "restoreWorkItem", requestId: 31, id: item.id })).toMatchObject({ type: "done" });
+    }
     await app.until(`document.querySelector('${line()}')`, "the work item's line back in the sidebar");
     await app.click(line());
     await app.until(`!document.getElementById("work-item-view").hidden && document.querySelector("#place-tabs .tab.files")`, "the restored work item's view");
@@ -870,17 +914,55 @@ describe("the edit of a file in the Files tab in the built app", () => {
     const typed = await lines();
     expect(typed).toContain("two unsaved");
     renameSync(item.worktree, `${item.worktree}.away`);
-    await app.click("#files .files-bar button");
-    await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
-    expect(await lines()).toEqual(typed);
-    expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
-    expect(await head()).toMatchObject({ unsaved: true, tab: true });
-    // The daemon's lists tell of the folder that is gone, and then of its return, and nothing else of the work item moves.
-    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only, its folder gone");
-    writeFileSync(join(`${item.worktree}.away`, "crlf.txt"), "written while away\r\n");
-    renameSync(`${item.worktree}.away`, item.worktree);
+    try {
+      await app.click("#files .files-bar button");
+      await app.until(`document.querySelector("#files .tree-refused")`, "the read of the tree refused");
+      expect(await lines()).toEqual(typed);
+      expect(await app.evaluate(`document.querySelectorAll("#files .file-refused").length`)).toBe(0);
+      expect(await head()).toMatchObject({ unsaved: true, tab: true });
+      // The daemon's lists tell of the folder that is gone, and then of its return, and nothing else of the work item moves.
+      await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "false"`, "the file read-only, its folder gone");
+      writeFileSync(join(`${item.worktree}.away`, "crlf.txt"), "written while away\r\n");
+    } finally {
+      renameSync(`${item.worktree}.away`, item.worktree);
+    }
     await app.until(`document.querySelector('#files .tree-row[data-path="crlf.txt"]') && document.querySelector("${CHANGED}:not([hidden])")`, "the tree listed again and the change on disk said, with no press");
     expect(await lines()).toEqual(typed);
+  });
+
+  it("leaves the next case no unsaved edit and nothing that asks about it after a case that failed with one, by the hook of a file that goes on in the same page, and by the one this file runs, which takes away what the case changed of the page's reads too, with another screen in front (#1636, #512)", async () => {
+    /** What the daemon keeps of unsaved edits, as its run folder holds it. */
+    const kept = (): string[] => {
+      const folder = join(app.userData, "run", UNSAVED_EDITS_FOLDER);
+      return existsSync(folder) ? readdirSync(folder).filter((name) => name === `${String(item.id)}.json`) : [];
+    };
+    const typed = async (): Promise<void> => {
+      await ((await head()).unsaved ? openOver("mixed.txt") : open("mixed.txt"));
+      await open("notes.txt");
+      const [first = ""] = await lines();
+      await caretAtEnd(first);
+      await app.type(CONTENT, " left by a failed case");
+      await until(() => kept().length === 1 || undefined, "the daemon keeping the unsaved edit");
+    };
+    // The hook, called as it is after a case that failed.
+    const failed = (from?: () => Promise<void>): Promise<void> => atRestAfterFailure(() => app, from)[0]({ task: { result: { state: "fail" } } } as unknown as TestContext);
+
+    await typed();
+    await app.click('#files .tree-row[data-path="long.txt"]');
+    await app.until(`document.querySelector("${DISCARD_DIALOG}").open`, "the dialog that asks before the file opens");
+    await failed();
+    expect([await app.evaluate(`document.querySelector("${DISCARD_DIALOG}").open`), (await head()).tab, kept()]).toEqual([false, false, []]);
+    // The next case opens a file with no dialog.
+    await open("notes.txt");
+    expect((await lines())[0]).not.toContain("left by a failed case");
+
+    await typed();
+    await new KeptReads(app).keep();
+    await app.click("#nav-inbox");
+    await app.until(`document.getElementById("work-item-view").hidden`, "the view left for the inbox");
+    await failed(start);
+    expect([await app.evaluate("window.keptReads === undefined"), await app.evaluate("window.saves"), (await head()).tab, kept()]).toEqual([true, 0, false, []]);
+    await open("notes.txt");
   });
 
   it('lets go the unsaved text kept for a work item once it is deleted, so the page holds none of it (E15)', async () => {

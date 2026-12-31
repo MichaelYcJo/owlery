@@ -6,6 +6,9 @@
 // `stop-record.test.ts`'s, the output buffer `buffer.test.ts`'s and discovery
 // `discovery.test.ts`'s. Every daemon runs on the fake adapter, on a
 // temporary repository, and no case starts an agent or a pane.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -15,6 +18,8 @@ import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, client as chainClient, stageWorld, standing } from "./chain-run";
 import { cleanups, daemon, client, daemonWithWorkItem, PROOFER, proofersAnswer, withScratch, paneWorkWorld } from "./daemon-run";
+import { heldWork } from "./held-work";
+import { removeFolder } from "./remove-folder";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -216,23 +221,30 @@ describe("idle exit", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     let idle = 0;
+    // The session works until the case has seen it keep the daemon.
+    const session = heldWork();
     // The creation names no kind and opens no pane, so only the headless session can keep the daemon.
-    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, idleExitMs: 100, onIdle: () => idle++, roleAdapter: fakeAdapter({ delayMs: 300 }) });
+    const { daemon: d, url } = await daemon({ worktreesRoot: made.root, idleExitMs: 100, onIdle: () => idle++, roleAdapter: fakeAdapter({ work: session.work }) });
     const c = await client(url);
     await c.message("ready");
     c.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Waited for", cols: 80, rows: 24 });
     const { workItem } = await c.message("workItemCreated");
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     c.socket.close();
-    // A wait that measures time on purpose: the text arrives 300 ms after the adapter's start and the result 300 ms after that, and the adapter starts only once git has named the repository's folder the proofer's commands are refused.
+    // A wait that measures time on purpose: a daemon that did not count the session would have asked within it, an idle limit of 100 ms after the client left.
     await pause(450, "the idle limit while the session works");
     expect(idle).toBe(0);
+    session.ends();
     await until(() => (idle === 1 ? true : undefined), "one call of onIdle once the session ended", { read: () => idle });
   });
 
   // The judgment of a load (src/main/daemon-client.ts, `runsNothing`) reads what the daemon is at work on from the lists a `ready` carries, so its cases read the lists the daemon really sends; those of a live pane stand in `daemon-panes-alive.test.ts`.
   it("sends in `ready` lists that a load reads as a daemon that runs something while a chain runs with no session of it working, and as one that runs nothing once the chain rests", async () => {
-    const stood = await standing(cleanups, ["Chained work"], { world: chainedWork, gateCommand: "sleep 2", roleAdapter: roles({ proofer: clean }) });
+    // The broad gate runs until the case has read the lists sent while it does.
+    const folder = mkdtempSync(join(tmpdir(), "owlery-gate-held-"));
+    cleanups.push(() => removeFolder(folder));
+    const ends = join(folder, "ends");
+    const stood = await standing(cleanups, ["Chained work"], { world: chainedWork, gateCommand: `while [ ! -e '${ends}' ] && [ -d '${folder}' ]; do sleep 0.05; done`, roleAdapter: roles({ proofer: clean }) });
     expect(await stood.c.startChain(1)).toBe("done");
     // The broad gate is the stage, and the round's session before it has finished.
     await stood.c.until(() => {
@@ -242,6 +254,7 @@ describe("idle exit", () => {
     const gating = await (await chainClient(stood.url, cleanups)).message("ready");
     expect([gating.workItems[0]?.chain?.state, gating.headless.filter((session) => session.state === "working" || session.state === "queued")]).toEqual(["running", []]);
     expect(runsNothing(gating)).toBe(false);
+    writeFileSync(ends, "");
     await stood.c.until(() => (stood.c.workItem(1)?.chain?.state === "rested" ? true : undefined));
     expect(runsNothing(await (await chainClient(stood.url, cleanups)).message("ready"))).toBe(true);
   });

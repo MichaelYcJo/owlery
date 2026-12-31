@@ -18,8 +18,10 @@ import { MENU_ASK_MS } from "../src/renderer/press";
 import { PLAN_AWAITED } from "../src/renderer/view/form";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, formPlanOf, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { draftsText, githubStandIn, releaseNode, tagsText } from "./github-stand-in";
 import { LATE, lateAnswers } from "./late-answers";
+import { menuInPage } from "./menu-in-page";
 import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -295,16 +297,18 @@ describe("a press in a dialog while the daemon's answer to it arrives, in the bu
     await value(`(() => { const field = document.getElementById("work-item-title"); field.value = "Another name"; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await answerKept("planWorkItem");
     const before = await value<string>(text("work-item-worktree"));
+    const systems = await menuInPage(app, "#work-item-kind");
     await app.cdp("Runtime.evaluate", { expression: `document.getElementById("work-item-kind").showPicker()`, userGesture: true });
     await app.until(`document.querySelector("#work-item-kind:open")`, "the menu of the kind of pane open");
     await handAnswerTo("planWorkItem");
     // A wait that measures time on purpose: an answer that did not wait for the menu is drawn within it.
     await pause(3 * MENU_ASK_MS, "the span in which the hold asks more than once whether the menu stands open");
     expect(await value(`[document.querySelector("#work-item-kind:open") !== null, ${text("work-item-worktree")}]`)).toEqual([true, before]);
-    // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the field's box away.
-    await value(`document.getElementById("work-item-kind").style.display = "none"`);
+    // The open menu holds the keyboard, and Escape closes it and not the dialog under it.
+    await app.key(":focus", KEYS.Escape);
     await app.until(formPlanOf("Another name"), "the plan of the name, once the menu closed");
-    await value(`document.getElementById("work-item-kind").style.display = ""`);
+    expect(await value(open("work-item-dialog"))).toBe(true);
+    await systems();
     await keep();
     await closed(DIALOGS.form);
   });

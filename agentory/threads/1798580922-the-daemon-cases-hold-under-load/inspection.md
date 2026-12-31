@@ -4,6 +4,8 @@ This inspection covers the work's first pull request, phases 1 and 2, for #1009.
 
 The second pull request, phases 3 and 4, for #1670 and #1644, was inspected as a first run is. Its rows open with "Second part". They stood in a clone of `f47945397`, in one turn of the launcher: a script wrote one break at a time, ran the named cases with vitest in `apps/desktop`, and put the file back. "At the base" is `f52412a1f`.
 
+The third pull request, phase 5, for #2061, was inspected as a first run is. Its rows open with "Third part". They stood in a clone of `43246b4d9`, which only the gate's record and a row of `gaps.md` follow, in three turns of the launcher: a script wrote one break at a time, ran the named cases in `apps/desktop`, and put the file back. "At the base" is `0be7aa1e4`, whose test files stood beside the present ones as copies under another name. "Held commits" are the daemon's own commits kept under way for 2 s after git has moved the branch, by a hook that a `git` before the real one on the path gives them.
+
 ## Claims re-run
 
 | Claim | Source | Command | Result |
@@ -29,6 +31,14 @@ The second pull request, phases 3 and 4, for #1670 and #1644, was inspected as a
 | Second part. The case #1644 names waits for the lists, and still fails where they are wrong or never come | `trail/phases/phase-4.md` *4a* | `daemon-accounts.ts` sending the lists 2 s late, now and with the test file of the base; never sending them; and naming the account by its folder | holds: passes late now, red late at the base with no account read, and red for both breaks now |
 | Second part. The case of a decision's lists fails where they are not sent and where they are sent twice | `trail/phases/phase-4.md` *4c* | `daemon-record.ts#decided` without the send, and with two | holds: both red |
 | Second part. The error of a removal names what was written | `trail/phases/phase-4.md` *4d* | `remove-folder.ts` comparing a path by its name alone, and passing over `ENOTEMPTY` | holds: both red |
+| Third part. The case #2061 names holds where the worktree's turn is taken for 2 s before the batch's answer, and fails where the daemon commits the word before the route | `trail/phases/phase-5.md` *4f*, `daemon-route-commit-panes.test.ts:139` | The case now and at the base with the turn held, then `daemon-word.ts#passWords` trying the words first | holds: red at the base with the two commits in the other order, passes now, and red under the break |
+| Third part. The cases that run a git on the index after a commit of the daemon hold with that commit still under way | `trail/phases/phase-5.md` *4g* | Held commits, over the seven changed cases of `daemon-late-reversals`, `daemon-word-own-routing` and `daemon-unruled-questions`, now and at the base | holds: 7 pass now, and 6 of the 7 fail at the base, five of them where git refuses the case's own `add`, `rm`, `checkout` or `commit` |
+| Third part. A kill asked for later than the grace, and an end that always waits for the kill, are each red | `trail/phases/phase-5.md` *Breaks of the daemon* | `bounded-git.ts` with each break, over `worktree-stands.test.ts` and `daemon-word.test.ts` with `-t "ends a commit whose\|ends the commit under way\|ends at its close"` | holds: 2 red and then 4 red. With the signal sent to git alone and not to its group, 4 red as well |
+| Third part. The cases that hold a session, a pane or a gate at work still fail where the daemon is wrong in what they are named for | `trail/phases/phase-5.md` *4i*, and the breaks it does not give | One break at a time, each over the cases that hold it: a refresh of an account begun beside a refresh, the lists read as those of a daemon that runs nothing, a queue that starts the session at once or in another order, a cap one too high, a pane's stage told after its end, a stop that names the limit, a stop that ends nothing, a chain that rests at an open question without saying that it waits, a chain not started again after a cut, a pane that exited counted as working | holds: red under every one |
+| Third part. The cases that let a silent pane's time pass still fail where an event no state comes of leaves the timer running | `trail/rounds/round-7.md`, `daemon-panes-agent-state.test.ts:276` | `daemon-panes.ts` clearing the timer only for an event with a state | holds: the row of `SubagentStop` is red |
+| Third part. A daemon that counts its own commits as the branch's, one whose findings hold the merge, and one that stops no session at its close are each red | `trail/phases/phase-5.md` *4g*, *4h*, *4i* | The count of `since-merge.ts`, the mark of `decision-record-text.ts#mergeWords`, and the close of `daemon.ts`, one break each over the cases named for them | holds: red under all three |
+| Third part. Three breaks that stayed green are not lost by this change | the inspector's own breaks | The close not entering a session in the ledger itself, the limit's timer not cleared at the close, and a later word that does not ask what the last commit holds of the route (`routing-again.ts`) | holds: by reading, the run's end enters the session, and a second stop of a run is the first one's promise. The change altered nothing the cases of the three assert, but for one count of 0 stops taken before the close |
+| Third part. The two files the gate's first run failed in are not reached by this work | `trail/gate.md` at `43246b4d9`, the kept record of that run | `node apps/desktop/scripts/tests-reading.mjs` over every file the change touches under `apps` and `docs`, and the imports of both files | holds: neither `chain-run-files-live.test.ts` nor `port-claims.test.ts` is listed, neither loads a changed helper, and the change holds no file of `src`. The first was refused a start with "already running", and the second read other free ports of the machine than a moment before |
 
 ## The change against the issue
 
@@ -42,12 +52,19 @@ The second pull request, phases 3 and 4, for #1670 and #1644, was inspected as a
 | #1644, *Done when*: what the case waits on is named from a run | `trail/phases/phase-4.md` *4a*, run again above | holds: the lists the daemon sends after its answer `done` (`daemon-accounts.ts:269`) |
 | #1644, *Done when*: the case no longer fails under the suite's own load | `apps/desktop/test/daemon-accounts.test.ts:376`, `trail/gate.md` at `f47945397` | holds: passes with the lists 2 s late, and passed in the whole suite. No limit was raised |
 | The words and numbers the Machine dialog shows for this | `apps/desktop/src/shared/machine.ts:160`, `docs/design.md` *The Machine dialog*, `changelog.md` | holds: "less than 1 MB", whole MB under 1 GB as the dialog's own "MB an agent", and "1 GB" from there, with "not read" for no reading. The policy document names no unit, so it stays true |
+| #2061, *Done when*: the case holds what the code promises, both commits with their own files, and asks for an order only where the case made one | `apps/desktop/test/daemon-route-commit-panes.test.ts:154`, with the run above | holds: `commitsEnded` waits until the first try of each word has ended, and only then the pane's work ends, so the next pass meets both and gives the order the case reads |
+| #2061, *Done when*: where a person would lose something by the other order, the code keeps an order and a case holds it | `apps/desktop/src/daemon/daemon-word.ts#passWords`, `trail/rounds/round-6.md` | holds: the pass tries the route before the words, the case is red where it does not, and in the other order both commits stand with the same files, so nothing is lost |
+| The two known faults of the app stay visible | #2198, #2199, against each wait the change adds | holds: no wait stands at a rename while a commit stages, and none retries lists that go on naming a refused route |
+| `docs/testing.md` and `docs/testing.ko.md`, the rule on a commit that `git log` shows | `apps/desktop/test/daemon-run.ts#commitsEnded`, `apps/desktop/src/daemon/worktree-stands.ts#commitPaths` | holds, and the two say the same |
+| `changelog.md:33` to `:43`, the part this pull request adds | The test files at HEAD | holds. The first sentences of `:37`, `:39`, `:41` and `:42` spoke of every such test at `b6de37bcf`, and at `f666cb67e` they speak of more tests, those this work changed, each named below its sentence or among the changed files. The other sentences hold, the 8 and the 30 seconds among them |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
 | `frame/design.md` R3, the statements of what a removal's error names | `apps/desktop/test/built-app.ts:770` is one more, broken over two lines so the search missed it: the stop "fails where a file came into the folder during the removal, naming each path that did not stand before it". At HEAD the error also names a path that stood before and was written meanwhile. The work changed no line of that comment |
+| `trail/phases/phase-5.md:11`, that the bounds of the cases ended by SIGTERM stood for "no kill was waited for" | They stood for more. At the base those bounds also fail where a git's limit runs three times its length, where a git ends 3 s after its caller's signal, and where the daemon's close waits six times `COMMIT_CLOSE_WAIT_MS`. At HEAD every case passes under each of the three breaks: `worktree-stands.test.ts` and `daemon-word.test.ts` whole, with 20 further files of git's bounds for the first break and 12 for the other two. So `daemon-word.test.ts:511` no longer holds the "within the wait and the grace" of its own name. The app is right today. `gaps.md` *Not done* names it, and a *Done when* item of #2206 has each of the three faults fail a case again |
+| `trail/rounds/round-8.md` *Not judged*, that `origin/release/next` took #2205 in after the round's target | `0be7aa1e4`, which is #2205, is an ancestor of that target, `193667690` |
 
 ```aicd
 target: 780e754e36a9b0d829bab9d7a37c0bc8fd8eece1 against 2be3e510097694919998ef542ad2549b9350a649
@@ -63,5 +80,15 @@ Verdict: cleared
 
 ```aicd
 target: dfbeea079a3984c11ade24315b13930c6cf90425 against f52412a1f360c054ae1be3999e73fb68881b2073
+Verdict: cleared
+```
+
+```aicd
+target: b6de37bcfee75c7f396eaa910d2deaffa4724b5e against 0be7aa1e45eb7b14dec0605b2bde0415a9f86f1f
+Verdict: withheld reason: four sentences of `changelog.md`, which the crafter wrote, speak of every such test and HEAD holds tests that do not do it: `:37` "A test that runs git after a commit of Owlery's waits until that commit has ended", where `daemon-word.test.ts:75` finds the commit in the log and goes on with `git log` and `git show` with no such wait; `:39` "Tests that read a session at work keep it at work until they have read it", where `daemon-machine-awake.test.ts:64` gives its session 100 ms, as `gaps.md` *Not done* says; `:41` "A test that turns on the time of a silent pane lets that time pass itself", where `daemon-panes-agent-state.test.ts` keeps the daemon's own timer of 60 ms in three cases; and `:42` "A test that says Owlery committed nothing reads git once the first try has ended", where `chain-route-change.test.ts:80` reads the head as soon as the lists say that the change waits. Each needs to speak of the tests this work changed, and nothing else of the change is withheld on
+```
+
+```aicd
+target: f666cb67e8063b4a34acb17c9263f4c77ec97f0c against 0be7aa1e45eb7b14dec0605b2bde0415a9f86f1f
 Verdict: cleared
 ```

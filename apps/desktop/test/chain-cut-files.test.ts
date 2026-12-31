@@ -15,6 +15,7 @@
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { type CrafterWork, clean, closeFinding, commitFix, fixes, noted, proofs, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client } from "./chain-run";
@@ -42,8 +43,8 @@ const TASKS = `${CUT_PASS} \`.vscode/tasks.json\` made; git ignores it, so no co
 
 /** Has git ignore the paths in the worktree, by no file of the repository's own, so a file a stage leaves there holds up no commit of the chain. */
 const ignores = (...paths: string[]) => (worktree: string): void => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), `${paths.join("\n")}\n`);
-/** The decisions of the kind `local` the head's record holds, each by what it decided. */
-const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--", DECISIONS).trim() === "" ? [] : recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says));
+/** The decisions of the kind `local` the head's record holds, each by what it decided, but for the line of a check, which names the same files again (`chain-ignored-files.test.ts`). */
+const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--", DECISIONS).trim() === "" ? [] : recorded(worktree).decisions.filter(({ kind, decided: says }) => kind === "local" && !says.startsWith(RAN_IN_WORKTREE)).map(({ decided: says }) => says));
 /** Waits until the chain rests at the end of its route: the next daemon's first lists still say how the daemon before it ended. */
 const atEnd = (c: Awaited<ReturnType<typeof client>>) => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
 const keptRead = (runDir: string): string => join(runDir, "run-files", "1.json");

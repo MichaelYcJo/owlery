@@ -15,6 +15,7 @@ import { readRefusals } from "../src/daemon/chain/answers";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { REVIEW_ALONE, type Roles, clean, closesBlock, commitFix, fixes, leavesBlock, leavesInRoundOne, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, type Stage, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -78,6 +79,12 @@ export const CUTS: Record<"round" | "fix-pass" | "comments" | "failure", Cut> = 
 };
 /** The one step each of those answers leaves, once `state` stands on it. */
 export const STEP = (state: "left" | "taken" = "left"): [string, string][] => [["Publish the page.", state]];
+
+/** What the record of decisions holds of a `.env` file that git ignores and that the fix pass of round 1 made: the mark of the pass, and the line of the broad gate's run after it, whose words a check's record says too (H5 of #2028). */
+export const ENV_MADE = [
+  "The fix pass of round 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.",
+  `${RAN_IN_WORKTREE} While a stage whose session may write ran, files git ignores changed: in no folder that git ignores whole, \`.env\` new. Owlery compared each file's times, size and number, not its text, so this does not say who wrote a file or whether its text differs.`,
+] as const;
 
 export const readsHead = (worktree: string, path: string, commit = "HEAD"): string => git(worktree, "show", `${commit}:${path}`);
 export const recorded = (worktree: string) => readDecisionRecord(readsHead(worktree, DECISIONS));

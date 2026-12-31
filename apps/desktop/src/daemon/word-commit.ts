@@ -25,7 +25,7 @@ export function nameOwed(committed: string | null, branch: string | null): boole
   return declared !== null && branch !== null && declared !== branch;
 }
 
-/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`daemon-word.ts#WordSubject.routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose `Branch` row no commit holds yet. */
+/** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries every change of it that Owlery itself made (`own-routing.ts#routingStands`): a route answer, and a judgment of the route or a rename's `Branch` row that no commit holds yet. */
 export function wordSubject({ reversed, answered, taken }: OwedWords, routed = false): string {
   const [only] = reversed;
   const [step] = taken;
@@ -80,9 +80,9 @@ export function nameRefusedSays(worktree: string, directory: string, said: strin
   return `the branch's new name in ${relative(worktree, join(directory, ROUTING_FILE))} was not committed: ${said}`;
 }
 
-/** What the commit of what the work item owes writes, once git has said whether the routing is owed (`daemon-word.ts#WordSubject.routingOwed`). */
+/** What the commit of what the work item owes writes, once git has said whether the routing holds a change of Owlery's own (`daemon-word.ts#WordSubject.routingCarried`). */
 export interface WordCommit {
-  /** The paths it commits, relative to the worktree: the directory's `routing.md` alone where no word is owed, and otherwise the record, the `routing.md` after it where the routing is owed, and the frame's `questions.md` after that where the rows of the framer's answers were written (`frame-answers.ts#writeFrameAnswers`). */
+  /** The paths it commits, relative to the worktree: the directory's `routing.md` alone where no word is owed, and otherwise the record, the `routing.md` after it where the routing is owed, and the frame's `questions.md` after that where it holds the rows of the framer's answers and no other change (`frame-answers.ts#writeFrameAnswers`). */
   paths: [string, ...string[]];
   /** Its subject: `RENAMED_ROUTING_SUBJECT` where no word is owed, and `wordSubject`'s otherwise. */
   subject: string;

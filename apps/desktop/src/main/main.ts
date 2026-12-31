@@ -7,7 +7,7 @@ import { lookChoice } from "../shared/appearance";
 import { Channel, type DaemonConnection, type DaemonEnd, type DaemonEndAnswer, type DaemonFailure, type EditorState, type InstalledApp, type PathFound, type UpdateAnswer, type UpdateRestart, type UpdateState } from "../shared/ipc";
 import { UPDATE_CONFIG_NAME } from "../shared/releases";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
-import { closeHides, quitsWithLastWindow, showInBackground, takeBackground } from "./background";
+import { closeHides, quitsWithLastWindow, showInBackground, standPastDisplays, takeBackground, windowPlace } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { readDiscovery, readyOf } from "../daemon/discovery";
 import { takeNotifierText } from "../daemon/notifier";
@@ -72,7 +72,7 @@ const showsNotices = startsNoticeProcess(process.argv);
 if (showsNotices) require(join(__dirname, "notices.js"));
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
-// A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window lets the person's pointer through and draws nothing on the screen, and its page raises no notification of the system's. It asks macOS for no permission to notify either, and gives the daemon it starts no program of its own that shows a notification.
+// A start a test or an agent makes: the app takes neither the system's focus nor the person's keyboard, its window stands past every display, where the person's pointer does not reach it and no screen shows it, and its page raises no notification of the system's. It asks macOS for no permission to notify either, and gives the daemon it starts no program of its own that shows a notification.
 // The variable leaves the environment here, so the daemon and the panes' processes start without it.
 const background = takeBackground(process.env);
 // The app's hold on its user data folder, and whether the app is quitting (./single-instance). `whenReady`'s callback at the end of this file asks for the lock and makes the window in one turn, so no open is heard between the two.
@@ -229,16 +229,20 @@ function withClicks(entries: readonly MenuEntry[], clicks: Readonly<Record<strin
 }
 
 function createWindow(): BrowserWindow {
+  /** The displays as they stand now, each as its place and size among the others. */
+  const displays = (): Electron.Rectangle[] => screen.getAllDisplays().map(({ bounds }) => bounds);
   const win = new BrowserWindow({
     // The size the screens are drawn for, on the ground of the theme and the appearance the window was left in, so it does not flash another colour before its page is drawn.
     ...WINDOW_SIZE,
+    // A start in the background has its window past every display and with no frame, and a person's start asks for no place (./background, `windowPlace`).
+    ...windowPlace(displays(), background),
     // A start in the background, a test's or an agent's, keeps that size on a smaller screen, such as the 1024 by 768 one of GitHub's macOS runner, so its window shows the screens as they are drawn. A person's window stays inside their screen, and its least width follows the display it stands on (below).
     enableLargerThanScreen: background,
     title: "Owlery",
     // The title bar is hidden and inset: on macOS the traffic lights stand inside the sidebar, whose top drags the window.
     titleBarStyle: "hiddenInset",
     backgroundColor: groundAtStart(readAppearance(userData), nativeTheme.shouldUseDarkColors),
-    // In the background the window is shown below, fully transparent, without the keyboard and letting the system's pointer through (./background, `showInBackground`).
+    // In the background the window is shown below, without the keyboard (./background, `showInBackground`).
     show: !background,
     webPreferences: {
       preload: join(__dirname, "preload.js"),
@@ -252,17 +256,20 @@ function createWindow(): BrowserWindow {
     if (!staysOnPage(url, win.webContents.getURL())) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  // The window narrows no further than a work item's strip of tabs and its view's head need, or than the work area of the display it stands on, where that is narrower (./window-size.ts, `leastWidth`). No height is set as least. The display is read again when the window moves, which may be to another display, and when a display is added, removed or changes its work area, so a window on a screen that narrowed under it, or that moved to a narrower one, may narrow to it. The listeners of the displays leave with the window.
-  const fitMinimum = (): void => win.setMinimumSize(leastWidth(screen.getDisplayMatching(win.getBounds()).workArea.width, background), 0);
-  fitMinimum();
-  win.on("moved", fitMinimum);
-  screen.on("display-added", fitMinimum);
-  screen.on("display-removed", fitMinimum);
-  screen.on("display-metrics-changed", fitMinimum);
+  // The window narrows no further than a work item's strip of tabs and its view's head need, or than the work area of the display it stands on, where that is narrower (./window-size.ts, `leastWidth`). No height is set as least. The display is read again when the window moves, which may be to another display, and when a display is added, removed or changes its work area, so a window on a screen that narrowed under it, or that moved to a narrower one, may narrow to it. At the same moments the window of a start in the background goes back past the displays (./background, `standPastDisplays`). The listeners of the displays leave with the window.
+  const fitDisplays = (): void => {
+    standPastDisplays(win, displays(), background);
+    win.setMinimumSize(leastWidth(screen.getDisplayMatching(win.getBounds()).workArea.width, background), 0);
+  };
+  fitDisplays();
+  win.on("moved", fitDisplays);
+  screen.on("display-added", fitDisplays);
+  screen.on("display-removed", fitDisplays);
+  screen.on("display-metrics-changed", fitDisplays);
   win.on("closed", () => {
-    screen.off("display-added", fitMinimum);
-    screen.off("display-removed", fitMinimum);
-    screen.off("display-metrics-changed", fitMinimum);
+    screen.off("display-added", fitDisplays);
+    screen.off("display-removed", fitDisplays);
+    screen.off("display-metrics-changed", fitDisplays);
   });
   // On macOS a close hides the window and keeps its page loaded and connected to the daemon (./background, `closeHides`). The red button and the menu's "Close Window" both arrive here. A window that is full screen leaves full screen first, and hides once it has left.
   win.on("close", (event) => {
@@ -275,12 +282,14 @@ function createWindow(): BrowserWindow {
     win.once("leave-full-screen", () => win.hide());
     win.setFullScreen(false);
   });
-  void win.loadFile(join(__dirname, "index.html"));
   if (background) {
-    showInBackground(win);
-    // The page draws its frames while the system counts the window as unseen, as it counts every window while the displays sleep: a page drawn no frame dispatches no change of a media query and runs no animation frame. A load and a reload each make the page a new frame, which draws none until the switch is set again (#164).
-    win.webContents.on("did-navigate", () => win.webContents.setBackgroundThrottling(false));
+    // The page draws its frames while the system counts the window as unseen, as it counts one past every display, and every window while the displays sleep: a page drawn no frame dispatches no change of a media query and runs no animation frame. A load and a reload each make the page a new frame, which draws none until the switch is set again (#164). It is set before the first load too: Chromium starts the process of an unseen window's page at the system's lowest priority, and on a loaded machine that page loaded seconds late (#2060).
+    const unthrottled = (): void => win.webContents.setBackgroundThrottling(false);
+    unthrottled();
+    win.webContents.on("did-navigate", unthrottled);
   }
+  void win.loadFile(join(__dirname, "index.html"));
+  if (background) showInBackground(win);
   return win;
 }
 

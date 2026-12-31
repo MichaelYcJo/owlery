@@ -16,6 +16,7 @@ import { DIFF_FILE_BYTES, type DiffPlace } from "../src/daemon/diff-reads";
 import { readWorktreeFile } from "../src/daemon/file-reads";
 import { type SavePlace, editOf, lineBreaksMixed, readOf, saveFile, saveTaken } from "../src/daemon/hand-save";
 import { MARKER } from "../src/shared/protocol-repository";
+import { gitThat } from "./hanging-hook";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -303,16 +304,18 @@ describe("a save", () => {
     const place = { worktree, branch, environment: ENVIRONMENT };
     const notes = join(worktree, "notes.txt");
     const done = join(base, "done");
-    // A file system monitor that git starts within the save's read of whether the save commits, and that changes the file once, as an agent or another editor does while git reads.
-    const monitor = (change: string): void => {
+    // The file changes once within the save's read of whether the save commits, as an agent or another editor changes it while git reads.
+    const change = join(base, "change");
+    gitThat(cleanups, base, `[ "$1" != config ] && [ ! -e '${done}' ]`, `touch '${done}'; . '${change}'; exit 0`);
+    const changes = (how: string): void => {
       rmSync(done, { force: true });
-      git(worktree, "config", "core.fsmonitor", standIn(join(base, "monitor"), `[ -e '${done}' ] || { touch '${done}'; ${change}; }\nexit 1`));
+      writeFileSync(change, `${how}\n`);
     };
-    monitor(`printf 'theirs\\n' > '${notes}'`);
+    changes(`printf 'theirs\\n' > '${notes}'`);
     await expect(saveFile(place, saveOf(worktree, "notes.txt", "mine\n"))).rejects.toThrow("Nothing was saved: `notes.txt` changed on disk since the edit began.");
     expect(existsSync(done)).toBe(true);
     expect(readFileSync(notes, "utf8")).toBe("theirs\n");
-    monitor(`rm '${notes}'`);
+    changes(`rm '${notes}'`);
     await expect(saveFile(place, saveOf(worktree, "notes.txt", "mine\n"))).rejects.toThrow("Nothing was saved: `notes.txt` is no file now, so the file the edit started from is gone.");
     expect(existsSync(done)).toBe(true);
     expect(existsSync(notes)).toBe(false);

@@ -140,7 +140,7 @@ export async function heavyRunsOf(worktree: string, standing: Standing, base: Ch
 // A build stage.
 
 /** The records of the work item's directory that a build does not write, as `recordBuild` reads them: whether a path from the worktree's top is one, for the phase built. */
-export function notTheBuilds(path: string, directory: string, phase: number): boolean {
+function notTheBuilds(path: string, directory: string, phase: number): boolean {
   const at = (...parts: string[]): string => [directory, ...parts].join("/").split("\\").join("/");
   const trail = at("trail");
   if (path === at(PHASES_FOLDER.split("\\").join("/"), phaseFile(phase))) return false;
@@ -208,9 +208,9 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * `ChainStop` that names the plan's cell where the commit after the one it
  * names carries another subject or the line holds no such commit. A commit of
  * an earlier stage that changed a record the build does not write refuses
- * nothing here: the commit of that failed stage gave the head the record back.
- * A stage the daemon's end cut gets no such commit, and the chain stops over
- * one of its before it reads the step (`cut-stage-files.ts`).
+ * nothing here: the commit of that failed stage gave the head the record back,
+ * or, after a stage the daemon's end cut, the commit that tells what it left
+ * (`cut-stage-files.ts`).
  */
 async function phaseCommits(worktree: string, standing: Standing, phase: number, head: string, fork: string): Promise<{ start: string; commits: { commit: string; subject: string; paths: string[] }[] }> {
   const inside = (path: string): boolean => inFolder(path, standing.directory);

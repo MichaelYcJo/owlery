@@ -162,7 +162,7 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
     };
     const run: Run = (args, options = {}) =>
       new Promise((done, fail) => {
-        execGit(["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: options.input, env: { ...env, ...options.env }, hooks: "kept" }, (error, stdout, stderr) => {
+        execGit(["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: options.input, env: { ...env, ...options.env }, hooks: "given" }, (error, stdout, stderr) => {
           // The person knows the submodule's git directory, and not the one made for the look.
           if (error) fail(new Error((stderr.trim() || error.message).replaceAll(made, place.own)));
           else done({ stdout, stderr });
