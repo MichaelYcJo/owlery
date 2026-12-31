@@ -152,6 +152,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 20
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 13 and the fixes of round 21's findings 1, 3 and 4
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
@@ -162,6 +169,12 @@ state: open
 - **A crafter's command that makes a link of the worktree anew is refused where git's configuration includes a file by that link**. An installer of packages that makes such a link again is an example. The configuration has to name the linked worktree by its path for it. The crafter says so in its report, as at any refusal.
 - **The fresh checkout for a check (phases 4, 5, 14 and 15) is #2212's, of release 0.25.0.** Owlery runs each check's command in the work item's worktree, where a file that git ignores and a role's command changed is loaded. The check's record and the sentence of its failure say so.
 - **A check that passes says that it can have loaded such files, and not that it did.** Nothing watches what a command opens, so the line stands above a check that loads none too, as one that reads documents alone. A run block that stood before this release has no such line.
+- **Nearly every work item of this repository gets a line that names a changed file, and with it a decision in the view.** Each run of the suite writes `apps/desktop/node_modules/.vite/vitest/<hash>/results.json`, and a build of the app writes `apps/desktop/dist/`. Owlery keeps no list of files that are ordinary, since which they are depends on a repository's tools. A person who reads the same decision at each work item may stop reading it.
+- **The line tells what changed while a stage of the daemon's chain ran, and nothing beside.** It does not tell what changed between two stages, what a session in a pane or a role session a person started changed, or what a pane's chain command would have to say, whose line is phase 6's.
+- **A folder in which more than five files changed is a count, so a dependency rewritten beside five other files of `node_modules/` is not named.** S27 sets the five. So is a file whose path spells a folder of this machine or is longer than 200 characters.
+- **The read compares no text, so a file whose text is the same can be named.** A tool that writes a file again, or changes its rights, changes the time the read compares. On a disk that makes no copies of a file by reference, an installer can give several worktrees one file, and an install elsewhere could then count here. No file of this repository's worktrees is shared so. Read, not run.
+- **A work item whose stages an older build ran is said to have stages that were not read** for as long as it lives, since nothing can read back what they changed.
+- **The inbox still cuts off the exit code of a failed check beside a mark**, such as "Likely over budget". The line then holds about 38 characters, and the code stands at the 53rd. The work item's view shows the whole sentence.
 - **A failure that the suite keeps for the daemon names no branch where `HEAD` is on none.** `apps/desktop/scripts/kept-failures.mjs` reads the branch from `HEAD`, and `scripts/gate-course.mjs` hands the suite no `OWLERY_GATE_BRANCH`. A check runs on the work item's branch today, so nothing is lost. In the checkout of #2212 the daemon's count of the branches a case failed on would miss each of its gates.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
