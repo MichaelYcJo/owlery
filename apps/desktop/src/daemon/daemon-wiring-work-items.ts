@@ -98,6 +98,8 @@ export function wireWorkItems(root: Wiring): void {
     branchesReadAtStart: () => parts.chainStart.branchesReadAtStart(),
     startRequest: (request) => parts.chainStart.startRequest(request),
     turns: parts.turns,
+    word: parts.word,
+    isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     ending: root.ending,

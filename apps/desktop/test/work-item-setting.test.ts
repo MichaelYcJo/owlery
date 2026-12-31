@@ -15,7 +15,7 @@ const REPO = "/repositories/made";
 const WORKTREE = "/worktrees/first-name";
 const BRANCH = "owlery/first-name";
 /** A work item on a branch Owlery made, in a repository with the groups 1 and 2. */
-const HELD: SetHeld = { repository: { folder: REPO, groups: [{ id: 1 }, { id: 2 }] }, item: { branch: BRANCH, ownsBranch: true, worktree: WORKTREE } };
+const HELD: SetHeld = { repository: { folder: REPO, groups: [{ id: 1 }, { id: 2 }] }, item: { branch: BRANCH, ownsBranch: true, worktree: WORKTREE, archivedAt: null } };
 /** The same work item with no branch yet. */
 const UNBRANCHED: SetHeld = { ...HELD, item: { ...HELD.item, branch: null, ownsBranch: false } };
 

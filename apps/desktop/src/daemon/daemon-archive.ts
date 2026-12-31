@@ -34,6 +34,7 @@ import type { RecordSubject } from "./daemon-record";
 import type { PortClaims } from "./port-claims";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
+import type { WordSubject } from "./daemon-word";
 import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, type StoredRecord, storedRecord, storedWork } from "./worktree-archive";
 import { readAtStart } from "./start-reads";
 import { type StoredWork, placeOf } from "./worktree-loss";
@@ -71,6 +72,9 @@ export interface ArchiveUses {
   /** Starts the chains a request's batch held, where it no longer holds them (`daemon-chain-start.ts#ChainStartSubject.startRequest`). */
   startRequest: (request: number) => void;
   turns: Pick<TurnBounds, "written">;
+  word: Pick<WordSubject, "onWorkItem">;
+  /** Whether the daemon closed. */
+  isClosed: () => boolean;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -107,6 +111,8 @@ export class ArchiveSubject {
   private readonly branchesReadAtStart: ArchiveUses["branchesReadAtStart"];
   private readonly startRequest: ArchiveUses["startRequest"];
   private readonly turns: ArchiveUses["turns"];
+  private readonly word: ArchiveUses["word"];
+  private readonly isClosed: ArchiveUses["isClosed"];
   private readonly send: ArchiveUses["send"];
   private readonly broadcastInbox: ArchiveUses["broadcastInbox"];
   private readonly ending: ArchiveUses["ending"];
@@ -130,6 +136,8 @@ export class ArchiveSubject {
     this.branchesReadAtStart = uses.branchesReadAtStart;
     this.startRequest = uses.startRequest;
     this.turns = uses.turns;
+    this.word = uses.word;
+    this.isClosed = uses.isClosed;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.ending = uses.ending;
@@ -321,7 +329,10 @@ export class ArchiveSubject {
         // An archived work item holds back no other of its request.
         if (held.item.request !== null) this.startRequest(held.item.request);
       } catch (error) {
-        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+        const refusal = error instanceof Error ? error.message : String(error);
+        // The close ended every client, so the log alone says what became of the archive.
+        if (this.isClosed()) console.error(`work item ${String(message.id)}, at the daemon's close: ${refusal}`);
+        this.send(socket, { type: "error", requestId: message.requestId, message: refusal });
         if (begun) this.broadcastInbox();
       }
     };
@@ -336,7 +347,10 @@ export class ArchiveSubject {
    * refuses where the folder cannot be removed, where the stamp is another
    * than the person read, and where `keep` names a folder the plan does not
    * leave out (`archive-delete.ts#archivePlanChecked`); it ends the
-   * sessions, and refuses where a pane's process outlives the wait; it reads
+   * sessions, and refuses where a pane's process outlives the wait; it waits
+   * for the worktree's turn and holds it from here on
+   * (`daemon-word.ts#WordSubject.onWorkItem`), so no commit, push or press of
+   * Owlery's runs in the folder beside what follows; it reads
    * the plan once more and refuses in the same ways; it keeps the work in the
    * store, with the work item's records and the issue the worktree names then, and removes the folder last, which frees the work item's block for
    * another work item.
@@ -354,7 +368,12 @@ export class ArchiveSubject {
     await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", "A session did not end in time, so the folder was kept. Try again.");
     // The turn each ended pane ran writes its end snapshot of the folder as the pane left it, before the store keeps the work and the folder goes (`turn-bounds.ts#TurnBounds.written`).
     await this.turns.written(worktree);
-    const plan = await read();
+    await this.word.onWorkItem(worktree, "Nothing was archived: the daemon closed before the archive's turn came.", async () => this.removed(held, store, await read(), removal));
+  }
+
+  /** Keeps the work of an archive's plan in the store and removes the folder (`removing`). */
+  private async removed(held: Held, store: string | null, plan: ArchiveRead, removal: Removal): Promise<void> {
+    const { id } = held.item;
     if (store === null) throw new Error(plan.removable ?? ARCHIVE_CHANGED);
     const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)(), ...this.record.worktreeRecord(held) });
     // The path is held for the restore from the moment the store stands.

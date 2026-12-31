@@ -350,8 +350,10 @@ export class WordSubject {
   personWrote(workItemId: number, change: (text: string) => string, routing?: (text: string) => string): Promise<void> {
     const asked = this.store.workItem(workItemId);
     if (!asked) throw new Error(`no work item ${String(workItemId)}`);
-    const { worktree, branch } = asked.item;
+    const { worktree } = asked.item;
     const write = async (): Promise<void> => {
+      // Read at the write, since a rename of the branch the word waited for gave it another name.
+      const { branch } = asked.item;
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
       const why = await whyNoCommit(worktree, branch);
       const over = why === null ? await overCommitted(this.options.runDir, asked.item) : null;
@@ -550,9 +552,9 @@ export class WordSubject {
    * every commit asked for there before, and in the order of the commits
    * that stage the record (`commitOwed`, `inWorktree`). A try that is queued
    * takes the place of another, since it reads what is owed at its turn. One
-   * under way does not: a rename writes the new name in no order of the
-   * worktree's, so such a try may have read the routing before it, and the
-   * rename's own runs after it.
+   * under way does not, since it may have read the record or the routing
+   * before what this try is asked for was written. A rename asks from inside
+   * the worktree's turn, so its own try runs once the rename has ended.
    */
   tryWord({ item }: Held): void {
     const { id, worktree } = item;
@@ -866,7 +868,8 @@ export class WordSubject {
    * and the merge of the base among them, the act also takes, inside that
    * turn, the order of the commits that stage the record (`recordCommits`),
    * which a person's word is written in (`personWrote`), so such a commit
-   * stages no word written after it read the record. It gives what the act
+   * stages no word written after it read the record. An act on the work item
+   * itself (`onWorkItem`) takes that order too. It gives what the act
    * gives, and throws what it throws.
    */
   inWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T> {
@@ -882,6 +885,18 @@ export class WordSubject {
       return done;
     };
     return queued(this.wordCommits, stagesRecord ? () => queued(this.recordCommits, act) : act);
+  }
+
+  /**
+   * Runs a person's act on a work item itself, a rename of its branch, its
+   * delete or an archive that removes its folder, in the worktree's turn and
+   * in the order a person's word is written in. So nothing Owlery does in the
+   * worktree, and no word, falls between the act's last read and its last
+   * write. An act whose turn comes after the daemon's close changes nothing
+   * and throws `late`.
+   */
+  onWorkItem<T>(worktree: string, late: string, act: () => Promise<T>): Promise<T> {
+    return this.inWorktree(worktree, () => (this.isClosed() ? Promise.reject(new Error(late)) : act()), true);
   }
 
   /**
