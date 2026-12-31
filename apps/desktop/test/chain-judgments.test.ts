@@ -479,9 +479,9 @@ describe("a work item's chain", () => {
       rmSync(join(a.worktree, "loose.txt"));
       clock = NOW + 100 * 60_000;
       expect(await stood.c.startChain(a.id)).toBe("done");
-      const cleared = await chainEnds(stood.c, a.id, "rested");
-      expect(stagesOf(cleared).slice(3)).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"]]);
-      expect(cleared.since).toBe(NOW + 110 * 60_000);
+      const rested = await chainEnds(stood.c, a.id, "rested");
+      expect(stagesOf(rested).slice(3)).toEqual([["fix-pass", 1, "finished"], ["round", 2, "finished"]]);
+      expect(rested.since).toBe(NOW + 110 * 60_000);
       // While it ran, each start's chain was running since that start: the first, and the person's after the stop.
       const ran = stood.c.messages.flatMap((message) => (message.type === "inbox" ? message.workItems : [])).flatMap((item) => (item.id === a.id && item.chain?.state === "running" ? [item.chain.since] : []));
       expect([...new Set(ran)]).toEqual([NOW, NOW + 100 * 60_000]);
