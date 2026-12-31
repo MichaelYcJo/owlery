@@ -62,6 +62,8 @@ describe("a round's answer", () => {
     expect(refused(record(`- ${F}sh`, "  greet", `  ${F}`, ...sample))).toBe("taken");
     expect(refused(record("<!-- a note", "", "## Not judged", "", "<!-- another -->"))).toContain(`its record would not take the fix pass's close of finding 2: ${led(`the block may be commented out, since an HTML comment opens at line ${String(at)}`)}`);
     expect(refused(record("<!-- a note -->", "", "## Not judged", "", "<!-- another -->"))).toBe("taken");
+    // A finding above the last one, with the comment's end in the next heading.
+    expect(refused(whole.replace("### 2. ", "<!-- a note\n\n### 2. From a --> b, "))).toMatch(/^its record would not take the fix pass's close of finding 1: ### 1\. .* — the block may be commented out/u);
   });
 
   it("is refused where its target line is another than the one the prompt gave", () => {
