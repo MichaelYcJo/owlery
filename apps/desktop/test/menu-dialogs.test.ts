@@ -336,6 +336,9 @@ describe("the menus in the built app", () => {
     await app.click("#settings-submit");
     await app.until(`document.getElementById("settings-error").textContent !== "" && !document.getElementById("settings-submit").disabled`, "the answer to the second Save in the settings");
     expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*", "hotfix/*"]) ?? ""}`, true], ["relase/*", "hotfix/*"]]);
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+    await openSettings();
     await typeOver("settings-merges", "release/*");
     await app.click("#settings-submit");
     await dialogClosed("settings-dialog");
