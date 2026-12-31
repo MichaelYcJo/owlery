@@ -479,12 +479,12 @@ Release/next at `e0c95e242` came in, with #2028 and #2206. #2028 has Owlery's ow
 |---|---|---|
 | It says where the check ran and nothing more, as where no stage wrote | "passed" | nothing |
 | It says that no file git ignores was new, changed or gone | "passed" | nothing |
-| It names files git ignores that changed | "passed, ignored files changed" | "Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where." |
-| It names stages that were not read | "passed, ignored files not read" | "Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them." |
-| It names both | "passed, ignored files changed" | the sentences of the changed files, and "Owlery did not read those files around all of the work, so others may have changed." |
+| It names files git ignores that changed | "passed" | "Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where." |
+| It names stages that were not read | "passed" | "Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them." |
+| It names both | "passed" | the sentences of the changed files, and "Owlery did not read those files around all of the work, so others may have changed." |
 
 - `gate-where.ts#whereTold` reads the line from the constants its writer uses, so the two change together. One case holds the words as they are committed today: a change of a word on the writer's side turns it red, since a record committed before the change must still be read.
-- A run whose record says more than one thing has one note: a rerun first, then changed files, stages not read, and words in no form last. The whole line says each. Judged against S14 and S42 of `frame/design.md`, which give a note a few words and the whole line the rest.
+- The note stays "passed", as `frame/plan.md` *Judgments of the run* rules, and a rerun or words in no form keep the notes they had. The whole line says each.
 - A line of the form that is cut, stands in a fence or goes on with other words is words in no form, "passed, with notes".
 - The decision the line leaves in `decisions.md` is a local one of Owlery's, no question, and gives no step.
 
