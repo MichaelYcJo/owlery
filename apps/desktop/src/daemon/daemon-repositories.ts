@@ -249,7 +249,7 @@ export class RepositoriesSubject {
     }
     // What the answer says of each work item whose push for a pull request had begun at the press (`work-item-writes.ts`).
     const pushed = this.writes.leaves(message.id);
-    // Those pushes by their work items' ids, whose landing alone refuses no delete of theirs (`daemon-work-items.ts#lossToRemove`).
+    // Those pushes by their work items' ids, whose landing alone refuses no delete of theirs (`daemon-work-items.ts#WorkItemsSubject.lossToRemove`).
     const pushes = new Map(this.store.repository(message.id)?.workItems.map(({ id }) => [id, this.writes.pushOf(id)]));
     // The answer, with what git left of each branch's removal where it did not end well, and what is left of each release.
     const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };

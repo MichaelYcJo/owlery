@@ -16,7 +16,7 @@
 // refuses none: a branch on the remote can be deleted there, and its act's
 // answer names that branch (`asked`, `leaves`). A push that lands takes its
 // commits off what a delete would lose, so the act is given the push too, and
-// that alone refuses no delete (`daemon-work-items.ts#lossToRemove`). A note ends once what became of
+// that alone refuses no delete (`daemon-work-items.ts#WorkItemsSubject.lossToRemove`). A note ends once what became of
 // the write is stored (`over`), and each call of `gh` it waits for ends at
 // `github.ts#GITHUB_LIMIT_MS`, so no act stays refused over one that hangs.
 //

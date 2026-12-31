@@ -186,9 +186,9 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const { name: sentTo, upstream, pruned, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, earlier: sending.earlier, cli: () => cli });
   // An upstream of another name whose merged pull requests are asked for, one the clone pruned among them, is written over only right before the pull request is opened or tied, so a sending that fails before then leaves the next one that name to ask for.
   const renames = upstream !== sentTo || pruned !== null;
-  if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
   // What the clone holds of the remote's branch before the push writes it, by which a delete of the work item reads its loss without that push (`worktree-loss.ts#readLossToRemove`).
   const before = await commitNamed(worktree, `refs/remotes/${target.remote}/${sentTo}`);
+  if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
   const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), (looks) => (renames ? pushCommit(looks, target.remote, head, sentTo) : pushBranch(looks, target.remote, branch, head, sentTo)));
   if (unpushed !== null) throw new SendKept(unpushed);
   // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
