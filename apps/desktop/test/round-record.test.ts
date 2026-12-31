@@ -115,6 +115,7 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "an example of a finding whose number the record holds, and one of a number none follows", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\`md`, "### 1. Quoted", FINDING, "### 9. Quoted", FINDING, `${F}\``, "### 2. Another", FINDING) },
   { name: "a heading quoted alone and a heading of another level quoted with a block, whose numbers the record skips", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", "a", "~~~", "a", FINDING, "~~~", `${F}\``, "#### 3. Quoted", FINDING, `${F}\``, "### 4. Another", FINDING) },
   { name: "a heading quoted with no block, whose number the record skips", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", FINDING.map((line) => `> ${line}`), "### 3. Another", FINDING) },
+  { name: "a quotation with a heading below its block, whose number the record skips, above another with a block", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", FINDING, "### 2. Quoted", "a", "~~~", "", "~~~", FINDING, "~~~", "### 3. Another", FINDING) },
   { name: "a finding's heading between two fences of prose that close", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 7. Quoted", F, "### 2. Another", F, "a", F, FINDING) },
   { name: "a block that never closes above a finding's heading", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}iadd`, "verdict: rejected", "### 2. Another", FINDING) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
@@ -403,6 +404,8 @@ describe("the reader of a round record", () => {
     // A heading in one quotation and a block in the next are no finding.
     const parted = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 2. Quoted", F, "", "~~~", FINDING, "~~~", "### 3. Another", FINDING));
     expect([parted.refusals, parted.findings.map(({ number }) => number)]).toEqual([[], [1, 3]]);
+    const below = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", FINDING, "### 2. Quoted", "a", "~~~", "", "~~~", FINDING, "~~~", "### 3. Another", FINDING));
+    expect([below.refusals, below.findings.map(({ number }) => number)]).toEqual([[], [1, 3]]);
   });
 
   it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {

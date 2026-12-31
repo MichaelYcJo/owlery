@@ -55,6 +55,7 @@ const FENCES: Placed[] = [
   { name: "an indented fence", lines: [`    ${F}`, "    a", `    ${F}`, ...FINDING], blocks: [4] },
   { name: "a longer fence in a list that holds no block", lines: [`- ${F}\`md`, "  a", `  ${F}\``, ...FINDING], blocks: [4] },
   { name: "a fence of three backticks that a longer run closes", lines: [`${F}ts`, "a", `${F}\``, ...FINDING, `${F}\`ts`, "a", `${F}\``], blocks: [4] },
+  { name: "a line of three backticks behind five spaces, above the block, and a fence below it that holds one with a word", lines: [`     ${F}`, ...FINDING, F, `${F}sh`, F], blocks: [2] },
   { name: "a line of tildes a compiler draws under code, above and below the block", lines: ["12   const a: string = 1;", `${" ".repeat(11)}~~~~~~~`, ...FINDING, "30   const b: string = 1;", `${" ".repeat(11)}~~~~~~~`], blocks: [3] },
   { name: "a fence in a nested list, and one on a number's own line", lines: ["- a", "  - b:", `    ${F}`, "    c", `    ${F}`, `1. ${F}`, "   d", `   ${F}`, ...FINDING], blocks: [9] },
   { name: "a fence in a list item whose lines a blank one parts, which holds a longer one", lines: [`  - ${F}`, "", `      ${F}\``, "  text", ...FINDING, `${F}\``, "b", `${F}\`\``], blocks: [5] },
