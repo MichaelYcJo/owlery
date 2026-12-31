@@ -103,8 +103,9 @@ jobs:
       # Where the suite runs, the test files of the layers before the built
       # app are dealt into the matrix's shards of `unit` by their times in the
       # newest earlier run of `check` that kept a times record for each of its
-      # shards, longest first into the shard whose times sum least
-      # (`apps/desktop/scripts/shards.mjs`). Its log names the run and each
+      # shards, and first by those of a newer run that kept some of its
+      # shards' alone, longest first into the shard whose times sum least
+      # (`apps/desktop/scripts/shards.mjs`). Its log names the runs and each
       # shard's sum for the matrix's count, one fewer and one more. Where no
       # run's records can be read it says so and deals none, and each shard
       # runs vitest's slice. Its count is the matrix's. The output `shards` is
