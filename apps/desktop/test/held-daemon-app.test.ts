@@ -43,7 +43,7 @@ const DIALOG = `(() => { const text = (id) => document.getElementById(id).textCo
 const offered = (pid: number, button: string) => ({
   head: SILENT,
   says: expect.stringContaining(`process ${String(pid)}, to stop, and got no answer.`) as string,
-  loses: expect.stringContaining("That cuts every running session") as string,
+  loses: expect.stringContaining("That cuts the running sessions") as string,
   sessions: ["Shell in Korean input"],
   error: "",
   button,

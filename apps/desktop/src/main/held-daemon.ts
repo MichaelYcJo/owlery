@@ -192,7 +192,7 @@ export const outlived = (pid: number): Error => new Error(`Owlery's background p
  * a git that deletes a worktree under it is not cut. Any other is sent
  * SIGKILL, and what it had started is ended with it but a git that deletes
  * (`../daemon/daemon-children.ts`); where that list could not be read, the
- * process alone is ended.
+ * process alone is ended, and what it had started can go on.
  *
  * Rejects, with a sentence the window shows as it is, where the process
  * stands after `KILLED_MS`, since the system keeps a process whose call into a

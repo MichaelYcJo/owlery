@@ -13,7 +13,7 @@ flowchart TD
     force{"Do you end it by force?"}
     kept["Nothing is ended by force, and Owlery stays open"]
     freed["The disk or the network folder answers again, or you eject it, and the background process stops by itself with its sessions"]
-    killed["Owlery ends the background process with its sessions and what else it had started, but a git that removes or makes a folder"]
+    killed["Owlery ends the background process, and with it, where the Mac lists them within two seconds, its sessions and what else it had started, but a git that removes or makes a folder"]
     gone{"Is the process gone within five seconds?"}
     stands["Owlery says that macOS still holds the process, and stays open until you eject the disk or restart the Mac"]
     writes["The commit, the push or the opening of a pull request you just began gets three seconds"]
