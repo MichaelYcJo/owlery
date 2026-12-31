@@ -2,7 +2,8 @@
 // loopback address of a case's own, a program of the case's own that listens
 // on one, the line whoever holds a port gives, and the sentences a run that
 // waits says. The cases stand in `test/suite-turn.test.ts`,
-// `test/suite-turn-slots.test.ts` and `test/suite-line.test.ts`.
+// `test/suite-turn-slots.test.ts`, `test/suite-line.test.ts` and
+// `test/suite-spare.test.ts`.
 import { realpathSync } from "node:fs";
 import { createConnection, createServer, type Server, Socket } from "node:net";
 import { availableParallelism } from "node:os";
@@ -160,6 +161,9 @@ export const waitsForSlots = (what: string, asked: number, holder: string, count
 
 /** The sentence a run of `what` says once that cannot ask who holds `port`, for the error `code`, where it asks again every `againMs` and gives up after `unaskedMs`. */
 export const cannotAsk = (what: string, port: number, code: string, againMs: number, unaskedMs: number): string => `${what} cannot ask who holds port ${port}, one of the machine's turn, slots and line (${code}): this machine's ports for connections may be used up. It asks again every ${againMs / 1000} s, and takes the holder of a port it could not ask for ${unaskedMs / 1000} s for a suspended run.`;
+
+/** The sentence a run of `what` says that starts on `asked` of `slots` slots which the run of `holder`, which holds the turn, does not need. */
+export const takesSpare = (what: string, asked: number, holder: string, slots = CORES): string => `${what} takes ${asked} of the machine's ${slots} slots, which ${holder} in ${APP_DIR} does not need while it waits for its own.`;
 
 /** The sentence a run of `what` says when it starts after a wait. */
 export const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");

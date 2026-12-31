@@ -20,7 +20,7 @@ export const RETRY_MS = 20;
 export const UNASKED_MS = 120_000;
 
 /** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
-/** @typedef {Holder & { is: "suite-turn"; since: number; turn?: number }} HolderLine a holder's line, with the port of the turn it waits for where the port is a place of the line */
+/** @typedef {Holder & { is: "suite-turn"; since: number; turn?: number; asked?: number; spare?: number[] }} HolderLine a holder's line, with the port of the turn it waits for and how many slots it asks where the port is a place of the line, and with the slots it does not need where the port is the turn's (`suite-spare.mjs`) */
 
 /** The holder's line `text` holds, or null where it is no line of a run of this suite. */
 function holderOf(/** @type {string} */ text) {
@@ -224,9 +224,10 @@ export async function within(/** @type {Promise<void>} */ woken, /** @type {numb
  * cannot be asked changes nothing, since the connection of `held` stands. The
  * caller closes that connection, which ends the watch as a port let go does,
  * and the connection of a silent answer. `asks` asks the port, and is `ask`
- * where none is given.
+ * where none is given. `heard` is handed the line of each answer while the
+ * holder stands.
  */
-export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs, firstMs = readAgainMs, /** @type {(port: number, deadline: number) => Promise<Answer>} */ asks = ask) {
+export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs, firstMs = readAgainMs, /** @type {(port: number, deadline: number) => Promise<Answer>} */ asks = ask, /** @type {(line: HolderLine) => void} */ heard = () => {}) {
   let free = false;
   held.closed.then(() => (free = true));
   for (let ms = firstMs; ; ms = readAgainMs) {
@@ -236,6 +237,7 @@ export async function watch(/** @type {number} */ port, /** @type {Held} */ held
     if (again.kind === "silent" && !free) return again;
     if ("socket" in again) again.socket.destroy();
     if (free) return null;
+    if (again.kind === "holder") heard(again.line);
   }
 }
 

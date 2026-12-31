@@ -13,7 +13,7 @@ import { readWords } from "../scripts/launcher-words.mjs";
 import { PLACES } from "../scripts/suite-line.mjs";
 import { UNASKED_MS } from "../scripts/suite-port.mjs";
 import { TURN_PORT, slotsAsked, takeSlots, turnPort } from "../scripts/suite-turn.mjs";
-import { APP_DIR, cannotAsk, cleanups, connecting, free, freePorts, lineOn, occupy, starts, until, waits, waitsForSlots } from "./suite-ports";
+import { APP_DIR, cannotAsk, cleanups, connecting, free, freePorts, lineOn, occupy, starts, takesSpare, until, waits, waitsForSlots } from "./suite-ports";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -189,25 +189,31 @@ describe("a run that waits", () => {
     expect([taken.held, said.three?.length, said.three?.[2]]).toEqual([2, 3, expect.stringMatching(starts("the whole suite"))]);
   });
 
-  it("holds the turn while it waits for many slots, so a later run that asks fewer waits until it has taken them (R11)", async () => {
+  it("holds the turn while it waits for many slots, so a later run starts beside it on the slot it does not need, and the next one, which finds none, waits until it has taken its own (R11, S8 of #2223)", async () => {
     const port = await freePorts(3);
     const first = await takeSlots({ port, slots: 3, asked: 2, holder: { pid: 1, folder: APP_DIR, words: ["test/first.test.ts"] }, say: () => {} });
     const order: string[] = [];
-    const said: Record<string, string[]> = { second: [], third: [] };
+    const said: Record<string, string[]> = { second: [], third: [], fourth: [] };
     const take = (name: string, pid: number, asked: number): ReturnType<typeof takeSlots> =>
       takeSlots({ port, slots: 3, asked, holder: { pid, folder: APP_DIR, words: [`test/${name}.test.ts`] }, say: (line) => said[name]?.push(line) }).then((taken) => {
         order.push(name);
         cleanups.push(taken.release);
         return taken;
       });
+    const waitsForFirst = expect.stringMatching(waitsForSlots("test/second.test.ts", 2, "test/first.test.ts", 2, 3));
+    const waitsBehind = expect.stringMatching(waits("test/fourth.test.ts", "test/second.test.ts"));
     const second = take("second", 2, 2);
     await until(() => (said.second?.length === 1 ? true : undefined));
-    const third = take("third", 3, 1);
-    await until(() => (said.third?.length === 1 ? true : undefined));
-    expect([order, said.second, said.third]).toEqual([[], [expect.stringMatching(waitsForSlots("test/second.test.ts", 2, "test/first.test.ts", 2, 3))], [expect.stringMatching(waits("test/third.test.ts", "test/second.test.ts"))]]);
+    const third = await take("third", 3, 1);
+    expect([third.held, said.third]).toEqual([1, [takesSpare("test/third.test.ts", 1, "test/second.test.ts", 3)]]);
+    const fourth = take("fourth", 4, 1);
+    await until(() => (said.fourth?.length === 1 ? true : undefined));
+    expect([order, said.second, said.fourth]).toEqual([["third"], [waitsForFirst], [waitsBehind]]);
     first.release();
-    expect([(await second).held, (await third).held, order]).toEqual([2, 1, ["second", "third"]]);
-    expect(said.third).toEqual([expect.stringMatching(waits("test/third.test.ts", "test/second.test.ts")), expect.stringMatching(starts("test/third.test.ts"))]);
+    expect([(await second).held, order]).toEqual([2, ["third", "second"]]);
+    third.release();
+    expect([(await fourth).held, order]).toEqual([1, ["third", "second", "fourth"]]);
+    expect([said.fourth?.[0], said.fourth?.at(-1)]).toEqual([waitsBehind, expect.stringMatching(starts("test/fourth.test.ts"))]);
   });
 
   it("asks a run that holds its slots again, says once that it waits for it, and starts without its slots once that run is suspended, letting go the turn and what it took (H1 of #2105)", async () => {
