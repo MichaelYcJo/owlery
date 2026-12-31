@@ -10,7 +10,7 @@ export interface PullRequestCheck {
   startedAt?: string;
 }
 
-/** How often GitHub ran a workflow at a head of a pull request, more than once: `workflow`, its name, and `count`, the attempt GitHub gives a run of it there, the highest where it gives several runs. Another pull request that stands on the same commit shares its runs, and so the count. */
+/** How often GitHub ran one run of a workflow at a head of a pull request, more than once: `workflow`, its name, and `count`, the attempt GitHub gives a run of it there, the highest where it gives several runs. Another pull request that stands on the same commit shares its runs, and so the count. */
 export interface WorkflowAttempts {
   head: string;
   workflow: string;
@@ -182,7 +182,7 @@ export interface PullRequest {
   mergeCommit?: string;
   /** One event for each review, comment on the diff and comment of the conversation that a login other than the person's own wrote, as the last comments read that succeeded gave them, oldest first (`daemon/comment-events.ts#commentsAfter`). It carries no text, which a client asks for with `readPullRequestComments`. It is absent where no such event stands, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
   comments?: CommentEvent[];
-  /** How often GitHub ran a workflow again, one entry for each head and each workflow GitHub ran more than once there, by the answers about a head's workflow runs that count for a pull request (`daemon/workflow-attempts.ts`), the head read last at the end and 20 at most. It holds none of a workflow that ran once, and none at the head where a check began since the last answer and no answer came after it, so a client says no count there and never that nothing ran again. A daemon of an earlier build and a store it wrote hold none. */
+  /** How often GitHub ran a workflow again, one entry for each head and each workflow of which GitHub ran one run more than once there, by the answers about a head's workflow runs that count for a pull request (`daemon/workflow-attempts.ts`), the head read last at the end and 20 at most. It holds none of a workflow whose runs there each ran once, and none at the head where a check began since the last answer and no answer came after it, so a client says no count there and never that nothing ran again. A daemon of an earlier build and a store it wrote hold none. */
   attempts?: WorkflowAttempts[];
 }
 

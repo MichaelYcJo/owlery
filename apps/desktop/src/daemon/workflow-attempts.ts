@@ -28,7 +28,7 @@ interface Attempted {
 /** GitHub's `run_attempt` of a run, or null where the answer gives none that reads. */
 export const attemptOf = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) ? value : null);
 
-/** The workflows of the runs of `head` that GitHub ran more than once, by their names, each with the highest attempt of its runs, in the order of the names. */
+/** The workflows of which GitHub ran one run of `head` more than once, by their names, each with the highest attempt of its runs, in the order of the names. */
 export function attemptsAt(head: string, runs: readonly Attempted[]): WorkflowAttempts[] {
   const highest = new Map<string, number>();
   for (const { name, attempt } of runs) if (attempt !== null && attempt > (highest.get(name) ?? 1)) highest.set(name, attempt);
