@@ -50,3 +50,4 @@ A gate's command has one more variable, `OWLERY_GATE_WAITS`. A command that does
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2027-01-01 | A cut stage starts again only where nothing of it still stands. Where `ps` gives no list, or says the stage's leading process ended, Owlery asks whether the stage's process group stands, and where it does the chain stays stopped and the view names the process and what to do. S2 of `frame/design.md` says so from here on, in place of the restart it asked for | Finding 1 of `trail/rounds/round-1.md`: with the restart a second agent wrote in the worktree beside the first, and only the daemon's log said so. A group's id is not given out again while the group stands, so the question has one answer | `docs/architecture.md`, "one worktree does not hold two agents" |
