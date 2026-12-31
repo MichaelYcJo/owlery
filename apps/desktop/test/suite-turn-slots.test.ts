@@ -494,11 +494,11 @@ describe("a run that waits", () => {
       sockets.push(socket);
       socket.write(holdsSlot("working"));
     });
-    const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50 });
+    const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, lineWaitMs: 7_200_000 });
     await until(() => (said.length > 0 ? true : undefined));
     used = false;
     await until(() => (said.length > 1 ? true : undefined));
-    // The run's connections to the holder end an hour later, while the holder keeps the slot and can be asked no more.
+    // An hour is no break in its questions here, so the answer alone begins the time anew. The run's connections to the holder end an hour later, while the holder keeps the slot and can be asked no more.
     used = true;
     const now = Date.now;
     vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);

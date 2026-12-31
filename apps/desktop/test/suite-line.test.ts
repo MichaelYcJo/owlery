@@ -628,8 +628,9 @@ describe("the line of the runs that wait", () => {
     await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port)));
     const { connect, tries } = connecting(() => "EPERM");
     const from = Date.now();
-    expect((await take("run", { connect, readAgainMs: 50, unaskedMs: 300 })).held).toBe(1);
-    expect([Date.now() - from >= 300, tries(port + 2) > 1, said.run]).toEqual([true, true, [cannotAsk("run", port + 2, "EPERM", 50, 300), expect.stringMatching(starts("run"))]]);
+    // It asks for longer than the break after which its time would begin anew, which is half a second here.
+    expect((await take("run", { connect, readAgainMs: 50, lineWaitMs: 400, unaskedMs: 1_000 })).held).toBe(1);
+    expect([Date.now() - from >= 1_000, tries(port + 2) > 1, said.run]).toEqual([true, true, [cannotAsk("run", port + 2, "EPERM", 50, 1_000), expect.stringMatching(starts("run"))]]);
   });
 
   it("goes past a place whose connection is reset, as a run that is ending gives, with no wait (#2223)", async () => {
