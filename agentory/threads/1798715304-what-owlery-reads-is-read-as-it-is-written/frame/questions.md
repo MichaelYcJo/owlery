@@ -9,6 +9,9 @@ What the issues left open and the tree or a probe answered:
 - Whether the new rule loses a block of a record that stands: `grounding.md` F12.
 - How GitHub answers for a branch it renamed: `grounding.md` F20.
 - Whether a merge given to Owlery goes on after its base was renamed: `plan.md` *Alternatives considered*.
+- Whether the four places of #2237 have one cause: `design.md` *Scope*, the lines on #2237, and `grounding.md` F32 and F34.
+- Whether #2236 can be built before #2099 merges: `plan.md` *Phases*.
+- How a person keeps a shell file that opens tmux: `grounding.md` F37.
 
 No question is open.
 
