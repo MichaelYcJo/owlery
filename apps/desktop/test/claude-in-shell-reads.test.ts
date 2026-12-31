@@ -74,6 +74,8 @@ describe("reading the login shell's answer for claude", () => {
     // ksh answers with the alias's text alone, which is no alias where its folder stands on PATH.
     expect(read("ksh", "'~/.claude/local/claude'")).toEqual(named);
     expect(read("ksh", cli)).toEqual(named);
+    // Another ksh may open the answer as the other shells do.
+    expect(read("ksh", "alias claude='~/.claude/local/claude'")).toEqual(named);
     expect(read("ksh", cli, "", join(home, ".claude", "local"))).toEqual({ ...named, path: join(home, ".claude", "local"), aliased: false });
     for (const text of [cli, "~/.claude/local/claude", "$HOME/.claude/local/claude"]) {
       for (const onPath of ["", "/usr/bin/claude"]) {

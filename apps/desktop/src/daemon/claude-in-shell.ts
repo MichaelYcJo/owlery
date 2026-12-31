@@ -76,12 +76,12 @@ function unquoted(word: string): string {
   return word.replace(/\$'((?:[^'\\]|\\.)*)'|'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/gs, (_whole, ansi?: string, single?: string, double?: string, escaped?: string) => ansi?.replace(/\\(['\\])/g, "$1") ?? single ?? double?.replace(/\\(["\\$`])/g, "$1") ?? escaped ?? "");
 }
 
-/** What a POSIX shell holds, from what it answered `command -v`: `alias claude=` with the text, the name alone for a function, and in ksh, whose answer comes without its quoting, the alias's text with no more, which is an alias where its folder is not on `PATH`. */
+/** What a POSIX shell holds, from what it answered `command -v`: `alias claude=` with the text, the name alone for a function, and in ksh, whose answer comes without its quoting, that or the alias's text with no more, which is an alias where its folder is not on `PATH`. */
 function posixHeld(kind: string, cli: string, path: string | null): Held | null {
   if (cli === "claude") return "function";
-  if (kind === "ksh") return cli === "" || (path ?? "").split(":").includes(dirname(cli)) ? null : { alias: cli };
   const alias = /^alias claude=(.*)$/.exec(cli)?.[1];
-  return alias === undefined ? null : { alias: unquoted(alias) };
+  if (alias !== undefined) return { alias: unquoted(alias) };
+  return kind !== "ksh" || cli === "" || (path ?? "").split(":").includes(dirname(cli)) ? null : { alias: cli };
 }
 
 /** What stands for one word a shell would read as it is: no white space, no quote, no `$`, no backtick, no backslash, no operator, no bracket and no wildcard. */
