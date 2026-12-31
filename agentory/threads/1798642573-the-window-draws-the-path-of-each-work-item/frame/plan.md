@@ -69,7 +69,7 @@ Each branch was read on origin on 2026-12-31. Every work item of release 0.23.0 
 
 ## Operational impact
 
-No migration and no dependency is added. The stored pull request of `repositories.json` gains one optional list (H6), which an earlier build drops at its next write, and a work item in the lists gains one optional field (H8). A client of an earlier build reads past both. The daemon makes one more call of GitHub in the life of a pull request whose merge it finds. The version does not move here: the release's settle moves it.
+No migration and no dependency is added. The stored pull request of `repositories.json` gains one optional list (H6), which an earlier build keeps until it next replaces the pull request, and a work item in the lists gains one optional field (H8). A client of an earlier build reads past both. The daemon makes one more call of GitHub in the life of a pull request whose merge it finds. The version does not move here: the release's settle moves it.
 
 ## Judgments of the run
 
