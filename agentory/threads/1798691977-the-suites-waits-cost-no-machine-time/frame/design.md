@@ -13,6 +13,7 @@ Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #222
 5. **The rule on the spare slots is a subject of its own, in `apps/desktop/scripts/suite-spare.mjs`,** with its cases in `apps/desktop/test/suite-spare.test.ts` and a row in `PATH_READERS` of `scripts/suite-reads.mjs`, as each module the launcher imports has one.
 6. **The wait of a one-file run beside a wide run is measured before and after on one mix of runs,** with the base's modules and the branch's, and the figures stand in the phase's record.
 7. **What a run that waits in the line opens to the other runs no longer grows with the line at each reading.** Today it asks every place each 10 s and again each time a run before it leaves, so a line of 40 runs can use up the ports the Mac gives out, and every program's connections then fail (`frame/grounding.md` F14 to F16). The change stands in `apps/desktop/scripts/suite-line.mjs`, which answers for the line.
+8. **A run that cannot ask who holds a port waits for it, and never reads it as free.** Where the Mac's ports are used up, any failed connection reads as nobody there today, so a run can start beside one that holds the whole machine. Only a refused, a reset or an unanswered closed connection says that nobody is there. Any other error leaves the place held for at most 2 minutes, and the run says the error once. The change stands in `apps/desktop/scripts/suite-port.mjs` and its callers.
 
 Out:
 
@@ -67,6 +68,7 @@ The work changes no flow a user of Owlery follows: it changes the suite's waits 
 | A wait of the chain client that names no bound takes its bound for each step of the chain, so a case that waits once for a chain's end needs no wait for each stage; `chainPasses` and `chainEnds` stay for a case that names the stages or reads another source than the client | `docs/testing.md` and `docs/testing.ko.md`, *Waits*, the rule opening "A wait on a course of several stages waits for each stage" |
 | A wait rests after each read at least four times as long as the read held the thread, so a wait that reads git does not slow what it waits for | `docs/testing.md` and `docs/testing.ko.md`, *Waits*, the rule opening "Every wait of a test file or a helper goes through" |
 | A run that waits takes the slots that the run with the turn does not need, and the run with the turn starts at the latest when the runs that held slots as it got the turn have ended | `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*, the rule opening "A run of the launcher takes as many of the machine's slots" |
+| A run that cannot ask who holds a port waits for it for at most 2 minutes, says why, and does not take it for free | `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*, the rule opening "A run of the launcher takes as many of the machine's slots" |
 
 ## Statements of a rewritten fact
 

@@ -51,3 +51,4 @@ No migration, no variable, no dependency. The tests' launcher in a worktree foll
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-31 | Does a port that cannot be asked belong to phase 4? It does: phase 4 bounds how many ports the line uses, and this is what a run does once they are used up all the same. The 2 minutes are the build's choice, four times the 30 seconds macOS keeps a closed connection's port | the second limit of phase 4's hand-back; `suite-port.mjs#ask` | #2223; *Scope* items 7 and 8 |
