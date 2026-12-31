@@ -104,9 +104,10 @@ const linesOf = (/** @type {string} */ text) => text.split("\n").filter((line) =
  * with the run's id as `run`; and, after them, those of each newer run that
  * kept some of its shards' alone, whose ids `partial` names, newest first. A
  * shard cancelled at its job's limit keeps no record, so without the newer
- * runs the next deal gave that shard the same files again (issue #2073). The
- * records stand oldest first, so `timesOf` takes the newest time of each
- * file. `found` is null where no run kept a record for each of its shards,
+ * runs the next deal would give that shard the same files again (issue
+ * #2073). A newer run only corrects the complete run's times, so one that
+ * cannot be read is left out, and `unread` names it. The records stand oldest
+ * first, so `timesOf` takes the newest time of each file. `found` is null where no run kept a record for each of its shards,
  * and `cut` says whether the list holds more pages than were read. `gh` runs
  * GitHub's command line with the words it is given and gives what it printed;
  * each record is downloaded into a folder of its run's under `dir`.
@@ -130,15 +131,27 @@ export function newestRecords(/** @type {{ gh: (args: string[]) => string, repo:
       partial.push({ run, names: latest });
       continue;
     }
-    const records = [{ run, names: latest }, ...partial.toReversed()].flatMap((one) =>
+    const read = (/** @type {{ run: number, names: string[] }} */ one) =>
       one.names.map((name) => {
         const into = join(dir, String(one.run), name);
         gh(["run", "download", String(one.run), `--repo=${repo}`, `--name=${name}`, `--dir=${into}`]);
         const file = readdirSync(into).find((entry) => entry.endsWith(".json"));
         return /** @type {TimesRecord} */ (JSON.parse(readFileSync(join(into, file ?? ""), "utf8")));
-      }),
-    );
-    return { found: { run, partial: partial.map((one) => one.run), records }, cut };
+      });
+    const records = read({ run, names: latest });
+    /** @type {number[]} */
+    const taken = [];
+    /** @type {number[]} */
+    const unread = [];
+    for (const one of partial.toReversed()) {
+      try {
+        records.push(...read(one));
+        taken.unshift(one.run);
+      } catch {
+        unread.unshift(one.run);
+      }
+    }
+    return { found: { run, partial: taken, unread, records }, cut };
   }
   return { found: null, cut };
 }
@@ -180,6 +193,7 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
     if (found === null) write(`No run of check the list of artifacts names kept a times record for each of its shards, ${SLICES}`);
     else if (shards === null) write(`The times records of run ${found.run} of check hold no file of the layers before the built app, ${SLICES}`);
     else {
+      if (found.unread.length > 0) write(`The times that run ${found.unread.join(", run ")} kept could not be read, so the deal goes without them.`);
       for (const line of dealtLines(files, times, count, found.run, found.partial)) write(line);
       lists = JSON.stringify(Object.fromEntries(shards.map(({ files: dealt }, at) => [at + 1, dealt])));
     }
@@ -192,6 +206,7 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
 
 // The workflow runs this module as a script, and a test file imports it.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+  // A call that stalls ends within the step's 2 minutes, so a newer run that cannot be read costs its own times alone.
+  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { timeout: 30_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
   process.exit(main(process.argv.slice(2), { env: process.env, gh, write: (line) => process.stdout.write(`${line}\n`) }));
 }

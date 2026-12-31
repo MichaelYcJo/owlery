@@ -135,7 +135,7 @@ describe("the records of the earlier run of the highest id", () => {
   it("reads the run of check of the highest id, but this one, that kept a times record for each of its shards, of each shard the latest attempt's, however many runs stand between it and this one, and then those of a newer run that kept some of its shards' alone, each in its run's folder (A7, A12, #2073)", () => {
     const dir = folder();
     const { gh, calls } = ghOf(ANSWERS, DOWNLOADS);
-    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ found: { run: 600, partial: [700], records: [RECORDS[0], RECORDS[1], NEWER] }, cut: false });
+    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ found: { run: 600, partial: [700], unread: [], records: [RECORDS[0], RECORDS[1], NEWER] }, cut: false });
     expect(calls.map((call) => call.join(" "))).toEqual([
       LIST,
       jobs(700),
@@ -151,7 +151,7 @@ describe("the records of the earlier run of the highest id", () => {
     const newest = record([["p2", "process", 70_000]]);
     const { gh } = ghOf({ ...ANSWERS, [LIST]: list, [jobs(800)]: "unit (1)\nunit (2)\n" }, { ...DOWNLOADS, "800/test-times-unit-2-3": newest });
     const { found } = newestRecords({ gh, repo: "o/r", runId: 900, dir: folder() });
-    expect(found).toEqual({ run: 600, partial: [800, 700], records: [...RECORDS, NEWER, newest] });
+    expect(found).toEqual({ run: 600, partial: [800, 700], unread: [], records: [...RECORDS, NEWER, newest] });
     const times = timesOf(found?.records ?? []);
     expect(["p1", "p2", "new-logic"].map((file) => times.get(`test/${file}.test.ts`)?.ms)).toEqual([50_000, 70_000, 9_000]);
   });
@@ -182,6 +182,19 @@ describe("the command", () => {
     const code = main(["--deal", "--count=2", `--records=${records}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh, write: (line: string) => printed.push(line) });
     expect([code, readFileSync(out, "utf8")]).toEqual([0, `shards=${JSON.stringify({ 1: ["test/p2.test.ts", "test/new-logic.test.ts", "test/l2.test.ts", "test/l1.test.ts", "test/new-pty.test.ts"], 2: ["test/p1.test.ts", "test/t1.test.ts"] })}\n`]);
     expect(printed).toEqual(dealtLines(FILES, timesOf([...RECORDS, NEWER]), 2, 600, [700]));
+  });
+
+  it("deals by the complete run's times, and says so, where those a newer run kept cannot be read (#2073)", () => {
+    const [root, out] = [tree(), join(folder(), "output")];
+    const printed: string[] = [];
+    const { gh } = ghOf(ANSWERS, DOWNLOADS);
+    const refused = (args: string[]): string => {
+      if (args[1] === "download" && args[2] === "700") throw new Error("HTTP 502");
+      return gh(args);
+    };
+    main(["--deal", "--count=2", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh: refused, write: (line: string) => printed.push(line) });
+    expect(printed).toEqual(["The times that run 700 kept could not be read, so the deal goes without them.", ...dealtLines(FILES, timesOf(RECORDS), 2, 600)]);
+    expect(readFileSync(out, "utf8")).toContain('"test/p1.test.ts"');
   });
 
   it("writes an empty `shards` and says why where no run kept its records, where their records hold no file of the layers, or where the records cannot be read, and still ends with 0 (A8)", () => {
