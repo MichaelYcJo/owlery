@@ -135,34 +135,81 @@ describe("finding the user's CLI", () => {
     expect(said).toBe("the login shell (/bin/zsh) did not answer where claude is");
   });
 
+  /** The shells a stand-in was started as, by the numbers it writes beside itself. */
+  const started = (shell: string): number[] => (existsSync(`${shell}.started`) ? readFileSync(`${shell}.started`, "utf8").split("\n").filter(Boolean).map(Number) : []);
+
+  /** Ends the shells a stand-in was started as. One this process started stays its child until the system told its end, so no other process of that number is signalled. */
+  const end = (shell: string): void => started(shell).filter((pid) => spawnSync("/bin/ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim() === String(process.pid)).forEach((pid) => process.kill(pid, "SIGKILL"));
+
+  /** A stand-in for a zsh that writes its number beside itself and then does `body`, ended with the case once signals reach a process again. */
+  const numbered = (body: string): string => {
+    const shell = script(temporaryFolder(), "zsh", `echo $$ >> "$0.started"\n${body}`);
+    cleanups.push(() => {
+      vi.restoreAllMocks();
+      end(shell);
+    });
+    return shell;
+  };
+
+  /** Has the signals reach nothing until the spy is restored: the system holds a process past SIGKILL while a folder it reads does not answer. */
+  const deaf = () => vi.spyOn(process, "kill").mockImplementation(() => true);
+
+  /** The sentence of a shell that stands and answered no lookup whole. */
+  const standsSays = (shell: string): string => `the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Eject or disconnect that one. Owlery asks again only once that shell has ended, as it does once the folder answers or is gone`;
+
+  /** The limit of an ask that starts no shell: one that started a shell would wait past the case's own limit. */
+  const never = 600_000;
+
   it("gives up a shell that no signal ends, starts no other of the same login shell while it stands, for claude or for the PATH, and finds claude once it has ended (S42 and S43 of #2236)", async () => {
-    const folder = temporaryFolder();
-    const cli = marking(join(folder, "claude"));
-    const shell = script(folder, "zsh", `echo $$ >> "$0.started"\n[ -e "$0.answers" ] || exec sleep 600\nprintf '\\n__owlery_cli=${cli}\\n__owlery_path=/login/bin\\n'`);
+    const cli = marking(join(temporaryFolder(), "claude"));
+    const shell = numbered(`[ -e "$0.answers" ] || exec sleep 600\nprintf '\\n__owlery_cli=${cli}\\n__owlery_path=/login/bin\\n'`);
     const env = { SHELL: shell, PATH: "/usr/bin:/bin" };
-    const started = (): number[] => (existsSync(`${shell}.started`) ? readFileSync(`${shell}.started`, "utf8").split("\n").filter(Boolean).map(Number) : []);
-    // A shell this process started stays its child until the system told its end, so no other process of that number is signalled.
-    const end = (): void => started().filter((pid) => spawnSync("/bin/ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim() === String(process.pid)).forEach((pid) => process.kill(pid, "SIGKILL"));
-    cleanups.push(end);
-    // The system holds a process past SIGKILL while a folder it reads does not answer. Here the signals reach nothing.
-    const signals = vi.spyOn(process, "kill").mockImplementation(() => true);
-    cleanups.push(() => signals.mockRestore());
-    const given = `the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Owlery asks again only once that shell has ended, as it does once the folder answers`;
+    const signals = deaf();
+    const given = standsSays(shell);
     expect(await says(env, 1000)).toBe(given);
-    // An ask that started a shell would wait past the case's own limit.
-    const never = 600_000;
     expect(await says(env, never)).toBe(given);
     const path = new ShellPath(env, never);
     expect(await path.read()).toBeNull();
     expect(path.noGhSays("read the pull request")).toContain("gave Owlery no PATH");
     // Another login shell is asked as before.
     expect(await loginPath({ ...env, SHELL: script(temporaryFolder(), "zsh", "echo __owlery_path=/other/bin") }, LOOKUP_MS)).toBe("/other/bin");
-    await until(() => (started().length > 0 ? true : undefined), "the start of the shell that was given up");
+    await until(() => (started(shell).length > 0 ? true : undefined), "the start of the shell that was given up");
     writeFileSync(`${shell}.answers`, "");
     signals.mockRestore();
-    end();
+    end(shell);
     expect(await until(async () => says(env).then((said) => (said === given ? undefined : said)), "an answer after the shell's end")).toBe(`found ${cli}`);
-    expect(started()).toHaveLength(2);
+    expect(started(shell)).toHaveLength(2);
+  });
+
+  it("answers from what a shell that stands had printed whole, for claude and for the PATH, and takes neither a line its limit cut nor a lookup that lacks its last lines (finding 1 of round 4 of #2236)", async () => {
+    const signals = deaf();
+    const home = temporaryFolder();
+    const cli = marking(join(home, "claude"));
+    /** What the lookup, the read of the `PATH` and the lookup again give in a shell that does `body` and then stands, and how many were started, asked of a new shell with a limit twice as long until `reached` finds that the shell came through `body` before its limit. */
+    const asked = async (body: string, reached: (path: string | null, shell: string) => boolean): Promise<unknown[]> => {
+      for (let limitMs = 1000; ; limitMs *= 2) {
+        const shell = numbered(`${body}\nexec sleep 600`);
+        const env = { SHELL: shell, PATH: "/usr/bin:/bin" };
+        const first = await says(env, limitMs);
+        const path = await loginPath(env, never);
+        const again = await says(env, never);
+        if (reached(path, shell) || limitMs > LOOKUP_MS) return [first, path, again].map((given) => (given === standsSays(shell) ? "stands" : given)).concat(String(started(shell).length));
+      }
+    };
+    const cliLine = `printf '\\n__owlery_cli=${cli}\\n'`;
+    const given = await Promise.all([
+      // The lookup's own script, run whole.
+      asked(`PATH='${home}:/usr/bin:/bin'; shift 3; eval "$1"`, (path) => path !== null),
+      asked(`${cliLine}; echo __owlery_path=/login/bin`, (path) => path !== null),
+      // The file says that the cut line was printed, which no answer does.
+      asked(`${cliLine}; printf '__owlery_path=/login/bin:/cu'; : > "$0.cut"`, (_path, shell) => existsSync(`${shell}.cut`)),
+    ]);
+    signals.mockRestore();
+    expect(given).toEqual([
+      [`found ${cli}`, `${home}:/usr/bin:/bin`, `found ${cli}`, "1"],
+      ["stands", "/login/bin", "stands", "1"],
+      ["stands", null, "stands", "1"],
+    ]);
   });
 
   it("says that a shell could not run what Owlery asked, with its exit code, where it printed no marked line (S6 of #2099)", async () => {

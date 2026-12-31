@@ -27,6 +27,11 @@ export const LOOKUP_SCRIPT = [
   `printf '__owlery_env_%s=%s\\n' ${Object.keys(CREDENTIAL_NAMES).map((name) => `${name} "\${${name}:-}"`).join(" ")}`,
 ].join("; ");
 
+/** Whether what a shell printed holds the last line `LOOKUP_SCRIPT` prints. Without it a shell that ran past its limit answered in part, and a config folder or a name it holds would read as one it does not. */
+function answeredWhole(printed: string): boolean {
+  return markedLine(printed, `env_${Object.keys(CREDENTIAL_NAMES).at(-1)!}`) !== undefined;
+}
+
 /** What a shell holds for `claude` before it looks on `PATH`: an alias with its text, or a function. */
 type Held = { alias: string } | "function";
 
@@ -176,9 +181,9 @@ export async function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Pro
   const shell = shellOf(env);
   const end = await askShell(lookupStart(env), env, timeoutMs);
   // The exit code is the profile's last word, not the lookup's: what was printed decides.
-  const answer = parseLookup(end.stdout, env);
+  const answer = end.overdue && !answeredWhole(end.stdout) ? undefined : parseLookup(end.stdout, env);
   if (answer !== undefined && !("failure" in answer)) return answer;
-  if (end.standing) throw new Error(`the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Owlery asks again only once that shell has ended, as it does once the folder answers`);
+  if (end.standing) throw new Error(`the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Eject or disconnect that one. Owlery asks again only once that shell has ended, as it does once the folder answers or is gone`);
   if (end.overdue) throw new Error(`the login shell (${shell}) did not answer where claude is`);
   throw new Error(answer?.failure ?? refusedSays(shell, end));
 }

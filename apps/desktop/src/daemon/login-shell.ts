@@ -85,7 +85,7 @@ export function tryLine(shell: string): string {
 
 /** How a start of the login shell ended. */
 export interface ShellEnd {
-  /** The end of what the shell printed, at least its last `SHELL_CHARS` characters and at most twice as many. Of a shell that ran past its limit it is what it printed until then. */
+  /** The end of what the shell printed, at least its last `SHELL_CHARS` characters and at most twice as many. Of a shell that ran past its limit it is the whole lines it had printed until then, since a line the limit cut may be half a value. */
   stdout: string;
   code: number | null;
   signal: NodeJS.Signals | null;
@@ -106,8 +106,8 @@ const SHELL_GRACE_MS = 500;
 /** How long after SIGKILL the system has to tell the shell's end before the shell is given up, in milliseconds: the end of a zsh was told within 10 on the owner's Mac (run 2027-01-01), and a machine under load takes longer. */
 const SHELL_KILLED_MS = 2000;
 
-/** The shells given up while they still ran, each by its login shell's path, until the system tells its end. */
-const standing = new Set<{ shell: string }>();
+/** The shells given up while they still ran, each by its login shell's path with the whole lines it had printed by its limit, until the system tells its end. */
+const standing = new Set<{ shell: string; stdout: string }>();
 
 /**
  * Runs a start of the login shell with nothing on its input. The shell leads
@@ -122,12 +122,13 @@ const standing = new Set<{ shell: string }>();
  * macOS can hold a process past SIGKILL while a disk or a network folder it
  * reads does not answer. Such a shell is given up, so nothing waits for it, and
  * until the system tells its end a further ask of the same login shell is
- * answered at once and starts none, since it would leave one more process
- * that nothing can end. An ask that began before then has a shell of its own.
+ * answered at once with what that shell had printed, and starts none, since it
+ * would leave one more process that nothing can end. An ask that began before then has a shell of its own.
  */
 export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellEnd> {
   const shell = shellOf(env);
-  if ([...standing].some((one) => one.shell === shell)) return Promise.resolve({ stdout: "", code: null, signal: null, overdue: true, standing: true, unstarted: null });
+  const held = [...standing].filter((one) => one.shell === shell);
+  if (held.length > 0) return Promise.resolve({ stdout: held.map((one) => one.stdout).join(""), code: null, signal: null, overdue: true, standing: true, unstarted: null });
   return new Promise((resolve) => {
     const child = spawn(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
     let stdout = "";
@@ -165,15 +166,17 @@ export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: n
           kill = setTimeout(givenUp, SHELL_KILLED_MS);
         }, SHELL_GRACE_MS);
     }, timeoutMs);
+    /** What the shell printed: the whole of it, or the whole lines of it where it ran past its limit. */
+    const printed = (): string => (overdue ? stdout.slice(0, stdout.lastIndexOf("\n") + 1) : stdout);
     const end = (unstarted: string | null, stands = false): void => {
       clearTimeout(limit);
       clearTimeout(kill);
-      resolve({ stdout, code: child.exitCode, signal: child.signalCode, overdue, standing: stands, unstarted });
+      resolve({ stdout: printed(), code: child.exitCode, signal: child.signalCode, overdue, standing: stands, unstarted });
     };
     /** Answers for a shell that outlived SIGKILL, and keeps that it stands until the system tells its end. */
     const givenUp = (): void => {
       if (running() === undefined) return;
-      const one = { shell };
+      const one = { shell, stdout: printed() };
       standing.add(one);
       child.once("exit", () => standing.delete(one));
       end(null, true);
