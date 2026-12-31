@@ -20,7 +20,7 @@ import { closeEnded, endReads, namesUnderWay } from "../src/daemon/under-way";
 import { gitThat, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { CASE_MS, until } from "./waits";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
 /** A folder whose `.git` no `stat` answers for, as one on a drive that is gone, or null. */
@@ -95,7 +95,7 @@ async function several<T, R>(all: readonly T[], ask: (one: T) => Promise<R>): Pr
 const readsIn = async (work: () => Promise<unknown>): Promise<string[]> => (await traced(async () => void (await work()))).map(([command = ""]) => command).filter((command) => ["ls-tree", "cat-file", "show"].includes(command));
 
 describe("each reader of a commit's files", () => {
-  it("gives what git prints for every kind of entry and of path, the first time and later, and in a folder below the worktree's top (S2)", async () => {
+  it.each(["the worktree's top", "a folder below it"])("gives what git prints for every kind of entry and of path, the first time and later, in %s (S2)", async (where) => {
     const { repo } = repository();
     const link = (target: string): string => spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, encoding: "utf8", input: target }).stdout.trim();
     const [text, sub] = [link("A text.\n"), "1".repeat(40)];
@@ -138,25 +138,24 @@ describe("each reader of a commit's files", () => {
     ];
     const folders = ["agentory", "agentory/", ITEM, `${ITEM}//`, `${ITEM}/trail/rounds`, `${ITEM}/none`, "agentory/none/none", "agentory/config.json", "agentory/link", "agentory/sub", "agentory/sub/none", "agentory/odd-\ufffd", "agentory/threads/../threads", "below/agentory", "."];
     const besides = [[`${ITEM}/frame/plan.md`], [`${ITEM}/none.md`], [ITEM], ["agentory/sub"], ["agentory/link", "agentory/config.json"], ["outside.md"], [`${ITEM}/trail/rounds/round-2.md`]];
-    const below = join(repo, "below");
-    mkdirSync(below, { recursive: true });
+    const folder = where === "a folder below it" ? join(repo, "below") : repo;
+    mkdirSync(folder, { recursive: true });
     const asked = paths.filter((one) => !one.includes("\0"));
     const listings = [...folders.map((one) => [one]), ...besides.map((more) => [`${ITEM}/trail/rounds`, ...more])] as [string, ...string[]][];
     // The one long text is named by a short one, so a comparison that fails prints no 8 MB.
     const large = "x".repeat(KEPT_BYTES + 1);
     const short = (text: unknown): unknown => (text === large ? "the large text" : text);
-    for (const folder of [repo, below]) {
-      const git = byGit(folder, commit);
-      const said = { texts: await several(asked, async (path) => [path, ...(await Promise.all([git.fileAt(path), git.fileReadAt(path), git.blobAt(path)])).map(short)]), names: await several(listings, async (of) => [of, await git.filesAt(...of)]) };
-      expect(said.texts.find(([path]) => path === `${ITEM}/large.md`)?.[1]).toBe("the large text");
-      for (const _ of ["first", "later"]) {
-        expect(await several(asked, async (path) => [path, ...(await Promise.all([gave(fileAt(folder, commit, path)), gave(fileReadAt(folder, commit, path)), gave(blobAt(folder, commit, path))])).map(short)])).toEqual(said.texts);
-        expect(await several(listings, async (of) => [of, await gave(filesAt(folder, commit, ...of))])).toEqual(said.names);
-      }
-      // A path that holds a null byte starts no git, so each reader gives that failure.
-      expect(await fileAt(folder, commit, "agentory/a\0b")).toBeNull();
+    const reads = byGit(folder, commit);
+    const said = { texts: await several(asked, async (path) => [path, ...(await Promise.all([reads.fileAt(path), reads.fileReadAt(path), reads.blobAt(path)])).map(short)]), names: await several(listings, async (of) => [of, await reads.filesAt(...of)]) };
+    expect(said.texts.find(([path]) => path === `${ITEM}/large.md`)?.[1]).toBe("the large text");
+    for (const _ of ["first", "later"]) {
+      expect(await several(asked, async (path) => [path, ...(await Promise.all([gave(fileAt(folder, commit, path)), gave(fileReadAt(folder, commit, path)), gave(blobAt(folder, commit, path))])).map(short)])).toEqual(said.texts);
+      expect(await several(listings, async (of) => [of, await gave(filesAt(folder, commit, ...of))])).toEqual(said.names);
     }
-  });
+    // A path that holds a null byte starts no git, so each reader gives that failure.
+    expect(await fileAt(folder, commit, "agentory/a\0b")).toBeNull();
+    // The case starts hundreds of gits, eight at once, so its limit is longer than another case's: it took 98 s on 2027-01-01 with 5 s put before each git that lists a commit's records or reads a text.
+  }, 4 * CASE_MS);
 
   it("asks git once for a commit's list and once for each text, whichever reader asks and whichever commit holds it, and in each folder of a repository of its own (S2)", async () => {
     const { repo, base } = repository();
