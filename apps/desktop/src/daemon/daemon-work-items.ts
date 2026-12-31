@@ -50,6 +50,7 @@ import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
 import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import type { RunsBeside } from "./route-change";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, readLossToRemove, removeBranch, removeWorktree } from "./worktree-loss";
@@ -798,6 +799,22 @@ export class WorkItemsSubject {
   }
 
   /**
+   * What runs in the work item beside the session of the pane given, which
+   * waits while it asks for the commit of a change of the route
+   * (`daemon-route.ts#RouteSubject.routeCommits`): as `whatRuns` reads it,
+   * without that session and without the stage its pane told. An agent that
+   * session started counts, since it can write in the worktree meanwhile, and
+   * so does a gate of the worktree, whichever pane runs it. With no pane given
+   * it is what `whatRuns` reads.
+   */
+  runsBeside(item: Held["item"], pane: number | null): RunsBeside {
+    const own = pane !== null && this.sessions.get(pane)?.info.workItemId === item.id && this.paneAgents.works(pane);
+    const stage = this.paneStageOf(item);
+    const told = stage !== null && stage.kind !== "gate" && pane !== null && this.paneStages.get(item.id)?.paneId === pane;
+    return { chain: this.chains.has(item.id), works: own || this.worksBeside(item.id, pane), paneStage: told ? null : stage, own };
+  }
+
+  /**
    * The stage a pane's session runs in the work item, as the lists carry it
    * (`WorkItem.paneStage`): a broad gate where the keeper lists an ask of the
    * place `gate` in its worktree, holding a turn or waiting, from that ask's
@@ -860,6 +877,11 @@ export class WorkItemsSubject {
 
   /** Whether a live pane of the work item works, its session or an agent that session started (`pane-agents.ts#PaneAgents.paneWorks`), or a headless session of it is working. */
   works(workItemId: number): boolean {
-    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
+    return this.worksBeside(workItemId, null);
+  }
+
+  /** Whether the work item works as `works` reads it, without the pane given. */
+  private worksBeside(workItemId: number, pane: number | null): boolean {
+    return [...this.sessions.values()].some(({ info }) => info.id !== pane && info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
   }
 }

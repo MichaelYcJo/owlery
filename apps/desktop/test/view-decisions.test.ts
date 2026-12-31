@@ -274,9 +274,9 @@ describe("a word of the person's that no commit holds", () => {
 });
 
 describe("the person's change of the route that no commit holds", () => {
-  it("says what the commit of the change waits for, its why and that Owlery commits it once that has ended, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure; and nothing where no change is owed or the daemon sends no such field (#393 scenario 5)", () => {
+  it("says what the commit of the change waits for, its why and that Owlery commits it once that has ended or at the next step a pane's session asks for, not as a failure; for a failed commit, git's reason and that Owlery tries again, as a failure; and nothing where no change is owed or the daemon sends no such field (#393 scenario 5)", () => {
     expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "session", why: "a session of the work item, or an agent it started, is working" } })).toEqual({
-      text: "Your change of the route is not in routing.md yet: a session of the work item, or an agent it started, is working. Owlery commits it once that has ended.",
+      text: "Your change of the route is not in routing.md yet: a session of the work item, or an agent it started, is working. Owlery commits it once that has ended, or sooner, when a session in a pane asks for its next step of the Owl Chain and nothing else holds the commit.",
       failed: false,
     });
     expect(routeOwedSays({ ...LOGIN, routeOwed: { waits: "retry", why: "the hook says no" } })).toEqual({

@@ -64,15 +64,27 @@ unasked, whether the run stops for a question, *A run under `Automation`
 
 Run each call in the work item's worktree, as `"$OWLERY_CHAIN" <subcommand>`.
 A call prints one JSON object on its first line and exits with 0, or prints
-a sentence on its error output, exits with 1 and has committed nothing. That
-sentence says what the command refused and why. Do what it names, but for
-what it says is the person's to decide, and do not work around it.
+a sentence on its error output, exits with 1 and has recorded nothing of
+yours. That sentence says what the command refused and why. Do what it names,
+but for what it says is the person's to decide, and do not work around it.
 
 1. Commit what you built. The chain reads a committed tree.
 2. Run `owed`, and do what the table below says for the `step` it prints.
 3. Settle each question the step's call printed under `asks`, as *What you
    judge* says. Then run `owed` again, until it prints `cleared` or
-   `reviewed`.
+   `reviewed`. Where a stage has ended and its answer is not recorded yet,
+   record it with the call the table names before you run `owed` again.
+
+**The person can change the work item's route in Owlery while you work.**
+`owed`, `gate` and `body` then wait until Owlery has committed that change,
+and go on at the new route. Such a call prints `routeChanged`: the `route`
+and the `destination` the person chose, their `grounds`, the `commit`, and
+`says`. The new route replaces every route you were given before, whoever gave
+it. Tell the person which route you go on at. Then do what the table says for
+the `step` that call printed, or run `owed` where it printed none. Where
+Owlery could not commit the change yet, the call refuses, and its sentence
+says what holds it. Start no further step then: no review, no fix pass, no
+broad gate, no inspection and no pull request. Do what that sentence says.
 
 | `step` | What you do |
 |---|---|
@@ -85,8 +97,8 @@ what it says is the person's to decide, and do not work around it.
 | `gate` | Run `gate`. The command runs the check `check` names itself, the repository's broad gate or another check of the work item's inspector module, and reads its exit code, so a run of yours is no gate. Where the work item's base names in `Test runner` of `agentory/config.json` the check on GitHub that runs the broad gate, `owed` prints no such step for the broad gate, and that check runs on the pull request's head. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
 | `memo` | The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear. `says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started. Mend each row `says` names, as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it. Close the row where a run or a record answered its item. Where nothing has answered it yet, take the run it names and close it on that run, or spell the kind the row is where it stands open at the inspection. Commit the memo alone and run `owed`. The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect "<file>" --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. Where the `verdict` it prints is `withheld`, `says` holds the inspector's reason and `repair` says how far its repair goes: change what the reason names, within what `repair` says, commit it, and run `owed`. |
-| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request, run `body` and hand the file its `body` names to `gh pr create --body-file`. |
-| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either. Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
+| `cleared` | The branch is cleared at the commit `commit` names. `destination` says where the work goes, and stands above any answer you were started with. At `pull-request` and `merge`, run `body` right before you open the pull request, and hand the file its `body` names to `gh pr create --body-file`; at `merge`, Owlery merges that pull request, and you do not. At `stop`, open no pull request, and tell the person that the work stays on the branch. Where it is null, run `body` and open the pull request where the work goes to one. |
+| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either. Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there. At the `destination` `stop`, tell the person that the work stays on the branch. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
 | `parked` | The work item's `decisions.md` holds a question that waits for the person. Tell the person, and run nothing more until it is answered. |
 
 **Records in the earlier form are moved with `migrate`.** Where the
