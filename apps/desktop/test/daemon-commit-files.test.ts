@@ -31,7 +31,7 @@ const CHAIN_MS = (2 + 2 * STAGES.length) * STATE_MS;
 /** A read of what a commit named by its whole id holds under `agentory/`, but the list of all of it, as the readers of a commit's files start one where nothing is kept. The one other read that has its form is the small change's of `config.json`, at `small-change.ts`. */
 const ONE_BY_ONE = /^(?:show .*[0-9a-f]{40}:agentory\/(?!config\.json$)|ls-tree -z --name-only [0-9a-f]{40} -- agentory\/)/u;
 
-it("lists the records of each commit once and reads each of their texts once in each folder it asks in, and runs the stages it ran before (S1)", async () => {
+it("lists the records of each commit once and reads each of their texts once in each folder for the readers of `commit-reads.ts`, and runs the stages it ran before (S1)", async () => {
   const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles(), commitPollMs: 600_000 });
   const a = stood.workItems[0]!;
   const [bin, noted, path] = [join(stood.made.base, "noting-bin"), join(stood.made.base, "noted.txt"), process.env.PATH ?? ""];
