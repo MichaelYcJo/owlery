@@ -191,6 +191,24 @@ describe("a run that waits behind one that does not need every slot", () => {
     expect((await run).held).toBe(3);
   });
 
+  it("waits on, and says no more, where the system is too short to bind the slots, and takes one at a later reading (H2 of #2223)", async () => {
+    const { port, take, said, order } = await behindSeven();
+    let isShort = true;
+    let tried = 0;
+    const listen = (server: Server, at: number): void => {
+      if (isShort && at > port && at <= port + SLOTS) {
+        tried++;
+        server.emit("error", Object.assign(new Error("the system is short"), { code: "ENOBUFS" }));
+      } else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const small = take("small", 1, { readAgainMs: 20, unaskedMs: 40, listen });
+    // Each reading tries the three, for longer than the run would wait for such a port it cannot do without.
+    await until(() => (tried > 5 * 3 ? true : undefined));
+    expect([order, said.small]).toEqual([["first"], [expect.stringMatching(waits("small", "wide"))]]);
+    isShort = false;
+    expect([(await small).held, said.small?.[1]]).toEqual([1, takesSpare("small", 1, "wide", SLOTS)]);
+  });
+
   it("holds no slot another of several holds that try at once, and each holds what it asked or nothing (S11 of #2223)", async () => {
     const { port, take, end, order, wide } = await behindSeven();
     const pairs = ["a", "b", "c"].map((name) => take(name, 2, { readAgainMs: 40 }));
