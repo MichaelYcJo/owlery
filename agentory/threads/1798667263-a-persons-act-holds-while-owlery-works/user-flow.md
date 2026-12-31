@@ -1,4 +1,4 @@
-# User flow: you remove a repository while Owlery works on a release of it
+# User flow: you remove a repository, or rename, delete or archive a work item, while Owlery works there
 
 ```mermaid
 flowchart TD
@@ -8,7 +8,7 @@ flowchart TD
     over["The merge or the tag ends within ten minutes, as a rule within seconds"]
     holds["Owlery starts no further step of a release of the repository"]
     turn{"Is Owlery changing something else in the repository, such as making a work item?"}
-    waits["The removal waits for that. The row of the release keeps what it said"]
+    waits["The removal waits for that, and after one second the dialog says so. The row of the release keeps what it said"]
     ground{"Does something else stop the removal, such as a session that does not end or a work item you were not shown?"}
     stays["Owlery says why, and the repository stays. Its releases go on"]
     removed["The repository is removed, and an agent that works on the release's records is stopped"]
@@ -46,4 +46,34 @@ flowchart TD
     unknown --> look
     look -->|"The pull request is merged"| tag
     look -->|"The pull request is open"| stop
+
+    act["You rename a work item together with its branch, delete it, or archive it and remove its folder"]
+    chain{"Is it a rename, and does Owlery's chain run for the work item?"}
+    later["Owlery renames nothing and says that the chain runs"]
+    busy{"Is Owlery doing something in its folder, such as your commit or your push, or changing something else in the repository?"}
+    says["The act waits for that. After one second the dialog says so, and that the act then follows. Its button takes no second press"]
+    close{"Do you close the dialog?"}
+    follows["The act still follows. What it answers stands in the status line"]
+    stands["The dialog waits on"]
+    ended["What it waited for ends, at the latest at its time limit: five minutes for a commit or a push, ten for another git command"]
+    still{"Does what Owlery then reads again still allow the act, as where the commit it waited for is one you had read of?"}
+    done["The work item is renamed, deleted or archived, and an open dialog closes"]
+    not["Nothing is renamed or removed. The dialog says why, or the status line where you closed it"]
+    again["You press again, after you read what the dialog now shows"]
+
+    act --> chain
+    chain -->|"Yes"| later
+    chain -->|"No"| busy
+    busy -->|"No"| still
+    busy -->|"Yes"| says
+    says --> close
+    close -->|"Yes"| follows
+    close -->|"No"| stands
+    follows --> ended
+    stands --> ended
+    ended --> still
+    still -->|"Yes"| done
+    still -->|"No"| not
+    not --> again
+    again --> act
 ```
