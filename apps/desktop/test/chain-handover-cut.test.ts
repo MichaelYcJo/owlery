@@ -12,7 +12,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
@@ -26,6 +26,7 @@ import { asksFold, builds, clean, closesBlock, givenFix, givenInspection, givenR
 import { client, standing, standingWorld } from "./chain-run";
 import { chainEnds } from "./chain-stages";
 import { type Cleanups, write } from "./chain-work-item";
+import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause, until } from "./waits";
@@ -453,6 +454,21 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "gate", "inspection"]]);
     expect(asked).toEqual([["/a/login's/folder", "cut-1", true, true]]);
     expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", session: "cut-1", usage: CALLS });
+  });
+
+  it("signals nothing and names the process in its log where macOS refuses to start `/bin/ps`, and the chain starts again and goes on to its end, its gate among it (S1, S2 of #402)", async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const working = await buildWorks(stood, id);
+    await crash(stood);
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => said.mockRestore());
+    psStandsIn(cleanups, () => REFUSED);
+    const c = await restart(stood, handed());
+    const chain = await c.chain(id, "rested");
+    expect([groupRuns(working.pid ?? 0), kinds(chain), chain.atEnd]).toEqual([true, ["frame", "build", "build", "gate", "inspection"], true]);
+    expect(said.mock.calls.flat()).toContain(`process ${String(working.pid)} of a stage that the daemon's end cut was not read, so Owlery ended nothing of that stage, and it can still run: spawn EPERM`);
   });
 
   it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {

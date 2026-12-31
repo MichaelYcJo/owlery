@@ -8,11 +8,12 @@
 // with a start that runs no process, stand in `ready-setup-run.test.ts`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
 import { cleanups, client, daemon } from "./daemon-run";
+import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
@@ -115,6 +116,21 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
     // The memory is read at the command's start and a few times more within the 3 s of the run (`heavy-run-memory.test.ts`), so one reading that did not find the shell leaves the run its memory. A run ended at once may end before any reading does.
     expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
+  });
+
+  it("ends the shell and settles past the bound where macOS refuses to start `/bin/ps`, and the log says that what the setup had started was not read (S2 of #402)", async () => {
+    const { out, giver, env, children, setup } = await standing();
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => said.mockRestore());
+    psStandsIn(cleanups, () => REFUSED);
+    // The bound of the case before, for the same reason.
+    const run = runReadySetup(setup, { giver, env, boundMs: 3_000 });
+    const shell = await numberIn(out, "shell.pid");
+    // The job, in a group of its own, can go on, so the case ends it with its second process.
+    children.push(await numberIn(out, "job.pid"), await numberIn(out, "child.pid"));
+    expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
+    expect(stands(shell)).toBe(false);
+    expect(said.mock.calls.flat()).toContain(`the processes a ready worktree's setup had started were not read, so Owlery ends its shell, process ${String(shell)}, and what stands in the shell's own group alone: spawn EPERM`);
   });
 
   it("is ended by the daemon's close where a repository keeps a worktree ready whose setup runs, and the close settles once its command has ended and its turn's line is written", async () => {

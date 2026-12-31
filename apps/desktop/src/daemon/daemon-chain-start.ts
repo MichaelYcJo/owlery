@@ -14,7 +14,6 @@
 // root (`daemon.ts#Daemon`) builds it once, and passes it by name the state
 // it reads that other subjects share and the acts of other subjects it calls
 // (`ChainStartUses`). What it alone reads and writes stands here.
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WebSocket } from "ws";
@@ -27,6 +26,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { cutStageRuns } from "./chain/store";
 import { dropsStood, whyStartStops } from "./planted-gitlinks-kept";
+import { runPs } from "./process-list";
 import { READING_SAYS } from "./chain/says";
 import { type RefusedStart, cutEnded, cutEntry, cutStage, refusalStored, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
@@ -741,18 +741,17 @@ export class ChainStartSubject {
    * runs and is the stage's own (`chain/store.ts#cutStageRuns`, read from
    * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
    * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. A
-   * process that is not shown to be the stage's own is left alone. It
+   * process that is not shown to be the stage's own is left alone, one that
+   * was not read among them, which the log then names. It
    * gives whether it signalled the group. A daemon that closes meanwhile
    * waits no longer.
    */
   private async endCut(pid: number, startedAt: number): Promise<boolean> {
-    const printed = await new Promise<string | null>((resolve) => {
-      execFile("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" }, encoding: "utf8" }, (error, stdout) => {
-        // ps exits with 1 and prints nothing for a process that does not run; any other end is a start it could not read.
-        resolve(error !== null && error.code === 1 && stdout.trim() === "" ? null : stdout);
-      });
-    });
-    if (!cutStageRuns(printed, startedAt)) return false;
+    const { error, printed } = await runPs(["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } });
+    // ps exits with 1 and prints nothing for a process that does not run; any other end is a start it could not read.
+    const none = error?.code === 1 && printed.trim() === "";
+    if (error !== null && !none) console.error(`process ${String(pid)} of a stage that the daemon's end cut was not read, so Owlery ended nothing of that stage, and it can still run: ${error.message}`);
+    if (!cutStageRuns(none ? null : printed, startedAt)) return false;
     const signal = (name: NodeJS.Signals): void => {
       try {
         // The negative id names the group the stage's process leads.

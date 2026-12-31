@@ -4,11 +4,11 @@
 // carries. The daemon writes the line of each run, its own broad gate's and
 // each one a command ran in its turn on the turn socket (`turn-socket.ts`),
 // and gives what each command of each repository took for the Machine dialog.
-import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HeavyRan } from "../shared/protocol-machine";
 import { LOAD_EVERY_MS } from "./machine-turns";
+import { runPs } from "./process-list";
 
 /** The runs' file in the run folder. */
 export const HEAVY_RUNS_FILE = "heavy-runs.jsonl";
@@ -118,7 +118,7 @@ const AGAIN_MS = 100;
  * costs, at the 5 s of `LOAD_EVERY_MS`, six readings at most beside those of
  * every `everyMs`.
  * `stop` starts no further reading and gives the highest, or null where no
- * reading found the process.
+ * reading found the process, as where the system refuses `/bin/ps`.
  */
 export function watchMemory(pid: number | undefined, everyMs = LOAD_EVERY_MS, onRead?: (memory: number) => void): { stop(): number | null } {
   let peak: number | null = null;
@@ -126,8 +126,8 @@ export function watchMemory(pid: number | undefined, everyMs = LOAD_EVERY_MS, on
   let stopped = false;
   let again: NodeJS.Timeout | undefined;
   const read = (then?: () => void): void => {
-    execFile("/bin/ps", ["-axo", "pid=,ppid=,rss="], (error, listed) => {
-      const memory = error === null ? treeMemory(listed, pid) : 0;
+    void runPs(["-axo", "pid=,ppid=,rss="]).then(({ error, printed }) => {
+      const memory = error === null ? treeMemory(printed, pid) : 0;
       if (memory > 0) {
         peak = Math.max(peak ?? 0, memory);
         onRead?.(memory);

@@ -9,10 +9,10 @@
 // where its caller stops it. The command's output is not kept. The
 // daemon's keeper of ready worktrees runs it, and nothing here reads git or
 // the repository's files.
-import { execFile } from "node:child_process";
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { watchMemory } from "./heavy-runs";
 import { withoutPaneVariables } from "./hooks";
+import { runPs } from "./process-list";
 import { TerminalSession } from "./pty";
 import type { TurnGiver } from "./turn-socket";
 import { portsEnv } from "./worktree-ports";
@@ -92,12 +92,11 @@ export function groupsOf(listed: string, pid: number): number[] {
   return [...groups].filter((id) => id > 1);
 }
 
-/** Ends with SIGKILL each group `groupsOf` names for the shell `pid`, the shell's own first, so it starts no job after the read. A group already gone is passed over. */
+/** Ends with SIGKILL each group `groupsOf` names for the shell `pid`, the shell's own first, so it starts no job after the read. A group already gone is passed over. Where the processes were not read, the shell's own group alone is ended, and the log says so. */
 async function endGroups(pid: number): Promise<void> {
-  const listed = await new Promise<string>((resolve) => {
-    execFile("/bin/ps", ["-axo", "pid=,ppid=,pgid="], (error, out) => resolve(error === null ? out : ""));
-  });
-  for (const group of groupsOf(listed, pid)) {
+  const { error, printed } = await runPs(["-axo", "pid=,ppid=,pgid="]);
+  if (error !== null) console.error(`the processes a ready worktree's setup had started were not read, so Owlery ends its shell, process ${String(pid)}, and what stands in the shell's own group alone: ${error.message}`);
+  for (const group of groupsOf(error === null ? printed : "", pid)) {
     try {
       // The negative id names the group.
       process.kill(-group, "SIGKILL");
