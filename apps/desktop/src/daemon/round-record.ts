@@ -18,9 +18,9 @@
 // through `readFindings` too (`comment-batch.ts`), which no check reads.
 //
 // It reads no file, so a test and the daemon read alike.
-import { stripped } from "./markdown-walk";
+import { gfmLines, stripped } from "./markdown-walk";
 import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, type Block, type FindingKind, type Kind, field, read } from "./record-blocks";
-import { shownLines } from "./record-lines";
+import { OPENERS_READ, shownLines } from "./record-lines";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -101,6 +101,9 @@ const TWO_FINDINGS = `a second \`${FINDINGS_HEADING}\` section; a round record h
 const NO_NUMBER = "no number: a finding's heading reads `### <n>. <symptom>`, and a later round names it by that `n`";
 const NO_FINDING_BLOCK = `no finding block: under its heading a finding holds one \`aicd\` block opening with \`severity:\`, as \`${ROUND_TEMPLATE}\` shows`;
 
+const skippedSays = (number: string): string =>
+  `no finding ${number} is read, since its heading stands between two lines of tildes or of four or more backticks that read as a quotation, and the record numbers a finding above ${number} outside one: end each fence above the heading with as many marks as it opens with, or, for an example, give it a number the record holds`;
+
 /** The level of the ATX heading a line is, 1 to 6, or null where it is none, as `pr-check/lib/lines.py#heading_level` reads it. */
 function headingLevel(line: string): number | null {
   const indent = /^ */.exec(line)?.[0].length ?? 0;
@@ -162,6 +165,30 @@ export function findingSections(text: string): Map<number, { first: number; stop
   return sections;
 }
 
+/**
+ * A refusal at each finding a quotation holds, with its block, whose number
+ * the findings outside every quotation skip: two fences closed with the wrong
+ * line can hold a finding of the record between them. One whose number none
+ * follows may be an example, and nothing says so.
+ */
+function skippedFindings(text: string, held: readonly number[]): { line: number; why: string }[] {
+  const lines = gfmLines(text);
+  const shown = shownLines(text);
+  const skipped: { line: number; why: string }[] = [];
+  let heading: { line: number; number: string } | null = null;
+  for (const [index, line] of lines.entries()) {
+    if (shown[index] !== "") heading = null;
+    else if (headingLevel(line) !== null) {
+      const number = headingLevel(line) === FINDING_LEVEL ? findingNumber(stripped(line)) : null;
+      heading = number === null || held.includes(Number(number)) || !held.some((each) => each > Number(number)) ? null : { line: index + 1, number };
+    } else if (heading !== null && OPENERS_READ.includes(line)) {
+      skipped.push({ line: heading.line, why: `${stripped(lines[heading.line - 1] ?? "")} ${DASH} ${skippedSays(heading.number)}` });
+      heading = null;
+    }
+  }
+  return skipped;
+}
+
 /** A reference from the named parts of its value's shape. */
 function reference(found: NonNullable<ReturnType<typeof field>>): Reference {
   const { round, finding } = found.groups;
@@ -217,7 +244,7 @@ export function readRoundRecord(text: string): RoundRecord {
   const [round] = rounds;
   // A record of an older shape, or one written past the template: it is refused with this sentence alone and read no further.
   if (round === undefined && got.placed.length === 0) return { target: null, findings: [], held: got.held, confirmations: [], refusals: [{ line: 0, why: NO_ROUND_BLOCK }], notices: got.notices };
-  const refusals = [...got.placed, ...rounds.slice(1).map((extra) => ({ line: extra.line, why: SECOND_ROUND })), ...got.read];
+  const refusals = [...got.placed, ...rounds.slice(1).map((extra) => ({ line: extra.line, why: SECOND_ROUND })), ...got.read, ...skippedFindings(text, got.held)];
   refusals.sort((a, b) => a.line - b.line);
   return { target: round === undefined ? null : targetOf(round), findings: got.findings, held: got.held, confirmations, refusals, notices: got.notices };
 }

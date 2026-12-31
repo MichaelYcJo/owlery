@@ -676,11 +676,7 @@ describe("the writer of a work item's record", () => {
 
   it("throws where the record would not read the new block, and names why", () => {
     expect(() => withDecision(`${ROUTE}<!-- a comment left open\n`, { kind: "scope", decided: "X --> Y.", grounds: "Y." })).toThrow("the record cannot take a new block: the block may be commented out");
-  });
-
-  it("writes a block below a fence left open, which hides none (S9 of #2104)", () => {
-    const next = withDecision(`${ROUTE}${F}\nan example that never closes\n`, { kind: "scope", decided: "X.", grounds: "Y." });
-    expect(readDecisionRecord(next)).toMatchObject({ decisions: [{ id: 1 }, { id: 2, decided: "X." }], refusals: [] });
+    expect(() => withDecision(`${ROUTE}${F}\nan example that never closes\n`, { kind: "scope", decided: "X.", grounds: "Y." })).toThrow("the record cannot take a new block: the block may be an example");
   });
 });
 

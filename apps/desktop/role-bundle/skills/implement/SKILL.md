@@ -533,7 +533,7 @@ stands leaves the memo unread and keeps the directory, and the settle
 names the line and why: a block in a list item or inside a comment, one that
 a fence of three backticks may be quoting, and one with no closing line. So
 write each block at the line's start, and quote an example of one in a
-fence of four backticks.
+fence of four backticks that closes with four.
 The settle reads
 a memo as one it cannot read, and keeps its directory, where a block does
 not read, where two blocks hold one id, where `unverified: none` stands

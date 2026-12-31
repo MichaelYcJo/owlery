@@ -110,6 +110,10 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "HTML, a closed <details>, a comment and a quoted fence above a finding's blocks", text: record(ROUND, "<div>", "## Findings", "### 1. A symptom", "<!-- a note -->", FINDING, "<details>", "", `> ${F}`, "> a", `> ${F}`, "</details>", CLOSE, "### 2. Another", FINDING) },
   { name: "a findings heading inside a comment, beside the record's own", text: record(ROUND, "<!--", "## Findings", "-->", "## Findings", "### 1. A symptom", FINDING) },
   { name: "a finding's heading below a longer fence that never closes, and one inside one that closes", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Quoted", `${F}\``, "### 3. Another", FINDING, `${F}\`\``, "### 4. Below it", FINDING) },
+  { name: "a finding between two lines of tildes, whose number the findings outside them skip", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", "", FINDING, "~~~~", "### 3. Another", FINDING) },
+  { name: "two findings between two longer fences, whose numbers the findings outside them skip", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Lost", FINDING, "### 3. Lost too", FINDING, `${F}\``, "### 4. Another", FINDING) },
+  { name: "an example of a finding whose number the record holds, and one of a number none follows", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\`md`, "### 2. Quoted", FINDING, "### 9. Quoted", FINDING, `${F}\``, "### 2. Another", FINDING) },
+  { name: "a heading quoted with no block, whose number the record skips", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", FINDING.map((line) => `> ${line}`), "### 3. Another", FINDING) },
   { name: "a finding's heading between two fences of prose that close", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 7. Quoted", F, "### 2. Another", F, "a", F, FINDING) },
   { name: "a block that never closes above a finding's heading", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}iadd`, "verdict: rejected", "### 2. Another", FINDING) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
@@ -369,9 +373,31 @@ describe("the reader of a round record", () => {
     expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, undefined], [2, "fixed"]]);
   });
 
+  it("reads no close, no confirmation and no finding out of a fence of three backticks that shares the example's closing line, and refuses each at its line (S11 of #2104)", () => {
+    const quoted = (...lines: string[]): string[] => ["A fix pass would write:", `${F}md`, ...block(...lines)];
+    const got = readRoundRecord(record(ROUND, quoted("confirms: round-1#2"), "## Findings", "### 1. A symptom", FINDING, quoted("verdict: rejected", "answer: No."), "### 2. Another", FINDING));
+    expect(got.refusals.map(({ line, why }) => [line, why.replace(/ is still open here.*$/u, "")])).toEqual([
+      [6, "the block may be an example, since the fence of three backticks at line 5"],
+      [18, "### 1. A symptom — the block may be an example, since the fence of three backticks at line 17"],
+    ]);
+    expect([got.confirmations, got.findings.map(({ number }) => number)]).toEqual([[], [2]]);
+  });
+
+  it("refuses each finding that paste-ready fixes of four backticks closed with three hold between them, and a finding between two lines of tildes whose number the others skip (S10, S11 of #2104)", () => {
+    const fix = ["The fix:", `${F}\`ts`, "a();", F];
+    const slipped = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, fix, "### 2. Another", FINDING, "### 3. A third", FINDING, "The fix:", `${F}\``, "b();", F));
+    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence of three backticks at line \d+/u.exec(why)?.[0]])).toEqual([
+      [16, "the longer fence that opens at line 12 and the fence of three backticks at line 14"],
+      [22, "the longer fence that opens at line 12 and the fence of three backticks at line 14"],
+    ]);
+    const tildes = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", FINDING, "~~~~", "### 3. A third", FINDING));
+    expect(tildes.refusals).toEqual([{ line: 12, why: expect.stringMatching(/^### 2\. Lost — no finding 2 is read, since its heading stands between two lines of tildes/u) as string }]);
+    expect(tildes.findings.map(({ number }) => number)).toEqual([1, 3]);
+  });
+
   it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {
-    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, "### 2. Another", F, FINDING, F, "### 3. A third", FINDING));
-    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence of three backticks at line 16 does not close above it and the one at line 22 can be its end/u) as string }]);
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, "### 2. Another", F, FINDING, "### 3. A third", FINDING));
+    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence of three backticks at line 16 is still open here/u) as string }]);
     expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, "fixed"], [3, undefined]]);
     expect(got.held).toEqual([1, 2, 3]);
   });

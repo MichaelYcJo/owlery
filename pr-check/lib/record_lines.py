@@ -10,19 +10,26 @@ other line what Markdown makes of it:
   a quotation   gives nothing and refuses nothing: a fence of four or more
                 backticks, or of tildes, that stands behind at most three
                 spaces and closes below, and a line behind `>`
-  prose         changes nothing of the blocks below it: HTML, a fence of
-                three backticks, a fence in a list or behind an indent, a
-                comment that holds no block. One that never closes holds its
-                own line alone
+  prose         changes nothing of the blocks below it: HTML, a fence that
+                closes above them, a fence of tildes or of four or more
+                backticks that never closes, a comment that holds no block
   refused       a block that may be a quotation or the record's own, at its
                 opener, with every other block read as before: a block inside
-                a comment; one between a fence of three backticks left open
-                above it and a bare fence below that can close it; one in a
-                longer fence behind a list mark or more than three spaces;
-                one in a longer fence while a longer fence of the same
-                character is one too many; and one that never closes. So is
-                an opener with something before it on its line. A finding
-                lost with no word costs more than a record that is refused
+                a comment; one below a fence of three backticks that Markdown
+                still has open there, since the block's own last line can be
+                that fence's end; one between a fence of three backticks left
+                open above it and a bare fence below that can close it; one
+                in a longer fence behind a list mark or more than three
+                spaces; one in a longer fence while another fence says that a
+                longer one was left open, or closed with another length than
+                its own; and one that never closes. So is an opener with
+                something before it on its line. A finding lost with no word
+                costs more than a record that is refused
+
+Two longer fences that hold a block with nothing odd about them are a
+quotation, though a writer may have left both open: the text says nothing of
+it (`chain_check.py#skipped_findings` asks one thing more of a round's record,
+the numbers of its findings).
 
 The daemon holds the same rule (`apps/desktop/src/daemon/record-lines.ts`),
 and `apps/desktop/test/record-lines.test.ts` hands one table of texts to
@@ -90,6 +97,12 @@ MAY_BE_EXAMPLE = (
     "meant, and quote an example in a fence of four backticks that opens at "
     "the line's start"
 )
+IN_SHORT_FENCE = (
+    "the block may be an example, since the fence of three backticks at line "
+    "{above} is still open here and the block's own last line can be its end: "
+    "close that fence above the block, or quote an example in a fence of four "
+    "backticks that opens at the line's start and closes with four"
+)
 IN_LIST_FENCE = (
     "the block may be an example, since it stands in the longer fence that "
     "opens at line {fence} in a list or behind more than three spaces: move "
@@ -100,6 +113,13 @@ IN_ODD_FENCE = (
     "the block may be the record's own, since it stands in the longer fence "
     "that opens at line {fence} and a longer fence at line {odd} has no other "
     "to pair with: delete the longer fence that is not meant, or close it"
+)
+IN_UNEVEN_FENCE = (
+    "the block may be the record's own, since it stands in the longer fence "
+    "that opens at line {fence} and the fence of three backticks at line "
+    "{odd} has no other to pair with: close each longer fence with as many "
+    "backticks as it opens with, or, for an example, close or delete the one "
+    "at line {odd}"
 )
 
 # A fence line's run: its character, its length, its info string, whether that
@@ -116,10 +136,20 @@ Run = collections.namedtuple("Run", "character length info bare marked width shi
 RecordLines = collections.namedtuple("RecordLines", "blocks refusals notices shown")
 
 
+def _columns(prefix):
+    """How many columns white space and marks take, a tab to the next multiple
+    of four."""
+    width = 0
+    for ch in prefix:
+        width += 4 - width % 4 if ch == "\t" else 1
+    return width
+
+
 def _run_of(line):
     """The fence run LINE opens with past its indentation and its list marks,
-    or None: a line behind `>` is a quotation, and a run of backticks whose
-    info string holds a backtick is a code span."""
+    or None: a line behind `>` is a quotation, a run of backticks whose info
+    string holds a backtick is a code span, and a line of tildes behind more
+    than three spaces is what a compiler draws under the code it names."""
     prefix = blocks.CONTAINER.match(line).group(0)
     found = RUN.fullmatch(line, len(prefix))
     if found is None or ">" in prefix:
@@ -127,10 +157,10 @@ def _run_of(line):
     run, info = found["run"], found["info"]
     if run[0] == "`" and "`" in info:
         return None
-    width = 0
-    for ch in prefix:
-        width += 4 - width % 4 if ch == "\t" else 1
+    width = _columns(prefix)
     marked = bool(prefix.strip(" \t"))
+    if run[0] == "~" and not marked and width > 3:
+        return None
     bare = not info.strip(" \t")
     return Run(run[0], len(run), info, bare, marked, width, marked or width > 3)
 
@@ -198,10 +228,74 @@ def _short_ends(runs, first, stop):
     return ends
 
 
+def _uneven_in(lines, runs, first, last):
+    """The first fence of three backticks between FIRST and LAST that pairs
+    with no other there, or None. A fence opened with four backticks and closed
+    with three leaves such a line in the quotation it makes with the next
+    longer fence."""
+    pairs = _short_ends(runs, first + 1, last)
+    paired = {*pairs, *pairs.values()}
+    return next(
+        (
+            n
+            for n in range(first + 1, last)
+            if _is_short(runs[n]) and lines[n] not in OPENERS and n not in paired
+        ),
+        None,
+    )
+
+
+def _markdown_fences(lines, runs):
+    """The fences of three backticks as Markdown has them,
+    `(open_at, long_ends)`: for each line the opener of the one open there, or
+    None, and `{opener: closer}` of each that a longer run closes, where
+    Markdown leaves no fence of the text open. A block that never closes is
+    refused by itself, so it holds none below it here. A fence ends at the first bare
+    run below it that is as long, a block's closer among them, and one in a
+    list also at the first line indented less than its item, so a closing line
+    at the line's start opens a fence of its own there."""
+    open_at, long_ends = [], {}
+    # How far the text of each list item that is open is indented, and the
+    # fence that is open with its own item's indent.
+    items, at, base = [0], None, 0
+    for index, (line, run) in enumerate(zip(lines, runs, strict=True)):
+        indent = _columns(line[: len(line) - len(line.lstrip(" \t"))])
+        blank = not line.strip()
+        if at is not None and not blank and indent < base:
+            at = None
+        if at is not None and line in OPENERS and lines[at] in OPENERS:
+            at = None
+        open_at.append(at if at is not None and _is_short(runs[at]) else None)
+        if blank:
+            continue
+        if at is not None:
+            if (
+                run is not None
+                and run.bare
+                and not run.marked
+                and run.character == runs[at].character
+                and run.length >= runs[at].length
+                and run.width <= base + 3
+            ):
+                if _is_short(runs[at]) and not _is_short(run):
+                    long_ends[at] = index
+                at = None
+            continue
+        while indent < items[-1]:
+            items.pop()
+        prefix = blocks.CONTAINER.match(line).group(0)
+        if ">" not in prefix and prefix.strip():
+            items.append(_columns(prefix))
+        if run is not None and run.width <= items[-1] + 3:
+            at, base = index, items[-1]
+    return open_at, long_ends if at is None else {}
+
+
 def record_lines(lines):
     """`RecordLines` of LINES, a record's, each without its line end."""
     count = len(lines)
     runs = [_run_of(line) for line in lines]
+    in_short, long_ends = _markdown_fences(lines, runs)
     # For each line, the first line from it on that opens a block, the first
     # that ends a comment, and the first that can close a longer fence.
     next_opener, next_end = [count] * (count + 1), [count] * (count + 1)
@@ -218,8 +312,16 @@ def record_lines(lines):
     # `[first, last, why]` of each block, WHY None where it is read.
     placed, refusals, notices, shown = [], [], [], list(lines)
     # Each quotation that holds an opener, and each longer fence at a line's
-    # start that never closes and could close another.
-    quotations, strays = [], []
+    # start that never closes.
+    # `uneven` holds each fence of three backticks that says a longer fence is
+    # no quotation's end, with the character of that fence: one that pairs with
+    # no other inside it, and one still open above it, which its bare opener
+    # closes in Markdown.
+    quotations, strays, uneven = [], [], []
+    # The last bare fence of three backticks that pairs with no other below a
+    # longer fence that closed, with none left open between the two, or -1;
+    # and the last line of that longer fence.
+    lone = ended = -1
 
     def hide(first, last, asks):
         for index in range(first, last + 1):
@@ -254,6 +356,8 @@ def record_lines(lines):
                 why = IN_COMMENT.format(comment=comment[0] + 1)
             elif index < list_fence[1]:
                 why = IN_LIST_FENCE.format(fence=list_fence[0] + 1)
+            elif in_short[index] is not None:
+                why = IN_SHORT_FENCE.format(above=in_short[index] + 1)
             placed.append([index, last, why])
             candidate = None if above is None else placed[-1]
             index = last + 1
@@ -281,8 +385,8 @@ def record_lines(lines):
                 last = next_bare[last + 1]
             holds = next_opener[index] < last
             if last == count:
-                if not run.shifted and run.bare:
-                    strays.append((index, run.character))
+                if not run.shifted:
+                    strays.append((index, run))
                 index += 1
             elif run.shifted and holds:
                 if last > list_fence[1]:
@@ -290,8 +394,16 @@ def record_lines(lines):
                 index += 1
             else:
                 hide(index, last, run.shifted)
+                odd = None
+                if run.bare and run.character == "`":
+                    odd = in_short[index]
+                if odd is None and not run.shifted:
+                    odd = _uneven_in(lines, runs, index, last)
+                if odd is not None:
+                    uneven.append((odd, run.character))
                 if holds:
                     quotations.append((index, last, run))
+                ended = last
                 index = last + 1
             continue
         if _misplaced(lines, runs, index, False):
@@ -303,6 +415,8 @@ def record_lines(lines):
                 ends_stop = next_opener[index]
                 ends = _short_ends(runs, index, ends_stop)
             last = ends.get(index)
+            if last is None and long_ends.get(index, count) < ends_stop:
+                last = long_ends[index]
             if last is not None:
                 hide(index, last, True)
                 index = last + 1
@@ -313,13 +427,26 @@ def record_lines(lines):
                         above=above + 1, below=index + 1
                     )
             above = index
+            left_open = strays and strays[-1][0] > ended
+            if run.bare and not run.marked and not left_open:
+                lone = index
         index += 1
 
     for first, last, run in quotations:
-        # A longer fence below that nothing closes, or one inside that would
-        # open another, says that one of them was left open, so what
-        # stands between the two may be the record's own.
-        odd = next((n for n, ch in strays if n > last and ch == run.character), None)
+        # A longer fence that nothing closes says that one of them was left
+        # open, so what stands between these two may be the record's own: a
+        # bare one below, which one of the two can open, one above, whose end
+        # this one's bare opener can be, and one inside, which would open
+        # another.
+        odd = next(
+            (
+                n
+                for n, each in strays
+                if each.character == run.character
+                and (each.bare if n > last else run.bare)
+            ),
+            None,
+        )
         if odd is None:
             odd = next(
                 (
@@ -332,11 +459,23 @@ def record_lines(lines):
                 ),
                 None,
             )
+        # A fence of three backticks that stands alone at this longer fence,
+        # or at one above it, says that a fence was closed with another length
+        # than its own, so each longer one below it may pair with the wrong
+        # end.
+        says = IN_ODD_FENCE
+        if odd is None:
+            says = IN_UNEVEN_FENCE
+            odd = next((n for n, ch in uneven if n < last and ch == run.character), None)
+        # So does a bare one that stands alone below a longer fence of
+        # backticks, as the end of the fence that this one's last line opened.
+        if odd is None and run.character == "`" and lone > last:
+            odd = lone
         if odd is None:
             continue
         at = next_opener[first]
         while at < last:
-            refusals.append((at, IN_ODD_FENCE.format(fence=first + 1, odd=odd + 1)))
+            refusals.append((at, says.format(fence=first + 1, odd=odd + 1)))
             at = next_opener[at + 1]
     refusals.extend((first, why) for first, _last, why in placed if why is not None)
     return RecordLines(

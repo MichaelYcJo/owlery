@@ -86,8 +86,9 @@ its runs stand in a scratch folder.** below.
    close block: the fix pass hands it back in its answer, and Owlery
    places it. A field stands inside an `aicd`
    block and nowhere else. An example of a block is quoted in a fence of
-   four backticks that opens at the line's start, since the reader refuses a
-   block that may be an example. Replace each placeholder whole. Owlery
+   four backticks that opens at the line's start and closes with four, since
+   the reader refuses a block that may be an example, and a fence of four
+   closed with three stays open over what stands below it. Replace each placeholder whole. Owlery
    takes the record from that heading to the end of your
    answer, so nothing follows the record. It reads the record with its own
    reader, which holds what the pull request check holds of a record, and

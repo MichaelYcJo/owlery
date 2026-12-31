@@ -502,6 +502,13 @@ NO_FINDING_BLOCK = (
     "no finding block: under its heading a finding holds one `aicd` block "
     f"opening with `severity:`, as `{ROUND_TEMPLATE}` shows"
 )
+SKIPPED = (
+    "no finding {number} is read, since its heading stands between two lines "
+    "of tildes or of four or more backticks that read as a quotation, and the "
+    "record numbers a finding above {number} outside one: end each fence above "
+    "the heading with as many marks as it opens with, or, for an example, give "
+    "it a number the record holds"
+)
 SECOND_BLOCK = "a second {kind} block: a finding holds one"
 INSIDE = "a {kind} block inside a finding: it stands outside every finding"
 OUTSIDE = (
@@ -892,6 +899,30 @@ def finding_number(heading):
     return int(found["number"]) if found else None
 
 
+def skipped_findings(reader, text, held):
+    """`(line, why)` of each finding a quotation of TEXT holds, with its
+    block, whose number HELD, those of the findings outside every quotation,
+    skip: two fences closed with the wrong line can hold a finding of the
+    record between them. One whose number none follows may be an example, and
+    nothing says so."""
+    lines = BLOCKS.gfm_lines(text or "")
+    skipped, heading = [], None
+    for index, shown in enumerate(RECORD_LINES.shown_lines(text)):
+        line = lines[index]
+        if shown:
+            heading = None
+        elif (level := reader.heading_level(line)) is not None:
+            number = finding_number(line.strip()) if level == FINDING_LEVEL else None
+            goes_on = number is not None and any(each > number for each in held)
+            heading = (index, number) if goes_on and number not in held else None
+        elif heading is not None and line in RECORD_LINES.OPENERS:
+            at, number = heading
+            said = SKIPPED.format(number=number)
+            skipped.append((at + 1, f"{lines[at].strip()} {DASH} {said}"))
+            heading = None
+    return skipped
+
+
 def releases(root, item):
     """What a refusal of a line the check does not know says of the releases:
     the check's own, and those the work item's records at HEAD name
@@ -1004,6 +1035,7 @@ def round_read(reader, text, rel):
         errors.extend(said)
         if finding is not None:
             found.append(finding)
+    errors += [(rel, *each) for each in skipped_findings(reader, text, held)]
     errors.sort(key=lambda error: error[1])
     round_block = rounds[0] if rounds else None
     return Parsed(

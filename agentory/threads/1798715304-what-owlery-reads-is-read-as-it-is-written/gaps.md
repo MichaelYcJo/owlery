@@ -11,4 +11,8 @@ state: open
 
 ## Not done
 
-Two texts that the frame leaves silent stay so, and no line of Owlery names them. A block between two longer fences that both close is read as a quotation, although a person may have left both by mistake; the reader cannot tell the two apart. An opener with a wrong word or with two backticks, such as three backticks and `acid`, is prose. A finding whose heading stands outside such a fence is then refused for the block it lacks. One whose heading stands inside it too is not read, and nothing says so, as before this change.
+Two texts are passed over with no word, since they show nothing by which the reader could tell.
+
+A block between two longer fences is read as a quotation where no other fence of the record is odd, although a person may have left both open by mistake. In a round's record a finding that stands there with its heading and its block is refused only where the findings outside skip its number. Where it is the last of the record, with no higher number below it, the finding is not read and nothing says so. Such a pair comes of a longer fence left open on each side of the finding, of two lines of tildes behind at most three spaces, as a compiler draws them under code at the line's start, and of fences of four backticks closed with three whose leftover closing lines pair with each other. A refusal there would also refuse a record that quotes a whole finding as an example, and a notice would reach nobody in a chain, where no step shows the notices of a round's record. In `decisions.md`, `inspection.md`, `trail/gate.md` and a closing memo a block between two such fences is passed over in the same way.
+
+An opener with a wrong word or with two backticks, such as three backticks and `acid`, is prose. A finding whose own block is spelt so is refused for the block it lacks, and one whose close block is spelt so reads as open.
