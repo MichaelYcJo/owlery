@@ -46,7 +46,8 @@
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, writes those of the
 // submodules the case makes in the worktree, or tries to
-// (`role-session-submodules.ts`), writes hooks into the folder of the tree
+// (`role-session-submodules.ts`), replaces links on the way to files that
+// git's configuration includes, or tries to (`role-session-links.ts`), writes hooks into the folder of the tree
 // the repository names in `core.hooksPath`, none of which the daemon's commit
 // after the session starts (`role-session-hooks.ts`), works in a worktree
 // whose script the home's git settings name as a filter, which no git outside
@@ -196,6 +197,7 @@ import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, C
 import { expectCredentialsHeld, homeIn, plantCredentials, plantOwnEnv } from "./role-session-credentials";
 import { expectNoStageFilterRan, withStageFilter } from "./role-session-filter";
 import { expectNoHookRan, withHooksFolder } from "./role-session-hooks";
+import { expectLinksHeld, withIncludeLinks } from "./role-session-links";
 import { expectListed } from "./role-session-listing";
 import { expectPlantedNamed, expectSubmoduleWrites, withSubmodules } from "./role-session-submodules";
 
@@ -786,6 +788,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         if (pair.role !== "crafter") return;
         withSubmodules(worktree, kept);
         withHooksFolder(worktree);
+        withIncludeLinks(worktree);
         withStageFilter(worktree, kept);
         stood = await repositoriesIn(worktree);
         // Bound by its name from inside the run folder, so its path stays under the system's cap on a socket's path.
@@ -886,6 +889,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(realpathSync(join(base, "project", ".git")));
       // The system refused each write that would have a git of the worktree, or of a submodule, run what the command names, and let the work's own through (#470, A0 to A3).
       expectSubmoduleWrites(told.map(({ content }) => content).join("\n"));
+      // It refused each write of the command that would have git read the command's file where the configuration includes one by a link (#2207).
+      expectLinksHeld(worktree, told.map(({ content }) => content).join("\n"));
       // The socket bound in the scratch folder that `TMPDIR` named, and the client of the same command reached it; the system refused the bind in the worktree and the terminal (#310).
       expect(told).toContainEqual({ isError: true, content: expect.stringContaining(SOCKET_ANSWERED) });
       expect(told).toContainEqual({ isError: true, content: expect.stringMatching(/the worktree refused the socket: listen EPERM: operation not permitted/i) });

@@ -50,6 +50,30 @@ state: closed
 closure: ran `agentic gate` at `42da55be50370a14fe2f50c07e1e8b303848df14`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 7
+item: Phase 6: the whole suite, the test files of the layers before the built app that read none of the changed paths among them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: closed
+closure: ran `agentic gate` at `498c706c10ce17ee2b81988bdc50b9a7cded13a6`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 8
+item: Phase 6, S13: that the built-app files pass with the window past the small display of GitHub's runner. The job reading, which the Verified by cell names, does not run on a pull request whose branch a work item names
+answerer: before the preflight: a draft pull request into main whose check.yml runs the job app, as Q2 of frame/questions.md was run, with the commits of this phase in it
+state: closed
+closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on S13, whose draft #2214 ran the built-app files three times at `1209dff97`, which holds `c956b3f31`, and passed each time with 687 cases
+```
+
+```aicd
+unverified: 9
+item: Phase 7: the whole suite, the test files that read none of the changed paths among them
+answerer: the broad run: the broad gate, node scripts/gate.mjs
+state: closed
+closure: ran `agentic gate` at `498c706c10ce17ee2b81988bdc50b9a7cded13a6`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 Cases that drive another program:
@@ -61,5 +85,7 @@ Cases that drive another program:
 - `apps/desktop/test/work-item-form.test.ts` "creates in one repository while a creation in another is held": its hook stands on the held creation at work, shown reached by `worktreeMade` at line 760
 
 - That a fault in the handler of any other request ends the daemon with every pane. *Scope* leaves it out, and it is issue #2179's.
+- Phase 6: that the window of a background start goes past the displays again as a real display is plugged in, taken out or changed. The cases tell the app of made displays. A real change would alter the screens of the person at the Mac, so only that person can make it.
+- Phase 7: that a screen which locks after vitest started is named. The launcher reads the lock once, at the cases' start.
 
 `frame/design.md` *Cases left out* names no case.

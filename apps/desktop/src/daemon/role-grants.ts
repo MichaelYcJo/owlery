@@ -6,7 +6,7 @@
 // grants stand what stops a role session's start, and the folders its file
 // tools and its commands write in and are refused by its grant, which the
 // roles' subject (`daemon-role-sessions.ts#RoleSessionsSubject`) calls.
-import { lstatSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
@@ -278,25 +278,53 @@ const OWN_CONTROL = [...GIT_REDIRECTS, JUDGMENT_WAITS_FILE];
 /** What decides which program git runs, by its name in a submodule's git directory. */
 const SUBMODULE_CONTROL = ["config", "hooks", "info/attributes", ...GIT_REDIRECTS];
 
+/** The most links of one path that are followed, as many as Linux follows and more than macOS does, so a cycle of links ends. */
+const MOST_LINKS = 40;
+
 /**
- * The places by which a command could write a file of git's configuration in
- * one of `folders`, each folder by its real path: the file by its own name,
- * and where a write through it lands where a link leads there. Where a folder
- * on its path does not stand, the place is that folder, since a command would
- * else move one there that holds the file already. A file elsewhere, as in
- * the person's home or the main checkout, gives none, since no command of a
- * role writes there. Neither does a folder that an include names, which git
- * reads no setting from and whose refusal could take in all a commit writes.
+ * The places at which a command could put another file where git finds one at
+ * `file`. Each link on the way is one, by its own name in the folder it really
+ * stands in, since a command can put its own link, folder or file there. The
+ * last is what the way ends at: the file, or the first name on it that does
+ * not stand, since a command would else move a folder there that holds the
+ * file already. A way that ends at a folder gives its links alone: git reads
+ * no setting from a folder, and its refusal could take in all a commit writes.
+ * The way is the system's: a `..` after a link goes up from where the link leads.
+ */
+function waysTo(file: string): string[] {
+  const names = (path: string): string[] => path.split(sep).filter((name) => name !== "" && name !== ".");
+  const places: string[] = [];
+  const left = names(file);
+  let at: string = sep;
+  for (let name = left.shift(); name !== undefined; name = left.shift()) {
+    const place = join(at, name);
+    try {
+      const is = name === ".." ? null : lstatSync(place);
+      if (is?.isSymbolicLink() === true) {
+        places.push(place);
+        if (places.length > MOST_LINKS) break;
+        const to = readlinkSync(place);
+        if (isAbsolute(to)) at = sep;
+        left.unshift(...names(to));
+      } else if (is === null || is.isDirectory() || left.length > 0) at = realLocation(place) ?? place;
+      else places.push(place);
+    } catch (error) {
+      // No file can stand at a path longer than the system reads.
+      if ((error as NodeJS.ErrnoException).code !== "ENAMETOOLONG") places.push(place);
+      break;
+    }
+  }
+  return places;
+}
+
+/**
+ * The places of `waysTo` for each file of git's configuration that a command
+ * could write, which are those in one of `folders`, each folder by its real
+ * path. A place elsewhere, as in the person's home or the main checkout, is
+ * left out, since no command of a role writes there.
  */
 function refusedSources(files: readonly string[], folders: readonly string[]): string[] {
-  const inside = (place: string): boolean => folders.some((folder) => place.startsWith(`${folder}${sep}`));
-  const stands = (place: string): boolean => lstatSync(place, { throwIfNoEntry: false }) !== undefined;
-  const made = (place: string): string => (inside(dirname(place)) && !stands(dirname(place)) ? made(dirname(place)) : place);
-  const places = files.flatMap((file) => {
-    const folder = realLocation(dirname(file));
-    return [folder === null ? null : join(folder, basename(file)), realLocation(file)];
-  });
-  return [...new Set(places.filter((place): place is string => place !== null && inside(place) && statSync(place, { throwIfNoEntry: false })?.isDirectory() !== true).map(made))];
+  return [...new Set(files.flatMap(waysTo).filter((place) => folders.some((folder) => place.startsWith(`${folder}${sep}`))))];
 }
 
 /**
@@ -319,7 +347,8 @@ function refusedSources(files: readonly string[], folders: readonly string[]): s
  * - `OWN_CONTROL` of the git folder and of each worktree's git directory,
  *   the other work items' among them.
  * - Each file of git's configuration that stands or would stand in the
- *   worktree or the git folder (`refusedSources`).
+ *   worktree or the git folder, and each link there on the way to such a file
+ *   (`refusedSources`).
  * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
  *   among them. The rest of a submodule's git directory is not refused, so a
  *   commit inside it is made.

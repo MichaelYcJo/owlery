@@ -19,8 +19,10 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { LATE, lateAnswers } from "./late-answers";
+import { menuInPage } from "./menu-in-page";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -405,6 +407,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await toFinding(...READS);
     await keptBack(3);
     const CHOOSER = "#changes .changes-bar select";
+    const systems = await menuInPage(app, CHOOSER);
     await value(`document.querySelector("${CHOOSER}").toggleAttribute("data-open-here", true)`);
     await app.cdp("Runtime.evaluate", { expression: `document.querySelector("${CHOOSER}").showPicker()`, userGesture: true });
     await app.until(`document.querySelector("${CHOOSER}:open")`, "the chooser's menu open");
@@ -412,9 +415,10 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     // A wait that measures time on purpose: an answer that did not wait for the menu is drawn within it.
     await pause(3 * MENU_ASK_MS, "the span in which the hold asks more than once whether the menu stands open");
     expect(await value(`[document.querySelector("${CHOOSER}[data-open-here]:open") !== null, document.querySelector("#changes .finding-reading") !== null]`)).toEqual([true, true]);
-    // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the chooser's box away.
-    await value(`document.querySelector("${CHOOSER}").style.display = "none"`);
+    // The open menu holds the keyboard.
+    await app.key(":focus", KEYS.Escape);
     await app.until(DRAWN, "both halves of the finding once the menu closed");
+    await systems();
   });
 
   it("puts the inspection sheet in front at a press of its tab where the Files tab's tree arrives during the press (#2072, S4)", async () => {

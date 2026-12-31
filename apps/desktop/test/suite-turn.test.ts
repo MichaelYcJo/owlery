@@ -88,13 +88,15 @@ function plainEnvironment(): NodeJS.ProcessEnv {
 
 type Launched = { child: ChildProcess; said: () => string[]; exit: Promise<{ code: number | null; signal: NodeJS.Signals | null }> };
 
-/** Starts the launcher `launcher` with `words` in `cwd`, on the turn's port `port`, with the stand-in of `dist` as Electron, `$OUT` and `$MARK`, and the variables of `env`. A launcher still running at the case's end is killed. */
+/** Starts the launcher `launcher` with `words` in `cwd`, on the turn's port `port`, with the stand-in of `dist` as Electron, `$OUT` and `$MARK`, a stand-in for `ioreg` that prints nothing, so what the launcher says does not turn on whether this Mac's screen is locked (`screen-lock.test.ts`), and the variables of `env`. A launcher still running at the case's end is killed. */
 function launch(words: string[], { port, dist, out, mark, env = {}, launcher = LAUNCHER, cwd = APP_DIR }: { port: number | string; dist: string; out: string; mark: string; env?: NodeJS.ProcessEnv; launcher?: string; cwd?: string }): Launched {
   const hook = join(folder(), "reads-own.cjs");
   writeFileSync(hook, READS_OWN);
+  const unread = folder();
+  standIn(join(unread, "ioreg"), "exit 1");
   const child = spawn(process.execPath, ["--require", hook, launcher, ...words], {
     cwd,
-    env: { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(port), OUT: out, MARK: mark, ...env },
+    env: { ...plainEnvironment(), PATH: `${unread}:${process.env.PATH ?? ""}`, ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(port), OUT: out, MARK: mark, ...env },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let err = "";
