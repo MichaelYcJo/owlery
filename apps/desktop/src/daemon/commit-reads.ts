@@ -784,7 +784,7 @@ export async function changedOutside(worktree: string, from: string, to: string,
   return { paths: [...paths, ...conflicts.filter((path) => !counted.has(path) && !inFolder(path)).map((path) => ({ path, added: 0, removed: 0 }))], text };
 }
 
-/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. This reader and the three below take what a commit's whole id names under `agentory/` from `commit-files.ts`, which asks git for it once. */
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. This reader and the three below take what a commit's whole id names under `agentory/` from `commit-files.ts`, which keeps it in memory. */
 export async function fileAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {
     return await textAt(worktree, commit, path, () => git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES));

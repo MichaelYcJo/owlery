@@ -189,6 +189,9 @@ describe("each reader of a commit's files", () => {
     const repo = join(base, "longer");
     git(base, "init", "--quiet", "--object-format=sha256", repo);
     const name = "a".repeat(40);
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "chore: no records");
+    git(repo, "update-ref", `refs/heads/${name}`, "HEAD");
+    expect([await fileAt(repo, name, PLAN), await fileReadAt(repo, name, PLAN), await blobAt(repo, name, PLAN), await filesAt(repo, name, ITEM)]).toEqual([null, null, null, []]);
     for (const text of ["one", "two"]) {
       git(repo, "update-ref", `refs/heads/${name}`, committed(repo, { [PLAN]: text }));
       expect([await fileAt(repo, name, PLAN), await fileAt(repo, name, PLAN), await filesAt(repo, name, `${ITEM}/frame`)]).toEqual([text, text, [PLAN]]);

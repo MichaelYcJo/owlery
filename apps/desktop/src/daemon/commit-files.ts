@@ -87,7 +87,7 @@ const kept = new KeptTexts(KEPT_BYTES);
 /** The gits under way, by the key their answer is kept under, each with when it started. */
 const asked = new Map<string, { began: number; answer: Promise<string> }>();
 
-/** What is kept of a commit whose list is not: one longer than the whole bound, or one of a name that was no whole id after all. Its readers ask git. No list of git's holds it. */
+/** What is kept of a commit whose list is not: one longer than the whole bound, one of a name that was no whole id after all, or one that holds nothing. Its readers ask git. No list of git's holds it. */
 const UNLISTED = "unlisted";
 
 /** What git prints for the arguments in the folder, from memory where it is kept under `key`, and from the git another reader started within `JOIN_MS`. `keeps` gives what is kept of what git printed. It throws git's words where git failed, to each that waited, and keeps nothing then. */
@@ -135,8 +135,8 @@ async function listOf(folder: string, commit: string): Promise<{ list: string; p
   const place = `${folder}\0${there}\0`;
   const key = `${place}${commit}`;
   const list = await printed(folder, key, ["ls-tree", "-r", "-t", "-z", commit, "--", `${ROOT}/`], (said) => {
-    // In a repository whose ids have another length, so many digits can be a branch's name.
-    const own = said === "" || /^[0-7]{6} [a-z]+ ([0-9a-f]+)\t/u.exec(said)?.[1]?.length === commit.length;
+    // In a repository whose ids have another length, so many digits can be a branch's name. A list that holds nothing does not show which they are.
+    const own = /^[0-7]{6} [a-z]+ ([0-9a-f]+)\t/u.exec(said)?.[1]?.length === commit.length;
     if (!own || !kept.keep(key, said)) kept.keep(key, UNLISTED);
   });
   return list === UNLISTED ? null : { list, place };
