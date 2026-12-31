@@ -70,14 +70,14 @@ describe("the pull request check", () => {
     expect(passed.exit, passed.output).toBe(0);
   });
 
-  it("refuses a ready pull request whose cleared run a comment holds, at the run's heading, though its body copies that run's verdict (S42 of #2237)", async () => {
+  it("refuses a ready pull request whose cleared run a comment holds, at the run's heading, though its body copies that run's verdict (S46 of #2237)", async () => {
     const made = await confirmedWork.copy(cleanups);
     const text = readFileSync(join(made.repo, file), "utf8");
     write(made.repo, file, `${section(1, git(made.repo, "rev-parse", "HEAD").trim()).replace("Verdict: cleared", "Verdict: withheld reason: a")}\n<!-- taken back\n\n## Run 2\n\n${text.slice(text.indexOf("```iadd"))}-->\n`);
     commitAll(made.repo, "docs: take the inspection back", "1-x");
     const refused = await run(made, { body: bodySection(...made.block).join("\n") });
     expect(refused.exit, refused.output).toBe(1);
-    expect(refused.output).toContain(`${file}:10  \`## Run 2\` may be commented out, since the HTML comment that opens at line 8 has not ended here`);
+    expect(refused.output).toContain(`${file}:10  \`## Run 2\` may be commented out, since the HTML comment that opens at line 8 may not have ended here`);
     expect(refused.output).toContain("the section's verdict block copies none");
   });
 

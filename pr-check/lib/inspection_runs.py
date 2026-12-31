@@ -13,8 +13,10 @@ A comment that a part leaves open may hold what stands below it, as a person
 takes a run back, or its writer may have forgotten to end it, and the text does
 not say which. So the first run's heading or block it holds, up to the line that
 ends it or the file's end, is refused, and no block it holds is given
-(`_commented_out`). Owlery's daemon ends each comment a section leaves open as
-it writes the section, so none it wrote stands so.
+(`_commented_out`). One that holds a comment of its own may go on past the end
+of that one, where Markdown ends both, up to the end that pairs with it. Owlery's
+daemon ends each comment a section leaves open as it writes the section, so none
+it wrote stands so.
 
 A heading of a run in a fence that closes is a quotation the cut parts, or
 stands below a fence that a section left open. What the parts are refused for in
@@ -54,6 +56,9 @@ RUN_HEADING = re.compile(r"## Run [1-9][0-9]*")
 VERDICT_LOOKING = re.compile(
     r"(?:[\s*_+-]|[0-9]{1,9}[.)](?=[ \t]))*[vV][eE][rR][dD][iI][cC][tT][*_]*[ \t]*:"
 )
+# What opens a comment, what ends one, and the two shortest comments, `<!-->` and
+# `<!--->`, whose opener ends them.
+COMMENT_MARKS = re.compile(f"{blocks.OPENER}(?:-?>)?|{blocks.CLOSER}")
 NO_VERDICT = (
     "`{line}` stands below the newest verdict that reads, so a newer section "
     "holds no verdict that reads: open its verdict's block with a line of three "
@@ -62,7 +67,7 @@ NO_VERDICT = (
 )
 COMMENTED_OUT = (
     "{what} may be commented out, since the HTML comment that opens at line "
-    "{comment} has not ended here: where it was taken back, delete it with the "
+    "{comment} may not have ended here: where it was taken back, delete it with the "
     "comment, and where it counts, end the comment above it"
 )
 QUOTED_RUN = (
@@ -88,26 +93,39 @@ def _parts(lines):
     ]
 
 
-def _open_comments(lines, parts):
-    """`[(first, last)]`, the comments that PARTS leave open, each by its 0-based
-    line in the file with the line that ends it, the count of LINES where none
-    does."""
-    comments = []
+def _end_of(lines, first):
+    """The line at which a comment ends that opens at the line FIRST: the end
+    that pairs with its opener, each comment opened within it ended first; where
+    none does, the first end from there on, as Markdown has it; and the count of
+    LINES where they hold no end."""
+    depth, last = 0, len(lines)
+    for index in range(first, len(lines)):
+        for mark in COMMENT_MARKS.findall(lines[index]):
+            depth += {blocks.OPENER: 1, blocks.CLOSER: -1}.get(mark, 0)
+            if mark != blocks.OPENER:
+                last = min(last, index)
+            if depth == 0:
+                return index
+    return last
+
+
+def _comments(lines, parts):
+    """`[(first, last)]`, the comments that open in PARTS, outside each other,
+    each by its 0-based line in the file with the line that ends it
+    (`_end_of`)."""
+    found = []
     for above, own in parts:
-        for index in record_lines.record_lines(own).unended:
-            first = above + index
-            if comments and first <= comments[-1][1]:
-                continue
-            ends = (n for n in range(first + 1, len(lines)) if blocks.CLOSER in lines[n])
-            comments.append((first, next(ends, len(lines))))
-    return comments
+        for first, _last in record_lines.record_lines(own).comments:
+            if not found or above + first > found[-1][1]:
+                found.append((above + first, _end_of(lines, above + first)))
+    return found
 
 
 def _commented_out(lines, parts, got):
-    """GOT, what PARTS gave, without what stands in a comment one of them left
-    open: the first run's heading or block in it is refused."""
+    """GOT, what PARTS gave, without what a comment holds: the first run's
+    heading in it, or block that its part gave, is refused."""
     found, refusals, unplaced = got
-    for first, last in _open_comments(lines, parts):
+    for first, last in _comments(lines, parts):
         held = [n + 1 for n in _run_headings(lines) if first < n <= last]
         opened = [block.line for block in found if first + 1 < block.line <= last + 1]
         if not held and not opened:

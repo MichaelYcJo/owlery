@@ -153,7 +153,7 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # closed fence of prose blanked, where a reader looks for headings. A block's
 # own lines stay in `shown`: none of them that reads as a field is a heading.
 RecordLines = collections.namedtuple(
-    "RecordLines", "blocks refusals notices quotations shown closed unended"
+    "RecordLines", "blocks refusals notices quotations shown closed comments"
 )
 
 
@@ -351,13 +351,11 @@ def record_lines(lines, above=0):
             return next_raw_end[index]
         if not lines[index].lstrip().startswith(blocks.OPENER):
             return None
-        if next_end[index] < count:
-            return next_end[index]
-        unended.append(index)
-        return None
+        comments.append((index, next_end[index]))
+        return next_end[index] if next_end[index] < count else None
 
     placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
-    closed, unended = [], []
+    closed, comments = [], []
     fences, hidden = _fences(lines, runs, hidden_to)
     # The fence that never closes, a block apart, which is refused by itself, and
     # whether it is bare, and may be the end of one that Markdown does not have
@@ -436,7 +434,7 @@ def record_lines(lines, above=0):
             refusals.append((never.first, NEVER_CLOSES))
         elif html is not None:
             refusals.append((html, HTML_NEVER_ENDS))
-    return RecordLines(placed, refusals, notices, quotations, shown, closed, unended)
+    return RecordLines(placed, refusals, notices, quotations, shown, closed, comments)
 
 
 def shown_lines(text):

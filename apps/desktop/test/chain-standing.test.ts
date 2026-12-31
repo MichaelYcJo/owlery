@@ -209,7 +209,7 @@ describe("the inspection the head holds", () => {
     await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: \`## Run 2\` stands below the newest verdict that reads.*\\. ${MEND}$`, "u"));
   });
 
-  it("refuses a cleared run that a comment holds, with its heading's line, as an inspection a person took back (S42 of #2237)", async () => {
+  it("refuses a cleared run that a comment holds, with its heading's line, as an inspection a person took back (S46 of #2237)", async () => {
     const { repo, main } = await builtWork.copy(cleanups);
     commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
     const file = join(repo, DIRECTORY, "inspection.md");

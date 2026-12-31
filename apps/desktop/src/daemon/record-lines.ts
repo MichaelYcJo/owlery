@@ -75,8 +75,8 @@ export interface RecordLines {
   quotations: PlacedBlock[];
   /** Each fence that closes and is blanked in `shown`, a quotation or prose's own, by its lines, in the file's order. */
   closed: PlacedBlock[];
-  /** The 0-based line of each comment that opens at a line's start outside every fence and never ends, in the file's order. It hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
-  unended: number[];
+  /** Each comment that opens at a line's start outside every fence, with the line that ends it, the text's length where none does, in the file's order. One that never ends hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
+  comments: PlacedBlock[];
   /** The 0-based line of each opener that stands in no quotation, read or refused, in no order. */
   opened: number[];
   /** The lines with every quotation and every closed fence of prose blanked, where a reader looks for headings. A block's own lines stay: none of them that reads as a field is a heading. */
@@ -224,7 +224,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   const notices: number[] = [];
   const quotations: PlacedBlock[] = [];
   const closed: PlacedBlock[] = [];
-  const unended: number[] = [];
+  const comments: PlacedBlock[] = [];
   const opened: number[] = [];
   const shown = [...lines];
 
@@ -248,9 +248,9 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   const { fences, hidden } = fencesOf(lines, runs, opensBlock, (index) => {
     if (opensHtml(index)) return nextRawEnd[index];
     if (!leftStripped(lines[index] ?? "").startsWith(COMMENT_OPENER)) return undefined;
-    if ((nextEnd[index] ?? count) < count) return nextEnd[index];
-    unended.push(index);
-    return undefined;
+    const last = nextEnd[index] ?? count;
+    comments.push({ first: index, last });
+    return last < count ? last : undefined;
   });
   const opensAt = new Map(fences.map((fence) => [fence.first, fence]));
   /** The fence that never closes, a block apart, which is refused by itself. */
@@ -332,7 +332,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     if (never !== undefined && !never.listed) refusals.push({ index: never.first, why: NEVER_CLOSES });
     else if (html !== undefined) refusals.push({ index: html, why: HTML_NEVER_ENDS });
   }
-  return { blocks, refusals, notices, quotations, closed, unended, opened, shown };
+  return { blocks, refusals, notices, quotations, closed, comments, opened, shown };
 }
 
 /** The lines of a record's text a reader looks for headings in (`RecordLines.shown`). */

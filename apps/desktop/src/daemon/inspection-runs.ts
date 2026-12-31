@@ -11,7 +11,8 @@
 // takes a run back, or its writer may have forgotten to end it, and the text
 // does not say which. So the first run's heading or block it holds, up to the
 // line that ends it or the file's end, is refused, and no block it holds is
-// given (`commentedOut`). Owlery writes no such text: it ends each comment a
+// given (`commentedOut`). One that holds a comment of its own may go on past the
+// end of that one, where Markdown ends both, up to the end that pairs with it. Owlery writes no such text: it ends each comment a
 // section leaves open, on the line that opens it, where it hides nothing
 // (`commentsEnded`), as it is handed over and before the next is written below.
 //
@@ -31,7 +32,7 @@
 // `inspection.md` goes through `readRuns`.
 //
 // It reads no file, so a test and the daemon read alike.
-import { COMMENT_CLOSER, SPACE, gfmLines, stripped } from "./markdown-walk";
+import { COMMENT_CLOSER, COMMENT_OPENER, SPACE, gfmLines, stripped } from "./markdown-walk";
 import { type BlocksRead, type Kind, VERDICT_BLOCK, readLines } from "./record-blocks";
 import { recordLines } from "./record-lines";
 import { headingLevel } from "./round-record";
@@ -41,11 +42,14 @@ const RUN_HEADING = /^## Run [1-9][0-9]*$/u;
 /** A line that opens as a verdict's does, past white space, a list's marks and emphasis. */
 const VERDICT_LOOKING = new RegExp(`^(?:[${SPACE}*_+-]|[0-9]{1,9}[.)](?=[ \\t]))*[vV][eE][rR][dD][iI][cC][tT][*_]*[ \\t]*:`, "u");
 
+/** What opens a comment, what ends one, and the two shortest comments, `<!-->` and `<!--->`, whose opener ends them. */
+const COMMENT_MARKS = new RegExp(`${COMMENT_OPENER}(?:-?>)?|${COMMENT_CLOSER}`, "gu");
+
 export const noVerdictSays = (line: string): string =>
   `\`${stripped(line)}\` stands below the newest verdict that reads, so a newer section holds no verdict that reads: open its verdict's block with a line of three backticks and \`aicd\` alone, or, where it gives no verdict, move this line above that verdict or delete it`;
 
 export const commentedOutSays = (what: string, comment: number): string =>
-  `${what} may be commented out, since the HTML comment that opens at line ${String(comment)} has not ended here: where it was taken back, delete it with the comment, and where it counts, end the comment above it`;
+  `${what} may be commented out, since the HTML comment that opens at line ${String(comment)} may not have ended here: where it was taken back, delete it with the comment, and where it counts, end the comment above it`;
 export const quotedRunSays = (heading: string, first: number, last: number): string =>
   `\`${heading}\` stands between the fence that opens at line ${String(first)} and the one that closes at line ${String(last)}, and Owlery begins another run's section at each such line, in a quotation too: where the fence quotes it, write \`>\` before it on its line, and where the section counts, close the fence above it`;
 
@@ -63,21 +67,33 @@ function partsOf(lines: readonly string[]): Part[] {
   return starts.map((above, at) => ({ above, lines: lines.slice(above, starts[at + 1]) }));
 }
 
-/** The comments that the parts leave open, each by its 0-based line in the file with the line that ends it, the text's length where none does. */
-function openComments(lines: readonly string[], parts: readonly Part[]): { first: number; last: number }[] {
+/** The line at which a comment ends that opens at the line `first`: the end that pairs with its opener, each comment opened within it ended first; where none does, the first end from there on, as Markdown has it; and the text's length where the text holds no end. */
+function endOf(lines: readonly string[], first: number): number {
+  let depth = 0;
+  let last = lines.length;
+  for (let index = first; index < lines.length; index += 1) {
+    for (const [mark] of (lines[index] ?? "").matchAll(COMMENT_MARKS)) {
+      depth += mark === COMMENT_OPENER ? 1 : mark === COMMENT_CLOSER ? -1 : 0;
+      if (mark !== COMMENT_OPENER) last = Math.min(last, index);
+      if (depth === 0) return index;
+    }
+  }
+  return last;
+}
+
+/** The comments that open in the parts, outside each other, each by its 0-based line in the file with the line that ends it (`endOf`). */
+function commentsOf(lines: readonly string[], parts: readonly Part[]): { first: number; last: number }[] {
   const comments: { first: number; last: number }[] = [];
-  for (const first of parts.flatMap((part) => recordLines(part.lines).unended.map((index) => part.above + index))) {
-    if (first <= (comments.at(-1)?.last ?? -1)) continue;
-    const end = lines.findIndex((line, index) => index > first && line.includes(COMMENT_CLOSER));
-    comments.push({ first, last: end === -1 ? lines.length : end });
+  for (const first of parts.flatMap((part) => recordLines(part.lines).comments.map((comment) => part.above + comment.first))) {
+    if (first > (comments.at(-1)?.last ?? -1)) comments.push({ first, last: endOf(lines, first) });
   }
   return comments;
 }
 
-/** What a text's parts gave without what stands in a comment one of them left open: the first run's heading or block in it is refused. */
+/** What a text's parts gave without what a comment holds: the first run's heading in it, or block that its part gave, is refused. */
 function commentedOut(lines: readonly string[], parts: readonly Part[], got: BlocksRead): BlocksRead {
   let { blocks, refusals } = got;
-  for (const { first, last } of openComments(lines, parts)) {
+  for (const { first, last } of commentsOf(lines, parts)) {
     const holds = (line: number): boolean => line > first + 1 && line <= last + 1;
     const heading = (runHeadings(lines).find((index) => holds(index + 1)) ?? lines.length) + 1;
     const line = Math.min(heading, blocks.find((block) => holds(block.line))?.line ?? lines.length + 1);
@@ -105,8 +121,8 @@ function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
 export function commentsEnded(text: string): string {
   const pieces = text.split(/(\r\n|\r|\n)/u);
   for (const { above, lines } of partsOf(gfmLines(text))) {
-    const { refusals, unended } = recordLines(lines);
-    for (const index of refusals.length === 0 ? unended : []) pieces[2 * (above + index)] += ` ${COMMENT_CLOSER}`;
+    const { refusals, comments } = recordLines(lines);
+    for (const { first, last } of refusals.length === 0 ? comments : []) if (last === lines.length) pieces[2 * (above + first)] += ` ${COMMENT_CLOSER}`;
   }
   return pieces.join("");
 }

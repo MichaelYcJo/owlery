@@ -27,9 +27,9 @@ An example between `<pre>` and `</pre>` is read as the record's own, with no wor
 
 A round's record is tried with a close under each finding as it is handed over, and is refused there where a close could not be read. The trial's answer holds no end of a comment, so a real one that does is still refused below a comment left open.
 
-An inspection's section can still say less than its writer meant, in four ways that give no word:
+An inspection's section can still say otherwise than its writer meant, in four ways that give no word:
 
-- a run that a person comments out, heading and block, counts as it stands, since the inspection is cut at the run's heading wherever that heading stands
+- a run or a verdict that a person takes back by a comment still counts where Markdown shows it: where the comment opens behind words, in a list or behind `>`, or where a line above the verdict's block ends it, as an arrow `-->` in the section's own prose does. Of 103,680 generated texts that take back a cleared run, 69,120 open the comment at a line's start. Of those 1,836 read as cleared, each since the comment ends above the verdict or opens in a fence, where the base read 21,432 so. Of the 34,560 that open it behind words, in a list or behind `>`, 34,437 read as cleared, as many as at the base
 - a verdict that a later line of prose takes back, or one written in inline code or behind `>`, changes nothing, since no reader takes a sentence for a verdict (#2006)
 - a newer section with no heading written with `##`, as one whose heading is underlined, is noticed only by a line that opens with `Verdict:` outside every quotation that holds a block
 - a section that quotes an example of a verdict can be taken with the example's verdict in place of its own, where one slip in its fences puts the example outside every quotation and the section's own verdict inside one: 2 of 21,792 generated sections were taken with another verdict than their own, and the base took 91 so

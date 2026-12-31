@@ -83,13 +83,14 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   });
 
   const held = (run: number, comment: number): string => commentedOutSays(`\`## Run ${String(run)}\``, comment);
-  it("refuses, at the first run's heading or block in it, a comment that a part leaves open, whether it ends below or never, and gives no verdict it may hold, in the daemon and in the pull request check", () => {
+  it("refuses, at the first run's heading or block in it, a comment that a part leaves open, whether it ends below or never, and gives no verdict it may hold, in the daemon and in the pull request check (S46)", () => {
     const SECOND = ["## Run 2", "", ...CLEARED];
     const W1 = ["## Run 1", "", ...WITHHELD];
     bothRead([
       ["a cleared run taken back, over several lines", [...W1, "", "<!-- taken back: the case is absent", "", ...SECOND, "-->"], [3], [[10, held(2, 8)]]],
       ["one taken back with words behind the comment's end", [...W1, "", "<!--", ...SECOND, "--> taken back by the owner"], [3], [[9, held(2, 8)]]],
-      ["one taken back that holds a comment of its own above its verdict, at which Markdown ends the outer one", [...W1, "<!--", "## Run 2", "<!-- a note -->", ...CLEARED], [3, 10], [[8, held(2, 7)]]],
+      ["one taken back that holds a comment of its own above its verdict, at which Markdown ends the outer one", [...W1, "<!--", "## Run 2", "<!-- a note -->", ...CLEARED, "-->"], [3], [[8, held(2, 7)]]],
+      ["a verdict taken back in its own section, below a comment the outer one holds", [...W1, "## Run 2", "<!-- taken back", "<!-- a note -->", ...CLEARED, "-->"], [3], [[10, commentedOutSays("the block", 8)]]],
       ["one taken back that holds a comment of its own below its verdict", [...W1, "<!--", ...SECOND, "<!-- a note -->", "-->"], [3], [[8, held(2, 7)]]],
       ["one taken back by a comment that never ends", [...W1, "  <!-- taken back", ...SECOND], [3], [[8, held(2, 7)]]],
       ["the only run, taken back", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [], [[5, held(1, 3)]]],
@@ -104,11 +105,13 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   it("takes the verdicts where a comment left open holds no run and no block: below the last verdict, or an opener in a sentence, in a list or in a fence", () => {
     bothRead([
       ["below the last verdict", [...FIRST, "<!-- a note"], [3], []],
+      ["one that ends where a comment in it does, with no other end below", ["## Run 1", "<!-- a note", "<!-- b -->", ...CLEARED, "", "## Run 2", "", ...WITHHELD], [4, 11], []],
+      ["the two shortest comments, which end on their opener, above an arrow", ["<!-->", "<!--->", ...FIRST, "It goes --> on."], [5], []],
       ["in a sentence, in a list and in a fence", ["## Run 1", "A `<!--`, and <!-- a note", "- <!-- a", F, "<!--", F, ...CLEARED, "## Run 2", "", ...CLEARED], [7, 13], []],
     ]);
   });
 
-  it("refuses a run's heading in a fence that closes, with the fence's lines and what to change, in place of what the cut parts of the fence are refused for", () => {
+  it("refuses a run's heading in a fence that closes, with the fence's lines and what to change, in place of what the cut parts of the fence are refused for (S47)", () => {
     bothRead([
       ["a whole run quoted in a fence of four", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[9, quotedRunSays("## Run 1", 8, 14)]]],
       ["two runs quoted in one fence, and a refusal outside it", ["## Run 1", "", ...verdict("perhaps"), `${F}\`md`, ...FIRST, "## Run 2", "", ...CLEARED, `${F}\``, "## Run 3", "", ...WITHHELD], [23], [[5, PERHAPS], [8, quotedRunSays("## Run 1", 7, 20)]]],
