@@ -305,6 +305,7 @@ describe("a run that waits behind one that does not need every slot", () => {
       const first = await occupy(port, (socket) => socket.write(lineOf("first")));
       const ahead = await occupy(port + SLOTS + 1, (socket) => socket.write(lineOf("ahead", { turn: port, asked: 1 })));
       const { connect, tries } = connecting(() => undefined);
+      const ofSmall = connecting(() => undefined);
       let questions = 0;
       /** How many questions the next holder had when the run tried the slot that one names. */
       const heard: number[] = [];
@@ -312,10 +313,13 @@ describe("a run that waits behind one that does not need every slot", () => {
         if (at === port + 4) heard.push(questions);
         server.listen({ port: at, host: "127.0.0.1", exclusive: true });
       };
-      const [small, all] = [take("small", 1, { readAgainMs: 20, places, listen: binds }), places === undefined ? take("all", SLOTS, { readAgainMs: 20, connect, listen: (server, at) => void server.listen({ port: at === port + SLOTS + 2 ? at + 5 : at, host: "127.0.0.1", exclusive: true }) }) : undefined];
+      const [small, all] = [take("small", 1, { readAgainMs: 20, places, connect: ofSmall.connect, listen: binds }), places === undefined ? take("all", SLOTS, { readAgainMs: 20, connect, listen: (server, at) => void server.listen({ port: at === port + SLOTS + 2 ? at + 5 : at, host: "127.0.0.1", exclusive: true }) }) : undefined];
       await saysNow(said, "small");
       if (all !== undefined) await saysNow(said, "all");
       await first.close();
+      // A question to the first holder that is still under way would reach the next one. The run asks one after the other, so none is once three more came.
+      const before = ofSmall.tries(port);
+      await until(() => (ofSmall.tries(port) > before + 2 ? true : undefined));
       /** Resolves once `all` asked the run ahead twice more, with how often it asked who holds the turn. */
       const asksOn = async (): Promise<number> => {
         const before = tries(port + SLOTS + 1);
@@ -360,21 +364,25 @@ describe("a run that waits behind one that does not need every slot", () => {
   it("closes the connection to a silent place that a reading of the line asked while it started so (H2 of #2223)", async () => {
     const port = await freePorts(SLOTS);
     const { take } = world(port);
-    // The first answer names no spare slot, the second one, and the third, which the run waits for before it starts, comes as the case has it.
-    let confirm = (): void => {};
+    // The first answer names no spare slot, and the second one. The later ones, of which the run waits for one before it starts, come as the case has it.
+    const names = lineOf("wide", { spare: [port + 4] });
+    let answers = false;
+    const waiting: Socket[] = [];
     const holder = await occupy(port, (socket) => {
-      if (holder.connections() === 3) confirm = () => void socket.write(lineOf("wide", { spare: [port + 4] }));
-      else socket.write(lineOf("wide", holder.connections() === 1 ? {} : { spare: [port + 4] }));
+      if (holder.connections() < 3) socket.write(holder.connections() === 1 ? lineOf("wide") : names);
+      else if (answers) socket.write(names);
+      else waiting.push(socket);
     });
     const ahead = await occupy(port + SLOTS + 1, (socket) => socket.write(lineOf("ahead", { turn: port, asked: 1 })));
     const small = take("small", 1, { readAgainMs: 40, lineWaitMs: 400 });
-    await until(() => (holder.connections() === 3 ? true : undefined));
+    await until(() => (holder.connections() > 2 ? true : undefined));
     // A run that is suspended took a place since the run read the line, and the run ahead leaves, so the line is read again.
     const silent: Socket[] = [];
     await occupy(port + SLOTS + 3, (socket) => void silent.push(socket));
     await ahead.close();
     await until(() => (silent.length > 0 ? true : undefined));
-    confirm();
+    answers = true;
+    for (const socket of waiting) socket.write(names);
     expect((await small).held).toBe(1);
     await until(() => (silent.every((socket) => socket.destroyed) ? true : undefined));
   });
@@ -452,7 +460,7 @@ describe("a run with the turn that others go past", () => {
     const kept = await occupy(port + 1, (socket) => (suspended ? undefined : socket.write(lineOf("suspended", { pid: 1 }))));
     const wideHolder = await Promise.all([2, 3, 4, 5, 6, 7].map((at) => occupy(port + at, (socket) => socket.write(lineOf("first", { pid: 2 })))));
     const later = await Promise.all([8, 9, 10].map((at) => occupy(port + at, (socket) => socket.write(lineOf("later", { pid: at, since: 5 })))));
-    const wide = take("wide", 7, { readAgainMs: 20, lineAgainMs: 300, lineWaitMs: 300 });
+    const wide = take("wide", 7, { readAgainMs: 20, lineAgainMs: 600, lineWaitMs: 600 });
     await saysNow(said, "wide", 2);
     expect(await lineOn(port)).toMatchObject({ spare: [port + 8, port + 9, port + 10] });
     // It names the runs it waits for, and not the three that hold the spare slots.
@@ -479,7 +487,7 @@ describe("a run with the turn that others go past", () => {
     let suspended = false;
     await occupy(port + 1, (socket) => (suspended ? undefined : socket.write(lineOf("suspended", { pid: 1 }))));
     const kept = await occupy(port + 2, (socket) => socket.write(lineOf("kept", { pid: 2 })));
-    const wide = take("wide", 9, { readAgainMs: 20, lineAgainMs: 300 });
+    const wide = take("wide", 9, { readAgainMs: 20, lineAgainMs: 600 });
     await saysNow(said, "wide", 2);
     expect(await lineOn(port)).toMatchObject({ spare: [port + 10] });
     const later = await occupy(port + 10, (socket) => socket.write(lineOf("later", { pid: 3 })));
@@ -496,7 +504,7 @@ describe("a run with the turn that others go past", () => {
     const { take, end, said } = world(port);
     await take("first", 7);
     const suspended = await occupy(port + 8);
-    const wide = take("wide", 7, { lineWaitMs: 200, ...NOT_AGAIN });
+    const wide = take("wide", 7, { lineWaitMs: 500, ...NOT_AGAIN });
     await saysNow(said, "wide");
     // The suspended run's slot is the last one a later run tries.
     expect(await lineOn(port)).toMatchObject({ spare: [port + 9, port + 10, port + 8] });
