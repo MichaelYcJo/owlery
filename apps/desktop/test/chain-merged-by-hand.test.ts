@@ -17,10 +17,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { MergedMeanwhile } from "../src/daemon/merged-meanwhile";
 import type { Held } from "../src/daemon/repositories";
+import { RunsKept } from "../src/daemon/run-checks";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { pullRequestRetry } from "../src/shared/pull-request-retry";
 import { clean, roles } from "./chain-roles";
-import { HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
+import { HANG_MS, PULL_REQUEST_URL, client, ghStandIn, ranTwice, standing, stageWorld } from "./chain-run";
 import { A, B, type Cleanups, head } from "./chain-work-item";
 import { BY_HAND_URL, merged, mergedByHand, viewed } from "./merged-by-hand";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
@@ -259,6 +260,7 @@ describe("the read of a merged pull request found before a create", () => {
     const reads = new MergedMeanwhile({
       store: { workItem: () => (on.kept ? ({ item: { ...item }, repository: { folder: repo } } as unknown as Held) : undefined) },
       cli: () => Promise.resolve(cli),
+      runs: new RunsKept(),
       storeRead: (_id, read) => {
         on.stored.push(read);
         item.pullRequest = read;
@@ -314,7 +316,8 @@ describe("the read of a merged pull request found before a create", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const found = reading(null);
     found.gh.answer("view", viewed(7, "MERGED", found.at, B));
-    expect([await found.adopt(() => true), found.on.stored.map(({ number, state, pushed, mergeCommit }) => [number, state, pushed, mergeCommit])]).toEqual([true, [[7, "merged", "", B]]]);
+    found.gh.answer("runs", ranTwice);
+    expect([await found.adopt(() => true), found.on.stored.map(({ number, state, pushed, mergeCommit, attempts }) => [number, state, pushed, mergeCommit, attempts])]).toEqual([true, [[7, "merged", "", B, [{ head: found.at, workflow: "check", count: 2 }]]]]);
     const left = reading(null);
     expect([await left.adopt(() => false), left.gh.calls()]).toEqual([false, []]);
     for (const act of ["left", "closed", "closed, which ends the read"] as const) {

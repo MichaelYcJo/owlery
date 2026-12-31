@@ -2,7 +2,9 @@
 // The workflow runs of a pull request's head among its checks
 // (`src/daemon/run-checks.ts`, #2128 H2): where they are asked for, what the
 // pull request then says of its checks, what is left of GitHub's list, and the
-// one call a merge's judgment and that word share; and the key of a merge
+// one call a merge's judgment and that word share; how often GitHub ran a
+// workflow again, as each read gives it, and the one call for that alone at a
+// merge (H6 of #724); and the key of a merge
 // GitHub took, which leaves those runs out (`src/daemon/merge-end.ts#askedAt`).
 // `gh` is a function here that answers and notes its calls, so no case starts
 // a command. Which runs count, and as what, stands in `head-runs.test.ts`, and
@@ -57,9 +59,9 @@ describe("a pull request with the workflow runs of its head among its checks (#2
     for (const answer of [oneRun("completed", "success"), oneRun("completed", "action_required"), new Error("HTTP 502"), "<html>"]) expect(await runs(answer).read.among(green), String(answer)).toEqual({ read: green, ofRuns: [] });
   });
 
-  it("asks nothing where a check GitHub lists runs or failed, nor where the pull request is merged or closed, and no run is known to have failed (A16)", async () => {
+  it("asks nothing where a check GitHub lists runs or failed, nor where the pull request is closed, and no run is known to have failed (A16)", async () => {
     const { read, calls } = runs(oneRun("in_progress"));
-    for (const given of [listed([check("build", "pending")]), listed([check("build", "failed")]), listed([check("build")], { state: "merged" }), listed([], { state: "closed" })]) expect(await read.among(given)).toEqual({ read: given, ofRuns: [] });
+    for (const given of [listed([check("build", "pending")]), listed([check("build", "failed")]), listed([], { state: "closed" })]) expect(await read.among(given)).toEqual({ read: given, ofRuns: [] });
     expect(calls).toEqual([]);
   });
 
@@ -98,10 +100,10 @@ describe("a workflow run that failed by the last answer, beside a check GitHub l
     }
   });
 
-  it("is asked for at that head alone and of an open pull request, and no run that goes on is", async () => {
+  it("is asked for at that head alone and of a pull request that is not closed, and no run that goes on is", async () => {
     const [failedOne, running] = [runs(oneRun("completed", "failure")), runs(oneRun("in_progress"))];
     for (const { next } of [failedOne, running]) await next().among(listed([check("inspection")]));
-    for (const more of [{ head: LATER }, { state: "merged" }, { state: "closed" }] as const) await failedOne.next().among(listed([check("unit", "failed")], more));
+    for (const more of [{ head: LATER }, { state: "closed" }] as const) await failedOne.next().among(listed([check("unit", "failed")], more));
     await running.next().among(listed([check("unit", "failed")]));
     expect([failedOne.calls.length, running.calls.length]).toEqual([1, 1]);
     // One that failed again is asked for once by a read, and again by the next.
@@ -110,6 +112,44 @@ describe("a workflow run that failed by the last answer, beside a check GitHub l
       await read.among(listed([check("unit", "failed")]));
       expect(failedOne.calls).toHaveLength(calls);
     }
+  });
+});
+
+describe("how often GitHub ran a workflow again, as a read gives it (H6 of #724)", () => {
+  /** The answer of one run at the attempt given, and the count it gives. */
+  const at = (attempt: number, status = "completed", conclusion: string | null = "success"): string => JSON.stringify({ total_count: 1, workflow_runs: [{ ...(JSON.parse(oneRun(status, conclusion)) as { workflow_runs: object[] }).workflow_runs[0], run_attempt: attempt }] });
+  const ran = (count: number) => [{ head: HEAD, workflow: "check", count }];
+
+  it("stands with the pull request wherever GitHub gave the runs in the read, a check of the list that runs or failed beside them or not", async () => {
+    const green = listed([check("inspection")]);
+    expect((await runs(at(3)).read.among(green)).read).toEqual({ ...green, attempts: ran(3) });
+    expect((await runs(at(2, "in_progress", null)).read.among(green)).read).toMatchObject({ checks: "pending", attempts: ran(2) });
+    const { next } = runs(at(2, "completed", "failure"), at(3, "in_progress", null));
+    await next().among(green);
+    expect((await next().among(listed([check("unit", "failed")]))).read.attempts).toEqual(ran(3));
+    // The answer a merge was judged by counts too, and no answer gives none.
+    const merging = runs(at(2)).read;
+    await merging.forMerge(HEAD);
+    expect((await merging.among(green)).read.attempts).toEqual(ran(2));
+    for (const none of [at(1), new Error("HTTP 502"), "<html>"]) expect((await runs(none).read.among(green)).read, String(none)).not.toHaveProperty("attempts");
+    expect((await runs(at(3)).read.among(listed([check("build", "pending")]))).read).not.toHaveProperty("attempts");
+  });
+
+  it("is asked for once more where a read finds the pull request merged, unless the read asked already, and gives none where that call fails (S22)", async () => {
+    const merged = listed([check("inspection")], { state: "merged" });
+    for (const list of [merged, listed([check("unit", "failed")], { state: "merged" })]) {
+      const { read, calls } = runs(at(2));
+      for (const _ of [1, 2]) expect(await read.among(list)).toEqual({ read: { ...list, attempts: ran(2) }, ofRuns: [] });
+      expect(await read.atMerge(list)).toEqual({ ...list, attempts: ran(2) });
+      expect(calls).toHaveLength(1);
+    }
+    const own = runs(at(2));
+    await own.read.forMerge(HEAD);
+    expect([(await own.read.atMerge(merged)).attempts, own.calls.length]).toEqual([ran(2), 1]);
+    for (const none of [new Error("HTTP 502"), "<html>"]) expect(await runs(none).read.atMerge(merged), String(none)).toEqual(merged);
+    const { read, calls } = runs(at(2));
+    for (const state of ["open", "closed"] as const) expect(await read.atMerge({ ...merged, state })).toEqual({ ...merged, state });
+    expect(calls).toEqual([]);
   });
 });
 
