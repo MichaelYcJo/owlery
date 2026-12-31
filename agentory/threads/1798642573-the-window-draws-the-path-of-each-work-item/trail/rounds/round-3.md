@@ -41,6 +41,12 @@ Each of the 5,558 steps of the 417 works has such a sentence. 221 are longer tha
 
 With the change the same probe sent no `decisionsRead`, and the press opened no dialog. The case fails at the target, with "path-unread" in place of "path-whole", and passes with the change, as the file's other cases do.
 
+```aicd
+verdict: fixed cb24fb41c
+answer: The card takes the pointer now. The declaration was there to let a pointer reach the steps under the card, and nothing else stood on it: the card shows while a step has the keyboard's ring and asks nothing of the pointer, so it neither flickers as the pointer enters it nor stays open. A press on the card takes the keyboard off the step, which puts the card away and presses nothing, so a step or a button under it takes a second press. The case is written in our own words and not the round's, since it holds what the finding names: a card that covers a heavy decision's words and its button sends no `decisionsRead` in three times `SHOWN_MS`, and a press where the button stands opens no dialog. It is red on each half with the declaration put back. No other element of `apps/desktop/src/renderer` lies over a decision and lets the pointer through: the other `pointer-events: none` stand on the icon and the hint of the search, on the colour of a terminal tab and on the outline of the Files editor. Both editions of `docs/design.md` say what the card does to what it covers, and commit 162631773 puts the Korean sentence in its right place. No mutant survived. Cases that drive another program: `apps/desktop/test/path-strip.test.ts` "shows no word that the whole line of a step lies over": the Tab stands on the two steps, shown reached by the `until` for them, and the wait without a read on the decision under the card, shown by the three `covered`; the press stands on the card, shown by the same, and the read after it is its own `until`; `apps/desktop/test/path-strip.test.ts` "comes in above a heavy decision": as round 3 states it, with two steps in place of one
+location: `apps/desktop/test/path-strip.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 2. A preview moves everything under the approval line each time the person comes back to a work item, since only a view keeps the path
 
 ```aicd
@@ -91,6 +97,12 @@ docs/design.ko.md, the same row, after "마지막으로 본 작업 20개까지 �
 ```
 
 With the change the same probe moved nothing on a line the person came back to, and sent no read for it. The case fails at the target, with no node, and passes with the change, as the file's other cases do. What it holds is small: the largest of the 417 paths is 20 KB, so a list's strip holds 400 KB at the very most.
+
+```aicd
+verdict: fixed 1bb571a64
+answer: A list's strip keeps the path it last drew of a work item as a view's does, by the round's condition, and both editions of `docs/design.md` say so. The count and the order of what is kept moved to `keepLast` in `apps/desktop/src/renderer/view/path.ts`, so `KEPT_PATHS` has a case: the last 20 work items looked at stay, one come back to among them. The case is red with 21 kept and red where coming back does not count as a look. The preview's case is red without the condition's change, with no node at the first line. No mutant survived. The sentence of `trail/phases/phase-2.md` that `KEPT_PATHS` has no case was true of its commit and is not true of HEAD. Cases that drive another program: `apps/desktop/test/path-strip.test.ts` "stands in a list's preview": each key stands on the line before it, shown reached by the `until` for the focused line, the count of the reads on the second kept answer, shown reached by `keptBack(1)`, and the path at the return on the first line, shown reached by its `until` with nothing waited for after it; none in `apps/desktop/test/view-path.test.ts`
+location: `apps/desktop/src/renderer/view/path.ts`, `apps/desktop/test/path-strip.test.ts`, `apps/desktop/test/view-path.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
 
 ## Confirmations
 
