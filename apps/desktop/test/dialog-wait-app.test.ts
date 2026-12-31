@@ -3,15 +3,18 @@
 // while the daemon has not answered them, in the built app
 // (`src/renderer/dialog-wait.ts`, #2198's `frame/design.md` S7 and S11): a
 // rename pressed while the person's commit is held by a hook of the
-// repository says that it waits, and is made once the hook ends. The other
+// repository says that it waits, and is made once the hook ends. In a window
+// shorter than the dialog, the words and a refusal stand in sight over the
+// buttons at the top of the dialog's scroll (round 3, finding 2). The other
 // cases keep the daemon's answers back in the page (./late-answers.ts), so an
 // answer comes when the case hands it over and not at the machine's pace. The
 // app starts once, in the background, on a repository of real git with one
 // stored work item whose records name its branch. No case reaches GitHub.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
+import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { WAITING_ACTS, WAIT_SAYS_MS, waitSays } from "../src/renderer/dialog-wait";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
@@ -25,10 +28,11 @@ const OLD = "owlery/stored";
 const NEW = "owlery/named-while-it-commits";
 const DIRECTORY = "agentory/threads/1798667263-stored";
 
-/** A dialog that says that it waits: the names its elements stand under, its act's words, the request it sends, and how it opens with its button ready to press. */
+/** A dialog that says that it waits: the names its elements stand under, its act's words, how the status line names its act, the request it sends, and how it opens with its button ready to press. */
 interface Waiting {
   name: string;
   says: string;
+  named: string;
   sends: string;
   open: () => Promise<void>;
   /** Makes the button ready to press again after a refusal, where the dialog asks for anything then. */
@@ -52,6 +56,8 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
   /** Ticks "Force delete", which the delete of the stored work item asks for since no other branch has its commit. The dialog reads the loss again and takes the tick away at each refusal. */
   const force = async (): Promise<void> => {
     await app.until(`${isOpen("delete")} && !document.getElementById("delete-force-label").hidden && !document.getElementById("delete-force").checked`, "the dialog delete, with what the delete loses");
+    // The end of the scroll, where the box stands whole over the foot.
+    await value(`document.getElementById("delete-dialog").scrollTop = 1e6`);
     await app.click("#delete-force");
   };
   const ofWorkItem = (label: string, name: string) => async (): Promise<void> => {
@@ -61,12 +67,13 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
     await app.until(`${isOpen(name)} && !${button(name)}.disabled`, `the dialog ${name}, with its button on`);
   };
   const DIALOGS: Waiting[] = [
-    { name: "rename", says: waitSays(WAITING_ACTS.rename), sends: "renameWorkItem", open: ofWorkItem("Rename", "rename") },
-    { name: "sessions", says: waitSays(WAITING_ACTS.archive), sends: "archiveWorkItem", open: ofWorkItem("Archive", "sessions") },
-    { name: "delete", says: waitSays(WAITING_ACTS.delete), sends: "deleteWorkItem", open: ofWorkItem("Delete", "delete"), again: force },
+    { name: "rename", says: waitSays(WAITING_ACTS.rename), named: 'The rename of "Stored"', sends: "renameWorkItem", open: ofWorkItem("Rename", "rename") },
+    { name: "sessions", says: waitSays(WAITING_ACTS.archive), named: 'The archive of "Stored"', sends: "archiveWorkItem", open: ofWorkItem("Archive", "sessions") },
+    { name: "delete", says: waitSays(WAITING_ACTS.delete), named: 'The delete of "Stored"', sends: "deleteWorkItem", open: ofWorkItem("Delete", "delete"), again: force },
     {
       name: "remove",
       says: waitSays(WAITING_ACTS.remove),
+      named: 'The removal of "project"',
       sends: "removeRepository",
       open: async () => {
         await app.click('#repositories section[data-repository="1"] .repository-menu');
@@ -100,7 +107,7 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
     const shell = standIn(join(made.base, "shell"), "exit 0");
     const stored = { id: 1, title: "Stored", branch: OLD, worktree, createdAt: Date.now() - 3_600_000, baseCommit: null, baseBranch: null, pinned: false, muted: false, groupId: null, archivedAt: null };
     const repositories = [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 3_600_000, groups: [], workItems: [stored] }];
-    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories })) });
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { inspectMain: true, writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories })) });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
     await app.evaluate(LATE);
     await app.until(`document.querySelector('${LINE}')`, "the stored work item's line");
@@ -119,16 +126,17 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
   }, STOP_MS);
 
   for (const dialog of DIALOGS) {
-    const { name, sends } = dialog;
+    const { name, named, sends } = dialog;
     it(`says in the dialog ${name}, in the place of its refusal, that the act waits, with its button off, until the answer (S11)`, async () => {
       await swallow(sends);
       await countAnew();
       await dialog.open();
       expect(await value(text(`${name}-waits`))).toBe("");
-      const height = (): Promise<number> => value(`document.getElementById(${JSON.stringify(`${name}-dialog`)}).getBoundingClientRect().height`);
-      const before = await height();
+      // Where the dialog and each of its two buttons stand, which the words may not move under the pointer.
+      const boxes = (): Promise<number[][]> => value(`["dialog", "cancel", "submit"].map((part) => document.getElementById(${JSON.stringify(name)} + "-" + part).getBoundingClientRect()).map(({ top, bottom, left, right }) => [top, bottom, left, right])`);
+      const before = await boxes();
       await waits(dialog);
-      expect([await value(`${button(name)}.disabled`), await value(isOpen(name)), await height()]).toEqual([true, true, before]);
+      expect([await value(`${button(name)}.disabled`), await value(isOpen(name)), await boxes()]).toEqual([true, true, before]);
       // A second press sends no second request.
       await value(`${button(name)}.click()`);
       await value(FRAMES_PAST);
@@ -151,8 +159,77 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
       expect([await value(text(`${name}-waits`)), await value(text(`${name}-error`))]).toEqual(["", ""]);
       await closes();
       await refuse(sends, "Refused once closed.");
-      await app.until(`${text("status")} === "Refused once closed."`, "the refusal in the status line");
+      await app.until(`${text("status")} === ${JSON.stringify(`${named}: Refused once closed.`)}`, "the refusal in the status line, with the act and what it was asked of");
       expect(await value(isOpen(name))).toBe(false);
+    });
+  }
+
+  for (const name of ["delete", "remove"]) {
+    it(`keeps the words that the act waits, and its refusal, in sight over the buttons of the dialog ${name} where it is taller than the window and stands at the top of its scroll, and scrolls a refusal of many lines in its own place (#2198, round 3 finding 2)`, async () => {
+      const dialog = DIALOGS.find((each) => each.name === name)!;
+      const contentSize = async (width: number, height: number): Promise<void> => {
+        await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(width)}, ${String(height)})`);
+        await app.until(`innerWidth === ${String(width)} && innerHeight === ${String(height)}`, `the window ${String(width)} by ${String(height)}`);
+      };
+      /** Whether the dialog scrolls and stands at its top, and whether the place stands whole between the dialog's upper edge and its button's. */
+      const seen = (place: string): Promise<{ scrolls: boolean; top: number; whole: boolean }> => value(`(() => {
+        const dialog = document.getElementById(${JSON.stringify(`${name}-dialog`)});
+        const box = document.getElementById(${JSON.stringify(`${name}-${place}`)}).getBoundingClientRect();
+        return { scrolls: dialog.scrollHeight > dialog.clientHeight, top: dialog.scrollTop, whole: box.height > 0 && box.top >= dialog.getBoundingClientRect().top && box.bottom <= ${button(name)}.getBoundingClientRect().top };
+      })()`);
+      const loose = join(worktree, "loose");
+      mkdirSync(loose);
+      for (let at = 0; at < 12; at++) writeFileSync(join(loose, `file-${String(at)}.txt`), "loose\n");
+      try {
+        await contentSize(LEAST_WIDTH, 600);
+        await swallow(dialog.sends);
+        if (name === "remove") {
+          await dialog.open();
+          await app.click("#remove-delete");
+          await app.until(`!document.getElementById("remove-force-label").hidden && document.querySelector("#remove-losses .loss")`, "what the deletes would lose");
+          await value(`document.getElementById("remove-dialog").scrollTop = 1e6`);
+          await app.click("#remove-force");
+          await app.until(`!${button(name)}.disabled`, "the button on");
+        } else await dialog.open();
+        await value(`document.getElementById(${JSON.stringify(`${name}-dialog`)}).scrollTop = 0`);
+        // Until then nothing covers what the dialog names down to its buttons, so a list that goes on is seen to.
+        const [cancelTop, covered] = await value<[number, boolean]>(`(() => {
+          const button = document.getElementById(${JSON.stringify(`${name}-cancel`)});
+          const { top, left } = button.getBoundingClientRect();
+          return [top, button.parentElement.contains(document.elementFromPoint(left, top - 24))];
+        })()`);
+        expect(covered).toBe(false);
+        await waits(dialog);
+        expect(await value(`document.getElementById(${JSON.stringify(`${name}-cancel`)}).getBoundingClientRect().top`)).toBe(cancelTop);
+        expect(await seen("waits")).toEqual({ scrolls: true, top: 0, whole: true });
+        await refuse(dialog.sends, "Refused by the case.");
+        await app.until(`${text(`${name}-error`)} === "Refused by the case."`, "the refusal");
+        // The dialog reads the losses again at a refusal, and is tall again once it names them.
+        await app.until(`document.querySelector(${JSON.stringify(`#${name}-dialog .loss`)})`, "what is lost, read again");
+        await value(FRAMES_PAST);
+        expect(await seen("error")).toEqual({ scrolls: true, top: 0, whole: true });
+        // A refusal that quotes a git of many lines stays in its place, which scrolls, and the dialog's heading stays in sight.
+        const lines = await value<{ scrolls: boolean; above: boolean; reached: boolean }>(`(async () => {
+          const refusal = document.getElementById(${JSON.stringify(`${name}-error`)});
+          refusal.textContent = "One word after another. ".repeat(80);
+          await ${FRAMES_PAST};
+          const place = refusal.parentElement;
+          // A box the keyboard's focus reaches comes to stand above the place, as tall as the place now is.
+          const box = document.getElementById(${JSON.stringify(`${name}-force`)});
+          box.disabled = false;
+          box.closest("label").hidden = false;
+          box.focus();
+          await ${FRAMES_PAST};
+          const reached = box.getBoundingClientRect().bottom <= place.getBoundingClientRect().top;
+          document.getElementById(${JSON.stringify(`${name}-dialog`)}).scrollTop = 0;
+          return { reached, scrolls: place.scrollHeight > place.clientHeight, above: place.getBoundingClientRect().top > document.getElementById(${JSON.stringify(`${name}-head`)}).getBoundingClientRect().bottom };
+        })()`);
+        expect(lines).toEqual({ scrolls: true, above: true, reached: true });
+      } finally {
+        await app.click(`#${name}-cancel`);
+        await contentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
+        rmSync(loose, { recursive: true });
+      }
     });
   }
 

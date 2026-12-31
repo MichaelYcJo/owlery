@@ -22,15 +22,21 @@ export const WAITING_ACTS = {
   remove: { does: "removes the repository", act: "removal" },
 } as const satisfies Record<string, WaitingAct>;
 
-/** What a dialog says of an act the daemon has not answered: that it waits and then follows, that closing the dialog does not take it back, and where a refusal then stands. */
+/** What a dialog says of an act the daemon has not answered: that it waits and then follows, that closing the dialog does not take it back, and where a refusal then stands. The dialog keeps room for three lines over its buttons from its opening on (./index.html, `dialog .ends`), which these words fill. */
 export function waitSays({ does, act }: WaitingAct): string {
-  return `Owlery first finishes what the ${act} has to wait for, such as a commit under way, and then ${does}. "Cancel" only closes this dialog and does not take the ${act} back. If you close it and the ${act} is refused, the status line says why.`;
+  return `Owlery first finishes what is under way, such as a commit, and then ${does}. "Cancel" does not take the ${act} back: a refusal then stands in the status line.`;
 }
 
-/** The words of one dialog's wait: `begins` at its press, and `ends` at the answer. */
+/** What the status line says of an act that was refused once its dialog was closed: which act, and the work item or the repository it was asked of, since the answer can come minutes after the press. */
+export function refusedSays({ act }: WaitingAct, name: string, refusal: string): string {
+  return `The ${act} of "${name}": ${refusal}`;
+}
+
+/** The words of one dialog's wait: `begins` at its press, `ends` at the answer, and `refused` for a refusal that finds the dialog closed. */
 export interface DialogWait {
   begins: () => void;
   ends: () => void;
+  refused: (name: string, refusal: string) => string;
 }
 
 /** The wait of a dialog that writes its words into `place`, which holds nothing until they are due. */
@@ -45,5 +51,5 @@ export function dialogWait(place: { textContent: string | null }, act: WaitingAc
     ends();
     timer = setTimeout(() => (place.textContent = waitSays(act)), WAIT_SAYS_MS);
   };
-  return { begins, ends };
+  return { begins, ends, refused: (name, refusal) => refusedSays(act, name, refusal) };
 }

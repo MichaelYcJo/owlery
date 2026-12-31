@@ -14,7 +14,7 @@ import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
-import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
+import { type Asking, repositoryOf, waiting, opened, ask, workItemName } from "./dialog";
 import { WAITING_ACTS, dialogWait } from "./dialog-wait";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
@@ -174,15 +174,16 @@ export function openRemove(repositoryId: number): void {
 function remove(): void {
   const told = removal;
   const id = removing;
-  const folder = repositoryOf(id)?.folder;
-  if (told === undefined || id === undefined || folder === undefined) return;
+  const repository = repositoryOf(id);
+  if (told === undefined || id === undefined || repository === undefined) return;
+  const { folder, name } = repository;
   const workItems = told.workItems.map((workItem) => workItem.id);
   const chosen = removeDelete.checked && workItems.length > 0 ? { delete: deletionOf(workItems, removeLosses, removeForce.checked) } : {};
   const trash = removeTrash.checked && !removeTrash.disabled;
   ask(REMOVE, (requestId) => {
     trashing = trash ? { requestId, folder } : undefined;
     return { type: "removeRepository", requestId, id, workItems, running: told.running, ...chosen };
-  });
+  }, name);
 }
 
 /** Takes the daemon's `done` of a request: where it answers the removal whose folder goes to the Trash, the folder goes there now. */
@@ -271,7 +272,7 @@ function deleteNamed(): void {
   const loss = deleteLoss;
   if (told === undefined || id === undefined || loss === null) return;
   const force = deleteChoice(loss, deleteForce.checked).forceShown && deleteForce.checked;
-  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
+  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }), workItemName(id));
 }
 
 /** A row of the ignored folders the archive dialog leaves out: the folder's path, its size, and its box "Keep", whose change keeps the folder or leaves it out again. */
@@ -443,7 +444,7 @@ function archiveNamed(): void {
   const id = archiving;
   const plan = archivePlan;
   if (told === undefined || id === undefined || plan === null) return;
-  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }));
+  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }), workItemName(id));
 }
 
 /** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */

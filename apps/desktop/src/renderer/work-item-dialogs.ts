@@ -13,7 +13,7 @@ import { type PlanAnswered } from "./view/plan";
 import { routeDialog, routeOf, routeOpening } from "./view/route";
 import { renameChoice, type RenamePlanned } from "./view/settings";
 import { WAITING_ACTS, dialogWait } from "./dialog-wait";
-import { type Asking, opened, repositoryOf, ask, waiting, PLAN_WAIT_MS } from "./dialog";
+import { type Asking, opened, repositoryOf, ask, waiting, workItemName, PLAN_WAIT_MS } from "./dialog";
 
 // The work item the rename dialog is open on.
 let renaming: number | undefined;
@@ -98,7 +98,7 @@ export function openRename(workItemId: number): void {
 function rename(): void {
   const id = renaming;
   if (id === undefined) return;
-  ask(RENAME, (requestId) => ({ type: "renameWorkItem", requestId, id, title: renameField.value, branch: renameBranch.checked }));
+  ask(RENAME, (requestId) => ({ type: "renameWorkItem", requestId, id, title: renameField.value, branch: renameBranch.checked }), workItemName(id));
 }
 
 /** The work item whose account the account dialog sets, while it is open. */
