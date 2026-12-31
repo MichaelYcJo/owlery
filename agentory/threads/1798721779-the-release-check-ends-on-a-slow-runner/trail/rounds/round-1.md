@@ -33,6 +33,11 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
     const end = failingGit(w.made.base, `[ "$1 $2 $3" = "ls-tree -r -t" ] && [ "$(pwd -P)" = '${w.first.worktree}' ] && fails`);
 ```
 
+```aicd
+verdict: fixed 6bbe5149b
+answer: The paste-ready fix was changed: the stand-in refuses the list and, as at the base, each call that names the inspection, because with finding 4's fix a reader asks git its own way after a refused list. With the read of the file taken out of `daemon-reads.ts#inspectionRead` this case alone of the 13 fails. The search of `trail/phases/phase-1.md` *The files run* named helpers by remembered names; the fix pass listed them by definition, each unit under `apps/desktop/test` that writes a program called `git` or runs the real git from a stand-in's text, with every caller, and this was the only condition that no longer met a git. Cases that drive another program: `apps/desktop/test/watch-merge-persons.test.ts` "says that git failed where it fails at the inspection": the reads that git refuses stand on the first read of the pull request having ended, shown reached by the line `firstRead` waits for and the case then asserts; none in the file's other cases: one import changed
+```
+
 ### 2. Two new cases fail where one git takes longer than 2 seconds
 
 ```aicd
@@ -53,6 +58,12 @@ With the change below both pass with each `ls-tree -r -t` and each `cat-file blo
     const before = hung().length;
     const reading = gave(fileReadAt(repo, commit, PLAN));
     await until(() => (hung().length > before ? true : undefined), "the read that hangs");
+```
+
+```aicd
+verdict: fixed 2d65e70d4
+answer: Applied as given in 55cd1e220. With 2.4 s and with 5 s put before each `ls-tree -r -t`, each `cat-file blob` and each `show`, two more cases failed, and are fixed: S1 of `daemon-commit-files.test.ts` waits for each stage by `chain-stages.ts#chainPasses`, with a limit that encloses those waits (6bbe5149b), and the comparison of the readers with git asks git once for each folder and eight at once (3cb4c94e9) and is a case for each folder with a limit of 240 s (2d65e70d4). Cases that drive another program: `apps/desktop/test/commit-files.test.ts` "is no answer where it hung to its limit": the close stands on the last git hanging, shown reached by the `until` over `hung`, which counts from the notes that stood before it; `apps/desktop/test/daemon-commit-files.test.ts` "lists the records of each commit once": the read of the noted calls stands on every git of the chain having ended, shown reached by `chainPasses` and the daemon's close; none in the other cases of `apps/desktop/test/commit-files.test.ts`: each awaits its own reads
+location: `apps/desktop/test/commit-files.test.ts`, `apps/desktop/test/daemon-commit-files.test.ts`
 ```
 
 ### 3. A file's id named as a commit is answered from the file's text, as if that text were the commit's list
@@ -87,6 +98,11 @@ The change below was run: the new case is red without the change of `commit-file
   });
 ```
 
+```aicd
+verdict: fixed 55cd1e220
+answer: Applied as given, with the case. The case fails where the two keys are one again. Cases that drive another program: none in `apps/desktop/test/commit-files.test.ts`: the new case awaits its own reads
+```
+
 ### 4. A record git can read is told as missing where the list of all records fails on another work item's
 
 ```aicd
@@ -109,6 +125,12 @@ The change was run: both readers give the record in the probe, and the two cases
     if ((error.cause as { ended?: true } | undefined)?.ended === true) throw error;
     return UNLISTED;
   });
+```
+
+```aicd
+verdict: fixed 55cd1e220
+answer: The fix stands in `commit-files.ts#printed` and not in `listOf`, so it holds for a text too: where the repository lost a file's text, git's words name the path again and not an object's id. Any git that was not ended at its limit or by the daemon's close counts as one that failed by itself, one that could not start or printed past the bound among them. S4, S5 and the `chosen` row are corrected, with a row in *Judgments of the run*. The decision "A failed list." of `trail/phases/phase-1.md` was true at 6408e9df4; now each reader asks its own command after such a failure. Two cases beyond the two named changed, since a reader's own command follows a refused list: the refusal of `daemon-record-reads.test.ts` meets both, and `daemon-repositories-records-place.test.ts` compares with the command it named at the base. Cases that drive another program: `apps/desktop/test/daemon-record-reads.test.ts` "keeps what the worktree says of the frame": the log stands on the daemon's read having ended, shown reached by the answer to `readLists` the case awaits; `apps/desktop/test/daemon-repositories-records-place.test.ts` "names, in a plan that moves the check, a work item whose records git could not read": the broken link stands on the daemon knowing the head, shown reached by the `until` before it; none in `apps/desktop/test/commit-files.test.ts`: the new cases await their own reads
+location: `apps/desktop/src/daemon/commit-files.ts`, `apps/desktop/test/commit-files.test.ts`, `apps/desktop/test/daemon-record-reads.test.ts`, `apps/desktop/test/daemon-repositories-records-place.test.ts`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/frame/design.md`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/frame/plan.md`
 ```
 
 ## Confirmations
