@@ -336,7 +336,7 @@ export class ArchiveSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes.
+    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then, once the sessions have ended, for the worktree's turn (`removing`).
     if (message.removeFolder === undefined) void archive();
     else void this.queueChange({ workItem: message.id }, archive);
   }

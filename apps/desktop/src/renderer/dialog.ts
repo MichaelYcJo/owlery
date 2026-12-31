@@ -7,6 +7,7 @@
 // refusal comes into sight.
 import type { ClientMessage } from "../shared/protocol";
 import type { Repository } from "../shared/protocol-repository";
+import type { DialogWait } from "./dialog-wait";
 import { codeNodes, held, request, send } from "./shared";
 
 // How long the form waits after a key before it asks for a plan. A plan took 28 ms in a clone of one branch and 130 ms beside 2,000 more, so keys closer together than this ask once, after the last of them. The rename dialog waits as long.
@@ -18,6 +19,8 @@ export interface Asking {
   error: HTMLElement;
   button: HTMLButtonElement;
   code?: true;
+  /** What the dialog says once its answer is late (./dialog-wait), where it says anything. */
+  waits?: DialogWait;
   /** What the dialog says once the request was carried out, given the text the daemon's answer carries for the person, where it carries one: the dialog then stays open with that in the refusal's place, or closes where it is undefined. A dialog without it closes at every such answer. */
   said?: (text: string | undefined) => string | undefined;
 }
@@ -34,10 +37,11 @@ export function forget(dialog: HTMLDialogElement): void {
   for (const [requestId, known] of asking) if (known.dialog === dialog) asking.delete(requestId);
 }
 
-/** Opens a dialog that waits on a request, with no refusal shown, its button on and every list at its top. Nothing opens over another dialog. */
+/** Opens a dialog that waits on a request, with no refusal and no words of a wait shown, its button on and every list at its top. Nothing opens over another dialog. */
 export function opened(of: Asking): boolean {
   if (dialogOpen()) return false;
   forget(of.dialog);
+  of.waits?.ends();
   of.error.textContent = "";
   of.button.disabled = false;
   of.dialog.showModal();
@@ -46,13 +50,14 @@ export function opened(of: Asking): boolean {
   return true;
 }
 
-/** Sends a dialog's request. One request per answer: the dialog's button stays off until the daemon answers. */
+/** Sends a dialog's request. One request per answer: the dialog's button stays off until the daemon answers, which can take minutes for an act that waits for what Owlery has under way, and a dialog of such an act says so once the answer is late (`Asking.waits`). */
 export function ask(of: Asking, message: (requestId: number) => ClientMessage): void {
   const requestId = request();
   forget(of.dialog);
   asking.set(requestId, of);
   of.error.textContent = "";
   of.button.disabled = true;
+  of.waits?.begins();
   send(message(requestId));
 }
 
@@ -67,6 +72,7 @@ export function answered(requestId: number, refusal: string | null, said?: strin
   const of = asking.get(requestId);
   if (!of) return false;
   asking.delete(requestId);
+  of.waits?.ends();
   if (!of.dialog.open) return false;
   const text = refusal ?? of.said?.(said);
   if (text === undefined) {

@@ -487,7 +487,7 @@ export class WorkItemsSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes.
+    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then, once the sessions have ended, for the worktree's turn (`deleteOne`).
     void this.queueChange({ workItem: message.id }, remove);
   }
 

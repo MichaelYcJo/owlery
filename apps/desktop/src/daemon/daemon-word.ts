@@ -322,7 +322,7 @@ export class WordSubject {
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
    * and written one after another, in the order they came, each once a commit
    * the daemon has under way in the worktree that stages the work item's
-   * record, a try of `tryWord` or a stage's commit, has ended
+   * record, a try of `tryWord`, a stage's commit or an act of `onWorkItem`, has ended
    * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
    * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
