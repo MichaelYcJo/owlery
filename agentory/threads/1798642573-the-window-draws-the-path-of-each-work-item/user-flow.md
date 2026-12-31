@@ -11,7 +11,7 @@ flowchart TD
     gone["The records cannot be read, or the work ended and left none: a sentence stands in place of the path and says so"]
     part["Some records did not read: the path stands, and a line under it says how many. Point at it for their names"]
     long{"Are there more than 12 steps?"}
-    every["Every step stands, from the plan on"]
+    every["Every step stands"]
     short["Phases and reviews that follow each other stand together, such as #quot;Phases 1–4#quot;"]
     all["You press #quot;Show every step#quot;, and #quot;Show fewer steps#quot; takes you back"]
     group["You press one group, and its steps stand under it until you press it again"]
@@ -34,7 +34,7 @@ flowchart TD
     pull["The pull request, how often GitHub ran the same run of a workflow there, its checks, and what holds the merge"]
     github["You press one of them, and the pull request opens on GitHub"]
     merged["#quot;Merged#quot;"]
-    archived["You archive the work item. Its path stands while its branch does, and of what happens now the pull request alone"]
+    archived["The work item is archived. Its path stands while its branch does, and of what happens now the pull request alone"]
     moves["The work goes on. What happens now changes with the work item's line, and the path is read again once the branch has a new commit"]
 
     where -->|"a list"| preview --> whole
@@ -57,7 +57,7 @@ flowchart TD
     every --> ends
     short --> ends
     ends -->|"nothing"| step2
-    ends -->|"something that no longer holds"| unread --> moves
+    ends -->|"a lapsed inspection, or fixes no review read"| unread --> moves
     ends -->|"an agent or a run of the tests"| works --> moves
     ends -->|"you"| needs --> act --> moves
     ends -->|"other work"| waits --> known
