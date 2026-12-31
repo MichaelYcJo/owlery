@@ -10,8 +10,8 @@
 // (`prerequisite-hold.ts`).
 //
 // The block is read as the records' blocks are (`record-blocks.ts#read`), so
-// one behind a list's mark or below a line of HTML is passed by. Such a block
-// that names work is refused with its line, since the build would start
+// one behind a list's mark, or one it refuses for where it stands, is passed
+// by. Such a block that names work is refused with its line, since the build would start
 // without that work and nobody would hear of it. It is looked for as the
 // blocks of a stage's answer are (`chain/answer-blocks.ts`), in the places
 // where a line opens one and Markdown shows none too. One that names no work
@@ -54,7 +54,7 @@ function passedBy(text: string, read: ReadonlySet<number>): PrerequisitesUnread 
     if (read.has(line) || !MEANT.test(said)) continue;
     const names = said.replace(MEANT, "").trim();
     if (names === "" || names === "none" || /^<.*>$/u.test(names)) continue;
-    return new PrerequisitesUnread(line, `the block that names it stands where Owlery does not read it, and the build would start without that work: the plan holds one such block, opened by three backticks and \`aicd\` alone, with each of its lines at the start of a line and outside every list, quote, HTML and other fence, and its line opens with \`${BUILD_AFTER}\``);
+    return new PrerequisitesUnread(line, `the block that names it stands where Owlery does not read it, and the build would start without that work: the plan holds one such block, opened by three backticks and \`aicd\` alone, with each of its lines at the start of a line and outside every list, quote, comment and other fence, and its line opens with \`${BUILD_AFTER}\``);
   }
   return null;
 }
@@ -73,8 +73,8 @@ function passedBy(text: string, read: ReadonlySet<number>): PrerequisitesUnread 
 export function readPrerequisites(text: string, own: number | null = null): number[] {
   const lines = gfmLines(text);
   const got = read(text, [PREREQUISITES_BLOCK]);
-  // A refusal is the block's where it refused a block whose first line opens with the key; the reader names that block by its opener's line.
-  const refused = got.refusals.find(({ block }) => block !== null && stripped(lines[block] ?? "").startsWith(BUILD_AFTER));
+  // A refusal is the block's where it refused the lines of a block whose first line opens with the key; the reader names that block by its opener's line. One refused for where it stands is `passedBy`'s.
+  const refused = got.refusals.find(({ block, unplaced }) => unplaced !== true && stripped(lines[block] ?? "").startsWith(BUILD_AFTER));
   if (refused !== undefined) throw new PrerequisitesUnread(refused.line, refused.why);
   const [block, second] = got.blocks;
   if (second !== undefined) throw new PrerequisitesUnread(second.line, `a second \`${BUILD_AFTER}\` block, where the plan holds one and the first stands at line ${String(block?.line ?? 0)}`);

@@ -37,7 +37,7 @@ follows states the rule whole.
 
 A step block and a verdict block are what `lib/fields.py` returns of the
 whole text, so a block inside a longer fence or a comment, one in a list item
-or below a line the reader cannot place, and one with a second `state:` line
+or refused for where it stands, and one with a second `state:` line
 is none: an added line of it is a line that is no step's, and a mark in it is
 another change. A step's id is not read. A text whose bytes are not UTF-8 is
 not read, and K is then no such commit. A line ends at LF, CR or CRLF.

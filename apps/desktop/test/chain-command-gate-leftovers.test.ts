@@ -107,11 +107,11 @@ describe("the processes a run of the chain command's `gate` left", () => {
 
   it("are named in the refusal of a pass whose record the reader refused, after the reader's sentence, since no paragraph was committed (S9)", async () => {
     const out = outside();
-    const on = await toGate(`${leaves("refused")}; echo '<!-- hidden -->' > "$OWLERY_GATE_NOTES"`, out);
+    const on = await toGate(`${leaves("refused")}; echo '\`\`\`aicd' > "$OWLERY_GATE_NOTES"`, out);
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
+    const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
     expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${escaped(`${reader}, and once its command had ended it left 1 process running: `)}${leftNamed(out, "refused")}\\.\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
   });

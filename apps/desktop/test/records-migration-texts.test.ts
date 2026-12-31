@@ -5,6 +5,7 @@
 // README.md, each from its text. `records-migration.test.ts` holds the plan and
 // the commit of the move, in a temporary repository.
 import { describe, expect, it } from "vitest";
+import { DECISION_BLOCK, read } from "../src/daemon/record-blocks";
 import { EARLIER_MARKER, decisionsMoved, inspectionFromGuarantee, readmeMoved, refusalsMoved } from "../src/daemon/records-migration";
 import { MARKER } from "../src/shared/protocol-repository";
 
@@ -98,5 +99,16 @@ describe("the move of the records from the earlier form", () => {
     // An opener inside another fence, and a fence with more after `seal`, are no block of the earlier form and stay.
     const nested = ["# Guarantee: 1-x", "", "````md", `${F}seal`, "Verdict: sealed", F, "````", "", `${F}seal decision`, "x", F, ""].join("\n");
     expect(inspectionFromGuarantee(nested)).toBe(nested.replace("# Guarantee: ", "# Inspection: "));
+  });
+
+  it("moves an opener below a line of HTML and a fence left open, and the word of one in a list or inside a comment, so the reader refuses each such block and loses none (S8, S11 of #2104)", () => {
+    const record = (...lines: string[]): string => ["# Decisions and questions: 1-x", "", ...lines, `${F}seal`, "decision: 2 chosen", "decided: Two.", "grounds: None.", "state: decided", F, ""].join("\n");
+    const refused = (text: string): (number | string)[][] => read(text, [DECISION_BLOCK]).refusals.map(({ line, why }) => [line, why.split(":")[0] ?? ""]);
+    const kept = decisionsMoved(record("<div>", "~~~"));
+    expect([read(kept, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(kept)]).toEqual([[5], []]);
+    const listed = decisionsMoved(record(`- ${F}seal`, "  decision: 1 chosen", `  ${F}`));
+    expect([read(listed, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(listed)]).toEqual([[6], [[3, "something stands before the opener of a block on this line"]]]);
+    const commented = decisionsMoved(record("<!--", `${F}seal`, "decision: 1 chosen", F, "-->"));
+    expect([read(commented, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(commented)]).toEqual([[8], [[4, "the block may be commented out, since an HTML comment opens at line 3 and ends below this line"]]]);
   });
 });

@@ -1,0 +1,180 @@
+// layer: process
+// Where a block of a work item's record stands among its prose, by the one
+// rule of the daemon (`src/daemon/record-lines.ts`) and of the pull request
+// check (`pr-check/lib/record_lines.py`). Each text of the table below is
+// handed to both readers of the record blocks, `record-blocks.ts#read` and
+// `lib/fields.py#read`, which must return the same and what the table says.
+// The last case hands both every order of three of the lines the rule asks
+// about, around a finding, and holds that no opener is passed by with no word.
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { ROUND_RECORD, read } from "../src/daemon/record-blocks";
+import { F, PR_CHECK_LIB } from "./record-texts";
+
+/** A finding block, of four lines. */
+const FINDING = [`${F}aicd`, "severity: must", "location: `src/a.ts:12`", F];
+/** A close block, of four lines. */
+const CLOSE = [`${F}aicd`, "verdict: fixed 89abcde", "answer: The guard moved.", F];
+
+const NO_CLOSER = "the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
+const MISPLACED = "something stands before the opener of a block on this line: write each line of a block at the line's start, and quote an example in a fence of four backticks that opens at the line's start";
+const inComment = (at: number): string => `the block may be commented out, since an HTML comment opens at line ${String(at)} and ends below this line: delete the comment, or end it above the block`;
+const mayBeExample = (above: number, below: number): string =>
+  `the block may be an example, since the fence of three backticks at line ${String(above)} does not close above it and the one at line ${String(below)} can be its end: close the first above the block or delete the one that is not meant, and quote an example in a fence of four backticks that opens at the line's start`;
+const inListFence = (at: number): string => `the block may be an example, since it stands in the longer fence that opens at line ${String(at)} in a list or behind more than three spaces: move the block out of that fence, or, for an example, open the fence at the line's start`;
+const inOddFence = (at: number, odd: number): string => `the block may be the record's own, since it stands in the longer fence that opens at line ${String(at)} and a longer fence at line ${String(odd)} has no other to pair with: delete the longer fence that is not meant, or close it`;
+
+/** A text by its lines, with the line of each block both readers return, and each refusal and notice by its line. */
+interface Placed {
+  name: string;
+  lines: string[];
+  blocks: number[];
+  refusals?: [number, string][];
+  notices?: number[];
+}
+
+/** S8: HTML above a block hides none. */
+const HTML: Placed[] = [
+  { name: "a line of HTML", lines: ["<div>", "", ...FINDING], blocks: [3] },
+  { name: "a placeholder left in place", lines: ["<what the finding costs>", ...FINDING], blocks: [2] },
+  { name: "a closed <details> whose lines hold a blank one", lines: ["<details><summary>The run</summary>", "", "ok", "", "</details>", "", ...FINDING], blocks: [7] },
+  { name: "a <div> left open between two blocks", lines: [...FINDING, "<div>", ...CLOSE], blocks: [1, 6] },
+  { name: "a <pre> and a <script> left open", lines: ["<pre>", "<script>", ...FINDING], blocks: [3] },
+  { name: "a tag left open at a line's end", lines: ["prose <span", ...FINDING], blocks: [2] },
+];
+
+/** S9: a fence or a comment above a block that holds none of it. */
+const FENCES: Placed[] = [
+  { name: "a fence behind a quote's mark", lines: [`> ${F}`, "> pnpm test", `> ${F}`, "", ...FINDING], blocks: [5] },
+  { name: "a fence in a list", lines: ["- Ran:", `  ${F}`, "  pnpm test", `  ${F}`, "", ...FINDING], blocks: [6] },
+  { name: "a fence on a list mark's own line, left open", lines: [`- ${F}sh`, "  pnpm test", ...FINDING], blocks: [3] },
+  { name: "an indented fence", lines: [`    ${F}`, "    a", `    ${F}`, ...FINDING], blocks: [4] },
+  { name: "a longer fence in a list that holds no block", lines: [`- ${F}\`md`, "  a", `  ${F}\``, ...FINDING], blocks: [4] },
+  { name: "a fence of prose left open, with no bare fence below the block", lines: [`${F}ts`, "const a = 1;", ...FINDING, "prose", ...CLOSE], blocks: [3, 8] },
+  { name: "a fence of tildes left open", lines: ["~~~", ...FINDING], blocks: [2] },
+  { name: "a fence left open above one that closes", lines: [`${F}sh`, "ls", `${F}ts`, "const a = 1;", F, ...FINDING], blocks: [6] },
+  { name: "a comment that closes above the block", lines: ["<!-- a", "note -->", ...FINDING], blocks: [3] },
+  { name: "a comment left open", lines: ["<!-- a note", ...FINDING], blocks: [2] },
+  { name: "a comment's end with no opener", lines: ["-->", ...FINDING], blocks: [2] },
+  { name: "a comment that opens inside a line", lines: ["prose <!-- a", ...FINDING, "-->"], blocks: [2] },
+  { name: "a run whose word holds a backtick, which opens no fence", lines: [`${F}a\`b`, ...FINDING, F], blocks: [2] },
+];
+
+/** S10: a block that prose quotes. */
+const QUOTATIONS: Placed[] = [
+  { name: "a fence of four backticks", lines: [`${F}\``, ...FINDING, `${F}\``, ...CLOSE], blocks: [7] },
+  { name: "a fence of five backticks with a word, behind three spaces", lines: [`   ${F}\`\`md`, ...FINDING, `${F}\`\``], blocks: [] },
+  { name: "a fence of four that a run of five closes", lines: [`${F}\`md`, ...FINDING, `${F}\`\` \t`], blocks: [] },
+  { name: "a fence of tildes", lines: ["~~~", ...FINDING, "~~~"], blocks: [] },
+  { name: "the lines of a block behind a quote's mark", lines: FINDING.map((line) => `> ${line}`), blocks: [] },
+  { name: "a quotation in a list, behind a quote's mark", lines: ["- As it stood:", ...FINDING.map((line) => `  > ${line}`)], blocks: [] },
+  { name: "a quotation above a comment and a fence left open of another character", lines: [`${F}\``, ...FINDING, `${F}\``, "<!-- a", "~~~", ...CLOSE], blocks: [9] },
+];
+
+/** S11: a block that may be a quotation or the record's own, and one that never closes, each refused with every other block read. */
+const REFUSED: Placed[] = [
+  { name: "a block inside a comment", lines: ["prose", "<!--", ...FINDING, "-->", ...CLOSE], blocks: [8], refusals: [[3, inComment(2)]] },
+  { name: "a block inside a comment behind white space", lines: ["  <!-- a", ...FINDING, "-->"], blocks: [], refusals: [[2, inComment(1)]] },
+  { name: "a comment that ends inside the block's lines", lines: ["<!-- a", `${F}aicd`, "verdict: rejected", "answer: a --> b", F], blocks: [], refusals: [[2, inComment(1)]] },
+  { name: "a block between a fence left open and a bare one", lines: [F, ...FINDING, F, ...CLOSE], blocks: [7], refusals: [[2, mayBeExample(1, 6)]] },
+  { name: "a block between a fence with a word left open and a bare one", lines: [`${F}md`, "a", ...FINDING, "b", F], blocks: [], refusals: [[3, mayBeExample(1, 8)]] },
+  { name: "the second of two blocks below a fence left open", lines: [F, ...FINDING, ...CLOSE, F], blocks: [2], refusals: [[6, mayBeExample(1, 10)]] },
+  { name: "a block in a longer fence in a list", lines: [`- ${F}\`md`, ...FINDING, `  ${F}\``, ...CLOSE], blocks: [7], refusals: [[2, inListFence(1)]] },
+  { name: "a block in a longer fence behind four spaces", lines: [`    ${F}\``, ...FINDING, `    ${F}\``], blocks: [], refusals: [[2, inListFence(1)]] },
+  { name: "a block in a longer fence in a list, below another in it that holds one too", lines: [`- ${F}\`md`, "  ~~~", ...FINDING, "  ~~~", ...CLOSE, `  ${F}\``], blocks: [], refusals: [[3, inListFence(1)], [8, inListFence(1)]] },
+  { name: "a block between two longer fences where a third pairs with neither", lines: [`${F}\``, "a", ...FINDING, `${F}\``, "b", `${F}\``, ...CLOSE], blocks: [10], refusals: [[3, inOddFence(1, 9)]] },
+  { name: "a block between a longer fence left open and one that closes", lines: [`${F}\`sh`, "ls", ...FINDING, `${F}\`md`, "a", `${F}\``], blocks: [], refusals: [[3, inOddFence(1, 7)]] },
+  { name: "an opener in a list", lines: [`- ${F}aicd`, "  severity: must", "  location: `src/a.ts:12`", `  ${F}`, ...CLOSE], blocks: [5], refusals: [[1, MISPLACED]] },
+  { name: "an indented opener", lines: FINDING.map((line) => ` ${line}`), blocks: [], refusals: [[1, MISPLACED]] },
+  { name: "an opener behind a no-break space", lines: [`\u00a0${FINDING[0] ?? ""}`, ...FINDING.slice(1)], blocks: [], refusals: [[1, MISPLACED]] },
+  { name: "an indented opener inside a fence of prose", lines: [F, ` ${F}aicd`, " a", F, ...CLOSE], blocks: [5], refusals: [[2, MISPLACED]] },
+  { name: "an opener behind words, with a field below it", lines: [`Closed: ${FINDING[0] ?? ""}`, ...FINDING.slice(1)], blocks: [], refusals: [[1, MISPLACED]] },
+  { name: "an opener behind a quote's mark, with a field below it that has none", lines: [`> ${FINDING[0] ?? ""}`, ...FINDING.slice(1)], blocks: [], refusals: [[1, MISPLACED]] },
+  { name: "an opener named in a sentence, with prose below it", lines: [`A block opens with ${F}aicd`, "and ends with a bare fence.", ...CLOSE], blocks: [3] },
+  { name: "a block that never closes above another", lines: [`${F}aicd`, "severity: must", ...CLOSE], blocks: [3], refusals: [[1, NO_CLOSER]] },
+  { name: "a block that never closes at the end of the text", lines: [...CLOSE, `${F}iadd`, "severity: must"], blocks: [1], refusals: [[5, NO_CLOSER]] },
+  { name: "a fence like a block and not one, beside a block", lines: [`${F}aicd close`, "a", F, "~~~IADD", "~~~", ...CLOSE], blocks: [6], notices: [1, 4] },
+];
+
+/** What a reader returned: the line and the end of each block, and each refusal and notice by its line. */
+interface Read {
+  blocks: [number, number][];
+  refusals: [number, string][];
+  notices: number[];
+}
+
+/** The check's answer for each text. `-B` keeps Python from writing its bytecode into `pr-check/`. */
+function checkReads(texts: string[]): Read[] {
+  const script = [
+    "import json, sys",
+    "sys.path.insert(0, sys.argv[1])",
+    "import fields",
+    "out = []",
+    "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):",
+    "    got = fields.read(text, fields.ROUND_RECORD)",
+    "    out.append({'blocks': [[b.line, b.end] for b in got.blocks], 'refusals': [list(r) for r in got.refusals], 'notices': [n[0] for n in got.notices]})",
+    "json.dump(out, sys.stdout)",
+  ].join("\n");
+  const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+  if (run.error) throw run.error;
+  if (run.status !== 0) throw new Error(`python3 exited ${String(run.status)}: ${run.stderr}`);
+  return JSON.parse(run.stdout) as Read[];
+}
+
+/** The daemon's answer for a text. */
+function daemonReads(text: string): Read {
+  const got = read(text, ROUND_RECORD);
+  return { blocks: got.blocks.map(({ line, end }) => [line, end]), refusals: got.refusals.map(({ line, why }) => [line, why]), notices: got.notices.map(({ line }) => line) };
+}
+
+/** Holds each text of a table, with each line end a record's lines may have, against both readers. */
+function bothRead(table: readonly Placed[]): void {
+  for (const end of ["\n", "\r\n"]) {
+    const texts = table.map(({ lines }) => `${lines.join(end)}${end}`);
+    const check = checkReads(texts);
+    for (const [index, { name, blocks, refusals = [], notices = [] }] of table.entries()) {
+      const daemon = daemonReads(texts[index] ?? "");
+      expect({ ...daemon, blocks: daemon.blocks.map(([line]) => line) }, name).toEqual({ blocks, refusals, notices });
+      expect(check[index], name).toEqual(daemon);
+    }
+  }
+}
+
+describe("where a block of a record stands", () => {
+  it("reads every block below a line of HTML, closed or left open, and refuses no line, in the daemon and in the pull request check (S8)", () => {
+    bothRead(HTML);
+  });
+
+  it("reads every block below a fence or a comment that holds none of it, quoted, in a list, indented or left open, and refuses no line, in both (S9)", () => {
+    bothRead(FENCES);
+  });
+
+  it("reads no block out of a closed longer fence, a closed fence of tildes or the lines behind a quote's mark, and refuses no line for one, in both (S10)", () => {
+    bothRead(QUOTATIONS);
+  });
+
+  it("refuses at its opener a block that may be a quotation or the record's own, one with something before its opener and one that never closes, says what to change, and reads the blocks around it, in both (S11)", () => {
+    bothRead(REFUSED);
+  });
+
+  it("passes by no opener with no word, whichever three of the lines the rule asks about stand around a finding, but where a longer fence that closes holds it, and both readers return the same (S9, S10, S11)", () => {
+    const pieces = [[F], [`${F}sh`], [`  ${F}`], [`- ${F}\`md`], [`${F}\``], [`${F}\`md`], ["~~~"], [`> ${F}aicd`], ["<!--"], ["-->"], ["<div>"], [`${F}aicd`], [`- ${F}aicd`], CLOSE];
+    const texts: string[][] = [];
+    for (const first of pieces) for (const second of pieces) for (const third of pieces) texts.push([...first, ...second, ...FINDING, ...third], [...first, ...FINDING, ...second, ...third]);
+    const check = checkReads(texts.map((lines) => lines.join("\n")));
+    let quoted = 0;
+    for (const [index, lines] of texts.entries()) {
+      const text = lines.join("\n");
+      const got = daemonReads(text);
+      expect(check[index], text).toEqual(got);
+      const told = new Set([...got.blocks, ...got.refusals].map(([line]) => line));
+      for (const [at, line] of lines.entries()) {
+        if (line !== `${F}aicd` || told.has(at + 1)) continue;
+        quoted += 1;
+        const longer = (each: string): boolean => /^(?:`{4,}(?:md)?|~{3,})$/u.test(each);
+        expect([lines.slice(0, at).some(longer), lines.slice(at + 1).some(longer)], `line ${String(at + 1)} of\n${text}`).toEqual([true, true]);
+      }
+    }
+    expect(quoted).toBeGreaterThan(0);
+  });
+});

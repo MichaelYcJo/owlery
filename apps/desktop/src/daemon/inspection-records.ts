@@ -229,7 +229,7 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
   const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${left === null ? "" : above(left)}${above(where)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
-  // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
+  // The lines above the run can leave a block in a comment or in a fence that may quote it, and a record the reader refuses is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
   return text;

@@ -3,7 +3,7 @@
 // check reads the same record in Python, on GitHub, where the daemon does not
 // run. This module follows `round_read` and `finding_of` of
 // `pr-check/skills/code-review/scripts/chain_check.py`, with the headings of
-// `pr-check/lib/lines.py`, and `test/round-record.test.ts` hands one set of
+// `pr-check/lib/lines.py` on the lines `record-lines.ts` shows, and `test/round-record.test.ts` hands one set of
 // records to both readers and compares what they return. A change to where a
 // block may stand is a change to both, with a record for it in that case.
 //
@@ -17,8 +17,9 @@
 // through `readFindings` too (`comment-batch.ts`), which no check reads.
 //
 // It reads no file, so a test and the daemon read alike.
-import { fenceCloses, fenceOpener, gfmLines, stripped } from "./markdown-walk";
-import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, UNCLOSED, UNSURE, COMMENT_LINE, type Block, type FindingKind, type Kind, field, read } from "./record-blocks";
+import { stripped } from "./markdown-walk";
+import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, type Block, type FindingKind, type Kind, field, read } from "./record-blocks";
+import { shownLines } from "./record-lines";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -99,27 +100,6 @@ const TWO_FINDINGS = `a second \`${FINDINGS_HEADING}\` section; a round record h
 const NO_NUMBER = "no number: a finding's heading reads `### <n>. <symptom>`, and a later round names it by that `n`";
 const NO_FINDING_BLOCK = `no finding block: under its heading a finding holds one \`aicd\` block opening with \`severity:\`, as \`${ROUND_TEMPLATE}\` shows`;
 
-/** The refusals the block reader makes of a line outside every block. The first two hide every block below their line. */
-const HIDING = [UNCLOSED, UNSURE];
-const NOT_A_BLOCK_LINE = [COMMENT_LINE, ...HIDING];
-
-/** The text's lines with every fenced block blanked, a fence that never closes to the end, as `pr-check/lib/lines.py#readable` gives them. Only the fence's own rule decides where one opens. */
-function readable(text: string): string[] {
-  const lines = gfmLines(text);
-  const out = [...lines];
-  let opener: ReturnType<typeof fenceOpener> = null;
-  for (const [index, line] of lines.entries()) {
-    if (opener === null) {
-      opener = fenceOpener(line);
-      if (opener !== null) out[index] = "";
-    } else {
-      out[index] = "";
-      if (fenceCloses(line, opener)) opener = null;
-    }
-  }
-  return out;
-}
-
 /** The level of the ATX heading a line is, 1 to 6, or null where it is none, as `pr-check/lib/lines.py#heading_level` reads it. */
 function headingLevel(line: string): number | null {
   const indent = /^ */.exec(line)?.[0].length ?? 0;
@@ -166,7 +146,7 @@ function findingNumber(heading: string): string | null {
  * blocks places stands before that end (`record-closes.ts#withCloses`).
  */
 export function findingSections(text: string): Map<number, { first: number; stop: number }> {
-  const lines = readable(text);
+  const lines = shownLines(text);
   const { spans } = findingSpans(lines);
   const sections = new Map<number, { first: number; stop: number }>();
   const twice = new Set<number>();
@@ -246,14 +226,13 @@ export function readRoundRecord(text: string): RoundRecord {
  * its findings: a round record's (`readRoundRecord`) and a batch of the
  * person's line comments (`comment-batch.ts#readBatchRecord`). `outside` is
  * each block of a kind other than a finding's and a close's that stands
- * outside every finding, above a line that hides the blocks below it, in
- * the file's order. `placed` holds the refusals of the blocks and of where
+ * outside every finding, in the file's order. `placed` holds the refusals of the blocks and of where
  * they stand, and `read` those of the findings section and of each finding,
  * each in the order the reader found it. A finding with a refusal is not
  * returned.
  */
 export function readFindings(text: string, kinds: readonly Kind[]): { outside: Block[]; findings: Finding[]; held: number[]; placed: { line: number; why: string }[]; read: { line: number; why: string }[]; notices: { line: number; why: string }[] } {
-  const lines = readable(text);
+  const lines = shownLines(text);
   const got = read(text, kinds);
   const { spans, refusal } = findingSpans(lines);
   const headings = spans.map(([first]) => stripped(lines[first] ?? ""));
@@ -268,17 +247,14 @@ export function readFindings(text: string, kinds: readonly Kind[]): { outside: B
   const spoilt = new Set<number>();
   for (const { line, why } of got.refusals) {
     const at = spanOf(line);
-    if (at !== -1 && !NOT_A_BLOCK_LINE.includes(why)) {
+    if (at !== -1) {
       spoilt.add(at);
       refusals.push({ line, why: led(at, why) });
     } else refusals.push({ line, why });
   }
-  // Below a fence that never closes, which a renderer runs to the end of the file, or one the walk could not place, no block is read.
-  const blind = got.refusals.find(({ why }) => HIDING.includes(why))?.line ?? null;
   const inside = spans.map((): Block[] => []);
   const outside: Block[] = [];
   for (const block of got.blocks) {
-    if (blind !== null && block.line > blind) continue;
     const at = spanOf(block.line);
     const inFinding = block.kind === FINDING_BLOCK || block.kind === CLOSE_BLOCK;
     if (at === -1 && inFinding) refusals.push({ line: block.line, why: `a ${block.kind.name} block outside every finding: it stands in its finding's \`### <n>. <symptom>\` section of \`${FINDINGS_HEADING}\`` });
@@ -293,7 +269,7 @@ export function readFindings(text: string, kinds: readonly Kind[]): { outside: B
 
   const findings: Finding[] = [];
   const seen = new Set<string>();
-  for (const [at, [first, stop]] of spans.entries()) {
+  for (const [at, [first]] of spans.entries()) {
     const number = numbers[at] ?? null;
     if (number === null || seen.has(number)) {
       refusals.push({ line: first + 1, why: led(at, number === null ? NO_NUMBER : `a second finding numbered ${number}: a later round's \`round-<N>#${number}\` would name both`) });
@@ -307,8 +283,7 @@ export function readFindings(text: string, kinds: readonly Kind[]): { outside: B
     const wrong = [...moreFindings, ...moreCloses].map((block) => ({ line: block.line, why: led(at, `a second ${block.kind.name} block: a finding holds one`) }));
     if (finding === undefined) wrong.push({ line: first + 1, why: led(at, NO_FINDING_BLOCK) });
     wrong.sort((a, b) => a.line - b.line);
-    // What a finding lacks below the line that hides its blocks is not refused again.
-    if (blind === null || blind > stop) refusals.push(...wrong);
+    refusals.push(...wrong);
     if (finding === undefined || wrong.length > 0) continue;
     const regression = field(finding, "regression:");
     const reopens = field(finding, "reopens:");

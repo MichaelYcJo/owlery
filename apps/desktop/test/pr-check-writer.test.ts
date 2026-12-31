@@ -123,12 +123,12 @@ describe("a refusal of a line the check does not know", () => {
     expect(unknown.split("\n").filter((line) => SENTENCE.test(line))).toHaveLength(4);
 
     const markdown = commit([
-      round("<!-- a comment -->", "```aicd", `target: ${made.gate} against main`, "```"),
+      round("<!-- a comment", "```aicd", `target: ${made.gate} against main`, "```", "-->"),
       ["```aicd", `run: ${made.gate} against ${made.gate}`, ""].join("\n"),
-      ["```aicd", `target: ${made.gate} against main`, "Verdict: cleared", "```", "", "<!-- a comment -->", ""].join("\n"),
+      ["```aicd", `target: ${made.gate} against main`, "Verdict: cleared", "```", "", "- ```aicd", ""].join("\n"),
       design("- nothing", "", "```", "  why: x"),
     ]);
-    const around = ["the line begins with `<!--`", "a fence opened here never closes", "the line begins with `<!--`", "a fence opened here never closes"];
+    const around = ["the block may be commented out", "the block opened here has no closing line", "something stands before the opener of a block", "a fence opened here never closes"];
     records.forEach((file, index) => expect(at(markdown, file).filter((line) => line.includes(around[index] ?? "")), file).toHaveLength(1));
     expect(markdown).not.toMatch(SENTENCE);
   });

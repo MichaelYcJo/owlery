@@ -106,6 +106,11 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "a close deferred to an issue, one rejected, and a regression that names a round alone", text: record(ROUND, "## Findings", "### 3. A symptom", FINDING, block("verdict: deferred #42"), "### 7. Another", block("severity: should", "location: `a.ts`", "regression: round-2"), block("verdict: rejected", "answer:")) },
   { name: "a confirmation above the findings section and one below it", text: record(block("confirms: round-1#1"), ROUND, "## Findings", "## Confirmations", block("confirms: round-3#12")) },
   { name: "a finding that names its kind and the earlier finding whose unit it stands in", text: record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: frame gap", "location: `a.ts`", "reopens: round-1#1", "recurs: round-1#2"), CLOSE) },
+  { name: "a finding whose block stands in a fence that never closes, between two that read", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "### 2. Another", F, FINDING, F, "### 3. A third", FINDING, CLOSE) },
+  { name: "HTML, a closed <details>, a comment and a quoted fence above a finding's blocks", text: record(ROUND, "<div>", "## Findings", "### 1. A symptom", "<!-- a note -->", FINDING, "<details>", "", `> ${F}`, "> a", `> ${F}`, "</details>", CLOSE, "### 2. Another", FINDING) },
+  { name: "a findings heading inside a comment, beside the record's own", text: record(ROUND, "<!--", "## Findings", "-->", "## Findings", "### 1. A symptom", FINDING) },
+  { name: "a finding's heading below a longer fence that never closes, and one inside one that closes", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Quoted", `${F}\``, "### 3. Another", FINDING, `${F}\`\``, "### 4. Below it", FINDING) },
+  { name: "a block that never closes above a finding's heading", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}iadd`, "verdict: rejected", "### 2. Another", FINDING) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
 ];
 
@@ -357,10 +362,16 @@ describe("the reader of a round record", () => {
     expect(got.held).toEqual([4]);
   });
 
-  it("reads no block below a fence that never closes, and refuses the fence alone", () => {
-    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Hidden", FINDING));
-    expect(got.refusals).toEqual([{ line: 11, why: "a fence opened here never closes, so every line after it is hidden from the reader" }]);
-    expect(got.findings.map(({ number }) => number)).toEqual([1]);
-    expect(got.held).toEqual([1]);
+  it("reads each finding below a fence that never closes, a line of HTML and a comment, and refuses no line (S8, S9 of #2104)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "<div>", "### 2. Below them", "<!-- a note -->", FINDING, CLOSE));
+    expect(got.refusals).toEqual([]);
+    expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, undefined], [2, "fixed"]]);
+  });
+
+  it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, "### 2. Another", F, FINDING, F, "### 3. A third", FINDING));
+    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence of three backticks at line 16 does not close above it and the one at line 22 can be its end/u) as string }]);
+    expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, "fixed"], [3, undefined]]);
+    expect(got.held).toEqual([1, 2, 3]);
   });
 });

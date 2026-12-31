@@ -292,9 +292,9 @@ stands, say what was asked.
    other line: Owlery adds who built the work, who inspected it,
    the inspecting model, its own version, and the workflow and the inspector
    module that produced the inspection. A field stands inside an `aicd` block
-   and nowhere else. A prose line that opens with `<` and a letter, such as
-   a placeholder left in place, starts an HTML block for the reader, which
-   then refuses every fence below it, so replace each placeholder whole.
+   and nowhere else. An example of a block is quoted in a fence of four
+   backticks that opens at the line's start, since the reader refuses a
+   block that may be an example. Replace each placeholder whole.
    Owlery takes the section from your answer's first line that opens
    with `## Run ` to the end of your answer, so no other line opens that
    way before it and nothing follows the section. Where that heading is not

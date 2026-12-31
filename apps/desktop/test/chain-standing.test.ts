@@ -174,10 +174,10 @@ describe("the inspection the head holds", () => {
   it("refuses a line of the inspection the head holds, with the file and the line, and leaves the file as it is", async () => {
     const { repo, main } = await builtWork.copy(cleanups);
     commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
-    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n<!-- a note of the person's -->\n");
+    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n```aicd\n");
     commitAll(repo, "docs: note the inspection");
     const unread = git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`);
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the block opened here has no closing line`, "u"));
     expect([git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), status(repo)]).toEqual([unread, []]);
   });
 });
@@ -315,10 +315,10 @@ describe("the broad gate's record as the standing reads it", () => {
     commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
     expect(stepOwed(await read(repo)).is).toBe("cleared");
     const file = join(repo, GATE);
-    const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
+    const unread = `${readFileSync(file, "utf8")}\n\`\`\`aicd\n`;
     writeFileSync(file, unread);
     commitAll(repo, "docs: note the gate");
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 9 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 9 of ${DIRECTORY}/trail/gate\\.md: the block opened here has no closing line`, "u"));
     expect([readFileSync(file, "utf8"), status(repo)]).toEqual([unread, []]);
 
     writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main]]));
@@ -458,9 +458,9 @@ describe("the failure records as the standing reads them (#147)", () => {
     write(repo, path, failureRecordText({ workItem: NAME, number: 3, check: "broad gate", head: head(repo), exit: 1 }));
     commitAll(repo, "chore: record a failure under another number");
     await expect(read(repo)).rejects.toThrow(new ChainStop(`${path} holds the block of failure 3, and its name is failure 2's`));
-    write(repo, path, `${failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 })}\n<!-- a note -->\n`);
+    write(repo, path, `${failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 })}\n\`\`\`aicd\n`);
     commitAll(repo, "docs: note the failure");
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 12 of ${path}: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 12 of ${path}: the block opened here has no closing line`, "u"));
     write(repo, path, failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 }));
     commitAll(repo, "docs: take the note back");
     expect((await read(repo)).failures.map(({ check, holds }) => [check, holds])).toEqual([["lint", false]]);

@@ -523,18 +523,17 @@ grounds: Every run the phase owed was taken, the run on the real path among them
 ```
 
 A block opens with the line of three backticks and `aicd` alone, at the
-start of its line and outside every other fence, and its lines follow one
+start of its line, and its lines follow one
 after another with no blank line between them. The reader reads each block
-as a fence at the memo's top level, wherever it stands in the file, and
+wherever it stands in the file, and
 every other line as plain prose, from which it reads no row, so the heading
 `## Not verified` is where a person looks, and no spelling of a heading or
-a table hides a row or makes one. Anything the reader cannot read as one or
-the other leaves the memo unread and keeps the directory, and the settle
-names the line and why: a line that opens an HTML comment, `<!--`, and each
-fence line the reader cannot place, as Owlery's `record-blocks.ts#UNSURE`
-states, such as a fence in a list item or one below a line that opens with
-`<`, as the template's guidance line does. So a memo holds blocks at its
-top level and plain prose, and nothing else.
+a table hides a row or makes one. A block the reader refuses for where it
+stands leaves the memo unread and keeps the directory, and the settle
+names the line and why: a block in a list item or inside a comment, one that
+a fence of three backticks may be quoting, and one with no closing line. So
+write each block at the line's start, and quote an example of one in a
+fence of four backticks.
 The settle reads
 a memo as one it cannot read, and keeps its directory, where a block does
 not read, where two blocks hold one id, where `unverified: none` stands

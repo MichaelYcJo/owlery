@@ -85,10 +85,9 @@ its runs stand in a scratch folder.** below.
    `docs/forms/the-round-record.md` gives it. Write no
    close block: the fix pass hands it back in its answer, and Owlery
    places it. A field stands inside an `aicd`
-   block and nowhere else. A prose line that opens with `<` and a letter,
-   such as a placeholder left in place, starts an HTML block for the reader,
-   which then refuses every fence below it, so replace each placeholder
-   whole. Owlery takes the record from that heading to the end of your
+   block and nowhere else. An example of a block is quoted in a fence of
+   four backticks that opens at the line's start, since the reader refuses a
+   block that may be an example. Replace each placeholder whole. Owlery takes the record from that heading to the end of your
    answer, so nothing follows the record. It reads the record with its own
    reader, which holds what the pull request check holds of a record, and
    writes and commits it unchanged where the reader refuses no line. Where

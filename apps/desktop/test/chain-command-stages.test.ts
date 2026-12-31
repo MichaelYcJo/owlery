@@ -514,8 +514,8 @@ describe("the chain command", () => {
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
-    writeFileSync(join(on.folder, "note"), "A note.\n<!-- hidden -->\n");
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment")}\n` });
+    writeFileSync(join(on.folder, "note"), "A note.\n```aicd\n");
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks")}\n` });
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
 

@@ -1,9 +1,9 @@
 // The `aicd` blocks a stage's answer hands over, found as Markdown finds a
 // fenced block: in a list, behind a quote mark, below a line of HTML, in a
 // fence that never closes. The records' reader (`record-blocks.ts#read`)
-// decides nothing under a line it cannot place and refuses it, since a record
-// is a text Owlery writes. An answer is prose an agent wrote, and a question in it
-// is not dropped for the place it stands in, so its lines are placed by the
+// takes a block at its line's start alone and refuses one it finds in a list,
+// since a record is written in a form. An answer is prose an agent wrote, and a
+// question in it is not dropped for the place it stands in, so its lines are placed by the
 // CommonMark parser of the package `commonmark`, whose fences carry their lines
 // without the marks of the list and the quote around them. What a block's
 // lines have to say is the records' (`record-blocks.ts#blockOf`).

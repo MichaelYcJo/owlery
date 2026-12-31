@@ -8,8 +8,8 @@
 // Nothing here fails a stage, and no block of a finding is dropped without a
 // word: one the reader refuses is a step that files an issue and holds the
 // block's lines. So the blocks are looked for with more give than a record's
-// are (`record-blocks.ts#read`), which decides nothing under a line it cannot
-// place: a block behind an indent, in a list item or under a line of HTML is
+// are (`record-blocks.ts#read`), which refuses a block that something stands
+// before: a block behind an indent or in a list item is
 // one, and so is one whose fence bears another word or never closes. A block
 // inside a longer fence, or inside a comment, is a quotation and no finding,
 // and the form of one, repeated as Owlery's texts show it, is no finding either

@@ -23,8 +23,9 @@ import { MARKER, ROOT } from "../shared/protocol-repository";
 import { commitRunner, execGit } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
-import { gfmLines, walk } from "./markdown-walk";
+import { gfmLines } from "./markdown-walk";
 import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, read } from "./record-blocks";
+import { recordLines } from "./record-lines";
 import { WORKFLOW, git, heavyCommandsIn, opensWithMarker, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
@@ -41,6 +42,8 @@ export const MIGRATE_SUBJECT = "chore: move the work records and the pull reques
 
 /** The opener of a block in the earlier form. */
 const EARLIER_OPENER = "```seal";
+/** The 0-based line of each opener of a text, of the earlier form or of AICD's, that stands in no quotation, one that something stands before among them (`record-lines.ts`). */
+const openersIn = (text: string): number[] => recordLines(gfmLines(text), [EARLIER_OPENER, "```iadd", "```aicd"]).opened;
 /** The name the inspection's record bore in the earlier form, and the one it bears. */
 const EARLIER_INSPECTION = "guarantee.md";
 const INSPECTION = "inspection.md";
@@ -180,8 +183,9 @@ function parts(text: string): string[] {
 
 /**
  * The text with each block opener of the earlier form, a line that is three
- * backticks and `seal` alone where the walk opens a fence, rewritten as
- * the opener Owlery writes, three backticks and `aicd` alone, and each opener
+ * backticks and `seal` alone outside every quotation, rewritten as
+ * the opener Owlery writes, three backticks and `aicd` alone, so the reader
+ * refuses one for where it stands as it refuses any, and each opener
  * of that form the text already holds written as a fence of no info: the
  * earlier form read such a fence as no block, and the reader of the current
  * form, which takes `aicd` and `iadd`, would read it as one. With `stray` set
@@ -195,9 +199,11 @@ function parts(text: string): string[] {
  */
 function fencesMoved(text: string, stray: "kept" | "unread" = "kept", root: "earlier" | "iadd" = "earlier"): string {
   const all = parts(text);
-  for (const [index] of walk(gfmLines(text)).opens) {
-    const line = all[2 * index];
-    if (line === EARLIER_OPENER) all[2 * index] = "```aicd";
+  for (const index of openersIn(text)) {
+    const line = all[2 * index] ?? "";
+    // One with something before it is no block, and its word moves too, so the reader refuses it at its line.
+    const moved = line.replace(/`{3}seal(?=[^`]*$)/iu, "```aicd");
+    if (moved !== line) all[2 * index] = moved;
     else if ((line === "```aicd" && (root === "earlier" || stray === "unread")) || (line === "```iadd" && stray === "unread")) all[2 * index] = "```";
   }
   return all.join("");
@@ -353,7 +359,7 @@ function rewrite(below: string, text: string, stray = false): string | null {
   if (stray) {
     // A record below AICD's root stays as it stands where its grammar reads a block of it, and where it holds no opener of the earlier form. Where it holds one and no block is read, it is moved with its `aicd` openers kept, as its `iadd` ones are, since a writer wrote them as blocks; only a record of the earlier root has them written as fences of no info.
     const opening = parts(text);
-    if (read(text, kinds.now).blocks.length > 0 || ![...walk(gfmLines(text)).opens.keys()].some((index) => opening[2 * index] === EARLIER_OPENER)) return null;
+    if (read(text, kinds.now).blocks.length > 0 || !openersIn(text).some((index) => opening[2 * index] === EARLIER_OPENER)) return null;
   }
   const root = stray ? "iadd" : "earlier";
   return inside === "decisions.md" ? decisionsMoved(text, root) : fencesMoved(text, "kept", root);
