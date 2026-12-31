@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspection-records";
 import { noVerdictSays, readRuns } from "../src/daemon/inspection-runs";
-import { HTML_NEVER_ENDS, NEVER_CLOSES, NO_CLOSER, inCommentSays, inHtmlSays } from "../src/daemon/record-lines";
+import { HTML_NEVER_ENDS, NEVER_CLOSES, NO_CLOSER, inCommentSays, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
 import { F, PR_CHECK_LIB } from "./record-texts";
 
 const TARGET = "0123abc0123abc0123abc0123abc0123abc01234 against main";
@@ -19,11 +19,12 @@ const WITHHELD = verdict("withheld reason: the greeting has no end");
 /** A first run's section, of six lines, whose verdict's block ends at line 6. */
 const FIRST = ["## Run 1", "", ...CLEARED];
 
-/** What a reader returned: the line and the end of each block, and each refusal and notice by its line. */
+/** What a reader returned: the line and the end of each block, each refusal and notice by its line, and the lines refused for no line inside a block. */
 interface Read {
   blocks: [number, number][];
   refusals: [number, string][];
   notices: number[];
+  unplaced: number[];
 }
 
 /** The check's answer for each text. `-B` keeps Python from writing its bytecode into `pr-check/`. */
@@ -35,7 +36,7 @@ function checkReads(texts: string[]): Read[] {
     "out = []",
     "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):",
     "    got = inspection_runs.read(text)",
-    "    out.append({'blocks': [[b.line, b.end] for b in got.blocks], 'refusals': [list(r) for r in got.refusals], 'notices': [n[0] for n in got.notices]})",
+    "    out.append({'blocks': [[b.line, b.end] for b in got.blocks], 'refusals': [list(r) for r in got.refusals], 'notices': [n[0] for n in got.notices], 'unplaced': sorted(got.unplaced)})",
     "json.dump(out, sys.stdout)",
   ].join("\n");
   const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
@@ -46,8 +47,10 @@ function checkReads(texts: string[]): Read[] {
 
 function daemonReads(text: string): Read {
   const got = readRuns(text);
-  return { blocks: got.blocks.map(({ line, end }) => [line, end]), refusals: got.refusals.map(({ line, why }) => [line, why]), notices: got.notices.map(({ line }) => line) };
+  return { blocks: got.blocks.map(({ line, end }) => [line, end]), refusals: got.refusals.map(({ line, why }) => [line, why]), notices: got.notices.map(({ line }) => line), unplaced: got.refusals.flatMap(({ line, unplaced }) => (unplaced === true ? [line] : [])).sort((a, b) => a - b) };
 }
+
+const PERHAPS = "`Verdict: perhaps` does not read whole as `Verdict: <value>`: the verdict reads `Verdict: cleared`, `Verdict: withheld reason: <reason>` or `Verdict: undecided question: <question>`, written exactly so";
 
 type Row = [name: string, lines: string[], blocks: number[], refusals: [number, string][]];
 
@@ -71,11 +74,14 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       ["a longer fence in a list left open above a verdict, and one like it in the next section", [...FIRST.slice(0, 2), `- ${F}\`md`, "  a", ...CLEARED, "", "## Run 2", "", `- ${F}\`md`, "  a", ...WITHHELD], [5, 14], []],
       ["what stands above the first section, by itself", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [7], []],
       ["a refusal in a later section", [...FIRST, "", "## Run 2", "", "<!--", ...WITHHELD, "-->"], [3], [[11, inCommentSays(10)]]],
-      ["a block with a line that does not read, in a later section", [...FIRST, "", "## Run 2", "", ...verdict("perhaps")], [3], [[12, "`Verdict: perhaps` does not read whole as `Verdict: <value>`: the verdict reads `Verdict: cleared`, `Verdict: withheld reason: <reason>` or `Verdict: undecided question: <question>`, written exactly so"]]],
+      ["a block with a line that does not read, in a later section", [...FIRST, "", "## Run 2", "", ...verdict("perhaps")], [3], [[12, PERHAPS]]],
       ["HTML and a fence left open below an earlier section's verdict", [...FIRST, "<pre>", "", "## Run 2", "", ...WITHHELD, "", "## Run 3", "", `${F}ts`, "", "## Run 4", "", ...CLEARED], [3, 11, 22], [[7, HTML_NEVER_ENDS], [18, NEVER_CLOSES]]],
+      ["a section for each refusal that names a line of its own or another's, each by the file's lines", [
+        ...FIRST, "## Run 2", "<pre>", ...CLEARED, "</pre>", "## Run 3", "~~~", ...CLEARED, "## Run 4", `${F}\`ts`, F, ...CLEARED, `${F}\``, "## Run 5", `${F}aicd`, F, "## Run 6", `${F}aicd`, "state: a", F, "## Run 7", `${F}aicd`, `target: ${TARGET}`, F, "## Run 8", `${F}Aicd`, F,
+      ], [3], [[9, inHtmlSays(8)], [16, inFenceSays(15)], [23, inOddFenceSays(21, 22)], [29, "an empty `aicd` block: its first line opens with `target:`"], [33, "`state: a` opens no `aicd` block this record holds: a block's first line opens with `target:`"], [36, "the verdict block holds no `Verdict:` line, and it holds one"]]],
       ["an inspection with no line that is a run's heading alone, read as one part", ["# Inspection: 1-x", "", "<!--", "## Run 1 of the audit", ...CLEARED, "-->"], [], [[5, inCommentSays(3)]]],
       ["a run's heading alone in a quotation, which cuts it", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[8, NEVER_CLOSES], [10, "the block may be an example, since the fence at line 14 never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line 14 or close it"]]],
-      ["headings that are no run's: a leading zero, a zero, a word after the number, white space at either end, a third level", [`- ${F}\`md`, "## Run 01", "## Run 0", "## Run 2 again", "## Run 2 ", " ## Run 2", "### Run 2", "<!--", ...CLEARED, "-->"], [], [[9, inCommentSays(8)]]],
+      ["headings that are no run's: a leading zero, a zero, a word after the number, white space at either end, a third level, a first level", ["<!--", "## Run 01", "## Run 0", "## Run 2 again", "## Run 2 ", " ## Run 2", "### Run 2", "# Run 2", ...CLEARED, "-->"], [], [[9, inCommentSays(1)]]],
     ]);
   });
 
@@ -94,8 +100,10 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       ["a verdict's line under no heading", [...FIRST, "Verdict: withheld reason: a"], ...at7("Verdict: withheld reason: a")],
       ["one in bold, in lower case", [...FIRST, "**verdict:** withheld"], ...at7("**verdict:** withheld")],
       ["one in a list, in emphasis, with a space before its colon", [...FIRST, "  - _VERDICT_ : withheld"], ...at7("- _VERDICT_ : withheld")],
+      ["one behind a space no keyboard writes", [...FIRST, "\u2003+ Verdict: withheld"], ...at7("+ Verdict: withheld")],
       ["one behind a number", [...FIRST, "12) Verdict: withheld"], ...at7("12) Verdict: withheld")],
       ["one in a fence that holds no block", [...FIRST, F, "Verdict: withheld", F], [3], [[8, noVerdictSays("Verdict: withheld")]]],
+      ["a misspelt section below one that reads, with a refused one above both", ["## Run 1", "", ...verdict("perhaps"), "", "## Run 2", "", ...CLEARED, "", "## Run 3", "", ...verdict("withheld reason: a", `${F}acid`)], [10], [[5, PERHAPS], [15, noVerdictSays("## Run 3")]]],
       ["a section whose block is refused, whose refusal alone is given", second(`${F}aicd`, `target: ${TARGET}`, "", "Verdict: withheld"), [3], [[10, NO_CLOSER]]],
     ]);
   });

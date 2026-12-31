@@ -67,7 +67,7 @@ export interface PlacedBlock {
 export interface RecordLines {
   /** Each block that is the record's own, in the file's order. */
   blocks: PlacedBlock[];
-  /** Each opener refused for where it stands, or the one fence or HTML refused because it never closes, by its 0-based line, in no order. `mayBeOwn` stands on one that Markdown shows as no block and that may be the record's own: one in a quotation that may be none (`oddOf`), and one behind words on its line. */
+  /** Each opener refused for where it stands, or the one fence or HTML refused because it never closes, by its 0-based line, in no order. `mayBeOwn` stands on one that Markdown shows as no block and that may be the record's own: one in a quotation that may be none (`oddOf`), and one with something before its opener outside every fence and comment. */
   refusals: { index: number; why: string; mayBeOwn?: true }[];
   /** The 0-based line of each fence whose word is an opener's and whose line is no opener. */
   notices: number[];
@@ -291,7 +291,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     const hiddenLast = hidden.get(index);
     if (hiddenLast !== undefined) hides = { first: index, last: hiddenLast };
     if (misplaced(index, inside) && (run === null || isShort(run))) {
-      refusals.push({ index, why: MISPLACED, ...(run === null && !inside ? { mayBeOwn: true } : {}) });
+      refusals.push({ index, why: MISPLACED, ...(inside ? {} : { mayBeOwn: true }) });
       opened.push(index);
     } else if (run !== null && isWord(run) && !inside) notices.push(index);
     const fence = opensAt.get(index);

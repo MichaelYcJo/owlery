@@ -78,6 +78,7 @@ describe("the block of a plan's prerequisites", () => {
     ["inside a <pre>, which shows it as it is written (S37 of #2237)", 16, ["<pre>", block("build-after: #3"), "</pre>"], inHtmlSays(15)],
     ["in a longer fence that may be no quotation, below one closed with three backticks (S38 of #2237)", 19, [`${F}\`ts`, "a();", F, "", block("build-after: #3"), "", `${F}\`ts`, "b();", `${F}\``], inOddFenceSays(15, 23)],
     ["behind words on its opener's line (S38 of #2237)", 15, [`It waits: ${F}aicd`, "build-after: #3", F], MISPLACED],
+    ["behind words, with no line that ends it", 15, [`It waits: ${F}aicd`, "build-after: #3"], MISPLACED],
     ["indented as code", 15, ["    ```aicd", "    build-after: #3", "    ```"], MISPLACED],
     ["under a key in capitals", 15, [block("Build-After: #3")], STANDS],
     ["with a line that does not read", 17, ["- It waits:", "", "  ```aicd", "  build-after: 3, 4", "  ```"], MISPLACED],
@@ -96,6 +97,7 @@ describe("the block of a plan's prerequisites", () => {
       listed("issue: #3"),
       `<!--\n${block("build-after: #3")}\n-->`,
       `- An example:\n\n  ${F}${F}\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ${F}${F}`,
+      `<!--\n\u00a0${block("build-after: #3")}\n-->`,
       `- An example:\n\n  ~~~\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ~~~`,
       "A block of the plan reads `build-after: #3`, opened by ```aicd alone.",
       // The same longer fence that may be no quotation, around a block that names no work (S38 of #2237).
