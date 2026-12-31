@@ -399,7 +399,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     saysStart();
     return { held: held.size, release: letGo };
   };
-  /** Asks who holds the turn while this run stands in the line and knows no holder, every `readAgainMs`, until `over` settles: the turn goes from run to run meanwhile, and each names spare slots of its own. */
+  /** Asks who holds the turn while this run stands in the line and knows no holder, every `readAgainMs`, until `over` settles: the turn goes from run to run meanwhile, and the next one may name spare slots. */
   const followTurn = async (/** @type {Promise<void>} */ over) => {
     let isOver = false;
     over.then(() => (isOver = true));
@@ -556,7 +556,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       else return without(unboundSays(holder.words, String(slot), code));
     }
     if (held.size >= asked) break;
-    // Where spare slots are free that no run took, and make up all it lacks, it starts on them. Otherwise it holds none of them.
+    // Where spare slots are free that no run took, and make up all it lacks, it starts on them. Otherwise it goes on holding none of them.
     const last = await takeSpare({ named: [...spare], asked: asked - held.size, line, listen });
     if (last !== null) {
       for (const [slot, release] of last) held.set(slot, release);

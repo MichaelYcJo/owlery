@@ -4,9 +4,10 @@
 // (issue #2223). The run with the turn chooses once which slots it waits with,
 // and names the others in the field `spare` of its line on the turn's port. A
 // slot it once kept is never named after that, and each run that takes a slot
-// from the list asks once more whether the list still holds it. So no later
-// run holds a slot that the run with the turn kept, and that one holds its
-// slots, at the latest, once the runs have ended that held one as it chose.
+// from the list asks once more whether the list still holds it. So none of
+// those runs keeps a slot from the run with the turn that this one kept, and it
+// holds its slots, at the latest, once the runs have ended that held one as it
+// chose.
 // The cases stand in `test/suite-spare.test.ts`, and those that start
 // launchers in `test/suite-turn.test.ts`.
 import { bind, holding } from "./suite-port.mjs";
