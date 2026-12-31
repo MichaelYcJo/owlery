@@ -297,7 +297,7 @@ describe("a run that waits behind one that does not need every slot", () => {
     expect([said.small, places.map((place) => place.connections())]).toEqual([[takesSpare("small", 1, "wide", SLOTS)], [1, 1]]);
   });
 
-  it("asks each run that comes to the turn while it stands in the line, and starts on the spare slots of the first that names enough, while a run that asks every slot asks none of them (H2 of #2223)", async () => {
+  it("asks each run that comes to the turn while it stands in the line, and starts on the spare slots of the first answer that names enough, while a run that asks every slot asks none of them (H2 of #2223)", async () => {
     // It stands in the line, or finds every place of it held.
     for (const places of [undefined, 1]) {
       const port = await freePorts(SLOTS);
@@ -305,7 +305,14 @@ describe("a run that waits behind one that does not need every slot", () => {
       const first = await occupy(port, (socket) => socket.write(lineOf("first")));
       const ahead = await occupy(port + SLOTS + 1, (socket) => socket.write(lineOf("ahead", { turn: port, asked: 1 })));
       const { connect, tries } = connecting(() => undefined);
-      const [small, all] = [take("small", 1, { readAgainMs: 20, places }), places === undefined ? take("all", SLOTS, { readAgainMs: 20, connect, listen: (server, at) => void server.listen({ port: at === port + SLOTS + 2 ? at + 5 : at, host: "127.0.0.1", exclusive: true }) }) : undefined];
+      let questions = 0;
+      /** How many questions the next holder had when the run tried the slot that one names. */
+      const heard: number[] = [];
+      const binds = (server: Server, at: number): void => {
+        if (at === port + 4) heard.push(questions);
+        server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+      };
+      const [small, all] = [take("small", 1, { readAgainMs: 20, places, listen: binds }), places === undefined ? take("all", SLOTS, { readAgainMs: 20, connect, listen: (server, at) => void server.listen({ port: at === port + SLOTS + 2 ? at + 5 : at, host: "127.0.0.1", exclusive: true }) }) : undefined];
       await saysNow(said, "small");
       if (all !== undefined) await saysNow(said, "all");
       await first.close();
@@ -316,8 +323,11 @@ describe("a run that waits behind one that does not need every slot", () => {
         return tries(port);
       };
       const asked = await asksOn();
-      const next = await occupy(port, (socket) => socket.write(lineOf("next", { spare: [port + 4] })));
-      expect([places, (await small).held, said.small?.[1]]).toEqual([places, 1, takesSpare("small", 1, "next", SLOTS)]);
+      const next = await occupy(port, (socket) => {
+        questions++;
+        socket.write(lineOf("next", { spare: [port + 4] }));
+      });
+      expect([places, (await small).held, said.small?.[1], heard[0]]).toEqual([places, 1, takesSpare("small", 1, "next", SLOTS), 1]);
       // The run that asks every slot can take no spare one, so it goes on asking the run ahead alone.
       expect([places, await asksOn(), order]).toEqual([places, asked, ["small"]]);
       await next.close();
