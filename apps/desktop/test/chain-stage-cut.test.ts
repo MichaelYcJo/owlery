@@ -84,7 +84,7 @@ describe("a stage cut between its session and its commit", () => {
       hold.release();
       await hold.over();
     });
-    const arrived = () => until(() => (hold.held().length === 2 ? hold.held() : undefined), "the signing program that holds the commit");
+    const arrived = () => on.c.until(() => (hold.held().length === 2 ? hold.held() : undefined));
     await on.starts();
     const [first] = await arrived();
     await on.d.close();

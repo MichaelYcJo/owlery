@@ -7,9 +7,16 @@
 // single wait for each, and reads what stays once its stage has passed, so a
 // chain faster than the page or the lists are read passes it too. A wait that
 // names none counts that bound anew at each step a chain takes
-// (`acrossSteps`), which `chainEnds` and each wait of `chain-run.ts`'s client
-// that names no bound go through (#2221). `standsAt` says what a step is.
+// (`acrossSteps`), which `chainEnds`, each wait of `chain-run.ts`'s client and
+// of `daemon-run.ts`'s that names no bound (`listWaits`), and a wait of a case
+// that has no client connected (`untilStored`) go through (#2221). `standsAt`
+// says what a step is.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Daemon } from "../src/daemon/daemon";
+import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain, ChainStageKind } from "../src/shared/protocol-chain";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import type { BuiltApp } from "./built-app";
 import type { client } from "./chain-run";
 import type { RoleStandIn } from "./role-stand-in";
@@ -106,6 +113,60 @@ export async function acrossSteps<T>(find: () => T | undefined, { items, what, r
     if ("value" in came) return came.value;
     stepped = came.stepped;
   }
+}
+
+/** What a wait waits for, with the last step of the chain of each work item of `ids` in `items`, after which it waits. */
+function afterSteps(what: string, items: readonly Stepping[], ids: readonly number[]): string {
+  const steps = ids.map((of) => `work item ${String(of)}'s chain, ${standsAt(items.find(({ id }) => id === of)?.chain)}`);
+  return steps.length === 0 ? what : `${what}, after the last step of ${steps.join(", and of ")}`;
+}
+
+/**
+ * The waits of a client of a daemon that keeps its messages in `messages`,
+ * with the work item as its newest lists hold it. A wait whose caller names a
+ * bound has that bound for the whole of it. One whose caller names none has
+ * `state-bound.mjs#STATE_MS` and counts it anew at each step of a chain the
+ * lists hold (`acrossSteps`, #2221): of any chain, since a find names no work
+ * item and a second chain's stages take the machine from the first. Its
+ * message then names the chain that stepped last, and a wait for the chain of
+ * the work item `of` names that chain's last step from the start. `read` gives
+ * what a message names as the last value read.
+ */
+export function listWaits(messages: readonly ServerMessage[], read: () => unknown) {
+  /** The work items the newest `inbox` or `ready` lists, and none before the first of them. */
+  const listed = (): WorkItem[] => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.type === "inbox" || message?.type === "ready") return [...message.workItems, ...message.archived];
+    }
+    return [];
+  };
+  /** The work item as the newest `inbox` or `ready` lists it. */
+  const workItem = (id: number): WorkItem | undefined => listed().find((item) => item.id === id);
+  const waited = <T>(find: () => T | undefined, what: string, ms: number | undefined, of?: number): Promise<T> => {
+    if (ms !== undefined) return until(find, what, { ms, read });
+    const own = (): number[] => (of === undefined || workItem(of)?.chain == null ? [] : [of]);
+    return acrossSteps(find, { items: listed, what: (stepped) => afterSteps(what, listed(), [...new Set([...own(), ...stepped])]), read });
+  };
+  return { workItem, waited };
+}
+
+/**
+ * Waits until `find` gives a value, for a case with no client connected, such
+ * as one that waits for the daemon's request to exit: the bound counts anew at
+ * each step of a chain that the daemon's store holds, as `listWaits` counts it
+ * over a client's lists. `from` is the daemon, where it runs in the case's own
+ * process, or the run folder of one that runs in another, whose stored file is
+ * then read. The message names the chains as the store holds them where the
+ * caller gives no `read`.
+ */
+export function untilStored<T>(from: Daemon | string, find: () => T | undefined, what: string, read?: () => unknown): Promise<T> {
+  const stored = (): readonly Stepping[] =>
+    typeof from === "string"
+      ? (JSON.parse(readFileSync(join(from, "repositories.json"), "utf8")) as { repositories: { workItems: Stepping[] }[] }).repositories.flatMap(({ workItems }) => workItems)
+      : from["parts"].store.workItems().map(({ item }) => item);
+  const items = (): Stepping[] => stored().map(({ id, chain }) => ({ id, chain: chain ?? null }));
+  return acrossSteps(find, { items, what: (stepped) => afterSteps(what, items(), stepped), read: read ?? items });
 }
 
 /**

@@ -23,6 +23,7 @@ import { withCloses } from "./batch-closes";
 import { inspectionWith, roles, roundRecord } from "./chain-roles";
 import { alive } from "./built-app";
 import { client, PULL_REQUEST_URL, stageWorld, standing, TOKEN } from "./chain-run";
+import { untilStored } from "./chain-stages";
 import { type Cleanups, commitAll, DIRECTORY, head, NAME, TODAY, write } from "./chain-work-item";
 import { answersEach, noticeStandIn } from "./notice-stand-in";
 import { type Check, viewWith, withPullRequest } from "./open-pull-request-world";
@@ -293,7 +294,7 @@ describe("what happens while no window is connected (#1266)", () => {
     await readAgain(s.c);
     expect(await s.c.startChain(1)).toBe("done");
     await leaves(s.c);
-    await until(() => (s.program.runs().length > 0 ? true : undefined), "the program's run");
+    await untilStored(s.d, () => (s.program.runs().length > 0 ? true : undefined), "the program's run");
     const later = await client(s.url, cleanups);
     expect((await later.message("ready")).workItems[0]?.chain?.state).toBe("stopped");
     expect(s.program.said()).toEqual([[{ title: "Cleared work", body: "Needs you" }]]);

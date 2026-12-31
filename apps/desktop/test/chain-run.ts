@@ -26,7 +26,6 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import type { WorkItem } from "../src/shared/protocol-work-item";
 import { NOW, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChangeKey } from "./chain-work-item";
 import { clean, roles } from "./chain-roles";
 import { messageAnswer } from "./merge-message-answer";
@@ -34,8 +33,8 @@ import { removeFolder } from "./remove-folder";
 import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { acrossSteps, standsAt } from "./chain-stages";
-import { described, until } from "./waits";
+import { listWaits } from "./chain-stages";
+import { described } from "./waits";
 
 /** The token the cases' daemons take. */
 export const TOKEN = "t".repeat(64);
@@ -52,29 +51,8 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
   });
   socket.send(JSON.stringify({ type: "hello", token: TOKEN, ...(isWindow ? {} : { window: false }) }));
   cleanups.push(() => socket.close());
-  /** The work items the newest `inbox` or `ready` lists, and none before the first of them. */
-  const listed = (): WorkItem[] => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message?.type === "inbox" || message?.type === "ready") return [...message.workItems, ...message.archived];
-    }
-    return [];
-  };
-  /** The work item as the newest `inbox` or `ready` lists it. */
-  const workItem = (id: number): WorkItem | undefined => listed().find((item) => item.id === id);
-  /** What a wait waits for, with the last step of each chain of `ids`, after which it waits. */
-  const afterSteps = (what: string, ids: readonly number[]): string => (ids.length === 0 ? what : `${what}, after the last step of ${ids.map((id) => `work item ${String(id)}'s chain, ${standsAt(workItem(id)?.chain)}`).join(", and of ")}`);
-  // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
-  // A wait whose caller names a bound has that bound for the whole of it. One whose caller names none has `state-bound.mjs#STATE_MS`, in every layer
-  // (issue #977), and counts it anew at each step of a chain the lists hold (`chain-stages.ts#acrossSteps`, #2221): of any chain, since a find names no
-  // work item and a second chain's stages take the machine from the first. Its message then names the chain that stepped last, and a wait for the chain
-  // of the work item `of` names that chain's last step from the start.
-  const waited = <T>(find: () => T | undefined, what: string, ms: number | undefined, of?: number): Promise<T> => {
-    const read = (): unknown => messages.filter((m) => m.type !== "headless");
-    if (ms !== undefined) return until(find, what, { ms, read });
-    const own = (): number[] => (of === undefined || workItem(of)?.chain == null ? [] : [of]);
-    return acrossSteps(find, { items: listed, what: (stepped) => afterSteps(what, [...new Set([...own(), ...stepped])]), read });
-  };
+  // Each wait of the client is one over the steps of a chain (`chain-stages.ts#listWaits`), whose message names the messages the client held but the sessions' `headless` ones.
+  const { workItem, waited } = listWaits(messages, () => messages.filter((m) => m.type !== "headless"));
   return {
     socket,
     messages,

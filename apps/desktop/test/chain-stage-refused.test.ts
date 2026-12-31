@@ -22,7 +22,6 @@ import { holdsCommitOf } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, ENV_MADE, ROUND, STEP, cutStages, ended, keepsNoCommit, keptAt, leaving, readsHead, readsKept, recorded, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { REFUSES, refusesSubject, signsThrough } from "./signing-program";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -73,7 +72,7 @@ describe("a stage whose commit is refused", () => {
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await c.until(() => (hold.held().length === 2 ? true : undefined));
     const step = loose(worktree).steps[0]!.id;
     const marked = c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: step });
     hold.release();

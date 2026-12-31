@@ -25,7 +25,6 @@ import { type Cleanups, NOW, commitAll, commitsAfterMain, refuseOnce, status, wr
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -224,7 +223,7 @@ describe("the questions of a stage that failed (#2009)", () => {
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await c.until(() => (hold.held().length === 2 ? true : undefined));
     // The stage is not said to have failed while its questions are uncommitted.
     expect(c.workItem(1)?.chain?.stages.map(({ state }) => state)).toEqual(["working"]);
     await d.close();
@@ -240,14 +239,14 @@ describe("the questions of a stage that failed (#2009)", () => {
     const tasks: CrafterWork = (cwd) => (write(cwd, ".vscode/tasks.json", "{}\n"), "The pass is done.");
     const both: CrafterWork = (cwd, prompt) => `${tasks(cwd, prompt) ?? ""}\n${ASKS}`;
     for (const [work, subject, file, questions, marks] of [[leavesLoose(fixes), STAGE_QUESTIONS_SUBJECT, LOOSE, [STORE], 0], [both, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [STORE], 1], [tasks, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [], 1]] as const) {
-      const { d, runDir, worktree, starts, next: again } = await upTo(passes(work), { options: { commitCloseWaitMs: 0 } });
+      const { c: before, d, runDir, worktree, starts, next: again } = await upTo(passes(work), { options: { commitCloseWaitMs: 0 } });
       const hold = holdsCommitOf(worktree, subject);
       cleanups.push(async () => {
         hold.release();
         await hold.over();
       });
       await starts();
-      await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+      await before.until(() => (hold.held().length === 2 ? true : undefined));
       await d.close();
       await hold.over();
       hold.release();
@@ -265,14 +264,14 @@ describe("the questions of a stage that failed (#2009)", () => {
   it("leaves the commit of a pass the usage limit ended unkept, so the next daemon rests the chain on that limit in place of a stop, where the first one closed while git held it", async () => {
     const reached = { status: "reached" as const, used: 1, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
     const limited = () => noted(roles({ crafter: (cwd) => write(cwd, ".vscode/tasks.json", "{}\n") }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? reached : null) }));
-    const { d, runDir, start, worktree, starts } = await upTo(CUTS["fix-pass"], { options: { commitCloseWaitMs: 0, roleAdapter: limited().adapter } });
+    const { c: before, d, runDir, start, worktree, starts } = await upTo(CUTS["fix-pass"], { options: { commitCloseWaitMs: 0, roleAdapter: limited().adapter } });
     const hold = holdsCommitOf(worktree, FAILED_STAGE_SUBJECT);
     cleanups.push(async () => {
       hold.release();
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await before.until(() => (hold.held().length === 2 ? true : undefined));
     expect(existsSync(keptAt(runDir))).toBe(false);
     await d.close();
     await hold.over();
