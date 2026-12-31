@@ -16,6 +16,20 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite of apps/desktop at the end of phase 3: the phase ran the files it changed and the files that compose, send, rewrite or check a pull request's body or read the path, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
+answerer: the broad run: the suite runs whole there
+state: open
+```
+
+```aicd
+unverified: 4
+item: On GitHub: the section composed for 1798318086 and for a path of 60 steps goes into the body of a draft probe pull request of a branch with no change of code, a person's look or a screenshot shows both drawn, and the probe is closed. The phase drew both in the viewer page GitHub serves, outside a pull request. Bound: 20 minutes, 5 to compose and open, 10 to read both drawings and write the body again, 5 to close.
+answerer: before the preflight: the run writes on GitHub, so the orchestrator takes it
+state: open
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
