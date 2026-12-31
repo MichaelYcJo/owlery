@@ -143,8 +143,9 @@ describe("committing files of a worktree", () => {
     expect(commit.said).toBe("git commit did not end in 2 seconds and was ended");
     // The limit's one timer.
     expect(commit.took).toBeGreaterThanOrEqual(leastSpan(LIMIT_MS));
-    // SIGTERM ends this hook, so no SIGKILL is waited for.
+    // SIGTERM ends this hook, so no SIGKILL is waited for, and it was sent once a timer no longer than the limit had run out.
     expect(sent.signals()).toEqual(["SIGTERM"]);
+    expect(sent.waitedBefore()[0]).toBeLessThanOrEqual(LIMIT_MS);
     expect(hook()).toHaveLength(1);
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);
@@ -159,6 +160,7 @@ describe("committing files of a worktree", () => {
     const add = await timed(() => commitPaths(filtered.repo, "main", ["a.md"], "chore: record", [TRAILER], { limitMs: LIMIT_MS }));
     expect(add.said).toBe("git add did not end in 2 seconds and was ended");
     expect(sent.signals()).toEqual(["SIGTERM", "SIGTERM"]);
+    expect(sent.waitedBefore()[1]).toBeLessThanOrEqual(LIMIT_MS);
     expect(filter()).toHaveLength(1);
     await gone(filter);
     expect(commitsIn(filtered.repo)).toBe(1);
@@ -224,8 +226,10 @@ describe("committing files of a worktree", () => {
     await until(() => (hook().length === 1 ? true : undefined), "the hook's start", { read: hook });
     const sent = signalsSent(cleanups);
     ending.abort();
+    // The end is asked for as the signal fires, with no wait between the two.
+    expect(sent.signals()).toEqual(["SIGTERM"]);
     expect((await commit).said).toBe("the commit was ended");
-    // The end is asked for as the signal fires, and SIGTERM ends the hook, so no SIGKILL is waited for.
+    // SIGTERM ends the hook, so no SIGKILL is waited for.
     expect(sent.signals()).toEqual(["SIGTERM"]);
     await gone(hook);
     expect(commitsIn(made.repo)).toBe(1);

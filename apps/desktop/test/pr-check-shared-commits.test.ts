@@ -25,6 +25,7 @@ import { commitNamed, pathsDroppedSince } from "../src/daemon/commit-reads";
 import { commitInspection, commitVerdict } from "./chain-roles";
 import { check, cleanups, commitAll, nine, rootedBuild, routing, run, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, baseTakesOther, checkSays, daemonSays, lapsedAt, merge, on, printed, shared, under } from "./pr-check-lapses";
+import { headSorts } from "./commit-ids";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { withEnvironment } from "./with-environment";
@@ -80,7 +81,7 @@ const built = (newer: Newer, held: boolean, shares: Shares, resolves?: (repo: st
     on(repo, "main", () => shares.base(repo));
     if (shares === APART) return;
     git(repo, "checkout", "--quiet", "main");
-    for (let tries = 1; git(repo, "rev-parse", "main") < git(repo, "rev-parse", "other"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `feat: main moves, try ${String(tries)}`);
+    headSorts(repo, "after", git(repo, "rev-parse", "other").trim());
     git(repo, "checkout", "--quiet", "feature");
   });
   on(repo, "other", () => write(repo, "other.txt", "Another file\n"));

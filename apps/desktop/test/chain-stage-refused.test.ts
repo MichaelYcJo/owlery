@@ -19,7 +19,7 @@ import { fixes, noted, roles } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
-import { CUTS, type Cut, DECISIONS, ROUND, STEP, cutStages, ended, keepsNoCommit, keptAt, leaving, readsHead, readsKept, recorded, steps, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, ENV_MADE, ROUND, STEP, cutStages, ended, keepsNoCommit, keptAt, leaving, readsHead, readsKept, recorded, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { REFUSES, refusesSubject, signsThrough } from "./signing-program";
 import { until } from "./waits";
@@ -64,7 +64,7 @@ describe("a stage whose commit is refused", () => {
     expect([existsSync(keptAt(runDir)), status(worktree)]).toEqual([false, []]);
   });
 
-  it("keeps the person's word on its step, given while the signing program still ran, and the one mark of an edited `.env` file, which no commit of its own records meanwhile (S16)", async () => {
+  it("keeps the person's word on its step, given while the signing program still ran, and the one mark of an edited `.env` file, which no commit of its own records meanwhile, with the one line of the later check that names the file (S16)", async () => {
     const cut: Cut = { ...CUTS["fix-pass"], given: { crafter: leaving((cwd, prompt) => (write(cwd, ".env", "TOKEN=local\n"), fixes(cwd, prompt))) } };
     const { c, worktree, starts, runDir } = await upTo(cut, { before: (at) => writeFileSync(git(at, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), ".env\n") });
     const hold = holdsCommitOf(worktree, cut.subject);
@@ -83,7 +83,7 @@ describe("a stage whose commit is refused", () => {
 
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
-    expect([steps(worktree), recorded(worktree).decisions.map(({ kind }) => kind), under(worktree, cut.subject).length]).toEqual([STEP("taken"), ["local"], 1]);
+    expect([steps(worktree), recorded(worktree).decisions.map(({ kind, decided }) => [kind, decided]), under(worktree, cut.subject).length]).toEqual([STEP("taken"), ENV_MADE.map((says) => ["local", says]), 1]);
     expect(under(worktree, "chore: record what a failed stage changed on the machine")).toEqual([]);
     expect([existsSync(keptAt(runDir)), status(worktree)]).toEqual([false, []]);
   });

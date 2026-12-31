@@ -12,7 +12,8 @@
 // the gate goes on, so the gate's exit code is what it would be without it.
 // The check of the records runs against that same branch with `--inspecting`,
 // under which the gate record and the inspection, which come after the gate,
-// refuse nothing. Where it refuses, the gate exits with 1 before its course,
+// refuse nothing, and over the branch the gate's course runs for
+// (`scripts/gate-course.mjs#gateBranch`). Where it refuses, the gate exits with 1 before its course,
 // so it runs no typecheck and no test file and writes no line. Where it could
 // not run, as with no network, or where no such branch stands, the gate says
 // so in one line and goes on. The course ends the gate with its code: the
@@ -56,7 +57,7 @@ import { realpathSync, writeSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runDocumentsCheck } from "./documents-check.mjs";
 import { grewNotice, NoticeFailure } from "./file-sizes-notice.mjs";
-import { course, decide, declared, Ended, nearestBase, readingCourse, Refusal } from "./gate-course.mjs";
+import { course, decide, declared, Ended, gateBranch, nearestBase, readingCourse, Refusal } from "./gate-course.mjs";
 import { recordsCheck } from "./records-check.mjs";
 
 /** Writes a line to the output, or with `stream` 2 to the error output, before anything a command prints. */
@@ -106,7 +107,7 @@ function notice(/** @type {string} */ ref) {
  */
 async function recordsRefused(/** @type {string} */ ref) {
   try {
-    return (await recordsCheck(process.cwd(), ref, { inspecting: true }, say)) === 1;
+    return (await recordsCheck(process.cwd(), ref, { inspecting: true, branch: gateBranch() }, say)) === 1;
   } catch (error) {
     say(`The records were not checked: ${said(error)}`);
     return false;

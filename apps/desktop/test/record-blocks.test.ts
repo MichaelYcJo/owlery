@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { earlierRunSays, endedWith } from "../src/daemon/chain/says";
 import { gateText } from "../src/daemon/inspection-records";
 import { ROUND_RECORD, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, read, type BlocksRead } from "../src/daemon/record-blocks";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { ownPath } from "./own-repository";
 
 const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
@@ -382,7 +383,7 @@ describe("the reader of an iadd block", () => {
     );
     const older = "An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command). The run below ran alone.";
     const olderText = gateText(null, "1-work", { head: "0123abc", base: "89abcde" }, older);
-    expect(olderText).toBe(`# Broad gate: 1-work\n\n${older}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
+    expect(olderText).toBe(`# Broad gate: 1-work\n\n${older}\n\n${RAN_IN_WORKTREE}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
     expect(compared(read(olderText, [VERDICT_BLOCK, RUN_BLOCK]))).toMatchObject({ blocks: [expect.anything()], refusals: [] });
     expect([
       endedWith({ exitCode: 3, signal: null, error: null }, false),
@@ -392,7 +393,7 @@ describe("the reader of an iadd block", () => {
       endedWith({ exitCode: 3, signal: null, error: null }, true),
     ]).toEqual(["exit code 3", "the signal SIGKILL", null, null, null]);
     const text = gateText(null, "1-work", { head: "0123abc", base: "89abcde" }, earlier);
-    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
+    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RAN_IN_WORKTREE}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
     const [python] = pythonRead([text], "INSPECTION + fields.GATE");
     const own = compared(read(text, [VERDICT_BLOCK, RUN_BLOCK]));
     expect(own).toEqual(python);

@@ -16,11 +16,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import type { FakeAdapterOptions, FakeAsk } from "../src/daemon/adapters/fake";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { RUN_NAMES } from "../src/daemon/run-files";
 import { keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type CrafterWork, fixes, roles } from "./chain-roles";
 import { type Cleanups, write } from "./chain-work-item";
-import { CUTS, cutStages, ended, recorded, under } from "./cut-stages";
+import { CUTS, cutStages, ended, ownStartEnded, recorded, under } from "./cut-stages";
 import { client } from "./chain-run";
 import { git } from "./repositories";
 
@@ -37,8 +38,8 @@ const ignores = (worktree: string): void => writeFileSync(git(worktree, "rev-par
 const writing = (path: string): FakeAsk => ({ tool: "Write", action: "write", path, text: path });
 /** What the newest stage of the work item's chain names, as the daemon sent it last. */
 const named = (c: Client): readonly string[] | undefined => c.workItem(1)?.chain?.stages.at(-1)?.runFiles;
-/** The decisions of the kind `local` the head's record holds, each by what it decided. */
-const decided = (worktree: string): string[] => recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says);
+/** The decisions of the kind `local` the head's record holds, each by what it decided, but for the line of a check, which names the same files again (`chain-ignored-files.test.ts`). */
+const decided = (worktree: string): string[] => recorded(worktree).decisions.filter(({ kind, decided: says }) => kind === "local" && !says.startsWith(RAN_IN_WORKTREE)).map(({ decided: says }) => says);
 
 /** The roles of a chain whose crafter asks to write each path before its work, with each answer of the daemon held back until `release`: `answers` notes, as the daemon gives one, whether it allowed the call and what the daemon had stored as named on the stage by then. */
 function asking(paths: readonly FakeAsk[], crafter: CrafterWork, more: FakeAdapterOptions = {}) {
@@ -178,7 +179,8 @@ describe("a file that another program runs, on the working stage that writes it 
     let sessions = 0;
     const next = await start({ roleAdapter: roles({ crafter: again }, { session: () => ({ id: `next-${String((sessions += 1))}`, model: "fake" }) }) });
     const n = await client(next, cleanups);
-    const stopped = await n.chain(1, "stopped");
+    const stopped = await ownStartEnded(n, 1);
+    expect(stopped.says).toMatch(/^The chain did not start again after the daemon's end\. /u);
     expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
     expect(stopped.stages.at(-1)).not.toHaveProperty("session");
     git(worktree, "checkout", "--quiet", branch);

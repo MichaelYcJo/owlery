@@ -2,41 +2,40 @@
 
 ## Claims re-run
 
-The rows are of the fifth pull request, which holds phase 11. The tables of the inspections before it stand in this file as commits `63038ab54` (#2184), `f52412a1f` (#2188), `7a4e4c274` (#2204) and `37578610d` (#2210) hold it, and their verdict blocks stand below. `<scratch>` is the inspector's scratch directory. Each run of the suite's files stood in a clone there of `f3b70d7bd`, which only the work item's records follow, with the installed packages copied. A probe called the daemon's own functions, bundled once from `f3b70d7bd` and once from `37578610d`, the base, over scratch repositories with a `HOME` and a global configuration of the probe's own. No run started a session of Claude Code or reached a remote of a person's.
+The rows are of the sixth pull request, which holds phases 12, 6 and 13. The tables of the inspections before it stand in this file as commits `63038ab54` (#2184), `f52412a1f` (#2188), `7a4e4c274` (#2204), `37578610d` (#2210) and `ce19a4626` (#2215) hold it, and their verdict blocks stand below. `<scratch>` is the inspector's scratch directory. Each run stood in a clone there, with the installed packages copied: the last row of the breaks and the chain's probe at the target, and the others at `d8e9e506f`, after which the change touches two comments and five test files alone. No run started a session of Claude Code or reached a remote of a person's.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| Each of these is held by a case: the home's folder in `PATH`, the `..` of an include left to the system, the sentence on files that hold a secret, and the settle's own limit and the daemon's close given to the making of its worktree | `trail/phases/phase-11.md`, "Seen red and broken" | the breaks at once in `git-programs.ts`, `git-hooks.ts`, `claude-roles.ts` and `release-settle-worktree.ts`, over the changed cases of `test/git-remote-programs.test.ts`, `test/git-hooks.test.ts`, `test/release-settle-worktree.test.ts`, `test/role-grants.test.ts`, `test/claude-roles.test.ts` and `test/claude-role-launch.test.ts`, which all passed without them | holds: each break has a red case of its own, the two rows of the settle's making among them, which ended at 20 s |
-| A link is refused at its own place | the same block | the link's own name left out of `role-grants.ts#waysTo`, the bound on a cycle kept, over `test/role-grants.test.ts` | holds: each layout of the case that holds a link is red |
-| The home a role's launch gives, the bound of `~` to `PATH` alone, and a folder on the way taken by its real place and its links from the root | the same block | the breaks at once in `claude.ts`, `git-programs.ts` and `role-grants.ts`, over the three files of their cases | holds: the launch's case, the case on `GIT_EXEC_PATH` and the cases on the way are red |
-| A person's commit whose hook calls a tool of `~/bin`, or of `~`, is made again | `trail/rounds/round-20.md`, `changelog.md:11` | a probe, `p2.sh`: a commit that keeps the hooks, in `bash` and `sh`, with a tool of the same name in the home, in the worktree's folder `~` and in the main checkout's | holds: refused on the base; made at the target, with the home's tool run and neither other. `~<user>/bin` stays refused, and with a relative `HOME` the folder stays the main checkout's, as `gaps.md` says |
-| No command of a crafter's puts its own file in the place of an included one, or of a link on the way | `changelog.md:13`, `docs/architecture.md:177` | a probe, `p3.sh`, under `sandbox-exec` with what `commandPlaces` gives: a link into the main checkout, to a folder, to a link, to nothing, in a deeper folder that is moved away, one the path goes up again from, and one on the way of a file that an included file includes | holds: on the base git read the command's file, or lost the included one, in each of them; at the target in none. A commit in the worktree passed in each |
-| `parts/../x` stays open | `gaps.md` *Not done* | the same probe | holds as told: git read the command's file on both |
-| The main checkout is found as before, though a file's path is no longer settled in the text | `trail/rounds/round-20.md` | a probe, `p1.sh`: a submodule's linked worktree, one of a git directory that stands apart with `core.worktree`, and a plain one, each with a relative link to its repository | holds: the same folder on both |
+| The cases hold the read of a folder git ignores whole, the line that names nothing, the exit code in a failure's sentence, and the changed files handed to the fix pass | the phase records of phases 6, 12 and 13, "Seen red and broken" | the four breaks at once in `ignored-files.ts`, `inspection-records.ts`, `gate-outcome.ts` and `gate-failure-stages.ts`, over `test/ignored-files.test.ts`, `test/inspection-records.test.ts`, `test/gate-outcome.test.ts` and `test/gate-failure-pass.test.ts` | holds: 83 cases passed without the breaks, and 7 failed under them, at least one for each break |
+| The cases hold the read after a stage, the branch a check is given, and the branch that the suite's own script reads | the same blocks, S23 and S27 | the three breaks at once in `daemon-chain-stage.ts` (`ignored?.ends()`), `daemon-gate.ts` (`OWLERY_GATE_BRANCH`) and `scripts/gate-course.mjs` (the variable's read), over `test/chain-ignored-files.test.ts`, `test/daemon-gate.test.ts` and `test/gate-course.test.ts` | holds: all passed without the breaks. Under them 4 failed: the first case of `chain-ignored-files`, the case of the environment in `daemon-gate`, and both cases of the variable in `gate-course` |
+| A check runs a file that a stage wrote below `node_modules/`, and the record names that file | #2028's first item, `changelog.md`, the section on #2028 | a probe case, `test_tmp_probe.test.ts`, removed after its run: a daemon's chain whose gate command loads `node_modules/dep/index.js`, which the fix pass wrote again | holds: the check ran the text of the stage, on the work item's branch, with that branch in `OWLERY_GATE_BRANCH`. The line says "in `node_modules/`, `node_modules/dep/index.js` changed", and the work item holds it as a decision |
+| What the line says in each other state | `changelog.md`, the same section | a probe, `p1.cjs`, over the daemon's own functions, its thread and real repositories | holds: "none was new, changed or gone" in a worktree nothing touched, and no decision then; a `.env` made is new; a file git began to ignore is new; a file inside a submodule is not named, as the note says. A failure by an exit code, a signal or the time limit says where it ran right behind how it ended, and a person's stop says nothing of it |
 
 No run left a path in a clone that git lists.
 
 ## The change against the issue
 
-The pull request closes #2207 and is a part of #314. The items are those of #2207 and of its comment.
+The pull request closes #2028 and #314.
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| A folder of `PATH` that opens with `~/`, or is `~`, is the person's home's at each git, `gh` and role session Owlery starts, and a case holds a commit whose hook finds a tool there | `git-programs.ts#leadingNowhere`, which `git-hooks.ts` gives each git and `gh` in a linked worktree, `daemon-pull-request.ts`, `worktree-archive.ts` and `claude.ts`; the case in `test/git-remote-programs.test.ts` | holds. In a main checkout `PATH` goes on unchanged, and `bash` reads it as before |
-| A case holds the limit and the end of the making of a settle's worktree | `test/release-settle-worktree.test.ts` | holds, as the first table shows. The close is sent once the git that hangs has started |
-| Each link on the way to an included file is refused to a crafter's commands at its own place, and a run with the real Claude Code shows whether it refuses a link itself | `role-grants.ts#waysTo`; `gaps.md` item 17; `test/role-session-links.ts` | holds. The run was the orchestrator's and was read, not run: the case compares what git reads after the session with what stood before, so it cannot pass where a link was replaced |
-| The policy says what a role loses, and a crafter's rules say not to commit a file that likely holds secrets | `docs/architecture.md:313` and its twin; `claude-roles.ts#COMMITS_NO_SECRET` | holds |
+| #2028: a run settles it: a stage writes a file below `node_modules/` that the suite loads, and what the gate then runs is read | the probe of the first table; `test/chain-ignored-files.test.ts` | holds: the gate runs the file of the stage |
+| #2028: what the gate loads from ignored paths is made again from git, or the person and the inspection are told which such files a session changed; the policy says which, and a case holds it | `ignored-files.ts`, `ignored-reads.ts`, `gate-where.ts`, `stage-records.ts#recordGate`, `inspection-records.ts#gateText`; `docs/architecture.md:159` and `:586` with their twins; `test/chain-ignored-files.test.ts` | holds by its second way. The person is told in `trail/gate.md` and in a decision of the work item, and the inspection in the gate's text it reads. Both are told once the run has passed, and not before it starts. The item opens with "Before the broad gate runs", which its second way cannot meet for the inspection, since the order runs the inspection after the gate |
+| #314: the policy states what the daemon runs from a worktree outside the sandbox and why | `docs/architecture.md:159` and its twin | holds: the checks are what is left, with the reason and what is told of them. The hooks and the programs of git's configuration were settled by the pull requests before this one |
+| #314: whatever is chosen is pinned by a case | the cases of the first table, and those the earlier inspections read | holds |
+| #314: what is left out | the item of 2026-12-27 | #2086 holds it, and it is open |
 
-The changed sentences of `docs/architecture.md:168`, `:177` and `:313` say what the code does, and their Korean twins say the same. `changelog.md` was read whole against HEAD, and no sentence of it is made false. The two notes of the inspection before this one are settled by lines 6 and 11 of the note as they stand now, and by `:177`.
+`changelog.md` was read against HEAD, and no sentence of its new section is made false. The two comments that said that a failure's sentence opens with where the command ran, `daemon-gate.ts` and `chain-command-stages.ts`, say what the code does since `f3136ce66`. The three test files the gate failed on at `fe1c46601` now expect the new line whole, and each expects more than before.
 
-The limits that `gaps.md` *Not done* names hold nothing back. `parts/../x` holds no link, so it is outside the item, and a person has to write a path into git's configuration that leaves a folder it has just entered. It was open before this change too.
+The broad gate passed at `a31f4a0ba` against the base of this inspection, and only the work item's records follow it. That run took the test files the change reads since the run at `fe1c46601`, which took every file and failed in those three alone. No file that these runs skipped whole was run here.
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `gaps.md` *Not done*, the row on `parts/../x` | It says that no folder can be refused without its files. A refusal of one name in `parts` that does not stand would hold the folder where it is and leave its files writable, as the row's last sentence says of a path that opens with `..`. Run under `sandbox-exec`: the move of `parts` was refused, and a file in it was written. So the limit has a small mend, for whoever takes #2086 |
-| `pr.md:1` | It names #314 alone, as round 20 says. The body owes `Closes #2207` |
+| `docs/architecture.md:586` | It names no limit for a file inside a submodule, where the read sees nothing. Round 23 named it, and #2220, open for release 0.25.0, holds both editions. `changelog.md` and `gaps.md` say it until then |
+| The scope of #2028 | This release tells which files changed and prevents nothing: a check still loads what a stage wrote at a path git ignores. The fresh checkout is #2212's, of release 0.25.0 |
+| `pr.md:1` | It says `Closes #2207` and `Part of #314`, as the pull request before this one did. The body owes `Closes #2028` and `Closes #314` |
 
 ```aicd
 target: 1f71e71e2e93218538ef8f38f93879db3fd7efcd against 2c3b17365d8c8d49b79a64664ee09c0bd9c8d23a
@@ -85,5 +84,10 @@ Verdict: cleared
 
 ```aicd
 target: aaf21ac313c24cc0c82b241c40864d3d2857d3ef against 37578610d2b0c050c982922ce2fa82c90c52eace
+Verdict: cleared
+```
+
+```aicd
+target: 0dfb472793ef25c32cd2ee27598de4f224fa1f42 against e89114ea04bafc0ca6a8ece6680035f38f1f9a9f
 Verdict: cleared
 ```

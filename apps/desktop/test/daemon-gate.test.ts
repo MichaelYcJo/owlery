@@ -15,7 +15,7 @@ import { leftRemovedSays } from "../src/daemon/gate-folders-left";
 import { makerGone } from "../src/daemon/run-makers";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/shared/protocol-repository";
-import { clean, roles } from "./chain-roles";
+import { clean, noted, roles } from "./chain-roles";
 import { TOKEN, client, standing } from "./chain-run";
 import { type Cleanups, NOW, commitAll, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -65,16 +65,27 @@ describe("the broad gate as the daemon runs it", () => {
     });
   }
 
-  it("runs the command in the work item's worktree, on the branch's head, with no terminal on its input or its output, and with the environment it was given", async () => {
-    const gate = 'pwd -P; git rev-parse HEAD; for fd in 0 1 2; do if [ -t $fd ]; then echo "$fd terminal"; else echo "$fd none"; fi; done; echo "$OWLERY_CASE"';
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "the case's own" }, roleAdapter: roles({ proofer: clean }) });
+  it("runs the command in the work item's worktree, on the branch's head, with no terminal on its input or its output, and with the environment it was given and the work item's branch, which no role session is started with (S23 of #2028)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    // What the process a role session starts from holds of the variable at each start, the inspector's after the gate among them.
+    const held: [string | undefined, string | undefined][] = [];
+    const starts = adapter.start.bind(adapter);
+    adapter.start = async (options, listener) => {
+      held.push([options.role?.role, process.env.OWLERY_GATE_BRANCH]);
+      return starts(options, listener);
+    };
+    const gate = 'pwd -P; git rev-parse HEAD; for fd in 0 1 2; do if [ -t $fd ]; then echo "$fd terminal"; else echo "$fd none"; fi; done; echo "$OWLERY_CASE"; echo "$OWLERY_GATE_BRANCH"';
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "the case's own" }, roleAdapter: adapter });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
     expect(chain.stages.at(-3)).toMatchObject({ kind: "gate", state: "finished", gate: { command: gate, exitCode: 0, output: true } });
     // The head the command read is the commit of round 1's record: the run's own record and the inspector's verdict are the two commits after it.
     const ran = git(a.worktree, "rev-parse", "HEAD~2").trim();
-    expect(await output(c, a.id, 2)).toBe(`${a.worktree}\n${ran}\n0 none\n1 none\n2 none\nthe case's own\n`);
+    expect(await output(c, a.id, 2)).toBe(`${a.worktree}\n${ran}\n0 none\n1 none\n2 none\nthe case's own\n${a.branch ?? ""}\n`);
+    expect(a.branch).toMatch(/\S/u);
+    expect(held).toEqual([["proofer", undefined], ["inspector", undefined]]);
+    expect(JSON.stringify(started)).not.toContain("OWLERY_GATE_BRANCH");
   });
 
   it("runs the command with the path the person's login shell prints, which it asks that shell for once in its life, and without the variables that say a terminal stands", async () => {

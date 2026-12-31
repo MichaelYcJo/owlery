@@ -50,6 +50,7 @@ import { branchHead } from "./branch-since-base";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
 import { envAround, stageEnvEdits } from "./env-files";
 import { unsignedDecision } from "./role-signing";
+import { type IgnoredReads, writingStages } from "./ignored-reads";
 import { dropsStood, endsStage, keepsStood, plantedNow, standsBefore } from "./planted-gitlinks-kept";
 import { runFilesAfter, runFilesBefore, runFilesDecision, runFilesOfCall, withRunFiles } from "./run-files";
 import { dropRunFiles, keepRunFiles } from "./run-files-kept";
@@ -104,6 +105,8 @@ export interface ChainStageUses {
   accountsSubject: Pick<AccountsSubject, "accountFor">;
   /** The share of a usage limit at which the hold holds a stage (`daemon-machine.ts#MachineSubject.usageHold`). */
   machine: Pick<MachineSubject, "usageHold">;
+  /** The reads of the files git ignores around a stage whose session may write (`ignored-reads.ts#IgnoredReads`). */
+  ignored: Pick<IgnoredReads, "before">;
 }
 
 /** The ids of the decisions the record of the work item's directory holds, none where no record stands, and undefined where it cannot be read. */
@@ -136,6 +139,7 @@ export class ChainStageSubject {
   private readonly accounts: ChainStageUses["accounts"];
   private readonly accountsSubject: ChainStageUses["accountsSubject"];
   private readonly machine: ChainStageUses["machine"];
+  private readonly ignored: ChainStageUses["ignored"];
 
   constructor(private readonly options: ChainStageOptions, uses: ChainStageUses) {
     this.store = uses.store;
@@ -152,6 +156,7 @@ export class ChainStageSubject {
     this.accounts = uses.accounts;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
+    this.ignored = uses.ignored;
   }
 
   /** Whether the daemon closed (`ChainStageUses.isClosed`). */
@@ -338,6 +343,8 @@ export class ChainStageSubject {
     const readsBefore = runBefore === null ? null : { files: "unread" in runBefore ? null : runBefore, env: envBefore, stood: decisionIds(directory) };
     // What stands inside the worktree as a repository before the session is the person's or the setup's, and the read after the session is held against it.
     const stood = grantOf(role).writes === "nowhere" ? null : await standsBefore(worktree);
+    // Which files git ignores the stage changes is told by the record of the next check, which loads them as they stand.
+    const ignored = grantOf(role).writes === "nowhere" ? null : await this.ignored.before(runOf, writingStages(before.stages));
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A run that "Start now" lets past it is read past it (`pastHold`).
     const hold = this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -392,6 +399,7 @@ export class ChainStageSubject {
     this.chainStart.chainSet(workItemId, { ...before, says, stages: withNewestStage(before.stages, working) });
     // The adapter starts after this turn, so the reads are kept before anything of the session writes.
     if (readsBefore !== null) keepRunFiles(this.options.runDir, runOf, readsBefore);
+    ignored?.begins(stageName(kind, round));
     keepsTexts(null);
     // A daemon that closed keeps the reads: what it leaves of the stage may be written nowhere, and the next daemon tells it from them.
     const readsNamed = (): void => {
@@ -442,6 +450,8 @@ export class ChainStageSubject {
     let waits = false;
     const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
     const runRead = runBefore === null ? null : await runFilesAfter(worktree, runBefore);
+    // A daemon that closed leaves the read before the session, and the next one reads against it.
+    await ignored?.ends();
     // What git signs of the session's commits is read from the same start. Those of an earlier stage that the daemon's end cut were told before this one (`cut-stage-files.ts`). Neither git of the read enters a repository inside the worktree, so it runs over one the session left too (`role-signing.ts`).
     const start = runBefore !== null && "head" in runBefore ? runBefore.head : (envBefore?.head ?? null);
     const unsigned = await unsignedDecision(worktree, start, directory, OWLERY_DECIDES);

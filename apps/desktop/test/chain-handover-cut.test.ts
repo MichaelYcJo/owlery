@@ -24,6 +24,7 @@ import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { asksFold, builds, clean, closesBlock, givenFix, givenInspection, givenRound, judges, noted, phaseOf, planOf, proofs, roundRecord, runSection, answered, type CrafterWork, workedAnswers } from "./chain-roles";
 import { client, standing, standingWorld } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -510,10 +511,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const c = await restart(stood, handed());
     expect([c.workItem(first)?.request, c.workItem(second)?.request]).toEqual([request, request]);
     for (const id of [first, second]) {
-      const chain = await c.until(() => {
-        const now = c.workItem(id)?.chain;
-        return now?.atEnd === true ? now : undefined;
-      });
+      const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
       expect(kinds(chain)).toEqual(["frame", "frame", "build", "gate", "inspection"]);
     }
   });
@@ -559,10 +557,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     await crash(stood);
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const c = await restart(stood, adapter);
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, undefined, (now) => now.atEnd === true || now.says.startsWith("The chain did not start again after the daemon's end. "));
     expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round", "gate", "inspection"], "the daemon ended while the stage ran"]);
     expect(started[0]?.role?.stage).toBe("fix-pass");
     expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
@@ -602,10 +597,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     await crash(stood);
     const { adapter, started } = noted(handed({ proofer, crafter }));
     const c = await restart(stood, adapter);
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true || now?.says.startsWith("The chain did not start again after the daemon's end. ") === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, undefined, (now) => now.atEnd === true || now.says.startsWith("The chain did not start again after the daemon's end. "));
     expect([chain.state, kinds(chain).slice(5)]).toEqual(["rested", ["round", "judgment", "judgment", "judgment", "fix-pass", "round"]]);
     expect(started.filter(({ role }) => role?.role === "orchestrator").map(({ prompt }) => asksFold(prompt))).toEqual([true]);
     const worktree = c.workItem(id)?.worktree ?? "";
@@ -662,10 +654,7 @@ describe("a chain whose start again its request refuses rests on the request, an
       return chain?.state === "rested" && chain.says === sentence ? chain : undefined;
     });
   const atEnd = (c: Client, id: number): Promise<Chain> =>
-    c.until(() => {
-      const chain = c.workItem(id)?.chain;
-      return chain?.atEnd === true || chain?.state === "stopped" ? chain : undefined;
-    });
+    chainEnds(c, id, undefined, (chain) => chain.atEnd === true || chain.state === "stopped");
   const own = (id: number) => ({ type: "answerQuestions" as const, requestId: 1, workItemId: id, answers: [{ questionId: 1, answer: "It may." }] });
   const batch = (c: Client, first: number, second: number) => ({ type: "answerBatch" as const, requestId: 2, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] });
   const ENDED = ["frame", "build", "gate", "inspection"];

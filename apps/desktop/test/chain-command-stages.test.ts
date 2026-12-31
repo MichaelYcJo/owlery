@@ -13,6 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUNDS_CEILING } from "../src/daemon/chain/step";
 import { earlierRunSays, gateAgainSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { FAILED_IN_WORKTREE, RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { routingText } from "../src/daemon/chain/routing";
 import { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "../src/daemon/chain-command-stages";
@@ -499,7 +500,7 @@ describe("the chain command", () => {
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The broad gate failed: the command exited with code 3.\nthe suite is red\n" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The broad gate failed: the command exited with code 3${FAILED_IN_WORKTREE}.\nthe suite is red\n` });
     expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
@@ -520,7 +521,7 @@ describe("the chain command", () => {
 
     writeFileSync(join(on.folder, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
     expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: before });
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`aicd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
     const files = read(join(on.folder, "files")).trim().split("\n");
     expect(files).toHaveLength(2);
     expect(new Set(files).size).toBe(2);
@@ -672,7 +673,7 @@ describe("the chain command", () => {
     const round = await signalled.said(["owed"]);
     await signalled.said(["round", signalled.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(signalled.repo);
-    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
+    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the signal SIGKILL ended the command${FAILED_IN_WORKTREE}`)}\n` });
     expect(head(signalled.repo)).toBe(before);
 
     const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while [ -d "$HOME" ]; do sleep 0.05; done`, gateLimitMs: 300 });
@@ -683,7 +684,7 @@ describe("the chain command", () => {
     // What the stopped shell printed follows the sentence, so the sentence is read from the start.
     const end = await limited.run(["gate"]);
     expect(end.code).toBe(1);
-    expect(end.err.startsWith(`${stoppedSays("gate", 1, "the command reached its time limit and was stopped")}\n`)).toBe(true);
+    expect(end.err.startsWith(`${stoppedSays("gate", 1, `the command reached its time limit and was stopped${FAILED_IN_WORKTREE}`)}\n`)).toBe(true);
     // The run's folder went with what the command left in it (S3 of #604).
     expect(existsSync(dirname(read(join(limited.folder, "tmp")).trim()))).toBe(false);
     expect(head(limited.repo)).toBe(held);
@@ -723,21 +724,21 @@ describe("the chain command", () => {
     const record = read(join(once.repo, DIRECTORY, "trail/gate.md"));
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
-    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
+    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none })}\n\nThe second run passed over a file.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: `);
     expect(record).not.toContain("The first run failed.");
 
     load.now = 9;
     const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3", gateFolderParent: outside() });
     await answering(twice);
     const before = head(twice.repo);
-    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none))}\nthe suite is red\n` });
+    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `${twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none)}, both${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(head(twice.repo)).toBe(before);
 
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
     load.now = 1;
     const calm = await commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
     await answering(calm);
-    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the command exited with code 3")}\nthe suite is red\n` });
+    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the command exited with code 3${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(readdirSync(calm.folder).filter((name) => name.startsWith("gate."))).toHaveLength(1);
   });
 

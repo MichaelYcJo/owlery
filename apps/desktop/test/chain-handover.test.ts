@@ -24,6 +24,7 @@ import type { Usage } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { askBlock, asksFold, builds, clean, closesBlock, foldBlock, givenFix, givenInspection, givenQuestions, givenRound, judges, leavesBlock, noted, phaseOf, planOf, proofs, roundRecord, rulingBlock, runSection, answered, type CrafterWork, workedAnswers } from "./chain-roles";
 import { client, standing, standingWorld } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -234,10 +235,7 @@ describe("a hand-over runs from its creation to its pull request (#55, scenario 
     const routing = readFileSync(join(worktree, "agentory/threads/1795388700-cleared-work/routing.md"), "utf8");
     expect(["| Planning | framer |", "| Implementation | crafter |"].map((row) => routing.includes(row))).toEqual([true, true]);
     expect(await c.asked({ type: "answerBatch", requestId: 1, request: c.workItem(id)?.request ?? 0, answers: [{ workItemId: id, questionId: 1, answer: "Default" }] })).toMatchObject({ type: "done" });
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "build", "round", "judgment", "fix-pass", "round", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "crafter", "proofer", "orchestrator", "crafter", "proofer", "inspector"]);
     // The branch holds each phase's build and the fix pass's commit, which the stages after them read.
@@ -252,10 +250,7 @@ describe("a hand-over runs from its creation to its pull request (#55, scenario 
 describe("a request's work items wait for its batch, and its answer starts them (#55, Scope item 4, scenario 3)", () => {
   /** The chain of the work item once it rests at the end of its route. */
   const atEnd = (c: Awaited<ReturnType<typeof handing>>["c"], id: number): Promise<Chain> =>
-    c.until(() => {
-      const chain = c.workItem(id)?.chain;
-      return chain?.atEnd === true ? chain : undefined;
-    });
+    chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
 
   it("rests the first work item after its frame while the second frames, and builds nothing of it; says it waits for the request's answers once the second asks; and starts both once the batch is answered", async () => {
     let release = (): void => {};
@@ -384,7 +379,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     git(made.repo, "update-ref", "refs/remotes/origin/main", "main");
     git(made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     const id = await hand("inspection", destination, "release/x");
-    await c.until(() => (c.workItem(id)?.chain?.atEnd === true ? true : undefined));
+    await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     const body = gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
     expect([body.includes("  Heavy: A record format.\n"), body.split("\n").filter((line) => line.startsWith("  Merge: ")).length]).toEqual([true, times]);
   });
@@ -394,10 +389,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const { adapter } = noted(handed({ crafterSays: () => `The phase is built.\n\n${leaves}` }));
     const { c, gh, hand } = await handing(adapter);
     const id = await hand("inspection", "pull-request");
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
@@ -427,7 +419,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     ]);
     expect(git(worktree, "ls-files", "--", ".env").trim()).toBe("");
     // The framer's stage, which wrote no `.env`, is marked with nothing.
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toHaveLength(1);
+    expect(committed(c, id).decisions.filter(({ kind, heavy }) => kind === "local" && heavy !== null)).toHaveLength(1);
   });
 
   it("marks an edit of an ignored `.env` file by a build that fails in a commit of its own, since no stage after it sees the edit (scenario 11)", async () => {
@@ -518,10 +510,7 @@ describe("a stage that cannot go on stops its one work item (#55, scenario 12)",
     const [second = 0] = await handMany("inspection", "stop", [SECOND.number]);
     const stopped = await c.chain(second, "stopped");
     expect([kinds(stopped), stopped.says.startsWith("The build of phase 1 failed: the phase holds no commit of the build after ")]).toEqual([["frame", "build"], true]);
-    const ended = await c.until(() => {
-      const chain = c.workItem(first)?.chain;
-      return chain?.atEnd === true ? chain : undefined;
-    });
+    const ended = await chainEnds(c, first, "rested", (chain) => chain.atEnd === true);
     expect(kinds(ended)).toEqual(["frame", "build", "gate", "inspection"]);
     expect(c.workItem(second)?.chain?.state).toBe("stopped");
   });
@@ -541,10 +530,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     const { adapter, started } = noted(handed({ orchestrator: folds, proofer: findsGap, crafter: buildsAndFixes }));
     const { c, gh, hand } = await handing(adapter);
     const id = await hand("whole", "pull-request");
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     expect([kinds(chain), chain.says]).toEqual([["frame", "build", "round", "judgment", "frame", "fix-pass", "round", "gate", "inspection", "pull-request"], "Pull request #1 is open."]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "crafter", "proofer", "inspector"]);
     expect(started[3]?.prompt).toContain("with the kind its `kind:` line gives:\n  - finding 1: `frame gap`\n");
@@ -565,10 +551,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const { c, hand } = await handing(adapter);
     const id = await hand("whole");
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "fix-pass", "round", "gate", "inspection"]);
     expect(started.filter(({ role }) => role?.role === "framer")).toHaveLength(1);
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toEqual(["Round 1's open findings change no design."]);
@@ -586,10 +569,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
       `The reframe after round 1 failed: ${DIRECTORY}/frame/design.md holds no \`Reframed <date> by framer, after round 1.\` line under the framer's mark, so the reframe after round 1 is not committed.`,
     ]);
     expect(await c.startChain(id)).toBe("done");
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return now?.atEnd === true ? now : undefined;
-    });
+    const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
     expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "frame", "frame", "fix-pass", "round", "gate", "inspection"]);
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "framer", "crafter", "proofer", "inspector"]);
     // The framer that runs again is told why the reframe was refused, and no session before it is (#2059).

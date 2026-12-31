@@ -4,9 +4,12 @@
 // item names, which `check` makes (`readingCourse`).
 //
 // The record is the `trail/gate.md`, as the working tree holds it, of the one
-// work item whose `routing.md` names HEAD's branch in its one `Branch` row,
-// in the spelling of the template `| Branch | <name> |`; a branch no work
-// item names so has no record. The last run is the newest line of the gate's
+// work item whose `routing.md` names the gate's branch in its one `Branch`
+// row, in the spelling of the template `| Branch | <name> |`; a branch no work
+// item names so has no record. The gate's branch is the one the variable
+// `OWLERY_GATE_BRANCH` names, which Owlery gives the command of a work item's
+// check, and HEAD's where the variable is unset or empty, as where a person
+// runs the gate by hand (`gateBranch`). The last run is the newest line of the gate's
 // in the record (`scripts/gate-record.mjs`) whose commit HEAD holds, HEAD
 // itself among them; where none stands, the commit of the record's last
 // `iadd` block, opened by three backticks and `iadd` or `aicd` (the method's
@@ -113,6 +116,9 @@ import { versionAloneMoved } from "./version-alone.mjs";
 
 /** The variable that names the file of a run's failures (`apps/desktop/scripts/test-failures.mjs`). */
 const FAILURES_VARIABLE = "OWLERY_TEST_FAILURES";
+
+/** The variable that names the work item's branch where Owlery runs the gate (`apps/desktop/src/daemon/gate.ts#GATE_BRANCH_VARIABLE`). */
+const BRANCH_VARIABLE = "OWLERY_GATE_BRANCH";
 
 /** The app whose suite the gate runs, by its folder from the repository's top and its package's name. */
 const APP = "apps/desktop/";
@@ -275,8 +281,24 @@ export function declared(/** @type {string} */ sha, /** @type {string} */ branch
   return { word: "none", why: `${none}, so no record of a broad gate stands for this pull request` };
 }
 
+/** The branch whose work item the gate runs for: the one `BRANCH_VARIABLE` names, HEAD's where that is unset or empty, or null where HEAD is on no branch either. */
+export function gateBranch() {
+  return process.env[BRANCH_VARIABLE] || asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim() || null;
+}
+
 /**
- * HEAD's branch, or null where HEAD is on no branch, and the directory of
+ * The environment the gate runs its commands with: its own, without the
+ * branch it was given. A case of the suite runs the gate in a repository of
+ * its own, whose branch is another.
+ */
+function commandEnvironment() {
+  const env = { ...process.env };
+  delete env[BRANCH_VARIABLE];
+  return env;
+}
+
+/**
+ * The gate's branch (`gateBranch`), and the directory of
  * `agentory/threads/` whose `routing.md` names it in its one `Branch` row,
  * or null where no directory or two do. The routing is read from the working
  * tree, as the daemon finds a work item
@@ -285,8 +307,8 @@ export function declared(/** @type {string} */ sha, /** @type {string} */ branch
  * @returns {{ branch: string | null, workItem: string | null }}
  */
 function workItemOfBranch() {
-  const branch = asked(["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim();
-  if (branch === undefined || branch === "") return { branch: null, workItem: null };
+  const branch = gateBranch();
+  if (branch === null) return { branch, workItem: null };
   let names;
   try {
     names = readdirSync(THREADS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
@@ -597,7 +619,7 @@ async function run(
   try {
     const before = loadNow();
     if (plan.typecheck) {
-      const checked = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "typecheck"], process.env);
+      const checked = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "typecheck"], commandEnvironment());
       if (checked.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run typecheck could not start: ${checked.error.message}`);
       if (checked.status !== 0) {
         say(`The typecheck failed with ${checked.status}, so no test file runs, and the gate writes no line and fails with its code.`);
@@ -611,7 +633,7 @@ async function run(
     // Only a run of every test file gives a usual time, so a run of a few files writes its records in the gate's own folder.
     const listing = kept === null ? null : { folder: kept.folder, names: plan.files === "every" ? kept.names : { testTimes: join(folder, "test-times.json"), caseTimes: join(folder, "case-times.json") } };
     const timesOf = listing === null ? {} : { OWLERY_TEST_TIMES: listing.names.testTimes, OWLERY_CASE_TIMES: listing.names.caseTimes };
-    const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...process.env, ...timesOf, [FAILURES_VARIABLE]: first });
+    const ran = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...files], { ...commandEnvironment(), ...timesOf, [FAILURES_VARIABLE]: first });
     const after = loadNow();
     if (ran.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${ran.error.message}`);
     if (listing !== null) {
@@ -632,7 +654,7 @@ async function run(
     const second = join(folder, "second.json");
     say(`${named(found.files)}, which failed, run once more: pnpm --filter ${APP_PACKAGE} run test ${found.files.map((file) => file.slice(APP.length)).join(" ")}.`);
     const again = loadNow();
-    const rerun = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...found.files.map((file) => file.slice(APP.length))], { ...process.env, [FAILURES_VARIABLE]: second });
+    const rerun = await runs.run("pnpm", ["--filter", APP_PACKAGE, "run", "test", ...found.files.map((file) => file.slice(APP.length))], { ...commandEnvironment(), [FAILURES_VARIABLE]: second });
     const ended = loadNow();
     if (rerun.error !== null) throw new Refusal(`pnpm --filter ${APP_PACKAGE} run test could not start: ${rerun.error.message}`);
     /** @type {{ files: string[] } | { why: string }} */
