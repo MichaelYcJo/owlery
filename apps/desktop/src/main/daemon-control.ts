@@ -102,7 +102,7 @@ export function daemonControl<Found>(acts: DaemonActs<Found>): DaemonControl<Fou
         }
         return null;
       })();
-      if (quits) [quitting, under, unquit] = [true, answer, undefined];
+      if (quits) [quitting, under] = [true, answer];
       return answer;
     },
     ending: () => quitting || ends > 0,

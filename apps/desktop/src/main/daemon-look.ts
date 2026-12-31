@@ -60,7 +60,7 @@ export function daemonLook({ runDir, control, reach, exists = processExists }: D
       const ended = told;
       // A daemon that took the folder since names itself in `daemon.lock` at once, and in `daemon.json` once it listens.
       const next = holderOf(runDir);
-      told = next !== undefined && next !== ended && exists(next) ? next : undefined;
+      told = next !== undefined && exists(next) ? next : undefined;
       return told === undefined ? { error: endedSays(ended) } : null;
     },
   };
