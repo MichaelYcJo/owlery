@@ -146,6 +146,8 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
       expect(await value(text(`${name}-waits`))).toBe("");
       await dialog.again?.();
       await app.until(`!${button(name)}.disabled`, "the button on again");
+      // A refusal of one line leaves them where they stood too.
+      expect(await boxes()).toEqual(before);
 
       // Pressed again and closed meanwhile, the next opening says nothing of that wait, and the refusal stands in the status line.
       await waits(dialog);
@@ -209,22 +211,27 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
         await value(FRAMES_PAST);
         expect(await seen("error")).toEqual({ scrolls: true, top: 0, whole: true });
         // A refusal that quotes a git of many lines stays in its place, which scrolls, and the dialog's heading stays in sight.
-        const lines = await value<{ scrolls: boolean; above: boolean; reached: boolean }>(`(async () => {
+        const lines = await value<{ stays: boolean; scrolls: boolean; above: boolean; reached: boolean }>(`(async () => {
           const refusal = document.getElementById(${JSON.stringify(`${name}-error`)});
           refusal.textContent = "One word after another. ".repeat(80);
           await ${FRAMES_PAST};
           const place = refusal.parentElement;
-          // A box the keyboard's focus reaches comes to stand above the place, as tall as the place now is.
+          const scrolled = document.getElementById(${JSON.stringify(`${name}-dialog`)});
+          // The refusal is in sight where it stands, so it moves no scroll the person made.
+          const stays = scrolled.scrollTop === 0;
+          // A box that stands behind the place, as tall as the place now is, comes to stand above it as the keyboard's focus reaches it.
           const box = document.getElementById(${JSON.stringify(`${name}-force`)});
           box.disabled = false;
           box.closest("label").hidden = false;
+          scrolled.scrollTop += box.getBoundingClientRect().bottom - (place.getBoundingClientRect().top + 40);
+          const behind = box.getBoundingClientRect().bottom > place.getBoundingClientRect().top;
           box.focus();
           await ${FRAMES_PAST};
-          const reached = box.getBoundingClientRect().bottom <= place.getBoundingClientRect().top;
-          document.getElementById(${JSON.stringify(`${name}-dialog`)}).scrollTop = 0;
-          return { reached, scrolls: place.scrollHeight > place.clientHeight, above: place.getBoundingClientRect().top > document.getElementById(${JSON.stringify(`${name}-head`)}).getBoundingClientRect().bottom };
+          const reached = behind && box.getBoundingClientRect().bottom <= place.getBoundingClientRect().top;
+          scrolled.scrollTop = 0;
+          return { stays, reached, scrolls: place.scrollHeight > place.clientHeight, above: place.getBoundingClientRect().top > document.getElementById(${JSON.stringify(`${name}-head`)}).getBoundingClientRect().bottom };
         })()`);
-        expect(lines).toEqual({ scrolls: true, above: true, reached: true });
+        expect(lines).toEqual({ stays: true, scrolls: true, above: true, reached: true });
       } finally {
         await app.click(`#${name}-cancel`);
         await contentSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
