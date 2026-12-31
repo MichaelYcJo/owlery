@@ -27,7 +27,7 @@ import { git } from "./repositories";
 import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, heldGit, itemOf, logged, sentBehind, withDirectory } from "./daemon-run";
 import { until } from "./waits";
 import { standIn } from "./stand-ins";
-import { lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
+import { heldHook, lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
 import { answerTo, archivePlanOf, archiveRemoving, filesOf, gitSays, issueNamed, issueText, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
 
 describe("the archive that removes a work item's folder and its restore", () => {
@@ -127,14 +127,12 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const { c, daemon: d, workItem } = stood;
     git(made.repo, "init", "--quiet", "--bare", join(made.base, "remote.git"));
     git(made.repo, "remote", "add", "origin", join(made.base, "remote.git"));
-    const [holds, goes] = [join(made.base, "hook-holds"), join(made.base, "hook-goes")];
-    mkdirSync(join(made.repo, ".git", "hooks"), { recursive: true });
-    standIn(join(made.repo, ".git", "hooks", "pre-push"), `touch '${holds}'; while [ ! -e '${goes}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    const hook = heldHook(made, "pre-push");
     c.send({ type: "pushWorkItem", requestId: 1, workItemId: workItem.id });
-    await until(() => (existsSync(holds) ? true : undefined), "the person's push, held by its hook");
+    await hook.reached();
     const { stamp } = await archivePlanOf(c, workItem.id);
     const waits = await sentBehind(d, c, workItem.worktree, { type: "archiveWorkItem", requestId: 2, id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp, keep: [] } });
-    return { ...stood, waits, release: () => writeFileSync(goes, "") };
+    return { ...stood, waits, release: () => hook.ends(0) };
   }
 
   it("waits for the person's push under way before the archive reads again what it keeps, and refuses where a file came to stand there meanwhile, with the folder whole and no store; an archive of what then stands is made (#2198 S9)", async () => {

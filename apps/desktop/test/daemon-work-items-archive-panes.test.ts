@@ -19,8 +19,8 @@ import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-t
 import { type ServerMessage } from "../src/shared/protocol";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, cleanups, client, handedOver, onDisk, NONE_RUNNING, PROOFER, storedWorlds, withDirectory, withStoredWorkItems, listsRead } from "./daemon-run";
-import { repository, withWorkItem, lossOf } from "./daemon-work-items-cases";
+import { NOTHING_NEW, cleanups, client, handedOver, onDisk, NONE_RUNNING, PROOFER, storedWorlds, sentBehind, withDirectory, withStoredWorkItems, listsRead } from "./daemon-run";
+import { deaf, heldHook, lossOf, paneSaid, panesOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { until } from "./waits";
 
 describe("what a person sets on a work item", () => {
@@ -359,5 +359,40 @@ describe("what a person sets on a work item", () => {
     expect(await answer(1)).toEqual({ type: "done", requestId: 1 });
     const { inbox } = await archivedInbox(c);
     expect([inbox.archived.map((w) => w.id), existsSync(join(workItem.worktree, "README.md")), git(made.repo, "branch", "--list", branchOf(workItem)).trim()]).toEqual([[workItem.id], true, `+ ${workItem.branch}`]);
+  });
+
+  it("lets a pane run on while a delete waits for the person's commit under way, and after that commit refuses the delete (#2198, round 3 finding 1)", async () => {
+    const made = repository();
+    const { daemon: d, c, url, workItem, session } = await withWorkItem(made);
+    writeFileSync(join(workItem.worktree, "by-hand.txt"), "By hand\n");
+    git(workItem.worktree, "add", "by-hand.txt");
+    const hook = heldHook(made, "pre-commit");
+    c.send({ type: "commitStaged", requestId: 1, workItemId: workItem.id, message: "By hand" });
+    await hook.reached();
+    const { stamp } = await lossOf(c, workItem.id);
+    expect(await sentBehind(d, c, workItem.worktree, { type: "deleteWorkItem", requestId: 2, id: workItem.id, stamp, force: true, running: { panes: [session.id], headless: [] } })).toBe("waits");
+    expect(await panesOf(url)).toEqual([[session.id, true]]);
+    hook.ends(0);
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: CHANGED });
+    expect([await panesOf(url), existsSync(workItem.worktree)]).toEqual([[[session.id, true]], true]);
+  });
+
+  it("waits, once a delete ended the sessions, for what began in the worktree while they ended, and removes nothing where that wrote a file the person did not read of (#2198 S9)", async () => {
+    const { daemon: d, c, url, workItem, session } = await withWorkItem(repository(), { endWaitMs: 60_000, commandFor: deaf });
+    await paneSaid(c, session.id, "deaf");
+    const { stamp } = await lossOf(c, workItem.id);
+    c.send({ type: "deleteWorkItem", requestId: 1, id: workItem.id, stamp, force: true, running: { panes: [session.id], headless: [] } });
+    await paneSaid(c, session.id, "hung up");
+    // The work of a chain's stage that ends as its session does: it takes the turn while the pane still ends.
+    let ends = (): void => {};
+    void d["parts"].word.inWorktree(workItem.worktree, async () => {
+      await new Promise<void>((resolve) => { ends = resolve; });
+      writeFileSync(join(workItem.worktree, "written-as-it-ended.txt"), "late\n");
+    });
+    expect(await sentBehind(d, c, workItem.worktree, { type: "input", requestId: 1, id: session.id, data: "go\ngo\n" })).toBe("waits");
+    expect([await panesOf(url), existsSync(workItem.worktree)]).toEqual([[[session.id, false]], true]);
+    ends();
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: CHANGED });
+    expect(existsSync(join(workItem.worktree, "written-as-it-ended.txt"))).toBe(true);
   });
 });

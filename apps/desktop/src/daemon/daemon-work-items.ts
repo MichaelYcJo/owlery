@@ -487,7 +487,7 @@ export class WorkItemsSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then, once the sessions have ended, for the worktree's turn (`deleteOne`).
+    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for what is under way in its worktree (`deleteOne`).
     void this.queueChange({ workItem: message.id }, remove);
   }
 
@@ -556,6 +556,9 @@ export class WorkItemsSubject {
    * only where the one before it did not refuse or fail:
    *
    * - It refuses while an archive is ending the work item's sessions.
+   * - It waits for what Owlery has under way in the worktree
+   *   (`daemon-word.ts#WordSubject.onWorkItem`), such as the person's own
+   *   commit, so what that leaves is read while the sessions still run.
    * - It reads the loss and refuses where its stamp is another than the
    *   one the person read, where the loss is blocked, and where work would
    *   be lost and the delete is not forced (`archive-delete.ts#lossChecked`).
@@ -564,7 +567,7 @@ export class WorkItemsSubject {
    *   person was not told of or a pane's process outlives the wait. A
    *   headless session it stopped says that a delete began, which holds
    *   where the delete is refused after.
-   * - It waits for the worktree's turn (`daemon-word.ts#WordSubject.onWorkItem`)
+   * - It waits for the worktree's turn once more, for what began meanwhile,
    *   and holds it to its end, so no commit, push or press of Owlery's runs
    *   in the worktree beside what follows.
    * - It reads the loss once more and refuses in the same ways, so what a
@@ -627,12 +630,16 @@ export class WorkItemsSubject {
       if (held.item.request !== null) this.startRequest(held.item.request);
       return said;
     };
+    const inTurn = <T>(holdsWords: boolean, act: () => Promise<T>): Promise<T> =>
+      this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", holdsWords, act).catch((error: unknown) => {
+        this.saidAtClose(id, error instanceof Error ? error.message : String(error));
+        throw error;
+      });
+    // What is under way ends first, so a loss it changes refuses the delete while the sessions still run.
+    await inTurn(false, () => Promise.resolve());
     await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    return this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", true, remove).catch((error: unknown) => {
-      this.saidAtClose(id, error instanceof Error ? error.message : String(error));
-      throw error;
-    });
+    return inTurn(true, remove);
   }
 
   /**
