@@ -1,7 +1,8 @@
 // layer: logic
 // The deal of `check`'s shards (`scripts/shards.mjs`): the job `changes`
 // reads the times records the `unit` jobs of the earlier run of `check` of
-// the highest id kept, found through the repository's list of artifacts, and deals the test files of the layers before the built app
+// the highest id kept, and those of newer runs that kept some of their
+// shards' alone, found through the repository's list of artifacts, and deals the test files of the layers before the built app
 // into the matrix's shards by those times. Each case hands it the files and
 // the records a case gives, and a stand-in for `gh` that answers from a table
 // of the case's own and writes each record it downloads into the case's own
@@ -76,6 +77,7 @@ describe("the deal", () => {
       "  into 1 shard: 156.0 s",
       "  into 3 shards: 50.0 s, 42.0 s, 64.0 s",
     ]);
+    expect(dealtLines(FILES, timesOf(RECORDS), 2, 600, [800, 700])[0]).toBe("The files of the layers before the built app are dealt by their times in run 600 of check, and by run 800, then run 700 for each file whose shard kept its times there, each longest first into the shard whose files' times sum least:");
     expect(dealtLines(FILES, timesOf(RECORDS), 1, 600).slice(1)).toEqual(["  into 1 shard, the matrix's count: 156.0 s", "  into 2 shards: 94.0 s, 62.0 s"]);
   });
 });
@@ -89,7 +91,7 @@ function ghOf(answers: Record<string, string>, downloads: Record<string, unknown
       const name = (args.find((arg) => arg.startsWith("--name=")) ?? "").slice("--name=".length);
       const dir = (args.find((arg) => arg.startsWith("--dir=")) ?? "").slice("--dir=".length);
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "test-times.json"), JSON.stringify(downloads[name]));
+      writeFileSync(join(dir, "test-times.json"), JSON.stringify(downloads[`${args[2]}/${name}`]));
       return "";
     }
     const answer = answers[args.join(" ")];
@@ -105,7 +107,7 @@ const jobs = (run: number): string => `api repos/o/r/actions/runs/${run}/jobs --
 /** The repository's list of artifacts, one page, holding the artifacts `kept` names by run, and a run's artifact that has expired. */
 const listOf = (kept: [number, string][]): string => JSON.stringify({ total_count: kept.length + 1, artifacts: [...kept.map(([run, name]) => ({ name, expired: false, workflow_run: { id: run } })), { name: "test-times-unit-1-1", expired: true, workflow_run: { id: 950 } }] });
 
-/** The answers over the list of four earlier runs: the current run's and one of a built-app record alone, which the deal passes over, one that kept no record of its second shard, and one that kept a record of each shard, its second shard's in two attempts. Older than twenty runs of check ago, as the list names no run's place. */
+/** The answers over the list of four earlier runs: the current run's and one of a built-app record alone, which the deal passes over, one that kept no record of its second shard, whose first shard's the deal takes too, and one that kept a record of each shard, its second shard's in two attempts. Older than twenty runs of check ago, as the list names no run's place. */
 const ANSWERS = {
   [LIST]: listOf([
     [900, "test-times-unit-1-1"],
@@ -121,20 +123,37 @@ const ANSWERS = {
   [jobs(600)]: "changes\nunit (1)\nunit (2)\napp\ncheck\n",
 };
 
-const DOWNLOADS = { "test-times-unit-1-1": RECORDS[0], "test-times-unit-2-2": RECORDS[1] };
+/** The record the first shard of run 700 kept, whose second shard was cancelled: a time that differs from run 600's, and a file run 600 did not hold. */
+const NEWER = record([
+  ["p2", "process", 60_000],
+  ["new-logic", "logic", 9_000],
+]);
+
+const DOWNLOADS = { "600/test-times-unit-1-1": RECORDS[0], "600/test-times-unit-2-2": RECORDS[1], "700/test-times-unit-1-1": NEWER };
 
 describe("the records of the earlier run of the highest id", () => {
-  it("reads the run of check of the highest id, but this one, that kept a times record for each of its shards, of each shard the latest attempt's, however many runs stand between it and this one (A7, A12)", () => {
+  it("reads the run of check of the highest id, but this one, that kept a times record for each of its shards, of each shard the latest attempt's, however many runs stand between it and this one, and then those of a newer run that kept some of its shards' alone, each in its run's folder (A7, A12, #2073)", () => {
     const dir = folder();
     const { gh, calls } = ghOf(ANSWERS, DOWNLOADS);
-    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ found: { run: 600, records: [RECORDS[0], RECORDS[1]] }, cut: false });
+    expect(newestRecords({ gh, repo: "o/r", runId: 900, dir })).toEqual({ found: { run: 600, partial: [700], records: [RECORDS[0], RECORDS[1], NEWER] }, cut: false });
     expect(calls.map((call) => call.join(" "))).toEqual([
       LIST,
       jobs(700),
       jobs(600),
-      `run download 600 --repo=o/r --name=test-times-unit-1-1 --dir=${join(dir, "test-times-unit-1-1")}`,
-      `run download 600 --repo=o/r --name=test-times-unit-2-2 --dir=${join(dir, "test-times-unit-2-2")}`,
+      `run download 600 --repo=o/r --name=test-times-unit-1-1 --dir=${join(dir, "600", "test-times-unit-1-1")}`,
+      `run download 600 --repo=o/r --name=test-times-unit-2-2 --dir=${join(dir, "600", "test-times-unit-2-2")}`,
+      `run download 700 --repo=o/r --name=test-times-unit-1-1 --dir=${join(dir, "700", "test-times-unit-1-1")}`,
     ]);
+  });
+
+  it("takes the newest time of a file that two newer runs kept, each with a shard cancelled, and reads no run older than the one that kept a record for each of its shards (#2073)", () => {
+    const list = listOf([[800, "test-times-unit-2-3"], [700, "test-times-unit-1-1"], [600, "test-times-unit-1-1"], [600, "test-times-unit-2-2"], [500, "test-times-unit-1-1"]]);
+    const newest = record([["p2", "process", 70_000]]);
+    const { gh } = ghOf({ ...ANSWERS, [LIST]: list, [jobs(800)]: "unit (1)\nunit (2)\n" }, { ...DOWNLOADS, "800/test-times-unit-2-3": newest });
+    const { found } = newestRecords({ gh, repo: "o/r", runId: 900, dir: folder() });
+    expect(found).toEqual({ run: 600, partial: [800, 700], records: [...RECORDS, NEWER, newest] });
+    const times = timesOf(found?.records ?? []);
+    expect(["p1", "p2", "new-logic"].map((file) => times.get(`test/${file}.test.ts`)?.ms)).toEqual([50_000, 70_000, 9_000]);
   });
 
   it("gives none where no run the list names kept a record for each of its shards", () => {
@@ -161,8 +180,8 @@ describe("the command", () => {
     const printed: string[] = [];
     const { gh } = ghOf(ANSWERS, DOWNLOADS);
     const code = main(["--deal", "--count=2", `--records=${records}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh, write: (line: string) => printed.push(line) });
-    expect([code, readFileSync(out, "utf8")]).toEqual([0, `shards=${JSON.stringify({ 1: ["test/p1.test.ts", "test/l2.test.ts", "test/l1.test.ts", "test/new-pty.test.ts"], 2: ["test/t1.test.ts", "test/p2.test.ts", "test/new-logic.test.ts"] })}\n`]);
-    expect(printed).toEqual(dealtLines(FILES, timesOf(RECORDS), 2, 600));
+    expect([code, readFileSync(out, "utf8")]).toEqual([0, `shards=${JSON.stringify({ 1: ["test/p2.test.ts", "test/new-logic.test.ts", "test/l2.test.ts", "test/l1.test.ts", "test/new-pty.test.ts"], 2: ["test/p1.test.ts", "test/t1.test.ts"] })}\n`]);
+    expect(printed).toEqual(dealtLines(FILES, timesOf([...RECORDS, NEWER]), 2, 600, [700]));
   });
 
   it("writes an empty `shards` and says why where no run kept its records, where their records hold no file of the layers, or where the records cannot be read, and still ends with 0 (A8)", () => {
@@ -171,7 +190,7 @@ describe("the command", () => {
     const none = ghOf({ [LIST]: listOf([]) });
     const failing = { gh: (): string => { throw new Error("HTTP 403: Resource not accessible by integration"); } };
     // A run whose shards kept records of built-app files alone.
-    const builtApp = ghOf(ANSWERS, { "test-times-unit-1-1": record([["a1", "app", 90_000]]), "test-times-unit-2-2": record([]) });
+    const builtApp = ghOf(ANSWERS, { "600/test-times-unit-1-1": record([["a1", "app", 90_000]]), "600/test-times-unit-2-2": record([]), "700/test-times-unit-1-1": record([]) });
     const words = (): string[] => ["--deal", "--count=3", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"];
     const write = (line: string): number => printed.push(line);
     expect([main(words(), { env: {}, gh: none.gh, write }), main(words(), { env: {}, gh: builtApp.gh, write }), main(words(), { env: {}, gh: failing.gh, write })]).toEqual([0, 0, 0]);
@@ -200,7 +219,7 @@ describe("the command", () => {
     const found = ghOf({ ...answers, ...ANSWERS, [LIST]: JSON.stringify({ total_count: (PAGES + 1) * 100, artifacts: first }) }, DOWNLOADS);
     printed.length = 0;
     main(["--deal", "--count=2", `--records=${folder()}`, `--out=${out}`, `--root=${root}`, "--repo=o/r", "--run=900"], { env: {}, gh: found.gh, write: (line: string) => printed.push(line) });
-    expect(printed).toEqual([`The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`, ...dealtLines(FILES, timesOf(RECORDS), 2, 600)]);
+    expect(printed).toEqual([`The list of artifacts holds more than ${PAGES} pages, and only the first ${PAGES} were read.`, ...dealtLines(FILES, timesOf([...RECORDS, NEWER]), 2, 600, [700])]);
   });
 
   it("prints the files dealt to a shard as paths from the root of the files' folder, one a line, and nothing for a shard it dealt none or where nothing was dealt (A8)", () => {
