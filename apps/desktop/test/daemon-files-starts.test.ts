@@ -78,6 +78,7 @@ describe("findOrStart, with a daemon that does not start from its copy", () => {
     put(app, "dist/daemon.js", STAND_IN_DAEMON);
     put(app, "dist/chain.js", "the chain command");
     put(app, "dist/held-stop.js", "the second thread of a stop");
+    put(app, "dist/ignored-files.js", "the thread that reads the files git ignores");
     put(app, "dist/bundle/agents/crafter.md", "a role's definition");
     // The module the suite runs with, as a folder of the stand-in app's own, as a package holds it.
     cpSync(dirname(createRequire(import.meta.url).resolve("ws/package.json")), join(app, "node_modules", "ws"), { recursive: true, dereference: true });
@@ -111,7 +112,7 @@ describe("findOrStart, with a daemon that does not start from its copy", () => {
     const found = await findOrStart(acts);
     pids.push(found.pid);
     expect(found.script).toBe(script);
-    expect(filesOf(copy)).toEqual(["bundle/agents/crafter.md", "chain.js", "daemon.js", "held-stop.js", ...filesOf(join(app, "node_modules", "ws")).map((path) => join("node_modules", "ws", path))].sort());
+    expect(filesOf(copy)).toEqual(["bundle/agents/crafter.md", "chain.js", "daemon.js", "held-stop.js", "ignored-files.js", ...filesOf(join(app, "node_modules", "ws")).map((path) => join("node_modules", "ws", path))].sort());
   });
 });
 
@@ -129,6 +130,7 @@ describe("wholeCopy on macOS", () => {
     put(app, "dist/daemon.js", "the daemon's script");
     put(app, "dist/chain.js", "the chain command");
     put(app, "dist/held-stop.js", "the second thread of a stop");
+    put(app, "dist/ignored-files.js", "the thread that reads the files git ignores");
     put(app, "dist/bundle/agents/crafter.md", "a role's definition");
     put(app, "node_modules/node-pty/build/Release/pty.node", "node-pty's native file");
     put(app, "node_modules/node-pty/build/Release/spawn-helper", "#!/bin/sh\nexit 0\n", 0o755);

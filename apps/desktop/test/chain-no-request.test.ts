@@ -25,6 +25,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BUNDLE } from "./chain-command-run";
 import { asksFold, builds, clean, closesBlock, crafterRouting, foldBlock, givenFix, judges, judgesRoute, noted, phaseOf, planOf, proofs, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, VERSION, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { listensApart } from "./cut-daemon-run";
 import { NONE_RUNNING } from "./daemon-run";
@@ -104,7 +105,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     const { id, worktree } = workItems[0]!;
     carries(worktree, branchOf(workItems[0]!));
     expect(await c.startChain(id)).toBe("done");
-    await c.until(() => (["rested", "parked"].includes(c.workItem(id)?.chain?.state ?? "") ? true : undefined));
+    await chainEnds(c, id);
     expect([c.workItem(id)?.chain?.state, c.workItem(id)?.pullRequest?.number]).toEqual(["rested", 1]);
     expect(commitsAfterMain(worktree)[2]).toEqual({ subject: ROUTE_SUBJECT, body: TRAILER, paths: [ROUTING] });
     expect([atHead(worktree, ROUTING).includes("recommends:"), holds(worktree, RECORD), started[0]?.prompt.includes("recommend:")]).toEqual([false, false, false]);
@@ -118,10 +119,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     write(worktree, RECORD, withStageQuestion("", STAGE_ASKS));
     commitAll(worktree, "chore: record the questions a stage asked");
     expect(await c.startChain(id)).toBe("done");
-    const chain = await c.until(() => {
-      const now = c.workItem(id)?.chain;
-      return ["rested", "parked", "stopped"].includes(now?.state ?? "") ? now : undefined;
-    });
+    const chain = await chainEnds(c, id);
     expect([chain?.state, chain?.stages.map(({ kind }) => kind).slice(0, 2), c.workItem(id)?.pullRequest?.number]).toEqual(["rested", ["ruling", "route"], 1]);
     const record = readDecisionRecord(atHead(worktree, RECORD));
     expect([record.stageQuestions.length, record.questions, record.noBatch, record.decisions[0]?.grounds.startsWith("On question 1: ")]).toEqual([1, [], null, true]);
@@ -140,7 +138,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     const left = readFileSync(join(worktree, ROUTING), "utf8");
     expect([left.includes("\nby: orchestrator\n"), existsSync(join(worktree, RECORD))]).toEqual([true, false]);
     expect(await c.startChain(id)).toBe("done");
-    await c.until(() => (["rested", "parked"].includes(c.workItem(id)?.chain?.state ?? "") ? true : undefined));
+    await chainEnds(c, id);
     expect(c.workItem(id)?.chain?.state).toBe("rested");
     expect(commitsAfterMain(worktree)[2]).toEqual({ subject: ROUTE_SUBJECT, body: TRAILER, paths: [ROUTING] });
     expect([atHead(worktree, ROUTING), started.filter(({ role }) => role?.role === "orchestrator").length]).toEqual([left, 1]);
@@ -169,7 +167,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     git(worktree, "reset", "--quiet", "--hard", made.baseCommit);
     carries(worktree, branchOf(made), crafterRouting(branchOf(made), { route: "review", destination: "stop", answered: TODAY }).replace("| Planning | the session |", "| Planning | framer |"));
     expect(await c.startChain(id)).toBe("done");
-    await c.until(() => (["rested", "parked", "stopped"].includes(c.workItem(id)?.chain?.state ?? "") ? true : undefined));
+    await chainEnds(c, id);
     expect([c.workItem(id)?.chain?.says, c.workItem(id)?.chain?.stages.filter(({ kind }) => kind === "frame").map(({ round }) => round)]).toEqual([expect.stringContaining("round 2"), [0, 1]]);
     const record = readDecisionRecord(atHead(worktree, RECORD));
     expect([record.questions, record.noBatch, atHead(worktree, `${DIRECTORY}/frame/questions.md`).includes(row)]).toEqual([[], null, true]);

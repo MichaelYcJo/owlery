@@ -146,14 +146,16 @@ export function clones(text) {
  * `CouldNotRun` where the check could not run. `say` takes each line but the
  * check's own, which go to the output of this process. A signal that ends the
  * run ends its processes, removes its folder and then ends this process.
+ * `branch` names the branch whose pull request the check judges, as where the
+ * gate runs with `HEAD` on none, and null or its absence leaves it `HEAD`'s.
  *
  * @param {string} top
  * @param {string} base
- * @param {{ inspecting?: boolean, body?: string | null }} options
+ * @param {{ inspecting?: boolean, body?: string | null, branch?: string | null }} options
  * @param {(line: string) => void} say
  * @returns {Promise<0 | 1>}
  */
-export async function recordsCheck(top, base, { inspecting = false, body = null }, say) {
+export async function recordsCheck(top, base, { inspecting = false, body = null, branch = null }, say) {
   const { run, stop } = processes();
   let folder = "";
   try {
@@ -177,7 +179,7 @@ export async function recordsCheck(top, base, { inspecting = false, body = null 
   };
   for (const signal of signals) process.on(signal, cut);
   try {
-    return await judged(run, folder, top, base, { inspecting, body }, say);
+    return await judged(run, folder, top, base, { inspecting, body, branch }, say);
   } finally {
     for (const signal of signals) process.off(signal, cut);
     clear();
@@ -190,11 +192,11 @@ export async function recordsCheck(top, base, { inspecting = false, body = null 
  * @param {string} folder
  * @param {string} cwd
  * @param {string} base
- * @param {{ inspecting: boolean, body: string | null }} options
+ * @param {{ inspecting: boolean, body: string | null, branch: string | null }} options
  * @param {(line: string) => void} say
  * @returns {Promise<0 | 1>}
  */
-async function judged(run, folder, cwd, base, { inspecting, body }, say) {
+async function judged(run, folder, cwd, base, { inspecting, body, branch: given }, say) {
   /** What git answered for `args` in the repository, null where it exited non-zero. */
   const git = async (/** @type {string[]} */ ...args) => {
     const ran = await run("git", args, { cwd });
@@ -205,7 +207,7 @@ async function judged(run, folder, cwd, base, { inspecting, body }, say) {
   const top = (await git("rev-parse", "--show-toplevel"))?.replace(/\n$/u, "");
   if (top === undefined || top !== realpathSync(cwd)) throw new CouldNotRun("The records check runs at the top of a repository's worktree.");
   const head = (await git("rev-parse", "--verify", "--quiet", "HEAD^{commit}"))?.trim();
-  const branch = (await git("symbolic-ref", "--quiet", "--short", "HEAD"))?.trim();
+  const branch = given ?? (await git("symbolic-ref", "--quiet", "--short", "HEAD"))?.trim();
   if (head === undefined) throw new CouldNotRun("HEAD names no commit.");
   if (branch === undefined) throw new CouldNotRun("HEAD stands on no branch, and the check reads the work item from the branch's name.");
   const commit = (await git("rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`))?.trim();
@@ -247,8 +249,8 @@ async function judged(run, folder, cwd, base, { inspecting, body }, say) {
 
   const payload = join(folder, "event.json");
   writeFileSync(payload, JSON.stringify({ pull_request: pull }));
-  // No name of a workflow's run reaches the check but the payload's, its token and its step summary among them.
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GITHUB_"))), GITHUB_EVENT_PATH: payload };
+  // The check reads a branch it is given from the name the job reads it by. No other name of a workflow's run reaches it but the payload's, its token and its step summary among them.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GITHUB_"))), GITHUB_EVENT_PATH: payload, ...(given === null ? {} : { GITHUB_HEAD_REF: given }) };
   const ran = await run("python3", [copy.script, "--baseline", commit, ...(inspecting ? ["--inspecting"] : [])], { cwd, env, shown: true });
   // Python exits with 1 where a script stops at an error too, and says so in this line.
   const stopped = /^Traceback \(most recent call last\):$/mu.test(ran.stderr);

@@ -13,6 +13,7 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stoppedSays } from "../src/daemon/chain/says";
+import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";
 import { TEMPLATE_SAYS } from "../src/daemon/adapters/claude-roles";
 import { moduleChangedSays } from "../src/daemon/inspector-repository";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
@@ -152,7 +153,7 @@ describe("the chain command under the work item's workflow", () => {
     git(on.repo, "merge", "--quiet", "--no-edit", "main");
     const merged = head(on.repo);
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: merged, check: "lint" });
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The check lint failed: the command exited with code 3.\nlint is red\n" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The check lint failed: the command exited with code 3${FAILED_IN_WORKTREE}.\nlint is red\n` });
     expect(head(on.repo)).toBe(merged);
     expect(await on.said(["gate"], { LINT_PASSES: "1" })).toEqual({ recorded: "gate", round: 1, check: "lint", commit: merged });
     const gateFile = join(on.repo, DIRECTORY, "trail/gate.md");

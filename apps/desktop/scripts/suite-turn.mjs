@@ -83,6 +83,40 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {{ 
 }
 
 /**
+ * The layers of `SLOT_LAYERS` of which a run of the launcher runs a file,
+ * each with how many of its files the words select, where vitest reads the
+ * words as `read` (`launcher-words.mjs`), over the test files `files` gives by
+ * layer, as paths from `root`, with the run started in `cwd`. Words that do
+ * not say which files run select every file of the layers they run: words
+ * nothing read, words with no filter, and words that name another root,
+ * configuration or folder of tests. A named project that is no layer selects
+ * every layer. The sort may read more files than vitest runs, and never fewer.
+ */
+function layersRun(/** @type {import("./launcher-words.mjs").WordsRead} */ read, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd) {
+  const { projects } = read;
+  const filters = read.elsewhere ? [] : (read.filters ?? []);
+  const named = projects.some((project) => !(/** @type {readonly string[]} */ (LAYERS).includes(project))) ? [] : projects;
+  const layers = SLOT_LAYERS.filter((layer) => named.length === 0 || named.includes(layer));
+  const noFile = filters.length === 0;
+  const selected = layers.map((layer) => ({ layer, count: files[layer].filter((file) => noFile || filters.some((filter) => selects(filter, file, root, cwd))).length }));
+  return selected.filter(({ count }) => count > 0);
+}
+
+/**
+ * Whether a run of the launcher whose words vitest reads as `read`, started
+ * in `folder` over the test files under `root`, holds a file of the layer
+ * `app` (`layersRun`). It is false where a test file names no layer, which
+ * vitest then names.
+ */
+export function holdsBuiltApp(/** @type {{ read: import("./launcher-words.mjs").WordsRead; root: string; folder: string }} */ { read, root, folder }) {
+  try {
+    return layersRun(read, filesByLayer(root), root, folder).some(({ layer }) => layer === "app");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * How many slots a run of the launcher whose words vitest reads as `read`
  * (`launcher-words.mjs`) asks of a machine of `cores` cores, over the test
  * files `files` gives by layer, as paths from `root`, with the run started in
@@ -90,21 +124,11 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {{ 
  * its filters select, at most the count the configuration runs at once for
  * the layers of those files by `counts`, the tree's counts for `cores` where
  * none are given, the larger where they are of both counts, and at most
- * `cores`. A run whose words do not say which files run selects every file of
- * the layers it runs, so it asks that count: words nothing read, words with
- * no filter, and words that name another root, configuration or folder of
- * tests. A run of `logic` files alone asks none. A named project that is no
- * layer asks the count of every layer. The sort may read more files than
- * vitest runs, and never fewer.
+ * `cores`. A run whose words do not say which files run asks the count of the
+ * layers it runs (`layersRun`). A run of `logic` files alone asks none.
  */
 export function slotsAsked(/** @type {import("./launcher-words.mjs").WordsRead} */ read, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd, /** @type {number} */ cores, /** @type {{ before: number, app: number }} */ counts = countsAtOnce({}, cores)) {
-  const { projects } = read;
-  const filters = read.elsewhere ? [] : (read.filters ?? []);
-  const named = projects.some((project) => !(/** @type {readonly string[]} */ (LAYERS).includes(project))) ? [] : projects;
-  const layers = SLOT_LAYERS.filter((layer) => named.length === 0 || named.includes(layer));
-  const noFile = filters.length === 0;
-  const selected = layers.map((layer) => ({ layer, count: files[layer].filter((file) => noFile || filters.some((filter) => selects(filter, file, root, cwd))).length }));
-  const run = selected.filter(({ count }) => count > 0);
+  const run = layersRun(read, files, root, cwd);
   const total = run.reduce((sum, { count }) => sum + count, 0);
   return Math.min(total, Math.max(0, ...run.map(({ layer }) => atOnce(layer, counts))), cores);
 }
