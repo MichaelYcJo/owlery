@@ -95,6 +95,12 @@ The sentences that stand on this promise. The code's fix makes the first three t
 | `apps/desktop/src/daemon/work-item-writes.ts:16`, "A push refuses none" | The same | "A push refuses no act at its press" |
 | `gaps.md` *Not done*, the first row of phase 4 | False today on two points: an archive that removes the folder is carried out, and the chain's own push does refuse a delete | Delete the row with the fix. If the behaviour stays: "A delete that reads its loss again after a push of Owlery's landed is refused for it, whether the chain or a press pushed. After the chain's push the pull request then opens. The person presses \"Delete\" again. An archive is not refused." |
 
+```aicd
+verdict: fixed 2daa17da4
+answer: The behaviour changed, along the round's direction, in da26b39a5 and 2daa17da4. A delete whose loss has another stamp than the person read reads it once more as it stands without the push that had begun at the press, and goes on where that is the loss the person read. The paste-ready fix was changed in three points. The push is noted with the commit the clone held the remote's branch at before it, and the second read gives git that commit in the branch's place, so a branch the remote held at an older commit is covered. What the delete would lose is judged by the first read, so commits the remote now holds need no force. And the note goes to a removal that deletes the work items as well, read at its press. Only the one remote-tracking branch is read as before the push. A commit made meanwhile, a file changed, a changed file stashed and another branch made each still refuse, each with a case. A stash is no part of the loss by itself: it belongs to the repository and a delete leaves it, so what refuses there is the change that left the worktree. The cases are the seven of the chain's stage and the three of a press titled "(S25)" with a delete in `daemon-open-taken-away.test.ts`: the remote's hook holds the push while the person reads or presses, and the held turn of the repository or the held list of merged pull requests puts the act after the landing. All ten are red with the sources of 64b66ebec, on the delete's answer, `What the delete would remove has changed. Read it again.` Eleven breaks of the fix are red, and none survived. With 2 seconds of sleep around each held step all 35 cases of the file passed. The sentence of `trail/phases/phase-4.md` that a delete reading a loss Owlery's own push has changed "is refused for it" holds no more. What stays refused is in `gaps.md` *Not done*: a press after the pull request opened or the sending failed, and a push that carries marks alone. Cases that drive another program: `apps/desktop/test/daemon-open-taken-away.test.ts` "has a delete carried out whose turn comes once the push", "whose push landed where the remote held an older commit" and "refuses a delete for": the press, and the change after it, stand on the push held in the remote's hook, shown reached by the file the hook writes and by the stage in the lists; the act's turn stands on the push having landed, shown reached by the stage taken off the chain; the last reads on the act's answer, awaited; `apps/desktop/test/daemon-open-taken-away.test.ts` "has a delete carried out that the person read during the push" and "is refused where a delete the person read during the push": the reading stands on the held push, shown reached by the hook's file; the press on the push having landed, shown reached by the wait on the list of merged pull requests, which only follows it; `apps/desktop/test/daemon-open-taken-away.test.ts` "is refused where a delete is pressed while its push runs": the press of the delete stands on the held push, shown reached by the hook's file, and its arrival by the answer to the message sent behind it; the reads on both answers, awaited; none in `apps/desktop/test/work-item-writes.test.ts` and `apps/desktop/test/merge-waits.test.ts`; none in `apps/desktop/test/taken-away.ts`, whose acts are read with the cases above
+location: `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/src/daemon/worktree-loss.ts`, `apps/desktop/src/daemon/work-item-writes.ts`, `apps/desktop/src/daemon/pull-request-send.ts`, `apps/desktop/src/daemon/daemon-repositories.ts`, `apps/desktop/src/daemon/daemon-wiring-work-items.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/gaps.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/changelog.md`
+```
+
 ### 2. The flow in the pull request's body still says that a removal is refused for a release alone
 
 ```aicd
@@ -125,6 +131,12 @@ These lines take the place of the ones with the same names, and `writes` and `be
 
 The line `chain -->|"No"| busy` goes.
 
+```aicd
+verdict: fixed fad5dd136
+answer: The round's lines stand as given, read against the behaviour after finding 1: a delete behind Owlery's own push now ends at the node that says the work item is deleted and names the branch. The branch of a removal's answer needs no node more: the flow has a removal go on where a push is under way.
+location: `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/user-flow.md`
+```
+
 ### 3. No case holds that a merge right after a pull request was found lets the work item go again
 
 ```aicd
@@ -143,6 +155,12 @@ At the end of the case "merges, with no client connected, the cleared pull reque
     expect(await answerTo(late, await ARCHIVE.message(late, a.id))).toEqual({ type: "done", requestId: expect.any(Number) as number });
 ```
 
+```aicd
+verdict: fixed ee55dcb6b
+answer: The assertion stands as given at the end of the case. With `.finally(() => this.writes.over(held.item.id, "watch"))` taken out of the adoption in `daemon-pull-request.ts`, the case is red on that assertion, and it passes with it. Cases that drive another program: `apps/desktop/test/chain-pull-request-merge.test.ts` "merges, with no client connected, the cleared pull request a pane's session opened": the archive stands on the adoption having ended, shown by the merged pull request in the lists and the half second the case waits on purpose after it
+location: `apps/desktop/test/chain-pull-request-merge.test.ts`
+```
+
 ### 4. The routing record names the branch of phase 2, so the pull request's check would judge no review of this part
 
 ```aicd
@@ -156,6 +174,12 @@ Why it matters: the check looks for a routing record that names the branch it ru
 
 ```markdown
 | Branch | fix/2218-owlery-merges-and-opens-only-after-a-look |
+```
+
+```aicd
+verdict: fixed 7c12dd487
+answer: The row names `fix/2218-owlery-merges-and-opens-only-after-a-look`. The plugin's check, run as the round ran it, then read this record, named the four findings that were open, and named the gate record and the inspection that are due.
+location: `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/routing.md:11`
 ```
 
 ## Confirmations
