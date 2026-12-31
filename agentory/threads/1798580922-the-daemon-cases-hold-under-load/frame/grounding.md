@@ -51,7 +51,7 @@ F16 to F21 are of phase 6. Their probes ran in clones of the tree at `d52b956ef`
 | Only the list of declared places in a module of its own | A new reader's row still runs every built-app file | 322 files where eight are enough (F5) |
 | The first reading of the memory made later, or #1670's case with no claim on the memory | A command that ends sooner than the delay has no memory; or the case passes while a person's run shows none | The daemon drops the reading (F6) |
 | #2061's case with no claim on the order | The daemon could commit the change after the answer in one pass and no case would fail | The daemon does promise the order within a pass (F7) |
-| A bound for each wait over a chain that begins anew at each stage | A chain that crawls holds a gate for its whole limit | No such wait came near its bound since the cause went (F2) |
+| A bound for each wait over a chain that begins anew at each stage | A chain that crawls holds a gate for its whole limit | No such wait came near its bound since the cause went (F2). Slowed runs of phase 6 then ran out of some, and *Scope* item 5f took this way for the waits it names |
 | A longer wait in `finding-step-merge.test.ts` | The case waits a minute for the next read of GitHub in each run | The case can keep its own two events apart |
 | A module of its own for the reading of the import graph | Two modules read a module's imports, each by its own rule | `import-closure.mjs` answers for that subject already |
 | A longer limit for `merged-rounds.test.ts` | The search for an id has no longest run, so any limit is passed in time | The search is what grows (F17) |
