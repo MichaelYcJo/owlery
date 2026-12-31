@@ -306,7 +306,7 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     await c.until(() => (latestRelease(c.messages)?.close?.says?.startsWith("A check on the head of the release's pull request #91") === true && c.workItem(w.second.id)?.pullRequest?.heldForPerson === undefined ? true : undefined));
     expect([w.closeMerged(), c.workItem(w.second.id)?.chain ?? null]).toEqual([[], null]);
     w.unset("pending-91");
-    // The hold ends at the tag, and the second's chain begins only then; the case above holds that it is brought up and merged from there.
+    // The hold ends at the tag, and the second's chain begins once it has. That it is brought up and merged from there stands in the case of A2 and A4, and that a merge without its tag ends no hold in the first case.
     const release = await c.until(() => ((c.workItem(w.second.id)?.chain ?? null) !== null ? latestRelease(c.messages) : undefined));
     expect(release).toMatchObject({ state: "closed", close: { pullRequest: { number: 91 }, tagged: true, holdsSince: NOW } });
     expect(w.closeMerged()).toEqual(["merged 91"]);
