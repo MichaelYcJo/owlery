@@ -19,8 +19,9 @@
 // asked for again as the person comes back.
 //
 // What stands after the last step, who has the work now and what it waits for,
-// is read from the lists at each drawing (../shared/path-live) and asks the
-// daemon for nothing, so it changes with each list while the path stays.
+// is read at each drawing from the lists and from the path the strip holds
+// (../shared/path-live) and asks the daemon for nothing, so it changes with
+// each list while the path stays.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathPhase, PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";

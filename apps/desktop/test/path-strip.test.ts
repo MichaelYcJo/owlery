@@ -430,9 +430,17 @@ describe("the path of a work item under its approval line, in the built app", ()
     await keptBack(1);
     await refuse("path", "git failed: no such object");
     await app.until(`document.querySelector("${STRIP} .path-instead")?.textContent === "git failed: no such object"`, "the refusal");
-    await letGo();
     await openView(SHORT);
+    await keptBack(1);
+    // The answer brings the phases of the plan, so the crafter's place is drawn anew, and the keyboard on it stays there.
+    const crafter = `document.querySelector('#view-detail .approval [data-keyboard="stages ${String(SHORT.id)} crafter"]')`;
+    await value(`${crafter}.focus()`);
+    expect(await value(`${crafter}.querySelector(".note").textContent`)).not.toBe("1 phase");
+    await hand("path");
     await app.until(nodesAre(["Plan 1 phase", "Show the total? no answer yet", "Phase 1"]), "the path after it");
+    await app.until(`${crafter}.querySelector(".note").textContent === "1 phase"`, "the phases counted");
+    expect(await value(`document.activeElement === ${crafter}`)).toBe(true);
+    await letGo();
   });
 
   it("draws the path of an archived work item in its preview while the branch stands and says that no record is left once it is gone, and draws nothing for a work item that has no record yet (S8)", async () => {

@@ -1,9 +1,10 @@
 // What stands after the last step of a work item's path: what happens now, who
 // has the work, what it waits for, and its pull request with the checks and
 // the merge. The steps are read from committed records
-// (`protocol-path.ts#WorkPath`) and change with the branch's head. What stands
-// here is read from the work item as the lists carry it, so it changes with
-// each list and asks the daemon for nothing.
+// (`protocol-path.ts#WorkPath`) and change with the branch's head, and so does
+// whether fixes stand that nothing read since (`WorkPath.unverified`). The rest
+// of what stands here is read from the work item as the lists carry it, so it
+// changes with each list and asks the daemon for nothing.
 //
 // The lists' own line says what a work item waits for, by the one row of
 // `line-state.ts#lineState` the daemon sends with it (`WorkItem.state`). A wait
