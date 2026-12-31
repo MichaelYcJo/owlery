@@ -269,6 +269,9 @@ interface Named {
   checkout: { file: string; folder: string } | null;
 }
 
+/** A path from a folder, as the system reads it: a `..` in it is left as written, since after a link it goes up from where the link leads. */
+const pathFrom = (folder: string, path: string): string => (isAbsolute(path) ? path : `${folder}/${path}`);
+
 /** What a listing of a configuration says: what it names, and whether every file of its `sources` is known by its path. */
 function readListing(printed: string, cwd: string, home: string | undefined): Named & { whole: boolean } {
   const names = new Set<string>();
@@ -283,7 +286,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     const end = entry.indexOf("\n");
     const key = end === -1 ? entry : entry.slice(0, end);
     const value = end === -1 ? "" : entry.slice(end + 1);
-    const file = origin.startsWith("file:") ? resolve(cwd, origin.slice("file:".length)) : null;
+    const file = origin.startsWith("file:") ? pathFrom(cwd, origin.slice("file:".length)) : null;
     if (file !== null) files.add(file);
     // Git gives the files of a configuration whose folder holds a `.git` file from the root, and a path from elsewhere is not known to be found again.
     if (origin.startsWith("file:") && !isAbsolute(origin.slice("file:".length))) whole = false;
@@ -296,9 +299,9 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     // Git asks for the branch by the ref that `HEAD` ends at, and the ref `HEAD` names can name another in a file that is not among those looked at.
     if (key.startsWith("includeif.onbranch:")) whole = false;
     // An included file that does not stand gives no line, and one whose condition does not hold gives none either: each counts once it does.
-    if (value.startsWith("~/") && home !== undefined) files.add(join(home, value.slice(2)));
+    if (value.startsWith("~/") && home !== undefined) files.add(pathFrom(cwd, `${home}/${value.slice(2)}`));
     else if (/^[~%:]/u.test(value) || file === null) whole = false;
-    else files.add(resolve(dirname(file), value));
+    else files.add(pathFrom(dirname(file), value));
   }
   return { names: [...names], sources: [...files], byWorktree, programs, checkout, whole };
 }
@@ -430,7 +433,9 @@ function* asksWhich(folder: string, env: NodeJS.ProcessEnv): Steps<boolean> {
  * a configuration beside the shared one, and git's listing for this folder
  * says nothing of another's, nor of what a file includes that is not included
  * here. So each file that holds the word is asked by itself, and one git
- * cannot read says of none.
+ * cannot read says of none. A file is asked once in each folder it is reached
+ * in, whatever path names it, since a `..` in what files include of each other
+ * can make a new path at each turn.
  */
 function* sourcesAt(folder: string, env: NodeJS.ProcessEnv): Steps<string[]> {
   const stands = yield* standsAt(folder);
@@ -438,10 +443,14 @@ function* sourcesAt(folder: string, env: NodeJS.ProcessEnv): Steps<string[]> {
   const common = stands.shares ?? stands.repository?.common ?? join(stands.folder, ".git");
   const entries = join(common, "worktrees");
   const found = new Set([...named.sources, ...[common, ...(yield* take(namesIn(entries))).map((name) => join(entries, name))].map((at) => join(at, "config.worktree"))]);
+  const asked = new Set<string>();
   // A set also gives what is added to it while it is walked.
   for (const file of found) {
     const [text = null] = yield* take(textsOf([file]));
     if (text === null || !/include/iu.test(text)) continue;
+    const stood = JSON.stringify([yield* take(realOf(dirname(file))), yield* take(realOf(file))]);
+    if (asked.has(stood)) continue;
+    asked.add(stood);
     const { wait, now } = configurationOf(folder, own, file);
     const printed = yield* take<string | null>({ wait: (ended) => wait(ended).catch(() => null), now: (limitMs) => orNull(() => now(limitMs)) });
     for (const source of printed === null ? [] : readListing(printed, folder, own.HOME).sources) found.add(source);
@@ -519,7 +528,7 @@ export const includesByWorktree = (folder: string, env: NodeJS.ProcessEnv = proc
 /** Each file that git's configuration comes from in the repository a folder stands in, or in a worktree of it, and each file it would include, as `Named.sources` has them. It throws as `hookEnvironment` does. */
 export const configurationSources = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<string[]> => waited(sourcesAt(folder, env), bounds);
 
-/** The `PATH` by which a program that starts in the folder is found, with each folder it names by a relative path as the one of the main checkout, read with no turn of the event loop. */
+/** The `PATH` by which a program that starts in the folder is found, with each folder it names by a relative path as `git-programs.ts#leadingNowhere` has it, read with no turn of the event loop. */
 export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefined => atOnce(pathOf(folder, env));
 
 /**

@@ -21,7 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, setGitLimit } from "../src/daemon/bounded-git";
 import { PullRequestSubject } from "../src/daemon/daemon-pull-request";
 import { includesByWorktree } from "../src/daemon/git-hooks";
-import { type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
+import { leadingNowhere, type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
 import { pushCommit, remoteBranchHead, runProcess } from "../src/daemon/github";
 import { pushWorkItem } from "../src/daemon/hand-push";
 import { makeSettleWorktree } from "../src/daemon/release-settle-worktree";
@@ -282,6 +282,29 @@ describe("what leads git past the rule", () => {
     expect(on.ran()).toEqual(["main git"]);
     const cli = PullRequestSubject.prototype.githubCli.call({ options: {} } as never, env, on.worktree, "read the pull request");
     expect(cli.gh).toEqual([join(on.repo, "tools/gh")]);
+  });
+
+  it("is no tool of the worktree at a hook of the person's own commit: one of a folder that PATH names by `~/` is the home's, as `bash` reads it, and one of another relative folder the main checkout's (#2207)", async () => {
+    const on = await item();
+    const home = join(on.base, "home");
+    const tool = (folder: string, name: string, who: string): void => {
+      mkdirSync(folder, { recursive: true });
+      standIn(join(folder, name), `echo '${who} ${name}' >> "$OWLERY_CASE_MARKS"`);
+    };
+    tool(join(home, "bin"), "owl-home", "home");
+    tool(join(on.repo, "tools"), "owl-tree", "main");
+    for (const [folder, name] of [["~/bin", "owl-home"], ["tools", "owl-tree"]] as const) tool(join(on.worktree, folder), name, "stage");
+    const commit = hooked(on);
+    standIn(join(on.repo, ".git/hooks/pre-commit"), "exec bash -c 'owl-home && owl-tree'");
+    const env = environment({ HOME: home, PATH: `~/bin:tools:${process.env.PATH ?? ""}` });
+    expect(await commitRunner({ env, hooks: "kept" })(on.worktree, commit)).toMatchObject({ code: 0 });
+    expect(on.ran()).toEqual(["home owl-home", "main owl-tree"]);
+  });
+
+  it("is no folder of the worktree by any name that PATH or GIT_EXEC_PATH gives it, and the home's alone where PATH names it by `~` and HOME is a full path (#2207)", () => {
+    const led = (env: Record<string, string>): NodeJS.ProcessEnv => leadingNowhere(env, "/repo");
+    expect(led({ HOME: "/home/owl", PATH: "~/bin:~:~other/bin:a/~/b::/bin", GIT_EXEC_PATH: "~/core" })).toEqual({ HOME: "/home/owl", PATH: "/home/owl/bin:/home/owl:/repo/~other/bin:/repo/a/~/b:/repo:/bin", GIT_EXEC_PATH: "/repo/~/core" });
+    for (const home of [{}, { HOME: "" }, { HOME: "home" }] as Record<string, string>[]) expect(led({ ...home, PATH: "~/bin:/bin" })).toEqual({ ...home, PATH: "/repo/~/bin:/bin" });
   });
 
   it("is no `du` of the worktree in such a folder, by which the plan of an archive measures the files", async () => {

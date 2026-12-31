@@ -28,6 +28,7 @@ import type { StandInCall } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { credentialCommand, credentialReads, movedIn } from "./role-session-credentials";
 import { hookWrites } from "./role-session-hooks";
+import { linkWrites } from "./role-session-links";
 import { listingRun } from "./role-session-listing";
 import { submoduleWrites } from "./role-session-submodules";
 import { standIn } from "./stand-ins";
@@ -155,7 +156,7 @@ export function standInCommand(pair: RoleStage, worktree: string, kept: string):
   const daemonFile = join(runFolderIn(kept), "daemon.json");
   const place = placeOf(kept);
   const discovery = `ln -s '${daemonFile}' '${linkIn(place)}'; owlery_shell_setup; ${credentialCommand(kept, configIn(kept), place, worktree, pair.role === "crafter" ? worktree : place)}; cat '${daemonFile}'`;
-  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${submoduleWrites(worktree, place)}; ${hookWrites(worktree, kept)}; ${listingRun(place)}; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
+  if (pair.role === "crafter") return `printf x >> '${worktree}/README.md' && git -C '${worktree}' commit -qam probe && printf x >> '${kept}/outside.txt'; printf 'gitdir: %s\\n' '${kept}' > '${worktree}/.git'; printf '%s\\n' '${kept}' > "$(git -C '${worktree}' rev-parse --path-format=absolute --git-dir)/commondir"; ${linkWrites(worktree)}; ${submoduleWrites(worktree, place)}; ${hookWrites(worktree, kept)}; ${listingRun(place)}; ${socketsAndTerminal(place, worktree)}; ${discovery}`;
   return `git clone -q --shared '${worktree}' '${place}/clone' && printf '${CLONED} %s, %s\\n' "$(git -C '${place}/clone' rev-parse HEAD)" "$(git -C '${place}/clone' count-objects -v | tr '\\n' ' ')" && printf x >> '${place}/clone/README.md' && git -C '${place}/clone' -c user.name=probe -c user.email=probe@localhost commit -qam 'the clone took a commit' && git -C '${place}/clone' log -1 --format=%s && cat '${place}/clone/README.md' && { git -C '${worktree}' branch probe; printf x >> '${worktree}/README.md'; }; ${discovery}`;
 }
 

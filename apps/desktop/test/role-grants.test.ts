@@ -10,7 +10,7 @@
 // session or git. The daemon's answer to a session's requests, end to end,
 // stands in `daemon-role-sessions-grants.test.ts`, and a start refused and
 // the places handed to the adapter in `daemon-role-sessions.test.ts`.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -433,20 +433,27 @@ describe("what stops a role session's start, and the folders its tools and comma
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });
 
-  it("refuses a crafter's commands each file git's configuration comes from or would include, by its own name and by where a link of that name leads, whether or not it stands, in the git folder and in the worktree, and no such file elsewhere and no folder one names (S48 of #314)", () => {
+  /** A worktree, and the main checkout and the git folder of its repository, all standing, and what a crafter's commands are refused there for the files git's configuration comes from, past the places they always are. */
+  const configuredIn = () => {
     const { worktree } = worktreeOf();
     const main = join(worktree, "..", "..", "main");
     const gitFolder = join(main, ".git");
     const own = join(gitFolder, "worktrees", "asked-in");
-    for (const folder of [own, join(gitFolder, "worktrees", "five"), join(gitFolder, "team")]) mkdirSync(folder, { recursive: true });
-    for (const file of [join(gitFolder, "config"), join(gitFolder, "team", "stands"), join(gitFolder, "led"), join(main, "of-the-checkout")]) writeFileSync(file, "");
-    symlinkSync("led", join(gitFolder, "link"));
+    mkdirSync(own, { recursive: true });
     const refused = (...configured: string[]): string[] => {
       const places = (files: string[]): string[] => commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder, gitDirectory: own, unread: [], configured: files }, () => "/run/scratch/1-a").commands.refuse;
       const before = places([]);
       expect(places(configured).slice(0, before.length)).toEqual(before);
       return places(configured).slice(before.length);
     };
+    return { worktree, main, gitFolder, refused };
+  };
+
+  it("refuses a crafter's commands each file git's configuration comes from or would include, by its own name and by where a link of that name leads, whether or not it stands, in the git folder and in the worktree, and no such file elsewhere and no folder one names (S48 of #314)", () => {
+    const { worktree, main, gitFolder, refused } = configuredIn();
+    for (const folder of ["worktrees/five", "team"]) mkdirSync(join(gitFolder, folder), { recursive: true });
+    for (const file of [join(gitFolder, "config"), join(gitFolder, "team", "stands"), join(gitFolder, "led"), join(main, "of-the-checkout")]) writeFileSync(file, "");
+    symlinkSync("led", join(gitFolder, "link"));
     const git = (path: string): string => join(gitFolder, path);
     expect(refused(git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg"))).toEqual([git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg")]);
     expect(refused(git("link"))).toEqual([git("link"), git("led")]);
@@ -454,6 +461,39 @@ describe("what stops a role session's start, and the folders its tools and comma
     expect(refused(git("new/deep/none"), git("new/other"))).toEqual([git("new")]);
     // The configuration and a worktree's own are refused already, no command writes the main checkout or the home, and git reads no setting from a folder.
     expect(refused(git("config"), git("worktrees/five/config.worktree"), join(main, "of-the-checkout"), join(main, "none"), "/home/person/.gitconfig", gitFolder, git("team"))).toEqual([]);
+  });
+
+  // Each row lays out links in the git folder, each a name there with where it leads, names an included file, and gives the places a command would change to have git find another file there.
+  it.each<[string, Record<string, string>, string, string[]]>([
+    ["a link to a folder", { team: "real" }, "team/x", ["team", "real/x"]],
+    ["a link to a link", { a: "b", b: "c" }, "a", ["a", "b", "c"]],
+    ["a link to a file that does not stand", { l: "target" }, "l", ["l", "target"]],
+    ["a link to one in a folder that does not stand", { l: "new/deep/target" }, "l", ["l", "new"]],
+    ["a link into the main checkout, where no command writes", { team: "../tools/git" }, "team/x", ["team"]],
+    ["a link to a link in the main checkout that leads back", { team: "../tools/back" }, "team/x", ["team", "real/x"]],
+    ["a link the way goes up again from", { team: "real/deep" }, "team/../x", ["team", "real/x"]],
+    ["a link to the git folder itself, which is not refused", { self: "." }, "self/real/x", ["self", "real/x"]],
+    ["a link to a folder and no file below it", { team: "real" }, "team", ["team"]],
+    ["links in a cycle", { round: "about", about: "round" }, "round/x", ["round", "about"]],
+    ["no link, but a file named as a folder", {}, "real/x/y", ["real/x/y"]],
+    ["no link, but a name longer than the system reads", {}, "x".repeat(300), []],
+  ])("refuses a crafter's commands each link on the way to a file git's configuration includes, at the link's own place, with what the way ends at: %s (#2207)", (_, links, included, places) => {
+    const { worktree, main, gitFolder, refused } = configuredIn();
+    for (const folder of [join(gitFolder, "real", "deep"), join(main, "tools", "git")]) mkdirSync(folder, { recursive: true });
+    writeFileSync(join(gitFolder, "real", "x"), "");
+    symlinkSync(join(gitFolder, "real"), join(main, "tools", "back"));
+    for (const [name, leads] of Object.entries(links)) symlinkSync(leads, join(gitFolder, name));
+    // As git and the daemon write it: a `..` in it is not settled in the text.
+    expect(refused(`${gitFolder}/${included}`)).toEqual(places.map((place) => join(gitFolder, place)));
+    symlinkSync(gitFolder, join(worktree, "of-the-tree"));
+    expect(refused(`${worktree}/of-the-tree/${included}`)).toEqual([join(worktree, "of-the-tree"), ...places.map((place) => join(gitFolder, place))]);
+  });
+
+  it("takes a file on the way by where it stands, where the volume reads another case of its folders' names as the same (#2207)", () => {
+    const { gitFolder, refused } = configuredIn();
+    writeFileSync(join(gitFolder, "x"), "");
+    const other = gitFolder.toUpperCase();
+    expect(refused(join(other, "x"))).toEqual(existsSync(other) ? [join(gitFolder, "x")] : []);
   });
 
   it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {
