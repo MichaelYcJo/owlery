@@ -1,5 +1,8 @@
 // Which release writes are under way and which repositories a person is
-// removing, a subject of the daemon (#2194): the two exclude each other. A
+// removing, a subject of the daemon (#2194): the two exclude each other. The
+// writes are those of a release's opening, of issues it takes on, of its
+// settle and of its close. The publish of a draft release is none of them,
+// since it is the person's own press (`daemon-publish-draft.ts`). A
 // write of a release starts only while the daemon keeps the repository and no
 // removal of it has begun, which is looked at with nothing awaited between the
 // look and the start (`stands`, and `github.ts#GitHubCli.starts` for a `git`
