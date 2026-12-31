@@ -13,6 +13,7 @@ import { basename, isAbsolute } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { RecordsPlace, Repository } from "../shared/protocol-repository";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
+import { type AnsweredMeanwhile, answeredSays } from "./answered-meanwhile";
 import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { DraftsSubject } from "./daemon-drafts";
@@ -52,6 +53,8 @@ export interface RepositoriesOptions {
 
 /** The state of the daemon the repositories read and write that other subjects share, and the acts of other subjects they call, each by name. */
 export interface RepositoriesUses {
+  /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
+  answered: Pick<AnsweredMeanwhile, "since">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** What was last read of each work item's branch, by the work item's id: the head it was read at among it. */
@@ -103,6 +106,7 @@ export class RepositoriesSubject {
   private readonly repositoryChains = new Map<number, { owl: boolean }>();
   private readonly store: RepositoriesUses["store"];
   private readonly branches: RepositoriesUses["branches"];
+  private readonly answered: RepositoriesUses["answered"];
   private readonly archiving: RepositoriesUses["archiving"];
   private readonly deleting: RepositoriesUses["deleting"];
   private readonly removing: RepositoriesUses["removing"];
@@ -128,6 +132,7 @@ export class RepositoriesSubject {
   constructor(private readonly options: RepositoriesOptions, uses: RepositoriesUses) {
     this.store = uses.store;
     this.branches = uses.branches;
+    this.answered = uses.answered;
     this.archiving = uses.archiving;
     this.deleting = uses.deleting;
     this.removing = uses.removing;
@@ -219,8 +224,14 @@ export class RepositoriesSubject {
     void set();
   }
 
-  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. From the press to its end no write of a release's opening, take-on of issues, settle or close starts for the repository, and one pressed while a release's merge or tag is under way is refused at once, before any session ends (`release-removal.ts`, #2194). Its answer names each release that has not closed, with what is left of it and what the person does. */
+  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. From the press to its end no write of a release's opening, take-on of issues, settle or close starts for the repository, and one pressed while a release's merge or tag is under way is refused at once, before any session ends (`release-removal.ts`, #2194). One of a work item the person archived or restored since the press is refused at it. Its answer names each release that has not closed, with what is left of it and what the person does. */
   removeRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "removeRepository" }>): void {
+    const meanwhile = this.answered.since();
+    // Why the removal leaves a work item: the person archived or restored it since the press (`answered-meanwhile.ts`).
+    const leaves = (id: number): string | null => {
+      const was = meanwhile(id);
+      return was === null ? null : answeredSays(was, "the removal of its repository", "it was kept, and so was the repository");
+    };
     // How many of the repository's work items this removal deleted from disk before it ended, as it was asked or at a refusal.
     let deleted = 0;
     // Whether this removal held the repository's work items, as being deleted or as being removed.
@@ -244,11 +255,19 @@ export class RepositoriesSubject {
         // Every work item that leaves the lists is one the person read by name.
         if ([...ids].some((id) => !workItems.includes(id))) throw new Error("A work item was added since you looked. Read it again.");
         if (chosen === undefined) {
+          const left = (): void => {
+            for (const { id, title } of items) {
+              const why = leaves(id);
+              if (why !== null) throw new Error(`${title}: ${why}`);
+            }
+          };
+          left();
           // Held before the first session ends, so nothing starts in one of them while the removal waits for the others to end.
           for (const id of ids) this.removing.add(id);
           begun = true;
           try {
             await this.endSessions(ids, running, "ended when a removal of its repository began", "A session did not end in time, so nothing was removed. Try again.");
+            left();
           } finally {
             for (const id of ids) this.removing.delete(id);
           }
@@ -262,7 +281,11 @@ export class RepositoriesSubject {
           if (archived) throw new Error(this.archivingSays(archived.id));
           // Every running session is one the person was told of, before the first delete ends any.
           this.runningTold(ids, running);
-          const asked = (id: number): Promise<void> => this.deleteAsked(id, chosen.stamps[id] as string, chosen.force);
+          const asked = async (id: number): Promise<void> => {
+            await this.deleteAsked(id, chosen.stamps[id] as string, chosen.force);
+            const why = leaves(id);
+            if (why !== null) throw new Error(why);
+          };
           // Each work item is held once what is under way in its worktree has ended and its loss allows the delete, up to the first that is refused: that one and the ones after it are never held, so the removal stops no chain of theirs. The ones before it are deleted, and nothing starts in one of them while another's delete is under way.
           const holds: number[] = [];
           for (const { id } of items) {

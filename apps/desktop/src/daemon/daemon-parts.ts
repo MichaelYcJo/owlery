@@ -52,6 +52,7 @@ import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseRemovals } from "./release-removal";
+import type { AnsweredMeanwhile } from "./answered-meanwhile";
 import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
@@ -176,6 +177,8 @@ export interface DaemonParts {
   releases: ReleasesSubject;
   /** Which release writes are under way and which repositories are being removed, which exclude each other. */
   releaseRemovals: ReleaseRemovals;
+  /** What the person was answered of a work item while another act on it waited. */
+  answered: AnsweredMeanwhile;
   /** The follow of each open release's milestone: when the daemon reads its issues through the person's `gh` while a client is connected, and what it holds of what it read. */
   releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */

@@ -199,6 +199,18 @@ describe("repositories", () => {
     expect([existsSync(first.worktree), existsSync(second.worktree)]).toEqual([false, true]);
   });
 
+  it("keeps the repository where a removal that keeps the work items on disk waited for a pane, and the person archived another work item meanwhile (#2198, round 5)", async () => {
+    const { d, c, first, second, removal } = await two(true);
+    c.send({ ...removal, delete: undefined });
+    await paneSaid(c, first.pane, "hung up");
+    c.send({ type: "archiveWorkItem", requestId: 9, id: second.id, running: { panes: [second.pane], headless: [] } });
+    c.send({ type: "input", id: second.pane, data: "go\ngo\n" });
+    expect(await c.message("done", (m) => m.requestId === 9)).toEqual({ type: "done", requestId: 9 });
+    c.send({ type: "input", id: first.pane, data: "go\ngo\n" });
+    expect(await c.message("error", (m) => m.requestId === 7)).toEqual({ type: "error", requestId: 7, message: "Second: The work item was archived since you asked for the removal of its repository, so it was kept, and so was the repository." });
+    expect(d["parts"].store.repository(1)?.workItems.map(({ id }) => id)).toEqual([first.id, second.id]);
+  });
+
   it("deletes none of the work items where a session the person was not told of started in one of them while the removal waited (#2198, round 4)", async () => {
     const { d, c, first, second, removal, startsIn } = await two(true);
     let ends = (): void => {};

@@ -156,6 +156,17 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([existsSync(workItem.worktree), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, expect.any(Number)]);
   });
 
+  it("archives nothing where the person archived the work item with its folder kept and restored it while the archive waited for their push (#2198, round 5)", async () => {
+    const { c, daemon: d, workItem, release } = await pushing();
+    c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 3);
+    c.send({ type: "restoreWorkItem", requestId: 4, id: workItem.id });
+    await c.message("done", (m) => m.requestId === 4);
+    release();
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "The work item was restored since you asked for its archive, so nothing was archived." });
+    expect([existsSync(workItem.worktree), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, null]);
+  });
+
   it("archives nothing where the daemon closes while the archive waits for the person's push, and the log says so (#2198 S10)", async () => {
     const said = logged();
     const { daemon: d, runDir, workItem, waits } = await pushing({ commitCloseWaitMs: 100 });

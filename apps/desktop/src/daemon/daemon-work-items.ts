@@ -24,6 +24,7 @@ import type { Running } from "../shared/protocol-sessions";
 import { type CameBack, type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
 import { type BranchOwed, makeBranch } from "./branch-making";
 import { renameBranch } from "./branch-rename";
+import { type AnsweredMeanwhile, answeredSays } from "./answered-meanwhile";
 import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
@@ -122,6 +123,8 @@ export interface WorkItemsOptions {
 
 /** The state of the daemon the work items read and write that other subjects share, and the acts of other subjects they call, each by name. */
 export interface WorkItemsUses {
+  /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
+  answered: Pick<AnsweredMeanwhile, "since" | "drop">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, which a pane's stage that ended gets one entry of. */
@@ -229,6 +232,7 @@ export class WorkItemsSubject {
   private readonly times: WorkItemsUses["times"];
   private readonly chains: WorkItemsUses["chains"];
   private readonly isClosed: WorkItemsUses["isClosed"];
+  private readonly answered: WorkItemsUses["answered"];
   private readonly accountsSubject: WorkItemsUses["accountsSubject"];
   private readonly machine: WorkItemsUses["machine"];
   private readonly roleSessions: WorkItemsUses["roleSessions"];
@@ -278,6 +282,7 @@ export class WorkItemsSubject {
     this.times = uses.times;
     this.chains = uses.chains;
     this.isClosed = uses.isClosed;
+    this.answered = uses.answered;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
     this.roleSessions = uses.roleSessions;
@@ -461,8 +466,9 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
+    const meanwhile = this.answered.since();
     const remove = async (): Promise<void> => {
       let begun = false;
       try {
@@ -471,6 +477,8 @@ export class WorkItemsSubject {
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
         await this.deleteAsked(id, stamp, force);
+        const was = meanwhile(id);
+        if (was !== null) throw new Error(answeredSays(was, "its delete", "nothing was deleted"));
         this.deleting.add(id);
         begun = true;
         let said: string | null;
@@ -546,6 +554,7 @@ export class WorkItemsSubject {
     this.heavyReads.drop(ids);
     this.record.flushTimes();
     this.comments.drop(ids);
+    this.answered.drop(ids);
     this.unsavedEdits.letGo(ids);
   }
 

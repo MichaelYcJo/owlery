@@ -306,6 +306,82 @@ describe("what a person sets on a work item", () => {
     expect([existsSync(workItem.worktree), git(made.repo, "branch", "--list", "owlery/*").trim(), d["parts"].store.workItem(workItem.id)]).toEqual([false, "", undefined]);
   });
 
+  describe("what the person was answered while an act on the work item waited (#2198, round 5)", () => {
+    const answer = (c: Awaited<ReturnType<typeof committing>>["c"], requestId: number) => c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    const ARCHIVE = { type: "archiveWorkItem", running: NONE_RUNNING };
+    const RESTORE = { type: "restoreWorkItem" };
+    const removes = (id: number, stamp: string) => ({ type: "removeRepository", id: 1, workItems: [id], running: NONE_RUNNING, delete: { stamps: { [id]: stamp }, force: true } });
+    const DELETE = { act: "a delete", sends: (id: number, stamp: string) => deletes(0, id, stamp), says: (what: string) => `The work item was ${what} since you asked for its delete, so nothing was deleted.` };
+    const REMOVAL = { act: "a removal of the repository that deletes it", sends: removes, says: (what: string) => `First name: The work item was ${what} since you asked for the removal of its repository, so it was kept, and so was the repository.` };
+    it.each([
+      { ...DELETE, after: "an archive that keeps the folder", before: [], meanwhile: [ARCHIVE], what: "archived" },
+      { ...DELETE, after: "an archive and its restore", before: [], meanwhile: [ARCHIVE, RESTORE], what: "restored" },
+      { ...DELETE, after: "the restore of a work item archived before", before: [ARCHIVE], meanwhile: [RESTORE], what: "restored" },
+      { ...REMOVAL, after: "an archive that keeps the folder", before: [], meanwhile: [ARCHIVE], what: "archived" },
+      { ...REMOVAL, after: "the restore of a work item archived before", before: [ARCHIVE], meanwhile: [RESTORE], what: "restored" },
+    ])("is not undone by $act: it is refused after $after, with the folder, the branch and the repository kept", async ({ sends, says, before, meanwhile, what }) => {
+      const { c, daemon: d, made, workItem, ends } = await committing();
+      for (const [index, act] of before.entries()) {
+        c.send({ ...act, requestId: 10 + index, id: workItem.id });
+        expect(await answer(c, 10 + index)).toEqual({ type: "done", requestId: 10 + index });
+      }
+      const { stamp } = await lossOf(c, workItem.id);
+      expect(await sentBehind(d, c, workItem.worktree, { ...sends(workItem.id, stamp), requestId: 2 })).toBe("waits");
+      for (const [index, act] of meanwhile.entries()) {
+        c.send({ ...act, requestId: 20 + index, id: workItem.id });
+        expect(await answer(c, 20 + index)).toEqual({ type: "done", requestId: 20 + index });
+      }
+      ends(1);
+      expect(await answer(c, 2)).toEqual({ type: "error", requestId: 2, message: says(what) });
+      expect([existsSync(workItem.worktree), git(made.repo, "branch", "--list", "--format=%(refname:short)", "owlery/*").trim(), d["parts"].store.repository(1)?.id, d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, branchOf(workItem), 1, what === "archived" ? expect.any(Number) : null]);
+    });
+
+    it("is not undone by a removal of the repository that keeps the work items on disk and waited behind another change", async () => {
+      const { c, daemon: d, workItem, ends } = await committing();
+      expect(await sentBehind(d, c, workItem.worktree, deletes(2, workItem.id, (await lossOf(c, workItem.id)).stamp))).toBe("waits");
+      c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [workItem.id], running: NONE_RUNNING });
+      c.send({ ...ARCHIVE, requestId: 20, id: workItem.id });
+      expect(await answer(c, 20)).toEqual({ type: "done", requestId: 20 });
+      ends(1);
+      expect([await answer(c, 2), await answer(c, 3)]).toEqual([{ type: "error", requestId: 2, message: DELETE.says("archived") }, { type: "error", requestId: 3, message: REMOVAL.says("archived") }]);
+      expect(d["parts"].store.repository(1)?.workItems.map(({ id }) => id)).toEqual([workItem.id]);
+    });
+
+    it("lets a delete of a work item archived before the press go on", async () => {
+      const { c, daemon: d, workItem, ends } = await committing();
+      c.send({ ...ARCHIVE, requestId: 10, id: workItem.id });
+      await answer(c, 10);
+      expect(await sentBehind(d, c, workItem.worktree, deletes(2, workItem.id, (await lossOf(c, workItem.id)).stamp))).toBe("waits");
+      ends(1);
+      expect(await answer(c, 2)).toEqual({ type: "done", requestId: 2 });
+      expect(existsSync(workItem.worktree)).toBe(false);
+    });
+
+    it("is no restore that a delete which already holds the work item would undo: that restore is refused", async () => {
+      const { c, daemon: d, workItem, ends } = await committing();
+      ends(1);
+      await answer(c, 1);
+      c.send({ ...ARCHIVE, requestId: 10, id: workItem.id });
+      await answer(c, 10);
+      const { stamp } = await lossOf(c, workItem.id);
+      // What the delete waits for once it holds the work item: its last turn of the worktree.
+      const { word } = d["parts"];
+      const onWorkItem = word.onWorkItem.bind(word);
+      let goes = (): void => {};
+      const last = new Promise<void>((resolve) => { goes = resolve; });
+      word.onWorkItem = async (worktree, late, holdsWords, act) => {
+        if (holdsWords) await last;
+        return onWorkItem(worktree, late, holdsWords, act);
+      };
+      c.send(deletes(2, workItem.id, stamp));
+      await until(() => (d["deleting"].has(workItem.id) ? true : undefined), "the delete, which holds the work item");
+      c.send({ ...RESTORE, requestId: 20, id: workItem.id });
+      expect(await answer(c, 20)).toEqual({ type: "error", requestId: 20, message: `work item ${String(workItem.id)} is being deleted` });
+      goes();
+      expect(await answer(c, 2)).toEqual({ type: "done", requestId: 2 });
+    });
+  });
+
   it("deletes nothing where the daemon closes while the delete waits for the person's commit, and the log says so (#2198 S10)", async () => {
     const said = logged();
     const { c, daemon: d, made, workItem } = await committing({ commitCloseWaitMs: 100 });
