@@ -27,11 +27,11 @@ describe("idleMergePatterns", () => {
 });
 
 describe("idleMergesSay", () => {
-  const TAIL = "Such a pattern can stay for a branch still to come, or for one on GitHub that this clone has not fetched. It keeps Owlery from merging a work item's pull request into each branch it matches, from the moment that branch stands. If you meant a branch whose name it does not match, it does not keep Owlery from merging there.";
+  const tail = (it: string): string => `If you mistyped ${it}, it does not stop Owlery from merging a work item's pull request into the branch you meant to keep. If ${it} matches a branch still to come, or a branch on GitHub that this clone has not fetched, leave it: Owlery merges no work item's pull request into that branch.`;
 
-  it("names each pattern between quotation marks, and says that it can stay for a branch the clone does not know, that it holds each branch it matches once that stands, and what it does not hold; and says nothing of none (S14, S15)", () => {
-    expect(idleMergesSay(["relase/*"])).toBe(`No branch of this clone matches this pattern of "Branches you merge" now:\n"relase/*"\n${TAIL}`);
-    expect(idleMergesSay(["relase/*", "release/2.*"])).toBe(`No branch of this clone matches these patterns of "Branches you merge" now:\n"relase/*"\n"release/2.*"\n${TAIL}`);
+  it("names each pattern between quotation marks, says what a mistyped one lets through before it says to leave one for a branch the clone does not know, and says nothing of none (S14, S15)", () => {
+    expect(idleMergesSay(["relase/*"])).toBe(`No branch of this clone matches this pattern of "Branches you merge" now:\n"relase/*"\n${tail("it")}`);
+    expect(idleMergesSay(["relase/*", "release/2.*"])).toBe(`No branch of this clone matches these patterns of "Branches you merge" now:\n"relase/*"\n"release/2.*"\n${tail("one")}`);
     expect(idleMergesSay([])).toBeUndefined();
   });
 });
