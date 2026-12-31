@@ -44,15 +44,17 @@ function isBefore(/** @type {HolderLine} */ one, /** @type {HolderLine} */ other
  * again and settles at once, until a port that gave no line gives one. Each
  * time it has read the line and runs stand before this one it hands their
  * lines to `waits`, the one that is next first, with whether every place that
- * is held could be asked, and leaves the line where that
- * gives true, since the run no longer waits then. Once the run has left the
- * line, `first` settles and asks no place any more. The line this run writes
- * says that it asks `asked` slots. Where a place cannot be bound for a reason other than a
- * holder and none could be bound, it hands `refused` the port and the code,
- * and the run goes on with no place. A port that gives no line within `lineWaitMs`, or
- * the line of a run that waits for another turn, is no run of the line, and a
- * port that gave no line is waited for once: its connection stays, and the
- * port is asked again once a line came on it, as the line is read next. Of the
+ * is held could be asked. A run that has no place yet tries for none any more
+ * where `waits` gives true. Once the run has left the line, `first` settles
+ * and asks no place any more. `before` gives the lines of the runs that stand
+ * before this one, or null while it does not know them all. The line this run
+ * writes says that it asks `asked` slots. Where a place cannot be bound for a
+ * reason other than a holder and none could be bound, it hands `refused` the
+ * port and the code, and the run goes on with no place. A port that gives no
+ * line within `lineWaitMs`, or the line of a run that waits for another turn,
+ * is no run of the line, and a port that gave no line is waited for once: its
+ * connection stays, and the port is asked again once a line came on it, as the
+ * line is read next. Of the
  * runs that stand before this one the nearest alone is asked again, every
  * `readAgainMs`, and is passed where it gives no line within `lineWaitMs`.
  * Once it is passed or leaves, the next one is the nearest and is asked at
@@ -198,7 +200,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
         // Once none of them is left.
         allDue();
         askIn = readAgainMs;
-        if (await waits(lines(), isRead)) leave();
+        await waits(lines(), isRead);
       }
       const nearest = inOrder().at(-1);
       if (nearest === undefined) continue;

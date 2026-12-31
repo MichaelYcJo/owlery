@@ -37,9 +37,8 @@ export function mayAskAll(/** @type {HolderLine} */ line, /** @type {number} */ 
  * since it waits for those in any case. Then it keeps the slots of the runs
  * that hold the fewest, which are the runs of few files, the one that began
  * first before the others, so it does not wait for a wide run it can do
- * without. Then it keeps free ones, which a later run can start on at once
- * where it names them, and a slot whose holder gave no line only where the
- * others are too few.
+ * without. Free ones come after those, since a later run can start at once on
+ * one that it names, and a slot whose holder gave no line comes last.
  *
  * A run that asks one slot names none. It keeps no free slot from anybody
  * while it waits, and takes the first that frees, so a run that took that one
