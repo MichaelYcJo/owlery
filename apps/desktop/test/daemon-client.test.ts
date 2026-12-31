@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery";
 import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
+import { DaemonStands } from "../src/main/held-daemon";
 import { alive } from "./built-app";
 import { asDaemonScript } from "./held-daemon-process";
 import { recordReading } from "./recorded-times";
@@ -46,12 +47,12 @@ afterEach(() => {
 });
 
 /** Calls `ensureDaemon`, and gives what it rejected with, whether that was a `DaemonEnded`, and how long it took. */
-async function refusal(runDir: string, daemonScript: string, timeoutMs?: number, notifier?: string): Promise<{ message: string; ended: boolean; ms: number }> {
+async function refusal(runDir: string, daemonScript: string, timeoutMs?: number, notifier?: string): Promise<{ message: string; ended: boolean; names: number | undefined; ms: number }> {
   const started = Date.now();
   try {
     await ensureDaemon(runDir, daemonScript, timeoutMs, notifier);
   } catch (error) {
-    return { message: (error as Error).message, ended: error instanceof DaemonEnded, ms: Date.now() - started };
+    return { message: (error as Error).message, ended: error instanceof DaemonEnded, names: error instanceof DaemonStands ? error.pid : undefined, ms: Date.now() - started };
   }
   throw new Error("ensureDaemon resolved");
 }
@@ -238,8 +239,9 @@ describe("ensureDaemon on a run folder another daemon holds", () => {
     const dir = scratch();
     const holder = await silentHolder(dir, unnamed ? { OWLERY_HOLDER_UNNAMED: "1" } : {});
     const waitMs = 1500;
-    const { message, ended, ms } = await refusal(dir, holds(dir), waitMs);
+    const { message, ended, names, ms } = await refusal(dir, holds(dir), waitMs);
     expect(message).toBe(silentIn(dir, unnamed ? undefined : holder));
+    expect(names).toBe(unnamed ? undefined : holder);
     expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);
     expect(alive(holder)).toBe(true);

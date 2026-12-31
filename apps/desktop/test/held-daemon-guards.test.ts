@@ -174,9 +174,10 @@ describe("whom the end at a person's press signals", () => {
     const { pid } = await heldDaemon(dir);
     const from = performance.now();
     const child = { pid: 4_000_001, parent: pid, leads: false, name: "sleep", deletes: false };
-    await expect(endHeldDaemon(dir, pid, 100, () => Promise.resolve([child, { ...child, pid: 4_000_002, name: "git", deletes: true }]))).rejects.toThrow(
-      new Error(`Owlery ended its background process, process ${String(pid)}, but macOS still holds it. That comes of a disk or a network folder that does not answer. Eject or disconnect that one, or restart the Mac, and the process is gone.`),
-    );
+    await expect(endHeldDaemon(dir, pid, 100, () => Promise.resolve([child, { ...child, pid: 4_000_002, name: "git", deletes: true }]))).rejects.toMatchObject({
+      message: `Owlery ended its background process, process ${String(pid)}, but macOS still holds it. That comes of a disk or a network folder that does not answer. Eject or disconnect that one, or restart the Mac, and the process is gone.`,
+      pid,
+    });
     expect(performance.now() - from).toBeGreaterThanOrEqual(leastSpan(KILLED_MS));
     expect(sent).toEqual([[pid, "SIGKILL"], [child.pid, "SIGHUP"], [child.pid, "SIGTERM"], [child.pid, "SIGKILL"]]);
   });

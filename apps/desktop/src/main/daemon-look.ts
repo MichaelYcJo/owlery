@@ -3,28 +3,25 @@
 // The page's load can stop a daemon of another build and starts one where none
 // answers (./daemon-control). A look does neither: it reads which daemon the
 // run folder names and whether that process exists, and sends it nothing, so
-// it is asked again and again beside a daemon that is slow or held. The reads
-// are passed in, and the module imports nothing of Electron, so the cases run
-// without the app.
+// it is asked again and again beside a daemon that is slow or held. The module
+// imports nothing of Electron, so the cases run without the app.
+import { type Discovery, readDiscovery } from "../daemon/discovery";
+import { holderOf } from "../daemon/run-folder-hold";
 import { silentBehindDialog } from "../shared/daemon-held";
 import type { DaemonConnection, DaemonFailure } from "../shared/ipc";
-import { Quitting } from "./daemon-control";
-import { DaemonHeld, DaemonStands } from "./held-daemon";
+import { type DaemonControl, Quitting } from "./daemon-control";
+import { DaemonHeld, DaemonStands, exists as processExists } from "./held-daemon";
 
 /** What a look reads. */
-export interface DaemonLookReads<Named extends { pid: number }> {
-  /** Whether an end of the daemon that a person asked for is under way (./daemon-control, `ending`). */
-  ending(): boolean;
-  /** Why the last complete quit did not quit the app (./daemon-control, `unquit`). */
-  unquit(): Error | undefined;
-  /** The daemon the run folder's `daemon.json` names, whether or not it runs. */
-  named(): Named | undefined;
-  /** The process the run folder's `daemon.lock` names, which a daemon writes at the begin of its start, long before its `daemon.json`. */
-  holder(): number | undefined;
-  /** Whether a process with this id exists. */
-  exists(pid: number): boolean;
+export interface DaemonLookOptions {
+  /** The run folder, whose `daemon.json` names the daemon to reach. */
+  runDir: string;
+  /** How the ends of the daemon stand that a person asked for. */
+  control: Pick<DaemonControl<unknown>, "ending" | "unquit">;
   /** How the page reaches a daemon. */
-  reach(named: Named): DaemonConnection;
+  reach(named: Discovery): DaemonConnection;
+  /** Whether a process with this id exists, which a case stands in for. */
+  exists?(pid: number): boolean;
 }
 
 /** The two calls of the main process's channels. */
@@ -38,7 +35,7 @@ export interface DaemonLook {
 /** What the window says where the process its sentence named has ended and no other took its place. */
 const endedSays = (pid: number): string => `Owlery's background process, process ${String(pid)}, has ended. Quit Owlery and open it again to start a new one.`;
 
-export function daemonLook<Named extends { pid: number }>(reads: DaemonLookReads<Named>): DaemonLook {
+export function daemonLook({ runDir, control, reach, exists = processExists }: DaemonLookOptions): DaemonLook {
   // The page was refused by a complete quit, and waits to hear how that ended.
   let refused = false;
   // The process the last sentence named.
@@ -51,19 +48,19 @@ export function daemonLook<Named extends { pid: number }>(reads: DaemonLookReads
     },
     again() {
       // A quit that ends well ends the page with the app. After a restart the page that asked for it loads again.
-      if (reads.ending()) return null;
-      const unquit = refused ? reads.unquit() : undefined;
+      if (control.ending()) return null;
+      const unquit = refused ? control.unquit() : undefined;
       if (unquit !== undefined) {
         [refused, told] = [false, pidOf(unquit)];
         return { error: unquit instanceof DaemonHeld ? silentBehindDialog("quit", unquit.pid) : unquit.message };
       }
-      const named = reads.named();
-      if (named !== undefined && reads.exists(named.pid)) return reads.reach(named);
-      if (told === undefined || reads.exists(told)) return null;
+      const named = readDiscovery(runDir);
+      if (named !== undefined && exists(named.pid)) return reach(named);
+      if (told === undefined || exists(told)) return null;
       const ended = told;
-      const next = reads.holder();
-      // A daemon that took the folder since writes `daemon.json` once it listens.
-      told = next !== undefined && next !== ended && reads.exists(next) ? next : undefined;
+      // A daemon that took the folder since names itself in `daemon.lock` at once, and in `daemon.json` once it listens.
+      const next = holderOf(runDir);
+      told = next !== undefined && next !== ended && exists(next) ? next : undefined;
       return told === undefined ? { error: endedSays(ended) } : null;
     },
   };

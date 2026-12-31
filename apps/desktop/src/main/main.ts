@@ -11,13 +11,12 @@ import { closeHides, quitsWithLastWindow, showInBackground, standPastDisplays, t
 import { chooseClipboard, pastedImage } from "./clipboard";
 import { type Discovery, readDiscovery, readyOf } from "../daemon/discovery";
 import { takeNotifierText } from "../daemon/notifier";
-import { holderOf } from "../daemon/run-folder-hold";
 import { STOP_WAIT_MS, answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { findOrStart, startedInside } from "./daemon-files";
 import { daemonLook } from "./daemon-look";
 import { dockImage } from "./dock-image";
-import { endHeldDaemon, exists } from "./held-daemon";
+import { endHeldDaemon } from "./held-daemon";
 import { readCreateChoice, writeCreateChoice } from "./create-choice";
 import { readEditor, writeEditor } from "./editor";
 import { chooseOpener, openLink, takeOpener } from "./links";
@@ -167,7 +166,7 @@ const control = daemonControl({
 // How the page reaches a daemon. The script is read at each request, so a build made while the app runs is the one compared.
 const reach = (found: Discovery): DaemonConnection => ({ url: `ws://127.0.0.1:${found.port}`, token: found.token, otherBuild: otherBuild(found, daemonScript) });
 // What a page is answered whose start of the daemon failed, and which looks for one since.
-const look = daemonLook({ ending: control.ending, unquit: control.unquit, named: () => readDiscovery(runDir), holder: () => holderOf(runDir), exists, reach });
+const look = daemonLook({ runDir, control, reach });
 // The running app's bundle, three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`, which Electron's updater replaces whole.
 const runningApp = join(process.execPath, "..", "..", "..");
 // Whether this build can update itself: a build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background cannot (./update-source).
