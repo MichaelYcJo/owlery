@@ -104,13 +104,13 @@ function commentedOut(lines: readonly string[], parts: readonly Part[], got: Blo
   return { ...got, blocks, refusals };
 }
 
-/** What a text's parts gave, with one refusal at the first run's heading in each fence of the whole text that closes, in place of the refusals and the blocks that stand in the fence, where the parts gave a refusal there: the cut left the fence open in one part and began another in the next. */
+/** What a text's parts gave, with one refusal at the first run's heading in each fence of the whole text that closes, in place of the refusals and the blocks that stand in the fence. The cut leaves that fence open in one part, which is refused by itself too, so no text is refused for this alone. */
 function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
   let { blocks, refusals } = got;
   for (const { first, last } of recordLines(lines).closed) {
     const holds = ({ line }: { line: number }): boolean => line > first && line <= last + 1;
     const heading = runHeadings(lines).find((index) => index > first && index < last);
-    if (heading === undefined || !refusals.some(holds)) continue;
+    if (heading === undefined) continue;
     blocks = blocks.filter((block) => !holds(block));
     refusals = [...refusals.filter((refusal) => !holds(refusal)), { line: heading + 1, why: quotedRunSays(lines[heading] ?? "", first + 1, last + 1), block: heading + 1, unplaced: true }];
   }

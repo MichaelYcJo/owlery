@@ -141,13 +141,13 @@ def _commented_out(lines, parts, got):
 def _quoted_runs(lines, got):
     """GOT, what the parts gave, with one refusal at the first run's heading in
     each fence of LINES that closes, in place of the refusals and the blocks that
-    stand in the fence, where the parts gave a refusal there: the cut left the
-    fence open in one part and began another in the next."""
+    stand in the fence. The cut leaves that fence open in one part, which is
+    refused by itself too, so no text is refused for this alone."""
     found, refusals, unplaced = got
     for first, last in record_lines.record_lines(lines).closed:
         heading = next((n for n in _run_headings(lines) if first < n < last), None)
         held = {line for line, _why in refusals if first < line <= last + 1}
-        if heading is None or not held:
+        if heading is None:
             continue
         found = [block for block in found if not first < block.line <= last + 1]
         said = QUOTED_RUN.format(heading=lines[heading], first=first + 1, last=last + 1)

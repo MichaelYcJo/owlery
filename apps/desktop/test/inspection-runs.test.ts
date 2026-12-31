@@ -95,6 +95,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       ["one taken back by a comment that never ends", [...W1, "  <!-- taken back", ...SECOND], [3], [[8, held(2, 7)]]],
       ["the only run, taken back", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [], [[5, held(1, 3)]]],
       ["two runs taken back at once, and one below them", ["<!--", ...FIRST, ...SECOND, "-->", "## Run 3", "", ...WITHHELD], [17], [[2, held(1, 1)]]],
+      ["two runs taken back at once, the first of which leaves a comment of its own open", ["<!--", ...FIRST, "<!-- a note", ...SECOND, "-->"], [], [[2, held(1, 1)]]],
       ["two runs, each taken back by itself", ["<!--", ...FIRST, "-->", "<!--", ...SECOND, "-->"], [], [[2, held(1, 1)], [10, held(2, 9)]]],
       ["an older run quoted in a comment below a newer verdict", [...FIRST, "", "## Run 2", "", ...WITHHELD, "", "<!-- it read:", ...FIRST, "-->"], [3, 10], [[16, held(1, 15)]]],
       ["a verdict taken back in its own section by a comment that never ends, and a run below it", [...W1, "## Run 2", "<!-- taken back", ...CLEARED, "## Run 3", "", ...CLEARED], [3], [[9, commentedOutSays("the block", 8)]]],
@@ -105,7 +106,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   it("takes the verdicts where a comment left open holds no run and no block: below the last verdict, or an opener in a sentence, in a list or in a fence", () => {
     bothRead([
       ["below the last verdict", [...FIRST, "<!-- a note"], [3], []],
-      ["one that ends where a comment in it does, with no other end below", ["## Run 1", "<!-- a note", "<!-- b -->", ...CLEARED, "", "## Run 2", "", ...WITHHELD], [4, 11], []],
+      ["one that ends where a comment in it does, with no other end below", ["## Run 1", "<!-- a note", "<!-- b -->", ...CLEARED, "", "## Run 2", "", ...WITHHELD, "<!-- c -->"], [4, 11], []],
       ["the two shortest comments, which end on their opener, above an arrow", ["<!-->", "<!--->", ...FIRST, "It goes --> on."], [5], []],
       ["in a sentence, in a list and in a fence", ["## Run 1", "A `<!--`, and <!-- a note", "- <!-- a", F, "<!--", F, ...CLEARED, "## Run 2", "", ...CLEARED], [7, 13], []],
     ]);
@@ -115,6 +116,8 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     bothRead([
       ["a whole run quoted in a fence of four", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[9, quotedRunSays("## Run 1", 8, 14)]]],
       ["two runs quoted in one fence, and a refusal outside it", ["## Run 1", "", ...verdict("perhaps"), `${F}\`md`, ...FIRST, "## Run 2", "", ...CLEARED, `${F}\``, "## Run 3", "", ...WITHHELD], [23], [[5, PERHAPS], [8, quotedRunSays("## Run 1", 7, 20)]]],
+      ["a refusal in a fence that closes above the next run's heading, which is no quotation of it", [...FIRST, F, ` ${F}aicd`, F, "## Run 2", "", ...CLEARED], [3, 12], [[8, MISPLACED]]],
+      ["a quoted run in a section that is refused above the quotation", [...FIRST, "x ```aicd", "target: a", `${F}\`md`, "## Run 1", `${F}\``, "## Run 3", "", ...WITHHELD], [3, 14], [[7, MISPLACED], [10, quotedRunSays("## Run 1", 9, 11)]]],
       ["a heading alone, in a fence of three", [...FIRST, `${F}md`, "## Run 7", F], [3], [[8, quotedRunSays("## Run 7", 7, 9)]]],
       ["the quotation as the sentence has it written", [...FIRST, "", "## Run 2", "", ...WITHHELD, `${F}\`md`, "> ## Run 1", ...CLEARED, `${F}\``], [3, 10], []],
     ]);
@@ -168,7 +171,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   });
 
   it("ends a comment a section leaves open on the line that opens it, as the section is taken and before the next is written below one a person left, and changes no other line (S39)", () => {
-    const open = section(1, "withheld reason: a", ["<!-- a note", "It goes on."], ["Done.", "  <!--"]);
+    const open = section(1, "withheld reason: a", ["<!-- whole", "-->", "<!-- a note", "It goes on."], ["Done.", "  <!--"]);
     const taken = open.replace("<!-- a note", "<!-- a note -->").replace("  <!--", "  <!-- -->");
     for (const end of ["\n", "\r\n"]) expect(sectionOf(open.replaceAll("\n", end), { run: 1, target: TARGET })).toBe(taken.replaceAll("\n", end));
     const first = `${inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", [], []), { run: 1, target: TARGET }), PARTIES)}<!-- a person's\n`;
