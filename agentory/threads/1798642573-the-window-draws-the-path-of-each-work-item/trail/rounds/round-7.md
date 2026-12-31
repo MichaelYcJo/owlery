@@ -48,6 +48,12 @@ The sentences that go with it, each in place of the one that stands:
 
 With the change the file's 31 cases pass, and so does the type check. Reading the cell's own words where no name is in bold would be the other way. It is not proposed: it changes what the window says too, and 40 characters of such a cell often say little, as "(a)" or "The build goes on, verified by its".
 
+```aicd
+verdict: fixed 47be30b54
+answer: The round's change of the code, of the case, of H2 and H4 and of `changelog.md` stands as it is given. A question nobody answered says "(no answer)", and names the default where the path holds one. The text for the two editions of `docs/architecture` was false of one of the two places a question comes from: a question of `decisions.md` names its default on a `default:` line, with no bold (`decision-record-text.ts`), and only a row of the frame's table names it in bold. The commit after the fix, `docs: a question of the decisions' record names its default without bold`, says so in both. Seen red, each by a break of its own in `path-section.ts`: "yet" said again, no default named, an answer read as none, and the default not cut; `agentic mutate` ends "4 mutants, 4 red, 0 SURVIVED". `phase-3.md` still says that a question without an answer says "no answer yet", as its phase left it. Cases that drive another program: none in `apps/desktop/test/path-section.test.ts`: calls and texts in the case's own process
+location: `apps/desktop/src/daemon/path-section.ts`, `apps/desktop/test/path-section.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/design.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/changelog.md`
+```
+
 ## Confirmations
 
 ```aicd
