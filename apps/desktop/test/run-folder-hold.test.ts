@@ -7,11 +7,11 @@
 // `run-folder-hold-app.test.ts`, and what the app does with a daemon it
 // refused in `daemon-client.test.ts`.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { earlierEnded, type Hold, HOLD_FILE, holderOf, holdRunFolder } from "../src/daemon/run-folder-hold";
+import { earlierEnded, type Hold, HOLD_FILE, holderOf, holdRunFolder, lookAtHold } from "../src/daemon/run-folder-hold";
 import { alive, untilGone } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { STATE_MS, until } from "./waits";
@@ -154,5 +154,38 @@ describe("holderOf", () => {
     const runDir = runFolder();
     if (text !== undefined) writeFileSync(join(runDir, HOLD_FILE), text);
     expect(holderOf(runDir)).toBe(id);
+  });
+});
+
+describe("lookAtHold", () => {
+  it("gives the id a holder wrote and when it wrote it, and leaves the hold and its file as they stand", async () => {
+    const runDir = runFolder();
+    const { pid } = await holder(runDir);
+    const look = { pid, wroteAt: statSync(join(runDir, HOLD_FILE)).mtimeMs };
+    expect([lookAtHold(runDir), lookAtHold(runDir)]).toEqual([look, look]);
+    expect(holdRunFolder(runDir)).toEqual({ held: false, holder: pid });
+  });
+
+  it("gives no id where the holder wrote none", async () => {
+    const runDir = runFolder();
+    await holder(runDir, { OWLERY_HOLDER_UNNAMED: "1" });
+    expect(lookAtHold(runDir)).toMatchObject({ pid: undefined });
+  });
+
+  it("gives nothing where no process has the lock, whatever the file names, makes no file, and leaves the folder free for a daemon", () => {
+    const runDir = runFolder();
+    expect(lookAtHold(runDir)).toBeUndefined();
+    expect(existsSync(join(runDir, HOLD_FILE))).toBe(false);
+    writeFileSync(join(runDir, HOLD_FILE), `${String(process.pid)}\n`);
+    expect(lookAtHold(runDir)).toBeUndefined();
+    expect(hold(runDir).held).toBe(true);
+  });
+
+  it("takes another app's look at the same moment for no holder", () => {
+    const runDir = runFolder();
+    writeFileSync(join(runDir, HOLD_FILE), "1\n");
+    // The two flags are macOS's: a lock that is shared, taken with the open.
+    descriptors.push(openSync(join(runDir, HOLD_FILE), constants.O_RDONLY | constants.O_NONBLOCK | 0x10));
+    expect(lookAtHold(runDir)).toBeUndefined();
   });
 });
