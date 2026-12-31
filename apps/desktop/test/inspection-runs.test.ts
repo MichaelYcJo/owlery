@@ -125,7 +125,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
-    for (const [over, under] of [[["It ended --> here."], []], [[], ["It ended --> here."]], [[`- ${F}\`md`, "  a"], []]] as [string[], string[]][]) {
+    for (const [over, under] of [[["It ended --> here."], []], [[], ["It ended --> here."]], [[`- ${F}\`md`, "  a"], []], [[`${F}\``, "a", `${F}\``], []]] as [string[], string[]][]) {
       const got = readInspection(inspectionText(first, "1-x", sectionOf(section(2, "cleared", over, under), { run: 2, target: TARGET }), PARTIES));
       expect([got.verdicts.map(({ is }) => is), got.refusals], [...over, ...under].join("\n")).toEqual([["withheld", "cleared"], []]);
     }
