@@ -103,9 +103,9 @@ describe("the readings of a heavy command's memory", () => {
 
   it("go on after one has found the process too, so a short command is kept with the most it held and not with what its shell held as it started", () => {
     const memory = watchMemory(PID);
-    for (const held of [1, 300, 9]) {
+    for (const [held, next] of [[1, 100], [300, 200], [9, 400]] as const) {
       answer(alone(held * MIB));
-      vi.advanceTimersByTime(500);
+      vi.advanceTimersByTime(next);
     }
     expect(memory.stop()).toBe(300 * MIB);
   });
