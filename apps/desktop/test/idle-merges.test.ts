@@ -24,14 +24,14 @@ const cloned = () => {
 };
 
 describe("idleMergesSaid", () => {
-  it("names a pattern whose branch GitHub holds and the clone has not fetched, says that one can stay for such a branch, and names it no more once the clone holds the branch, as a remote's or as its own (S14, S16)", async () => {
+  it("names a pattern whose branch GitHub holds and the clone has not fetched, says to leave one for such a branch, and names it no more once the clone holds the branch, as a remote's or as its own (S14, S16)", async () => {
     const { origin, repo } = cloned();
     git(origin, "branch", "release/1.4");
     git(repo, "branch", "hotfix/login");
     const patterns = ["~DEFAULT_BRANCH", "main", "hotfix/*", "release/*"];
     const said = await idleMergesSaid(repo, patterns);
     expect(said).toBe(idleMergesSay(["release/*"]));
-    expect(said).toContain("or for one on GitHub that this clone has not fetched");
+    expect(said).toContain("or a branch on GitHub that this clone has not fetched, leave it");
     git(repo, "fetch", "--quiet");
     expect(await idleMergesSaid(repo, patterns)).toBeUndefined();
     git(repo, "branch", "--quiet", "-D", "hotfix/login");
