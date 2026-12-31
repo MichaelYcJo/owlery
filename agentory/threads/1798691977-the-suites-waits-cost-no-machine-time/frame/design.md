@@ -4,7 +4,7 @@ The tree as read at `e0c95e242`.
 
 ## Scope
 
-Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 7 are #2223's.
+Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 8 are #2223's.
 
 1. **A wait of the chain client that names no bound of its own counts its 30 s anew at each step of a chain.** The client is `apps/desktop/test/chain-run.ts`'s, and its `chain`, `until`, `message`, `asked` and `startChain` all wait through one function, which is the one place this item changes. A step is the begin or the end of a stage, or another state of the chain, as `apps/desktop/test/chain-stages.ts` counts it for `chainEnds`; that module holds the one statement of a step and of the loop over steps, and `chainEnds` and the client both use it. The item mends every call of `c.chain`, those of the 48 files #2221 counts among them, and every wait #2221 names in its nine other files, since each of those is a wait of the same client. No test file is edited for either.
 2. **The two waits of `apps/desktop/test/chain-stage-refused.test.ts` that call `waits.ts#until` directly over several stages of a chain wait through the client instead.** They are the only direct waits of the suite with that shape (`frame/grounding.md` F4).
@@ -47,7 +47,7 @@ Out:
 | S12 A suspended run | Given a run suspended with slots in its hand, or suspended while it holds the turn, then the runs behind it go on as today. At the base: a holder of slots that gives no line keeps those slots alone, and the first of the line goes past a suspended holder of the turn (`docs/testing.md`, "A run that is suspended while it holds the turn or slots keeps from the runs that wait the slots it holds, and no others"). A suspended holder of the turn gives no line, so nobody reads spare slots from it | The cases of #2170 as they stand, and one in which the suspended run's slots are the ones the holder of the turn does not wait for |
 | S13 A run ended while it passes | Given a run that is killed at any moment of taking spare slots, then the system frees what it held and its place, as today for every port of the launcher | The launcher's case on ended runs, beside a run that passed |
 | S14 Launchers of two builds | Given launchers from before and after this work on one machine, then no slot is taken twice, and a later run waits as today wherever either the holder of the turn or itself is the older one | A case that gives the holder's line without the field; the prototype ran both builds together (F12) |
-| S15 A long line | Given a run that waits in the line with several before it, and that has read the whole line once, when a run that is not the nearest one before it leaves, or 10 s pass, then it opens no connection in the first case and one in the second, to the nearest run before it; it reads every place again only once no run it knows of is left before it, or a place that gave no line gives one | A case whose own servers hold the places and count the connections they are given |
+| S15 A long line | Given a run that waits in the line with several before it, and that has read the whole line once, when a run that is not the nearest one before it leaves, or 10 s pass, then it opens no connection to a run of the line in the first case and one in the second, to the nearest run before it; it reads every place again only once no run it knows of is left before it, or a place that gave no line gives one | A case whose own servers hold the places and count the connections they are given |
 | S16 A suspended run in the line | Given a run suspended in the line at any place before another, then the other passes it within 15 s of the time nobody else stands before it, and stands behind it again once it goes on. At the base: a run that is suspended in the line is passed within 15 seconds and stands in its place again (`docs/testing.md`, "A run that ended while it waited frees its place with its process") | The cases of `suite-line.test.ts` on a suspended run as they stand, and one with two suspended runs one after the other |
 
 ## User flow
@@ -146,7 +146,7 @@ git grep -nE 'is asked again every|asks no place|passed within 15|15초 안에|a
 ## Removes
 
 - nothing
-  why: the work replaces a bound over a whole chain and an order without exceptions, each in the unit that holds it, and leaves no unit, case or rule without use; the texts that change are R1 to R3's.
+  why: the work replaces a bound over a whole chain and an order without exceptions, each in the unit that holds it, and leaves no unit, case or rule without use; the texts that change are R1 to R4's and those *Scope* item 8 and *Rule changes* name.
 
 ## What the daemon could do beyond the issue
 
