@@ -32,6 +32,11 @@ Cut at 80 characters, the same node stood in two lines with its count in sight:
 
 An answered question as the last step hands on its answer as the note, before the counts and as long as it was written. `reviewsNode` in `apps/desktop/src/shared/path-short.ts` cuts it with `shortened(words.note, 40)`.
 
+```aicd
+verdict: deferred #2006
+answer: No path of this repository's history has a group named by a question, and the sentence on the group names each step whole. The line of #2006 holds the cut and the one-line change.
+```
+
 ## Confirmations
 
 Round 12 left no finding, so no close is confirmed here.
