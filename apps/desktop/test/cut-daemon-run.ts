@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { TOKEN, type standing } from "./chain-run";
+import { untilStored } from "./chain-stages";
 import type { Cleanups } from "./chain-work-item";
 import { gitThat } from "./hanging-hook";
 import { ownPath } from "./own-repository";
@@ -100,7 +101,8 @@ export async function killedAt(cleanups: Cleanups, stood: Awaited<ReturnType<typ
     await closed(own);
     await hold.over();
   });
-  const pids = await until(
+  const pids = await untilStored(
+    stood.runDir,
     () => {
       if (over() || own.said().includes("refused")) throw new Error(`the daemon's process started no chain: ${own.said()}`);
       return hold.held().length === 2 ? hold.held() : undefined;

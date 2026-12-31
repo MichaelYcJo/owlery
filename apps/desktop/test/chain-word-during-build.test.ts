@@ -152,7 +152,7 @@ describe("a word of the person's before a build's session (#2026)", () => {
     await duringStart(stood, async () => {
       expect(await c.asked({ type: "answerBatch", requestId: 41, request: 1, answers: [{ workItemId: a.id, questionId: 1, answer: "release" }, { workItemId: a.id, questionId: 2, answer: "Inspection only" }] })).toEqual({ type: "done", requestId: 41 });
     });
-    await until(() => subjects(a.worktree).includes("chore: record phase 1 of the build") || undefined, "the commit of the phase's record");
+    await c.until(() => subjects(a.worktree).includes("chore: record phase 1 of the build") || undefined);
     const subject = "chore: record the person's answers and the work item's routing";
     expect(upTo(subjects(a.worktree), "chore: record phase 1 of the build")).toEqual([FRAMED, subject, "feat: build part 1", "chore: record phase 1 of the build"]);
     expect(commitOf(a.worktree, subject)?.paths).toEqual([DECISIONS, QUESTIONS, ROUTING]);
@@ -173,7 +173,7 @@ describe("a word of the person's before a build's session (#2026)", () => {
     const { a, c, prompts } = stood;
     base.at = stood.made.base;
     expect(await c.startChain(a.id)).toBe("done");
-    await until(() => between.held?.waiting() || undefined, "the chain's turn after phase 1, held");
+    await c.until(() => between.held?.waiting() || undefined);
     expect(prompts()).toHaveLength(1);
     await says(c, a.id, REVERSAL);
     between.held?.release();
