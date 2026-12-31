@@ -286,11 +286,12 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     waitedSince ??= Date.now();
     if (!saidShort) say(shortSays(holder.words, at, code, readAgainMs, unaskedMs));
     saidShort = true;
-    const from = Date.now();
+    // The machine's own clock can be set back meanwhile.
+    const from = performance.now();
     const ms = Math.min(readAgainMs, unaskedMs - shortMs);
     await within(woken, ms);
     // A run that was suspended meanwhile waited no longer for the system.
-    shortMs += Math.min(Date.now() - from, ms);
+    shortMs += Math.min(performance.now() - from, ms);
     return true;
   };
   /** The process ids of the holders of a slot this run named. */
