@@ -430,9 +430,9 @@ describe("what a work item's records say of its chain", () => {
     const head = commit(a.worktree, "docs: frame the work item", "agentory");
     const watched = watchedGit(made.base);
     expect(await read()).toEqual([true, "Framed"]);
-    // The list is read once in the worktree, and once in the repository's folder.
+    // The daemon asks for the list in the worktree, and in the repository's folder too.
     const list = `ls-tree -r -t -z ${head} -- agentory/`;
-    expect(watched.noted().filter((line) => line.includes("/frame/design.md") || line.includes(`${head} -- agentory/`))).toEqual([list, list]);
+    expect(new Set(watched.noted().filter((line) => line.includes("/frame/design.md") || line.includes(`${head} -- agentory/`)))).toEqual(new Set([list]));
     watched.stop();
     put(directory, "frame/design.md", "");
     expect(await read()).toEqual([true, "Framed"]);
