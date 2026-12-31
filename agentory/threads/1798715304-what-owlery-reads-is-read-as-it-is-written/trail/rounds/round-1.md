@@ -36,6 +36,12 @@ The search printed the two statements of the fact, the comment above `tell` in `
     expect(await value<string>(`document.getElementById("status").textContent`)).not.toContain("relase/*");
 ```
 
+```aicd
+verdict: fixed c11e3f76c
+answer: the settings alone say it where they stay open, by the record's `untell`. It holds for an idle line of the files to copy too. A dialog that the answer closes, and settings closed before it, still leave the words to the status line: only the settings give their request words of their own, and every other dialog closes at `done`. The case of #2080 reads the status line while the answer stands and after "Cancel", and is red with the line taken out. The break that always takes the words back survived `setup-approval-window.test.ts`, so `branch-owed-window.test.ts` gained a case in `a157d2950`: a delete whose dialog the answer closes keeps the daemon's words in the status line. It is red on that break. `setup-approval-window.test.ts` holds the settings closed before the answer. Its comment that the line still says the first answer had become false and is rewritten, and both editions of `docs/design.md` say it. The record's search, run again, prints nothing. Cases that drive another program: `apps/desktop/test/menu-dialogs.test.ts` "stays open at a Save of a branch pattern that matches no branch": the read of the status line beside the answer stands on the Save's answer, shown reached by the wait for the answer's text and the button; the read after "Cancel" stands on the settings closed, shown reached by `dialogClosed`; `apps/desktop/test/setup-approval-window.test.ts`, the case whose comment changed: the read of the store stands on the answer told in the status line, shown reached by the wait for that text; `apps/desktop/test/branch-owed-window.test.ts` "says in the status line what git left of a delete": the press of "Delete" stands on the menu, shown reached by the wait for it; the press of the dialog's button stands on the loss read, shown reached by the wait for that button; the read of the dialog and of the status line stands on the answer, shown reached by the wait for the line gone, which the lists sent after the answer bring
+location: `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/test/menu-dialogs.test.ts`, `apps/desktop/test/setup-approval-window.test.ts`, `apps/desktop/test/branch-owed-window.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 2. No case holds that the settings open without the patterns of the repository they were last open on
 
 ```aicd
@@ -57,6 +63,11 @@ The case below was run in the clone. It passed on the code as it stands and fail
     expect(await value<unknown[]>(`(() => { [...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Settings").click(); return [document.getElementById("settings-dialog").open, document.getElementById("settings-merges-idle").textContent]; })()`)).toEqual([true, ""]);
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
+```
+
+```aicd
+verdict: fixed bf10acb89
+answer: the record's case stands in the case of #2080, after the openings that show `release/*`. It is red with the call of `showIdleMerges` taken out of `openSettings`. The sentence of `trail/phases/phase-3.md` that no case watches that call is true of its own commit and no more of HEAD. Cases that drive another program: `apps/desktop/test/menu-dialogs.test.ts` "stays open at a Save of a branch pattern that matches no branch": the press of "Settings" stands on the menu shown, shown reached by `menuShown`; the read of the text shares one turn of the page with that press, so it stands on no state of the daemon; the next opening stands on the settings closed, shown reached by `dialogClosed`
 ```
 
 ### 3. With a remote whose name holds a slash, a pattern that works is told as matching nothing, and one that does nothing is not told
@@ -85,6 +96,11 @@ export function branchOf(base: string, remote: boolean, remotes: readonly string
 // protocol.ts: `workItemPlan` gains `remotes?: string[]`, NAME NOT IN TREE.
 // idle-merge-patterns.ts, `mergesInto`, `mergeIntoBase` and `view/route.ts` hand it to `branchOf`, so the settings, the form and the creation read one name.
 // idle-merges.test.ts holds a clone whose remote is `team/origin`: `hotfix/*` is not named, and `origin/hotfix/*` is.
+```
+
+```aicd
+verdict: deferred #2243
+answer: The fix changes what the making of a work item and a change of its route answer, which #2080 does not ask for. The issue holds all callers and the tried patch. The limit stands in `changelog.md` and `gaps.md`, in both directions.
 ```
 
 ## Confirmations
