@@ -158,8 +158,8 @@ async function phasesAt(worktree: string, head: string, directory: string): Prom
  * (`step.ts#stepOwed`): the head holds no round record, and its
  * `frame/plan.md` holds an open phase (`roundsIn` and `phasesAt`, which
  * `standingOf` reads them by). True as well where the plan does not read, so
- * a start of the chain says what the reader refuses. One process of git lists
- * the frame with the rounds. `directory` is the work item's, a folder of
+ * a start of the chain says what the reader refuses. One read lists the frame
+ * with the rounds. `directory` is the work item's, a folder of
  * `worktree`. It throws git's words.
  */
 export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean }> {
