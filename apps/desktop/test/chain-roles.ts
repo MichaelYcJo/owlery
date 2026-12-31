@@ -99,9 +99,9 @@ export function clean(given: { heading: string; target: string }): string {
   return roundRecord(given.heading, given.target);
 }
 
-/** A gate record as the daemon writes one: the heading, then for each run, the oldest first, the paragraph of where it ran and its run block, which holds its head and the base's commit. */
-export function gateRecord(workItem: string, runs: readonly (readonly [head: string, base: string])[]): string {
-  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => [`${RAN_IN_WORKTREE}\n`, "```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
+/** A gate record as the daemon writes one: the heading, then for each run, the oldest first, the paragraph of where it ran, `where` as the case gives it, and its run block, which holds its head and the base's commit. */
+export function gateRecord(workItem: string, runs: readonly (readonly [head: string, base: string])[], where = RAN_IN_WORKTREE): string {
+  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => [`${where}\n`, "```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
 /** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the three tables, the last of which the line `No record note.` stands in place of, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
