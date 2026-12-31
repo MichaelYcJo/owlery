@@ -15,7 +15,7 @@ import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-firs
 import { recordReading } from "./recorded-times";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
-import { pause, until } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -318,7 +318,7 @@ describe("the Claude adapter's run", () => {
     const folder = temporaryFolder();
     const cli = script(folder, "cli", "exit 0");
     const shell = script(folder, "zsh", `[ -e '${folder}/mended' ] || { echo 'syntax error' >&2; exit 127; }\nprintf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
-    const adapter = claudeAdapter({ SHELL: shell, HOME: folder });
+    const adapter = claudeAdapter({ SHELL: shell, HOME: folder }, { lookupTimeoutMs: STATE_MS });
     await expect(adapter.start({ prompt: "Q", cwd: folder, refresh: true }, () => {})).rejects.toThrow(`the login shell (${shell}) could not run what Owlery asked it`);
     writeFileSync(join(folder, "mended"), "");
     await new Promise<void>((resolve, reject) => adapter.start({ prompt: "Q", cwd: folder, refresh: true }, (event) => event.type === "exit" && resolve()).catch(reject));
@@ -329,15 +329,15 @@ describe("the Claude adapter's run", () => {
     const cli = script(folder, "cli", `echo ran >> '${folder}/ran'`);
     const answering = (name: string, answer: string): NodeJS.ProcessEnv => ({ SHELL: script(join(folder, name), "zsh", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${answer}' '/usr/bin:/bin'`), HOME: folder });
     for (const name of ["aliased", "found", "failed"]) mkdirSync(join(folder, name));
-    const aliased = claudeAdapter(answering("aliased", `alias claude=${cli}`));
+    const aliased = claudeAdapter(answering("aliased", `alias claude=${cli}`), { lookupTimeoutMs: STATE_MS });
     expect(aliased.aliasedCli?.()).toBeNull();
     await new Promise<void>((resolve, reject) => aliased.start({ prompt: "Q", cwd: folder, refresh: true }, (event) => event.type === "exit" && resolve()).catch(reject));
     expect(readFileSync(join(folder, "ran"), "utf8")).toBe("ran\n");
     expect(aliased.aliasedCli?.()).toBe(cli);
-    const found = claudeAdapter(answering("found", cli));
+    const found = claudeAdapter(answering("found", cli), { lookupTimeoutMs: STATE_MS });
     await found.notice();
     expect([found.defaultLoginFolder?.(), found.aliasedCli?.()]).toEqual([join(folder, ".claude"), null]);
-    const failed = claudeAdapter(answering("failed", "alias claude='claude --foo'"));
+    const failed = claudeAdapter(answering("failed", "alias claude='claude --foo'"), { lookupTimeoutMs: STATE_MS });
     await failed.notice();
     expect(failed.aliasedCli?.()).toBeNull();
     rmSync(cli);

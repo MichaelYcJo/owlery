@@ -176,7 +176,7 @@ export interface PullRequestUses {
 }
 
 export class PullRequestSubject {
-  // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate or call of `gh`.
+  // The `PATH` of the person's interactive login shell, asked of that shell at the first broad gate or call of `gh` (`login-shell.ts#ShellPath`).
   private readonly shellPath = new ShellPath(process.env);
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub that no read has found merged, by the work item's id: the head and the checks it was asked at, the hold it left, and how its call ended while no read of the pull request has answered since. A merge is asked again only once a read has answered and the head or the checks changed (`mergeRead`).
@@ -282,7 +282,7 @@ export class PullRequestSubject {
     return this.pullRequestAsksNow();
   }
 
-  /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */
+  /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell (`login-shell.ts#ShellPath`, `gate.ts#gateEnvironment`). */
   async commandEnvironment(): Promise<Record<string, string>> {
     return this.options.gateEnv ?? gateEnvironment(process.env, await this.shellPath.read());
   }

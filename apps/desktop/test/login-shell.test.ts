@@ -76,26 +76,29 @@ describe("a line in the person's login shell", () => {
   });
 });
 
+/** How long a case's read of a shell that answers may take, over what the shells took on a loaded machine. */
+const LOOKUP_MS = 30_000;
+
 describe("the login shell's PATH", () => {
   it("asks the login shell for its path as an interactive login shell, with the script that prints it, and reads the marked line whatever else the profile prints and whatever the shell exits with", async () => {
     const asked = shell(`echo "a profile's greeting"; printf '%s\\n' "$1 $2 $3" "\${CLAUDECODE:-unset} \${TERM:-unset}" "$4" > "$0.asked"; printf '\\n__owlery_path=%s\\n' '/login/bin:/usr/bin'; exit 7`);
-    expect(await loginPath({ SHELL: asked, PATH: "/usr/bin:/bin", CLAUDECODE: "1" })).toBe("/login/bin:/usr/bin");
+    expect(await loginPath({ SHELL: asked, PATH: "/usr/bin:/bin", CLAUDECODE: "1" }, LOOKUP_MS)).toBe("/login/bin:/usr/bin");
     // The shell is started as a pane's is: with a terminal's type, and without what the process that started the app gave it.
     expect(readFileSync(`${asked}.asked`, "utf8")).toBe(`-l -i -c\nunset xterm-256color\n${PATH_SCRIPT}\n`);
     // The script itself, run by a shell, prints the shell's own path on the marked line.
-    expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" })).toBe("/from/profile:/usr/bin:/bin");
+    expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe("/from/profile:/usr/bin:/bin");
   });
 
   it("reads the PATH of the Mac's own tcsh, set in its .tcshrc (S2 of #2099)", async () => {
     const home = folder();
     writeFileSync(join(home, ".tcshrc"), "setenv PATH /of/tcshrc:/usr/bin:/bin\n");
-    expect(await loginPath({ SHELL: "/bin/tcsh", HOME: home, PATH: "/usr/bin:/bin" })).toBe("/of/tcshrc:/usr/bin:/bin");
+    expect(await loginPath({ SHELL: "/bin/tcsh", HOME: home, PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe("/of/tcshrc:/usr/bin:/bin");
   });
 
   it("gives no path where the shell prints no marked line, where the line is empty or holds the words $PATH, and where the shell does not answer within the wait (S7 of #2099)", async () => {
-    expect(await loginPath({ SHELL: shell("echo nothing marked"), PATH: "/usr/bin:/bin" })).toBeNull();
-    expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
-    expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=$PATH\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
+    expect(await loginPath({ SHELL: shell("echo nothing marked"), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBeNull();
+    expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBeNull();
+    expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=$PATH\\n'"), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBeNull();
     // A lookup that waited for the shell would end only after the shell's sleep.
     const sleepMs = 5000;
     const WAIT_MS = 200;
@@ -107,14 +110,41 @@ describe("the login shell's PATH", () => {
     expect(took).toBeLessThan(2 * WAIT_MS);
   });
 
-  it("asks the shell once, and says of a gh that is not found that the shell gave no PATH where it gave none, and that no gh stands on it otherwise (S7 of #2099)", async () => {
+  it("ends a shell that ignores the signal a program is asked to end with, as an interactive zsh does, at the end of the wait (S7 of #2099)", async () => {
+    const home = folder();
+    // A wait of the shell's own, so its end leaves no process behind. A lookup that waited for the shell would end only after those ten minutes, past the case's own bound.
+    writeFileSync(join(home, ".zshrc"), "zmodload zsh/zselect; zselect -t 60000\n");
+    expect(await loginPath({ SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" }, 1000)).toBeNull();
+  });
+
+  it("asks a shell that gave no PATH again once a minute has passed, and not before, keeps the PATH it then gives, and says of a gh that is not found what the last answer was (S7 of #2099)", async () => {
+    const mending = shell(`echo x >> "$0.asked"; [ -e "$0.mended" ] || exit 1; echo __owlery_path=/login/bin`);
+    let now = 1000;
+    const path = new ShellPath({ SHELL: mending, PATH: "/usr/bin:/bin" }, LOOKUP_MS, () => now);
+    const asked = (): number => readFileSync(`${mending}.asked`, "utf8").split("\n").length - 1;
+    const lacks = "gave Owlery no PATH";
+    expect(await path.read()).toBeNull();
+    writeFileSync(`${mending}.mended`, "");
+    now += 59_999;
+    expect([await path.read(), asked()]).toEqual([null, 1]);
+    now += 1;
+    const again = path.read();
+    // While the shell is asked again, what the last answer was still holds.
+    expect(path.noGhSays("read the pull request")).toContain(lacks);
+    expect([await again, asked()]).toEqual(["/login/bin", 2]);
+    expect(path.noGhSays("read the pull request")).not.toContain(lacks);
+    now += 600_000;
+    expect([await path.read(), asked()]).toEqual(["/login/bin", 2]);
+  });
+
+  it("asks a shell that answers once, and says of a gh that is not found that the shell gave no PATH where it gave none, and that no gh stands on it otherwise (S7 of #2099)", async () => {
     const counting = shell(`echo x >> "$0.asked"; echo __owlery_path=/login/bin`);
-    const given = new ShellPath({ SHELL: counting, PATH: "/usr/bin:/bin" });
+    const given = new ShellPath({ SHELL: counting, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
     expect([await given.read(), await given.read()]).toEqual(["/login/bin", "/login/bin"]);
     expect(readFileSync(`${counting}.asked`, "utf8")).toBe("x\n");
     expect(given.noGhSays("open the pull request")).toBe("no gh stands on the PATH of the login shell, so Owlery cannot open the pull request; GitHub's CLI is at https://cli.github.com");
     const silent = shell("exit 1");
-    const none = new ShellPath({ SHELL: silent, PATH: "/usr/bin:/bin" });
+    const none = new ShellPath({ SHELL: silent, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
     expect(await none.read()).toBeNull();
     expect(none.noGhSays("open the pull request")).toBe(`the login shell (${silent}) gave Owlery no PATH, and no gh stands on the PATH Owlery was started with, so Owlery cannot open the pull request`);
   });

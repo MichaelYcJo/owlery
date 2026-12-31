@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { CREDENTIAL_NAMES } from "./credential-places";
-import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, type ShellStart, shellOf } from "./login-shell";
+import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, SHELL_KILL, type ShellStart, shellOf } from "./login-shell";
 import { terminalEnv } from "./pty";
 
 /** How much of the end of what a shell printed on its error stream a sentence holds, in a string's characters. */
@@ -175,7 +175,7 @@ export function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<C
   const { command, args, env: given } = lookupStart(env);
   const shell = shellOf(env);
   return new Promise((resolve, reject) => {
-    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs }, (error, stdout, stderr) => {
+    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (error, stdout, stderr) => {
       // The exit code is the profile's last word, not the lookup's: what was printed decides.
       const answer = parseLookup(stdout, env);
       if (answer !== undefined && !("failure" in answer)) resolve(answer);

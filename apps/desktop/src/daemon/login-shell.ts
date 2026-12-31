@@ -67,6 +67,15 @@ export function inLoginShell(env: NodeJS.ProcessEnv, line: string, first = ""): 
   return { command: shell, args: ["-l", "-i", "-c", words], env: { [LINE_VARIABLE]: line } };
 }
 
+/** The command a person types in a terminal to see what their login shell does with a line Owlery starts in it, whose files it reads as `inLoginShell` has it read them: it prints `ok` where the shell runs the line. */
+export function tryLine(shell: string): string {
+  const kind = kindOf(shell);
+  return LOGIN_BY_NAME.has(kind) ? `/bin/bash -c 'exec -a -${kind} ${shell} -i -c "echo ok"'` : `${shell} -l -i -c 'echo ok'`;
+}
+
+/** How a login shell that outlives its wait is ended: an interactive zsh, bash, tcsh and csh ignore SIGTERM, and `execFile` answers only once the shell is gone. */
+export const SHELL_KILL = "SIGKILL";
+
 /** What a lookup has the login shell print of its `PATH`, on a marked line of its own. */
 export const PATH_SCRIPT = `printf '\\n__owlery_path=%s\\n' "$PATH"`;
 
@@ -92,22 +101,37 @@ export function printedPath(printed: string): string | null {
 export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<string | null> {
   const start = inLoginShell(env, PATH_SCRIPT);
   return new Promise((resolve) => {
-    execFile(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, encoding: "utf8", timeout: timeoutMs }, (_error, stdout) => {
+    execFile(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (_error, stdout) => {
       resolve(printedPath(stdout));
     }).stdin?.end();
   });
 }
 
-/** The `PATH` of the person's login shell for the daemon's life: asked of the shell at the first read and kept, also where the shell gave none, and what a person is told where no `gh` stands on it. */
+/** How soon after a read that gave no `PATH` the shell is asked again, in milliseconds: the watch of the pull requests reads it at each of its turns, and a shell that hangs costs each ask its whole wait. */
+const ASK_AGAIN_MS = 60_000;
+
+/** The `PATH` of the person's login shell: asked of the shell at the first read and kept for the daemon's life where the shell gave one. Where it gave none, that answer stands for `ASK_AGAIN_MS`, and the first read after it asks again. And what a person is told where no `gh` stands on it. */
 export class ShellPath {
   private asked: Promise<string | null> | undefined;
+  /** Whether the last ask that ended gave no `PATH`. It stands while a further ask runs. */
   private missing = false;
+  /** When the ask `asked` holds ended with no `PATH`, by `now`, and null where it gave one or still runs. */
+  private failedAt: number | null = null;
 
-  constructor(private readonly env: NodeJS.ProcessEnv) {}
+  constructor(
+    private readonly env: NodeJS.ProcessEnv,
+    private readonly timeoutMs?: number,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   read(): Promise<string | null> {
-    return (this.asked ??= loginPath(this.env).then((path) => {
+    if (this.failedAt !== null && this.now() - this.failedAt >= ASK_AGAIN_MS) {
+      this.failedAt = null;
+      this.asked = undefined;
+    }
+    return (this.asked ??= loginPath(this.env, this.timeoutMs).then((path) => {
       this.missing = path === null;
+      this.failedAt = path === null ? this.now() : null;
       return path;
     }));
   }
