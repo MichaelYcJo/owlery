@@ -74,3 +74,29 @@ export async function chainPasses(c: Awaited<ReturnType<typeof client>>, id: num
   }
   return c.chain(id, "rested");
 }
+
+/**
+ * Waits, at a client of a daemon, for a chain that runs to run no more, and
+ * gives it. A chain that ended in another state than `state`, where the case
+ * names one, fails with what the chain says. Each wait is for the chain's next step alone, the begin or the end
+ * of a stage or the chain's end, so a wait that runs out names the step after
+ * which nothing came. It is for a case that names the stages in what it reads
+ * of the chain. A chain that rests on its way takes `chainPasses`.
+ */
+export async function chainEnds(c: Awaited<ReturnType<typeof client>>, id: number, state?: Exclude<Chain["state"], "running">): Promise<Chain> {
+  const step = (chain: Chain | null | undefined): string => {
+    const last = chain?.stages.at(-1);
+    return last === undefined ? "its start" : `stage ${String(chain?.stages.length)}, \`${last.kind}\`, ${last.state}`;
+  };
+  for (;;) {
+    const seen = step(c.workItem(id)?.chain);
+    const next = (): Chain | undefined => {
+      const chain = c.workItem(id)?.chain;
+      return chain != null && (chain.state !== "running" || step(chain) !== seen) ? chain : undefined;
+    };
+    const chain = await until(next, `work item ${String(id)}'s chain: what comes after ${seen}`, { read: () => c.workItem(id)?.chain });
+    if (chain.state === "running") continue;
+    if (state !== undefined && chain.state !== state) throw new Error(`work item ${String(id)}'s chain ended ${chain.state} and not ${state}, after ${step(chain)}: ${chain.says}`);
+    return chain;
+  }
+}
