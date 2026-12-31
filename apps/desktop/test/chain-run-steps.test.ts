@@ -61,11 +61,18 @@ async function endsOf(waits: readonly Promise<unknown>[]): Promise<(string | und
   return ends;
 }
 
-/** Waits until `count` pending waits of the case name `step`, or one of `ends` ended before it did. */
+/** Waits until `comes` holds, for `STATE_MS` of real time at most, since the clock a wait's own bound reads stands still here: what did not come by then is what the case's next line reads. */
+async function really(comes: () => boolean, what: string): Promise<void> {
+  const from = performance.now();
+  await until(() => comes() || performance.now() - from > STATE_MS || undefined, what);
+}
+
+/** Holds that `count` pending waits of the case come to name `step`, and that none of `ends` ended before. */
 async function counted(count: number, step: string, ends: readonly (string | undefined)[]): Promise<void> {
   const names = (): number => [...runningCase()!.awaiting].filter(({ what }) => what?.includes(step)).length;
-  await until(() => names() === count || ends.some((end) => end !== undefined) || undefined, "each wait counting from the newest step");
-  expect(ends.filter((end) => end !== undefined)).toEqual([]);
+  const ended = (): (string | undefined)[] => ends.filter((end) => end !== undefined);
+  await really(() => names() === count || ended().length > 0, "each wait counting from the newest step");
+  expect({ ended: ended(), named: names() }).toEqual({ ended: [], named: count });
 }
 
 /** How the waits had ended 1 ms short of `ms` from now, after many reads of their state, and how they end 1 ms past it, with undefined for one that still waits after `STATE_MS` of real time. */
@@ -75,8 +82,7 @@ async function around(ms: number, ends: readonly (string | undefined)[]): Promis
   await pause(SEEN_MS, "many reads of the clock and the lists 1 ms short of the bound");
   const before = [...ends];
   passes(2);
-  const from = performance.now();
-  await until(() => ends.every((end) => end !== undefined) || performance.now() - from > STATE_MS || undefined, "each wait's end");
+  await really(() => ends.every((end) => end !== undefined), "each wait's end");
   return { before, after: [...ends] };
 }
 
