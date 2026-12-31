@@ -723,7 +723,7 @@ export class ChainStartSubject {
       const ended = await cutEnded(cut, (pid, startedAt) => this.endCut(pid, startedAt));
       const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, held.item.createdAt).entries, ended, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
       if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
-      // The stage's process is ended or is another's, so its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
+      // The stage's process is ended, is another's or was not read, which the log then says (`endCut`), and its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
       const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutProcess);
       if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
     }
