@@ -7,10 +7,12 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { roles } from "./chain-roles";
+import { chainPasses } from "./chain-stages";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, head } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { STATE_MS } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -19,6 +21,12 @@ afterEach(async () => {
 });
 
 const builtWork = world(() => stageWorld("built"));
+
+/** The stages the case's chain runs. */
+const STAGES = ["round", "fix-pass", "round", "gate", "inspection", "pull-request"] as const;
+
+/** The case's limit, which encloses the waits of `chainPasses`, each with its own bound: the chain's start, the begin and the end of each stage, and the rest. */
+const CHAIN_MS = (2 + 2 * STAGES.length) * STATE_MS;
 
 /** A read of what a commit named by its whole id holds under `agentory/`, but the list of all of it, as the readers of a commit's files start one where nothing is kept. The one other read that has its form is the small change's of `config.json`, at `small-change.ts`. */
 const ONE_BY_ONE = /^(?:show .*[0-9a-f]{40}:agentory\/(?!config\.json$)|ls-tree -z --name-only [0-9a-f]{40} -- agentory\/)/u;
@@ -32,7 +40,7 @@ it("lists the records of each commit once and reads each of their texts once in 
   process.env.PATH = `${bin}:${path}`;
   cleanups.push(() => void (process.env.PATH = path));
   expect(await stood.c.startChain(a.id)).toBe("done");
-  const chain = await stood.c.chain(a.id, "rested");
+  const chain = await chainPasses(stood.c, a.id, STAGES);
   // The close waits for each git the daemon started, so nothing is noted after it.
   await stood.d.close();
   process.env.PATH = path;
@@ -45,4 +53,4 @@ it("lists the records of each commit once and reads each of their texts once in 
   expect(texts).toContain(`${a.worktree} cat-file blob ${git(a.worktree, "rev-parse", `HEAD:${DIRECTORY}/inspection.md`).trim()}`);
   expect([lists, texts]).toEqual([[...new Set(lists)], [...new Set(texts)]]);
   expect(of(ONE_BY_ONE)).toEqual([]);
-});
+}, CHAIN_MS);
