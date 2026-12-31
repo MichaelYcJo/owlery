@@ -46,6 +46,8 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** How long the command waits for the daemon to say whether a change of the route waits, and how long a commit of one runs before it says so, for a case that has no time for `chain-command-route.ts`'s own. */
+  routeWaits?: { askedMs: number; saidMs: number };
   /** The folder the folder of each run of a check and of each heavy command `run` runs is made in, and that each such making removes the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
   /** What an interrupt, `SIGTERM` or `SIGHUP` sent to the command ends while a run of `gate` stands (`chain-command-signals.ts#signalEnds`), which the entry sets on the process; a run given none catches no signal. */

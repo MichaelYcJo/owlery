@@ -64,7 +64,7 @@ export type RouteLook = (head?: string) => Promise<void>;
 
 /** Whether the daemon holds a change of the route that no commit holds yet for the work item of the worktree. False too where no daemon answers, where the daemon keeps no such work item, and for a daemon of an earlier build. */
 async function changeWaits(context: CommandContext, worktree: string): Promise<boolean> {
-  const reply = await routeAnswered(turnSocket(context), { is: "route", folder: worktree }, CHANGE_ASKED_MS);
+  const reply = await routeAnswered(turnSocket(context), { is: "route", folder: worktree }, context.routeWaits?.askedMs ?? CHANGE_ASKED_MS);
   if (reply === "late") throw new Refusal(UNANSWERED_SAYS);
   return reply?.is === "route" && reply.waits === true;
 }
@@ -72,7 +72,7 @@ async function changeWaits(context: CommandContext, worktree: string): Promise<b
 /** Has the daemon commit the change that waits and gives it, or null where none waited any more once the commit's turn came. It throws a `Refusal` where the worktree takes no commit (`chain-command-here.ts#here`), where the daemon could not commit the change, where it ended, and where the change is to the direct route. */
 async function changeCommitted(context: CommandContext, worktree: string): Promise<RouteChanged | null> {
   await here(context);
-  const slow = setTimeout(() => context.say(COMMITTING_SAYS), COMMIT_SAID_MS);
+  const slow = setTimeout(() => context.say(COMMITTING_SAYS), context.routeWaits?.saidMs ?? COMMIT_SAID_MS);
   const reply = await routeAnswered(turnSocket(context), { is: "commit-route", folder: worktree, pane: paneOf(context) }, null);
   clearTimeout(slow);
   if (reply === null || reply === "late") throw new Refusal(ENDED_SAYS);

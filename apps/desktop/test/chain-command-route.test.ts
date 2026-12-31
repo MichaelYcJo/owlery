@@ -9,10 +9,10 @@
 // daemon's own writer. What the daemon itself lets hold the commit stands in
 // `daemon-route-commit-asked.test.ts`. No case starts an agent.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { Socket, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ENDED_SAYS, changedSays, directSays, heldRouteSays } from "../src/daemon/chain-command-route";
+import { COMMITTING_SAYS, ENDED_SAYS, UNANSWERED_SAYS, changedSays, directSays, heldRouteSays } from "../src/daemon/chain-command-route";
 import { STAYS_SAYS } from "../src/daemon/chain-command-stages";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { inside } from "../src/daemon/hooks";
@@ -21,7 +21,7 @@ import { CHANGED, DIRECTORY, changed, cleanups, closesFixed, finds, read, routes
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, status } from "./chain-work-item";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 import { world } from "./worlds";
 
 type Command = Awaited<ReturnType<typeof commandOn>>;
@@ -266,6 +266,35 @@ describe("a route the person changed while a pane's session runs the chain", () 
     }
   });
 
+  it("says on its error output that it waits where the commit takes long, and starts nothing where a daemon takes the ask and does not answer it (S22)", async () => {
+    // The daemon's word comes only once the line stands, so the commit is as long as the command needs to say it.
+    const on = await commandOn(cleanups, { world: greetWork, routeWaits: { askedMs: STATE_MS, saidMs: 1 } });
+    const { keeper } = await routesKept(on, WHOLE, { committing: () => until(() => (on.told.length > 0 ? true : undefined), "the line that the call waits").then(() => undefined) });
+    await on.said(["start"]);
+    changed(keeper, "inspection", "stop", "One file of copy.");
+    expect(await on.said<Followed>(["owed"])).toMatchObject({ step: "gate", routeChanged: { route: "inspection" } });
+    expect(on.told).toEqual([COMMITTING_SAYS]);
+
+    const silent = await commandOn(cleanups, { world: greetWork, routeWaits: { askedMs: 50, saidMs: 1 } });
+    await silent.said(["start"]);
+    await answersWith(silent, () => null);
+    expect(await silent.run(["owed"])).toEqual({ code: 1, out: "", err: `${UNANSWERED_SAYS}\n` });
+  });
+
+  it("stands where the session's call is ended while Owlery commits the change, and the next `owed` reads the step at the route the commit holds (S22)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    // The call's end of the connection, as a shell that ends the call closes it.
+    const call = new Socket();
+    const { keeper } = await routesKept(on, WHOLE, { committing: () => void call.destroy() });
+    await on.said(["start"]);
+    changed(keeper, "inspection", "stop", "One file of copy.");
+    await new Promise<void>((resolve) => void inside(on.runDir, () => call.connect(TURN_SOCKET, resolve)));
+    call.write(`${JSON.stringify({ is: "commit-route", folder: on.repo, pane: null })}\n`);
+    await until(() => (keeper.change === null ? true : undefined), "the commit of the change");
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 0, head: head(on.repo), check: "broad gate" });
+    expect(subjects(on).filter((subject) => subject === CHANGED)).toHaveLength(1);
+  });
+
   it("starts nothing where Owlery ends while it commits the change, and says to run `owed` once it runs again (S22)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
@@ -278,8 +307,8 @@ describe("a route the person changed while a pane's session runs the chain", () 
   });
 });
 
-/** A turn socket in the command's run folder that answers each line it reads with what `answer` gives, and closes with no answer at an empty text, as a daemon that ends does. `lines` holds what it read. */
-async function answersWith(on: Command, answer: (line: string) => string): Promise<{ lines: string[] }> {
+/** A turn socket in the command's run folder that answers each line it reads with what `answer` gives, and closes with no answer at an empty text, as a daemon that ends does, or leaves the line unanswered at null. `lines` holds what it read. */
+async function answersWith(on: Command, answer: (line: string) => string | null): Promise<{ lines: string[] }> {
   const lines: string[] = [];
   const socketPath = join(on.runDir, TURN_SOCKET);
   const server = createServer((socket) => {
@@ -295,6 +324,7 @@ async function answersWith(on: Command, answer: (line: string) => string): Promi
       if (line.includes('"stage')) return void socket.end();
       lines.push(line);
       const reply = answer(line);
+      if (reply === null) return void cleanups.push(() => void socket.destroy());
       if (reply === "") socket.destroy();
       else socket.end(reply);
     });
