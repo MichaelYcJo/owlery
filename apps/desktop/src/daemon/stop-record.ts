@@ -26,6 +26,14 @@ export function stopLine(pid: number, at: Date, cause: StopCause, counts: StopCo
   return `owlery daemon ${String(pid)} stopped at ${at.toISOString()}: ${cause}, panes alive ${String(counts.panesAlive)}, agents working ${String(counts.agentsWorking)}`;
 }
 
+/** Whether a log's text holds the line of a stop of the process `pid` (`stopLine`) that began at `since` or later, in milliseconds since the epoch. An earlier line can be of another process that had the id. The app reads it of a daemon that does not answer (src/main/held-daemon.ts). */
+export function stoppedSince(log: string, pid: number, since: number): boolean {
+  return log.split("\n").some((line) => {
+    const [, of = "", at = ""] = /^owlery daemon (\d+) stopped at (\S+Z): /u.exec(line) ?? [];
+    return Number(of) === pid && Date.parse(at) >= Math.floor(since);
+  });
+}
+
 /** The line of a start on the `daemon.json` of the daemon `ended`, which no longer answers. */
 export function endedLine(pid: number, at: Date, ended: number): string {
   return `owlery daemon ${String(pid)} started at ${at.toISOString()} after daemon ${String(ended)} ended without stopping`;

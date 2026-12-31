@@ -13,11 +13,12 @@
 // `HELD_TIMES.stillMs`, a call holds it, and the second waits for a git that
 // deletes alone. Neither wait goes past `HELD_TIMES.latestMs`, since a git
 // that no signal ends would keep a first thread that runs waiting for good.
-// The second then ends what the process had started (`daemon-children.ts`),
-// writes one line to the log and kills the process. A process that ends sooner
-// ends the thread with it and keeps its exit code. The end of what held the
-// first thread lets that one run again, so from the moment the second ends the
-// first program, the first thread leaves the end of the process to it.
+// The second then ends what the process had started, where the system lists it
+// in time (`daemon-children.ts`), writes one line to the log and kills the
+// process. A process that ends sooner ends the thread with it and keeps its
+// exit code. The end of what held the first thread lets that one run again, so
+// from the moment the second ends the first program, the first thread leaves
+// the end of the process to it.
 //
 // The thread runs the build's `held-stop.js` (`held-stop-main.ts`), which
 // stands beside the daemon's script.

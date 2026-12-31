@@ -1,0 +1,219 @@
+// The end of a daemon that does not answer the app: a call holds its thread,
+// as a look at a folder on a disk that no longer answers does. Which process
+// it is comes from the lock on the run folder alone
+// (`../daemon/run-folder-hold.ts`), and never from `daemon.json`, whose
+// process can be long gone. The app asks that process to stop, and where the
+// process does not hear it the person decides: nothing here ends a process by
+// force but `endHeldDaemon`, which a person's press calls. The stop of a
+// daemon that answers is `./daemon-client.ts#stopDaemon`'s.
+import { execFile } from "node:child_process";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { join } from "node:path";
+import { type DaemonChild, childrenOf, endChildren } from "../daemon/daemon-children";
+import { readDiscovery } from "../daemon/discovery";
+import { type HoldLook, lookAtHold } from "../daemon/run-folder-hold";
+import { stoppedSince } from "../daemon/stop-record";
+
+/** How long, in milliseconds, two looks at the hold stand apart at the least before a process is signalled: a daemon writes its id right after it took the hold, and until then the file names an earlier one. */
+export const LOOKS_APART_MS = 1000;
+/** How long, in milliseconds, a daemon has to hear the app's SIGTERM before the person is offered its end. */
+export const HEARD_MS = 5000;
+/** How long, in milliseconds, the app waits after a SIGKILL for the process to be gone. */
+export const KILLED_MS = 5000;
+/** How long, in milliseconds, `/bin/ps` may take to say whose a process is and when it began. */
+const IDENTITY_MS = 2000;
+/** How much of the end of the daemon's log is read for the line of a stop, in bytes. */
+const LOG_TAIL_BYTES = 64 * 1024;
+
+/** The process that holds a run folder: its id, and when it wrote that id into the hold's file, in milliseconds since the epoch. */
+export interface Holder {
+  pid: number;
+  wroteAt: number;
+}
+
+/** What two looks at a run folder's hold gave: nobody holds it, another process took it or wrote its id between the two, or one process holds it, named where its id is known to be its own. */
+export type HeldBy = { by: "nobody" } | { by: "changed" } | { by: "one"; holder: Holder | undefined };
+
+/** The rejection of a stop whose daemon did not hear it, which the person can answer with its end. The message is what the window shows where no dialog asks. */
+export class DaemonHeld extends Error {
+  constructor(readonly pid: number) {
+    super(silentSays(pid));
+  }
+}
+
+/**
+ * What the window shows where a daemon holds the run folder and does not
+ * answer: the process, what can hold it up, and the two ways out. Where the
+ * process is not known, the menu's entry cannot end it, and a restart of the
+ * Mac stands in its place.
+ */
+export function silentSays(pid: number | undefined): string {
+  const which = pid === undefined ? "" : ` It is process ${String(pid)}.`;
+  const end = pid === undefined ? "restart the Mac" : 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again';
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, ${end}.`;
+}
+
+/** The rejection of a stop, or of an end by force, where a process holds the run folder and which one it is cannot be told, so nobody is signalled. */
+export const unknownHolder = (): Error => new Error("Owlery's background process does not answer, and Owlery cannot tell which process it is, so it ended nothing. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and try again. If the process still does not answer, restart the Mac.");
+
+/** What the window shows where a process still stands after its SIGKILL. */
+const standsSays = (pid: number): string => `Owlery ended its background process, process ${String(pid)}, but macOS still holds it. That comes of a disk or a network folder that does not answer. Eject or disconnect that one, or restart the Mac, and the process is gone.`;
+
+const passed = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** True while a process with this id exists. One of another user is there, and answers EPERM. */
+export function exists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Waits until `done` gives true, looking every 50 ms, and gives whether it did before `deadline`, a time of the machine's clock. */
+export async function doneBy(done: () => boolean, deadline: number): Promise<boolean> {
+  while (!done()) {
+    if (Date.now() >= deadline) return false;
+    await passed(50);
+  }
+  return true;
+}
+
+/**
+ * Whether a process's whole command line is that of a daemon of Owlery's: its
+ * last argument is the script `daemon.js` in the folder a daemon is started
+ * from, which is `builds/<build>/` of a run folder for the packaged app, and
+ * the `dist/` of the app for one started from a checkout and for a packaged
+ * app of a build before the copies (./daemon-files, `wholeCopy`).
+ */
+export const runsDaemon = (command: string): boolean => /\/(?:dist|builds\/[0-9a-f]{64})\/daemon\.js$/u.test(command);
+
+/**
+ * Whether the process `pid` can be the one that wrote its id into the hold's
+ * file at `wroteAt`: it is this user's, it began no later than that, and it
+ * runs Owlery's daemon (`runsDaemon`). The system gives the id of a process
+ * that ended to a later one, and that one began after the write. A file on a
+ * folder two Macs share can name a process of the other Mac, whose id any
+ * process of this one can have. False where `/bin/ps` gives no such process
+ * or nothing in the time. It signals nothing.
+ */
+export function couldHaveWritten(pid: number, wroteAt: number, uid = process.getuid?.()): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile("/bin/ps", ["-ww", "-o", "uid=,lstart=,command=", "-p", String(pid)], { encoding: "utf8", timeout: IDENTITY_MS, killSignal: "SIGKILL", env: { LC_ALL: "C", TZ: "UTC" } }, (error, stdout) => {
+      const [, owner = "", began = "", command = ""] = error === null ? (/^\s*(\d+)\s+(\S+ +\S+ +\d+ +[\d:]+ +\d{4}) +(.*)\n$/su.exec(stdout) ?? []) : [];
+      const at = Date.parse(`${began} UTC`);
+      resolve(owner !== "" && Number(owner) === uid && at <= wroteAt && runsDaemon(command));
+    });
+  });
+}
+
+/** Whether two looks gave the same process, by the id the file names and when it was written. */
+const same = (one: HoldLook, other: HoldLook): boolean => one.pid === other.pid && one.wroteAt === other.wroteAt;
+
+/** The holder a look names, or nothing where the file names none or the process it names cannot have written it. */
+async function named({ pid, wroteAt }: HoldLook): Promise<Holder | undefined> {
+  return pid !== undefined && (await couldHaveWritten(pid, wroteAt)) ? { pid, wroteAt } : undefined;
+}
+
+/** Which process holds the run folder, by one look, for a sentence that names it and signals nothing: nobody, or one, named where its id is known. */
+export async function heldNow(runDir: string): Promise<Exclude<HeldBy, { by: "changed" }>> {
+  const look = lookAtHold(runDir);
+  return look === undefined ? { by: "nobody" } : { by: "one", holder: await named(look) };
+}
+
+/** Which process holds the run folder, by two looks at least `LOOKS_APART_MS` apart, the first of which the caller can have taken. */
+export async function heldBy(runDir: string, first = lookAtHold(runDir), firstAt = performance.now()): Promise<HeldBy> {
+  if (first === undefined) return { by: "nobody" };
+  await passed(Math.max(0, firstAt + LOOKS_APART_MS - performance.now()));
+  const second = lookAtHold(runDir);
+  if (second === undefined) return { by: "nobody" };
+  if (!same(first, second)) return { by: "changed" };
+  return { by: "one", holder: await named(second) };
+}
+
+/** Sends the holder a signal, and gives whether it did: it looks at the hold once more right before, with no turn of the event loop between, and sends none where the hold is another's by now or nobody's. */
+function signals(runDir: string, holder: Holder, name: NodeJS.Signals): boolean {
+  const now = lookAtHold(runDir);
+  if (now === undefined || !same(now, holder)) return false;
+  try {
+    process.kill(holder.pid, name);
+  } catch {
+    // It ended between the look and the signal.
+  }
+  return true;
+}
+
+/** Whether the run folder's log holds the line of a stop of this holder, which a daemon writes as its stop begins. */
+function wroteItsStop(runDir: string, { pid, wroteAt }: Holder): boolean {
+  let log: number | undefined;
+  try {
+    log = openSync(join(runDir, "daemon.log"), "r");
+    const { size } = fstatSync(log);
+    const tail = Buffer.alloc(Math.min(size, LOG_TAIL_BYTES));
+    const read = readSync(log, tail, 0, tail.length, size - tail.length);
+    return stoppedSince(tail.toString("utf8", 0, read), pid, wroteAt);
+  } catch {
+    return false;
+  } finally {
+    if (log !== undefined) closeSync(log);
+  }
+}
+
+/**
+ * Asks the holder to stop, with SIGTERM, and waits until its process is gone.
+ * It heard the signal where, within `HEARD_MS`, its process is gone, a
+ * `daemon.json` that named it before names it no longer, or the log holds the
+ * line of its stop, as one that is stopping already has written it. Then it
+ * has until `stopMs` after the signal, as a daemon that answers has.
+ *
+ * Rejects with `DaemonHeld` where it did not hear, and sends nothing more
+ * then: the signal waits in the process, which stops once its thread comes
+ * free. Rejects with `outlived`'s sentence where it heard and still stands.
+ */
+export async function askHolder(runDir: string, holder: Holder, stopMs: number): Promise<void> {
+  const wasNamed = readDiscovery(runDir)?.pid === holder.pid;
+  const from = Date.now();
+  if (!signals(runDir, holder, "SIGTERM")) return;
+  const gone = (): boolean => !exists(holder.pid);
+  const heard = (): boolean => gone() || (wasNamed && readDiscovery(runDir)?.pid !== holder.pid) || wroteItsStop(runDir, holder);
+  if (!(await doneBy(heard, from + HEARD_MS))) throw new DaemonHeld(holder.pid);
+  if (!(await doneBy(gone, from + stopMs))) throw outlived(holder.pid);
+}
+
+/** The rejection of a stop whose daemon heard it and still stands once the wait is over. */
+export const outlived = (pid: number): Error => new Error(`Owlery's background process did not stop. It is process ${String(pid)}.`);
+
+/**
+ * Ends by force the daemon `pid` that did not hear a stop, at the person's
+ * press. It looks at the hold anew, and where that process no longer holds
+ * the run folder it signals nobody and is done. One that wrote the line of its
+ * stop since the offer hears again: it is given `stopMs` to end by itself, so
+ * a git that deletes a worktree under it is not cut. Any other is sent
+ * SIGKILL, and what it had started is ended with it but a git that deletes
+ * (`../daemon/daemon-children.ts`); where that list could not be read, the
+ * process alone is ended, and what it had started can go on.
+ *
+ * Rejects, with a sentence the window shows as it is, where the process
+ * stands after `KILLED_MS`, since the system keeps a process whose call into a
+ * disk does not return, and, with nobody signalled, where which process holds
+ * the run folder cannot be told.
+ */
+export async function endHeldDaemon(runDir: string, pid: number, stopMs: number, childrenNow: (pid: number) => Promise<DaemonChild[] | null> = childrenOf): Promise<void> {
+  const now = await heldBy(runDir);
+  if (now.by !== "one") return;
+  const { holder } = now;
+  if (holder === undefined) throw unknownHolder();
+  if (holder.pid !== pid) return;
+  const gone = (): boolean => !exists(pid);
+  const children = await childrenNow(pid);
+  // Read after the list, which can take seconds, so nothing waits between this look and the signal.
+  if (wroteItsStop(runDir, holder)) {
+    if (!(await doneBy(gone, Date.now() + stopMs))) throw outlived(pid);
+    return;
+  }
+  if (!signals(runDir, holder, "SIGKILL")) return;
+  const ended = await doneBy(gone, Date.now() + KILLED_MS);
+  if (children !== null) await endChildren(pid, children);
+  if (!ended) throw new Error(standsSays(pid));
+}
