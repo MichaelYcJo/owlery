@@ -245,24 +245,30 @@ describe("the path of a work item under its approval line, in the built app", ()
       await value(FRAMES_PAST);
       const opened = await value<[number, boolean]>(decision);
       expect([opened[1], await value(`document.getElementById("view-scroll").scrollTop`), await value(`document.querySelector("${STRIP}").hidden`)]).toEqual([true, 0, true]);
-      // Where the pointer rests on what stands above the strip, that stays under it, and the next opening brings the decision into sight. No strip keeps a refusal, so the view opened again asks anew.
       const line = `(({ x, y }) => ({ x: x + 4, y: y + 4 }))(document.querySelector("#view-detail .approval h3").getBoundingClientRect())`;
       const rests = await value<{ x: number; y: number }>(line);
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...rests });
-      await value(FRAMES_PAST);
       await refuse("path", "The records did not read.");
       await app.until(`document.querySelector("${STRIP} .path-instead")`, "the refusal in place of the path");
       await value(FRAMES_PAST);
-      expect([await value(line), (await value<[number, boolean]>(decision))[1]]).toEqual([rests, false]);
-      await leaveView();
-      await app.click(`#repositories button[data-work-item="${String(HEAVY.id)}"]`);
-      await app.until(`${viewOf(HEAVY.title)} && document.querySelector("#view-detail [data-heavy]") !== null`, "the view with its heavy decision again");
-      await keptBack(1);
       expect((await value<[number, boolean]>(decision))[1]).toBe(true);
+      // No strip keeps a refusal, so the view opened again asks anew. Where the person points at what stands above the strip, that stays under the pointer, and the next opening brings the decision into sight.
+      await leaveView();
+      const heavy = async (): Promise<void> => {
+        await app.click(`#repositories button[data-work-item="${String(HEAVY.id)}"]`);
+        await app.until(`${viewOf(HEAVY.title)} && document.querySelector("#view-detail [data-heavy]") !== null`, "the view with its heavy decision again");
+      };
+      await heavy();
+      await keptBack(1);
       await value(`document.getElementById("view-scroll").scrollTop = 0`);
       expect(await value(decision)).toEqual(opened);
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...rests });
+      await value(FRAMES_PAST);
       await hand("path");
       await app.until(`document.querySelector("${NODES}")`, "the strip");
+      await value(FRAMES_PAST);
+      expect([await value(line), (await value<[number, boolean]>(decision))[1]]).toEqual([rests, false]);
+      await leaveView();
+      await heavy();
       await value(FRAMES_PAST);
       const read = await value<[number, boolean]>(decision);
       expect(read[1]).toBe(true);
@@ -668,7 +674,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     }
   });
 
-  it("grows with what follows it where it was in a scrolled column, and with the step under the pointer where the pointer rests on one", async () => {
+  it("grows with what follows it where it was in a scrolled column, with the step under the pointer where the pointer rests on one, and with what stands above it still at the column's top", async () => {
     const FIRST = `document.querySelector("${NODES} > .press")`;
     const stands = `[${FIRST}.getBoundingClientRect().top, document.querySelector("#view-detail .approval + *").getBoundingClientRect().top, document.querySelector("${STRIP}").getBoundingClientRect().height]`;
     /** How far the first step and what follows the strip move, and whether the strip grew, as three more reviews come. */
@@ -702,7 +708,10 @@ describe("the path of a work item under its approval line, in the built app", ()
       const at = await value<{ x: number; y: number }>(`(({ x, y }) => ({ x: x + 8, y: y + 8 }))(${FIRST}.getBoundingClientRect())`);
       await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
       const rests = await grown(4);
-      expect([follows.grew, Math.abs(follows.under) < 1, rests.grew, Math.abs(rests.first) < 1]).toEqual([true, true, true, true]);
+      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+      await value(`document.getElementById("view-scroll").scrollTop = 0`);
+      const top = await grown(7);
+      expect([follows.grew, Math.abs(follows.under) < 1, rests.grew, Math.abs(rests.first) < 1, top.grew, Math.abs(top.first) < 1]).toEqual([true, true, true, true, true, true]);
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
     }

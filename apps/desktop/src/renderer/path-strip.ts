@@ -111,7 +111,7 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
   let choice = FEWEST;
   /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
-  /** Whether the answer that the opening of the work item shown waits for is still to come. */
+  /** Whether an answer that the opening of the work item shown waits for is still to come. */
   let opening = false;
   /** The last answer for the work item shown. */
   let held: Held | null = null;
@@ -272,11 +272,10 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
     if (workItem?.id === workItemId) {
       held = { key, hold, read };
-      opening = false;
       keep();
     }
     ask();
-    // An answer for another work item leaves nothing to wait for where this one's path is the newest already.
+    // With no read under way the opening waits for nothing more, also where the answer was another work item's and this one's path is the newest already.
     if (asked === null) opening = false;
     holding(element, first, draw);
     return true;
