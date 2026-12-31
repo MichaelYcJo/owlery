@@ -26,6 +26,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { onOwlChain } from "./chain-delegated";
 import { clean, judgesRoute, noted, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { logged } from "./daemon-run";
 import { branchOf, git } from "./repositories";
@@ -294,8 +295,9 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect([started, subjects(worktree), said.filter((line) => line.includes("was not committed"))]).toEqual([[], ["feat: greet", DECLARED], []]);
     hangs();
     // The next daemon starts the chain its store holds as running, with no client and no press.
-    await start();
-    await until(() => (subjects(worktree).length === 6 ? true : undefined), "the chain's commits up to the verdict", { read: () => subjects(worktree) });
+    const { store } = (await start()).d["parts"];
+    // The wait reads the store and starts no git, since each git it starts holds the thread the chain runs on.
+    await chainEnds({ workItem: (of) => store.workItem(of)?.item }, id, "rested", (chain) => chain.atEnd === true);
     expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
   });
 
@@ -368,7 +370,7 @@ describe("a judgment of the route the daemon's end cut before its part of the re
     const { c, id, worktree } = await cut("inspection", true, null);
     git(worktree, "commit", "--quiet", "-m", "chore: the person's commit", "--", ROUTING);
     expect(await c.startChain(id)).toBe("done");
-    expect(await c.until(() => (["rested", "parked"].includes(c.workItem(id)?.chain?.state ?? "") ? c.workItem(id)?.chain?.state : undefined))).toBe("rested");
+    await chainEnds(c, id, "rested");
     expect(subjects(worktree).slice(2)).toEqual(["chore: the person's commit", ...TO_THE_VERDICT.slice(1)]);
     expect(c.workItem(id)?.pullRequest?.number).toBe(1);
     expect(status(worktree)).toEqual([]);

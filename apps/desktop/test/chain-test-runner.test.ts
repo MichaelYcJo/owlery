@@ -26,6 +26,7 @@ import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, give
 import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
 import { DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
+import { headSorts } from "./commit-ids";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -230,8 +231,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     datedOn(repo, "main", given.newer === "base", () => {
       given.base?.(repo);
       setRunner(repo, "suite");
-      const common = git(repo, "rev-parse", "other").trim();
-      for (let tries = 1; given.first !== undefined && (head(repo) < common) !== (given.first === "base"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: name the check, try ${String(tries)}`);
+      if (given.first !== undefined) headSorts(repo, given.first === "base" ? "before" : "after", git(repo, "rev-parse", "other").trim());
     });
     write(repo, WORKFLOW, "name: check\n");
     commitAll(repo, "ci: change the check");
@@ -317,7 +317,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     git(repo, "merge", "--quiet", "--no-edit", "main", "beside");
   }
 
-  it("is cleared at the next read once an inspection clears the commit the step names, whatever the merges after the earlier inspection brought, a run that withheld between them too, and under a name or none (acceptance row 27a)", async () => {
+  describe("is cleared at the next read once an inspection clears the commit the step names (acceptance row 27a)", () => {
     const withFile = (path: string) => (repo: string): void => {
       onMain(repo, () => {
         write(repo, path, "From the base\n");
@@ -338,7 +338,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     };
     const alone = { route: { route: "inspection", destination: "stop", answered: "2026-12-04" } } as const;
     // The branch holds the key already, so the merge that brings the name changes no path of the branch's tree.
-    for (const { brings, merge, route = {}, value = "suite" } of [
+    it.each<{ brings: string; merge: (repo: string) => void; route?: Partial<typeof alone>; value?: string }>([
       { brings: "no path", merge: mergeMain },
       { brings: "no path, where the route takes no review round", merge: mergeMain, route: alone },
       { brings: "a closing record", merge: withFile(`${DIRECTORY}/trail/refusals.md`) },
@@ -348,7 +348,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
       { brings: "no path, in a merge whose resolution cannot be read", merge: mergeOfThree, route: alone },
       { brings: "no path, in such a merge under no name", merge: mergeOfThree, route: alone, value: "local" },
       { brings: "a file its resolution left out", merge: leftOut, route: alone },
-    ]) {
+    ])("where the merge after the earlier inspection brought $brings, and a run between them withheld", async ({ merge, route = {}, value = "suite" }) => {
       const { repo, main } = await builtWork.copy(cleanups);
       write(repo, WORKFLOW, "name: check\n");
       setRunner(repo, value);
@@ -356,14 +356,14 @@ describe("the order where the base names the check that runs the suite (#1795)",
       onMain(repo, () => setRunner(repo, value));
       merge(repo);
       const merged = head(repo);
-      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "inspection", commit: merged, run: 2 });
+      expect(stepOwed(await read(repo))).toMatchObject({ is: "inspection", commit: merged, run: 2 });
       // A run that withholds, which leaves no cleared commit to read, changes neither the commit nor what a cleared one settles.
       commitVerdict(repo, { workItem: NAME, at: merged, verdict: "withheld reason: the changelog is missing" });
-      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "inspection", commit: merged, run: 3 });
+      expect(stepOwed(await read(repo))).toMatchObject({ is: "inspection", commit: merged, run: 3 });
       commitVerdict(repo, { workItem: NAME, at: merged });
-      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "cleared", at: merged });
-      expect(await inspectionOf(repo), brings).toEqual({ state: "cleared", commit: merged, why: null });
-    }
+      expect(stepOwed(await read(repo))).toMatchObject({ is: "cleared", at: merged });
+      expect(await inspectionOf(repo)).toEqual({ state: "cleared", commit: merged, why: null });
+    });
   });
 
   it("hands the inspection after a merge that brought the name and no path the merge as its target, on a new session and a resumed one, with the earlier run's records alone changed since and the workflow the branch changed (acceptance row 27a)", async () => {

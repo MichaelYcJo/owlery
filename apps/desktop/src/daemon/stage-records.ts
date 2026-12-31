@@ -47,11 +47,13 @@ import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, baseWord, gateText, holdsNotes, inspectionText, readBaseWord, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
-import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, type InTurn, type Place, type RecordChange, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
 import { commitNamed, commitsOutside, diffBetween, fileAt, heldCommit, holdsCommit, newestCommitOf, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 import { type Failure, failureRecordText } from "./gate-failure-record";
+import { RAN_IN_WORKTREE, whereDecision } from "./gate-where";
+import { oneLine, readDecisionRecord, withDecision } from "./decision-record-text";
 
 // ---------------------------------------------------------------------------
 // The gate: the checks of the inspector module.
@@ -96,14 +98,17 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * run that failed while the machine was over its load where `earlier` gives
  * one, with below it the paragraph of the processes that earlier run left
  * where `earlierLeft` gives one, below the notes the run's command left where
- * `notes` gives them (`gate-folder.ts#gateFolder`), and below the paragraph of
+ * `notes` gives them (`gate-folder.ts#gateFolder`), below the paragraph of
  * the processes this run left where `left` gives one
- * (`gate-leftovers.ts#leftParagraph`), and commits it. It throws a
+ * (`gate-leftovers.ts#leftParagraph`), and below the paragraph of where the
+ * check ran, which each run gets (`gate-where.ts#ranWhere`, `where`), and
+ * commits it. Where that paragraph names something, the commit's record of
+ * decisions holds it too, once (`gate-where.ts#whereDecision`). It throws a
  * `ChainStop`, with nothing committed, where the head moved during the run,
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.
  */
-export async function recordGate(place: Place, run: { head: string; base: string; check: string; note?: string | null; earlier?: string | null; earlierLeft?: string | null; notes?: string | null; left?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordGate(place: Place, run: { head: string; base: string; check: string; note?: string | null; earlier?: string | null; earlierLeft?: string | null; notes?: string | null; left?: string | null; where?: string }, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, directory } = place;
   const file = join(directory, GATE_FILE);
   await headStood(worktree, run.head);
@@ -112,7 +117,14 @@ export async function recordGate(place: Place, run: { head: string; base: string
   // The record's text is built on the file as the head holds it, so no line the worktree alone holds is committed with the run.
   const stood = await fileAt(worktree, run.head, relative(worktree, file));
   const above = [run.note ?? null, run.earlier ?? null, run.earlierLeft ?? null].filter((text): text is string => text !== null).join("\n\n");
-  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, above === "" ? null : above, run.notes ?? null, run.left ?? null)) }, inTurn);
+  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, above === "" ? null : above, run.notes ?? null, run.left ?? null, run.where)), change: decidesWhere(run.where ?? RAN_IN_WORKTREE) }, inTurn);
+}
+
+/** The change of the record of decisions that a check's paragraph of where it ran owes: the decision in its words, unless the record holds one, and none where it names nothing. */
+function decidesWhere(where: string): RecordChange | undefined {
+  const decision = whereDecision(where, "owlery");
+  if (decision === null) return undefined;
+  return (text) => (readDecisionRecord(text).decisions.some(({ decided }) => decided === oneLine(decision.decided)) ? text : withDecision(text, decision));
 }
 
 /** Throws a `ChainStop` where the worktree's head is no longer `head`, the commit a run of a check ran on. */

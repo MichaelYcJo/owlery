@@ -1,16 +1,17 @@
 // layer: logic
 // The choice of every block of ports and the hold on each until its maker
-// stored it or failed (`src/daemon/port-claims.ts`, #1981): two choices at
-// once, over the real probe, and what a later choice is given while a block
-// is held and once it is let go. The probe's case listens on the loopback and
-// wildcard addresses of this machine, in this process, and starts none. The
+// stored it or failed (`src/daemon/port-claims.ts`, #1981): the order of two
+// choices asked for at once, that a choice given no probe asks the machine,
+// and what a later choice is given while a block is held and once it is let
+// go. One case listens on a port of this machine, in this process, and no
+// case compares two readings of the machine's ports or starts a process. The
 // choice over the blocks given stands in `worktree-ports.test.ts`, the hold on
 // a ready worktree's block in `ready-worktree-ports.test.ts`, and each maker
 // of a running daemon in the files of its subject.
 import { type AddressInfo, createServer } from "node:net";
 import { describe, expect, it } from "vitest";
 import { PortClaims } from "../src/daemon/port-claims";
-import { BLOCK_SIZE, chooseBlock, portRefused } from "../src/daemon/worktree-ports";
+import { BLOCK_SIZE } from "../src/daemon/worktree-ports";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 
 const FIRST = { first: 41000, count: 10 };
@@ -23,23 +24,35 @@ function claims() {
 }
 
 describe("the choices of a block of ports", () => {
-  it("give two makings that choose at one moment a block each, and each the lowest that is free, since the real probe of one never meets the probe of the other (P1)", async () => {
-    // A port the system gives, so the pool is one no other program of the machine is likely to listen in.
+  it("give two makings that choose at one moment the two lowest free blocks, and ask about no port that is under a probe already, which the probe under way would have refused (P1)", async () => {
+    const under = new Set<number>();
+    const met: number[] = [];
+    // As a listen does: a port under one probe is refused to another, and a probe takes a turn of the event loop at least.
+    const refused = async (port: number): Promise<boolean> => {
+      if (under.has(port)) return met.push(port) > 0;
+      under.add(port);
+      await new Promise((resolve) => setImmediate(resolve));
+      under.delete(port);
+      return false;
+    };
+    const both = new PortClaims({ ports: { refused } }, { stored: () => [] });
+    const blocks = (await Promise.all([both.claim(), both.claim()])).map(({ ports }) => ports);
+    expect([met, blocks]).toEqual([[], [FIRST, SECOND]]);
+  });
+
+  it("ask the machine where they are given no probe: the only block of a pool is not given while it holds a port this process listens on", async () => {
+    const server = createServer();
     const port = await new Promise<number>((resolve, reject) => {
-      const server = createServer();
       server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const { port: given } = server.address() as AddressInfo;
-        server.close(() => resolve(given));
-      });
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
     });
-    const first = Math.min(port - (port % BLOCK_SIZE), 65_480);
-    const pool = { first, last: first + 4 * BLOCK_SIZE };
-    // What the machine leaves free of the pool, read by choices that run alone.
-    const one = await chooseBlock([], { pool });
-    const two = await chooseBlock([one], { pool });
-    const both = new PortClaims({ ports: { pool, refused: portRefused } }, { stored: () => [] });
-    expect((await Promise.all([both.claim(), both.claim()])).map(({ ports }) => ports)).toEqual([one, two]);
+    try {
+      // The block holds the port, and ends at the last port there is where the port stands near it.
+      const first = Math.min(port, 65_535 - BLOCK_SIZE + 1);
+      expect((await new PortClaims({ ports: { pool: { first, last: first } } }, { stored: () => [] }).claim()).ports).toBeNull();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("give no block that is chosen and not stored yet, and give it again once its maker lets it go with nothing stored (P2, P3)", async () => {

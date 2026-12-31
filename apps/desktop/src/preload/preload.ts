@@ -47,7 +47,7 @@ const api: OwleryApi = {
   openInEditor: (path, line, column) => ipcRenderer.invoke(Channel.openInEditor, path, line, column),
   pathOf: (file) => webUtils.getPathForFile(file),
   comeForward: () => ipcRenderer.invoke(Channel.comeForward),
-  endDaemon: (then) => ipcRenderer.invoke(Channel.endDaemon, then),
+  endDaemon: (then, held) => ipcRenderer.invoke(Channel.endDaemon, then, held),
   onDaemonMenu: (listener) => {
     ipcRenderer.on(Channel.daemonMenu, (_event, chosen: unknown) => {
       if (chosen === "restart" || chosen === "quit") listener(chosen);

@@ -20,6 +20,7 @@ import type { Machine } from "../src/shared/protocol-machine";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { askBlock, clean, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { NOW } from "./chain-work-item";
 import { machined, newest, noting, READING } from "./daemon-machine-cases";
 import { cleanups, PROOFER } from "./daemon-run";
@@ -247,8 +248,8 @@ describe("a chain whose stage waits for the disk", () => {
     await queued(again);
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
     at.free = 25;
-    const ended = await again.until(() => (again.workItem(id)?.chain?.atEnd ? again.workItem(id)?.chain : undefined));
-    expect(ended?.stages.filter(({ kind, state }) => kind === "round" || (kind === "ruling" && state === "finished")).map(({ kind }) => kind)).toEqual(["round", "ruling"]);
+    const ended = await chainEnds(again, id, "rested", (chain) => chain.atEnd === true);
+    expect(ended.stages.filter(({ kind, state }) => kind === "round" || (kind === "ruling" && state === "finished")).map(({ kind }) => kind)).toEqual(["round", "ruling"]);
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator", "inspector"]);
   });
 

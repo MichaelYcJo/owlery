@@ -6,7 +6,7 @@
 // leaves behind keeps the next one out, the file itself among it. The app
 // reads a refused daemon by its exit code (src/main/daemon-client.ts,
 // `ensureDaemon`).
-import { constants, ftruncateSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, constants, fstatSync, ftruncateSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { makerGone } from "./run-makers";
 
@@ -22,23 +22,67 @@ export const HOLD_FILE = "daemon.lock";
 
 /** `O_EXLOCK` of macOS's `fcntl.h`: the open takes the lock with the file, or fails. Node names no constant for it, and on Linux the bit means nothing of the kind. */
 const O_EXLOCK = 0x20;
+/** `O_SHLOCK` of the same file: a lock that others of its kind share, and that a daemon's keeps out. */
+const O_SHLOCK = 0x10;
 
 /** What `holdRunFolder` gives: the hold, with the descriptor that keeps it where one does, or the refusal, with the holder's process id where its file gives one. */
 export type Hold = { held: true; descriptor?: number } | { held: false; holder: number | undefined };
 
+/** The process id a hold's file holds, or nothing where its text gives none. */
+function idIn(text: string): number | undefined {
+  const written = /^([1-9][0-9]*)\n$/u.exec(text);
+  return written === null ? undefined : Number(written[1]);
+}
+
 /**
- * The process id the hold's file gives, or nothing where it gives none. A
- * person reads it, and the app tells by it whether the daemon it started last
- * is the holder. Nothing signals a process by it: a holder writes its id a
- * moment after it took the hold, and until then the file gives what an earlier
- * holder left.
+ * The process id the hold's file gives, or nothing where it gives none, for a
+ * line a person reads. A holder writes its id a moment after it took the hold,
+ * and until then the file gives what an earlier holder left, so nothing
+ * signals a process by this read: the app signals one only after two looks of
+ * `lookAtHold` a second apart gave the same (src/main/held-daemon.ts).
  */
 export function holderOf(runDir: string): number | undefined {
   try {
-    const written = /^([1-9][0-9]*)\n$/u.exec(readFileSync(join(runDir, HOLD_FILE), "utf8"));
-    return written === null ? undefined : Number(written[1]);
+    return idIn(readFileSync(join(runDir, HOLD_FILE), "utf8"));
   } catch {
     return undefined;
+  }
+}
+
+/** What a look at a hold found while a process had it: the process id its file names, or none, and when the file was last written, in milliseconds since the epoch. */
+export interface HoldLook {
+  pid: number | undefined;
+  wroteAt: number;
+}
+
+/**
+ * Looks whether a process has the hold on a run folder now, and gives what the
+ * hold's file says then, or nothing where no process has it. It asks for a
+ * lock itself and lets one it got go at once: a shared one, so that two apps
+ * that look at one moment do not take each other for a daemon. A daemon that
+ * starts at that moment is refused, and the app starts it again
+ * (src/main/daemon-client.ts, `ensureDaemon`). It makes no file. Where the
+ * lock cannot be asked for, for another reason than a holder, no daemon could
+ * take it either, and nobody has it.
+ */
+export function lookAtHold(runDir: string): HoldLook | undefined {
+  if (process.platform !== "darwin") return undefined;
+  const file = join(runDir, HOLD_FILE);
+  try {
+    closeSync(openSync(file, constants.O_RDONLY | constants.O_NONBLOCK | O_SHLOCK));
+    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EAGAIN") return undefined;
+  }
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+    return { pid: idIn(readFileSync(descriptor, "utf8")), wroteAt: fstatSync(descriptor).mtimeMs };
+  } catch {
+    // The file went between the two opens, so what a process holds is no file of this folder.
+    return undefined;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
   }
 }
 

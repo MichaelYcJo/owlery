@@ -137,6 +137,10 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gateLimitMs?: number;
   /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
+  /** The script of the thread that reads the files git ignores in a worktree, the build's `ignored-files.js` (`ignored-reads.ts#inThread`); the daemon's own thread reads them when absent. */
+  ignoredFilesScript?: string;
+  /** How long one read of those files may take before it ends unread; `READ_LIMIT_MS` of `ignored-reads.ts` when absent. */
+  ignoredFilesLimitMs?: number;
   /** How the daemon reads the machine's processes once each run of a check's command has ended, and again before it signals one that run or an earlier one left (`leftover-ends.ts#endRunLeftovers`), and before it removes a scratch folder an earlier daemon left (`scratch-folders.ts#ScratchFolders.look`); `gate-leftovers.ts#readProcesses`, which runs `/bin/ps`, when absent. */
   readProcesses?: ReadProcesses;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
