@@ -17,6 +17,7 @@ import { chainCommand } from "../src/daemon/chain-command";
 import type { Daemon } from "../src/daemon/daemon";
 import { heldSays } from "../src/daemon/route-change";
 import { TURN_SOCKET, TurnServer } from "../src/daemon/turn-socket";
+import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { BUNDLE } from "./chain-command-run";
 import { CHANGED, DAY, NOW, change, commitsIn, declared, lastOf, newest, routeRests, status, storedItems } from "./daemon-route-commit-cases";
@@ -90,7 +91,7 @@ describe("a commit of the person's change of the route that a pane's session ask
     expect(git(a.worktree, "show", `HEAD:${place}/routing.md`)).toContain("| Review | through the review chain |\n");
   });
 
-  it("is held by an agent of that session, in its turn or left in the background, by another pane, a headless session, another pane's stage, the worktree's gate and the daemon's chain, and by the session itself where no pane is named, each with its sentence and nothing written; and is made once each has ended, as at the session's turn on its agent's report (S15)", async () => {
+  it("is held by an agent of that session, in its turn or left in the background, by another pane, a headless session, another pane's stage, the worktree's gate, the daemon's chain and records its last stage left unfinished, and by the session itself where no pane is named, each with its sentence and nothing written; and is made once each has ended, as at the session's turn on its agent's report (S15)", async () => {
     const work = heldWork();
     const { d, c, made, workItems } = await withStoredWorkItems(stored(["Held"]), { ...NO_PASS, roleAdapter: fakeAdapter({ work: work.work }) });
     const a = workItems[0]!;
@@ -126,6 +127,13 @@ describe("a commit of the person's change of the route that a pane's session ask
     chains.set(a.id, Promise.resolve());
     await heldBy({ chain: true }, "the daemon's chain");
     chains.delete(a.id);
+
+    // A stage of the daemon's chain that ended with the work item's records unfinished, which the next start of that chain puts right.
+    const kept = d["parts"].store.workItem(a.id)!.item;
+    const chain = kept.chain;
+    kept.chain = { state: "stopped", stages: [{ kind: "fix-pass", round: 1, state: "failed", recordsLeft: true }] } as unknown as Chain;
+    await heldBy({ recordsLeft: true }, "records a stage left unfinished");
+    kept.chain = chain;
 
     await d.startRoleSession(a.id, "Quick?", PROOFER);
     await heldBy({ works: true }, "a headless session");

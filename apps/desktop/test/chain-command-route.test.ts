@@ -166,6 +166,25 @@ describe("a route the person changed while a pane's session runs the chain", () 
     expect(turns.queue()).toEqual([]);
   });
 
+  it("asks for no turn on the machine at a route the person has left already, where `gate` meets two changes in a row and the second takes the check out (S14)", async () => {
+    const on = await commandOn(cleanups, { world: markedWork });
+    const turns = new MachineTurns({ limit: 1 });
+    const asks: string[] = [];
+    const ask = turns.ask.bind(turns);
+    turns.ask = (asked) => (asks.push(asked.name), ask(asked));
+    let second = (): void => {};
+    const { keeper } = await routesKept(on, WHOLE, { turns, committing: () => second() });
+    await on.said(["start"]);
+    await roundHolds(on, await on.said(["owed"]));
+    changed(keeper, "whole", "stop", "Keep it on the branch.");
+    second = () => {
+      second = () => {};
+      changed(keeper, "review", "stop", "A review is enough.");
+    };
+    expect((await on.run(["gate"])).err).toContain(changedSays({ route: "review", destination: "stop" }));
+    expect([asks, gated(on), subjects(on).slice(-2)]).toEqual([[], false, [CHANGED, CHANGED]]);
+  });
+
   it("is committed before `body` writes, which is refused with the step the new route owes where that is no longer the end, and where the route now ends at the branch says to open no pull request (S14, S17)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const { keeper } = await routesKept(on, { ...WHOLE, route: "inspection" });
