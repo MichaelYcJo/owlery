@@ -138,6 +138,38 @@ state: closed
 closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `42d1b0b24eb3318d4eaa29100e1f4aaecfa09d49`: exit 0, `includeLinks` reads `as-it-stood` for `main`, `folder` and `chain` and `nothing` for `nothing`, so Claude Code refuses a link at its own place
 ```
 
+```aicd
+unverified: 18
+item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 12
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 19
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 6
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 20
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 13 and the fixes of round 21's findings 1, 3 and 4
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 21
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over the fix of round 22's finding 1
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
@@ -146,13 +178,23 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 - **Three kinds of include are not among the files a crafter's commands are refused**: one whose path opens with `~<user>/`, `%(prefix)` or `:`, which git alone reads, where git reads no setting from its file in the session's worktree as the session starts; one in a submodule's own configuration; and one that a person adds while the session runs, since the files and the links on the way to them are read as it starts.
 - **A crafter's command can still lead git elsewhere where an included path goes into a plain folder and out of it again by `..`**, as `parts/../x` does, by putting a link in the place of `parts`. A refusal of the folder would take in all it holds, and no folder can be refused without its files. Seen under a profile of `sandbox-exec` of the build's own, and not under Claude Code. No installer was seen to write such a path. A path that opens with `..` is not one: git reads it from the folder of the file that names it, which a refusal inside it holds in place.
 - **A crafter's command that makes a link of the worktree anew is refused where git's configuration includes a file by that link**. An installer of packages that makes such a link again is an example. The configuration has to name the linked worktree by its path for it. The crafter says so in its report, as at any refusal.
-- **Phases 4 to 6, where a check runs (S16 to S31), are not built.** They are a pull request of their own (#2028). Until it merges, Owlery still runs each check's command in the work item's worktree.
+- **The fresh checkout for a check (phases 4, 5, 14 and 15) is #2212's, of release 0.25.0.** Owlery runs each check's command in the work item's worktree, where a file that git ignores and a role's command changed is loaded. The check's record and the sentence of its failure say so.
+- **A check that passes says that it can have loaded such files, and not that it did.** Nothing watches what a command opens, so the line stands above a check that loads none too, as one that reads documents alone. A run block that stood before this release has no such line.
+- **Nearly every work item of this repository gets a line that names a changed file, and with it a decision in the view.** Each run of the suite writes `apps/desktop/node_modules/.vite/vitest/<hash>/results.json`, and a build of the app writes `apps/desktop/dist/`. Owlery keeps no list of files that are ordinary, since which they are depends on a repository's tools. A person who reads the same decision at each work item may stop reading it.
+- **The line tells what changed while a stage of the daemon's chain ran, and nothing beside.** It does not tell what changed between two stages, what a session in a pane or a role session a person started changed, or what a pane's chain command would have to say, whose line is phase 6's.
+- **A folder in which more than five files changed is a count, so a dependency rewritten beside five other files of `node_modules/` is not named.** S27 sets the five. So is a file whose path spells a folder of this machine or is longer than 200 characters.
+- **A file that git began to ignore while a stage ran is named as new, also where it stood in the worktree before.** A stage that adds a line to `.gitignore`, or takes a file out of git and leaves it on the disk, does that. The read before the stage holds no file that git did not ignore then, so nothing tells the two apart. It happens once for each such change, and the change of the rule or of the tracked files stands in the diff.
+- **The read compares no text, so a file whose text is the same can be named.** A tool that writes a file again, or changes its rights, changes the time the read compares. On a disk that makes no copies of a file by reference, an installer can give several worktrees one file, and an install elsewhere could then count here. No file of this repository's worktrees is shared so. Read, not run.
+- **Four things of the read of ignored files are #2220's, of release 0.25.0**: it reads nothing inside a submodule, and the line says all the same that nothing changed; a name with a backtick ends its quotes in the crafter's prompt, and a URL-encoded or lower-case path of the machine is written; many ignored files one by one in one folder pass the ten seconds from about 25,000; and an inspection withheld over such a file waits for a later run of the check that may never be owed. Round 22 holds the runs.
+- **A work item whose stages an older build ran is said to have stages that were not read** for as long as it lives, since nothing can read back what they changed.
+- **The inbox still cuts off the exit code of a failed check beside a mark**, such as "Likely over budget". The line then holds about 38 characters, and the code stands at the 53rd. The work item's view shows the whole sentence.
+- **A failure that the suite keeps for the daemon names no branch where `HEAD` is on none.** `apps/desktop/scripts/kept-failures.mjs` reads the branch from `HEAD`, and `scripts/gate-course.mjs` hands the suite no `OWLERY_GATE_BRANCH`. A check runs on the work item's branch today, so nothing is lost. In the checkout of #2212 the daemon's count of the branches a case failed on would miss each of its gates.
 - **Nothing refuses a build or a fix pass whose session did not run the line of `Tests reading paths`.** The role bundle's verify skill asks a build to name the run's exit code and its counts in the phase's record, and a fix pass in its hand-back. A build that skipped the line leaves a phase record without them, which the proofer of the next round reads. The work item's first broad gate runs every test file.
 - **Where a stage runs in a pane, the command runs with the pane's own permissions and in no sandbox of Owlery's**, as every command of that session does.
 - **A hook the person's own commit, save or push runs, or the push of a pull request's branch, can load a file a stage wrote that nobody read**, as `frame/design.md` *Cases left out* states in its first two rows. With the hooks off, a person's commit would pass the checks their repository sets, and a push would send a pull request whose files hold no content. The rows name #2086.
 - **A repository planted between Owlery's read of the nested repositories and the git of a deletion's list, an archive's plan or a push by hand**, the third row of the same table, stands as at the commit the frame read. The row names #2086.
 - **A hook still runs at the making of a worktree for a branch a stage wrote**, the last row of the same table, because some repositories install what a worktree needs by it. The row names the main checkout's `post-checkout`. A hook that the configuration names by a relative command runs there as the stage committed it. One of a hooks folder that a relative path names is the main checkout's. The row names #2086.
-- **The two other rows of the table are about the checkout of phases 4 to 6**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
+- **The two other rows of the table are about the checkout of #2212**: the `gate` of the chain command, where nothing is owed, and a package store whose files every checkout shares, which names #2006.
 - **A command that git's configuration names in the place of the remote itself starts in the worktree**: `core.gitProxy` or `GIT_PROXY_COMMAND` of the environment, `remote.<name>.receivepack` or `uploadpack` of a remote in a folder of this machine, and an address of the form `ext::`. Where it is a file of the tree, it runs as a stage left it. It is a row of `frame/design.md` *Cases left out* and names #2086.
 - **A program whose file stands in the repository's git folder at a place a crafter's commands may write runs as a stage left it, at a commit of Owlery's too**, and so does a filter of a submodule's own configuration at an archive. They are the last two rows of `frame/design.md` *Cases left out* and name #2086. The policy names the first.
 - **A command that reaches a linked worktree through a link or by `..` is not given the main checkout's path** (`git-programs.ts`). Its program still starts in the main checkout. No installer read or run for the frame writes such a path.
@@ -196,3 +238,10 @@ What a stop that comes at the reading before a removal or a making of a worktree
 
 Cases that drive another program, of that repair, which writes no close block:
 Cases that drive another program: `apps/desktop/test/stop-reads.test.ts` "is ended with the reads as any other, so the worktree": the end of the reads at line 161 stands on both readings, shown reached by the wait at line 156, and the reads of the two folders at lines 163 and 164 on the end of both acts and of both programs, shown reached by the waits at lines 162 and 163; `apps/desktop/test/held-stop.test.ts` "starts no removal of a worktree where its limit comes": the read of the log at line 166 and of what git was asked at line 168 stand on the process's end, shown reached by the wait at line 165; `apps/desktop/test/held-stop.test.ts` "is ended at the latest time": the read of the log at line 153 stands on the process's end, shown reached by the wait at line 152
+
+What the broad gate at `fe1c46601` failed on in `apps/desktop/test/chain-stage-cut-worktree.test.ts`, `apps/desktop/test/chain-stage-refused.test.ts` and `apps/desktop/test/chain-start.test.ts`, judged after it:
+- The app is right, and the cases were mended alone. In the first two files the fix pass makes a `.env` that git ignores, so the record of decisions holds two entries of it: the mark of the pass, and the line of the broad gate's run in the words of `trail/gate.md`. The daemon writes that line once, in the commit of the gate's run, also where the pass's commit was cut and the next daemon made it. The cases now hold both texts whole. In the third file the pass changes no such file, so the line says that none changed.
+- The phase's list of test files was made by a search for the gate's names in the test files' own text. These three reach the line through `chain-roles.ts#gateRecord` and `cut-stages.ts#recorded` and name nothing of the gate. A second search went through each helper a test file imports, in every layer. The gate ran each file it found but those a person runs, and none of these asserts on the line.
+
+Cases that drive another program, of that repair, which writes no close block:
+Cases that drive another program: `apps/desktop/test/chain-stage-refused.test.ts` "keeps the person's word on its step, given while": the word of the person stands on the signing program that holds the commit, shown reached by the wait for the two held commits, and the read of the record on the chain's rest, shown reached by the wait for its end; none in `apps/desktop/test/chain-stage-cut-worktree.test.ts` and `apps/desktop/test/chain-start.test.ts`: expected texts after a chain each case waits for; none in `apps/desktop/test/chain-roles.ts` and `apps/desktop/test/cut-stages.ts`: a text and a parameter

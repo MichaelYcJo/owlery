@@ -20,6 +20,7 @@ import type { BudgetsSubject } from "./daemon-budgets";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
 import type { HeavyReads } from "./heavy-reads";
+import type { IgnoredReads } from "./ignored-reads";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -212,6 +213,8 @@ export interface DaemonParts {
   openPullRequest: OpenPullRequestSubject;
   /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, and where they are written. */
   chainStage: ChainStageSubject;
+  /** The reads of the files git ignores around each stage whose session may write (`ignored-reads.ts`), which the record of a check names. */
+  ignored: IgnoredReads;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
   /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */

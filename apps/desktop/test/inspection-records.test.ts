@@ -7,6 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
+import { RAN_IN_WORKTREE, ignoredSays, ranWhere } from "../src/daemon/gate-where";
 import { GATE_FILE, INSPECTION_FILE, baseWord, gateText, holdsNotes, inspectionText, newestRunOf, readBaseWord, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
@@ -27,13 +28,13 @@ describe("the files of the two records", () => {
 });
 
 describe("the text of a gate record", () => {
-  it("opens a first run's record with the work item's heading, then one run block that names the head against the base's commit", () => {
-    expect(gateText(null, "1-x", { head: HEAD, base: BASE })).toBe(`# Broad gate: 1-x\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`);
+  it("opens a first run's record with the work item's heading, then the paragraph of where the check ran and one run block that names the head against the base's commit", () => {
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE })).toBe(`# Broad gate: 1-x\n\n${RAN_IN_WORKTREE}\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`);
   });
 
   it("appends a later run below what stands, which it leaves as it is, with one blank line between, whether the text ends with a line end or not", () => {
     const first = gateText(null, "1-x", { head: HEAD, base: BASE });
-    const block = `${F}aicd\nrun: ${LATER} against ${BASE}\n${F}\n`;
+    const block = `${RAN_IN_WORKTREE}\n\n${F}aicd\nrun: ${LATER} against ${BASE}\n${F}\n`;
     expect(gateText(first, "1-x", { head: LATER, base: BASE })).toBe(`${first}\n${block}`);
     const prose = "# Broad gate: 1-x\n\nA note a person left.";
     expect(gateText(prose, "1-x", { head: LATER, base: BASE })).toBe(`${prose}\n\n${block}`);
@@ -55,7 +56,7 @@ describe("the text of a gate record", () => {
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
   });
 
-  it("holds text above a run block where the earlier run's sentence or the command's notes stand there, as `gateText` writes them, and none in a record of a heading and run blocks, in one that holds no run block, or in text below the newest block (S2)", () => {
+  it("holds text above a run block where the earlier run's sentence or the command's notes stand there, as `gateText` writes them, and none in a record of a heading, run blocks and the paragraph of where each check ran, in one that holds no run block, or in text below the newest block (S2)", () => {
     const first = gateText(null, "1-x", { head: HEAD, base: BASE });
     expect(holdsNotes(first, [null])).toBe(false);
     expect(holdsNotes(gateText(first, "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
@@ -100,21 +101,31 @@ describe("the text of a gate record", () => {
     expect(holdsNotes(noted, ["lint"])).toBe(false);
   });
 
-  it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
-    const block = `${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+  it("places the notes the gate's command left above the paragraph of where the check ran, which stands directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
+    const block = `${RAN_IN_WORKTREE}\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", `${notes}\n\n\r\n`)).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\n${notes}\n\n${block}`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, notes)).toBe(`# Broad gate: 1-x\n\n${notes}\n\n${block}`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "\n\n")).toBe(gateText(null, "1-x", { head: HEAD, base: BASE }));
   });
 
-  it("places the paragraph of the processes the run left directly above the run block, below the notes, and counts it as text above the newest block (H2 of #602)", () => {
-    const block = `${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+  it("places the paragraph of the processes the run left above the paragraph of where the check ran, below the notes, and counts it as text above the newest block (H2 of #602)", () => {
+    const block = `${RAN_IN_WORKTREE}\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     const left = "Once its command had ended, the run below left 1 process running: `sleep 30` (pid 9, running for 00:01, 0:00.00 of CPU).";
     const text = gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", "A note.", left);
     expect(text).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\nA note.\n\n${left}\n\n${block}`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left)).toBe(`# Broad gate: 1-x\n\n${left}\n\n${block}`);
     expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left), [null])).toBe(true);
+  });
+
+  it("counts the paragraph of where the check ran as text above the newest block where it names a file git ignores that changed or a stage that was not read, and passes over one that says that nothing changed (S27 and S29 of #2028)", () => {
+    const over = (said: Parameters<typeof ignoredSays>[0]): string => gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, null, ranWhere(ignoredSays(said, "/work/1-x")));
+    const none = { folders: [], unread: [], read: true };
+    const folder = { folder: "node_modules/", counts: { new: 0, changed: 1, gone: 0 }, paths: [["node_modules/a.js", "changed"]] satisfies [string, "changed"][] };
+    expect(over({ ...none, folders: [folder] }).split("\n")[2]).toMatch(/^This check ran in the work item's worktree, .* `node_modules\/a\.js` changed\. /u);
+    expect([none, { ...none, folders: [folder] }, { ...none, unread: ["The build of phase 1"] }].map((said) => holdsNotes(over(said), [null]))).toEqual([false, true, true]);
+    // What stands above an older block of the check is that run's.
+    expect(holdsNotes(gateText(over({ ...none, folders: [folder] }), "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
   });
 
   it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
@@ -125,7 +136,7 @@ describe("the text of a gate record", () => {
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {
     // An HTML block that no blank line ends: the reader places no fence below it, so a run appended there would be read by nobody.
     const html = "# Broad gate: 1-x\n\n<div>\n";
-    expect(() => gateText(html, "1-x", { head: HEAD, base: BASE })).toThrow("the run appended to trail/gate.md would not be read, line 5: the walk cannot place this fence line");
+    expect(() => gateText(html, "1-x", { head: HEAD, base: BASE })).toThrow("the run appended to trail/gate.md would not be read, line 7: the walk cannot place this fence line");
   });
 });
 
@@ -134,8 +145,8 @@ describe("the reader of a gate record", () => {
     const text = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: LATER, base: BASE });
     expect(readGate(text)).toEqual({
       runs: [
-        { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 3, end: 5 },
-        { commit: LATER, base: BASE, check: null, failedAtBase: null, line: 7, end: 9 },
+        { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 5, end: 7 },
+        { commit: LATER, base: BASE, check: null, failedAtBase: null, line: 11, end: 13 },
       ],
       refusals: [],
       notices: [],
@@ -152,12 +163,12 @@ describe("the reader of a gate record", () => {
     const broad = gateText(null, "1-x", { head: HEAD, base: BASE });
     const linted = gateText(broad, "1-x", { head: LATER, base: BASE, check: "lint" });
     // The writer adds the line for a check beyond the broad gate alone.
-    expect(linted).toBe(`${broad}\n${F}aicd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
+    expect(linted).toBe(`${broad}\n${RAN_IN_WORKTREE}\n\n${F}aicd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE, check: null })).toBe(broad);
     const { runs } = readGate(linted);
     expect(runs).toEqual([
-      { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 3, end: 5 },
-      { commit: LATER, base: BASE, check: "lint", failedAtBase: null, line: 7, end: 10 },
+      { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 5, end: 7 },
+      { commit: LATER, base: BASE, check: "lint", failedAtBase: null, line: 11, end: 14 },
     ]);
     expect(newestRunOf(runs, null)?.commit).toBe(HEAD);
     expect(newestRunOf(runs, "lint")?.commit).toBe(LATER);

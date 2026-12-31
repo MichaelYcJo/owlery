@@ -10,6 +10,7 @@
 // it gives a run once more.
 import type { GateEnd } from "./gate";
 import { earlierRunSays, endedWith } from "./chain/says";
+import { FAILED_IN_WORKTREE } from "./gate-where";
 
 /** The sentence of the stop that the time limit of a run's command gives. */
 export const GATE_LIMIT_SAYS = "the command reached its time limit and was stopped";
@@ -42,16 +43,29 @@ export interface Again {
   left: string;
 }
 
-/** The outcome of one run: why its command failed it, or null where the command did not fail it, and what this run hands a second where a first run that ended with a code or a signal while the machine was over its load runs once more, or null. A run a stop reached while what earlier runs left was ended has the stop's failure and runs no more. */
-export async function gateOutcome(input: GateOutcomeInput): Promise<{ failure: string | null; again: Again | null }> {
+/** The outcome of one run: why its command failed it, or null where the command did not fail it, `where` the command ran, as `ranWhere` gives it, and what this run hands a second where a first run that ended with a code or a signal while the machine was over its load runs once more, or null. A run a stop reached while what earlier runs left was ended has the stop's failure and runs no more. */
+export async function gateOutcome(input: GateOutcomeInput): Promise<{ failure: string | null; where: string; again: Again | null }> {
   const { end } = input;
   const stop = input.stop();
   const ended = input.first && input.over ? endedWith(end, stop !== null) : null;
-  if (ended === null) return { failure: failureOf(end, stop), again: null };
+  if (ended === null) return { failure: failureOf(end, stop), where: ranWhere(end, stop), again: null };
   const left = await input.earlierLeft();
   const stopped = input.stop();
-  if (stopped !== null) return { failure: stopped, again: null };
-  return { failure: failureOf(end, stop), again: { says: earlierRunSays({ commit: input.commit, ended, load: input.load, cores: input.cores, beside: input.beside, left }), left } };
+  if (stopped !== null) return { failure: stopped, where: ranWhere(end, stopped), again: null };
+  return { failure: failureOf(end, stop), where: ranWhere(end, stop), again: { says: earlierRunSays({ commit: input.commit, ended, load: input.load, cores: input.cores, beside: input.beside, left }), left } };
+}
+
+/**
+ * The words that say where the command ran, which follow the sentence of how
+ * it ended (`gate-stage.ts#lastFailedWhy`), or none where the command is not what failed. They stand where it
+ * exited with a code other than 0, a signal Owlery did not send ended it or
+ * it reached its time limit: what it loaded can be why. A command that did
+ * not start, one a person, the daemon's close or a signal to the chain
+ * command stopped, and a run that passed get none.
+ */
+function ranWhere(end: Pick<GateEnd, "exitCode" | "signal" | "error">, stop: string | null): string {
+  if (stop !== null) return stop === GATE_LIMIT_SAYS ? FAILED_IN_WORKTREE : "";
+  return end.error === null && (end.signal !== null || end.exitCode !== 0) ? FAILED_IN_WORKTREE : "";
 }
 
 /** The failure sentence of how a command ended: the stop's own first, then a start that failed, a signal and an exit code other than 0, or null where it exited with 0 and no stop ended it. */

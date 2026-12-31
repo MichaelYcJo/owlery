@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { earlierRunSays, gateRunningSays, withGateInput } from "../src/daemon/chain/says";
 import { GATE_LIMIT_SAYS, type GateOutcomeInput, gateOutcome } from "../src/daemon/gate-outcome";
+import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";
 import { gateInputOf } from "../src/daemon/records-place";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { DIRECTORY } from "./chain-work-item";
@@ -43,6 +44,23 @@ describe("the failure of a run", () => {
   it("gives the stop's own sentence, ahead of how the command ended, so a command that took the stop's signal and exited with 0 has failed", async () => {
     expect((await run({ stop: () => GATE_LIMIT_SAYS })).failure).toBe("the command reached its time limit and was stopped");
     expect((await run({ stop: () => "a stop was asked", end: { exitCode: 3, signal: null, error: null } })).failure).toBe("a stop was asked");
+  });
+});
+
+describe("where a failed command ran (S18 of #2028)", () => {
+  it("is the work item's worktree where the command itself failed: by its code, by a signal, first run or second, on a calm machine or a busy one, and by its time limit", async () => {
+    for (const input of [
+      { end: { exitCode: 3, signal: null, error: null } },
+      { end: { exitCode: 3, signal: null, error: null }, over: false },
+      { end: { exitCode: null, signal: "SIGKILL", error: null }, first: false },
+      { stop: () => GATE_LIMIT_SAYS },
+    ] as Partial<GateOutcomeInput>[])
+      expect((await run(input)).where, JSON.stringify(input)).toBe(FAILED_IN_WORKTREE);
+  });
+
+  it("is not said of a run that passed, of a command that did not start, or of one that another stop than its time limit ended", async () => {
+    for (const input of [{}, { end: { exitCode: 3, signal: null, error: "spawn /bin/sh ENOENT" } }, { stop: () => "a stop was asked", end: { exitCode: 3, signal: null, error: null } }] as Partial<GateOutcomeInput>[])
+      expect((await run(input)).where, JSON.stringify(input)).toBe("");
   });
 });
 
@@ -91,7 +109,7 @@ describe("whether a run runs once more", () => {
       stop = "a stop was asked";
       return Promise.resolve(LEFT);
     };
-    expect(await run({ end: { exitCode: 3, signal: null, error: null }, stop: () => stop, earlierLeft })).toEqual({ failure: "a stop was asked", again: null });
+    expect(await run({ end: { exitCode: 3, signal: null, error: null }, stop: () => stop, earlierLeft })).toEqual({ failure: "a stop was asked", where: "", again: null });
   });
 
   it("names the load, the cores and the commands beside it as the run read them, and says none read where the load is null", async () => {

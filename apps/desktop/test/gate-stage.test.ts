@@ -12,6 +12,7 @@
 // stands in `chain-gate.test.ts` and `daemon-gate.test.ts`.
 import { describe, expect, it } from "vitest";
 import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "../src/daemon/gate-stage";
+import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";
 import { BROAD_GATE, type ChainStage } from "../src/shared/protocol-chain";
 
 const UNREAD = "`agentory/config.json` holds no `Check inputs`";
@@ -77,10 +78,12 @@ describe("what the gate's stage decides", () => {
     expect(gateEnded(working, run, "the command reached its time limit and was stopped", 9, null, false, { by: "limit", why: "the command reached its time limit and was stopped" })).toEqual({ stage: { ...working, state: "failed", failure: "the command reached its time limit and was stopped", endedAt: 9, gate: { ...run, exitCode: null, output: false } }, state: "failed", stopped: "limit" });
   });
 
-  it("names how the run read last failed, the first run's alone or both runs' where a second ran, with what earlier runs left at the first run's end (A3), and stops the chain as before with that sentence alone, naming the check", () => {
-    const first = { failure: "the command exited with code 3", again: { says: "The first run failed while the machine was over its load.", left: LEFT } };
-    expect(lastFailedWhy({ ...first, again: null }, null)).toBe("the command exited with code 3");
-    expect(lastFailedWhy(first, { failure: "the command exited with code 4", again: null })).toBe("the command exited with code 3 on its first run, while the machine was over its load and 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8), and the command exited with code 4 on its second, which ran alone");
+  it("names how the run read last failed, the first run's alone or both runs' where a second ran, with what earlier runs left at the first run's end (A3) and, once, with where the command ran (S18 of #2028), and stops the chain as before with that sentence alone, naming the check", () => {
+    const first = { failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, bare: "the command exited with code 3", where: FAILED_IN_WORKTREE, again: { says: "The first run failed while the machine was over its load.", left: LEFT } };
+    expect(lastFailedWhy({ ...first, again: null }, null)).toBe("the command exited with code 3 in the work item's worktree, with the files there that git ignores");
+    expect(lastFailedWhy(first, { ...first, bare: "the command exited with code 4", again: null })).toBe("the command exited with code 3 on its first run, while the machine was over its load and 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8), and the command exited with code 4 on its second, which ran alone, both in the work item's worktree, with the files there that git ignores");
+    // A second run whose command did not start ran nowhere, so the words stand with the first run alone.
+    expect(lastFailedWhy(first, { failure: "the command did not start: E", bare: "the command did not start: E", where: "", again: null })).toBe("the command exited with code 3 in the work item's worktree, with the files there that git ignores, on its first run, while the machine was over its load and 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8), and the command did not start: E on its second, which ran alone");
     expect(gateFailedSays(BROAD_GATE, "the command exited with code 3", { is: "as before" })).toBe("The broad gate failed: the command exited with code 3.");
     expect(gateFailedSays("lint", "the command exited with code 3.", { is: "as before" })).toBe("The check lint failed: the command exited with code 3.");
   });
