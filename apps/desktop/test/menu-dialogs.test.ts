@@ -327,10 +327,15 @@ describe("the menus in the built app", () => {
     expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*"]) ?? ""}`, true], ["relase/*"]]);
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
-    // Named again at the opening, as a hint and in no answer's place.
+    // Named again at the opening, as a hint and in no answer's place, each pattern on a line of its own.
     await openSettings();
     expect(await value<unknown[]>(SHOWN)).toEqual([idleMergesSay(["relase/*"]), "", false]);
-    expect(await value<boolean>(`(() => { const [idle, hint] = ["settings-merges-idle", "settings-merges-hint"].map((id) => getComputedStyle(document.getElementById(id))); return idle.display !== "none" && idle.color === hint.color && idle.fontSize === hint.fontSize; })()`)).toBe(true);
+    expect(await value<boolean>(`(() => { const [idle, hint] = ["settings-merges-idle", "settings-merges-hint"].map((id) => getComputedStyle(document.getElementById(id))); return idle.display !== "none" && idle.color === hint.color && idle.fontSize === hint.fontSize && idle.whiteSpace === "pre-wrap"; })()`)).toBe(true);
+    // The answer to a Save names them in the hint's place, so no pattern is named twice.
+    await typeOver("settings-merges", "relase/*, hotfix/*");
+    await app.click("#settings-submit");
+    await app.until(`document.getElementById("settings-error").textContent !== "" && !document.getElementById("settings-submit").disabled`, "the answer to the second Save in the settings");
+    expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*", "hotfix/*"]) ?? ""}`, true], ["relase/*", "hotfix/*"]]);
     await typeOver("settings-merges", "release/*");
     await app.click("#settings-submit");
     await dialogClosed("settings-dialog");
