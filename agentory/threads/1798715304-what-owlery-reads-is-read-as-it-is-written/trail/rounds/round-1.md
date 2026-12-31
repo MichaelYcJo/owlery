@@ -58,6 +58,12 @@ And after the sentence on what the shell printed as an error:
 셸이 오류로 찍은 것은 창에만 보이고, 체인의 에이전트에게는 종료 코드만 넘깁니다.
 ```
 
+```aicd
+verdict: fixed abb3a6857b39e5fcdde8b012e09cc2b7af9a7d08
+answer: A sentence shows an alias's text only where it is one path that names no file the person may run. Of any other alias it says that Owlery cannot read it as the path of one file, and names the command that shows it: `type claude`, or `which claude` in tcsh, csh and nushell. Nothing a shell printed as an error stands in any sentence. The sentence gives the exit code or the signal and a command that prints ok where the shell runs a line, which was run in zsh, bash, tcsh, csh, fish and nushell. It goes further than the paste-ready fix, by the orchestrator's word: the sentence of a stage holds no error text at all, so `withoutShellError` has nothing to take out, `taken-back.ts` is unchanged and `failureForAgent` got no case. H2, S6 and *Scope* 4 of the frame are rewritten, with a row in *Judgments of the run*. What the replaced lines handled: the value of a `NAME=value` and a text over 200 characters are dropped, since no such text is shown; the colours and the length of an error are dropped with the error; the exit code, the signal and the system's error for a shell that never started are kept, held by "says of a shell that refused the line" in `claude-in-shell-reads.test.ts`. Each form the round names stands in "shows no text of an alias that holds more than a path", for each kind of shell that is asked, and in "shows no key a person's files hold" in the Mac's zsh, bash and tcsh. The way to the next agent is "keeps, shows and hands the next framer no key" in `chain-frame.test.ts`: with a real zsh, a key in an alias and a key a traced shell prints reach neither the daemon's files, nor a message to the window, the inbox among them, nor the next framer's prompt, which holds the sentence itself. The prompts of a fix pass, of a comments' pass, of a merge pass and of a failed check's pass take the same stored failure through `failedPass`, which was read. No mutant survived. Two lines of `trail/phases/phase-1.md` are false of HEAD: that the sentence holds the last 400 characters of the error, and that it shows an alias's text cut at 200 characters with each value left out; so are the rows of its table on the alias that sets a key and on the script that prints an error. Cases that drive another program: none in `apps/desktop/test/claude-in-shell-reads.test.ts`: units called with text; none in `apps/desktop/test/claude-in-shell.test.ts`: a shell the case starts and whose end it waits for; `apps/desktop/test/chain-frame.test.ts` "keeps, shows and hands the next framer no key": each next start of the chain stands on the stage before it having failed with its sentence, shown reached by the wait for the stopped chain in the inbox, and the read of the daemon's files stands on the daemon having closed, shown reached by the wait for its close.
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md`, `apps/desktop/test/chain-frame.test.ts`, `apps/desktop/test/claude-in-shell-reads.test.ts`, `apps/desktop/test/claude-in-shell.test.ts`
+```
+
 ### 2. The documents still say that a setup command runs in the login shell, and nothing but the release note tells a fish user that their words are now read by `/bin/sh`
 
 ```aicd
@@ -89,6 +95,12 @@ README.ko.md:53, after the sentence on `./scripts/setup.sh`:
 로그인 셸이 fish, tcsh, csh, nushell이면 그 셸이 내보낸 값을 가지고 `/bin/sh`가 명령을 읽으므로, 명령은 `sh`의 문법으로 적습니다.
 ```
 
+```aicd
+verdict: fixed 3a3c1e0bcf3ed304b1aaa414221a0028aa3a6438
+answer: The four places read as the record gives them. The settings say it too, under the field where the person types their own command: "If your login shell is fish, tcsh, csh or nushell, /bin/sh reads it." `docs/design.md` and its Korean edition describe that hint and follow. The change of the view owes a screenshot run of `settings` and `settings-setup`, a row of `gaps.md` for the orchestrator. The evidence command prints, in both editions, these places besides the ones this work wrote, each of which stands: `README.md` 32, how `claude`, `git` and `gh` are found; 63, when the ports are set; 65, that a ready worktree's command goes through the login shell, which holds in every shell; `docs/architecture.md` 86, 162, 217, 308, 316, 422 and 773, on the `PATH`, the names, the config folder and the environment that shell gives, and not on who reads a command; `docs/design.md` 629 and 724, on the stand-ins of the screenshot run; `docs/testing.md` 47, 69 and 88, on the suite's stand-ins. The break that takes the sentence out of the settings is red. Cases that drive another program: none in `apps/desktop/test/view-repository-setup.test.ts`: a text.
+location: `apps/desktop/src/renderer/view/repository-setup.ts`, `apps/desktop/test/view-repository-setup.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 3. A login shell whose files hang is never given up: the 10 seconds end nothing where the shell is a real zsh, bash, tcsh or csh
 
 ```aicd
@@ -118,6 +130,12 @@ it("gives up on an interactive shell whose own files do not end, which ignores a
   writeFileSync(join(home, ".zshrc"), "sleep 60\n");
   expect(await loginPath({ SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" }, 2000)).toBeNull();
 }, 30_000);
+```
+
+```aicd
+verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
+answer: Both lookups end the shell with SIGKILL at the limit. They are the only starts of a login shell of this work that a limit ends by one signal: a pane has no limit, and a ready worktree's setup already ends each group of the shell with SIGKILL. A case for each lookup has a real `/bin/zsh` wait ten minutes in its own file, and ended at one second; with SIGTERM in its place both ran into the case's bound. With the adapter and `loginPath` as the daemon uses them, a zsh whose file sleeps was given up at 10 seconds each time. What the shell's file had started goes on by itself, since only the shell is ended: the hand-back names it. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts` and `apps/desktop/test/claude-in-shell.test.ts`: a shell the case starts and whose end it waits for.
+location: `apps/desktop/test/login-shell.test.ts`, `apps/desktop/test/claude-in-shell.test.ts`
 ```
 
 ### 4. One failed read of the login shell's `PATH` is kept for the daemon's life, so every gate and every call of `gh` runs on the app's own `PATH` until Owlery's background process is started again
@@ -155,6 +173,12 @@ read(): Promise<string | null> {
 
 The doc comment of `ShellPath` ("kept, also where the shell gave none") and the two comments of `daemon-pull-request.ts` that say the shell is asked once follow. A case asks a shell that fails, mends it, moves the clock by a minute and reads the `PATH`.
 
+```aicd
+verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
+answer: A read that gave no `PATH` stands for a minute, and the first read after that asks the shell again; a `PATH` once given is kept for the daemon's life. While the shell is asked again, `noGhSays` still says that it gave none. The comments of `ShellPath` and the two of `daemon-pull-request.ts` follow. The case moves a clock of its own and is red with the answer kept for good, with it asked at each read, and with `noGhSays` forgetting the last answer during the ask. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts`: a shell the case starts and whose end it waits for.
+location: `apps/desktop/test/login-shell.test.ts`
+```
+
 ### 5. In ksh, a `claude` on `PATH` in a folder whose name holds a space is told as an alias
 
 ```aicd
@@ -178,6 +202,12 @@ const answer = kind === "ksh" ? unquoted(printedCli) : printedCli;
 
 With this change the probe found the file in the folder with a space, read ksh's alias of `~/.claude/local/claude` as before, and told an alias with an option and one whose file is gone as before.
 
+```aicd
+verdict: fixed abb3a6857b39e5fcdde8b012e09cc2b7af9a7d08
+answer: The lookup takes ksh's quoting off its answer before it reads it as a path or as an alias. `13963b5fe` keeps what the replaced line also read, an answer that opens with `alias claude=`, as another ksh prints it. What the replaced line handled: that form, held by a new line of "reads an alias as each kind of shell prints it"; an alias's text alone, a file whose folder is on `PATH` and a function, held by that case and by S5's; no answer, whose break survived until "says that claude was not found" took ksh in, and is red now. The new case has a folder with a space and one with an apostrophe. In the Mac's own ksh a `claude` in a folder with a space, an alias and no `claude` were each answered as they are. Cases that drive another program: none in `apps/desktop/test/claude-in-shell-reads.test.ts`: units called with text.
+location: `apps/desktop/test/claude-in-shell-reads.test.ts`
+```
+
 ### 6. Cases the work adds give the shell 10 seconds, where the suite waits 30 for a state
 
 ```aicd
@@ -196,6 +226,11 @@ expect(await loginPath({ SHELL: "/bin/tcsh", HOME: home, PATH: "/usr/bin:/bin" }
 const given = new ShellPath({ SHELL: counting, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
 // claude-adapter.test.ts, the adapters of the two cases that are to answer
 claudeAdapter(env, { lookupTimeoutMs: 30_000 })
+```
+
+```aicd
+verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
+answer: Each read of a shell that answers takes 30 seconds in the cases of `login-shell.test.ts` and in the four adapters of the two cases of `claude-adapter.test.ts`; `ShellPath` takes its wait from its caller. Every other case the work adds or changes was read for the same: the ones of `claude-in-shell.test.ts` had 30 seconds already; `daemon-creation-issues.test.ts` expects the sentence of a shell that gave no `PATH`, which a shell ended at the limit gives too; `role-bundle-app.test.ts` and `daemon-files-app.test.ts` start the built daemon, whose limit no case can set. A limit shorter than that stands only where the limit is the case's fact. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts` and `apps/desktop/test/claude-adapter.test.ts`: a shell or a session the case starts and whose end it waits for.
 ```
 
 ## Confirmations
