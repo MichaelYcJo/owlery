@@ -3,9 +3,10 @@
 // check reads the same record in Python, on GitHub, where the daemon does not
 // run. This module follows `round_read` and `finding_of` of
 // `pr-check/skills/code-review/scripts/chain_check.py`, with the headings of
-// `pr-check/lib/lines.py` on the lines `record-lines.ts` shows, and `test/round-record.test.ts` hands one set of
-// records to both readers and compares what they return. A change to where a
-// block may stand is a change to both, with a record for it in that case.
+// `pr-check/lib/lines.py` on the lines `record-lines.ts` shows, and
+// `test/round-record.test.ts` hands one set of records to both readers and
+// compares what they return. A change to where a block may stand is a change
+// to both, with a record for it in that case.
 //
 // A record's fields stand in `aicd` blocks (`iadd` in a record written before the rename), which `record-blocks.ts` reads.
 // What this module holds is where a block stands: one round block outside
@@ -226,9 +227,9 @@ export function readRoundRecord(text: string): RoundRecord {
  * its findings: a round record's (`readRoundRecord`) and a batch of the
  * person's line comments (`comment-batch.ts#readBatchRecord`). `outside` is
  * each block of a kind other than a finding's and a close's that stands
- * outside every finding, in the file's order. `placed` holds the refusals of the blocks and of where
- * they stand, and `read` those of the findings section and of each finding,
- * each in the order the reader found it. A finding with a refusal is not
+ * outside every finding, in the file's order. `placed` holds the refusals of
+ * the blocks and of where they stand, and `read` those of the findings section
+ * and of each finding, each in the order the reader found it. A finding with a refusal is not
  * returned.
  */
 export function readFindings(text: string, kinds: readonly Kind[]): { outside: Block[]; findings: Finding[]; held: number[]; placed: { line: number; why: string }[]; read: { line: number; why: string }[]; notices: { line: number; why: string }[] } {

@@ -136,14 +136,12 @@ def _run_of(line):
 
 
 def _closes(run, opener):
-    """Whether RUN closes the fence that the run OPENER opened: no list mark
-    before it, and no more than three columns past where a fence behind a
-    mark or an indent stands."""
+    """Whether RUN, bare and with no list mark before it, closes the fence
+    that the run OPENER opened: one as long of its character, no more than
+    three columns past where a fence behind a mark or an indent stands."""
     return (
         run.character == opener.character
         and run.length >= opener.length
-        and run.bare
-        and not run.marked
         and run.width <= (opener.width if opener.shifted else 0) + 3
     )
 
@@ -176,7 +174,7 @@ def _misplaced(lines, runs, index, in_fence):
     if opener is None:
         return False
     before = ended[: -len(opener)]
-    if not before or before.endswith("`"):
+    if not before:
         return False
     if not before.strip():
         return True
@@ -314,14 +312,12 @@ def record_lines(lines):
                     candidate[2] = MAY_BE_EXAMPLE.format(
                         above=above + 1, below=index + 1
                     )
-                above = candidate = None
-            else:
-                above = index
+            above = index
         index += 1
 
     for first, last, run in quotations:
         # A longer fence below that nothing closes, or one inside that would
-        # have opened another, says that one of them was left open, so what
+        # open another, says that one of them was left open, so what
         # stands between the two may be the record's own.
         odd = next((n for n, ch in strays if n > last and ch == run.character), None)
         if odd is None:
@@ -331,7 +327,6 @@ def record_lines(lines):
                     for n in range(first + 1, last)
                     if runs[n] is not None
                     and not runs[n].shifted
-                    and not runs[n].bare
                     and runs[n].character == run.character
                     and runs[n].length >= run.length
                 ),
@@ -346,7 +341,7 @@ def record_lines(lines):
     refusals.extend((first, why) for first, _last, why in placed if why is not None)
     return RecordLines(
         [(first, last) for first, last, why in placed if why is None],
-        sorted(refusals),
+        refusals,
         notices,
         shown,
     )

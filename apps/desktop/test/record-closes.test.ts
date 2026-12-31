@@ -51,6 +51,13 @@ describe("the writer of close blocks", () => {
     ]);
   });
 
+  it("places a close below the HTML, the comment and the fence its finding's section holds, whose quoted heading opens no section, and reads it back (S8, S9 of #2104)", () => {
+    const quoted = "\n<div>\n<!-- a note -->\n\n```md\n### 2. A quoted heading\n```\n";
+    const written = withCloses(text.replace(`${why(1)}\n`, `${why(1)}\n${quoted}`), closes, ROUND, "the pass's");
+    expect(written).toContain(`${quoted}\n\`\`\`aicd\nverdict: fixed ${B}\n`);
+    expect(readRoundRecord(written).findings.map(({ number, close }) => [number, close?.verdict ?? null])).toEqual([[1, "fixed"], [2, null], [3, "rejected"]]);
+  });
+
   it("writes only the lines a close holds, and leaves the record as it stood where it is given none", () => {
     expect(withCloses(text, [{ finding: 2, verdict: "deferred #7", answer: null, location: null }], ROUND, "the pass's")).toBe(placed(text, 2, ["verdict: deferred #7"]));
     // An empty answer is a line of its own, as the settlement writes the grounds it is given.

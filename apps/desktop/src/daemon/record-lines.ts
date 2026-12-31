@@ -51,11 +51,11 @@ export interface PlacedBlock {
 export interface RecordLines {
   /** Each block that is the record's own, in the file's order. */
   blocks: PlacedBlock[];
-  /** Each opener refused for where it stands, by its 0-based line. */
+  /** Each opener refused for where it stands, by its 0-based line, in no order. */
   refusals: { index: number; why: string }[];
   /** The 0-based line of each fence whose word is an opener's and whose line is no opener. */
   notices: number[];
-  /** The 0-based line of each opener that stands in no quotation, read or refused. */
+  /** The 0-based line of each opener that stands in no quotation, read or refused, in no order. */
   opened: number[];
   /** The lines with every quotation and every closed fence of prose blanked, where a reader looks for headings. A block's own lines stay: none of them that reads as a field is a heading. */
   shown: string[];
@@ -91,8 +91,8 @@ function runOf(line: string): Run | null {
   return { character: run.charAt(0), length: run.length, info, bare: /^[ \t]*$/u.test(info), marked, width, shifted: marked || width > 3 };
 }
 
-/** Whether a run closes the fence that `opener` opened: no list mark before it, and no more than three columns past where a fence behind a mark or an indent stands. */
-const closes = (run: Run, opener: Run): boolean => run.character === opener.character && run.length >= opener.length && run.bare && !run.marked && run.width <= (opener.shifted ? opener.width : 0) + 3;
+/** Whether a run, bare and with no list mark before it, closes the fence that `opener` opened: one as long of its character, no more than three columns past where a fence behind a mark or an indent stands. */
+const closes = (run: Run, opener: Run): boolean => run.character === opener.character && run.length >= opener.length && run.width <= (opener.shifted ? opener.width : 0) + 3;
 
 /** Whether a run is one of three backticks, the fence prose uses, whose lines quote no block. */
 const isShort = (run: Run | null | undefined): run is Run & { length: 3 } => run?.character === "`" && run.length === FENCE.length;
@@ -133,8 +133,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     const opener = openers.find((each) => ended.endsWith(each));
     if (opener === undefined) return false;
     const before = ended.slice(0, -opener.length);
-    if (before === "" || before.endsWith("`")) return false;
-    return stripped(before) === "" || (!inFence && FIELD_LOOKING.test(leftStripped(lines[index + 1] ?? "")));
+    return before !== "" && (stripped(before) === "" || (!inFence && FIELD_LOOKING.test(leftStripped(lines[index + 1] ?? ""))));
   };
   /** Whether the first word of the run's info string is an opener's, in any case of its letters. */
   const isWord = (run: Run): boolean => words.includes((stripped(run.info).split(SPACES)[0] ?? "").toLowerCase());
@@ -235,18 +234,15 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
         index = last + 1;
         continue;
       }
-      if (candidate !== null && run.bare && !run.marked) {
-        candidate.why ??= mayBeExampleSays(open + 1, index + 1);
-        candidate = null;
-        open = -1;
-      } else open = index;
+      if (candidate !== null && run.bare && !run.marked) candidate.why ??= mayBeExampleSays(open + 1, index + 1);
+      open = index;
     }
     index += 1;
   }
 
   for (const { first, last, run } of quotations) {
-    // A longer fence below that nothing closes, or one inside that would have opened another, says that one of them was left open, so what stands between the two may be the record's own.
-    const opensToo = (each: Run | null | undefined): boolean => each !== null && each !== undefined && !each.shifted && !each.bare && each.character === run.character && each.length >= run.length;
+    // A longer fence below that nothing closes, or one inside that would open another, says that one of them was left open, so what stands between the two may be the record's own.
+    const opensToo = (each: Run | null | undefined): boolean => each !== null && each !== undefined && !each.shifted && each.character === run.character && each.length >= run.length;
     let odd = strays.find((each) => each.index > last && each.character === run.character)?.index;
     for (let at = first + 1; odd === undefined && at < last; at += 1) if (opensToo(runs[at])) odd = at;
     if (odd === undefined) continue;
@@ -258,9 +254,9 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   for (const { first, why } of placed) if (why !== null) refusals.push({ index: first, why });
   return {
     blocks: placed.filter(({ why }) => why === null).map(({ first, last }) => ({ first, last })),
-    refusals: refusals.sort((a, b) => a.index - b.index),
+    refusals,
     notices,
-    opened: opened.sort((a, b) => a - b),
+    opened,
     shown,
   };
 }

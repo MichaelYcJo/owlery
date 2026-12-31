@@ -110,6 +110,7 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "HTML, a closed <details>, a comment and a quoted fence above a finding's blocks", text: record(ROUND, "<div>", "## Findings", "### 1. A symptom", "<!-- a note -->", FINDING, "<details>", "", `> ${F}`, "> a", `> ${F}`, "</details>", CLOSE, "### 2. Another", FINDING) },
   { name: "a findings heading inside a comment, beside the record's own", text: record(ROUND, "<!--", "## Findings", "-->", "## Findings", "### 1. A symptom", FINDING) },
   { name: "a finding's heading below a longer fence that never closes, and one inside one that closes", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Quoted", `${F}\``, "### 3. Another", FINDING, `${F}\`\``, "### 4. Below it", FINDING) },
+  { name: "a finding's heading between two fences of prose that close", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 7. Quoted", F, "### 2. Another", F, "a", F, FINDING) },
   { name: "a block that never closes above a finding's heading", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}iadd`, "verdict: rejected", "### 2. Another", FINDING) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
 ];
