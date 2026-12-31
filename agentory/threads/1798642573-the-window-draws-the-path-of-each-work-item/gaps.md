@@ -16,6 +16,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 3
+item: The whole suite of apps/desktop at the end of phase 4: the phase ran the files it changed and the files that read a pull request, its checks or its merge through the changed units, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
