@@ -153,6 +153,15 @@ describe("the times records and the deal of the shards", () => {
     expect(test.run).toContain(`pnpm --filter @owlery/desktop run test:unit --shard=\${{ matrix.shard }}/${count}`);
   });
 
+  it("the job app runs the typecheck before its files, with the memory it needs, and no shard of unit does, since each shard takes nearly all of its limit (#2073)", () => {
+    const app = jobOf("app");
+    const typecheck = stepOf(app, "typecheck");
+    expect(typecheck.run).toBe("pnpm --filter @owlery/desktop run typecheck");
+    expect(typecheck.values["env.NODE_OPTIONS"]).toBe("--max-old-space-size=4096");
+    expect(app.steps.indexOf(typecheck)).toBeLessThan(app.steps.indexOf(stepOf(app, "the built-app files")));
+    expect(jobOf("unit").steps.filter((step) => step.run?.includes("typecheck") === true)).toEqual([]);
+  });
+
   it("the job slowdowns runs after unit and app whatever they gave, where the suite runs, on Linux with read access to the runs' artifacts, installs nothing, downloads this run's records and lists them against earlier runs' into the summary in steps that fail it not, and the job check waits for it not (A15 of #1142)", () => {
     const job = jobOf("slowdowns");
     const download = job.steps.find((step) => step.values.uses?.startsWith("actions/download-artifact@") === true);
