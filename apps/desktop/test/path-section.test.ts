@@ -14,7 +14,7 @@ const record = "x.md";
 const ROUTE: PathStep = { kind: "route", record, label: "Whole Owl Chain" };
 const plan = (phases: number): PathStep => ({ kind: "plan", record, phases });
 const phase = (number: number): PathStep => ({ kind: "phase", record, number, says: null });
-const question = (asks: string, answer: string | null): PathStep => ({ kind: "question", record, asks, answer, fallback: null, others: [] });
+const question = (asks: string, answer: string | null, fallback: string | null = null): PathStep => ({ kind: "question", record, asks, answer, fallback, others: [] });
 const inspection = (outcome: "cleared" | "withheld"): PathStep => ({ kind: "inspection", record, outcome, says: null, commit: "1" });
 const review = (number: number, returns: PathReturn[] = []): PathStep => reviewStep(number, { problems: ["a problem"], returns });
 const path = (steps: PathStep[], more: Partial<WorkPath> = {}): WorkPath => ({ head: "", steps, earlier: [], unplaced: [], unread: [], phases: [], unverified: null, buildAfter: null, order: [], orderInWords: 0, ...more });
@@ -65,10 +65,16 @@ describe("the section of the path", () => {
     expect(drawn(path([phase(2)], { earlier: [review(1), review(2, [link(1, "again", 1)])] })).filter((line) => line.includes("-.->"))).toEqual([]);
   });
 
-  it("puts an answer on the line that leaves its question, and in the question's node where no line leaves it, and says that a question has no answer yet", () => {
+  it("puts an answer on the line that leaves its question, and in the question's node where no line leaves it, and says that a question has no answer yet where it names no default", () => {
     expect(drawn(path([question("Show it?", "On hover"), question("Keep it?", null), question("Ship it?", "Yes")]))).toEqual(['s1{{"Show it?"}}', 's1 -->|"On hover"| s2{{"Keep it? (no answer yet)"}}', 's2 --> s3{{"Ship it? (Yes)"}}']);
     const cut = drawn(path([question("why ".repeat(40), "because ".repeat(40)), phase(1)]));
     expect(cut).toEqual([`s1{{"${"why ".repeat(20).trim()}…"}}`, `s1 -->|"${"because ".repeat(5).trim()}…"| s2["Phase 1"]`]);
+  });
+
+  it("names the default at a question nobody answered, cut as an answer is, wherever its node stands, and none at one that was answered", () => {
+    const unanswered = question("Keep it?", null, "Keep it");
+    expect(drawn(path([unanswered, question("Ship it?", "Yes", "No")], { unplaced: [unanswered] }))).toEqual(['s1{{"Keep it? (no answer, default “Keep it”)"}}', 's1 --> s2{{"Ship it? (Yes)"}}', 's2 ~~~ s3[["Order unknown: 1 step<br>· Keep it? (no answer, default “Keep it”)"]]']);
+    expect(drawn(path([question("Why?", null, "because ".repeat(40))]))).toEqual([`s1{{"Why? (no answer, default “${"because ".repeat(5).trim()}…”)"}}`]);
   });
 
   it("gives the steps of no known order no line, and says no last inspection where the order of one is not known", () => {
@@ -155,10 +161,14 @@ describe("a text of a person's or a model's own in the drawing (#724, S17)", () 
     expect(lines).toHaveLength(3);
     expect(lines[1]).toMatch(/^s1 --> s2\{\{"[^"]+"\}\}$/u);
     expect(lines[2]).toBe('s2 -->|"Yes"| s3["Phase 1"]');
+    const fallback = text.slice(0, 30).trim();
+    const [named = ""] = drawn(path([question("Which?", null, fallback)]));
+    expect(named).toMatch(/^s1\{\{"Which\? \(no answer, default “[^"&<>@`\\|[\]{}\n]+”\)"\}\}$/u);
+    expect(read(named)).toBe(`s1{{"Which? (no answer, default “${flat(fallback)}”)"}}`);
   });
 
   it("closes no issue, names nobody and holds no address, in the body and in the message of a commit a squash writes from it", () => {
-    const every = pathSection(path(LIVE.flatMap((text) => [question(text, text), testsStep()]))) ?? "";
+    const every = pathSection(path(LIVE.flatMap((text) => [question(text, text), question(text, null, text), testsStep()]))) ?? "";
     expect(every.split("\n").filter((line) => line.startsWith("```") || line === "</details>" || line === PATH_CLOSE)).toEqual(["```mermaid", "```", "</details>", PATH_CLOSE]);
     expect(quietMessage(every, "owner/project", new Set())).toBe(every);
     expect([...issuesClosed(every, "owner/project")]).toEqual([]);

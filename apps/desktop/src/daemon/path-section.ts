@@ -5,7 +5,8 @@
 // step: it says how the drawing is written.
 //
 // A mail and `gh` show the source itself. So a step is one line of it, in the
-// order of the path, with its words as the window says them.
+// order of the path, with its words as the window says them, but for a question
+// nobody answered (`stepText`).
 //
 // A question and an answer are a person's or a model's own words, and any text
 // of a record may hold what the drawing's language, Markdown or HTML reads.
@@ -34,7 +35,7 @@ const WHOLE_STEPS = 60;
 const DRAWN_CHARS = 50_000;
 const DRAWN_LINES = 500;
 
-/** The most characters of a question and of its answer the drawing shows, since a frame can ask in a whole paragraph. The record holds all of both. */
+/** The most characters of a question and of its answer, or of the default named in its place, the drawing shows, since a frame can ask in a whole paragraph. The record holds all of both. */
 const ASKS_DRAWN = 80;
 const ANSWER_DRAWN = 40;
 
@@ -58,14 +59,16 @@ export const drawnText = (text: string): string =>
     .trim()
     .replace(SIGNS, (sign) => `#${NAMES[sign] ?? ""};`);
 
-/** A step in one line, its question and its answer cut. */
+/** A step in one line, its question and its answer cut. A question nobody answered names the default its record names, which the window says in the whole line beside the node: a body has no such line, and "no answer yet" alone reads there as work that waits. */
 function stepText(step: PathStep, answered: boolean): string {
   const words = stepWords(step);
   if (words === null) return "";
   const { keyword, note } = words;
   if (step.kind !== "question") return drawnText(note === null ? keyword : `${keyword}: ${note}`);
   const asks = drawnText(shortened(keyword, ASKS_DRAWN));
-  return answered || note === null ? asks : `${asks} (${drawnText(shortened(note, ANSWER_DRAWN))})`;
+  if (answered || note === null) return asks;
+  const says = step.answer === null && step.fallback !== null ? `no answer, default “${shortened(step.fallback, ANSWER_DRAWN)}”` : shortened(note, ANSWER_DRAWN);
+  return `${asks} (${drawnText(says)})`;
 }
 
 /** The answer of the question a node is, which the line to the next node says, or null. */
