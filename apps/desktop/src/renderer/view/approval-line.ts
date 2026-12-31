@@ -3,6 +3,7 @@
 // a role the route does not run, and the words of the route on the line's
 // head. Like every module of this folder, it draws nothing.
 import type { Recorded } from "../../shared/protocol-chain";
+import type { PathPhase } from "../../shared/protocol-path";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import { isSkeletonName, skeletonRuns } from "../../shared/protocol-skeletons";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -50,18 +51,39 @@ const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: 
 /** A place out of the route that nothing says of: its role's stages are not the route's, so it is not waiting to start, and it takes the mark of a skip, which no other state draws (`docs/design.md` *The themes*). */
 const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", since: null, text: null };
 
+/** The phases of a plan that are to be built: those it does not put off to other work. */
+const toBuild = (phases: readonly PathPhase[] | null): readonly PathPhase[] => (phases ?? []).filter(({ state }) => state !== "deferred");
+
+/** How many phases of the plan are built, in words, "1 of 3 phases" or "3 phases" where each is, and how many are left, or null where none reads built. */
+function phasesBuilt(phases: readonly PathPhase[] | null): { says: string; left: number } | null {
+  const all = toBuild(phases);
+  const built = all.filter(({ state }) => state === "built").length;
+  if (built === 0) return null;
+  return { says: `${built < all.length ? `${String(built)} of ` : ""}${counted(all.length, "phase", "phases")}`, left: all.length - built };
+}
+
+/** What follows the number of a phase at work, " of 3", or nothing where no plan is known or its phases to build are not numbered from 1 on, where the number would not say how far the build came. */
+function ofPhases(phase: number, phases: readonly PathPhase[] | null): string {
+  const all = toBuild(phases);
+  return all.some(({ number }) => number === phase) && all.every(({ number }) => number <= all.length) ? ` of ${String(all.length)}` : "";
+}
+
 /**
  * How far the crafter came. The place has started where the branch's head
  * holds a build by the reading the chain's order stands on (`WorkItem.built`).
- * That reading can give none of work the base took, so the place has started too
+ * That reading can give none of work the base took, and none for an archived
+ * work item, whose branch the daemon has not read, so the place has started
+ * wherever a phase of its plan reads built, and too
  * where two of three hold: the base holds the head or took commits that count
  * (`WorkItem.buildTaken`), the head holds commits of
  * the branch's own that change more than its records (`WorkItem.buildCommits`),
  * and a round, a gate's run, a verdict or a merged pull request is known. Its
- * words are the count of those commits, and "Built" where it has none to tell.
- * A place that has started has not finished while the plan a named crafter
- * builds to has a phase left (`WorkItem.buildOwed`) and no pull request
- * merged. It is not read (`NOT_READ`) where git could not say whether a
+ * words are how many phases of the plan are built (`phasesBuilt`), and it has
+ * not finished while one is left and no pull request merged. Where no phase of
+ * a plan reads built, as where no plan names phases, the words are the count
+ * of those commits, and "Built" where it has none to tell, and it has not
+ * finished while the plan a named crafter builds to has a phase left
+ * (`WorkItem.buildOwed`) and no pull request merged. It is not read (`NOT_READ`) where git could not say whether a
  * build stands, or could not count the commits where the count decides. A
  * branch the daemon has not read carries no `built`: the place then says
  * "Built" where one of the four above is known, and is not read otherwise. A
@@ -69,9 +91,11 @@ const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", 
  * the place, or every commit's (`WorkItem.newCommits`) where it sends none. One
  * that sends `built` and no `buildTaken` is read as one whose base took nothing.
  */
-function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
+function buildReached(workItem: WorkItem, recorded: Recorded, phases: readonly PathPhase[] | null): Reached {
   const { built } = workItem;
   const merged = mergedWorkItem(workItem);
+  const of = phasesBuilt(phases);
+  if (of !== null) return of.left > 0 && !merged ? { state: "no-agent", note: of.says, label: `${of.says}, not finished`, since: null, text: null } : { state: "finished", note: of.says, label: of.says, since: null, text: null };
   const commits = workItem.buildCommits ?? (built === undefined ? workItem.newCommits : null);
   const counts = commits !== null && commits > 0;
   const taken = workItem.aheadOfBase === 0 || workItem.buildTaken === true;
@@ -86,13 +110,13 @@ function buildReached(workItem: WorkItem, recorded: Recorded): Reached {
   return { state: "finished", note: words ?? "Built", label: words ?? "Built", since: null, text: null };
 }
 
-/** How far a role came by what the work item's records say (`Recorded`, which says where the daemon reads each); for the crafter by what the branch's head holds (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the records give. */
-function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
+/** How far a role came by what the work item's records say (`Recorded`, which says where the daemon reads each); for the crafter by the phases of the plan that are built, and by what the branch's head holds where no plan names phases (`buildReached`); and for the inspector by the inspection the branch's head holds before the verdict the records give. */
+function byRecords(role: Role, workItem: WorkItem, recorded: Recorded, phases: readonly PathPhase[] | null): Reached {
   switch (role) {
     case "framer":
       return recorded.framed ? { state: "finished", note: "Framed", label: "Framed", since: null, text: null } : NOT_STARTED;
     case "crafter":
-      return buildReached(workItem, recorded);
+      return buildReached(workItem, recorded, phases);
     case "proofer": {
       if (recorded.rounds < 1) return NOT_STARTED;
       const note = counted(recorded.rounds, "round", "rounds");
@@ -119,7 +143,8 @@ function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached 
  * role: it is of another role's kind or of the orchestrator's, it is in
  * the other state or finished, or no chain ran. The role's place works
  * where the chain runs the stage, with the stage's start as the time its
- * age counts from, and failed where the stage failed, with the stage's
+ * age counts from, a phase at work beside how many `phases` the plan has
+ * (`ofPhases`), and failed where the stage failed, with the stage's
  * failure as a sentence for its text. A broad gate that failed is no
  * failure of the inspector: its place then waits, and reads "Gate failed".
  * Nor is a stage that ended at its account's usage limit
@@ -127,12 +152,13 @@ function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached 
  * "Usage limit" (`USAGE_LIMIT`), with the stage's clause, which names the
  * account and when its limit resets, as the sentence under the line.
  */
-function byChain(role: Role, workItem: WorkItem, state: "working" | "failed"): Reached | null {
+function byChain(role: Role, workItem: WorkItem, state: "working" | "failed", phases: readonly PathPhase[] | null): Reached | null {
   const newest = chainOf(workItem)?.stages.at(-1);
   const marks = newest === undefined ? null : STAGES[newest.kind].marks;
   if (newest === undefined || marks === null || marks.role !== role) return null;
   if (state === "failed" && newest.state === "failed") return { ...(newest.reached === "usage" ? USAGE_LIMIT : (marks.failed ?? { state: "failed", note: "Failed", label: `${marks.label(newest.round)} failed` })), since: null, text: newest.failure === null ? null : asSentence(newest.failure) };
-  if (state === "working" && runningStage(workItem) === newest) return { state: "working", note: marks.note(newest.round), label: marks.label(newest.round), since: newest.startedAt, text: null };
+  const of = newest.kind === "build" ? ofPhases(newest.round, phases) : "";
+  if (state === "working" && runningStage(workItem) === newest) return { state: "working", note: `${marks.note(newest.round)}${of}`, label: `${marks.label(newest.round)}${of}`, since: newest.startedAt, text: null };
   return null;
 }
 
@@ -204,10 +230,12 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * but waiting, with "Check failed" and the check's sentence under the line,
  * where GitHub's check `inspection` failed at that head of an open pull request
  * (`inspection-apart.ts#inspectionApart`), and waiting, with "Inspection lapsed" and the inspection's sentence under the line, where
- * it lapsed. It reads the work item alone, so no pane's agent
- * state, no hook and no session changes it.
+ * it lapsed. `phases` holds the phases of the plan as the work item's path gives
+ * them (`WorkPath.phases`), which the crafter's place counts, or null where no
+ * path of it is known, and whether a line stands never hangs on them. It reads
+ * these two alone, so no pane's agent state, no hook and no session changes it.
  */
-export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
+export function approvalPlaces(workItem: WorkItem, phases: readonly PathPhase[] | null = null): ApprovalPlace[] | null {
   const recorded = workItem.recorded;
   const route = workItem.route?.route ?? null;
   if (recorded === undefined || (route === "direct" && workItem.route?.destination === null)) return null;
@@ -217,7 +245,7 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const open = parkedWith(workItem) ?? [];
   return ROLES.map((role) => {
     const asked = open.find(({ by }) => by === role);
-    const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working") ?? byPane(role, workItem) ?? byChain(role, workItem, "failed") ?? byRecords(role, workItem, recorded));
+    const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working", phases) ?? byPane(role, workItem) ?? byChain(role, workItem, "failed", phases) ?? byRecords(role, workItem, recorded, phases));
     const name = ROLE_NAME[role];
     const { text, ...shown } = reached !== NOT_STARTED ? reached : !inRoute.includes(role) ? SKIPPED : role === "crafter" && roles?.implementation === "the session" ? YOUR_SESSION : reached;
     return { role, name, ...shown, under: text === null ? null : `${name}: ${text}` };

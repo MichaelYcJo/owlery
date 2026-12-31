@@ -6,6 +6,7 @@ import type { InstalledApp, UpdateState } from "../shared/ipc";
 import type { ClientMessage, Look, ServerMessage } from "../shared/protocol";
 import type { AgentState, AskedQuestion, HeadlessInfo, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { HeavyRan, KeepAwake, Machine } from "../shared/protocol-machine";
+import type { PathPhase } from "../shared/protocol-path";
 import type { ListedRelease } from "../shared/protocol-release";
 import type { Repository } from "../shared/protocol-repository";
 import type { LineIs, WorkItem } from "../shared/protocol-work-item";
@@ -463,7 +464,7 @@ export function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * The approval line's section, or null for a work item that carries no
  * record of its chain and for one on the direct route: the route's words
  * after the heading where the work item carries a route, and the four places in
- * order (./view/approval-line, `approvalPlaces`), a place its route skips among them, each its mark, which says the place's
+ * order (./view/approval-line, `approvalPlaces`), the crafter's by `phases`, those of the plan the path of the work item holds, or null where none is known, a place its route skips among them, each its mark, which says the place's
  * whole words, the role's name and a note under the name. A rule after
  * each name but the last place's joins it to the next place, where the
  * theme draws one, and the inspector's place holds the inspection's place
@@ -476,8 +477,8 @@ export function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * started and a place skipped each stay a mark, as does every place where
  * `pick` is not given.
  */
-function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
-  const places = approvalPlaces(entry.workItem);
+function approvalSection(entry: Entry, phases: readonly PathPhase[] | null, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
+  const places = approvalPlaces(entry.workItem, phases);
   if (places === null) return null;
   const now = Date.now();
   const line = document.createElement("ol");
@@ -583,7 +584,9 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
  * that the daemon did not read, and the section is drawn for those lines
  * alone where the record gave no decision. The first `gained` commits carry
  * the dot of a commit the branch gained since the person last looked. A
- * view gives every one of `acts`, and a preview none. Where `reverse` is
+ * view gives every one of `acts`, and a preview `phases` alone, the phases
+ * of the plan as the path under the approval line holds them, or null, which the
+ * crafter's place counts. Where `reverse` is
  * given, each decision that stands as made, or whose reversal was not carried
  * out, offers "Reverse", whose press hands
  * `reverse` the decision's id. Where `carry` is given, each reversal the
@@ -608,12 +611,12 @@ function stepElement(workItem: WorkItem, line: StepLine, take: ((stepId: number)
  * Where `openInFiles` is given, each changed file's row holds "Open file"
  * after that button, whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, carry, take, copyIssue, kept, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; copyIssue?: (issue: ProposedIssue) => void; kept?: { open: boolean; toggle: () => void }; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { phases, reverse, carry, take, copyIssue, kept, runSetup, pick, picked, openCommit, openFile, openInFiles }: { phases?: readonly PathPhase[] | null; reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; copyIssue?: (issue: ProposedIssue) => void; kept?: { open: boolean; toggle: () => void }; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
   if (says) parts.push(section(says.waiting ? "says waiting" : "says", heading(says.head), ...(says.questions.length > 0 ? says.questions.map(askedPart) : [part("said", says.text)])));
-  const approval = approvalSection(entry, pick, picked ?? null);
+  const approval = approvalSection(entry, phases ?? null, pick, picked ?? null);
   if (approval) parts.push(approval);
   // The sentence of the commit the branch took from another work item's unmerged work, whole: the line cuts it at its width, and its second half says how to take that work. It is the daemon's words, plain text, never markup.
   const took = tookUnmerged(entry.workItem);

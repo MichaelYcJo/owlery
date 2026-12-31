@@ -55,6 +55,8 @@ import { FINDING_COPIED_SAYS } from "./view/kept-findings";
 let sideBySide = false;
 // What the view does where its work item is no longer listed: another screen takes its place.
 let leave: () => void = () => {};
+/** Opens the view of another work item, as `initView` was handed it. */
+let openAnother: (workItemId: number) => void = () => undefined;
 // What a press of "Reverse" on a decision of the view's work item does: it opens the dialog that takes the message.
 let reverseDecision: (workItemId: number, decisionId: number) => void = () => {};
 
@@ -66,7 +68,9 @@ const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
 /** The strip of the path of the view on screen. */
-const path = pathStrip();
+const path = pathStrip(() => {
+  if (held.viewing !== undefined) showView();
+});
 /** The work items whose list of kept findings the person opened in this window. */
 const keptOpened = new Set<number>();
 const stripWorktree = byId("strip-worktree");
@@ -215,8 +219,8 @@ export function showView(): void {
   if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
-  const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
-  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, holding: keepInSight });
+  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, open: openAnother, holding: keepInSight });
+  const parts = detail(entry, 0, { phases: path.phases(), reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
   keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
@@ -348,6 +352,7 @@ export function initView(onLeave: () => void, isMac: boolean, openView: (workIte
   leave = onLeave;
   initScreens(isMac, showView);
   reverseDecision = reverse;
+  openAnother = openView;
   initLinks(openView);
   initFindBar();
   initColumn(answerBatch);

@@ -22,6 +22,9 @@ export interface StepWords {
 /** The count with its noun, "1 problem" or "3 problems". */
 export const counted = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
 
+/** How many more questions stand open than the one that is said, as in " (and 2 more questions)", or nothing where there are none. */
+export const moreQuestions = (more: number): string => (more > 0 ? ` (and ${counted(more, "more question")})` : "");
+
 /** Words in prose: joined by commas, with "and" before the last. */
 export const inProse = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`);
 

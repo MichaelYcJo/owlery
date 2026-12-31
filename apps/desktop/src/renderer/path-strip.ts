@@ -17,12 +17,18 @@
 // answer comes. Where the lists name no head, as for an archived work item,
 // nothing tells that the branch moved or went, so a path that was kept is
 // asked for again as the person comes back.
+//
+// What stands after the last step, who has the work now and what it waits for,
+// is read from the lists at each drawing (../shared/path-live) and asks the
+// daemon for nothing, so it changes with each list while the path stays.
 import type { ServerMessage } from "../shared/protocol";
-import type { PathStep } from "../shared/protocol-path";
+import type { PathPhase, PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
-import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
+import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
+import { machineWaits } from "./view/line";
+import { machineAhead } from "./view/machine";
 import { asksPath, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
 
 /** What a press on a step hands on: the step, the words of its node, and the address of the node, which the keyboard comes back to. */
@@ -31,6 +37,8 @@ export type StepPress = (step: PathStep, keyword: string, address: string) => vo
 /** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
 export interface InView {
   press: StepPress | null;
+  /** Opens the view of another work item, which this one waits for. */
+  open: (workItemId: number) => void;
   /** Makes the change of the strip that an answer brings, with the view held where the person reads it. */
   holding: (change: () => void) => void;
 }
@@ -41,6 +49,8 @@ export interface PathStrip {
   show: (workItem: WorkItem, view?: InView) => void;
   /** Draws no work item, as when a view is left. The strip draws the path again as it stood where the person comes back. */
   drop: () => void;
+  /** The phases of the plan of the work item shown, by the path the strip draws, or null while it holds none. */
+  phases: () => readonly PathPhase[] | null;
 }
 
 /** The nodes, or null while nothing is known of the path. */
@@ -100,8 +110,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. */
-export function pathStrip(): PathStrip {
+/** Makes a strip, which the window holds from its load on. `redraw` draws what stands around it anew, and is called where an answer changed the phases of the plan, which the approval line over the strip counts. */
+export function pathStrip(redraw: () => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -148,6 +158,12 @@ export function pathStrip(): PathStrip {
   element.addEventListener("focusout", () => (whole.hidden = true));
 
   function pressed(node: StripNode): void {
+    if (node.to !== null) {
+      // The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      if ("url" in node.to) void window.owlery.openLink(node.to.url);
+      else view?.open(node.to.workItemId);
+      return;
+    }
     if (node.group === null) {
       const [step] = node.steps;
       if (step !== undefined) view?.press?.(step, node.keyword, addressOf(node));
@@ -160,9 +176,9 @@ export function pathStrip(): PathStrip {
     draw();
   }
 
-  /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record and a group its steps, in a view alone. */
+  /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record, a group its steps, and a node of what happens now the place it leads to, in a view alone. */
   function nodeElement(node: StripNode): HTMLElement {
-    const presses = view !== null && (node.group !== null || view.press !== null);
+    const presses = view !== null && (node.group !== null || node.to !== null || (node.steps.length > 0 && view.press !== null));
     const face = document.createElement(presses ? "button" : "span");
     const says = part("path-says", "");
     says.append(part("keyword", node.keyword), ...(node.note === null ? [] : [" ", part("note", node.note)]), ...(node.answer === null ? [] : [" ", part("answer", node.answer)]));
@@ -221,9 +237,19 @@ export function pathStrip(): PathStrip {
     return made;
   }
 
-  /** Draws what is known of the path, where that says something else than what stands. */
+  function phases(): readonly PathPhase[] | null {
+    return held?.read && "path" in held.read ? (held.read.path?.phases ?? null) : null;
+  }
+
+  /** What stands beside the path as the lists hold it now: a wait for the machine is the one the work item's line says. */
+  function beside(of: WorkItem): Parameters<typeof pathShown>[3] {
+    const ahead = machineAhead(of, lists.headless, lists.machine);
+    return { workItems: lists.workItems, turn: ahead === null ? null : machineWaits(ahead), now: Date.now() };
+  }
+
+  /** Draws what is known of the path and what happens now, where that says something else than what stands. */
   function draw(): void {
-    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice);
+    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice, beside(workItem));
     const now = shown === null ? "" : JSON.stringify([workItem?.id, shown, view !== null, view?.press != null]);
     if (now === drawn) return;
     drawn = now;
@@ -266,18 +292,24 @@ export function pathStrip(): PathStrip {
     const { workItemId, key, hold } = asked;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
+    const before = JSON.stringify(phases());
     if (workItem?.id === workItemId) {
       held = { key, hold, read };
       keep();
     }
     ask();
-    if (view === null) draw();
-    else view.holding(draw);
+    const change = (): void => {
+      draw();
+      if (JSON.stringify(phases()) !== before) redraw();
+    };
+    if (view === null) change();
+    else view.holding(change);
     return true;
   });
 
   return {
     element,
+    phases,
     show(shown, inView) {
       const another = workItem?.id !== shown.id;
       workItem = shown;

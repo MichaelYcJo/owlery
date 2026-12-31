@@ -67,7 +67,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   // The inspection's place is made once, and drawn again for each work item the preview shows.
   const previewMark = markPlace("preview", inspectionShown(null));
   // So is the strip of the path, whose nodes are marks here.
-  const path = pathStrip();
+  const path = pathStrip(() => showPreview());
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
   // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
@@ -117,7 +117,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     previewMarkWords.textContent = place.words;
     // The commits the branch gained since the look carry a dot.
     path.show(entry.workItem);
-    drawAround(previewDetail, detail(entry, gainedSince(entry.workItem, held.lastLook)), path.element);
+    drawAround(previewDetail, detail(entry, gainedSince(entry.workItem, held.lastLook), { phases: path.phases() }), path.element);
   }
 
   /** The lines are not drawn again, so the keyboard keeps its place. */
