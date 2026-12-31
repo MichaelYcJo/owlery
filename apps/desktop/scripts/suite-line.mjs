@@ -8,11 +8,12 @@
 // earlier, whichever port each holds. The system frees a place with its
 // process, so a run that ended while it waited holds nobody up and leaves
 // nothing. A run that is suspended gives no line, so the runs behind it pass
-// it, and it stands in its place again once it goes on. A run that waits asks
-// the nearest run before it and no other, since the connection it keeps to
-// each of the others tells when that one leaves: runs that asked the whole
-// line at each reading could use up the ports the system gives to every
-// program's connections (issue #2223). The cases stand in
+// it, and it stands in its place again once it goes on. A run that has read
+// the line asks the nearest run before it and no other until none is left,
+// since the connection it keeps to each of them tells when that one leaves.
+// While each run asked the whole line again and again, a long line could use
+// up the ports the system gives to every program's connections (issue #2223).
+// The cases stand in
 // `test/suite-line.test.ts`, and those that start launchers in
 // `test/suite-turn.test.ts`.
 import { ask, bind, holding, LINE_WAIT_MS, listenOn, RETRY_MS, watch, within } from "./suite-port.mjs";
@@ -148,7 +149,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
   // Every run of the line stood before this one while it had no place, and it compares their times with its own from here on.
   forget();
   const first = async () => {
-    /** How long after now the nearest run is asked: a reading of the line has just asked it, and one that became the nearest since was asked long ago. */
+    /** How long after now the nearest run is asked: a reading of the line has just asked it, and one that became the nearest since then was asked by that reading alone. */
     let askIn = readAgainMs;
     while (!clear) {
       if (before.size === 0) {

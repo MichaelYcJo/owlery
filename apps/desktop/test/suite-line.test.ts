@@ -16,7 +16,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A time between two readings of the line longer than a case may take, so a run goes on only where it hears that another left. */
+/** A time between two questions to one run longer than a case may take, so a run goes on only where it hears that another left. */
 const NOT_AGAIN = { readAgainMs: 3_600_000 };
 
 type Options = Partial<Omit<Parameters<typeof takeSlots>[0], "port" | "holder" | "say">>;
@@ -442,7 +442,7 @@ describe("the line of the runs that wait", () => {
     const port = await freePorts(1);
     const { take, said, order } = world(port, 1);
     let resumed = false;
-    // The first two answer their first connection alone until they go on. The third answers until it leaves, so the run is told of no other time to ask the two.
+    // The first two answer their first connection alone until they go on. The third answers until it leaves.
     const { held, asked } = await threeBefore(port, (name, connections) => name === "three" || resumed || connections === 1);
     const passing = take("passes", { lineWaitMs: 1_000, ...NOT_AGAIN });
     await waitsNow(said, "passes");
