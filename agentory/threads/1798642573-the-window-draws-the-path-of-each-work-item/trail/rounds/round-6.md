@@ -46,6 +46,12 @@ Why it matters: `docs/architecture.md` *Overall layout* allows no file of the tw
 
 With the change the three files pass, and `shot-links.test.ts` fails where the pane's `body` writes no path, as the case taken out did.
 
+```aicd
+verdict: fixed 051dc783b
+answer: The round's change stands as it is given. `chain-command-stages.test.ts` is back at 999 lines, as `8fecae302` holds it, and the case of `shot-links.test.ts` on the pane's `body` compares the whole file with the path last; its title says so. Both editions of the rule name `shot-links.test.ts` in their `check:` line. The class is every file under `apps/desktop/src` and `apps/desktop/test`: `test/file-sizes.test.ts` counts them all and passes at the last fix commit. Two rows of `gaps.md` said that the check of the file sizes ran, and they no longer do. Seen red: with the pane's `body` made to write no path, `agentic mutate` over `chain-command-stages.ts` ends "red: the cases failed against the mutation (exit 1) (11.7s)", at the comparison of the whole file. `phase-3.md` still names the case of `chain-command-stages.test.ts` that this commit takes out, as its phase found it. Cases that drive another program: `apps/desktop/test/shot-links.test.ts` "writes the section of the screenshots' links after the two others, and the path's section last": the read of the file stands on the command's end, shown reached by `on.said(["body"])`; none in `apps/desktop/test/chain-command-stages.test.ts`: the case is as it was before phase 3
+location: `apps/desktop/test/chain-command-stages.test.ts`, `apps/desktop/test/shot-links.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/gaps.md`
+```
+
 ### 2. The case of the short form passes where no drawing is written at all
 
 ```aicd
@@ -66,6 +72,11 @@ Why it matters: the case says that a path too large to draw whole "is drawn in i
 ```
 
 With the two lines the case passes at the target and fails with the break.
+
+```aicd
+verdict: fixed 5955bb6df
+answer: The round's two lines stand as they are given. Each is seen red by a break of its own: with no short form past the viewer's limits the first line fails, and with none for the path of many lines alone (`nodes.length === 41`) the second does. The other case that counts lines, on 60 steps, reads a line of the short form already. Cases that drive another program: none in `apps/desktop/test/path-section.test.ts`: calls and texts in the case's own process
+```
 
 ## Confirmations
 
