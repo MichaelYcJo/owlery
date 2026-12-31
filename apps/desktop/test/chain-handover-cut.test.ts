@@ -486,6 +486,8 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     });
     expect([chain.state, chain.stages.at(-1)?.pid, started.length, groupRuns(pid)]).toEqual(["stopped", pid, 0, true]);
     expect(said.mock.calls.flat().filter((line) => String(line).includes("process group"))).toEqual([`the process group ${String(pid)} of a stage of work item ${String(id)} that the daemon's end cut still stands, so nothing starts beside it: ${why}`]);
+    // A press is judged once the daemon has read the branch.
+    await c.until(() => (c.workItem(id)?.inspection === undefined ? undefined : true));
     const press = (requestId: number) => c.asked({ type: "startInspection", requestId, workItemId: id });
     expect(await press(1)).toEqual({ type: "error", requestId: 1, message: stands });
     // The start the watch makes for a merge of the base would meet the same refusal.

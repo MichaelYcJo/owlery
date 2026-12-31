@@ -78,10 +78,11 @@ describe("the process group of a cut stage", () => {
       cleanups.pop()?.();
     }
     expect(groupStands(pid)).toBe(true);
-    // The group ends while the wait goes on: the stand-in for `ps` answers first, and the case ends the group then.
-    const asked = psStandsIn(cleanups, () => ":");
-    const end = endCut(pid, startedAt, { ...SOON, waitMs: 60_000 });
-    await until(() => (asked() === 1 ? true : undefined), "the reading of the group's leader");
+    // The group ends while the wait goes on: the case ends it once the wait has found it standing more than once.
+    psStandsIn(cleanups, () => ":");
+    let waited = 0;
+    const end = endCut(pid, startedAt, { waitMs: 60_000, closed: () => ((waited += 1), false) });
+    await until(() => (waited > 1 ? true : undefined), "the wait for the group's end");
     process.kill(-pid, "SIGKILL");
     expect(await end).toEqual({ signalled: false, stands: null });
   });
