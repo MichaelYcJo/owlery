@@ -106,11 +106,7 @@ function sentBackSays(step: SentBackStep): Pick<StepWords, "note" | "whole"> {
   return { note: [...spoken("check"), ...(open === 0 ? ["answered"] : [])].join(", "), whole: [sent, ...endedSays(step, count)].join(" ") };
 }
 
-/** The note of a run that passed: the first of what is known of it, and what Owlery cannot read last. The whole line says each. */
-const passedNote = ({ rerun, ignoredChanged, ignoredUnread, notes }: TestsStep): string =>
-  rerun ? "passed on a rerun" : ignoredChanged ? "passed, ignored files changed" : ignoredUnread ? "passed, ignored files not read" : notes ? "passed, with notes" : "passed";
-
-/** What the record of a run names of the files git ignores, a sentence or two, or none. */
+/** What the record of a run names of the files git ignores, a sentence or two, or none. The whole line alone says it: most work changes such files, by its own runs of the tests, and a note on most runs would tell nothing and hide the ones that do. */
 function ignoredSaid({ ignoredChanged, ignoredUnread }: TestsStep): string[] {
   if (ignoredChanged) return ["Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where.", ...(ignoredUnread ? ["Owlery did not read those files around all of the work, so others may have changed."] : [])];
   return ignoredUnread ? ["Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them."] : [];
@@ -120,7 +116,7 @@ function ignoredSaid({ ignoredChanged, ignoredUnread }: TestsStep): string[] {
 function testsSay(step: TestsStep): Pick<StepWords, "note" | "whole"> {
   const { outcome, check, onBase, rerun, failedIn, answer, notes } = step;
   // "Failed" beside an inspection that cleared would read as a mistake of the inspection, where the work brought none of the failures.
-  const note = onBase ? "no new failure" : outcome === "failed" ? outcome : passedNote(step);
+  const note = onBase ? "no new failure" : outcome === "failed" ? outcome : rerun ? "passed on a rerun" : notes ? "passed, with notes" : outcome;
   const files = failedIn === null ? "" : ` in ${counted(failedIn, "test file")}`;
   const ends = outcome === "failed" ? `failed${files}${onBase ? ", only in tests that fail without this work too" : ""}.` : "passed.";
   const atFirst = files === "" ? "It failed at first, and passed when it ran again." : `It failed at first${files}, which passed when ${failedIn === 1 ? "it" : "they"} ran again.`;
