@@ -525,8 +525,8 @@ describe("the commit of a person's word", () => {
     const took = Date.now() - from;
     // The close's one timer of the wait.
     expect(took).toBeGreaterThanOrEqual(leastSpan(WAIT_MS));
-    // SIGTERM ends the program, so the close waits for no SIGKILL.
-    expect(sent.signals()).toEqual(["SIGTERM"]);
+    // The close ends the commit as soon as its wait has run out, and SIGTERM ends the program, so it waits for no SIGKILL.
+    expect([sent.signals(), sent.waitedBefore()]).toEqual([["SIGTERM"], [WAIT_MS]]);
     await gone(started);
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "Not 1." });
     expect(status(a.worktree)).toEqual(stood);

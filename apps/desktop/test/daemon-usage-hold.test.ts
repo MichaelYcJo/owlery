@@ -22,6 +22,7 @@ import { timeWords } from "../src/shared/protocol-accounts";
 import type { Chain } from "../src/shared/protocol-chain";
 import { clean, noted, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW } from "./chain-work-item";
 import { TURN_READ, heldConfigLock, oneAtATime } from "./held-config-lock";
 import { pause } from "./waits";
@@ -77,10 +78,7 @@ async function held(from: typeof heldWork, titles: string[], options: Parameters
 
 /** The work item's chain once it rests at the end of its route, as the newest lists of the client carry it. */
 const atEnd = (c: Awaited<ReturnType<typeof standing>>["c"], id: number): Promise<Chain> =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain?.state === "rested" && chain.atEnd === true ? chain : undefined;
-  });
+  chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
 
 /** A client of a daemon started again on `stood`'s run folder, whose store holds the work item's pull request #7 merged, as the watch stores one a person merged while the chain rested; a daemon reads a merged pull request no more. */
 async function mergedMeanwhile(stood: Awaited<ReturnType<typeof held>>, id: number) {

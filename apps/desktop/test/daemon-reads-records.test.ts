@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { chainEnds } from "./chain-stages";
 import { branchOf, git } from "./repositories";
 import { clean, commitInspection, roles, roundRecord } from "./chain-roles";
 import { STATE_MS, until } from "./waits";
@@ -315,10 +316,7 @@ describe("the inspection after a restart of the daemon", () => {
     // The first is cleared by its chain, whose routing sends the work to a pull request, so the chain the store keeps rests with the pull request's sentence.
     expect(await stood.c.startChain(a.id, STATE_MS)).toBe("done");
     // The wait reads no state of the chain, so the read of the run folder below is what tells a state the store keeps.
-    const rests = await stood.c.until(() => {
-      const chain = stood.c.workItem(a.id)?.chain;
-      return chain !== null && chain !== undefined && chain.state !== "running" && chain.stages.length === 4 ? chain : undefined;
-    }, STATE_MS);
+    const rests = await chainEnds(stood.c, a.id, undefined, (chain) => chain.stages.length === 4);
     expect(rests.says).toBe("Pull request #1 is open.");
     const clearedAt = git(a.worktree, "rev-parse", "HEAD~2").trim();
     const lapsedClearedAt = commitInspection(b.worktree, { workItem: "1795396352-second-work", branch: branchOf(b), base: b.baseCommit });

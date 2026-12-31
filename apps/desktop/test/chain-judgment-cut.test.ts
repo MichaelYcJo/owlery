@@ -26,6 +26,7 @@ import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from ".
 import { opensReturned } from "../src/shared/returned-step";
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
@@ -61,10 +62,7 @@ const judgments = (worktree: string, subject = SUBJECT): string[] => git(worktre
 type Client = Awaited<ReturnType<typeof client>>;
 /** The chain once it runs no more. */
 const ended = (c: Client, id: number) =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain != null && chain.state !== "running" ? chain : undefined;
-  });
+  chainEnds(c, id);
 
 /** Round 1's settlement as `settlesRoundOne` answers it, and how the round's record is then closed. */
 const SETTLEMENT = "Round 1's open findings are settled: round-1#1 defer, round-1#2 reject and round-1#3 follow-up.";

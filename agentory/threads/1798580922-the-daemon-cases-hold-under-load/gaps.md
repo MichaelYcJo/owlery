@@ -58,6 +58,14 @@ state: closed
 closure: ran `agentic gate` at `43246b4d9033ff4e97290246d8d04f145cbbff6b`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 8
+item: The whole suite and the typecheck of the whole tree over phase 6's change of the test helpers signals-sent.ts, cut-stages.ts and chain-stages.ts, of the new commit-ids.ts, and of the cases that read them
+answerer: the broad run: the first broad gate of this pull request over phase 6, which the orchestrator runs
+state: closed
+closure: ran `agentic gate` at `63debd6b788dc8c55ca9a49b3ac2843af092debb`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 - A module the suite reaches only through an alias or a plugin that a later change adds to `apps/desktop/vitest.config.mts` is not followed by the listing. `frame/design.md` *Cases left out* defers it with nothing owed, and the first broad gate of each work item runs every file.
@@ -67,4 +75,5 @@ closure: ran `agentic gate` at `43246b4d9033ff4e97290246d8d04f145cbbff6b`: exit 
 - One case still reads a session at work within 100 ms: `daemon-machine-awake.test.ts` "holds while a headless session works". One of its rows has the session fail, and the fake adapter fails before its `work`, which the other cases hold.
 - Four cases need a session to end or to make its calls before a short time limit that the case gives the daemon, so a slow machine can reach the limit first: `daemon-role-sessions-end.test.ts` "stops at its limit a session whose adapter is still starting" (200 ms), `daemon-role-sessions-ledger.test.ts` "enters a session its limit or a request stopped after its model calls" (500 ms), `daemon-role-sessions-stopped.test.ts` "holds what the agent's own log says the session used" (1 s) and `daemon-release-proposal.test.ts` "answers with one sentence a session that does not start" (2 s). The daemon sets that limit itself, so no case can hold it back.
 - `daemon-gate.test.ts` "starts no command in a daemon that closed" gives its stand-in for the login shell one second, within which the case closes the daemon or archives the work item. What a timer ends there is no session, so item 4i does not name it.
-- Of a commit that never ends, no case of `worktree-stands.test.ts` or `daemon-word.test.ts` fails any more where git's limit, the time after the caller's signal or the close's wait grows several times over, as the bounds these cases had did. The inspection of 2026-12-31 ran it; nothing is wrong at this commit. #2206 of the same release has the cases read the wait that was asked for.
+- Waits that span three or more stages of a chain still have one bound, most of them the client's own `c.chain(id, state)`. `trail/phases/phase-6.md` *What one wait of 30 s held* names them, with the waits that start a git on the daemon's thread at each read. On a slow machine they can run out while the chain goes on.
+- A timer that `signals-sent.ts` is to read has to be set through the global `setTimeout`. A wait of the code that `node:timers/promises` or the clock of another process measures is not seen, and none of the cases that read it has one.
