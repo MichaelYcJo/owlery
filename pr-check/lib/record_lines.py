@@ -8,23 +8,23 @@ other line what Markdown makes of it:
   a block       opens at a line that is an opener whole (`OPENERS`), and ends
                 at the first line below that closes a fence of three backticks
   a quotation   gives nothing and refuses nothing: a fence of four or more
-                backticks, or of tildes, that stands behind at most three
-                spaces and closes below, and a line behind `>`
+                backticks, or of tildes, that stands in no list and closes
+                below, and a line behind `>`. Where a line in that fence pairs
+                with none, where the fence opens at a line that may end one of
+                a list, or where a fence of the text never closes, each block
+                in it is refused, since it may be the record's own
   prose         changes nothing of the blocks below it: HTML, a fence that
-                closes above them, a fence of tildes or of four or more
-                backticks that never closes, a comment that holds no block
-  refused       a block that may be a quotation or the record's own, at its
-                opener, with every other block read as before: a block inside
-                a comment; one below a fence of three backticks that Markdown
-                still has open there, since the block's own last line can be
-                that fence's end; one between a fence of three backticks left
-                open above it and a bare fence below that can close it; one
-                in a longer fence behind a list mark or more than three
-                spaces; one in a longer fence while another fence says that a
-                longer one was left open, or closed with another length than
-                its own; and one that never closes. So is an opener with
-                something before it on its line. A finding lost with no word
-                costs more than a record that is refused
+                closes above them as Markdown pairs fences (`_fences`), a
+                comment that holds no block
+  refused       a block at its opener, with every other block read as before:
+                one that stands in any other fence, whether the fence closes or
+                not; one inside a comment; one that never closes; one that the
+                end of a list alone parts from a fence whose closing line
+                stands below it; and one between a fence of three backticks
+                that holds a line of three more and a bare one of three that
+                never closes. So is an opener with something before it on its
+                line. A finding lost with no word, or an example taken for a
+                close, costs more than a record that is refused
 
 Two longer fences that hold a block with nothing odd about them are a
 quotation, though a writer may have left both open: the text says nothing of
@@ -46,6 +46,7 @@ import collections
 import os
 import re
 import sys
+import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -72,6 +73,8 @@ WORDS = ("iadd", "aicd")
 BLOCK_CLOSER = re.compile(r" {0,3}`{3,}[ \t]*")
 # A fence's run and its info string, once the line's marks are taken off.
 RUN = re.compile(r"(?P<run>`{3,}|~{3,})(?P<info>.*)", re.S)
+# A list mark with the white space behind it.
+MARK = re.compile(r"[^ \t]+[ \t]*")
 # A line that reads as a block's field, below an opener that stands behind
 # something.
 FIELD_LOOKING = re.compile(r"[A-Za-z][A-Za-z-]*:(?: |\Z)")
@@ -97,35 +100,27 @@ MAY_BE_EXAMPLE = (
     "meant, and quote an example in a fence of four backticks that opens at "
     "the line's start"
 )
-IN_SHORT_FENCE = (
-    "the block may be an example, since the fence of three backticks at line "
-    "{above} is still open here and the block's own last line can be its end: "
-    "close that fence above the block, or quote an example in a fence of four "
-    "backticks that opens at the line's start and closes with four"
+IN_FENCE = (
+    "the block may be an example, since the fence at line {above} is still "
+    "open here: close that fence above the block with as many marks as it "
+    "opens with, or quote an example in a fence of four backticks that opens "
+    "at the line's start and closes with four"
 )
 IN_LIST_FENCE = (
     "the block may be an example, since it stands in the longer fence that "
-    "opens at line {fence} in a list or behind more than three spaces: move "
-    "the block out of that fence, or, for an example, open the fence at the "
-    "line's start"
+    "opens at line {fence} in a list: move the block out of that fence, or, "
+    "for an example, open the fence at the line's start"
 )
 IN_ODD_FENCE = (
     "the block may be the record's own, since it stands in the longer fence "
-    "that opens at line {fence} and a longer fence at line {odd} has no other "
-    "to pair with: delete the longer fence that is not meant, or close it"
-)
-IN_UNEVEN_FENCE = (
-    "the block may be the record's own, since it stands in the longer fence "
-    "that opens at line {fence} and the fence of three backticks at line "
-    "{odd} has no other to pair with: close each longer fence with as many "
-    "backticks as it opens with, or, for an example, close or delete the one "
-    "at line {odd}"
+    "that opens at line {fence} and the fence at line {odd} has no other to "
+    "pair with: close each fence with as many marks as it opens with, or, for "
+    "an example, close or delete the one at line {odd}"
 )
 
 # A fence line's run: its character, its length, its info string, whether that
-# is blank, whether a list mark stands before it, how far it is indented, and
-# whether it stands behind more than CommonMark's three spaces.
-Run = collections.namedtuple("Run", "character length info bare marked width shifted")
+# is blank, whether a list mark stands before it, and how far it is indented.
+Run = collections.namedtuple("Run", "character length info bare marked width")
 # What a record's lines hold, each line by its 0-based index. `blocks` holds
 # `(first, last)`, the opener and the closer of each block that is the
 # record's own, in order; `refusals` `(index, why)` of each opener refused for
@@ -148,9 +143,8 @@ def _columns(prefix):
 
 def _run_of(line):
     """The fence run LINE opens with past its indentation and its list marks,
-    or None: a line behind `>` is a quotation, a run of backticks whose info
-    string holds a backtick is a code span, and a line of tildes behind more
-    than three spaces is what a compiler draws under the code it names."""
+    or None: a line behind `>` is a quotation, and a run of backticks whose info
+    string holds a backtick is a code span."""
     prefix = blocks.CONTAINER.match(line).group(0)
     found = RUN.fullmatch(line, len(prefix))
     if found is None or ">" in prefix:
@@ -158,23 +152,8 @@ def _run_of(line):
     run, info = found["run"], found["info"]
     if run[0] == "`" and "`" in info:
         return None
-    width = _columns(prefix)
-    marked = bool(prefix.strip(" \t"))
-    if run[0] == "~" and not marked and width > 3:
-        return None
-    bare = not info.strip(" \t")
-    return Run(run[0], len(run), info, bare, marked, width, marked or width > 3)
-
-
-def _closes(run, opener):
-    """Whether RUN, bare and with no list mark before it, closes the fence
-    that the run OPENER opened: one as long of its character, no more than
-    three columns past where a fence behind a mark or an indent stands."""
-    return (
-        run.character == opener.character
-        and run.length >= opener.length
-        and run.width <= (opener.width if opener.shifted else 0) + 3
-    )
+    bare, marked = not info.strip(" \t"), bool(prefix.strip(" \t"))
+    return Run(run[0], len(run), info, bare, marked, _columns(prefix))
 
 
 def _is_short(run):
@@ -213,134 +192,161 @@ def _misplaced(lines, runs, index, in_fence):
     return not in_fence and FIELD_LOOKING.match(below) is not None
 
 
-def _short_ends(runs, first, stop):
-    """`{opener: closer}` of the fences of three backticks among RUNS from
-    FIRST up to STOP. A fence that names a language opens one inside another,
-    so a fence left open above a closed one does not take its closing line."""
-    ends, stack = {}, []
-    for index in range(first, stop):
-        run = runs[index]
-        if run is None or not _is_short(run):
-            continue
-        if not stack or not run.bare or run.marked:
-            stack.append(index)
-        elif _closes(run, runs[stack[-1]]):
-            ends[stack.pop()] = index
-    return ends
-
-
-def _uneven_in(lines, runs, first, last):
-    """The first fence of three backticks between FIRST and LAST that pairs
-    with no other there, or None. A fence opened with four backticks and closed
-    with three leaves such a line in the quotation it makes with the next
-    longer fence."""
-    pairs = _short_ends(runs, first + 1, last)
-    paired = {*pairs, *pairs.values()}
-    return next(
-        (
-            n
-            for n in range(first + 1, last)
-            if _is_short(runs[n]) and lines[n] not in OPENERS and n not in paired
-        ),
-        None,
+def _closes(run, opener):
+    """Whether RUN ends the fence that OPENER opened, wherever the two stand."""
+    return (
+        run is not None
+        and run.bare
+        and not run.marked
+        and run.character == opener.character
+        and run.length >= opener.length
     )
 
 
-def _markdown_fences(lines, runs):
-    """The fences of three backticks as Markdown has them,
-    `(open_at, markdown_ends)`: for each line the opener of the one open there,
-    or None, and `{opener: closer}` of each, where Markdown leaves no fence of
-    the text open. A block that never closes is refused by itself, so it holds
-    none below it here. A fence ends at the first bare run below it that is as
-    long, a block's closer among them, and one in a list also at the first
-    line indented less than its item, so a closing line at the line's start
-    opens a fence of its own there."""
-    open_at, markdown_ends = [], {}
+def _closed_below(lines, runs, opener, block):
+    """Whether the next fence line below the block opened at line BLOCK closes
+    the fence that OPENER opened."""
+    count = len(lines)
+    at = block + 1
+    while at < count and not BLOCK_CLOSER.fullmatch(lines[at]):
+        at += 1
+    at += 1
+    while at < count and runs[at] is None:
+        at += 1
+    return at < count and _closes(runs[at], opener)
+
+
+def _fences(lines, runs, comment_end):
+    """`(fences, comments)`: the fences of LINES as Markdown has them by their
+    first line, each block among them, and the comments that open at a line's
+    start outside every fence, `{first: last}`, where COMMENT_END gives a last
+    line for the first.
+
+    A fence holds its `first` and its `last` line, the count of LINES where it
+    never closes, its `run`, whether it stands in an item of a list (`listed`),
+    and `ended`: the first line of a fence of a list that ends above this one's,
+    where this one's opener would have closed it a few columns further in, so
+    the writer may have meant it to, or None.
+
+    A fence ends at the first bare run of its character below it that is as
+    long, and one in a list also above the first line indented less than its
+    item, so a closing line at the line's start opens a fence of its own there.
+    Where that line opens a block and the next fence line below the block would
+    close the fence, the fence may quote the block, and it ends at the block's
+    opener. An item ends at each line indented less than its text, where
+    Markdown goes on with it in a paragraph that is wrapped so."""
+    fences, comments = {}, {}
     # How far the text of each list item that is open is indented, and the
     # fence that is open with its own item's indent.
-    items, at, base = [0], None, 0
+    items, fence, base = [0], None, 0
+    past = -1
     for index, (line, run) in enumerate(zip(lines, runs, strict=True)):
-        indent = _columns(line[: len(line) - len(line.lstrip(" \t"))])
-        blank = not line.strip()
-        if at is not None and not blank and indent < base:
-            at = None
-        if at is not None and line in OPENERS and lines[at] in OPENERS:
-            at = None
-        open_at.append(at if at is not None and _is_short(runs[at]) else None)
-        if blank:
+        if index <= past or not line.strip():
             continue
-        if at is not None:
-            if (
-                run is not None
-                and run.bare
-                and not run.marked
-                and run.character == runs[at].character
-                and run.length >= runs[at].length
-                and run.width <= base + 3
-            ):
-                if _is_short(runs[at]):
-                    markdown_ends[at] = index
-                at = None
+        indent = _columns(line[: len(line) - len(line.lstrip(" \t"))])
+        ended = None
+        if fence is not None and indent < base:
+            quotes = line in OPENERS and _closed_below(lines, runs, fence.run, index)
+            fence.last = index if quotes else index - 1
+            if _closes(run, fence.run):
+                ended = fence.first
+            fence = None
+        if fence is not None:
+            if _closes(run, fence.run) and run.width <= base + 3:
+                fence.last = index
+                fence = None
+            continue
+        last = comment_end(index)
+        if last is not None:
+            comments[index] = past = last
             continue
         while indent < items[-1]:
             items.pop()
-        prefix = blocks.CONTAINER.match(line).group(0)
-        if ">" not in prefix and prefix.strip():
-            items.append(_columns(prefix))
-        if run is not None and run.width <= items[-1] + 3:
-            at, base = index, items[-1]
-    return open_at, markdown_ends if at is None else {}
+        # Each mark opens an item, and what stands behind a quote's mark opens
+        # none of the text's own.
+        marks = blocks.CONTAINER.match(line).group(0).split(">")[0]
+        items += [_columns(marks[: mark.end()]) for mark in MARK.finditer(marks)]
+        base = items[-1]
+        if run is not None and run.width <= base + 3:
+            fence = types.SimpleNamespace(
+                first=index, last=len(lines), run=run, listed=base > 0, ended=ended
+            )
+            fences[index] = fence
+    return fences, comments
+
+
+def _odd_in(lines, runs, fence):
+    """The line that says FENCE, a longer one that closes, may be no quotation,
+    or None: a fence of a list that its opener may have been meant to end, a
+    line in it that would open another, or a fence of three backticks there that
+    pairs with none. A fence closed with another length than its own leaves one
+    of them."""
+    if fence.ended is not None:
+        return fence.ended
+    alone = []
+    for index in range(fence.first + 1, fence.last):
+        run = runs[index]
+        if run is None:
+            continue
+        if (
+            not run.marked
+            and run.width <= 3
+            and run.character == fence.run.character
+            and run.length >= fence.run.length
+        ):
+            return index
+        if not _is_short(run):
+            continue
+        if alone and run.bare and not run.marked:
+            alone.pop()
+        else:
+            alone.append(index)
+    return next((n for n in alone if lines[n] not in OPENERS), None)
 
 
 def record_lines(lines):
     """`RecordLines` of LINES, a record's, each without its line end."""
     count = len(lines)
     runs = [_run_of(line) for line in lines]
-    in_short, markdown_ends = _markdown_fences(lines, runs)
-    # For each line, the first line from it on that opens a block, the first
-    # that ends a comment, and the first that can close a longer fence.
+    # For each line, the first line from it on that opens a block, and the
+    # first that ends a comment.
     next_opener, next_end = [count] * (count + 1), [count] * (count + 1)
-    next_bare = [count] * (count + 1)
     for index in range(count - 1, -1, -1):
-        opens = lines[index] in OPENERS
-        next_opener[index] = index if opens else next_opener[index + 1]
-        ends = blocks.CLOSER in lines[index]
-        next_end[index] = index if ends else next_end[index + 1]
-        run = runs[index]
-        bare = run is not None and run.bare and not run.marked and not _is_short(run)
-        next_bare[index] = index if bare else next_bare[index + 1]
+        line = lines[index]
+        next_opener[index] = index if line in OPENERS else next_opener[index + 1]
+        next_end[index] = index if blocks.CLOSER in line else next_end[index + 1]
 
-    # `[first, last, why]` of each block, WHY None where it is read.
-    placed, refusals, notices, shown = [], [], [], list(lines)
-    # Each quotation that holds an opener, and each longer fence at a line's
-    # start that never closes.
-    # `uneven` holds each fence of three backticks that says a longer fence is
-    # no quotation's end, with the character of that fence: one that pairs with
-    # no other inside it, and one still open above it, which its bare opener
-    # closes in Markdown.
-    quotations, strays, uneven = [], [], []
-    # The last bare fence of three backticks that pairs with no other below a
-    # longer fence that closed, with none left open between the two, or -1;
-    # and the last line of that longer fence.
-    lone = ended = -1
+    def comment_end(index):
+        opens = lines[index].lstrip().startswith(blocks.OPENER)
+        return next_end[index] if opens and next_end[index] < count else None
 
-    def hide(first, last, asks):
-        for index in range(first, last + 1):
-            shown[index] = ""
-            if asks and index > first and _misplaced(lines, runs, index, True):
-                refusals.append((index, MISPLACED))
+    placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
+    fences, comments = _fences(lines, runs, comment_end)
+    prose = [fence for fence in fences.values() if lines[fence.first] not in OPENERS]
+    # The fence that never closes, a block apart, which is refused by itself.
+    never = next((fence for fence in prose if fence.last == count), None)
+    # A fence of three backticks that holds a line of three more. Where a bare
+    # one below it never closes, that may be the first one's end, and what
+    # stands between them its text.
+    nested = next(
+        (
+            fence
+            for fence in prose
+            if _is_short(fence.run)
+            and any(_is_short(run) for run in runs[fence.first + 1 : fence.last])
+        ),
+        None,
+    )
+    may_end = never and _is_short(never.run) and never.run.bare and not never.run.marked
 
-    # The last comment and the last longer fence behind a mark that hold an
-    # opener, each `(first, last)`.
-    comment = list_fence = (-1, -1)
-    # The line of the short fence left open above, or None, and the block
-    # below it that a bare fence before the next block would make an example.
-    above, candidate = None, None
-    # The closer of each short fence that has one above the block at `stop`.
-    ends, ends_stop = {}, -1
-    index = 0
-    while index < count:
+    # The last comment above, `(first, last)`, and the last fence above that
+    # never closes or holds a block it does not quote.
+    comment, within = (-1, -1), None
+    index = -1
+    while index + 1 < count:
+        index += 1
         line, run = lines[index], runs[index]
+        in_comment = index < comment[1]
         if line in OPENERS:
             stop = next_opener[index + 1]
             last = next(
@@ -348,153 +354,51 @@ def record_lines(lines):
                 None,
             )
             if last is None:
-                placed.append([index, index, NO_CLOSER])
-                candidate = None
-                index += 1
+                refusals.append((index, NO_CLOSER))
                 continue
-            why = None
-            if index < comment[1]:
-                why = IN_COMMENT.format(comment=comment[0] + 1)
-            elif index < list_fence[1]:
-                why = IN_LIST_FENCE.format(fence=list_fence[0] + 1)
-            elif in_short[index] is not None:
-                why = IN_SHORT_FENCE.format(above=in_short[index] + 1)
-            placed.append([index, last, why])
-            candidate = None if above is None else placed[-1]
-            index = last + 1
-            continue
-        if line.lstrip().startswith(blocks.OPENER):
-            last = next_end[index]
-            if last == count:
-                index += 1
-            elif next_opener[index] < last:
-                comment = (index, last)
-                index += 1
+            if in_comment:
+                refusals.append((index, IN_COMMENT.format(comment=comment[0] + 1)))
+            elif within is not None and index <= within.last:
+                if within.listed and not _is_short(within.run):
+                    refusals.append((index, IN_LIST_FENCE.format(fence=within.first + 1)))
+                else:
+                    refusals.append((index, IN_FENCE.format(above=within.first + 1)))
+            elif may_end and nested is not None and nested.last < index:
+                said = MAY_BE_EXAMPLE.format(above=nested.first + 1, below=never.first + 1)
+                refusals.append((index, said))
             else:
-                refusals.extend(
-                    (n, MISPLACED)
-                    for n in range(index, last + 1)
-                    if _misplaced(lines, runs, n, True)
-                )
-                index = last + 1
+                placed.append((index, last))
+            index = last
             continue
-        if run is not None and not _is_short(run):
-            if _is_word(run):
-                notices.append(index)
-            last = next_bare[index + 1]
-            while last < count and not _closes(runs[last], run):
-                last = next_bare[last + 1]
-            holds = next_opener[index] < last
-            if last == count:
-                if not run.shifted:
-                    strays.append((index, run))
-                index += 1
-            elif run.shifted and holds:
-                if last > list_fence[1]:
-                    list_fence = (index, last)
-                index += 1
-            else:
-                hide(index, last, run.shifted)
-                odd = None
-                if run.bare and run.character == "`":
-                    odd = in_short[index]
-                if odd is None and not run.shifted:
-                    odd = _uneven_in(lines, runs, index, last)
-                if odd is not None:
-                    uneven.append((odd, run.character))
-                if holds:
-                    quotations.append((index, last, run))
-                ended = last
-                index = last + 1
-            continue
-        if _misplaced(lines, runs, index, False):
+        if index in comments:
+            comment = (index, comments[index])
+        if (run is None or _is_short(run)) and _misplaced(lines, runs, index, in_comment):
             refusals.append((index, MISPLACED))
-        elif run is not None and _is_word(run):
+        elif run is not None and _is_word(run) and not in_comment:
             notices.append(index)
-        if run is not None:
-            if next_opener[index] != ends_stop:
-                ends_stop = next_opener[index]
-                ends = _short_ends(runs, index, ends_stop)
-            last = markdown_ends.get(index, count)
-            if last >= ends_stop:
-                last = ends.get(index)
-            if last is not None:
-                hide(index, last, True)
-                index = last + 1
-                continue
-            if candidate is not None and run.bare and not run.marked:
-                if candidate[2] is None:
-                    candidate[2] = MAY_BE_EXAMPLE.format(
-                        above=above + 1, below=index + 1
-                    )
-            above = index
-            left_open = strays and strays[-1][0] > ended
-            if run.bare and not run.marked and not left_open:
-                lone = index
-        index += 1
-
-    for first, last, run in quotations:
-        # A longer fence that nothing closes says that one of them was left
-        # open, so what stands between these two may be the record's own: a
-        # bare one below, which one of the two can open, one above, whose end
-        # this one's bare opener can be, and one inside, which would open
-        # another.
-        odd = next(
-            (
-                n
-                for n, each in strays
-                if each.character == run.character
-                and (each.bare if n > last else run.bare)
-            ),
-            None,
-        )
-        if odd is None:
-            odd = next(
-                (
-                    n
-                    for n in range(first + 1, last)
-                    if runs[n] is not None
-                    and not runs[n].shifted
-                    and runs[n].character == run.character
-                    and runs[n].length >= run.length
-                ),
-                None,
-            )
-        # A fence of three backticks that stands alone at this longer fence,
-        # or at one above it, says that a fence was closed with another length
-        # than its own, so each longer one below it may pair with the wrong
-        # end.
-        says = IN_ODD_FENCE
-        if odd is None:
-            says = IN_UNEVEN_FENCE
-            # One above it says so only where this one's opener is bare, since a
-            # line that names a language ends no fence.
-            odd = next(
-                (
-                    n
-                    for n, ch in uneven
-                    if n < last and ch == run.character and (n > first or run.bare)
-                ),
-                None,
-            )
-        # So does a bare one that stands alone below a longer fence of
-        # backticks, as the end of the fence that this one's last line opened.
-        if odd is None and run.character == "`" and lone > last:
-            odd = lone
-        if odd is None:
+        fence = fences.get(index)
+        if fence is None:
             continue
-        at = next_opener[first]
-        while at < last:
-            refusals.append((at, says.format(fence=first + 1, odd=odd + 1)))
-            at = next_opener[at + 1]
-    refusals.extend((first, why) for first, _last, why in placed if why is not None)
-    return RecordLines(
-        [(first, last) for first, last, why in placed if why is None],
-        refusals,
-        notices,
-        [(first, last) for first, last, _run in quotations],
-        shown,
-    )
+        quotes = not _is_short(run) and not fence.listed
+        holds = next_opener[index] <= fence.last
+        if fence.last == count or (holds and not quotes):
+            within = fence
+            continue
+        for at in range(index, fence.last + 1):
+            shown[at] = ""
+            if not quotes and at > index and _misplaced(lines, runs, at, True):
+                refusals.append((at, MISPLACED))
+        if holds:
+            quotations.append((index, fence.last))
+            odd = _odd_in(lines, runs, fence)
+            if odd is None and never is not None:
+                odd = never.first
+            at = next_opener[index]
+            while odd is not None and at < fence.last:
+                refusals.append((at, IN_ODD_FENCE.format(fence=index + 1, odd=odd + 1)))
+                at = next_opener[at + 1]
+        index = fence.last
+    return RecordLines(placed, refusals, notices, quotations, shown)
 
 
 def shown_lines(text):

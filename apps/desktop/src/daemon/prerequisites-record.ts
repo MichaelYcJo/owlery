@@ -31,6 +31,9 @@ export const BUILD_AFTER = "build-after:";
 /** The first line of a block meant to name the plan's prerequisites, however the key is spelt around its colon and in whatever letter case. */
 const MEANT = /^build-after\s*:/iu;
 
+/** Where a plan's block stands, for one in a place the reader says nothing of. */
+const STANDS = `the plan holds one such block, opened by three backticks and \`aicd\` alone, with each of its lines at the start of a line and outside every list, quote, comment and other fence, and its line opens with \`${BUILD_AFTER}\``;
+
 /** Why a plan's prerequisites are not read: the 1-based line, and why. */
 export class PrerequisitesUnread extends Error {
   constructor(
@@ -46,15 +49,15 @@ export function planUnreadSays(path: string, unread: PrerequisitesUnread): strin
   return `${path} does not name the work its build waits for: ${unread.message}`;
 }
 
-/** The refusal of the first block of the text that names work the build waits for and that `read`, the lines of the openers of the blocks the plan's reader took, does not hold, or null where no such block stands. A block that reads `none`, that names nothing, or that holds a placeholder between `<` and `>`, as a form does, names no work. */
-function passedBy(text: string, read: ReadonlySet<number>): PrerequisitesUnread | null {
+/** The refusal of the first block of the text that names work the build waits for and that `read`, the lines of the openers of the blocks the plan's reader took, does not hold, or null where no such block stands. It says what to change in the words of `refused`, the reader's own for an opener it refused, by the opener's line, and else where a plan's block stands. A block that reads `none`, that names nothing, or that holds a placeholder between `<` and `>`, as a form does, names no work. */
+function passedBy(text: string, read: ReadonlySet<number>, refused: ReadonlyMap<number, string>): PrerequisitesUnread | null {
   const { blocks, openings } = answerText(text);
   for (const { line, lines } of [...blocks, ...openings].sort((a, b) => a.line - b.line)) {
     const said = lines.join(" ").trim();
     if (read.has(line) || !MEANT.test(said)) continue;
     const names = said.replace(MEANT, "").trim();
     if (names === "" || names === "none" || /^<.*>$/u.test(names)) continue;
-    return new PrerequisitesUnread(line, `the block that names it stands where Owlery does not read it, and the build would start without that work: the plan holds one such block, opened by three backticks and \`aicd\` alone, with each of its lines at the start of a line and outside every list, quote, comment and other fence, and its line opens with \`${BUILD_AFTER}\``);
+    return new PrerequisitesUnread(line, `the block that names it stands where Owlery does not read it, and the build would start without that work: ${refused.get(line) ?? STANDS}`);
   }
   return null;
 }
@@ -78,7 +81,7 @@ export function readPrerequisites(text: string, own: number | null = null): numb
   if (refused !== undefined) throw new PrerequisitesUnread(refused.line, refused.why);
   const [block, second] = got.blocks;
   if (second !== undefined) throw new PrerequisitesUnread(second.line, `a second \`${BUILD_AFTER}\` block, where the plan holds one and the first stands at line ${String(block?.line ?? 0)}`);
-  const passed = passedBy(text, new Set(got.blocks.map(({ line }) => line)));
+  const passed = passedBy(text, new Set(got.blocks.map(({ line }) => line)), new Map(got.refusals.map(({ line, why }) => [line, why])));
   if (passed !== null) throw passed;
   const named = block === undefined ? undefined : field(block, BUILD_AFTER);
   if (named === undefined || named.value === "none") return [];

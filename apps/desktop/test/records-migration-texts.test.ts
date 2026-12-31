@@ -101,11 +101,11 @@ describe("the move of the records from the earlier form", () => {
     expect(inspectionFromGuarantee(nested)).toBe(nested.replace("# Guarantee: ", "# Inspection: "));
   });
 
-  it("moves an opener below a line of HTML and a fence left open, and the word of one in a list or inside a comment, so the reader refuses each such block and loses none (S8, S11 of #2104)", () => {
+  it("moves an opener below a line of HTML and a closed fence, and the word of one in a list or inside a comment, so the reader refuses each such block and loses none (S8, S11 of #2104)", () => {
     const record = (...lines: string[]): string => ["# Decisions and questions: 1-x", "", ...lines, `${F}seal`, "decision: 2 chosen", "decided: Two.", "grounds: None.", "state: decided", F, ""].join("\n");
     const refused = (text: string): (number | string)[][] => read(text, [DECISION_BLOCK]).refusals.map(({ line, why }) => [line, why.split(":")[0] ?? ""]);
-    const kept = decisionsMoved(record("<div>", "~~~"));
-    expect([read(kept, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(kept)]).toEqual([[5], []]);
+    const kept = decisionsMoved(record("<div>", "~~~", "~~~"));
+    expect([read(kept, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(kept)]).toEqual([[6], []]);
     const listed = decisionsMoved(record(`- ${F}seal`, "  decision: 1 chosen", `  ${F}`));
     expect([read(listed, [DECISION_BLOCK]).blocks.map(({ line }) => line), refused(listed)]).toEqual([[6], [[3, "something stands before the opener of a block on this line"]]]);
     const commented = decisionsMoved(record("<!--", `${F}seal`, "decision: 1 chosen", F, "-->"));

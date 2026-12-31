@@ -111,7 +111,7 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a fence after a list number of another script", text: `١. ${F}iadd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [1], notices: [] },
   { name: "a block below an HTML block", text: `<div>\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
   { name: "a comment line inside another fence", text: `${F}\n<!-- quoted -->\n${F}\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
-  { name: "a block below a fence that never closes", text: `~~~\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
+  { name: "a block below a fence that never closes", text: `~~~\n\n${RUN}`, blocks: 0, refusals: [3], notices: [] },
   { name: "a reason that opens with a next-line character", text: `${F}iadd\ntarget: 0123abc against main\nVerdict: withheld reason: \u0085late\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a line of a unit separator alone inside a block", text: `${F}iadd\ntarget: 0123abc against main\n\u001f\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a closing fence followed by a no-break space", text: `${F}iadd\nrun: 0123abc against 89abcde\n${F} \n`, blocks: 0, refusals: [1], notices: [] },

@@ -369,8 +369,8 @@ describe("the reader of a round record", () => {
     expect(got.held).toEqual([4]);
   });
 
-  it("reads each finding below a fence that never closes, a line of HTML and a comment, and refuses no line (S8, S9 of #2104)", () => {
-    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "<div>", "### 2. Below them", "<!-- a note -->", FINDING, CLOSE));
+  it("reads each finding below a closed fence, a line of HTML and a comment, and refuses no line (S8, S9 of #2104)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "~~~", "<div>", "### 2. Below them", "<!-- a note -->", FINDING, CLOSE));
     expect(got.refusals).toEqual([]);
     expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, undefined], [2, "fixed"]]);
   });
@@ -379,18 +379,25 @@ describe("the reader of a round record", () => {
     const quoted = (...lines: string[]): string[] => ["A fix pass would write:", `${F}md`, ...block(...lines)];
     const got = readRoundRecord(record(ROUND, quoted("confirms: round-1#2"), "## Findings", "### 1. A symptom", FINDING, quoted("verdict: rejected", "answer: No."), "### 2. Another", FINDING));
     expect(got.refusals.map(({ line, why }) => [line, why.replace(/ is still open here.*$/u, "")])).toEqual([
-      [6, "the block may be an example, since the fence of three backticks at line 5"],
-      [18, "### 1. A symptom — the block may be an example, since the fence of three backticks at line 17"],
+      [6, "the block may be an example, since the fence at line 5"],
+      [18, "### 1. A symptom — the block may be an example, since the fence at line 17"],
     ]);
     expect([got.confirmations, got.findings.map(({ number }) => number)]).toEqual([[], [2]]);
+  });
+
+  it("takes no close out of an example whose longer fence is closed with too few marks or never, and refuses it at its line (S11 of #2104)", () => {
+    for (const [opener, ...closer] of [[`${F}\`md`, F], [`${F}\`md`], ["~~~md", F], [`${F}\`\`md`, `${F}\``]]) {
+      const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, opener ?? "", CLOSE, ...closer));
+      expect([got.findings, got.refusals.map(({ line }) => line)]).toEqual([[], [12]]);
+    }
   });
 
   it("refuses each finding that paste-ready fixes of four backticks closed with three hold between them, and a finding between two lines of tildes whose number the others skip (S10, S11 of #2104)", () => {
     const fix = ["The fix:", `${F}\`ts`, "a();", F];
     const slipped = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, fix, "### 2. Another", FINDING, "### 3. A third", FINDING, "The fix:", `${F}\``, "b();", F));
-    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence of three backticks at line \d+/u.exec(why)?.[0]])).toEqual([
-      [16, "the longer fence that opens at line 12 and the fence of three backticks at line 14"],
-      [22, "the longer fence that opens at line 12 and the fence of three backticks at line 14"],
+    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence at line \d+/u.exec(why)?.[0]])).toEqual([
+      [16, "the longer fence that opens at line 12 and the fence at line 14"],
+      [22, "the longer fence that opens at line 12 and the fence at line 14"],
     ]);
     const tildes = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", FINDING, "~~~~", "### 3. A third", FINDING));
     expect(tildes.refusals).toEqual([{ line: 12, why: expect.stringMatching(/^### 2\. Lost — no finding 2 is read, since its heading stands between two lines of tildes .* or, for an example or a finding of another round, quote it behind `>`$/u) as string }]);
@@ -410,7 +417,7 @@ describe("the reader of a round record", () => {
 
   it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {
     const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, "### 2. Another", F, FINDING, "### 3. A third", FINDING));
-    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence of three backticks at line 16 is still open here/u) as string }]);
+    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence at line 16 is still open here/u) as string }]);
     expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, "fixed"], [3, undefined]]);
     expect(got.held).toEqual([1, 2, 3]);
   });

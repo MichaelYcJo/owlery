@@ -1,27 +1,28 @@
 // Where the blocks of a work item's record stand among the lines of its
-// prose. A record is prose an agent or a person wrote with blocks in it, so
-// the rule asks of each line that opens a block whether it can be a quotation,
-// and of no other line what Markdown makes of it:
+// prose. One rule finds them: a block is read only where Markdown has no fence
+// open at its line.
 //
 // - A block opens at a line that is an opener whole, and ends at the first
 //   line below that closes a fence of three backticks.
+// - Fences pair as Markdown pairs them (`fencesOf`), a list's end included. HTML
+//   and a comment that holds no block hide nothing.
 // - A quotation gives nothing and refuses nothing: a fence of four or more
-//   backticks, or of tildes, that stands behind at most three spaces and
-//   closes below, and a line behind `>`.
-// - A line of prose changes nothing of the blocks below it: HTML, a fence
-//   that closes above them, a fence of tildes or of four or more backticks
-//   that never closes, a comment that holds no block.
-// - A block that may be a quotation or the record's own is refused at its
-//   opener, and every other block is read as before. A finding lost with no
-//   word costs more than a record that is refused, so each doubt is refused:
-//   a block inside a comment; one below a fence of three backticks that
-//   Markdown still has open there, since the block's own last line can be
-//   that fence's end; one between a fence of three backticks left open above
-//   it and a bare fence below that can close it; one in a longer fence behind
-//   a list mark or more than three spaces; one in a longer fence while
-//   another fence says that a longer one was left open, or closed with
-//   another length than its own; and one that never closes. So is an opener
-//   with something before it on its line.
+//   backticks, or of tildes, that stands in no list and closes below, and a
+//   line behind `>`. Where a line in that fence pairs with none, where the
+//   fence opens at a line that may end one of a list, or where a fence of the
+//   text never closes (`oddOf`), one of them may have been closed with another
+//   length than its own, and each block in it is refused, since it may be the
+//   record's own.
+// - Every other block that stands in a fence is refused at its opener, whether
+//   the fence closes or not. So is a block inside a comment, one that never
+//   closes, and an opener with something before it on its line. A finding lost
+//   with no word, or an example taken for a close, costs more than a record
+//   that is refused.
+// - Two blocks that Markdown shows are refused too, since each can stand in a
+//   fence that was closed wrongly: one that the end of a list alone parts from
+//   a fence whose closing line stands below it, and one between a fence of
+//   three backticks that holds a line of three more and a bare one of three
+//   that never closes.
 // - Two longer fences that hold a block with nothing odd about them are a
 //   quotation, though a writer may have left both open: the text says
 //   nothing of it (`round-record.ts#skippedFindings` asks one thing more of
@@ -75,15 +76,13 @@ export const MISPLACED = "something stands before the opener of a block on this 
 export const inCommentSays = (comment: number): string => `the block may be commented out, since an HTML comment opens at line ${String(comment)} and ends below this line: delete the comment, or end it above the block`;
 export const mayBeExampleSays = (above: number, below: number): string =>
   `the block may be an example, since the fence of three backticks at line ${String(above)} does not close above it and the one at line ${String(below)} can be its end: close the first above the block or delete the one that is not meant, and quote an example in a fence of four backticks that opens at the line's start`;
-export const inShortFenceSays = (above: number): string =>
-  `the block may be an example, since the fence of three backticks at line ${String(above)} is still open here and the block's own last line can be its end: close that fence above the block, or quote an example in a fence of four backticks that opens at the line's start and closes with four`;
-export const inListFenceSays = (fence: number): string => `the block may be an example, since it stands in the longer fence that opens at line ${String(fence)} in a list or behind more than three spaces: move the block out of that fence, or, for an example, open the fence at the line's start`;
-export const inOddFenceSays = (fence: number, odd: number): string => `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and a longer fence at line ${String(odd)} has no other to pair with: delete the longer fence that is not meant, or close it`;
+export const inFenceSays = (above: number): string =>
+  `the block may be an example, since the fence at line ${String(above)} is still open here: close that fence above the block with as many marks as it opens with, or quote an example in a fence of four backticks that opens at the line's start and closes with four`;
+export const inListFenceSays = (fence: number): string => `the block may be an example, since it stands in the longer fence that opens at line ${String(fence)} in a list: move the block out of that fence, or, for an example, open the fence at the line's start`;
+export const inOddFenceSays = (fence: number, odd: number): string =>
+  `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and the fence at line ${String(odd)} has no other to pair with: close each fence with as many marks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
 
-export const inUnevenFenceSays = (fence: number, odd: number): string =>
-  `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and the fence of three backticks at line ${String(odd)} has no other to pair with: close each longer fence with as many backticks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
-
-/** A fence line's run: its character, its length, its info string, whether that is blank, whether a list mark stands before it, how far it is indented, and whether it stands behind more than CommonMark's three spaces. */
+/** A fence line's run: its character, its length, its info string, whether that is blank, whether a list mark stands before it, and how far it is indented. */
 interface Run {
   character: string;
   length: number;
@@ -91,7 +90,6 @@ interface Run {
   bare: boolean;
   marked: boolean;
   width: number;
-  shifted: boolean;
 }
 
 /** How many columns white space and marks take, a tab to the next multiple of four. */
@@ -101,61 +99,90 @@ function columnsOf(prefix: string): number {
   return width;
 }
 
-/** The fence run a line opens with past its indentation and its list marks, or null: a line behind `>` is a quotation, a run of backticks whose info string holds a backtick is a code span, and a line of tildes behind more than three spaces is what a compiler draws under the code it names. */
+/** The fence run a line opens with past its indentation and its list marks, or null: a line behind `>` is a quotation, and a run of backticks whose info string holds a backtick is a code span. */
 function runOf(line: string): Run | null {
   const prefix = containerOf(line);
   const [, run, info] = RUN.exec(line.slice(prefix.length)) ?? [];
   if (run === undefined || info === undefined || prefix.includes(">") || (run.startsWith("`") && info.includes("`"))) return null;
-  const width = columnsOf(prefix);
-  const marked = /[^ \t]/u.test(prefix);
-  if (run.startsWith("~") && !marked && width > 3) return null;
-  return { character: run.charAt(0), length: run.length, info, bare: /^[ \t]*$/u.test(info), marked, width, shifted: marked || width > 3 };
+  return { character: run.charAt(0), length: run.length, info, bare: /^[ \t]*$/u.test(info), marked: /[^ \t]/u.test(prefix), width: columnsOf(prefix) };
 }
-
-/** Whether a run, bare and with no list mark before it, closes the fence that `opener` opened: one as long of its character, no more than three columns past where a fence behind a mark or an indent stands. */
-const closes = (run: Run, opener: Run): boolean => run.character === opener.character && run.length >= opener.length && run.width <= (opener.shifted ? opener.width : 0) + 3;
 
 /** Whether a run is one of three backticks, the fence prose uses, whose lines quote no block. */
 const isShort = (run: Run | null | undefined): run is Run & { length: 3 } => run?.character === "`" && run.length === FENCE.length;
 
+/** Whether a run ends the fence `opener` opened, wherever the two stand. */
+const closes = (run: Run | null, opener: Run): boolean => run !== null && run.bare && !run.marked && run.character === opener.character && run.length >= opener.length;
+
+/** A fence as Markdown has it: its lines, the last the text's length where it never closes. */
+interface Fence extends PlacedBlock {
+  run: Run;
+  /** Whether it stands in an item of a list. */
+  listed: boolean;
+  /** The fence of a list that ends above this one's line, where that line would have closed it a few columns further in, so the writer may have meant it to. */
+  ended: number | undefined;
+}
+
 /**
- * The fences of three backticks as Markdown has them: `openAt` holds for each
- * line the opener of the one open there, or -1, and `markdownEnds` the end of
- * each, by its opener's line, where Markdown leaves no fence of the text
- * open. A block that never closes is refused by itself, so it holds none below
- * it here. A fence ends at the first bare run below it that is as long, a
- * block's closer among them, and one in a list also at the first line indented
- * less than its item, so a closing line at the line's start opens a fence of
- * its own there.
+ * The fences of a text as Markdown has them, each block among them, and the
+ * comments that open at a line's start outside every fence, each by its first
+ * line with its last, where `commentEnd` gives one below. A fence ends at the
+ * first bare run of its character below it that is as long, and one in a list
+ * also above the first line indented less than its item, so a closing line at
+ * the line's start opens a fence of its own there. Where that line opens a
+ * block and the next fence line below the block would close the fence, the
+ * fence may quote the block, and it ends at the block's opener. An item ends
+ * at each line indented less than its text, where Markdown goes on with it in
+ * a paragraph that is wrapped so.
  */
-function markdownFences(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean): { openAt: number[]; markdownEnds: Map<number, number> } {
-  const openAt: number[] = [];
-  const markdownEnds = new Map<number, number>();
+function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean, commentEnd: (index: number) => number | undefined): { fences: Fence[]; comments: Map<number, number> } {
+  const fences: Fence[] = [];
+  const comments = new Map<number, number>();
+  /** Whether the next fence line below the block opened at a line closes the fence a run opened. */
+  const closedBelow = (opener: Run, block: number): boolean => {
+    let at = block + 1;
+    while (at < lines.length && !BLOCK_CLOSER.test(lines[at] ?? "")) at += 1;
+    do at += 1;
+    while (runs[at] === null);
+    return closes(runs[at] ?? null, opener);
+  };
   // How far the text of each list item that is open is indented, and the fence that is open with its own item's indent.
   const items: number[] = [];
-  let at = -1;
+  let open: Fence | null = null;
   let base = 0;
-  for (const [index, line] of lines.entries()) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (stripped(line) === "") continue;
     const run = runs[index] ?? null;
     const indent = columnsOf(/^[ \t]*/u.exec(line)?.[0] ?? "");
-    const blank = stripped(line) === "";
-    if (at !== -1 && ((!blank && indent < base) || (opensBlock(at) && opensBlock(index)))) at = -1;
-    const opener = runs[at] ?? null;
-    openAt.push(isShort(opener) ? at : -1);
-    if (blank) continue;
-    if (opener !== null) {
-      if (run !== null && run.bare && !run.marked && run.character === opener.character && run.length >= opener.length && run.width <= base + 3) {
-        if (isShort(opener)) markdownEnds.set(at, index);
-        at = -1;
+    let ended: number | undefined;
+    if (open !== null && indent < base) {
+      open.last = opensBlock(index) && closedBelow(open.run, index) ? index : index - 1;
+      if (closes(run, open.run)) ended = open.first;
+      open = null;
+    }
+    if (open !== null) {
+      if (run !== null && closes(run, open.run) && run.width <= base + 3) {
+        open.last = index;
+        open = null;
       }
       continue;
     }
+    const last = commentEnd(index);
+    if (last !== undefined) {
+      comments.set(index, last);
+      index = last;
+      continue;
+    }
     while (indent < (items.at(-1) ?? 0)) items.pop();
-    const prefix = containerOf(line);
-    if (!prefix.includes(">") && stripped(prefix) !== "") items.push(columnsOf(prefix));
-    if (run !== null && run.width <= (items.at(-1) ?? 0) + 3) [at, base] = [index, items.at(-1) ?? 0];
+    // Each mark opens an item, and what stands behind a quote's mark opens none of the text's own.
+    const marks = containerOf(line).split(">")[0] ?? "";
+    for (const { 0: mark, index: at } of marks.matchAll(/[^ \t]+[ \t]*/gu)) items.push(columnsOf(marks.slice(0, at + mark.length)));
+    base = items.at(-1) ?? 0;
+    if (run === null || run.width > base + 3) continue;
+    open = { first: index, last: lines.length, run, listed: base > 0, ended };
+    fences.push(open);
   }
-  return { openAt, markdownEnds: at === -1 ? markdownEnds : new Map() };
+  return { fences, comments };
 }
 
 /** Where the blocks of a record stand among its lines, each without its line end, with `openers` as the lines that open one. */
@@ -164,31 +191,20 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   const words = openers.map((opener) => opener.slice(FENCE.length));
   const opensBlock = (index: number): boolean => openers.includes(lines[index] ?? "");
   const runs = lines.map(runOf);
-  const { openAt: inShort, markdownEnds } = markdownFences(lines, runs, opensBlock);
-  // For each line, the first line from it on that opens a block, the first that ends a comment, and the first that can close a longer fence.
+  // For each line, the first line from it on that opens a block, and the first that ends a comment.
   const nextOpener: number[] = new Array<number>(count + 1).fill(count);
   const nextEnd: number[] = new Array<number>(count + 1).fill(count);
-  const nextBare: number[] = new Array<number>(count + 1).fill(count);
   for (let index = count - 1; index >= 0; index -= 1) {
-    const run = runs[index];
-    nextBare[index] = run !== null && run !== undefined && run.bare && !run.marked && !isShort(run) ? index : (nextBare[index + 1] ?? count);
     nextOpener[index] = opensBlock(index) ? index : (nextOpener[index + 1] ?? count);
     nextEnd[index] = lines[index]?.includes(COMMENT_CLOSER) === true ? index : (nextEnd[index + 1] ?? count);
   }
 
-  const placed: { first: number; last: number; why: string | null }[] = [];
+  const blocks: PlacedBlock[] = [];
   const refusals: RecordLines["refusals"] = [];
   const notices: number[] = [];
+  const quotations: PlacedBlock[] = [];
   const opened: number[] = [];
   const shown = [...lines];
-  /** Each quotation that holds an opener, and each longer fence at a line's start that never closes. */
-  const quotations: { first: number; last: number; run: Run }[] = [];
-  const strays: { index: number; run: Run }[] = [];
-  /** Each fence of three backticks that says a longer fence is no quotation's end, with the character of that fence: one that pairs with no other inside it, and one still open above it, which its bare opener closes in Markdown. */
-  const uneven: { index: number; character: string }[] = [];
-  /** The last bare fence of three backticks that pairs with no other below a longer fence that closed, with none left open between the two, or -1; and the last line of that longer fence. */
-  let lone = -1;
-  let ended = -1;
 
   /** Whether an opener stands on the line behind something. Past white space or a list mark it is one whatever its word's case, and past any other text or a `>` only where the line below reads as its field, since prose names an opener too. */
   const misplaced = (index: number, inFence: boolean): boolean => {
@@ -204,149 +220,83 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   };
   /** Whether the first word of the run's info string is an opener's, in any case of its letters. */
   const isWord = (run: Run): boolean => words.includes((stripped(run.info).split(SPACES)[0] ?? "").toLowerCase());
-  /** Blanks the lines of a fence, and refuses each opener behind something inside it where `asks` is set. */
-  const hide = (first: number, last: number, asks: boolean): void => {
-    for (let index = first; index <= last; index += 1) {
-      shown[index] = "";
-      if (asks && index > first && misplaced(index, true)) refusals.push({ index, why: MISPLACED });
+
+  const { fences, comments } = fencesOf(lines, runs, opensBlock, (index) => (leftStripped(lines[index] ?? "").startsWith(COMMENT_OPENER) && (nextEnd[index] ?? count) < count ? nextEnd[index] : undefined));
+  const opensAt = new Map(fences.map((fence) => [fence.first, fence]));
+  /** The fence that never closes, a block apart, which is refused by itself. */
+  const never = fences.find(({ first, last }) => last === count && !opensBlock(first));
+
+  /** A fence of three backticks that holds a line of three more. Where a bare one below it never closes, that may be the first one's end, and what stands between them its text. */
+  const nested = fences.find(({ first, last, run }) => isShort(run) && !opensBlock(first) && runs.slice(first + 1, last).some(isShort));
+  const mayEnd = never !== undefined && isShort(never.run) && never.run.bare && !never.run.marked;
+
+  /** The line that says a longer fence may be no quotation, or undefined: a fence of a list that its opener may have been meant to end, a line in it that would open another, a fence of three backticks there that pairs with none, or a fence of the text that never closes. A fence closed with another length than its own leaves one of them. */
+  const oddOf = ({ first, last, run, ended }: Fence): number | undefined => {
+    if (ended !== undefined) return ended;
+    const alone: number[] = [];
+    for (let at = first + 1; at < last; at += 1) {
+      const each = runs[at];
+      if (each === null || each === undefined) continue;
+      if (!each.marked && each.width <= 3 && each.character === run.character && each.length >= run.length) return at;
+      if (!isShort(each)) continue;
+      if (alone.length > 0 && each.bare && !each.marked) alone.pop();
+      else alone.push(at);
     }
-  };
-  /** The closer of each fence of three backticks from `first` up to `stop`, by its opener's line. A fence that names a language opens one inside another, so a fence left open above a closed one does not take its closing line. */
-  const shortEnds = (first: number, stop: number): Map<number, number> => {
-    const of = new Map<number, number>();
-    const stack: { index: number; run: Run }[] = [];
-    for (let index = first; index < stop; index += 1) {
-      const run = runs[index];
-      if (!isShort(run)) continue;
-      const top = stack.at(-1);
-      if (top === undefined || !run.bare || run.marked) stack.push({ index, run });
-      else if (closes(run, top.run)) {
-        of.set(top.index, index);
-        stack.pop();
-      }
-    }
-    return of;
+    return alone.find((at) => !opensBlock(at)) ?? never?.first;
   };
 
-  /** The first fence of three backticks between two lines that pairs with no other there, or undefined. A fence opened with four backticks and closed with three leaves such a line in the quotation it makes with the next longer fence. */
-  const unevenIn = (first: number, last: number): number | undefined => {
-    const ends = shortEnds(first + 1, last);
-    const closers = new Set(ends.values());
-    for (let at = first + 1; at < last; at += 1) if (isShort(runs[at]) && !opensBlock(at) && !ends.has(at) && !closers.has(at)) return at;
-    return undefined;
-  };
-
-  // The last comment and the last longer fence behind a mark that hold an opener.
+  // The last comment above, and the last fence above that never closes or holds a block it does not quote.
   let comment = { first: -1, last: -1 };
-  let listFence = { first: -1, last: -1 };
-  // The line of the short fence left open above, or -1, and the block below it that a bare fence before the next block would make an example.
-  let open = -1;
-  let candidate: (typeof placed)[number] | null = null;
-  // The closer of each short fence that has one above the block at `stop`.
-  let ends = { stop: -1, of: new Map<number, number>() };
-  let index = 0;
-  while (index < count) {
-    const line = lines[index] ?? "";
-    const run = runs[index];
+  let within: Fence | null = null;
+  for (let index = 0; index < count; index += 1) {
+    const run = runs[index] ?? null;
+    const inComment = index < comment.last;
     if (opensBlock(index)) {
-      opened.push(index);
       const stop = nextOpener[index + 1] ?? count;
       let last = index + 1;
       while (last < stop && !BLOCK_CLOSER.test(lines[last] ?? "")) last += 1;
-      if (last >= stop) {
-        placed.push({ first: index, last: index, why: NO_CLOSER });
-        candidate = null;
-        index += 1;
-        continue;
-      }
-      const fence = inShort[index] ?? -1;
-      const why = index < comment.last ? inCommentSays(comment.first + 1) : index < listFence.last ? inListFenceSays(listFence.first + 1) : fence !== -1 ? inShortFenceSays(fence + 1) : null;
-      const block = { first: index, last, why };
-      placed.push(block);
-      candidate = open === -1 ? null : block;
-      index = last + 1;
+      opened.push(index);
+      const fence = within !== null && index <= within.last ? within : null;
+      const why =
+        last >= stop ? NO_CLOSER
+        : inComment ? inCommentSays(comment.first + 1)
+        : fence !== null ? (fence.listed && !isShort(fence.run) ? inListFenceSays : inFenceSays)(fence.first + 1)
+        : mayEnd && nested !== undefined && nested.last < index ? mayBeExampleSays(nested.first + 1, never.first + 1)
+        : null;
+      if (why !== null) refusals.push({ index, why });
+      else blocks.push({ first: index, last });
+      if (last < stop) index = last;
       continue;
     }
-    if (leftStripped(line).startsWith(COMMENT_OPENER)) {
-      const last = nextEnd[index] ?? count;
-      if (last === count) index += 1;
-      else if ((nextOpener[index] ?? count) < last) {
-        comment = { first: index, last };
-        index += 1;
-      } else {
-        for (let inside = index; inside <= last; inside += 1) if (misplaced(inside, true)) refusals.push({ index: inside, why: MISPLACED });
-        index = last + 1;
-      }
-      continue;
-    }
-    if (run !== null && run !== undefined && !isShort(run)) {
-      if (isWord(run)) notices.push(index);
-      let last = nextBare[index + 1] ?? count;
-      for (let below = runs[last]; below !== null && below !== undefined && !closes(below, run); below = runs[last]) last = nextBare[last + 1] ?? count;
-      const holds = (nextOpener[index] ?? count) < last;
-      if (last === count) {
-        if (!run.shifted) strays.push({ index, run });
-        index += 1;
-      } else if (run.shifted && holds) {
-        if (last > listFence.last) listFence = { first: index, last };
-        index += 1;
-      } else {
-        hide(index, last, run.shifted);
-        const above = inShort[index] ?? -1;
-        const odd = run.bare && run.character === "`" && above !== -1 ? above : run.shifted ? undefined : unevenIn(index, last);
-        if (odd !== undefined) uneven.push({ index: odd, character: run.character });
-        if (holds) quotations.push({ first: index, last, run });
-        ended = last;
-        index = last + 1;
-      }
-      continue;
-    }
-    if (misplaced(index, false)) {
+    const commentLast = comments.get(index);
+    if (commentLast !== undefined) comment = { first: index, last: commentLast };
+    if (misplaced(index, inComment) && (run === null || isShort(run))) {
       refusals.push({ index, why: MISPLACED });
       opened.push(index);
-    } else if (isShort(run) && isWord(run)) notices.push(index);
-    if (isShort(run)) {
-      const stop = nextOpener[index] ?? count;
-      if (stop !== ends.stop) ends = { stop, of: shortEnds(index, stop) };
-      const own = markdownEnds.get(index) ?? count;
-      const last = own < stop ? own : ends.of.get(index);
-      if (last !== undefined) {
-        hide(index, last, true);
-        index = last + 1;
-        continue;
+    } else if (run !== null && isWord(run) && !inComment) notices.push(index);
+    const fence = opensAt.get(index);
+    if (fence === undefined) continue;
+    const quotes = !isShort(fence.run) && !fence.listed;
+    const holds = (nextOpener[index] ?? count) <= fence.last;
+    if (fence.last === count || (holds && !quotes)) {
+      within = fence;
+      continue;
+    }
+    for (let at = index; at <= fence.last; at += 1) {
+      shown[at] = "";
+      if (!quotes && at > index && misplaced(at, true)) refusals.push({ index: at, why: MISPLACED });
+    }
+    if (holds) {
+      quotations.push({ first: index, last: fence.last });
+      const odd = oddOf(fence);
+      for (let at = nextOpener[index] ?? count; odd !== undefined && at < fence.last; at = nextOpener[at + 1] ?? count) {
+        refusals.push({ index: at, why: inOddFenceSays(index + 1, odd + 1) });
+        opened.push(at);
       }
-      if (candidate !== null && run.bare && !run.marked) candidate.why ??= mayBeExampleSays(open + 1, index + 1);
-      open = index;
-      if (run.bare && !run.marked && (strays.at(-1)?.index ?? -1) <= ended) lone = index;
     }
-    index += 1;
+    index = fence.last;
   }
-
-  for (const { first, last, run } of quotations) {
-    // A longer fence that nothing closes says that one of them was left open, so what stands between these two may be the record's own: a bare one below, which one of the two can open, one above, whose end this one's bare opener can be, and one inside, which would open another.
-    const opensToo = (each: Run | null | undefined): boolean => each !== null && each !== undefined && !each.shifted && each.character === run.character && each.length >= run.length;
-    let odd = strays.find((each) => each.run.character === run.character && (each.index > last ? each.run.bare : run.bare))?.index;
-    for (let at = first + 1; odd === undefined && at < last; at += 1) if (opensToo(runs[at])) odd = at;
-    // A fence of three backticks that stands alone at this longer fence, or at one above it, says that a fence was closed with another length than its own, so each longer one below it may pair with the wrong end.
-    // So does a bare one that stands alone below a longer fence of backticks, as the end of the fence that this one's last line opened.
-    // One above it says so only where this one's opener is bare, since a line that names a language ends no fence.
-    const alone = uneven.find((each) => each.index < last && each.character === run.character && (each.index > first || run.bare))?.index ?? (run.character === "`" && lone > last ? lone : undefined);
-    const why = odd !== undefined ? inOddFenceSays(first + 1, odd + 1) : alone !== undefined ? inUnevenFenceSays(first + 1, alone + 1) : null;
-    if (why === null) continue;
-    for (let at = nextOpener[first] ?? count; at < last; at = nextOpener[at + 1] ?? count) {
-      refusals.push({ index: at, why });
-      opened.push(at);
-    }
-  }
-  for (const { first, why } of placed) if (why !== null) refusals.push({ index: first, why });
-  return {
-    blocks: placed.filter(({ why }) => why === null).map(({ first, last }) => ({ first, last })),
-    refusals,
-    notices,
-    quotations: quotations.map(({ first, last }) => ({ first, last })),
-    opened,
-    shown,
-  };
+  return { blocks, refusals, notices, quotations, opened, shown };
 }
 
 /** The lines of a record's text a reader looks for headings in (`RecordLines.shown`). */
