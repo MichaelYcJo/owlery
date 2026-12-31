@@ -73,7 +73,7 @@ The work changes what a person meets who ends a background process that does not
 
 | Rule | Document |
 |---|---|
-| Changed: the figure the daemon keeps of a heavy command's memory counts what its processes share once, and a reading takes at most a twentieth of the time | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Memory design*, the rule on how many heavy commands run at once |
+| Changed: the figure the daemon keeps of a heavy command's memory counts what its processes share once, and the next reading waits at least 20 times as long as the last one took | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Memory design*, the rule on how many heavy commands run at once |
 | Changed: a daemon is ended by force only once Owlery has the list of what it had started; where the list does not come, nothing is ended and the dialog says so | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Overall layout*, the rule on a person who stops the daemon |
 | Changed: what a role session does when its daemon crashes is stated as the run of S11 showed it | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *What a session survives*, the rules on a session's process and on a conversation that comes back |
 | Changed: the second dialog before the daemon ends says what an end by force loses and what stays, and answers above the buttons where nothing was ended | `docs/design.md` and `docs/design.ko.md`, the heading *Components and their states*, the row of the dialog before the daemon ends |
