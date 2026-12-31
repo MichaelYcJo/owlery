@@ -513,6 +513,27 @@ describe("a run that waits", () => {
     expect(taken.held).toBe(1);
   });
 
+  it("counts the time it cannot ask a port anew after a refused connection, since whoever holds the port next came later (#2223)", async () => {
+    const port = await freePorts(1);
+    const said: string[] = [];
+    const slot = await occupy(port + 1);
+    cleanups.push(() => void vi.restoreAllMocks());
+    // The third question is refused, and an hour passes, which is no break in the questions here.
+    const { connect, tries } = connecting(() => {
+      if (tries(port + 1) !== 3) return "EADDRNOTAVAIL";
+      const now = Date.now;
+      vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+      return "ECONNREFUSED";
+    });
+    const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, lineWaitMs: 7_200_000 });
+    await until(() => (tries(port + 1) > 6 || said.length > 1 ? true : undefined));
+    expect(said).toEqual([cannotAsk("run", port + 1, "EADDRNOTAVAIL", 50, UNASKED_MS)]);
+    await slot.close();
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(1);
+  });
+
   it("ends its wait for a holder it cannot ask also where that holder resets a connection between two such errors (#2223)", async () => {
     for (const of of ["turn", "slot"]) {
       const port = await freePorts(1);
