@@ -305,7 +305,7 @@ describe("a repository's setup in the built app", () => {
     await app.until(`window.__held.length === 1`, "the save of what was typed meanwhile");
     await app.click("#settings-cancel");
     await closed("settings-dialog");
-    // The status line still says the first answer, so the wait is for the second line.
+    // The settings closed before this answer, so the status line says it. The first answer stood in the settings alone.
     await value("window.__letGo()");
     await app.until(`document.getElementById("status").textContent.includes('"!second.env"')`, "the answer in the status line");
     expect([storedPatterns(), await value<boolean>(`document.getElementById("settings-dialog").open`)]).toEqual(["!second.env", false]);

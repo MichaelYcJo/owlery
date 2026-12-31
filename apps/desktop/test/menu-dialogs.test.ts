@@ -311,6 +311,7 @@ describe("the menus in the built app", () => {
     /** What the settings show of the idle patterns: under the hint, and in the place of an answer, with whether that is one of a Save carried out. */
     const SHOWN = `[document.getElementById("settings-merges-idle").textContent, document.getElementById("settings-error").textContent, document.getElementById("settings-error").matches(".carried-out:not(:empty)")]`;
     const stored = (): unknown => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { folder: string; personMerges?: unknown }[] }).repositories.find((known) => known.folder === second.repo)?.personMerges ?? null;
+    const statusSays = (): Promise<string> => value<string>(`document.getElementById("status").textContent`);
     /** Opens the settings, whose plan `openSettings` waits for, and reads what they say of the patterns, then closes them. */
     const reopened = async (): Promise<unknown> => {
       await openSettings();
@@ -325,8 +326,11 @@ describe("the menus in the built app", () => {
     await app.click("#settings-submit");
     await app.until(`document.getElementById("settings-error").textContent !== "" && !document.getElementById("settings-submit").disabled`, "the answer to the Save in the settings");
     expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*"]) ?? ""}`, true], ["relase/*"]]);
+    // The settings alone say it: the status line holds none of it beside them, nor once they closed.
+    expect(await statusSays()).not.toContain("relase/*");
     await app.click("#settings-cancel");
     await dialogClosed("settings-dialog");
+    expect(await statusSays()).not.toContain("relase/*");
     // Named again at the opening, as a hint and in no answer's place, each pattern on a line of its own.
     await openSettings();
     expect(await value<unknown[]>(SHOWN)).toEqual([idleMergesSay(["relase/*"]), "", false]);

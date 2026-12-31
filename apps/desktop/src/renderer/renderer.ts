@@ -643,7 +643,7 @@ const HANDLERS: Handlers = {
     takeMerged(message.requestId);
   },
   done(message) {
-    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, and in the settings that wait on it too.
+    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, or in the settings where they are open and wait on it.
     tell(message.said ?? "");
     // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
     if (refreshing.answered(message.requestId)) return;
@@ -655,7 +655,11 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     // The commit of a settle, and a step marked taken in its dialog, leave the dialog open, which reads the plan again. An answer to a row closes its own dialog.
     if (takeSettled(message.requestId, null) || takeMarked(message.requestId, null) || takeAnswered(message.requestId, null)) return;
-    if (answered(message.requestId, null, message.said)) return;
+    if (answered(message.requestId, null, message.said)) {
+      // A dialog that stays open shows the words itself. In the status line they would stand on in the ink of a failure after the person closed it.
+      if (dialogOpen()) untell(message.said ?? "");
+      return;
+    }
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
     if (takePullRequestRetryDone(message.requestId) || takeStopAnswer(message.requestId, null)) return;
