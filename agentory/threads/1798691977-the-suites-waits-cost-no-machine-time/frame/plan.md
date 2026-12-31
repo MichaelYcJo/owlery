@@ -51,3 +51,5 @@ No migration, no variable, no dependency. The tests' launcher in a worktree foll
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-31 | In which parts does the work merge? Three pull requests: phases 1 and 2 (`#2221`), phase 4 (Part of `#2223`), and phase 3, which closes `#2223`. None merges before `v0.23.0` is tagged | *Phases*; the framer's hand-back | `CLAUDE.md`, *A unit of work stays small enough to finish* |
+| 2026-12-31 | Which prefix the pull request's title takes: `test:`. It holds phases 1 and 2: how the tests of the suite wait, and nothing in the app | `#2221` | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
