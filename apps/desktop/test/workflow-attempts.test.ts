@@ -76,6 +76,8 @@ describe("the counts a pull request holds after a read (H6 of #724)", () => {
     const both = withAttempts(pull([build(AGAIN)], [ran("check", 5, LATER)], { head: LATER }), moved);
     expect(both.attempts).toEqual([ran("check", 2), ran("check", 5, LATER)]);
     expect(stands(pull([build(FIRST)]), both)).toEqual([ran("check", 5, LATER)]);
+    // An empty list says of no check when it began, and the read before was of another head.
+    expect(stands(pull([]), both)).toEqual([ran("check", 5, LATER)]);
     expect(stands(pull([build(FIRST)], [ran("check", 2)]), both)).toEqual([ran("check", 5, LATER), ran("check", 2)]);
   });
 

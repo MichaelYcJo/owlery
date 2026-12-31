@@ -131,6 +131,7 @@ describe("how often GitHub ran a workflow again, as a read gives it (H6 of #724)
     const merging = runs(at(2)).read;
     await merging.forMerge(HEAD);
     expect((await merging.among(green)).read.attempts).toEqual(ran(2));
+    expect((await merging.among(listed([check("unit", "failed")], { head: LATER }))).read).not.toHaveProperty("attempts");
     for (const none of [at(1), new Error("HTTP 502"), "<html>"]) expect((await runs(none).read.among(green)).read, String(none)).not.toHaveProperty("attempts");
     expect((await runs(at(3)).read.among(listed([check("build", "pending")]))).read).not.toHaveProperty("attempts");
   });
