@@ -84,6 +84,9 @@ describe("the pass on a failure of a check", () => {
     );
     expect(shown).toContain(`\nThese paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.\n- \`src/greet.ts\`\n\n${addedSentencesLine(null)}\n\nHeavy runs since`);
     expect(failurePrompt(given).shown).not.toMatch(/last pass stopped|wrote it back/u);
+    // What Owlery's reads of the files git ignores came to stands where the prompt says that one of them can be why.
+    const ignored = "While a stage whose session may write ran, files git ignores changed: in `node_modules/`, `node_modules/dep/index.js` changed.";
+    expect(failurePrompt({ ...given, ran: { ...given.ran, ignored } }).shown).toContain(` read whether one of them does before you change the tree. ${ignored} What the run printed and the notes it left follow this prompt.`);
   });
 
   it("takes a `fixed` close whose cases what the run printed or its notes hold as written, in the answer's order with its answer, and a `rejected` close with its answer (S6 of #147)", () => {
@@ -118,6 +121,7 @@ describe("the pass on a failure of a check", () => {
     const kept = { ...failure, output: "FAIL greets", cut: true, notes: null };
     expect(keptRunOf(kept, failure)).toEqual({ output: "FAIL greets", cut: true, notes: null });
     expect(keptRunOf({ ...kept, notes: "The gate failed." }, failure)).toEqual({ output: "FAIL greets", cut: true, notes: "The gate failed." });
+    expect(keptRunOf({ ...kept, ignored: "None changed." }, failure)?.ignored).toBe("None changed.");
     for (const other of [{ number: 1 }, { check: "lint" }, { head: "b".repeat(40) }, { output: undefined }, { output: 3 }, { cut: "no" }, { notes: undefined }, { notes: 4 }]) expect(keptRunOf({ ...kept, ...other }, failure), JSON.stringify(other)).toBeNull();
     for (const none of [undefined, null, "kept", 2]) expect(keptRunOf(none, failure), String(none)).toBeNull();
   });

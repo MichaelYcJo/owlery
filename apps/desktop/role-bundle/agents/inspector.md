@@ -410,9 +410,10 @@ earlier run failed while the machine was over its load; the notes the
 run's command left, such as a case the gate passed over after it failed once
 and passed alone; and the paragraph Owlery writes of the processes a run
 left once its command had ended. Above every passing run's block stands one
-line more, which Owlery writes in the same words each time and which opens
-`This check ran in the work item's worktree`: it says where the check ran, so
-it is no note, needs no row and is no reason. The notes you read are the text each check
+line more, which Owlery writes and which opens `This check ran in the work
+item's worktree`: it says where the check ran. Where it names no changed file
+and no stage that was not read, it is no note, needs no row and is no reason.
+The notes you read are the text each check
 of the work item's inspector module wrote at its newest run. The checks are
 the broad gate, unless your prompt names the check on GitHub that runs it,
 and each check your prompt names beside it. A check's newest
@@ -438,7 +439,19 @@ file the gate passed over: it names each process by its command line, its
 id, its age, its CPU time and what became of it, that Owlery ended it or
 that it was not ended and why, or says the processes were not read, and no
 command line tells which case of the diff started the process. It is a row
-and no reason, whatever the diff reaches. Owlery's note of a rejected
+and no reason, whatever the diff reaches. Owlery's line of where the check
+ran is a note where it goes on to name files git ignores that changed while a
+stage ran, or stages whose files Owlery did not read: the check may have
+loaded such a file, and no diff and no review shows it. The line is a row, and
+no reason by itself, since each install, build and test run changes such files
+and the line does not say who wrote one. Read, as data, each file it names by
+its path that the worktree still holds and that the check could load, such as
+an installed package's code or a configuration, and leave a build's output and
+a tool's cache. Where one holds a change that no install would make, and the
+check could pass by that change alone, the line is a `withheld` reason, naming
+the file and the change. The line adds up every stage of the work item, so a
+later run's line names the file again: the reason is answered where that run
+stands below the line and the file holds the change no more. Owlery's note of a rejected
 failure says the check failed alone and then passed on a tree that record
 still holds: read the `answer:` of the record's close against the diff. It
 is a `withheld` reason, naming the record, where the diff changes what that

@@ -7,7 +7,7 @@
 // `test/pr-check-body.test.ts`, `test/pr-check-post.test.ts` and
 // `test/record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
+import { RAN_IN_WORKTREE, ignoredSays, ranWhere } from "../src/daemon/gate-where";
 import { GATE_FILE, INSPECTION_FILE, baseWord, gateText, holdsNotes, inspectionText, newestRunOf, readBaseWord, readGate, readInspection, runHeading, sectionOf, type Parties } from "../src/daemon/inspection-records";
 
 const F = "```";
@@ -116,6 +116,16 @@ describe("the text of a gate record", () => {
     expect(text).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\nA note.\n\n${left}\n\n${block}`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left)).toBe(`# Broad gate: 1-x\n\n${left}\n\n${block}`);
     expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left), [null])).toBe(true);
+  });
+
+  it("counts the paragraph of where the check ran as text above the newest block where it names a file git ignores that changed or a stage that was not read, and passes over one that says that nothing changed (S27 and S29 of #2028)", () => {
+    const over = (said: Parameters<typeof ignoredSays>[0]): string => gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, null, ranWhere(ignoredSays(said, "/work/1-x")));
+    const none = { folders: [], unread: [], read: true };
+    const folder = { folder: "node_modules/", counts: { new: 0, changed: 1, gone: 0 }, paths: [["node_modules/a.js", "changed"]] satisfies [string, "changed"][] };
+    expect(over({ ...none, folders: [folder] }).split("\n")[2]).toMatch(/^This check ran in the work item's worktree, .* `node_modules\/a\.js` changed\. /u);
+    expect([none, { ...none, folders: [folder] }, { ...none, unread: ["The build of phase 1"] }].map((said) => holdsNotes(over(said), [null]))).toEqual([false, true, true]);
+    // What stands above an older block of the check is that run's.
+    expect(holdsNotes(gateText(over({ ...none, folders: [folder] }), "1-x", { head: LATER, base: BASE }), [null])).toBe(false);
   });
 
   it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {

@@ -41,12 +41,15 @@ import { gitIn } from "./worktree-git";
  * and its close is checked against: the last characters its command printed
  * (`gate.ts#GateEnd.output`), whether the command printed more than those
  * (`gate.ts#outputCut`), and the text it left in the file of its notes
- * (`gate-folder.ts#gateFolder`), null where it left none. No commit holds any of it.
+ * (`gate-folder.ts#gateFolder`), null where it left none; and what Owlery's reads
+ * of the files git ignores came to before it ran (`gate-where.ts#ignoredSays`),
+ * which an earlier build kept none of. No commit holds any of it.
  */
 export interface FailedRunText {
   output: string;
   cut: boolean;
   notes: string | null;
+  ignored?: string;
 }
 
 /** What a failed run left as the daemon keeps it beside the failure record that names it (`daemon-gate.ts#GateSubject`): the record's number, its check and its `head:`, so a record that a reset of the branch or another machine wrote under the same number is handed no other run's text, and the run's text. */
@@ -57,10 +60,10 @@ export interface KeptFailure extends Pick<Failure, "number" | "check" | "head"> 
 /** The text of a failed run, from what the daemon kept of it as a value read back (`KeptFailure`, its `ran` written beside the three fields), where that value names the failure record `failure` by its number, its check and its head and holds a run's text; otherwise null, for a value of another record, of no record, or cut short. */
 export function keptRunOf(value: unknown, failure: Pick<Failure, "number" | "check" | "head">): FailedRunText | null {
   if (typeof value !== "object" || value === null) return null;
-  const { number, check, head, output, cut, notes } = value as Record<string, unknown>;
+  const { number, check, head, output, cut, notes, ignored } = value as Record<string, unknown>;
   if (number !== failure.number || check !== failure.check || head !== failure.head) return null;
   if (typeof output !== "string" || typeof cut !== "boolean" || (typeof notes !== "string" && notes !== null)) return null;
-  return { output, cut, notes };
+  return { output, cut, notes, ...(typeof ignored === "string" ? { ignored } : {}) };
 }
 
 /** The round the pass on a failure is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
@@ -118,7 +121,7 @@ export function failureCloseOf(answer: string, failure: Pick<Failure, "number">,
  * back over the worktree's (`rewritten`, `failureStage`), and a line that says
  * why the work item's closing memo would stop the pass's record commit where
  * it would (`memo`, `stage-commit.ts#memoStops`, `prompts.ts#memoLine`). Then where the check ran, that
- * a file git ignores there can be why it failed, and that what the
+ * a file git ignores there can be why it failed, which of them changed while a stage ran (`ran.ignored`), and that what the
  * run printed and the notes it left follow the prompt, stand in no commit
  * and may hold a secret, so no file the pass commits quotes more of them
  * than a case's name; that each fix is made and committed in the worktree,
@@ -151,7 +154,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     ...(given.rewritten === true ? ["- The worktree did not hold the failure record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for the failure."] : []),
     ...memoLine(given.memo ?? null),
     "",
-    "The check's command exited by itself with that code, with the machine not over its load or in a run alone, so neither the load nor a stop is why. It ran in the work item's worktree, on that commit and with the files there that git ignores, such as an installed package or a build's output. No commit holds such a file and no diff shows it, so where nothing in the tree explains the failure, read whether one of them does before you change the tree. What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.",
+    `The check's command exited by itself with that code, with the machine not over its load or in a run alone, so neither the load nor a stop is why. It ran in the work item's worktree, on that commit and with the files there that git ignores, such as an installed package or a build's output. No commit holds such a file and no diff shows it, so where nothing in the tree explains the failure, read whether one of them does before you change the tree.${ran.ignored ? ` ${ran.ignored}` : ""} What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.`,
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     "",

@@ -28,7 +28,7 @@
 // thrown as an `Error` whose message is the second half of a sentence, with
 // no capital and no full stop, as a `ChainStop`'s is.
 import { join } from "node:path";
-import { RAN_IN_WORKTREE } from "./gate-where";
+import { RAN_IN_WORKTREE, namesNothing } from "./gate-where";
 import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
 
 /** The file of a work item's directory that holds the recorded runs of the checks of its inspector module, the broad gate's among them: each run Owlery writes passed, and a run the plugin's gate wrote may have failed (`Run.failedAtBase`). */
@@ -206,7 +206,7 @@ function above(stood: string): string {
  * (`gate-folder.ts#gateFolder`) with their ending line ends cut, where any text is
  * left of them, then the paragraph of the processes the run left once its
  * command had ended where one is given (`gate-leftovers.ts#leftParagraph`),
- * then the paragraph of where the check ran (`gate-where.ts#RAN_IN_WORKTREE`),
+ * then the paragraph of where the check ran, `where` (`gate-where.ts#ranWhere`),
  * and below them one run block that names the head the check
  * passed on against the base's commit, with a `check:` line that names the
  * check where `run.check` names one: a run of the broad gate holds none.
@@ -216,7 +216,7 @@ function above(stood: string): string {
  * is no commit's hash, and where the reader would not read the run below
  * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null, left: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null, left: string | null = null, where: string = RAN_IN_WORKTREE): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
   const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
@@ -228,7 +228,7 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     const [forged] = got.runs;
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${left === null ? "" : above(left)}${above(RAN_IN_WORKTREE)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${left === null ? "" : above(left)}${above(where)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
@@ -241,9 +241,10 @@ export function gateText(before: string | null, workItem: string, run: { head: s
  * broad gate), wrote text above its block in a gate record other than blank
  * lines: the sentence of an earlier run that failed under load, the notes
  * the run's command left and the paragraph of the processes a run left once
- * its command had ended. The paragraph of where the check ran is not counted
- * (`gate-where.ts#RAN_IN_WORKTREE`): it stands above each run in the same
- * words, so it says nothing of this one. A check's newest run is the one `newestRunOf`
+ * its command had ended, and a paragraph of where the check ran that names a
+ * file that changed at a path git ignores or a stage that was not read. One
+ * that names neither is not counted (`gate-where.ts#namesNothing`): it stands
+ * above other runs in the same words, so it says nothing of this one. A check's newest run is the one `newestRunOf`
  * picks, and its text stands between that run's block and the run block just
  * above it in the file, whichever check wrote that one, or between the
  * record's start and the block where none stands above it, whose heading
@@ -261,7 +262,7 @@ export function holdsNotes(text: string, checks: readonly (string | null)[]): bo
     const newest = newestRunOf(runs, check);
     if (newest === undefined) return false;
     const from = runs[runs.indexOf(newest) - 1]?.end ?? 0;
-    return lines.slice(from, newest.line - 1).some((line, index) => line.trim() !== "" && line !== RAN_IN_WORKTREE && !(from === 0 && index === 0 && line.startsWith("# Broad gate:")));
+    return lines.slice(from, newest.line - 1).some((line, index) => line.trim() !== "" && !namesNothing(line) && !(from === 0 && index === 0 && line.startsWith("# Broad gate:")));
   });
 }
 

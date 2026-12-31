@@ -25,7 +25,8 @@ import { failureRecordText } from "../src/daemon/gate-failure-record";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { inspectionStage, recordFailed, recordGate, recordVerdict } from "../src/daemon/stage-records";
 import { RESUMED_INSPECTION_LINE } from "../src/daemon/session-resume";
-import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { RAN_IN_WORKTREE, ranWhere } from "../src/daemon/gate-where";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { closeFinding, commitFix, commitGateRun, commitInspection, commitVerdict, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -130,6 +131,25 @@ describe("the run of the broad gate Owlery commits (#54)", () => {
     const left = "Once its command had ended, the run below left 1 process running: `sleep 2` (pid 9, running for 00:01, 0:00.00 of CPU).";
     await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, earlier: "An earlier run failed under load.", earlierLeft, notes: "A note.", left });
     expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(`# Broad gate: ${NAME}\n\nAn earlier run failed under load.\n\n${earlierLeft}\n\nA note.\n\n${left}\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n\`\`\`\n`);
+  });
+
+  it("holds the paragraph of where a check ran in the record of decisions too where it names something, once over the runs that say the same, and again where a later run says something else, and in no such record where it names nothing (H5 of #2028)", async () => {
+    const on = await reviewed();
+    const decided = (): string[] => {
+      const text = git(on.repo, "ls-tree", "--name-only", "HEAD", `${DIRECTORY}/decisions.md`) === "" ? "" : git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
+      return readDecisionRecord(text).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says);
+    };
+    const records = async (where: string): Promise<string[]> => {
+      await recordGate(on.place, { head: head(on.repo), base: on.main, check: BROAD_GATE, where });
+      return decided();
+    };
+    const [first, second] = [ranWhere("Files changed: `a`."), ranWhere("Files changed: `a` and `b`.")];
+    const stood = decided();
+    expect(await records(RAN_IN_WORKTREE)).toEqual(stood);
+    expect(await records(first)).toEqual([...stood, first]);
+    expect(await records(first)).toEqual([...stood, first]);
+    expect(await records(second)).toEqual([...stood, first, second]);
+    expect(status(on.repo)).toEqual([]);
   });
 });
 

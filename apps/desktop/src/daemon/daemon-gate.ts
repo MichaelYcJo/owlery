@@ -31,7 +31,9 @@ import { removeLeftFolders } from "./gate-folders-left";
 import { type EarlierLeftovers, type Leftovers, type ReadProcesses, earlierLeftWords, leftParagraph, withEarlierClause, withLeftClause } from "./gate-leftovers";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
+import { ignoredSays, ranWhere } from "./gate-where";
 import { watchMemory } from "./heavy-runs";
+import { type IgnoredReads, writingStages } from "./ignored-reads";
 import type { Ledger } from "./ledger";
 import { endRunLeftovers } from "./leftover-ends";
 import { inspectionRowsStop } from "./memo-hold";
@@ -99,6 +101,8 @@ export interface GateUses {
   placeOf: ChainStageSubject["placeOf"];
   /** The turn of a work item's worktree, which a record's commit takes (`daemon-chain-stage.ts#ChainStageSubject.turnOf`). */
   turnOf: ChainStageSubject["turnOf"];
+  /** What the reads of the files git ignores came to (`ignored-reads.ts#IgnoredReads`). */
+  ignored: Pick<IgnoredReads, "said">;
 }
 
 export class GateSubject {
@@ -119,6 +123,7 @@ export class GateSubject {
   private readonly send: GateUses["send"];
   private readonly placeOf: GateUses["placeOf"];
   private readonly turnOf: GateUses["turnOf"];
+  private readonly ignored: GateUses["ignored"];
 
   constructor(private readonly options: GateOptions, uses: GateUses) {
     this.store = uses.store;
@@ -131,6 +136,7 @@ export class GateSubject {
     this.send = uses.send;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
+    this.ignored = uses.ignored;
   }
 
   /** Whether the daemon closed (`GateUses.isClosed`). */
@@ -380,6 +386,8 @@ export class GateSubject {
       throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const env = await this.pullRequest.commandEnvironment();
+    // Before the command starts, since a read an earlier daemon left standing is compared here, and what the command writes is no stage's.
+    const ignoredCame = ignoredSays(await this.ignored.said({ id: item.id, createdAt: item.createdAt, worktree }, writingStages(this.store.workItem(item.id)?.item.chain?.stages ?? [])), worktree);
     // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted, lost its folder or is in a repository being removed while the shell was asked.
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(item.id);
@@ -487,7 +495,7 @@ export class GateSubject {
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below"), where: ranWhere(ignoredCame) }, this.turnOf(item));
         } catch (error) {
           if (this.closed) {
             logEnded();
@@ -508,7 +516,7 @@ export class GateSubject {
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       if (failure === null || kept === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure: again === null ? kept : failure, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
+      return { failure: again === null ? kept : failure, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes(), ignored: ignoredCame }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
