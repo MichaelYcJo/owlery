@@ -296,7 +296,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     hangs();
     // The next daemon starts the chain its store holds as running, with no client and no press.
     await start();
-    await until(() => (subjects(worktree).length === 6 ? true : undefined), "the chain's commits up to the verdict", { read: () => subjects(worktree) });
+    for (const count of [3, 4, 5, 6]) await until(() => (subjects(worktree).length >= count ? true : undefined), `commit ${String(count)} of the branch, of the six up to the verdict`, { read: () => subjects(worktree) });
     expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
   });
 

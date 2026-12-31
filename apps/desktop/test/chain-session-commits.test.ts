@@ -23,7 +23,6 @@ import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, ROUND, cutStages, ended, keepsNoCommit, keptAt, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -165,8 +164,7 @@ describe("a record that a pass's own session committed (#2037)", () => {
     expect([stands(worktree, INSPECTION), existsSync(keptAt(runDir))]).toEqual([refused, refused]);
     limits = false;
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: 1 })).toEqual({ type: "done", requestId: 1 });
-    await until(() => under(worktree, PASS).length === 1 || undefined, "the commit of the pass that ran again");
-    const chain = await ended(c);
+    const chain = await chainEnds(c, 1, "rested", () => under(worktree, PASS).length === 1);
     expect([stagesOf(chain), stands(worktree, INSPECTION), existsSync(keptAt(runDir)), under(worktree, FAILED_STAGE_SUBJECT).length, told(worktree).length]).toEqual([["round 1 finished", "fix-pass 1 failed", "fix-pass 1 finished", "round 2 finished"], false, false, 1, 1]);
   });
 });

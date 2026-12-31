@@ -909,7 +909,7 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     expect(round(2, readFileSync(recordAt(a.worktree, 2), "utf8")).findings.map(({ close }) => close?.home ?? null)).toEqual(["decision 1"]);
   });
 
-  it("settles the round at the next start without asking a judgment where the chain stopped after Owlery's decision was committed, and where its commit failed goes on from the decision in the worktree, so the record holds one such decision (scenario 13, #1942 S11)", async () => {
+  it("settles the round at the next start without asking a judgment where the chain stopped after Owlery's decision was committed, so the record holds one such decision (scenario 13)", async () => {
     let settlements = 0;
     const orchestrator = (prompt: string): string => (prompt.startsWith("The settlement after") && (settlements += 1) === 1 ? settlementBlock(1, "keep") : judges(prompt));
     const after = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noted(roles({ proofer: reopening, orchestrator })).adapter });
@@ -923,7 +923,9 @@ describe("the rounds where a chain of findings reaches its third finding (#801)"
     // The next start runs the settlement, and no judgment of convergence.
     expect(stagesOf(resumed).slice(6, 9)).toEqual([["judgment", 3, "failed"], ["judgment", 3, "finished"], ["fix-pass", 3, "finished"]]);
     expect(recordAtHead(a.worktree).decisions.filter(({ decided }) => decided === UNCONVERGED)).toHaveLength(1);
+  });
 
+  it("goes on at the next start from the decision in the worktree where the commit of Owlery's decision failed, so the record holds one such decision (scenario 13, #1942 S11)", async () => {
     const cut = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: noted(roles({ proofer: reopening })).adapter });
     const b = cut.workItems[0]!;
     refuseOnce(b.worktree, "chore: record the orchestrator's judgment after round 3");
