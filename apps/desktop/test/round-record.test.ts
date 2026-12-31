@@ -392,11 +392,17 @@ describe("the reader of a round record", () => {
       [22, "the longer fence that opens at line 12 and the fence of three backticks at line 14"],
     ]);
     const tildes = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", FINDING, "~~~~", "### 3. A third", FINDING));
-    expect(tildes.refusals).toEqual([{ line: 12, why: expect.stringMatching(/^### 2\. Lost — no finding 2 is read, since its heading stands between two lines of tildes/u) as string }]);
+    expect(tildes.refusals).toEqual([{ line: 12, why: expect.stringMatching(/^### 2\. Lost — no finding 2 is read, since its heading stands between two lines of tildes .* or, for an example or a finding of another round, quote it behind `>`$/u) as string }]);
     expect(tildes.findings.map(({ number }) => number)).toEqual([1, 3]);
     // An example of a finding, of a number the record holds or of one that none follows, refuses nothing.
     const example = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\`md`, "### 1. Quoted", FINDING, "### 9. Quoted", FINDING, `${F}\``, "### 2. Another", FINDING));
     expect([example.refusals, example.findings.map(({ number }) => number)]).toEqual([[], [1, 2]]);
+    const earlier = ["### 2. Of round 1", ...FINDING].map((line) => `> ${line}`);
+    const behind = readRoundRecord(record(ROUND, "## Findings", "### 4. A symptom", FINDING, "Round 1 said:", earlier));
+    expect([behind.refusals, behind.findings.map(({ number }) => number)]).toEqual([[], [4]]);
+    // A heading in one quotation and a block in the next are no finding.
+    const parted = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 2. Quoted", F, "", "~~~", FINDING, "~~~", "### 3. Another", FINDING));
+    expect([parted.refusals, parted.findings.map(({ number }) => number)]).toEqual([[], [1, 3]]);
   });
 
   it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {

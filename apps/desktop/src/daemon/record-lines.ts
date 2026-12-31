@@ -62,6 +62,8 @@ export interface RecordLines {
   refusals: { index: number; why: string }[];
   /** The 0-based line of each fence whose word is an opener's and whose line is no opener. */
   notices: number[];
+  /** Each quotation that holds a block's opener, by the lines of its fence, in the file's order. */
+  quotations: PlacedBlock[];
   /** The 0-based line of each opener that stands in no quotation, read or refused, in no order. */
   opened: number[];
   /** The lines with every quotation and every closed fence of prose blanked, where a reader looks for headings. A block's own lines stay: none of them that reads as a field is a heading. */
@@ -118,17 +120,17 @@ const isShort = (run: Run | null | undefined): run is Run & { length: 3 } => run
 
 /**
  * The fences of three backticks as Markdown has them: `openAt` holds for each
- * line the opener of the one open there, or -1, and `longEnds` the end of each
- * that a longer run closes, by its opener's line, where Markdown leaves no
- * fence of the text open. A block that never closes is refused by itself, so
- * it holds none below it here. A fence ends at the first bare run below it
- * that is as long, a block's closer among them, and one in a list also at the
- * first line indented less than its item, so a closing line at the line's
- * start opens a fence of its own there.
+ * line the opener of the one open there, or -1, and `markdownEnds` the end of
+ * each, by its opener's line, where Markdown leaves no fence of the text
+ * open. A block that never closes is refused by itself, so it holds none below
+ * it here. A fence ends at the first bare run below it that is as long, a
+ * block's closer among them, and one in a list also at the first line indented
+ * less than its item, so a closing line at the line's start opens a fence of
+ * its own there.
  */
-function markdownFences(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean): { openAt: number[]; longEnds: Map<number, number> } {
+function markdownFences(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean): { openAt: number[]; markdownEnds: Map<number, number> } {
   const openAt: number[] = [];
-  const longEnds = new Map<number, number>();
+  const markdownEnds = new Map<number, number>();
   // How far the text of each list item that is open is indented, and the fence that is open with its own item's indent.
   const items: number[] = [];
   let at = -1;
@@ -143,7 +145,7 @@ function markdownFences(lines: readonly string[], runs: readonly (Run | null)[],
     if (blank) continue;
     if (opener !== null) {
       if (run !== null && run.bare && !run.marked && run.character === opener.character && run.length >= opener.length && run.width <= base + 3) {
-        if (isShort(opener) && !isShort(run)) longEnds.set(at, index);
+        if (isShort(opener)) markdownEnds.set(at, index);
         at = -1;
       }
       continue;
@@ -153,7 +155,7 @@ function markdownFences(lines: readonly string[], runs: readonly (Run | null)[],
     if (!prefix.includes(">") && stripped(prefix) !== "") items.push(columnsOf(prefix));
     if (run !== null && run.width <= (items.at(-1) ?? 0) + 3) [at, base] = [index, items.at(-1) ?? 0];
   }
-  return { openAt, longEnds: at === -1 ? longEnds : new Map() };
+  return { openAt, markdownEnds: at === -1 ? markdownEnds : new Map() };
 }
 
 /** Where the blocks of a record stand among its lines, each without its line end, with `openers` as the lines that open one. */
@@ -162,7 +164,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   const words = openers.map((opener) => opener.slice(FENCE.length));
   const opensBlock = (index: number): boolean => openers.includes(lines[index] ?? "");
   const runs = lines.map(runOf);
-  const { openAt: inShort, longEnds } = markdownFences(lines, runs, opensBlock);
+  const { openAt: inShort, markdownEnds } = markdownFences(lines, runs, opensBlock);
   // For each line, the first line from it on that opens a block, the first that ends a comment, and the first that can close a longer fence.
   const nextOpener: number[] = new Array<number>(count + 1).fill(count);
   const nextEnd: number[] = new Array<number>(count + 1).fill(count);
@@ -306,8 +308,8 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     if (isShort(run)) {
       const stop = nextOpener[index] ?? count;
       if (stop !== ends.stop) ends = { stop, of: shortEnds(index, stop) };
-      const long = longEnds.get(index) ?? count;
-      const last = ends.of.get(index) ?? (long < stop ? long : undefined);
+      const own = markdownEnds.get(index) ?? count;
+      const last = own < stop ? own : ends.of.get(index);
       if (last !== undefined) {
         hide(index, last, true);
         index = last + 1;
@@ -327,7 +329,8 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     for (let at = first + 1; odd === undefined && at < last; at += 1) if (opensToo(runs[at])) odd = at;
     // A fence of three backticks that stands alone at this longer fence, or at one above it, says that a fence was closed with another length than its own, so each longer one below it may pair with the wrong end.
     // So does a bare one that stands alone below a longer fence of backticks, as the end of the fence that this one's last line opened.
-    const alone = uneven.find((each) => each.index < last && each.character === run.character)?.index ?? (run.character === "`" && lone > last ? lone : undefined);
+    // One above it says so only where this one's opener is bare, since a line that names a language ends no fence.
+    const alone = uneven.find((each) => each.index < last && each.character === run.character && (each.index > first || run.bare))?.index ?? (run.character === "`" && lone > last ? lone : undefined);
     const why = odd !== undefined ? inOddFenceSays(first + 1, odd + 1) : alone !== undefined ? inUnevenFenceSays(first + 1, alone + 1) : null;
     if (why === null) continue;
     for (let at = nextOpener[first] ?? count; at < last; at = nextOpener[at + 1] ?? count) {
@@ -340,6 +343,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     blocks: placed.filter(({ why }) => why === null).map(({ first, last }) => ({ first, last })),
     refusals,
     notices,
+    quotations: quotations.map(({ first, last }) => ({ first, last })),
     opened,
     shown,
   };

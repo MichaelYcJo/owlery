@@ -20,7 +20,7 @@
 // It reads no file, so a test and the daemon read alike.
 import { gfmLines, stripped } from "./markdown-walk";
 import { CLOSE_BLOCK, FINDING_BLOCK, ROUND_BLOCK, ROUND_RECORD, type Block, type FindingKind, type Kind, field, read } from "./record-blocks";
-import { OPENERS_READ, shownLines } from "./record-lines";
+import { OPENERS_READ, recordLines, shownLines } from "./record-lines";
 
 /** A reference to an earlier round's record, and to one of its findings where it names one, at its 1-based line. */
 export interface Reference {
@@ -102,7 +102,7 @@ const NO_NUMBER = "no number: a finding's heading reads `### <n>. <symptom>`, an
 const NO_FINDING_BLOCK = `no finding block: under its heading a finding holds one \`aicd\` block opening with \`severity:\`, as \`${ROUND_TEMPLATE}\` shows`;
 
 const skippedSays = (number: string): string =>
-  `no finding ${number} is read, since its heading stands between two lines of tildes or of four or more backticks that read as a quotation, and the record numbers a finding above ${number} outside one: end each fence above the heading with as many marks as it opens with, or, for an example, give it a number the record holds`;
+  `no finding ${number} is read, since its heading stands between two lines of tildes or of four or more backticks that read as a quotation, and the record numbers a finding above ${number} outside one: end each fence above the heading with as many marks as it opens with, or, for an example or a finding of another round, quote it behind \`>\``;
 
 /** The level of the ATX heading a line is, 1 to 6, or null where it is none, as `pr-check/lib/lines.py#heading_level` reads it. */
 function headingLevel(line: string): number | null {
@@ -173,17 +173,18 @@ export function findingSections(text: string): Map<number, { first: number; stop
  */
 function skippedFindings(text: string, held: readonly number[]): { line: number; why: string }[] {
   const lines = gfmLines(text);
-  const shown = shownLines(text);
   const skipped: { line: number; why: string }[] = [];
-  let heading: { line: number; number: string } | null = null;
-  for (const [index, line] of lines.entries()) {
-    if (shown[index] !== "") heading = null;
-    else if (headingLevel(line) !== null) {
-      const number = findingNumber(stripped(line));
-      heading = number === null || held.includes(Number(number)) || !held.some((each) => each > Number(number)) ? null : { line: index + 1, number };
-    } else if (heading !== null && OPENERS_READ.includes(line)) {
-      skipped.push({ line: heading.line, why: `${stripped(lines[heading.line - 1] ?? "")} ${DASH} ${skippedSays(heading.number)}` });
-      heading = null;
+  for (const { first, last } of recordLines(lines).quotations) {
+    let heading: { line: number; number: string } | null = null;
+    for (let index = first + 1; index < last; index += 1) {
+      const line = lines[index] ?? "";
+      if (headingLevel(line) !== null) {
+        const number = findingNumber(stripped(line));
+        heading = number === null || held.includes(Number(number)) || !held.some((each) => each > Number(number)) ? null : { line: index + 1, number };
+      } else if (heading !== null && OPENERS_READ.includes(line)) {
+        skipped.push({ line: heading.line, why: `${stripped(lines[heading.line - 1] ?? "")} ${DASH} ${skippedSays(heading.number)}` });
+        heading = null;
+      }
     }
   }
   return skipped;

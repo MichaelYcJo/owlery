@@ -506,8 +506,8 @@ SKIPPED = (
     "no finding {number} is read, since its heading stands between two lines "
     "of tildes or of four or more backticks that read as a quotation, and the "
     "record numbers a finding above {number} outside one: end each fence above "
-    "the heading with as many marks as it opens with, or, for an example, give "
-    "it a number the record holds"
+    "the heading with as many marks as it opens with, or, for an example or a "
+    "finding of another round, quote it behind `>`"
 )
 SECOND_BLOCK = "a second {kind} block: a finding holds one"
 INSIDE = "a {kind} block inside a finding: it stands outside every finding"
@@ -906,20 +906,20 @@ def skipped_findings(reader, text, held):
     record between them. One whose number none follows may be an example, and
     nothing says so."""
     lines = BLOCKS.gfm_lines(text or "")
-    skipped, heading = [], None
-    for index, shown in enumerate(RECORD_LINES.shown_lines(text)):
-        line = lines[index]
-        if shown:
-            heading = None
-        elif reader.heading_level(line) is not None:
-            number = finding_number(line.strip())
-            goes_on = number is not None and any(each > number for each in held)
-            heading = (index, number) if goes_on and number not in held else None
-        elif heading is not None and line in RECORD_LINES.OPENERS:
-            at, number = heading
-            said = SKIPPED.format(number=number)
-            skipped.append((at + 1, f"{lines[at].strip()} {DASH} {said}"))
-            heading = None
+    skipped = []
+    for first, last in RECORD_LINES.record_lines(lines).quotations:
+        heading = None
+        for index in range(first + 1, last):
+            line = lines[index]
+            if reader.heading_level(line) is not None:
+                number = finding_number(line.strip())
+                goes_on = number is not None and any(each > number for each in held)
+                heading = (index, number) if goes_on and number not in held else None
+            elif heading is not None and line in RECORD_LINES.OPENERS:
+                at, number = heading
+                said = SKIPPED.format(number=number)
+                skipped.append((at + 1, f"{lines[at].strip()} {DASH} {said}"))
+                heading = None
     return skipped
 
 

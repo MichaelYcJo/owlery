@@ -130,10 +130,11 @@ Run = collections.namedtuple("Run", "character length info bare marked width shi
 # `(first, last)`, the opener and the closer of each block that is the
 # record's own, in order; `refusals` `(index, why)` of each opener refused for
 # where it stands; `notices` each fence whose word is an opener's and whose
-# line is no opener; and `shown` the lines with every quotation and every
+# line is no opener; `quotations` `(first, last)`, the fence of each quotation
+# that holds an opener; and `shown` the lines with every quotation and every
 # closed fence of prose blanked, where a reader looks for headings. A block's
 # own lines stay in `shown`: none of them that reads as a field is a heading.
-RecordLines = collections.namedtuple("RecordLines", "blocks refusals notices shown")
+RecordLines = collections.namedtuple("RecordLines", "blocks refusals notices quotations shown")
 
 
 def _columns(prefix):
@@ -247,14 +248,14 @@ def _uneven_in(lines, runs, first, last):
 
 def _markdown_fences(lines, runs):
     """The fences of three backticks as Markdown has them,
-    `(open_at, long_ends)`: for each line the opener of the one open there, or
-    None, and `{opener: closer}` of each that a longer run closes, where
-    Markdown leaves no fence of the text open. A block that never closes is
-    refused by itself, so it holds none below it here. A fence ends at the
-    first bare run below it that is as long, a block's closer among them, and
-    one in a list also at the first line indented less than its item, so a
-    closing line at the line's start opens a fence of its own there."""
-    open_at, long_ends = [], {}
+    `(open_at, markdown_ends)`: for each line the opener of the one open there,
+    or None, and `{opener: closer}` of each, where Markdown leaves no fence of
+    the text open. A block that never closes is refused by itself, so it holds
+    none below it here. A fence ends at the first bare run below it that is as
+    long, a block's closer among them, and one in a list also at the first
+    line indented less than its item, so a closing line at the line's start
+    opens a fence of its own there."""
+    open_at, markdown_ends = [], {}
     # How far the text of each list item that is open is indented, and the
     # fence that is open with its own item's indent.
     items, at, base = [0], None, 0
@@ -277,8 +278,8 @@ def _markdown_fences(lines, runs):
                 and run.length >= runs[at].length
                 and run.width <= base + 3
             ):
-                if _is_short(runs[at]) and not _is_short(run):
-                    long_ends[at] = index
+                if _is_short(runs[at]):
+                    markdown_ends[at] = index
                 at = None
             continue
         while indent < items[-1]:
@@ -288,14 +289,14 @@ def _markdown_fences(lines, runs):
             items.append(_columns(prefix))
         if run is not None and run.width <= items[-1] + 3:
             at, base = index, items[-1]
-    return open_at, long_ends if at is None else {}
+    return open_at, markdown_ends if at is None else {}
 
 
 def record_lines(lines):
     """`RecordLines` of LINES, a record's, each without its line end."""
     count = len(lines)
     runs = [_run_of(line) for line in lines]
-    in_short, long_ends = _markdown_fences(lines, runs)
+    in_short, markdown_ends = _markdown_fences(lines, runs)
     # For each line, the first line from it on that opens a block, the first
     # that ends a comment, and the first that can close a longer fence.
     next_opener, next_end = [count] * (count + 1), [count] * (count + 1)
@@ -414,9 +415,9 @@ def record_lines(lines):
             if next_opener[index] != ends_stop:
                 ends_stop = next_opener[index]
                 ends = _short_ends(runs, index, ends_stop)
-            last = ends.get(index)
-            if last is None and long_ends.get(index, count) < ends_stop:
-                last = long_ends[index]
+            last = markdown_ends.get(index, count)
+            if last >= ends_stop:
+                last = ends.get(index)
             if last is not None:
                 hide(index, last, True)
                 index = last + 1
@@ -466,7 +467,16 @@ def record_lines(lines):
         says = IN_ODD_FENCE
         if odd is None:
             says = IN_UNEVEN_FENCE
-            odd = next((n for n, ch in uneven if n < last and ch == run.character), None)
+            # One above it says so only where this one's opener is bare, since a
+            # line that names a language ends no fence.
+            odd = next(
+                (
+                    n
+                    for n, ch in uneven
+                    if n < last and ch == run.character and (n > first or run.bare)
+                ),
+                None,
+            )
         # So does a bare one that stands alone below a longer fence of
         # backticks, as the end of the fence that this one's last line opened.
         if odd is None and run.character == "`" and lone > last:
@@ -482,6 +492,7 @@ def record_lines(lines):
         [(first, last) for first, last, why in placed if why is None],
         refusals,
         notices,
+        [(first, last) for first, last, _run in quotations],
         shown,
     )
 
