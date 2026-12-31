@@ -30,7 +30,7 @@
 | the branch deleted on the remote and pruned | `"release/*"` is named |
 | `release/1.4` made again as a local branch | no pattern is named |
 
-**The screenshot run** drew every view of Night Watch in both appearances, and the shots of `settings-merges`, `settings` and `settings-setup` were opened. The settings of `settings-merges` stand at their top, with the text between the hint and the next field. Its two shots stand under `screenshots/`.
+**The screenshot run** drew every view of Night Watch in both appearances, and the shots of `settings-merges` in both and of `settings-setup` in the dark one were opened. Those of `settings` were not. The settings of `settings-merges` stand at their top, with the text between the hint and the next field. Its two shots stand under `screenshots/`.
 
 ```
 OWLERY_BACKGROUND=1 OWLERY_SCREENSHOTS=1 OWLERY_SCREENSHOT_DIR=<scratch>/screens node scripts/test-in-electron.mjs test/screenshots.test.ts test/screenshot-command.test.ts <the probe>
