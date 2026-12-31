@@ -18,7 +18,7 @@ flowchart TD
     part["Some records did not read: the path stands, and a line under it says how many. Point at it for their names"]
     long{"Are there more than 12 steps?"}
     every["Every step stands. Those of a part that merged before stand as one group you can press, and so do those whose order is not known"]
-    short["Phases and reviews that follow each other stand together, such as #quot;Phases 1–4#quot;"]
+    short["The plan and the last steps stand, and the older ones stand together in groups, such as #quot;Phases 1–4#quot;. A group says how many of its questions are open and how many of its runs of the tests failed"]
     all["You press #quot;Show every step#quot;, and #quot;Show fewer steps#quot; takes you back"]
     group["You press one group, and its steps stand under it until you press it again"]
     step["You press a step"]

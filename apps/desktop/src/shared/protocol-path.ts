@@ -1,8 +1,9 @@
 // The path of a work item: each step its committed records give, in the order
 // the work took. The daemon composes it at each ask (`daemon/work-path.ts`)
-// and stores none of it. The strip under the approval line, the pull request's
-// body and a release's board draw this one reading, through the words of
-// `path-words.ts` and the short form of `path-short.ts`.
+// and stores none of it. Whatever shows the path draws this one reading,
+// through the words of `path-words.ts` and the short form of
+// `path-short.ts`: the strip under the approval line, in a work item's view
+// and in the previews of the lists.
 //
 // A step holds what its record says and no word of its own: the words stand in
 // `path-words.ts`. A client reads past a kind it does not know, which a daemon
