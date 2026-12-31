@@ -295,8 +295,9 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     expect([started, subjects(worktree), said.filter((line) => line.includes("was not committed"))]).toEqual([[], ["feat: greet", DECLARED], []]);
     hangs();
     // The next daemon starts the chain its store holds as running, with no client and no press.
-    await start();
-    for (const count of [3, 4, 5, 6]) await until(() => (subjects(worktree).length >= count ? true : undefined), `commit ${String(count)} of the branch, of the six up to the verdict`, { read: () => subjects(worktree) });
+    const { store } = (await start()).d["parts"];
+    // The wait reads the store and starts no git, since each git it starts holds the thread the chain runs on.
+    await chainEnds({ workItem: (of) => store.workItem(of)?.item }, id, "rested", (chain) => chain.atEnd === true);
     expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
   });
 

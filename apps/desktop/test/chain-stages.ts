@@ -84,9 +84,10 @@ export async function chainPasses(c: Awaited<ReturnType<typeof client>>, id: num
  * next step alone, the begin or the end of a stage or the chain's end, so a
  * wait that runs out names the step after which nothing came. It is for a
  * case that names the stages in what it reads of the chain; `chainPasses`
- * names them in its call.
+ * names them in its call. `c` is the client, or whatever else gives the work
+ * item, such as the store of a daemon the case gives no client.
  */
-export async function chainEnds(c: Awaited<ReturnType<typeof client>>, id: number, state?: Exclude<Chain["state"], "running">, reached: (chain: Chain) => boolean = () => true): Promise<Chain> {
+export async function chainEnds(c: { workItem: (id: number) => { chain?: Chain | null } | undefined }, id: number, state?: Exclude<Chain["state"], "running">, reached: (chain: Chain) => boolean = () => true): Promise<Chain> {
   const step = (chain: Chain | null | undefined): string => {
     const last = chain?.stages.at(-1);
     const at = last === undefined ? "its start" : `stage ${String(chain?.stages.length)}, \`${last.kind}\`, ${last.state}`;
