@@ -134,9 +134,9 @@ export function refusalsInSight(): void {
   });
 }
 
-/** Whether a dialog's request is with the daemon, unanswered. Its button stays off meanwhile, whatever the dialog's own choices say. */
+/** Whether a dialog's request is with the daemon, unanswered, also one sent under a copy of `of` with words of its own, as the settings send theirs. Its button stays off meanwhile, whatever the dialog's own choices say. */
 export function waiting(of: Asking): boolean {
-  return [...asking.values()].includes(of);
+  return [...asking.values()].some((known) => known.dialog === of.dialog);
 }
 
 export function repositoryOf(id: number | undefined): Repository | undefined {
