@@ -23,6 +23,7 @@ import { BROAD_GATE, type Chain, type ChainStageKind, type WaitedIssue } from ".
 import type { Question } from "./protocol-decisions";
 import type { PullRequest } from "./protocol-github";
 import type { WorkPath } from "./protocol-path";
+import { sameBase } from "./protocol-release";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestSays, wroteSays } from "./pull-request-words";
 import { INSPECTION_LAPSED } from "./words";
@@ -55,8 +56,8 @@ const TITLE_DRAWN = 60;
 
 /** The text ended as a sentence. */
 const ended = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`);
-/** The text as it stands inside a sentence. */
-const inside = (text: string): string => text.replace(/^[A-Z](?=[a-z])/u, (letter) => letter.toLowerCase());
+/** One of our own sentences as it stands after other words. The words here are those one of ours opens with that are no name, so "GitHub" and "Owlery" keep their capitals. */
+const inside = (text: string): string => text.replace(/^(?:A|Bringing|For|No|The|Waiting)(?= )/u, (word) => word.toLowerCase());
 const afterReview = (round: number): string => (round > 0 ? `, after review round ${String(round)}` : "");
 
 /** How the stage at work is said, one row for each kind, so a kind added to the protocol without its row here does not compile. */
@@ -106,8 +107,10 @@ function atWork(workItem: WorkItem, turn: string | null): LiveNode[] {
   if (at === null) return workItem.chain?.state === "running" ? [node("stage", "working", "Between two steps", turn === null ? null : inside(turn), turn === null ? workItem.chain.says : ended(turn))] : [];
   const says = STAGE_SAYS[at.kind](at.round);
   const check = stage?.gate?.check ?? BROAD_GATE;
-  const whole = [check === BROAD_GATE ? says.whole : `Owlery is running the check “${check}”.`, ...(pane === null ? [] : ["It runs in a pane of this work."]), ...(turn === null ? [] : [ended(turn)])].join(" ");
-  return [node("stage", "working", says.keyword, turn === null ? says.note : [says.note, inside(turn)].filter((each) => each !== null).join(", "), whole)];
+  const named = [says.keyword, ...(says.note === null ? [] : [says.note]), ...(check === BROAD_GATE ? [] : [`with the check “${check}”`])].join(" ");
+  // A stage that waits for the machine may not have begun, so its line says what waits and not that it runs.
+  const whole = turn !== null ? ended(`${named}: ${inside(turn)}`) : check === BROAD_GATE ? says.whole : `Owlery is running the check “${check}”.`;
+  return [node("stage", "working", says.keyword, turn === null ? says.note : [says.note, inside(turn)].filter((each) => each !== null).join(", "), [whole, ...(pane === null ? [] : ["It runs in a pane of this work."])].join(" "))];
 }
 
 /** The questions the person is asked, by the row of the line that says so. */
@@ -126,9 +129,16 @@ function waitsForYou(workItem: WorkItem, why: string | null): LiveNode[] {
   return why === "pane" && workItem.state?.is === "waiting" ? [needsYou("an agent in a pane asks", "An agent in a pane of this work waits for you.")] : [];
 }
 
-/** The work item listed that an issue's work is done in, one whose progress can end the wait before another, or undefined where the lists hold none. */
-function workOf(waited: WaitedIssue, repoId: number, workItems: readonly WorkItem[]): WorkItem | undefined {
-  return workItems.find(({ id }) => waited.workItems?.includes(id)) ?? workItems.find((each) => each.repoId === repoId && each.issue?.number === waited.issue);
+/**
+ * The one work item listed that an issue's work is done in: the one the daemon
+ * names as able to end the wait, and where it names none, the one made from the
+ * issue on the base the build waits on, as the daemon looks an issue up
+ * (`daemon/prerequisite-hold.ts#besideOn`). Undefined where the lists hold none,
+ * and where they hold several, since nothing says which of them ends the wait.
+ */
+function workOf({ issue, workItems: ends }: WaitedIssue, { id: own, repoId, baseBranch }: WorkItem, workItems: readonly WorkItem[]): WorkItem | undefined {
+  const [work, another] = workItems.filter((each) => (ends === undefined ? each.id !== own && each.repoId === repoId && each.issue?.number === issue && sameBase(each.baseBranch, baseBranch) : ends.includes(each.id)));
+  return another === undefined ? work : undefined;
 }
 
 /** What a build is built after, those whose wait is the person's first, as the line names them (`renderer/view/wait.ts#buildWaitsSays`). */
@@ -136,7 +146,7 @@ function waitsForWork(workItem: WorkItem, { waitsFor = [], says }: Chain, workIt
   const issues = [...waitsFor.filter(({ person }) => person === true), ...waitsFor.filter(({ person }) => person !== true)];
   const [first] = issues;
   if (first === undefined) return node("waits-for", "no-agent", "Waits for", "other work", says);
-  const named = issues.map((waited) => ({ waited, work: workOf(waited, workItem.repoId, workItems) }));
+  const named = issues.map((waited) => ({ waited, work: workOf(waited, workItem, workItems) }));
   const [work] = named.map((each) => each.work);
   const yours = named.filter(({ waited }) => waited.person === true);
   const saidOf = ({ waited, work: of }: (typeof named)[number]): string => (of === undefined ? `#${String(waited.issue)}` : `“${of.title}” (#${String(waited.issue)})`);
@@ -183,21 +193,23 @@ function checksNow(workItem: WorkItem, pullRequest: PullRequest, stale: string):
 /** What holds the merge of a pull request whose checks say nothing against it, by the row of the line that says so. */
 function mergeHeldBy(pullRequest: PullRequest, why: string | null): LiveNode[] {
   const holding = why === "wrote" ? commentsHolding(pullRequest) : [];
+  // A login that opens the sentence is written as its owner writes it, so only the words for an account GitHub names no more lose their capital.
+  const name = holding[0]?.author ?? null;
   const says = holding.length > 0 ? wroteSays(holding) : why === "changes" ? changesSays(pullRequest.changesHold ?? []) : why === "merge" ? mergeLeftSays(pullRequest) : null;
   const to = { url: pullRequest.url };
-  if (says !== null) return [needsYou(inside(says), [ended(says), ...(why === "wrote" || !pullRequest.held ? [] : [ended(pullRequest.held)])].join(" "), to)];
+  if (says !== null) return [needsYou(name === null ? inside(says) : says, [ended(says), ...(why === "wrote" || !pullRequest.held ? [] : [ended(pullRequest.held)])].join(" "), to)];
   if (why === "merge") return [needsYou("the merge is yours", pullRequest.held ? ended(pullRequest.held) : "Owlery leaves the merge of the pull request to you.", to)];
   return why === "release" && pullRequest.releaseHold !== undefined ? [node("release", "no-agent", "Waits for", `release ${pullRequest.releaseHold}`, pullRequest.held ? ended(pullRequest.held) : `The merge waits for release ${pullRequest.releaseHold}.`, to)] : [];
 }
 
-/** The pull request, how often GitHub ran a workflow again at its head, its checks and its merge. */
+/** The pull request, how often GitHub ran one run of a workflow at its head, its checks and its merge. A new run of the workflow is counted from one again (`WorkflowAttempts`), so the words name the run. */
 function onGitHub(workItem: WorkItem, why: string | null): LiveNode[] {
   const pullRequest = pullRequestOf(workItem);
   if (pullRequest === null) return [];
   const { url, state, head } = pullRequest;
   const named = `Pull request #${String(pullRequest.number)}`;
   const to = { url };
-  const again = (pullRequest.attempts ?? []).filter((each) => each.head === head).map(({ workflow, count }) => node(`ran ${workflow}`, "return", workflow, `ran ${String(count)} times`, `GitHub ran “${workflow}” ${String(count)} times at the pull request's newest commit.`, to));
+  const again = (pullRequest.attempts ?? []).filter((each) => each.head === head).map(({ workflow, count }) => node(`ran ${workflow}`, "return", workflow, `ran ${String(count)} times`, `GitHub ran the same run of “${workflow}” ${String(count)} times at the pull request's newest commit.`, to));
   if (state === "merged") {
     const since = workItem.sinceMerge?.commits ? counted(workItem.sinceMerge.commits, "commit") : null;
     return [...again, node("pull-request", "finished", "Merged", since === null ? null : `${since} since`, `${named} merged on GitHub.${since === null ? "" : ` The branch holds ${since} the merge does not.`}`, to)];

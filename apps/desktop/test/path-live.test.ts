@@ -13,7 +13,7 @@ import { withLineStates } from "../src/shared/line-state";
 import { type LiveNode, pathLive } from "../src/shared/path-live";
 import { type Chain, CHAIN_STAGE_KINDS, type ChainStage, type Inspection } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
-import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
+import type { CommentEvent, PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { WorkPath } from "../src/shared/protocol-path";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -87,7 +87,11 @@ describe("the end of a work item's path", () => {
   it("says that a stage waits for the machine as the line does, and that a chain stands between two steps", () => {
     const running = { chain: chain("running", { stages: [stage("build", 2)] }) };
     expect(now(running, { turn: "Waiting for the machine (2 ahead)" })).toEqual(["working / Building / phase 2, waiting for the machine (2 ahead)"]);
-    expect(whole(running, { turn: "Waiting for the machine (2 ahead)" })).toBe("The crafter is building phase 2 of the plan. Waiting for the machine (2 ahead).");
+    expect(whole(running, { turn: "Waiting for the machine (2 ahead)" })).toBe("Building phase 2: waiting for the machine (2 ahead).");
+    // Neither the tests nor a session that waits has begun, so the line claims neither.
+    const waiting = (kind: ChainStage["kind"], more: Partial<ChainStage> = {}) => whole({ chain: chain("running", { stages: [stage(kind, 2, more)] }) }, { turn: "Waiting for the machine" });
+    expect([waiting("gate"), waiting("gate", { gate: { command: "pnpm run app", exitCode: null, output: false, check: "app" } }), waiting("round")]).toEqual(["Testing: waiting for the machine.", "Testing with the check “app”: waiting for the machine.", "Reviewing: waiting for the machine."]);
+    expect(whole({ paneStage: { kind: "gate", round: 1, since: NOW } }, { turn: "Waiting for disk space" })).toBe("Testing: waiting for disk space. It runs in a pane of this work.");
     const between = { chain: chain("running", { stages: [stage("build", 1, { state: "finished" })] }) };
     expect([now(between), whole(between)]).toEqual([["working / Between two steps"], "The chain says this."]);
   });
@@ -130,6 +134,37 @@ describe("the end of a work item's path", () => {
     expect(now(waits({ issue: 7, says: "x", person: true }), { workItems: [{ ...searching, repoId: 5 }] })).toEqual(["waiting / Waits for / #7"]);
     expect(now(waits())).toEqual(["no-agent / Waits for / other work"]);
     expect(now({ chain: chain("running", { stages: [stage("build", 1)] }) }, { workItems: [searching] })).toEqual(["working / Building / phase 1"]);
+  });
+
+  it("names the issue alone where no work item, or more than one, is the work the build waits for (S19)", () => {
+    const issue = { number: 7, title: "x", url: "https://github.com/o/r/issues/7" };
+    const base = "origin/release/next";
+    const waits = (waited: NonNullable<Chain["waitsFor"]>[number]): Partial<WorkItem> => ({ issue, baseBranch: base, chain: chain("rested", { waits: "prerequisites", waitsFor: [waited] }) });
+    const [first, second] = [{ ...SEARCH, issue, baseBranch: base }, { ...SEARCH, id: 3, title: "Speed up search, again", issue, baseBranch: "release/next", chain: chain("running", { stages: [stage("build", 1)] }) }];
+    // Two work items are made from the issue, and either one's merge ends the wait.
+    const either = read(waits({ issue: 7, says: "#7 has not merged", workItems: [2, 3] }), { workItems: [first, second] }).nodes;
+    expect([either.map(words), either[0]?.to]).toEqual([["no-agent / Waits for / #7"], null]);
+    // One of the two can end it.
+    expect(now(waits({ issue: 7, says: "#7 has not merged", workItems: [3] }), { workItems: [first, second] })).toEqual(["no-agent / Waits for / “Speed up search, again”"]);
+    const person = waits({ issue: 7, says: "Owlery holds no work item for #7", person: true });
+    expect(now(person, { workItems: [first, second] })).toEqual(["waiting / Waits for / #7"]);
+    // The only one is built on another base, where its merge ends no wait here.
+    expect(now(person, { workItems: [{ ...second, baseBranch: "origin/main" }] })).toEqual(["waiting / Waits for / #7"]);
+    // The work item that waits was made from the same issue, and is not what it waits for.
+    expect(now(person)).toEqual(["waiting / Waits for / #7"]);
+    expect(now(person, { workItems: [{ ...first, chain: chain("stopped") }] })).toEqual(["waiting / Waits for / “Speed up search”"]);
+  });
+
+  it("keeps the capital of a name that opens what the line says, and of no other word", () => {
+    const needs = (more: Partial<PullRequest>): string | undefined => now({ pullRequest: { ...PULL, ...more } }).at(-1)?.replace("waiting / Needs you / ", "");
+    const every: Record<PersonHold, true> = { call: true, base: true, read: true, record: true, reversal: true, step: true, into: true, draft: true, local: true, method: true, folder: true, branch: true, head: true, several: true, body: true, start: true, check: true, queue: true, commit: true, route: true, unread: true };
+    const holds = (Object.keys(every) as PersonHold[]).map((personHold) => needs({ personHold, held: "x" }) ?? "");
+    expect(holds.filter((says) => /^[A-Z]/u.test(says) && !/^(?:GitHub|Owlery)\b/u.test(says))).toEqual([]);
+    expect(needs({ personHold: "call", held: "x" })).toBe("GitHub did not merge the pull request");
+    expect(needs({ personHold: "body", held: "x" })).toBe("Owlery cannot write the inspection into the pull request's body");
+    expect(needs({ personHold: "read", held: "x" })).toBe("a heavy decision waits for your read before the merge");
+    const wrote = (author: string | null): string | undefined => needs({ comments: [{ ...WROTE, author }] });
+    expect([wrote("Dana"), wrote("No"), wrote(null)]).toEqual(["Dana wrote on the pull request", "No wrote on the pull request", "a deleted account wrote on the pull request"]);
   });
 
   it("is the usage limit with the time the work goes on, and nothing of it once the chain runs again (S19)", () => {
@@ -180,6 +215,7 @@ describe("the end of a work item's path", () => {
     expect(open({ state: "merged", checks: "passed", list: [check("test", "passed")], listCount: 1, attempts })).toEqual(["return / check / ran 3 times", "return / package / ran 2 times", "finished / Merged"]);
     expect(open({ state: "closed", attempts })).toEqual(["finished / Pull request / closed"]);
     expect(now({ pullRequest: { ...PULL, state: "merged" }, sinceMerge: { commits: 2 } })).toEqual(["finished / Merged / 2 commits since"]);
+    expect(read({ pullRequest: { ...PULL, attempts } }).nodes[1]?.whole).toBe("GitHub ran the same run of “check” 3 times at the pull request's newest commit.");
     expect(read({ pullRequest: { ...PULL, attempts, checks: "passed" } }).nodes.map(({ to }) => to)).toEqual(Array.from({ length: 4 }, () => ({ url: URL })));
   });
 
