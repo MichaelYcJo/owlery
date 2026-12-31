@@ -284,7 +284,7 @@ export function pathStrip(): PathStrip {
       view = inView ?? null;
       if (another) {
         ({ held, choice } = kept.get(shown.id) ?? { held: null, choice: FEWEST });
-        // Under no key it has, the path stands and `ask` reads it again.
+        // No list gives an empty key, so the kept path stands and `ask` reads it again.
         if (held !== null && shown.branchHead === undefined) held = { ...held, key: "" };
         keep();
       }

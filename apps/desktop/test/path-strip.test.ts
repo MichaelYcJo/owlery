@@ -286,10 +286,13 @@ describe("the path of a work item under its approval line, in the built app", ()
         return value(`[${card}.hidden, document.querySelectorAll("dialog[open]").length]`);
       };
       expect(await press(1)).toEqual([true, 0]);
-      // Nor does the second press of a double press, which the person made before they saw the button. A press of its own does.
+      // Nor does the second press of a double press, which the person made before they saw the button. The keyboard's press does, and so does a press of its own, and a double press after that.
       expect(await press(2)).toEqual([true, 0]);
-      expect(await press(1)).toEqual([true, 1]);
-      await value(`document.querySelector("dialog[open]").close()`);
+      const opened = `(() => { const open = [...document.querySelectorAll("dialog[open]")]; open.forEach((each) => each.close()); return open.length; })()`;
+      await value(`document.querySelector("#view-detail [data-heavy] button").click()`);
+      expect(await value(opened)).toBe(1);
+      expect([await press(1), await value(opened)]).toEqual([[true, 1], 1]);
+      expect([await press(2), await value(opened)]).toEqual([[true, 1], 1]);
       await app.until(`(${act}, window.__late.sent.some(({ type }) => type === "decisionsRead"))`, "the read of the decision in sight again");
     } finally {
       await inFront(true);
