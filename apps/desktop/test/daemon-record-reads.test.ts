@@ -415,7 +415,7 @@ describe("what a work item's records say of its chain", () => {
     return git(worktree, "rev-parse", "HEAD").trim();
   };
 
-  it("says Framed at the framer's place once a commit of the branch holds the frame and not before, under a routing that names the framer and one that names none, reads it in the process of git that lists the rounds, and says it still where the frame is then edited or the directory renamed, and not of another work item's frame that came with the base (S14 of #590)", async () => {
+  it("says Framed at the framer's place once a commit of the branch holds the frame and not before, under a routing that names the framer and one that names none, reads it in no process of git of its own but from the list of the records at the head, and says it still where the frame is then edited or the directory renamed, and not of another work item's frame that came with the base (S14 of #590)", async () => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), ASKED);
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const read = async (id = a.id) => framer(await listsRead(c), id);
@@ -430,7 +430,9 @@ describe("what a work item's records say of its chain", () => {
     const head = commit(a.worktree, "docs: frame the work item", "agentory");
     const watched = watchedGit(made.base);
     expect(await read()).toEqual([true, "Framed"]);
-    expect(watched.noted().filter((line) => line.includes("/frame/design.md"))).toEqual([`ls-tree -z --name-only ${head} -- agentory/threads/1-item/trail/rounds/ agentory/threads/1-item/frame/design.md`]);
+    // The daemon asks for the list in the worktree, and in the repository's folder too.
+    const list = `ls-tree -r -t -z ${head} -- agentory/`;
+    expect(new Set(watched.noted().filter((line) => line.includes("/frame/design.md") || line.includes(`${head} -- agentory/`)))).toEqual(new Set([list]));
     watched.stop();
     put(directory, "frame/design.md", "");
     expect(await read()).toEqual([true, "Framed"]);
@@ -475,11 +477,13 @@ describe("what a work item's records say of its chain", () => {
     const refusal = join(made.base, "refuses");
     writeFileSync(refusal, "");
     mkdirSync(join(made.base, "refusing-bin"));
-    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && [ "$1" = ls-tree ] && case "$*" in *"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && case "$*" in "ls-tree -r -t "*|"ls-tree "*"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${join(made.base, "refusing-bin")}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
     });
+    // The daemon has listed the head's records already where they are kept, so git refuses the list of a head it has not read, and the read of the frame alone that follows a refused list.
+    git(a.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
     const directory = withDirectory(a);
     put(directory, "frame/design.md", "# Design\n");
     expect(framer(await listsRead(c), a.id)).toEqual([true, "Framed"]);
