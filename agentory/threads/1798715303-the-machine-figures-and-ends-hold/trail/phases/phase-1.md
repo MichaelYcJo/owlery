@@ -25,6 +25,7 @@
 - At `1e8056aa8`: `process-list`, `leftover-ends`, `gate-leftovers`, `scratch-folders`, `held-daemon-guards`, `ready-setup-run`, `ready-setup-run-pty`, `held-stop`, `held-daemon`, `chain-handover-cut`, `daemon-stop-hangs`, `held-daemon-app`, `chain-command-real-signals`, `reader-rows`, `citations`: 202 passed.
 - At `1c1802d49`: `process-list`, `heavy-run-memory`, `reader-rows`, `citations`, `file-sizes`, `tests-reading`: 57 passed. `node scripts/documents-check.mjs` exited 0, and `node apps/desktop/scripts/case-candidates.mjs --new 8dd512e1b` printed no line.
 - `pnpm run typecheck` in `apps/desktop` at the sources of `1c1802d49`, but for the comment that opens `test/process-list.test.ts`.
+- `ead1fe4b5` changes one comment of `daemon-chain-start.ts` after these runs. `citations` and `file-sizes` ran once more on it.
 
 **Seen red.** The five cases that drive a caller through its own entry, S1's among them, were seen red against the sources of the frame's commit:
 
