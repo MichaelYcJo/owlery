@@ -101,9 +101,9 @@ describe("a person's stop of a chain that waits for the work its build is built 
 
   it("is judged behind the hold's turn that found the chain at rest and waits for a word being written in the worktree, so no start follows a stop (S11)", async () => {
     const { c, made, worktree, stop, word, daemon, started } = await waiting(cleanups);
-    const held = heldGit(cleanups, made.base, `case "$*" in *" ${head(worktree)}:${PLAN}") false;; "show "*":${PLAN}") true;; *) false;; esac`);
+    const held = heldGit(cleanups, made.base, `case "$*" in "ls-tree -r -t -z ${head(worktree)} "*) false;; "ls-tree -r -t -z "*) true;; *) false;; esac`);
     expect(await word([7, 8])).toMatchObject({ type: "done" });
-    await until(() => (held.waiting() ? true : undefined), "the hold's read of the plan after the word, held");
+    await until(() => (held.waiting() ? true : undefined), "the read of the records at the word's commit, held");
     let written = (): void => {};
     const writing = new Promise<void>((resolve) => (written = resolve));
     let waits = false;

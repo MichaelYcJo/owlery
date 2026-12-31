@@ -410,7 +410,7 @@ describe("the inspection after a restart of the daemon", () => {
       git(made.repo, "worktree", "add", "--quiet", a.worktree, branchOf(a));
     };
     commitInspection(a.worktree, { workItem: "1795396354-cleared-work", branch: branchOf(a), base: a.baseCommit });
-    await readWhile('case "$*" in *inspection.md*) true ;; *) false ;; esac', () => rmSync(a.worktree, { recursive: true }));
+    await readWhile('[ "$1 $2 $3" = "ls-tree -r -t" ]', () => rmSync(a.worktree, { recursive: true }));
     back();
     expect(await state()).toBe("cleared");
 
