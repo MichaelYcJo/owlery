@@ -13,7 +13,7 @@
 import type { ChildProcess } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { childrenOf } from "../src/daemon/daemon-children";
 import { readProcesses } from "../src/daemon/gate-leftovers";
 import { readMachine } from "../src/daemon/machine";
@@ -76,13 +76,19 @@ describe("a run of `/bin/ps`", () => {
   });
 });
 
-describe("a reader of the processes where macOS refuses `/bin/ps`", () => {
-  it("says that a run's leftovers were not read, and why (S1)", async () => {
+describe("a reader of the processes", () => {
+  it("says that a run's leftovers were not read, and why, where macOS refuses `/bin/ps` (S1)", async () => {
     psStandsIn(cleanups, () => REFUSED);
     for (const environments of [false, true]) expect(await readProcesses(environments)).toEqual({ unread: "`/bin/ps` did not start, since macOS refuses it, as it does inside a sandbox: spawn EPERM" });
   });
 
-  it("has no list of what a process started, and none either where the list is empty, cut or does not come (S2, S3)", async () => {
+  it("reads the processes where the person's locale prints a date in another language", async () => {
+    vi.stubEnv("LC_ALL", "ko_KR.UTF-8");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    for (const environments of [false, true]) expect(await readProcesses(environments)).toEqual({ processes: expect.any(Array) });
+  });
+
+  it("has no list of what a process started, where macOS refuses `/bin/ps`, and none either where the list is empty, cut or does not come (S2, S3)", async () => {
     // This process's own id as the parent: a reader that took the list for whole would give an empty one.
     for (const answers of [REFUSED, ":", "echo '    1     0     1 Ss   /sbin/launchd'", "exec sleep 30"]) {
       const asked = psStandsIn(cleanups, () => answers);
@@ -93,7 +99,7 @@ describe("a reader of the processes where macOS refuses `/bin/ps`", () => {
     expect(await childrenOf(process.pid, PS_LIMIT_MS)).not.toBeNull();
   });
 
-  it("measures no memory of an agent (S2)", async () => {
+  it("measures no memory of an agent where macOS refuses `/bin/ps` (S2)", async () => {
     expect([...(await readMachine({}).memoryOf([process.pid])).keys()]).toEqual([process.pid]);
     psStandsIn(cleanups, () => REFUSED);
     expect(await readMachine({}).memoryOf([process.pid])).toEqual(new Map());
