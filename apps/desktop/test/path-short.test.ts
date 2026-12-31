@@ -2,7 +2,8 @@
 // The nodes the path is drawn as (`src/shared/path-short.ts`, #724's
 // `frame/design.md` H3): every step, and the short form of a path of more
 // than twelve, which keeps the plan, the newest steps, each inspection that
-// did not clear and each change of the plan, and joins what stands between.
+// did not clear and each change of the plan, and joins what stands between
+// under a note that names the open questions and the failed runs in it.
 import { describe, expect, it } from "vitest";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import { type PathNode, everyNode, isLong, rangesOf, shortNodes } from "../src/shared/path-short";
@@ -18,6 +19,9 @@ const inspection = (outcome: "cleared" | "withheld" | "undecided"): PathStep => 
 const plan = (count: number): PathStep => ({ kind: "plan", record, phases: count });
 const changed = (round: number): PathStep => ({ kind: "plan-changed", record, round });
 const question = (asks: string): PathStep => ({ kind: "question", record, asks, answer: "Yes", fallback: null, others: [] });
+const OPEN: PathStep = { ...question("Open?"), answer: null } as PathStep;
+const FAILED = testsStep({ outcome: "failed" });
+const AS_BASE = testsStep({ outcome: "failed", onBase: true });
 const ROUTE: PathStep = { kind: "route", record, label: "Whole Owl Chain" };
 const path = (steps: PathStep[], more: Partial<WorkPath> = {}): WorkPath => ({ head: "", steps, earlier: [], unplaced: [], unread: [], phases: [], unverified: null, buildAfter: null, order: [], orderInWords: 0, ...more });
 /** The nodes as they read, each joined one after a mark. */
@@ -105,6 +109,30 @@ describe("the short form", () => {
   it("takes the words of the last step where no review stands among those it joins", () => {
     const given = path([plan(1), TESTS, inspection("cleared"), changed(1), ...phases(5), ...[1, 2, 3, 4, 5, 6].map((number) => review(number))]);
     expect(drawn(shortNodes(given)).slice(0, 3)).toEqual(["Plan: 1 phase", "▣ Inspection: cleared", "Plan changed: after review 1"]);
+  });
+
+  it("names in a group's note the questions nobody answered and the runs that failed, and neither an answered question nor a run that failed as the base does", () => {
+    const after = [11, 12, 13, 14, 15, 16].map((number) => review(number));
+    const shown = (...between: PathStep[]): string[] => drawn(shortNodes(path([plan(4), ...phases(4), ...between, changed(1), ...after]))).slice(1, -7);
+    expect(shown(OPEN, question("Two?"), review(1, 7), review(2))).toEqual(["▣ Phases 1–4: 1 question open", "▣ Reviews 1–2: 7 problems"]);
+    expect(shown(OPEN, OPEN, review(1), FAILED, AS_BASE)).toEqual(["▣ Phases 1–4: 2 questions open", "▣ Review 1: no problem, 1 run failed"]);
+    expect(shown(review(1, 1), AS_BASE, FAILED, FAILED)).toEqual(["▣ Phases 1–4", "▣ Review 1: 1 problem, 2 runs failed"]);
+    // Where no phase stands among them, a question joins the reviews.
+    expect(shown(changed(1), OPEN, review(1, 7), FAILED).at(-1)).toBe("▣ Review 1: 7 problems, 1 question open, 1 run failed");
+  });
+
+  it("counts the last step once where a group takes its words from it", () => {
+    const after = [1, 2, 3, 4, 5, 6].map((number) => review(number));
+    const shown = (...between: PathStep[]): string | undefined => drawn(shortNodes(path([plan(1), ...between, changed(1), ...phases(5), ...after])))[1];
+    expect(shown(FAILED, FAILED)).toBe("▣ Tests: 2 runs failed");
+    expect(shown(FAILED, OPEN)).toBe("▣ Open?: 1 question open, 1 run failed");
+    expect(shown(FAILED, TESTS)).toBe("▣ Tests: passed, 1 run failed");
+  });
+
+  it("names them in the oldest steps, in the part that merged and in the steps of no known order too", () => {
+    const parts = Array.from({ length: 9 }, (_, at) => [phase(at + 1), inspection("withheld")]).flat();
+    const given = path([plan(9), OPEN, ...parts.slice(0, 2), FAILED, ...parts.slice(2)], { earlier: [phase(1), OPEN], unplaced: [FAILED, FAILED] });
+    expect(drawn(shortNodes(given)).filter((node) => node.startsWith("▣"))).toEqual(["▣ Earlier part: merged, 1 question open", expect.stringMatching(/^▣ Earlier steps: \d+ steps, 1 question open, 1 run failed$/u), "▣ Order unknown: 2 steps, 2 runs failed"]);
   });
 
   it("makes one node of the oldest where more than fourteen are left, and holds each step once", () => {

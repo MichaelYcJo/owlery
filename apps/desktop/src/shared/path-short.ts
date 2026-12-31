@@ -1,14 +1,18 @@
 // The nodes the path is drawn as (`protocol-path.ts#WorkPath`), every step of
 // it or, for a long one, its short form, which keeps to about five rows of the
-// window's right column. The strip under the approval line, the pull request's
-// body and a release's board take their nodes from here.
+// window's right column. The strip in a work item's view and in the previews
+// of the lists takes its nodes from here.
 //
 // The short form keeps what a person asks about: the plan, the newest steps,
 // each inspection that did not clear and each change of the plan. What stands
-// between two kept steps becomes at most two nodes, the phases and the reviews
-// with what came with them, and a node of more than one step says in its whole
-// line what each of them was.
-import { type StepWords, counted, inProse, stepWords } from "./path-words";
+// between two kept steps becomes at most two nodes: the phases with the
+// questions among them, and the reviews with the fixes, the runs of the tests,
+// the comments sent back and the inspections that cleared. A question joins
+// the reviews where no phase stands there. Where more than `NODES` are left,
+// the oldest after the plan become one, "Earlier steps", the kept ones among
+// them. The note of a group names the questions nobody answered and the runs
+// of the tests that failed in it, and its whole line says what each step was.
+import { type StepWords, counted, failedRun, inProse, stepWords } from "./path-words";
 import type { PathStep, WorkPath } from "./protocol-path";
 
 /** The steps a path shows before it takes its short form, the route left out of the count. */
@@ -49,11 +53,21 @@ export function rangesOf(numbers: readonly number[]): string {
   return runs.map(([from, to]) => (from === to ? String(from) : `${String(from)}–${String(to)}`)).join(", ");
 }
 
+const isOpen = (step: PathStep): boolean => step.kind === "question" && step.answer === null;
+const isFailed = (step: PathStep): boolean => step.kind === "tests" && failedRun(step);
+
+/** The note of a group: its own words, then how many of its questions nobody answered and how many of its runs of the tests failed, so no group hides one. */
+function noteOf(note: string | null, steps: readonly PathStep[]): string | null {
+  const [open, failed] = [steps.filter(isOpen).length, steps.filter(isFailed).length];
+  const says = [...(note === null ? [] : [note]), ...(open === 0 ? [] : [`${counted(open, "question")} open`]), ...(failed === 0 ? [] : [`${counted(failed, "run")} failed`])];
+  return says.length === 0 ? null : says.join(", ");
+}
+
 /** The node of steps the short form joins: a step alone as itself, and more than one under the words given. */
 function joined(steps: readonly PathStep[], keyword: string, note: string | null): PathNode[] {
   const [only, second] = steps;
   if (only === undefined) return [];
-  return second === undefined ? nodeOf(only) : [{ keyword, note, whole: wholeOf(steps), steps, group: "steps" }];
+  return second === undefined ? nodeOf(only) : [{ keyword, note: noteOf(note, steps), whole: wholeOf(steps), steps, group: "steps" }];
 }
 
 /** The node of phases joined with the questions among them, which its keyword leaves out: "Phases 1–4". */
@@ -62,12 +76,13 @@ function phasesNode(steps: readonly PathStep[]): PathNode[] {
   return joined(steps, `${numbers.length === 1 ? "Phase" : "Phases"} ${rangesOf(numbers)}`, null);
 }
 
-/** The node of reviews joined with the fixes, the runs of the tests and the comments sent back among them: "Reviews 1–8" with the sum of their problems. Steps with no review among them take the words of the last of them, which is where they left the work. */
+/** The node of reviews joined with the fixes, the runs of the tests and the comments sent back among them: "Reviews 1–8" with the sum of their problems. Steps with no review among them take the words of the last of them, which is where they left the work, and its note where `noteOf` does not count that step. */
 function reviewsNode(steps: readonly PathStep[]): PathNode[] {
   const reviews = steps.flatMap((step) => (step.kind === "review" ? [step] : []));
   if (reviews.length === 0) {
-    const last = steps.flatMap((step) => stepWords(step) ?? []).at(-1);
-    return last === undefined ? [] : joined(steps, last.keyword, last.note);
+    const last = steps.at(-1);
+    const words = last === undefined ? null : stepWords(last);
+    return last === undefined || words === null ? [] : joined(steps, words.keyword, isOpen(last) || isFailed(last) ? null : words.note);
   }
   const problems = reviews.reduce((sum, { problems }) => sum + problems.length, 0);
   return joined(steps, `${reviews.length === 1 ? "Review" : "Reviews"} ${rangesOf(reviews.map(({ number }) => number))}`, problems === 0 ? "no problem" : counted(problems, "problem"));
@@ -82,10 +97,10 @@ function betweenNodes(steps: readonly PathStep[]): PathNode[] {
 }
 
 /** The node of the part of the work that merged before, whose steps have no order between two kinds, or none. */
-const earlierNode = ({ earlier }: WorkPath): PathNode[] => (earlier.length === 0 ? [] : [{ keyword: "Earlier part", note: "merged", whole: `An earlier part of this work merged. The records do not say in which order its steps of different kinds stood to each other. ${wholeOf(earlier)}`, steps: earlier, group: "earlier" }]);
+const earlierNode = ({ earlier }: WorkPath): PathNode[] => (earlier.length === 0 ? [] : [{ keyword: "Earlier part", note: noteOf("merged", earlier), whole: `An earlier part of this work merged. The records do not say in which order its steps of different kinds stood to each other. ${wholeOf(earlier)}`, steps: earlier, group: "earlier" }]);
 
 /** The node of the steps whose order is not known, or none. */
-const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length === 0 ? [] : [{ keyword: "Order unknown", note: counted(unplaced.length, "step"), whole: `Owlery does not know when these steps happened, since it found no commit of this branch for them. ${wholeOf(unplaced)}`, steps: unplaced, group: "unplaced" }]);
+const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length === 0 ? [] : [{ keyword: "Order unknown", note: noteOf(counted(unplaced.length, "step"), unplaced), whole: `Owlery does not know when these steps happened, since it found no commit of this branch for them. ${wholeOf(unplaced)}`, steps: unplaced, group: "unplaced" }]);
 
 /** The frame's table of questions, whose rows stand where git first shows them. */
 const FRAME_TABLE = "frame/questions.md";
@@ -149,5 +164,5 @@ function earlierSteps(steps: readonly PathStep[]): PathNode {
   const numbers = (kind: "phase" | "review"): string => rangesOf(steps.flatMap((step) => (step.kind === kind ? [step.number] : [])));
   const [phases, reviews] = [numbers("phase"), numbers("review")];
   const held = [...(phases === "" ? [] : [`phases ${phases}`]), ...(reviews === "" ? [] : [`reviews ${reviews}`])];
-  return { keyword: "Earlier steps", note: counted(steps.length, "step"), whole: `The oldest ${counted(steps.length, "step")} after the plan${held.length === 0 ? "" : `, with ${inProse(held)}`}. ${wholeOf(steps)}`, steps, group: "steps" };
+  return { keyword: "Earlier steps", note: noteOf(counted(steps.length, "step"), steps), whole: `The oldest ${counted(steps.length, "step")} after the plan${held.length === 0 ? "" : `, with ${inProse(held)}`}. ${wholeOf(steps)}`, steps, group: "steps" };
 }
