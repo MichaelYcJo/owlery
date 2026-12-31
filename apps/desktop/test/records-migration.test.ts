@@ -238,7 +238,7 @@ describe("the move of the records from the earlier form", () => {
     // A guarantee with a heading below its newest verdict would be an inspection no reader takes (S41 of #2237).
     write(repo, "seal/threads/1-x/guarantee.md", `${GUARANTEE}\n## Notes\n`);
     commitAll(repo, "docs: note the guarantee");
-    expect((await planMigration(repo, VERSION)).blocked).toContain("`seal/threads/1-x/guarantee.md`: its blocks would read otherwise in AICD's form than in the earlier one, at line 21: `## Notes` stands below the newest verdict that reads");
+    expect((await planMigration(repo, VERSION)).blocked).toContain("`seal/threads/1-x/guarantee.md`: its blocks would read otherwise in AICD's form than in the earlier one, at line 23: `## Notes` stands below the newest verdict that reads");
     // The sentence of a refusal names the earlier form's own opener, `seal`, and not the one the reader writes now.
     write(repo, "seal/threads/1-x/trail/gate.md", `# Broad gate: 1-x\n\n${F}seal\n${F}\n`);
     commitAll(repo, "chore: an empty block of the earlier form");

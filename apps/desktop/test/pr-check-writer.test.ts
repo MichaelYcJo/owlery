@@ -139,7 +139,7 @@ describe("a refusal of a line the check does not know", () => {
     write(made.repo, `${THREAD}/inspection.md`, `${text}\n## Run 2\n\n\`\`\`aicd \ntarget: ${made.gate} against main\nVerdict: withheld reason: a\n\`\`\`\n`);
     commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
     const ran = check(made, "ready");
-    expect(at(ran.output, "inspection.md").filter((line) => !line.includes("three backticks and a word"))).toEqual([expect.stringMatching(/^agentory\/threads\/1-x\/inspection\.md:\d+ {2}`## Run 2` stands below the newest verdict that reads, .* or delete it$/u)]);
+    expect(at(ran.output, "inspection.md").filter((line) => !line.includes("not read:"))).toEqual([expect.stringMatching(/^agentory\/threads\/1-x\/inspection\.md:\d+ {2}`## Run 2` stands below the newest verdict that reads, .* or delete it$/u)]);
     expect([ran.exit, SENTENCE.test(ran.output)]).toEqual([1, false]);
   });
 

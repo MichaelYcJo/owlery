@@ -118,17 +118,20 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     ]);
   });
 
+  const section = (run: number, is: string, over: string[], under: string[]): string => [`## Run ${String(run)}`, "", ...over, ...verdict(is), "", ...under, ""].join("\n");
   const PARTIES = { builtBy: ["s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain", inspector: "owl-chain" };
   it.each<[left: string, above: string[], below: string[]]>([
     ["a comment open below its verdict", [], ["<!-- a note"]],
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
-    const section = (run: number, is: string, over: string[], under: string[]): string => [`## Run ${String(run)}`, "", ...over, ...verdict(is), "", ...under, ""].join("\n");
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
-    for (const over of [["It ended --> here."], [`- ${F}\`md`, "  a"], ["<!-- a note -->"]]) {
-      const got = readInspection(inspectionText(first, "1-x", sectionOf(section(2, "cleared", over, []), { run: 2, target: TARGET }), PARTIES));
-      expect([got.verdicts.map(({ is }) => is), got.refusals], over.join("\n")).toEqual([["withheld", "cleared"], []]);
+    for (const [over, under] of [[["It ended --> here."], []], [[], ["It ended --> here."]], [[`- ${F}\`md`, "  a"], []]] as [string[], string[]][]) {
+      const got = readInspection(inspectionText(first, "1-x", sectionOf(section(2, "cleared", over, under), { run: 2, target: TARGET }), PARTIES));
+      expect([got.verdicts.map(({ is }) => is), got.refusals], [...over, ...under].join("\n")).toEqual([["withheld", "cleared"], []]);
     }
+  });
+
+  it("takes no section whose verdict stands inside HTML that shows its text as it is written, and names its line (S37)", () => {
     expect(() => sectionOf(section(1, "cleared", ["<pre>"], ["</pre>"]), { run: 1, target: TARGET })).toThrow(`line 4: ${inHtmlSays(3)}`);
   });
 

@@ -197,13 +197,13 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
       later(made, taken(2));
       expect(git(made.repo, "show", `HEAD:${RECORD}`)).toContain("state: taken\r\n");
     }],
-    ["a cleared verdict whose commit adds a step, below a section that left a comment open which its own prose would end (S39 of #2237)", held, (made) => {
+    ["a cleared verdict whose commit adds a step, below a section that left a comment open which the prose below its own verdict would end (S39 of #2237)", held, (made) => {
       const { repo, gate } = made;
       verdict(made, [], "withheld reason: the greeting has no end");
       write(repo, INSPECTION, `${textOf(repo, INSPECTION)}\n<!-- a note\n`);
       commitAll(repo, "docs: note the inspection");
       record(repo, step("inspector"));
-      write(repo, INSPECTION, swapped(inspectionWith(textOf(repo, INSPECTION), "1-x", 2, `${gate} against main`), "## Run 2\n", "## Run 2\n\nIt ended --> here.\n"));
+      write(repo, INSPECTION, `${inspectionWith(textOf(repo, INSPECTION), "1-x", 2, `${gate} against main`)}\nIt ended --> here.\n`);
       commitAll(repo, "chore: record the inspector's verdict");
     }],
     ["a mark on a side branch whose merge keeps the first parent's text", held, (made) => {

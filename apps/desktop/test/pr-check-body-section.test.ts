@@ -58,6 +58,17 @@ describe("the pull request check", () => {
     expect(named.output).toContain("agentory/threads/1-x:0  the pull request's body, line 16: not read: ````Iadd` opens a fence like an `aicd` block and is not one");
   });
 
+  it("passes a ready pull request whose newest verdict stands below a run that left a comment open, which the prose below that verdict would end: the verdict clears, its confirmations hold, and the body's section copies it (S39 of #2237)", async () => {
+    const made = await confirmedWork.copy(cleanups);
+    const file = "agentory/threads/1-x/inspection.md";
+    const text = readFileSync(join(made.repo, file), "utf8");
+    const at = text.indexOf("```iadd");
+    write(made.repo, file, `${text.slice(0, at)}${section(1, git(made.repo, "rev-parse", "HEAD").trim()).replace("Verdict: cleared", "Verdict: withheld reason: a")}\n<!-- a note\n\n## Run 2\n\n${text.slice(at)}\nIt ended --> here.\n`);
+    commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
+    const passed = await run(made, { body: bodySection(...made.block).join("\n") });
+    expect(passed.exit, passed.output).toBe(0);
+  });
+
   it("passes a ready pull request whose newest verdict names the base's commit beside its name, as the daemon writes it, and whose body copies that line (S6 of #1948)", async () => {
     const made = await reviewed();
     gated(made);
