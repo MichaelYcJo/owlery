@@ -218,6 +218,8 @@ describe("a git that gave no answer", () => {
     const commit = committed(repo, { [PLAN]: "The plan.\n" });
     const path = process.env.PATH;
     const { hung } = gitThat(cleanups, base, `[ "$1" = ${command} ]`, "hang");
+    // The list the text is found by is read before the short limit stands, which a slow machine's git could run past.
+    if (command === "cat-file") expect(await filesAt(repo, commit, `${ITEM}/frame`)).toEqual([PLAN]);
     setGitLimit(SHORT_LIMIT_MS);
     expect(await gave(fileReadAt(repo, commit, PLAN))).toEqual({ threw: notEnded(command) });
     setGitLimit();
