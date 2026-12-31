@@ -342,9 +342,9 @@ describe("the role bundle", () => {
     ])
       expect(skill, said).toContain(said);
     expect(skill).not.toContain("is read by a machine, so it has one shape");
-    // The rule by what the reader reads (round 1's and round 2's finding 1 of #1608, and H3 of #2104).
+    // The rule by what the reader reads (round 1's and round 2's finding 1 of #1608, H3 of #2104, and S37 of #2237).
     expect(skill).toContain("The reader reads each block wherever it stands in the file, and every other line as plain prose, from which it reads no row,");
-    expect(skill).toContain("A block the reader refuses for where it stands leaves the memo unread and keeps the directory, and the settle names the line and why: a block in a list item or inside a comment, one that another fence may be quoting, as any left open above it may, and any with no word left open below it, and one with no closing line. A fence outside every list that is never closed does the same where it hides no block.");
+    expect(skill).toContain("A block the reader refuses for where it stands leaves the memo unread and keeps the directory, and the settle names the line and why: a block in a list item, inside a comment or inside a `<pre>`, a `<script>`, a `<style>` or a `<textarea>`, one that another fence may be quoting, as any left open above it may, and any with no word left open below it, and one with no closing line. A fence outside every list that is never closed, and such HTML that never ends, does the same where it hides no block.");
     expect(skill).not.toContain("Write neither in a memo.");
     expect(skill).not.toContain("decides nothing on a line outside every block");
     expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");

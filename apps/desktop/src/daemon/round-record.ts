@@ -105,7 +105,7 @@ const skippedSays = (number: string): string =>
   `no finding ${number} is read, since its heading stands between two lines of tildes or of four or more backticks that read as a quotation, and the record numbers a finding above ${number} outside one: end each fence above the heading with as many marks as it opens with, or, for an example or a finding of another round, quote it behind \`>\``;
 
 /** The level of the ATX heading a line is, 1 to 6, or null where it is none, as `pr-check/lib/lines.py#heading_level` reads it. */
-function headingLevel(line: string): number | null {
+export function headingLevel(line: string): number | null {
   const indent = /^ */.exec(line)?.[0].length ?? 0;
   if (indent > 3) return null;
   const rest = line.slice(indent);

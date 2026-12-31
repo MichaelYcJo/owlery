@@ -17,13 +17,17 @@
 // where a line opens one and Markdown shows none too. One that names no work
 // stops nothing, and nor does a quotation: a block inside a comment that
 // closes, or inside a closed fence that is longer or of the other character.
+// But where the records' reader finds that a block may be the record's own
+// though Markdown shows none there (`record-lines.ts#RecordLines`), its refusal
+// stands: a block in a longer fence where a fence above was closed with another
+// length than its own, and one whose opener stands behind words.
 // A block of another kind is left to the readers of the plan's other parts.
 //
 // It reads no file and writes none: the caller reads the text.
 import { answerText } from "./chain/answer-blocks";
 import { gfmLines, stripped } from "./markdown-walk";
 import { rewritten } from "./decision-record-text";
-import { PREREQUISITES_BLOCK, field, read } from "./record-blocks";
+import { type BlocksRead, PREREQUISITES_BLOCK, field, read } from "./record-blocks";
 
 /** The key the block's one line opens with. */
 export const BUILD_AFTER = "build-after:";
@@ -49,10 +53,21 @@ export function planUnreadSays(path: string, unread: PrerequisitesUnread): strin
   return `${path} does not name the work its build waits for: ${unread.message}`;
 }
 
-/** The refusal of the first block of the text that names work the build waits for and that `read`, the lines of the openers of the blocks the plan's reader took, does not hold, or null where no such block stands. It says what to change in the words of `refused`, the reader's own for an opener it refused, by the opener's line, and else where a plan's block stands. A block that reads `none`, that names nothing, or that holds a placeholder between `<` and `>`, as a form does, names no work. */
-function passedBy(text: string, read: ReadonlySet<number>, refused: ReadonlyMap<number, string>): PrerequisitesUnread | null {
+/** The lines under an opener, up to the one that ends the block. */
+function linesUnder(lines: readonly string[], opener: number): string[] {
+  const under = lines.slice(opener);
+  const end = under.findIndex((line) => /^ {0,3}`{3,}[ \t]*$/u.test(line));
+  return end === -1 ? under : under.slice(0, end);
+}
+
+/** The refusal of the first block of the text that names work the build waits for and that `got`, what the plan's reader took, does not hold as read, or null where no such block stands. It says what to change in the reader's own words for an opener it refused, and else where a plan's block stands. A block that reads `none`, that names nothing, or that holds a placeholder between `<` and `>`, as a form does, names no work. */
+function passedBy(text: string, got: BlocksRead): PrerequisitesUnread | null {
+  const read = new Set(got.blocks.map(({ line }) => line));
+  const refused = new Map(got.refusals.map(({ line, why }) => [line, why]));
   const { blocks, openings } = answerText(text);
-  for (const { line, lines } of [...blocks, ...openings].sort((a, b) => a.line - b.line)) {
+  const all = gfmLines(text);
+  const mayBeOwn = got.refusals.flatMap(({ line, mayBeOwn }) => (mayBeOwn === true ? [{ line, lines: linesUnder(all, line) }] : []));
+  for (const { line, lines } of [...blocks, ...openings, ...mayBeOwn].sort((a, b) => a.line - b.line)) {
     const said = lines.join(" ").trim();
     if (read.has(line) || !MEANT.test(said)) continue;
     const names = said.replace(MEANT, "").trim();
@@ -81,7 +96,7 @@ export function readPrerequisites(text: string, own: number | null = null): numb
   if (refused !== undefined) throw new PrerequisitesUnread(refused.line, refused.why);
   const [block, second] = got.blocks;
   if (second !== undefined) throw new PrerequisitesUnread(second.line, `a second \`${BUILD_AFTER}\` block, where the plan holds one and the first stands at line ${String(block?.line ?? 0)}`);
-  const passed = passedBy(text, new Set(got.blocks.map(({ line }) => line)), new Map(got.refusals.map(({ line, why }) => [line, why])));
+  const passed = passedBy(text, got);
   if (passed !== null) throw passed;
   const named = block === undefined ? undefined : field(block, BUILD_AFTER);
   if (named === undefined || named.value === "none") return [];

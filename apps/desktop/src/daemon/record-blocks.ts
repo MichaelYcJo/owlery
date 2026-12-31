@@ -78,12 +78,13 @@ export interface Block {
   fields: Map<string, Field[]>;
 }
 
-/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, and `unplaced` says whether the block was refused for where it stands (`record-lines.ts`), its lines unread, or the refusal names a fence that never closes, whose line `block` is then. */
+/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, and `unplaced` says whether the block was refused for where it stands (`record-lines.ts`), its lines unread, or the refusal names a fence or HTML that never closes, or a line no block reads below (`inspection-runs.ts`), whose line `block` is then. `mayBeOwn` is `record-lines.ts#RecordLines`'s. */
 export interface Refusal {
   line: number;
   why: string;
   block: number;
   unplaced?: true;
+  mayBeOwn?: true;
 }
 
 /** A notice at its 1-based line: something named as not read, on which nothing is decided. */
@@ -821,17 +822,21 @@ export function blockOf(content: readonly string[], opener: number, kinds: reado
  * returned, and nothing is decided on a notice.
  */
 export function read(text: string, kinds: readonly Kind[]): BlocksRead {
-  const lines = gfmLines(text);
-  const placed = recordLines(lines);
+  return readLines(gfmLines(text), kinds);
+}
+
+/** `read` of the lines of a file, or of a part of one that stands below `above` of its lines: each line number is the file's. */
+export function readLines(lines: readonly string[], kinds: readonly Kind[], above = 0): BlocksRead {
+  const placed = recordLines(lines, undefined, above);
   const blocks: Block[] = [];
-  const refusals: Refusal[] = placed.refusals.map(({ index, why }) => ({ line: index + 1, why, block: index + 1, unplaced: true }));
+  const refusals: Refusal[] = placed.refusals.map(({ index, ...said }) => ({ line: above + index + 1, block: above + index + 1, unplaced: true, ...said }));
   for (const { first, last } of placed.blocks) {
-    const got = blockOf(lines.slice(first + 1, last), first + 1, kinds);
+    const got = blockOf(lines.slice(first + 1, last), above + first + 1, kinds);
     if ("why" in got) refusals.push(got);
     else blocks.push(got);
   }
   const notices = placed.notices.map((index) => ({
-    line: index + 1,
+    line: above + index + 1,
     why: `not read: \`${lines[index] ?? ""}\` opens a fence like an \`aicd\` block and is not one, so its lines are no fields; an \`aicd\` block opens with three backticks and \`aicd\` or \`iadd\` alone on the line`,
   }));
   refusals.sort((a, b) => a.line - b.line || (a.why < b.why ? -1 : a.why > b.why ? 1 : 0));

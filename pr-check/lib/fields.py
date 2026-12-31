@@ -474,20 +474,21 @@ def _key_of(line, keys):
     return next((k for k in keys if line == k or line.startswith(k + " ")), None)
 
 
-def _block(lines, first, last, kinds):
+def _block(lines, first, last, kinds, above):
     """`(Block, None)` for the block whose opener is FIRST and closer LAST,
-    or `(None, (line, why))` at its first refusal."""
+    or `(None, (line, why))` at its first refusal, each line by its number in
+    the file, of which ABOVE lines stand above LINES."""
     openers = _listed([kind.opener for kind in kinds], "or")
     if last == first + 1:
-        return None, (first + 1, EMPTY.format(openers=openers))
+        return None, (above + first + 1, EMPTY.format(openers=openers))
     head = lines[first + 1]
     kind = next((k for k in kinds if _key_of(head, [k.opener])), None)
     if kind is None:
-        return None, (first + 2, NO_KIND.format(line=head, openers=openers))
+        return None, (above + first + 2, NO_KIND.format(line=head, openers=openers))
     got = {}
     order = list(kind.keys)
     for index in range(first + 1, last):
-        line, number = lines[index], index + 1
+        line, number = lines[index], above + index + 1
         if not line.strip():
             return None, (number, BLANK)
         key = _key_of(line, kind.keys)
@@ -536,8 +537,8 @@ def _block(lines, first, last, kinds):
         got.setdefault(key, []).append(Field(value, number, match))
     for key, spec in kind.keys.items():
         if spec.many == ONE and key not in got:
-            return None, (first + 1, MISSING.format(kind=kind.name, key=key))
-    return Block(kind, first + 1, last + 1, got), None
+            return None, (above + first + 1, MISSING.format(kind=kind.name, key=key))
+    return Block(kind, above + first + 1, above + last + 1, got), None
 
 
 def read(text, kinds):
@@ -545,17 +546,22 @@ def read(text, kinds):
     KINDS: every block whose lines all parse, in order, each refusal and
     notice as `(line, why)`, in line order, and the lines of the refusals of
     a block for where it stands (`lib/record_lines.py`)."""
-    lines = blocks.gfm_lines(text or "")
-    placed = record_lines.record_lines(lines)
-    found, refusals = [], [(index + 1, why) for index, why in placed.refusals]
+    return read_lines(blocks.gfm_lines(text or ""), kinds)
+
+
+def read_lines(lines, kinds, above=0):
+    """`read` of the LINES of a file, or of a part of one that stands below
+    ABOVE of its lines: each line number is the file's."""
+    placed = record_lines.record_lines(lines, above)
+    found, refusals = [], [(above + index + 1, why) for index, why in placed.refusals]
     unplaced = {line for line, _why in refusals}
     for first, last in placed.blocks:
-        block, refused = _block(lines, first, last, kinds)
+        block, refused = _block(lines, first, last, kinds, above)
         if block is None:
             refusals.append(refused)
         else:
             found.append(block)
-    notices = [(n + 1, NEAR.format(line=lines[n])) for n in placed.notices]
+    notices = [(above + n + 1, NEAR.format(line=lines[n])) for n in placed.notices]
     return Read(found, sorted(refusals), notices, unplaced)
 
 

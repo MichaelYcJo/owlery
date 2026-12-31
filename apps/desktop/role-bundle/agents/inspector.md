@@ -299,8 +299,13 @@ stands, say what was asked.
    placeholder whole.
    Owlery takes the section from your answer's first line that opens
    with `## Run ` to the end of your answer, so no other line opens that
-   way before it and nothing follows the section. Where that heading is not
-   your run's, where the reader refuses a line, where the section holds no
+   way before it. The inspection is cut at each line that is `## Run <N>`
+   alone, so quote such a line behind `>` and in no fence. Below the verdict's
+   block stands no heading of the second level and no line that opens with
+   `Verdict:`, since either reads as a newer section whose verdict cannot be
+   read. Where that heading is not
+   your run's, where the reader refuses a line, where a second line of the
+   section is `## Run <N>` alone, where the section holds no
    verdict block or two, where the target line is not your prompt's, where
    a `confirms:` line names no finding of the last round record closed
    `fixed`, and where a `cleared` verdict holds no `confirms:` line for a

@@ -27,6 +27,10 @@ const inFence = (above: number): string =>
 const inOddFence = (at: number, odd: number): string =>
   `the block may be the record's own, since it stands in the longer fence that opens at line ${String(at)} and the fence at line ${String(odd)} has no other to pair with: close each fence with as many marks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
 
+const inHtml = (at: number): string =>
+  `the block may be an example, since the HTML that opens at line ${String(at)} shows its text as it is written and has not ended here: quote an example in a fence of four backticks that opens at the line's start and closes with four, and for the record's own block, end that HTML above it with its closing tag`;
+const HTML_NEVER_ENDS = "the HTML opened here shows its text as it is written and never ends, so a block written below it could not be read: end it with its closing tag, as `</pre>` ends `<pre>`, or delete it";
+
 /** A text by its lines, with the line of each block both readers return, and each refusal and notice by its line. */
 interface Placed {
   name: string;
@@ -36,14 +40,28 @@ interface Placed {
   notices?: number[];
 }
 
-/** S8: HTML above a block hides none. */
+/** S8: HTML above a block hides none, but for the kind whose text Markdown shows as it is written, where it has not ended (S37 of #2237). */
 const HTML: Placed[] = [
   { name: "a line of HTML", lines: ["<div>", "", ...FINDING], blocks: [3] },
   { name: "a placeholder left in place", lines: ["<what the finding costs>", ...FINDING], blocks: [2] },
   { name: "a closed <details> whose lines hold a blank one", lines: ["<details><summary>The run</summary>", "", "ok", "", "</details>", "", ...FINDING], blocks: [7] },
   { name: "a <div> left open between two blocks", lines: [...FINDING, "<div>", ...CLOSE], blocks: [1, 6] },
-  { name: "a <pre> and a <script> left open", lines: ["<pre>", "<script>", ...FINDING], blocks: [3] },
   { name: "a tag left open at a line's end", lines: ["prose <span", ...FINDING], blocks: [2] },
+  { name: "a <pre> that ends above the block, on its own line, on a later one and by another of the four's closing tag", lines: ["<pre>a</pre>", ...FINDING, "<PRE class=\"run\">", "a", "</pre>", ...CLOSE, "<style>", "</SCRIPT> a", ...CLOSE], blocks: [2, 9, 15] },
+  { name: "a tag that only starts as one of the four, one behind words, one behind four spaces and one in a fence, a comment and a quote", lines: ["<prefix>", "See <pre>", "    <pre>", F, "<pre>", F, "<!--", "<pre>", "-->", "> <pre>", ...FINDING], blocks: [11] },
+  { name: "a tag whose letters are no letters of ASCII", lines: ["<\u017fcript>", "<\u017ftyle>", ...FINDING], blocks: [3] },
+];
+
+/** S37 of #2237: a block in HTML whose text Markdown shows as it is written, and such HTML that never ends. */
+const RAW_HTML: Placed[] = [
+  { name: "a block between a <pre> and its closing tag, and one below it", lines: ["<pre>", ...FINDING, "</pre>", ...CLOSE], blocks: [7], refusals: [[2, inHtml(1)]] },
+  { name: "a block in each of the other three, in capitals, with an attribute, behind three spaces and left open at the tag's own line end", lines: ["<SCRIPT type=\"a\">", ...FINDING, "</SCRIPT>", "   <style>", ...FINDING, "</style>", "<textarea", ...FINDING, "></textarea>"], blocks: [], refusals: [[2, inHtml(1)], [8, inHtml(7)], [14, inHtml(13)]] },
+  { name: "blocks below a <pre> and a <script> left open, each refused for the one that opens first", lines: ["<pre>", "<script>", ...FINDING, ...CLOSE], blocks: [], refusals: [[3, inHtml(1)], [7, inHtml(1)]] },
+  { name: "a <pre> left open below every block", lines: [...FINDING, "", "<pre>", "a"], blocks: [1], refusals: [[6, HTML_NEVER_ENDS]] },
+  { name: "a <pre> left open in a record that holds no block", lines: ["<pre>"], blocks: [], refusals: [[1, HTML_NEVER_ENDS]] },
+  { name: "a closing tag that is not whole, which ends nothing", lines: ["<pre>", "</pre >", ...FINDING], blocks: [], refusals: [[3, inHtml(1)]] },
+  { name: "a fence and a comment in a <pre>, which open nothing", lines: ["<pre>", F, "<!--", "</pre>", ...FINDING], blocks: [5] },
+  { name: "a <pre> in a fence and in a comment, which opens nothing, above a fence in a <pre>", lines: ["~~~", "<pre>", "~~~", "<!-- a", "<pre>", "-->", ...FINDING, "<pre>", "~~~", "</pre>", ...CLOSE], blocks: [7, 14] },
 ];
 
 /** S9: a fence or a comment above a block, none of them a fence that Markdown still has open at the block. */
@@ -225,8 +243,12 @@ function bothRead(table: readonly Placed[]): void {
 }
 
 describe("where a block of a record stands", () => {
-  it("reads every block below a line of HTML, closed or left open, and refuses no line, in the daemon and in the pull request check (S8)", () => {
+  it("reads every block below a line of HTML, closed or left open, but where it shows its text as it is written, and refuses no line, in the daemon and in the pull request check (S8)", () => {
     bothRead(HTML);
+  });
+
+  it("refuses at its opener a block in a <pre>, a <script>, a <style> or a <textarea> that has not ended there, and at its own line one that never ends below every block, says what to change, and reads the blocks around it, in both (S37 of #2237)", () => {
+    bothRead(RAW_HTML);
   });
 
   it("reads every block at whose line Markdown has no fence open, below one that is quoted, in a list, indented or closed, or below a comment, and refuses no line, in both (S9)", () => {
@@ -242,7 +264,7 @@ describe("where a block of a record stands", () => {
   });
 
   it("passes by no opener with no word, whichever three of the lines the rule asks about stand around a finding, but where a longer fence that closes holds it, and both readers return the same (S9, S10, S11)", () => {
-    const pieces = [[F], [`${F}sh`], [`  ${F}`], [`- ${F}\`md`], [`${F}\``], [`${F}\`md`], ["~~~"], [`> ${F}aicd`], ["<!--"], ["-->"], ["<div>"], [`${F}aicd`], [`- ${F}aicd`], CLOSE];
+    const pieces = [[F], [`${F}sh`], [`  ${F}`], [`- ${F}\`md`], [`${F}\``], [`${F}\`md`], ["~~~"], [`> ${F}aicd`], ["<!--"], ["-->"], ["<div>"], ["<pre>"], ["</pre>"], [`${F}aicd`], [`- ${F}aicd`], CLOSE];
     const texts: string[][] = [];
     for (const first of pieces) for (const second of pieces) for (const third of pieces) texts.push([...first, ...second, ...FINDING, ...third], [...first, ...FINDING, ...second, ...third]);
     const check = checkReads(texts.map((lines) => lines.join("\n")));

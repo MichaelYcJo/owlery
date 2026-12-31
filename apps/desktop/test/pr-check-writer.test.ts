@@ -133,6 +133,16 @@ describe("a refusal of a line the check does not know", () => {
     expect(markdown).not.toMatch(SENTENCE);
   });
 
+  it("refuses a newer section of the inspection whose verdict's block is misspelt, at its heading's line and with no release after it, in place of the cleared verdict above it (S40 of #2237)", async () => {
+    const made = await cleared.copy(cleanups);
+    const text = readFileSync(join(made.repo, THREAD, "inspection.md"), "utf8");
+    write(made.repo, `${THREAD}/inspection.md`, `${text}\n## Run 2\n\n\`\`\`aicd \ntarget: ${made.gate} against main\nVerdict: withheld reason: a\n\`\`\`\n`);
+    commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
+    const ran = check(made, "ready");
+    expect(at(ran.output, "inspection.md").filter((line) => !line.includes("three backticks and a word"))).toEqual([expect.stringMatching(/^agentory\/threads\/1-x\/inspection\.md:\d+ {2}`## Run 2` stands below the newest verdict that reads, .* or delete it$/u)]);
+    expect([ran.exit, SENTENCE.test(ran.output)]).toEqual([1, false]);
+  });
+
   it("carries no release where a cleared work item's inspection lapsed and its gate's run is behind (V5)", async () => {
     const made = await cleared.copy(cleanups);
     write(made.repo, "x", "x, changed\n");

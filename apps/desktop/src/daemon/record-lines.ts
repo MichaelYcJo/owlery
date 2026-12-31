@@ -4,8 +4,11 @@
 //
 // - A block opens at a line that is an opener whole, and ends at the first
 //   line below that closes a fence of three backticks.
-// - Fences pair as Markdown pairs them (`fencesOf`), a list's end included. HTML
-//   and a comment that holds no block hide nothing.
+// - Fences pair as Markdown pairs them (`fencesOf`), a list's end included. A
+//   comment that holds no block hides nothing, and nor does HTML, but for the
+//   kind whose text Markdown shows as it is written: `<pre>`, `<script>`,
+//   `<style>` and `<textarea>`, up to the line that holds the closing tag of
+//   one of the four, or to the text's end where none does. No fence opens in it.
 // - A quotation gives nothing and refuses nothing: a fence of four or more
 //   backticks, or of tildes, that stands in no list and closes below, and a
 //   line behind `>`. Where a line in that fence pairs with none, where the
@@ -14,16 +17,17 @@
 //   length than its own, and each block in it is refused, since it may be the
 //   record's own.
 // - Every other block that stands in a fence is refused at its opener, whether
-//   the fence closes or not. So is a block inside a comment, one that never
-//   closes, and an opener with something before it on its line. A finding lost
+//   the fence closes or not. So is a block inside a comment or in such HTML,
+//   one that never closes, and an opener with something before it on its line. A finding lost
 //   with no word, or an example taken for a close, costs more than a record
 //   that is refused.
 // - A block that Markdown shows is refused too where a fence may have been
 //   opened wrongly or ended too early above it: above a bare fence that never
 //   closes, which may be that fence's end, and where a list's end alone parts
 //   it from a fence whose closing line stands below it.
-// - A fence in no list that never closes is refused at its own line where
-//   nothing else is refused, since Owlery writes blocks below what stands.
+// - A fence in no list that never closes, and such HTML that never ends, are
+//   refused at their own line where nothing else is refused, since Owlery
+//   writes blocks below what stands.
 // - Two longer fences that hold a block with nothing odd about them are a
 //   quotation, though a writer may have left both open: the text says
 //   nothing of it (`round-record.ts#skippedFindings` asks one thing more of
@@ -47,6 +51,9 @@ export const OPENERS_READ: readonly string[] = ["```iadd", "```aicd"];
 const BLOCK_CLOSER = /^ {0,3}`{3,}[ \t]*$/u;
 /** A fence's run and its info string, once the line's marks are taken off. */
 const RUN = /^(?<run>`{3,}|~{3,})(?<info>.*)$/su;
+/** The line that opens HTML whose text Markdown shows as it is written, and a line that ends it, by the closing tag of any of the four. No other letter of Unicode stands for one of a tag's, so neither takes the flag `u`, which would fold some. */
+const RAW_OPENER = /^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i;
+const RAW_CLOSER = /<\/(?:pre|script|style|textarea)>/i;
 /** A line that reads as a block's field, below an opener that stands behind something. */
 const FIELD_LOOKING = /^[A-Za-z][A-Za-z-]*:(?: |$)/u;
 
@@ -60,8 +67,8 @@ export interface PlacedBlock {
 export interface RecordLines {
   /** Each block that is the record's own, in the file's order. */
   blocks: PlacedBlock[];
-  /** Each opener refused for where it stands, or the one fence refused because it never closes, by its 0-based line, in no order. */
-  refusals: { index: number; why: string }[];
+  /** Each opener refused for where it stands, or the one fence or HTML refused because it never closes, by its 0-based line, in no order. `mayBeOwn` stands on one that Markdown shows as no block and that may be the record's own: one in a quotation that may be none (`oddOf`), and one behind words on its line. */
+  refusals: { index: number; why: string; mayBeOwn?: true }[];
   /** The 0-based line of each fence whose word is an opener's and whose line is no opener. */
   notices: number[];
   /** Each quotation that holds a block's opener, by the lines of its fence, in the file's order. */
@@ -75,6 +82,9 @@ export interface RecordLines {
 export const NO_CLOSER = "the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
 export const MISPLACED = "something stands before the opener of a block on this line: write each line of a block at the line's start, and quote an example in a fence of four backticks that opens at the line's start";
 export const inCommentSays = (comment: number): string => `the block may be commented out, since an HTML comment opens at line ${String(comment)} and ends below this line: delete the comment, or end it above the block`;
+export const inHtmlSays = (html: number): string =>
+  `the block may be an example, since the HTML that opens at line ${String(html)} shows its text as it is written and has not ended here: quote an example in a fence of four backticks that opens at the line's start and closes with four, and for the record's own block, end that HTML above it with its closing tag`;
+export const HTML_NEVER_ENDS = "the HTML opened here shows its text as it is written and never ends, so a block written below it could not be read: end it with its closing tag, as `</pre>` ends `<pre>`, or delete it";
 export const NEVER_CLOSES = "the fence opened here never closes, so a block written below it could not be read: close it with as many marks as it opens with, or delete it";
 export const mayBeExampleSays = (below: number): string =>
   `the block may be an example, since the fence at line ${String(below)} never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line ${String(below)} or close it`;
@@ -125,8 +135,9 @@ interface Fence extends PlacedBlock {
 
 /**
  * The fences of a text as Markdown has them, each block among them, and the
- * comments that open at a line's start outside every fence, each by its first
- * line with its last, where `commentEnd` gives one below. A fence ends at the
+ * comments and the HTML that open at a line's start outside every fence, each
+ * by its first line with its last, where `hiddenTo` gives one. No fence opens
+ * in either. A fence ends at the
  * first bare run of its character below it that is as long, and one in a list
  * also above the first line indented less than its item, so a closing line at
  * the line's start opens a fence of its own there. Where that line opens a
@@ -135,9 +146,9 @@ interface Fence extends PlacedBlock {
  * at each line indented less than its text, where Markdown goes on with it in
  * a paragraph that is wrapped so.
  */
-function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean, commentEnd: (index: number) => number | undefined): { fences: Fence[]; comments: Map<number, number> } {
+function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean, hiddenTo: (index: number) => number | undefined): { fences: Fence[]; hidden: Map<number, number> } {
   const fences: Fence[] = [];
-  const comments = new Map<number, number>();
+  const hidden = new Map<number, number>();
   /** Whether the next fence line below the block opened at a line closes the fence a run opened. */
   const closedBelow = (opener: Run, block: number): boolean => {
     let at = block + 1;
@@ -168,9 +179,9 @@ function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opens
       }
       continue;
     }
-    const last = commentEnd(index);
+    const last = hiddenTo(index);
     if (last !== undefined) {
-      comments.set(index, last);
+      hidden.set(index, last);
       index = last;
       continue;
     }
@@ -183,21 +194,25 @@ function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opens
     open = { first: index, last: lines.length, run, listed: base > 0, ended };
     fences.push(open);
   }
-  return { fences, comments };
+  return { fences, hidden };
 }
 
-/** Where the blocks of a record stand among its lines, each without its line end, with `openers` as the lines that open one. */
-export function recordLines(lines: readonly string[], openers: readonly string[] = OPENERS_READ): RecordLines {
+/** Where the blocks of a record stand among its lines, each without its line end, with `openers` as the lines that open one. Where the lines are a part of a file, `above` of its lines stand above them, and what a refusal says names a line by its place in the file. */
+export function recordLines(lines: readonly string[], openers: readonly string[] = OPENERS_READ, above = 0): RecordLines {
   const count = lines.length;
   const words = openers.map((opener) => opener.slice(FENCE.length));
   const opensBlock = (index: number): boolean => openers.includes(lines[index] ?? "");
   const runs = lines.map(runOf);
-  // For each line, the first line from it on that opens a block, and the first that ends a comment.
+  /** A line's 1-based number in the file. */
+  const numberOf = (index: number): number => above + index + 1;
+  // For each line, the first line from it on that opens a block, the first that ends a comment, and the first that ends HTML shown as it is written.
   const nextOpener: number[] = new Array<number>(count + 1).fill(count);
   const nextEnd: number[] = new Array<number>(count + 1).fill(count);
+  const nextRawEnd: number[] = new Array<number>(count + 1).fill(count);
   for (let index = count - 1; index >= 0; index -= 1) {
     nextOpener[index] = opensBlock(index) ? index : (nextOpener[index + 1] ?? count);
     nextEnd[index] = lines[index]?.includes(COMMENT_CLOSER) === true ? index : (nextEnd[index + 1] ?? count);
+    nextRawEnd[index] = RAW_CLOSER.test(lines[index] ?? "") ? index : (nextRawEnd[index + 1] ?? count);
   }
 
   const blocks: PlacedBlock[] = [];
@@ -222,7 +237,12 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   /** Whether the first word of the run's info string is an opener's, in any case of its letters. */
   const isWord = (run: Run): boolean => words.includes((stripped(run.info).split(SPACES)[0] ?? "").toLowerCase());
 
-  const { fences, comments } = fencesOf(lines, runs, opensBlock, (index) => (leftStripped(lines[index] ?? "").startsWith(COMMENT_OPENER) && (nextEnd[index] ?? count) < count ? nextEnd[index] : undefined));
+  const opensHtml = (index: number): boolean => RAW_OPENER.test(lines[index] ?? "");
+  // A comment left open hides nothing, and HTML left open hides all below it.
+  const { fences, hidden } = fencesOf(lines, runs, opensBlock, (index) => {
+    if (opensHtml(index)) return nextRawEnd[index];
+    return leftStripped(lines[index] ?? "").startsWith(COMMENT_OPENER) && (nextEnd[index] ?? count) < count ? nextEnd[index] : undefined;
+  });
   const opensAt = new Map(fences.map((fence) => [fence.first, fence]));
   /** The fence that never closes, a block apart, which is refused by itself. */
   const never = fences.find(({ first, last }) => last === count && !opensBlock(first));
@@ -245,12 +265,12 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     return alone.find((at) => !opensBlock(at)) ?? never?.first;
   };
 
-  // The last comment above, and the last fence above that never closes or holds a block it does not quote.
-  let comment = { first: -1, last: -1 };
+  // The last comment or HTML above, and the last fence above that never closes or holds a block it does not quote.
+  let hides = { first: -1, last: -1 };
   let within: Fence | null = null;
   for (let index = 0; index < count; index += 1) {
     const run = runs[index] ?? null;
-    const inComment = index < comment.last;
+    const inside = index < hides.last;
     if (opensBlock(index)) {
       const stop = nextOpener[index + 1] ?? count;
       let last = index + 1;
@@ -259,21 +279,21 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
       const fence = within !== null && index <= within.last ? within : null;
       const why =
         last >= stop ? NO_CLOSER
-        : inComment ? inCommentSays(comment.first + 1)
-        : fence !== null ? inFenceSays(fence.first + 1)
-        : ends ? mayBeExampleSays(never.first + 1)
+        : inside ? (opensHtml(hides.first) ? inHtmlSays : inCommentSays)(numberOf(hides.first))
+        : fence !== null ? inFenceSays(numberOf(fence.first))
+        : ends ? mayBeExampleSays(numberOf(never.first))
         : null;
       if (why !== null) refusals.push({ index, why });
       else blocks.push({ first: index, last });
       if (last < stop) index = last;
       continue;
     }
-    const commentLast = comments.get(index);
-    if (commentLast !== undefined) comment = { first: index, last: commentLast };
-    if (misplaced(index, inComment) && (run === null || isShort(run))) {
-      refusals.push({ index, why: MISPLACED });
+    const hiddenLast = hidden.get(index);
+    if (hiddenLast !== undefined) hides = { first: index, last: hiddenLast };
+    if (misplaced(index, inside) && (run === null || isShort(run))) {
+      refusals.push({ index, why: MISPLACED, ...(run === null && !inside ? { mayBeOwn: true } : {}) });
       opened.push(index);
-    } else if (run !== null && isWord(run) && !inComment) notices.push(index);
+    } else if (run !== null && isWord(run) && !inside) notices.push(index);
     const fence = opensAt.get(index);
     if (fence === undefined) continue;
     const quotes = !isShort(fence.run) && !fence.listed;
@@ -282,22 +302,26 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
       within = fence;
       continue;
     }
-    for (let at = index; at <= fence.last; at += 1) {
-      shown[at] = "";
-      if (!quotes && at > index && misplaced(at, true)) refusals.push({ index: at, why: MISPLACED });
+    for (let line = index; line <= fence.last; line += 1) {
+      shown[line] = "";
+      if (!quotes && line > index && misplaced(line, true)) refusals.push({ index: line, why: MISPLACED });
     }
     if (holds) {
       quotations.push({ first: index, last: fence.last });
       const odd = oddOf(fence);
-      for (let at = nextOpener[index] ?? count; odd !== undefined && at < fence.last; at = nextOpener[at + 1] ?? count) {
-        refusals.push({ index: at, why: inOddFenceSays(index + 1, odd + 1) });
-        opened.push(at);
+      for (let line = nextOpener[index] ?? count; odd !== undefined && line < fence.last; line = nextOpener[line + 1] ?? count) {
+        refusals.push({ index: line, why: inOddFenceSays(numberOf(index), numberOf(odd)), mayBeOwn: true });
+        opened.push(line);
       }
     }
     index = fence.last;
   }
-  // Owlery writes blocks below what stands, a close or the next run's verdict among them, and each would be refused for this fence. One in a list ends at such a block.
-  if (never !== undefined && !never.listed && refusals.length === 0) refusals.push({ index: never.first, why: NEVER_CLOSES });
+  // Owlery writes blocks below what stands, a close or the next run's verdict among them, and each would be refused for this fence or this HTML. A fence in a list ends at such a block.
+  if (refusals.length === 0) {
+    const html = [...hidden].find(([, last]) => last === count)?.[0];
+    if (never !== undefined && !never.listed) refusals.push({ index: never.first, why: NEVER_CLOSES });
+    else if (html !== undefined) refusals.push({ index: html, why: HTML_NEVER_ENDS });
+  }
   return { blocks, refusals, notices, quotations, opened, shown };
 }
 

@@ -116,8 +116,8 @@ not judged (`carried_by`). The arms are eleven:
                 read names none and is printed
                 (`lib/config.py#test_runner`, `runner_at`)
   inspection    the last verdict block of `inspection.md`, the newest run of
-                the inspector, read through `lib/fields.py`, names a commit
-                HEAD descends from after which no path the pull request
+                the inspector, read run by run (`lib/inspection_runs.py`),
+                names a commit HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`
                 and each `pr.<lang>.md` directly in the work item's directory,
@@ -138,7 +138,8 @@ not judged (`carried_by`). The arms are eleven:
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
-                verdict block, or with a line the reader refuses, fails;
+                verdict block, or with a line the reader refuses, a newer
+                section that holds no verdict that reads among them, fails;
                 and where `Accepted inspectors` of the records root's
                 `config.json` stands at the commit `--baseline` names, never
                 at HEAD, the module the block's `inspector:` line names is
@@ -435,6 +436,8 @@ try:
     # `lib/record_lines.py`, which says where a record's blocks stand and
     # which of its lines hold its headings.
     RECORD_LINES = sibling.load(RECORD_LINES_READER)
+    # `lib/inspection_runs.py`, which reads an inspection run by run.
+    INSPECTION_RUNS = sibling.load("lib/inspection_runs.py")
     # `lib/gitcmd.py`, which builds every git command `git` runs and spells
     # a path as git does.
     GITCMD = sibling.load("lib/gitcmd.py")
@@ -936,9 +939,9 @@ def releases(root, item):
 
 def with_releases(root, item, text, kinds, problems):
     """PROBLEMS, `[(path, line, why)]` of the record TEXT holding KINDS, with
-    `releases` after each that stands where `lib/fields.py` refuses a line
+    `releases` after each that stands where the reader refuses a line
     inside a block, or a block for what it lacks."""
-    read = FIELDS.read(text or "", kinds)
+    read = read_of(text or "", kinds)
     inside = {line for line, _why in read.refusals} - read.unplaced
     return [
         (rel, line, f"{why}. {releases(root, item)}" if line in inside else why)
@@ -2065,7 +2068,7 @@ def confirmations(root, item):
     no such file or the file holds no verdict block the reader reads. What
     the reader refuses in it is the inspection arm's to name."""
     text = read_record(root, f"{item}/{INSPECTION_FILE}")
-    found = FIELDS.read(text, FIELDS.INSPECTION).blocks if text else []
+    found = INSPECTION_RUNS.read(text).blocks if text else []
     return FIELDS.lines(found[-1], FIELDS.CONFIRMS) if found else []
 
 
@@ -2302,10 +2305,10 @@ def inspection_original(text, rel, sha, config):
     commit` of the migration config at CONFIG: a newest block with no such
     line, at its opener, and one naming a commit that is not a prefix of SHA
     and of which SHA is not a prefix, at its line. An earlier block's line
-    stands for no later run. An inspection `lib/fields.py`
+    stands for no later run. An inspection the reader
     refuses, or one holding no verdict block, is the inspection arm's
     refusal, and none is added here."""
-    found = FIELDS.read(text, FIELDS.INSPECTION)
+    found = INSPECTION_RUNS.read(text)
     if found.refusals or not found.blocks:
         return []
     newest = found.blocks[-1]
@@ -2370,11 +2373,19 @@ NO_RUN_BLOCK = (
 )
 
 
+def read_of(text, kinds):
+    """`lib/fields.py#Read` of the record TEXT holding KINDS: an inspection
+    run by run (`lib/inspection_runs.py`), and any other record whole."""
+    if kinds is FIELDS.INSPECTION:
+        return INSPECTION_RUNS.read(text)
+    return FIELDS.read(text, kinds)
+
+
 def blocks_of(rel, text, kinds, notices=None):
     """`(blocks, problems)` of the record REL holding KINDS, read through
-    `lib/fields.py`: every block, and each line it refuses as
+    `read_of`: every block, and each line it refuses as
     `(rel, line, why)`. Each fence it names as not read goes to NOTICES."""
-    found = FIELDS.read(text, kinds)
+    found = read_of(text, kinds)
     if notices is not None:
         notices.extend((rel, line, why) for line, why in found.notices)
     return found.blocks, [(rel, line, why) for line, why in found.refusals]
@@ -2570,8 +2581,9 @@ INSPECTOR_BUILT = (
 
 def inspection(reader, root, item, base, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `inspection.md`: absent, a
-    line `lib/fields.py` refuses, a block nobody closed and one inside a
-    comment among them, no verdict block, or a newest block, the
+    line the reader refuses (`lib/inspection_runs.py`), a block nobody closed,
+    one inside a comment and a newer section that holds no verdict that reads
+    among them, no verdict block, or a newest block, the
     last, naming a commit HEAD does not hold, or one after which a path the
     pull request still changes against BASE, the check's baseline, moved at
     HEAD outside the closing records where a commit of the branch's own or a
@@ -2775,7 +2787,7 @@ SECTION_NO_RECORD = (
 
 def newest_verdict(root, item):
     """`(rel, block, lines)` of the newest verdict block of the work item's
-    `inspection.md` at HEAD, the last, read through `lib/fields.py`: the
+    `inspection.md` at HEAD, the last, read run by run: the
     record's path, the block, and its lines from its opening fence to its
     closing fence as the record holds them. None where git carries no such
     file, where the reader refuses a line of it, or where it holds no verdict
@@ -2784,7 +2796,7 @@ def newest_verdict(root, item):
     text = read_record(root, rel)
     if text is None:
         return None
-    found = FIELDS.read(text, FIELDS.INSPECTION)
+    found = INSPECTION_RUNS.read(text)
     if found.refusals or not found.blocks:
         return None
     block = found.blocks[-1]

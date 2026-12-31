@@ -23,6 +23,7 @@ import { MARKER, ROOT } from "../shared/protocol-repository";
 import { commitRunner, execGit } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
+import { readRuns } from "./inspection-runs";
 import { gfmLines } from "./markdown-walk";
 import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, read } from "./record-blocks";
 import { recordLines } from "./record-lines";
@@ -479,7 +480,8 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
     if (kinds !== null) {
       const earlier = readEarlier(before, kinds).got;
       for (const refusal of earlier.refusals) refused.push(`\`${path}:${String(refusal.line)}\`: ${refusal.why.replaceAll("`aicd`", "`seal`")}`);
-      const now = read(after ?? before, kinds.now);
+      // The moved inspection is read run by run from then on (`inspection-runs.ts`).
+      const now = (within.join("/") === EARLIER_INSPECTION ? readRuns : read)(after ?? before, kinds.now);
       const same = now.refusals.length === 0 && now.blocks.length === earlier.blocks.length && now.blocks.every((block, at) => block.line === earlier.blocks[at]?.line);
       if (earlier.refusals.length === 0 && !same) refused.push(`\`${path}\`: its blocks would read otherwise in AICD's form than in the earlier one, ${now.refusals[0] === undefined ? "since a fence the earlier form read as no block would open one" : `at line ${String(now.refusals[0].line)}: ${now.refusals[0].why}`}`);
     }

@@ -530,10 +530,12 @@ every other line as plain prose, from which it reads no row, so the heading
 `## Not verified` is where a person looks, and no spelling of a heading or
 a table hides a row or makes one. A block the reader refuses for where it
 stands leaves the memo unread and keeps the directory, and the settle
-names the line and why: a block in a list item or inside a comment, one that
+names the line and why: a block in a list item, inside a comment or inside a
+`<pre>`, a `<script>`, a `<style>` or a `<textarea>`, one that
 another fence may be quoting, as any left open above it may, and any with no
 word left open below it, and one with no closing line. A fence outside every
-list that is never closed does the same where it hides no block. So
+list that is never closed, and such HTML that never ends, does the same where
+it hides no block. So
 write each block at the line's start, and quote an example of one in a
 fence of four backticks that closes with four.
 The settle reads

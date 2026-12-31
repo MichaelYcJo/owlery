@@ -12,19 +12,24 @@ them: a block is read only where Markdown has no fence open at its line.
                 with none, where the fence opens at a line that may end one of
                 a list, or where a fence of the text never closes, each block
                 in it is refused, since it may be the record's own
-  prose         changes nothing of the blocks below it: HTML, a fence that
-                closes above them as Markdown pairs fences (`_fences`), a
-                comment that holds no block
+  prose         changes nothing of the blocks below it: a fence that closes
+                above them as Markdown pairs fences (`_fences`), a comment that
+                holds no block, and HTML, but for the kind whose text Markdown
+                shows as it is written: `<pre>`, `<script>`, `<style>` and
+                `<textarea>`, up to the line that holds the closing tag of one
+                of the four, or to the text's end where none does. No fence
+                opens in it
   refused       a block at its opener, with every other block read as before:
                 one that stands in any other fence, whether the fence closes or
-                not; one inside a comment; one that never closes; and one that
-                Markdown shows, where a fence may have been opened wrongly or
+                not; one inside a comment or such HTML; one that never closes;
+                and one that Markdown shows, where a fence may have been opened wrongly or
                 ended too early above it: above a bare fence that never closes,
                 which may be that fence's end, and where a list's end alone
                 parts it from a fence whose closing line stands below it. So is
                 an opener with something before it on its line, and, where
-                nothing else is refused, a fence in no list that never closes,
-                since Owlery writes blocks below what stands. A finding lost
+                nothing else is refused, a fence in no list that never closes
+                and such HTML that never ends, since Owlery writes blocks below
+                what stands. A finding lost
                 with no word, or an example taken for a close, costs more than a
                 record that is refused
 
@@ -77,6 +82,11 @@ BLOCK_CLOSER = re.compile(r" {0,3}`{3,}[ \t]*")
 RUN = re.compile(r"(?P<run>`{3,}|~{3,})(?P<info>.*)", re.S)
 # A list mark with the white space behind it.
 MARK = re.compile(r"[^ \t]+[ \t]*")
+# The line that opens HTML whose text Markdown shows as it is written, and a
+# line that ends it, by the closing tag of any of the four. No other letter of
+# Unicode stands for one of a tag's.
+RAW_OPENER = re.compile(r" {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|\Z)", re.I | re.A)
+RAW_CLOSER = re.compile(r"</(?:pre|script|style|textarea)>", re.I | re.A)
 # A line that reads as a block's field, below an opener that stands behind
 # something.
 FIELD_LOOKING = re.compile(r"[A-Za-z][A-Za-z-]*:(?: |\Z)")
@@ -94,6 +104,18 @@ IN_COMMENT = (
     "the block may be commented out, since an HTML comment opens at line "
     "{comment} and ends below this line: delete the comment, or end it above "
     "the block"
+)
+IN_HTML = (
+    "the block may be an example, since the HTML that opens at line {html} "
+    "shows its text as it is written and has not ended here: quote an example in "
+    "a fence of four backticks that opens at the line's start and closes with "
+    "four, and for the record's own block, end that HTML above it with its "
+    "closing tag"
+)
+HTML_NEVER_ENDS = (
+    "the HTML opened here shows its text as it is written and never ends, so a "
+    "block written below it could not be read: end it with its closing tag, as "
+    "`</pre>` ends `<pre>`, or delete it"
 )
 NEVER_CLOSES = (
     "the fence opened here never closes, so a block written below it could not "
@@ -125,8 +147,8 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # What a record's lines hold, each line by its 0-based index. `blocks` holds
 # `(first, last)`, the opener and the closer of each block that is the
 # record's own, in order; `refusals` `(index, why)` of each opener refused for
-# where it stands, or of the one fence refused because it never closes; `notices` each fence whose word is an opener's and whose
-# line is no opener; `quotations` `(first, last)`, the fence of each quotation
+# where it stands, or of the one fence or HTML refused because it never closes;
+# `notices` each fence whose word is an opener's and whose line is no opener; `quotations` `(first, last)`, the fence of each quotation
 # that holds an opener; and `shown` the lines with every quotation and every
 # closed fence of prose blanked, where a reader looks for headings. A block's
 # own lines stay in `shown`: none of them that reads as a field is a heading.
@@ -217,11 +239,11 @@ def _closed_below(lines, runs, opener, block):
     return at < count and _closes(runs[at], opener)
 
 
-def _fences(lines, runs, comment_end):
-    """`(fences, comments)`: the fences of LINES as Markdown has them by their
-    first line, each block among them, and the comments that open at a line's
-    start outside every fence, `{first: last}`, where COMMENT_END gives a last
-    line for the first.
+def _fences(lines, runs, hidden_to):
+    """`(fences, hidden)`: the fences of LINES as Markdown has them by their
+    first line, each block among them, and the comments and the HTML that open
+    at a line's start outside every fence, `{first: last}`, where HIDDEN_TO
+    gives a last line for the first. No fence opens in either.
 
     A fence holds its `first` and its `last` line, the count of LINES where it
     never closes, its `run`, whether it stands in an item of a list (`listed`),
@@ -236,7 +258,7 @@ def _fences(lines, runs, comment_end):
     close the fence, the fence may quote the block, and it ends at the block's
     opener. An item ends at each line indented less than its text, where
     Markdown goes on with it in a paragraph that is wrapped so."""
-    fences, comments = {}, {}
+    fences, hidden = {}, {}
     # How far the text of each list item that is open is indented, and the
     # fence that is open with its own item's indent.
     items, fence, base = [0], None, 0
@@ -257,9 +279,9 @@ def _fences(lines, runs, comment_end):
                 fence.last = index
                 fence = None
             continue
-        last = comment_end(index)
+        last = hidden_to(index)
         if last is not None:
-            comments[index] = past = last
+            hidden[index] = past = last
             continue
         while indent < items[-1]:
             items.pop()
@@ -273,7 +295,7 @@ def _fences(lines, runs, comment_end):
                 first=index, last=len(lines), run=run, listed=base > 0, ended=ended
             )
             fences[index] = fence
-    return fences, comments
+    return fences, hidden
 
 
 def _odd_in(lines, runs, fence):
@@ -305,24 +327,31 @@ def _odd_in(lines, runs, fence):
     return next((n for n in alone if lines[n] not in OPENERS), None)
 
 
-def record_lines(lines):
-    """`RecordLines` of LINES, a record's, each without its line end."""
+def record_lines(lines, above=0):
+    """`RecordLines` of LINES, a record's, each without its line end. Where they
+    are a part of a file, ABOVE of its lines stand above them, and what a refusal
+    says names a line by its place in the file."""
     count = len(lines)
     runs = [_run_of(line) for line in lines]
-    # For each line, the first line from it on that opens a block, and the
-    # first that ends a comment.
+    # For each line, the first line from it on that opens a block, the first
+    # that ends a comment, and the first that ends HTML shown as it is written.
     next_opener, next_end = [count] * (count + 1), [count] * (count + 1)
+    next_raw_end = [count] * (count + 1)
     for index in range(count - 1, -1, -1):
         line = lines[index]
         next_opener[index] = index if line in OPENERS else next_opener[index + 1]
         next_end[index] = index if blocks.CLOSER in line else next_end[index + 1]
+        next_raw_end[index] = index if RAW_CLOSER.search(line) else next_raw_end[index + 1]
 
-    def comment_end(index):
+    def hidden_to(index):
+        # A comment left open hides nothing, and HTML left open hides all below.
+        if RAW_OPENER.match(lines[index]):
+            return next_raw_end[index]
         opens = lines[index].lstrip().startswith(blocks.OPENER)
         return next_end[index] if opens and next_end[index] < count else None
 
     placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
-    fences, comments = _fences(lines, runs, comment_end)
+    fences, hidden = _fences(lines, runs, hidden_to)
     # The fence that never closes, a block apart, which is refused by itself, and
     # whether it is bare, and may be the end of one that Markdown does not have
     # open there.
@@ -332,14 +361,14 @@ def record_lines(lines):
     )
     ends = never is not None and never.run.bare and not never.run.marked
 
-    # The last comment above, `(first, last)`, and the last fence above that
-    # never closes or holds a block it does not quote.
-    comment, within = (-1, -1), None
+    # The last comment or HTML above, `(first, last)`, and the last fence above
+    # that never closes or holds a block it does not quote.
+    hides, within = (-1, -1), None
     index = -1
     while index + 1 < count:
         index += 1
         line, run = lines[index], runs[index]
-        in_comment = index < comment[1]
+        inside = index < hides[1]
         if line in OPENERS:
             stop = next_opener[index + 1]
             last = next(
@@ -349,21 +378,23 @@ def record_lines(lines):
             if last is None:
                 refusals.append((index, NO_CLOSER))
                 continue
-            if in_comment:
-                refusals.append((index, IN_COMMENT.format(comment=comment[0] + 1)))
+            if inside and RAW_OPENER.match(lines[hides[0]]):
+                refusals.append((index, IN_HTML.format(html=above + hides[0] + 1)))
+            elif inside:
+                refusals.append((index, IN_COMMENT.format(comment=above + hides[0] + 1)))
             elif within is not None and index <= within.last:
-                refusals.append((index, IN_FENCE.format(above=within.first + 1)))
+                refusals.append((index, IN_FENCE.format(above=above + within.first + 1)))
             elif ends:
-                refusals.append((index, MAY_BE_EXAMPLE.format(below=never.first + 1)))
+                refusals.append((index, MAY_BE_EXAMPLE.format(below=above + never.first + 1)))
             else:
                 placed.append((index, last))
             index = last
             continue
-        if index in comments:
-            comment = (index, comments[index])
-        if (run is None or _is_short(run)) and _misplaced(lines, runs, index, in_comment):
+        if index in hidden:
+            hides = (index, hidden[index])
+        if (run is None or _is_short(run)) and _misplaced(lines, runs, index, inside):
             refusals.append((index, MISPLACED))
-        elif run is not None and _is_word(run) and not in_comment:
+        elif run is not None and _is_word(run) and not inside:
             notices.append(index)
         fence = fences.get(index)
         if fence is None:
@@ -384,14 +415,19 @@ def record_lines(lines):
                 odd = never.first
             at = next_opener[index]
             while odd is not None and at < fence.last:
-                refusals.append((at, IN_ODD_FENCE.format(fence=index + 1, odd=odd + 1)))
+                said = IN_ODD_FENCE.format(fence=above + index + 1, odd=above + odd + 1)
+                refusals.append((at, said))
                 at = next_opener[at + 1]
         index = fence.last
     # Owlery writes blocks below what stands, a close or the next run's verdict
-    # among them, and each would be refused for this fence. One in a list ends
-    # at such a block.
-    if never is not None and not never.listed and not refusals:
-        refusals.append((never.first, NEVER_CLOSES))
+    # among them, and each would be refused for this fence or this HTML. A fence
+    # in a list ends at such a block.
+    if not refusals:
+        html = next((first for first, last in hidden.items() if last == count), None)
+        if never is not None and not never.listed:
+            refusals.append((never.first, NEVER_CLOSES))
+        elif html is not None:
+            refusals.append((html, HTML_NEVER_ENDS))
     return RecordLines(placed, refusals, notices, quotations, shown)
 
 

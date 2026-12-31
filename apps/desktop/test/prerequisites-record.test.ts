@@ -7,7 +7,7 @@
 // P9 of #917).
 import { describe, expect, it } from "vitest";
 import { PrerequisitesUnread, readPrerequisites, withoutPrerequisites } from "../src/daemon/prerequisites-record";
-import { MISPLACED, NO_CLOSER, inFenceSays } from "../src/daemon/record-lines";
+import { MISPLACED, NO_CLOSER, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
 
 const F = "```";
 
@@ -51,11 +51,10 @@ describe("the block of a plan's prerequisites", () => {
     expect(readOf(plan("~~~", "~~~", "", block("build-after: #12")))).toEqual([12]);
   });
 
-  it("reads a block below a line of HTML, one that opens with a placeholder, inside a tag and under a block of another kind that never closes (S8, S9 of #2104)", () => {
+  it("reads a block below a line of HTML, one that opens with a placeholder, and under a block of another kind that never closes (S8, S9 of #2104)", () => {
     for (const lines of [
       ["<details>", "</details>", "", block("build-after: #3")],
       ["<the issue of each work item>", "", block("build-after: #3")],
-      ["<pre>", block("build-after: #3"), "</pre>"],
       [`${F}aicd`, "decision: 3 chosen", block("build-after: #3")],
     ])
       expect(readOf(plan(...lines)), lines.join("\n")).toEqual([3]);
@@ -76,6 +75,9 @@ describe("the block of a plan's prerequisites", () => {
     ["behind an opener with a word after it", 15, [`${F}aicd plan`, "build-after: #3", F], STANDS],
     ["in a fence that never closes", 15, [`${F}aicd`, "build-after: #3"], NO_CLOSER],
     ["below a fence of tildes that never closes", 16, ["~~~", block("build-after: #3")], inFenceSays(15)],
+    ["inside a <pre>, which shows it as it is written (S37 of #2237)", 16, ["<pre>", block("build-after: #3"), "</pre>"], inHtmlSays(15)],
+    ["in a longer fence that may be no quotation, below one closed with three backticks (S38 of #2237)", 19, [`${F}\`ts`, "a();", F, "", block("build-after: #3"), "", `${F}\`ts`, "b();", `${F}\``], inOddFenceSays(15, 23)],
+    ["behind words on its opener's line (S38 of #2237)", 15, [`It waits: ${F}aicd`, "build-after: #3", F], MISPLACED],
     ["indented as code", 15, ["    ```aicd", "    build-after: #3", "    ```"], MISPLACED],
     ["under a key in capitals", 15, [block("Build-After: #3")], STANDS],
     ["with a line that does not read", 17, ["- It waits:", "", "  ```aicd", "  build-after: 3, 4", "  ```"], MISPLACED],
@@ -96,6 +98,8 @@ describe("the block of a plan's prerequisites", () => {
       `- An example:\n\n  ${F}${F}\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ${F}${F}`,
       `- An example:\n\n  ~~~\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ~~~`,
       "A block of the plan reads `build-after: #3`, opened by ```aicd alone.",
+      // The same longer fence that may be no quotation, around a block that names no work (S38 of #2237).
+      `${F}\`ts\na();\n${F}\n${block("build-after: none")}\n${F}\`ts\nb();\n${F}\``,
     ]) {
       expect(readOf(plan(quiet)), quiet).toEqual([]);
       expect(readOf(plan(block("build-after: #4"), "", quiet)), quiet).toEqual([4]);

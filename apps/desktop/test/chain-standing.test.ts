@@ -200,6 +200,14 @@ describe("the inspection the head holds", () => {
     await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the block opened here has no closing line.*\\. ${MEND}$`, "u"));
     expect([git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), status(repo)]).toEqual([unread, []]);
   });
+
+  it("refuses a newer section whose verdict's block is misspelt, with its heading's line, in place of the cleared verdict above it (S40 of #2237)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n## Run 2\n\n```aicd \ntarget: 0123abc against main\nVerdict: withheld reason: a\n```\n");
+    commitAll(repo, "docs: note the inspection");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: \`## Run 2\` stands below the newest verdict that reads.*\\. ${MEND}$`, "u"));
+  });
 });
 
 /** A repository on the branch `BRANCH` whose one commit after `main` is the build, with the records root on `main`, built once for the file. */

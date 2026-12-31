@@ -1,0 +1,136 @@
+// layer: process
+// Where one run's section of a work item's `inspection.md` ends and the next
+// begins, and what the whole file then holds, by the one rule of the daemon
+// (`src/daemon/inspection-runs.ts`) and of the pull request check
+// (`pr-check/lib/inspection_runs.py`). Each text of a table below is handed to
+// both readers, which must return the same and what the table says. The two
+// sections of S39 are written by the daemon's own writer.
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspection-records";
+import { noVerdictSays, readRuns } from "../src/daemon/inspection-runs";
+import { HTML_NEVER_ENDS, NEVER_CLOSES, NO_CLOSER, inCommentSays, inHtmlSays } from "../src/daemon/record-lines";
+import { F, PR_CHECK_LIB } from "./record-texts";
+
+const TARGET = "0123abc0123abc0123abc0123abc0123abc01234 against main";
+const verdict = (is: string, opener = `${F}aicd`, closer = F): string[] => [opener, `target: ${TARGET}`, `Verdict: ${is}`, closer];
+const CLEARED = verdict("cleared");
+const WITHHELD = verdict("withheld reason: the greeting has no end");
+/** A first run's section, of six lines, whose verdict's block ends at line 6. */
+const FIRST = ["## Run 1", "", ...CLEARED];
+
+/** What a reader returned: the line and the end of each block, and each refusal and notice by its line. */
+interface Read {
+  blocks: [number, number][];
+  refusals: [number, string][];
+  notices: number[];
+}
+
+/** The check's answer for each text. `-B` keeps Python from writing its bytecode into `pr-check/`. */
+function checkReads(texts: string[]): Read[] {
+  const script = [
+    "import json, sys",
+    "sys.path.insert(0, sys.argv[1])",
+    "import inspection_runs",
+    "out = []",
+    "for text in json.loads(sys.stdin.buffer.read().decode('utf-8')):",
+    "    got = inspection_runs.read(text)",
+    "    out.append({'blocks': [[b.line, b.end] for b in got.blocks], 'refusals': [list(r) for r in got.refusals], 'notices': [n[0] for n in got.notices]})",
+    "json.dump(out, sys.stdout)",
+  ].join("\n");
+  const run = spawnSync("python3", ["-B", "-c", script, PR_CHECK_LIB], { input: JSON.stringify(texts), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+  if (run.error) throw run.error;
+  if (run.status !== 0) throw new Error(`python3 exited ${String(run.status)}: ${run.stderr}`);
+  return JSON.parse(run.stdout) as Read[];
+}
+
+function daemonReads(text: string): Read {
+  const got = readRuns(text);
+  return { blocks: got.blocks.map(({ line, end }) => [line, end]), refusals: got.refusals.map(({ line, why }) => [line, why]), notices: got.notices.map(({ line }) => line) };
+}
+
+type Row = [name: string, lines: string[], blocks: number[], refusals: [number, string][]];
+
+/** Holds each text of a table, with each line end a record's lines may have, against both readers. */
+function bothRead(table: readonly Row[]): void {
+  for (const end of ["\n", "\r\n"]) {
+    const texts = table.map(([, lines]) => `${lines.join(end)}${end}`);
+    const check = checkReads(texts);
+    for (const [index, [name, , blocks, refusals]] of table.entries()) {
+      const daemon = daemonReads(texts[index] ?? "");
+      expect({ blocks: daemon.blocks.map(([line]) => line), refusals: daemon.refusals }, name).toEqual({ blocks, refusals });
+      expect(check[index], name).toEqual(daemon);
+    }
+  }
+}
+
+describe("an inspection read run by run (H10 of #2237)", () => {
+  it("reads each section by itself, so a comment one leaves open, a fence it leaves open in a list and HTML it holds hide no verdict of the next, and a line is named by its place in the file, in the daemon and in the pull request check (S39)", () => {
+    bothRead([
+      ["a comment left open below a verdict, above a section that holds a comment's end", [...FIRST, "<!-- a note", "", "## Run 2", "", "It ended --> here.", ...WITHHELD], [3, 12], []],
+      ["a longer fence in a list left open above a verdict, and one like it in the next section", [...FIRST.slice(0, 2), `- ${F}\`md`, "  a", ...CLEARED, "", "## Run 2", "", `- ${F}\`md`, "  a", ...WITHHELD], [5, 14], []],
+      ["what stands above the first section, by itself", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [7], []],
+      ["a refusal in a later section", [...FIRST, "", "## Run 2", "", "<!--", ...WITHHELD, "-->"], [3], [[11, inCommentSays(10)]]],
+      ["a block with a line that does not read, in a later section", [...FIRST, "", "## Run 2", "", ...verdict("perhaps")], [3], [[12, "`Verdict: perhaps` does not read whole as `Verdict: <value>`: it is `Verdict: cleared`, `Verdict: withheld reason: <text>` or `Verdict: undecided question: <text>`"]]],
+      ["HTML and a fence left open below an earlier section's verdict", [...FIRST, "<pre>", "", "## Run 2", "", ...WITHHELD, "", "## Run 3", "", `${F}ts`, "", "## Run 4", "", ...CLEARED], [3, 11, 22], [[7, HTML_NEVER_ENDS], [18, NEVER_CLOSES]]],
+      ["an inspection with no line that is a run's heading alone, read as one part", ["# Inspection: 1-x", "", "<!--", "## Run 1 of the audit", ...CLEARED, "-->"], [], [[5, inCommentSays(3)]]],
+      ["a run's heading alone in a quotation, which cuts it", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[8, NEVER_CLOSES], [10, "the block may be an example, since the fence at line 14 never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line 14 or close it"]]],
+      ["headings that are no run's: a leading zero, a zero, a word after the number, white space at either end, a third level", [`- ${F}\`md`, "## Run 01", "## Run 0", "## Run 2 again", "## Run 2 ", " ## Run 2", "### Run 2", "<!--", ...CLEARED, "-->"], [], [[9, inCommentSays(8)]]],
+    ]);
+  });
+
+  const second = (...lines: string[]): string[] => [...FIRST, "", "## Run 2", "", ...lines];
+  it("refuses, at the first heading of the second level or line that opens with `Verdict:` below the newest verdict that reads, a newer section that holds no verdict that reads, and says how to open its block (S40, S41)", () => {
+    const at8 = (blocks: number[] = [3]): [number[], [number, string][]] => [blocks, [[8, noVerdictSays("## Run 2")]]];
+    const at7 = (line: string): [number[], [number, string][]] => [[3], [[7, noVerdictSays(line)]]];
+    bothRead([
+      ["an opener with a space after it", second(...verdict("withheld reason: a", `${F}aicd `)), ...at8()],
+      ["an opener in capitals", second(...verdict("withheld reason: a", `${F}AICD`)), ...at8()],
+      ["an opener of four backticks", second(...verdict("withheld reason: a", `${F}\`aicd`, `${F}\``)), ...at8()],
+      ["an opener of two backticks", second(...verdict("withheld reason: a", "``aicd", "``")), ...at8()],
+      ["an opener of another word", second(...verdict("withheld reason: a", `${F}acid`)), ...at8()],
+      ["a heading and no block", second("Nothing was read."), ...at8()],
+      ["a heading of other words", [...FIRST, "", " ## Notes"], [3], [[8, noVerdictSays("## Notes")]]],
+      ["a verdict's line under no heading", [...FIRST, "Verdict: withheld reason: a"], ...at7("Verdict: withheld reason: a")],
+      ["one in bold, in lower case", [...FIRST, "**verdict:** withheld"], ...at7("**verdict:** withheld")],
+      ["one in a list, in emphasis, with a space before its colon", [...FIRST, "  - _VERDICT_ : withheld"], ...at7("- _VERDICT_ : withheld")],
+      ["one behind a number", [...FIRST, "12) Verdict: withheld"], ...at7("12) Verdict: withheld")],
+      ["one in a fence that holds no block", [...FIRST, F, "Verdict: withheld", F], [3], [[8, noVerdictSays("Verdict: withheld")]]],
+      ["a section whose block is refused, whose refusal alone is given", second(`${F}aicd`, `target: ${TARGET}`, "", "Verdict: withheld"), [3], [[10, NO_CLOSER]]],
+    ]);
+  });
+
+  it("takes the newest verdict where nothing below it is a newer section's: headings of other levels, a verdict named in a sentence, behind a quote's mark or in a quotation that holds a block, and a section that ends with a verdict that reads (S40)", () => {
+    bothRead([
+      ["prose, and headings of the first and third level", [...FIRST, "# A", "### Notes", "The verdict: it holds.", "The verdict above stands.", "> Verdict: withheld", "`Verdict: withheld`", "1.Verdict: a", "Verdicts: a"], [3], []],
+      ["a quotation of a section that holds a block", [...FIRST, `${F}\`md`, "## Notes", ...WITHHELD, `${F}\``], [3], []],
+      ["a heading inside a fence", [...FIRST, F, "## Notes", F], [3], []],
+      ["a misspelt section above one that reads", [...second(...verdict("withheld reason: a", `${F}acid`)), "", "## Run 3", "", ...CLEARED], [3, 17], []],
+      ["no verdict that reads at all", ["## Run 1", "", "Verdict: cleared"], [], []],
+    ]);
+  });
+
+  const PARTIES = { builtBy: ["s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain", inspector: "owl-chain" };
+  it.each<[left: string, above: string[], below: string[]]>([
+    ["a comment open below its verdict", [], ["<!-- a note"]],
+    ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
+  ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
+    const section = (run: number, is: string, over: string[], under: string[]): string => [`## Run ${String(run)}`, "", ...over, ...verdict(is), "", ...under, ""].join("\n");
+    const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
+    for (const over of [["It ended --> here."], [`- ${F}\`md`, "  a"], ["<!-- a note -->"]]) {
+      const got = readInspection(inspectionText(first, "1-x", sectionOf(section(2, "cleared", over, []), { run: 2, target: TARGET }), PARTIES));
+      expect([got.verdicts.map(({ is }) => is), got.refusals], over.join("\n")).toEqual([["withheld", "cleared"], []]);
+    }
+    expect(() => sectionOf(section(1, "cleared", ["<pre>"], ["</pre>"]), { run: 1, target: TARGET })).toThrow(`line 4: ${inHtmlSays(3)}`);
+  });
+
+  it("takes no section that holds a second heading of a run, at which the inspection would be cut, in a quotation or a comment too, and names its line, nor one with a heading below its verdict", () => {
+    const given = { run: 2, target: TARGET };
+    const says = (line: number): string => `its section holds a second heading of a run, \`## Run 1\` at line ${String(line)}, and Owlery begins another run's section at each such line, in a quotation too: write something before it on its line, such as \`>\``;
+    expect(() => sectionOf(["## Run 2", `${F}\`md`, "## Run 1", `${F}\``, ...CLEARED].join("\n"), given)).toThrow(says(3));
+    expect(() => sectionOf(["## Run 2", ...CLEARED, "<!--", "## Run 1", "-->"].join("\n"), given)).toThrow(says(7));
+    const quoted = ["## Run 2", "> ## Run 1", ...CLEARED].join("\n");
+    expect(sectionOf(quoted, given)).toBe(quoted);
+    expect(() => sectionOf(["## Run 2", ...CLEARED, "## Notes"].join("\n"), given)).toThrow(`its section holds a line Owlery cannot read, line 6: ${noVerdictSays("## Notes")}`);
+  });
+});
