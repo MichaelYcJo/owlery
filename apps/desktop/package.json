@@ -11,7 +11,7 @@
     "start": "node build.mjs && electron .",
     "package": "node scripts/package.mjs",
     "package:verify": "node scripts/verify-package.mjs",
-    "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "test": "node scripts/test-in-electron.mjs --all",
     "test:unit": "node scripts/test-in-electron.mjs --project logic --project process --project daemon --project pty --all",
     "test:app": "node scripts/test-in-electron.mjs --project app --all",
