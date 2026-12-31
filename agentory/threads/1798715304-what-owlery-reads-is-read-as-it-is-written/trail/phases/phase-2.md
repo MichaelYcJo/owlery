@@ -12,6 +12,7 @@ The frame holds at HEAD. Its rule for a record's lines (`frame/design.md` *Data 
 - A comment that ends inside the block's own lines refuses the block, and a comment's opener counts behind any white space.
 - The headings the readers place findings by stand on the lines the same rule shows, so a finding and its block are never placed by two readings. A block that is refused spoils its own finding, and the others are read (S11).
 - A step the inspector leaves, or a decision Owlery adds, below a fence left open in `decisions.md` is refused, as the base refused it below one of three backticks.
+- A block above a bare fence that never closes is refused, though Markdown shows it, since that fence can be the end of one that was opened wrongly or ended too early above the block.
 - After a bare fence that makes a block a possible example, that fence can itself open the next one. With bare fences above, between and below two blocks, both are refused.
 - A refusal says whether the block was refused for where it stands (`unplaced`), which the readers of a prerequisite and of a release's own lines ask, and names the opener's line in each case.
 - A block that a move of the records brings to `aicd` has its opener's word moved also where the opener stands behind a list's mark or in a comment, so the reader refuses it under its new name and does not lose it.
