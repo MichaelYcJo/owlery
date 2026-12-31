@@ -426,17 +426,14 @@ describe("a run that waits", () => {
     await free(port);
   });
 
-  /** The line of the run of the case's own that holds a port. */
-  const holderLine = (name: string): string => `${JSON.stringify({ is: "suite-turn", pid: 4242, folder: APP_DIR, words: [name], since: 1 })}\n`;
-
   it("waits for the turn and for its slots while it can ask no holder, says so once, and names each holder once it can ask (#2223)", async () => {
     const port = await freePorts(2);
     const said: string[] = [];
     let used = true;
     const { connect, tries } = connecting(() => (used ? "EADDRNOTAVAIL" : undefined));
-    const turn = await occupy(port, (socket) => socket.write(holderLine("holder")));
+    const turn = await occupy(port, (socket) => socket.write(holdsSlot("holder")));
     // One run holds every slot, as one that measures does.
-    const slots = [await occupy(port + 1, (socket) => socket.write(holderLine("measures"))), await occupy(port + 2, (socket) => socket.write(holderLine("measures")))];
+    const slots = [await occupy(port + 1, (socket) => socket.write(holdsSlot("measures"))), await occupy(port + 2, (socket) => socket.write(holdsSlot("measures")))];
     const run = { held: -1 };
     const taking = takeSlots({ port, slots: 2, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, lineWaitMs: 100 }).then((taken) => {
       run.held = taken.held;
@@ -464,7 +461,7 @@ describe("a run that waits", () => {
   it("takes a slot that frees while it can ask no holder (#2223)", async () => {
     const port = await freePorts(1);
     const { connect, tries } = connecting(() => "EADDRNOTAVAIL");
-    const slot = await occupy(port + 1, (socket) => socket.write(holderLine("working")));
+    const slot = await occupy(port + 1, (socket) => socket.write(holdsSlot("working")));
     const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: () => {}, connect, readAgainMs: 50 });
     await until(() => (tries(port + 1) > 2 ? true : undefined));
     await slot.close();
@@ -478,13 +475,42 @@ describe("a run that waits", () => {
       const port = await freePorts(2);
       const said: string[] = [];
       const { connect } = connecting(() => "EPERM");
-      await occupy(port, (socket) => socket.write(holderLine("holder")));
-      await occupy(port + 1, (socket) => socket.write(holderLine("working")));
+      await occupy(port, (socket) => socket.write(holdsSlot("holder")));
+      await occupy(port + 1, (socket) => socket.write(holdsSlot("working")));
       const taken = await takeSlots({ port, slots: 2, asked, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, unaskedMs: 300 });
       cleanups.push(taken.release);
       const cannot = cannotAsk("run", port, "EPERM", 50, 300);
       expect([taken.held, said]).toEqual(asked === 1 ? [1, [cannot, expect.stringMatching(starts("run"))]] : [0, [cannot, `run starts without the machine's slots: port ${port + 1} is held, and who holds it could not be asked (EPERM).`]]);
     }
+  });
+
+  it("counts the time it cannot ask a holder anew where that holder answered in between (#2223)", async () => {
+    const port = await freePorts(1);
+    const said: string[] = [];
+    const sockets: Socket[] = [];
+    let used = true;
+    const { connect, tries } = connecting(() => (used ? "EADDRNOTAVAIL" : undefined));
+    const slot = await occupy(port + 1, (socket) => {
+      sockets.push(socket);
+      socket.write(holdsSlot("working"));
+    });
+    const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50 });
+    await until(() => (said.length > 0 ? true : undefined));
+    used = false;
+    await until(() => (said.length > 1 ? true : undefined));
+    // The run's connections to the holder end an hour later, while the holder keeps the slot and can be asked no more.
+    used = true;
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+    cleanups.push(() => vi.restoreAllMocks());
+    for (const socket of sockets) socket.destroy();
+    const asked = tries(port + 1);
+    await until(() => (tries(port + 1) > asked + 3 ? true : undefined));
+    expect(said).toEqual([cannotAsk("run", port + 1, "EADDRNOTAVAIL", 50, UNASKED_MS), expect.stringMatching(waitsForSlots("run", 1, "working", 1, 1))]);
+    await slot.close();
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(1);
   });
 
   it("tries at once again where the connection to the holder of the turn or of a slot is reset, as one that is ending gives (#2223)", async () => {
