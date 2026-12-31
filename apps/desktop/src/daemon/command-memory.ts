@@ -11,7 +11,7 @@ import { LOAD_EVERY_MS } from "./machine-turns";
 
 const FOOTPRINT = "/usr/bin/footprint";
 
-/** How long, in milliseconds, one reading may take. Over a run of the suite, 334 readings took 0.14 s at the median and 0.33 s at most, at loads of 16 to 34 on a Mac of ten cores. */
+/** How long, in milliseconds, one reading may take. Readings of runs of the suite took 0.1 to 0.7 s at loads of 16 to 34 on a Mac of ten cores. */
 const READING_LIMIT_MS = 10_000;
 
 /** How much a reading may print: a few lines for each process. */
