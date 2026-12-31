@@ -29,7 +29,7 @@ function stays(scroller: HTMLElement, part: HTMLElement, opening: boolean): { el
   return opening || scroller.scrollTop === 0 || next === null || next.getBoundingClientRect().top >= box.bottom ? null : { element: next, pointer: false };
 }
 
-/** Makes a change of `part`, a child of one of the column's sections, and scrolls the column so what the person reads or points at stands where it stood. A column that shows all it holds has nothing to scroll and moves. `opening` says that the change is the first one after the work item was put into the column. It answers whether what is held is what the pointer rests on. */
+/** Makes a change of `part`, a child of one of the column's sections, and scrolls the column so what the person reads or points at stands where it stood. A column that shows all it holds cannot scroll, so there what follows the part moves. `opening` says that the opening of the work item waited for the change. It answers whether what is held is what the pointer rests on. */
 export function keepColumn(scroller: HTMLElement, part: HTMLElement, opening: boolean, change: () => void): boolean {
   const held = scroller.contains(part) ? stays(scroller, part, opening) : null;
   const top = held?.element.getBoundingClientRect().top ?? 0;
