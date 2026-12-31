@@ -18,4 +18,4 @@ state: open
 
 ## Not done
 
-- Phase 1: whether GitHub may have merged a release's pull request on Owlery's call stays in the daemon's memory, as it did before. A removal after the daemon started again names the pull request as open where no read has answered since, and says how to publish from there. Keeping it in the store changes the form of `releases.json` for a case of minutes.
+- Phase 1: a daemon that started again knows of a merge an earlier one asked GitHub for by the release's stored sentence alone. Where no such sentence stands, since the earlier daemon ended during the call itself or a later read put another sentence in its place, the removal's answer says that the pull request stays on GitHub and how to publish the release, and not that GitHub may merge it by itself.

@@ -5,6 +5,7 @@
 // The daemon's acts on them stand in
 // `daemon-release-removal.test.ts`.
 import { describe, expect, it } from "vitest";
+import { LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
 import { ReleaseRemovals, leftSays, underWaySays } from "../src/daemon/release-removal";
 import { type Release, type ReleaseClose } from "../src/shared/protocol-release";
 
@@ -53,6 +54,19 @@ describe("what a removal says of a release it leaves", () => {
   it("names the commit to tag of one that merged, also where its merge was asked with no answer read", () => {
     const says = "Release 0.8.0 is merged into main, and Owlery does not tag it any more. To publish it, put the tag v0.8.0 on the commit abc and push the tag, unless it is there already.";
     expect([left("closing", { mergeCommit: "abc" }), left("closing", { mergeCommit: "abc" }, true)]).toEqual([says, says]);
+  });
+
+  it("says of one whose pull request was closed that it was, also where GitHub had taken Owlery's merge (H1)", () => {
+    const closed = left("closing", { liftedBy: "release", says: "The release's pull request #92 was closed without a merge." });
+    expect(closed).toBe(`Owlery does not merge or tag release 0.8.0 any more. Its pull request #92 into main was closed without a merge: ${URL}. To publish the release, reopen it and merge it there, and push the tag v0.8.0 on its merge commit.`);
+    expect(left("closing", { liftedBy: "release", says: "The release's pull request #92 was closed without a merge." }, true)).toBe(closed);
+  });
+
+  it("does not know whether GitHub merged one by the sentence an earlier daemon stored, as by the merge this one asked for (H1)", () => {
+    const unknown = left("closing", {}, true);
+    expect(unknown).toMatch(/^Owlery does not know whether GitHub merged release 0\.8\.0 into main\. Look at its pull request: /u);
+    expect([TOOK_SAYS, `${UNKNOWN_SAYS}, since its read after the merge failed.`].map((says) => left("closing", { says }))).toEqual([unknown, unknown]);
+    expect(left("closing", { says: LET_GO_SAYS })).toMatch(/^Owlery does not merge or tag release 0\.8\.0 any more\. Its pull request #92 into main stays on GitHub/u);
   });
 
   it("says of an opening one what stays, and of an open one with no pull request that its branch stays", () => {

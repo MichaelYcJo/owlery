@@ -16,6 +16,7 @@
 // What a removal's answer says of each release it leaves stands here too
 // (`leftSays`). The module starts no process and reads no store.
 import { type Release, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
+import { askedBefore } from "./merge-end";
 
 /** The write of a release that was not started, since what it was judged on stood no more. A read of a close it ends keeps nothing. */
 export class ReleaseLeft extends Error {}
@@ -32,15 +33,20 @@ export function underWaySays({ version, branch, defaultBranch }: Pick<Release, "
 /**
  * What a removal says of a release it leaves that has not closed, by what the
  * daemon last read of it, and what the person does to publish it or to stop
- * it. `mayMerge` says that Owlery asked GitHub for the release's merge and
- * that no read has said it is over.
+ * it. `mayMerge` says that this daemon asked GitHub for the release's merge
+ * and that no read has said it is over. The stored sentence of such a merge
+ * says so too of one an earlier daemon asked for
+ * (`merge-end.ts#askedBefore`). It may also be of a merge of the release's
+ * settle, so the answer does not say what Owlery asked. A pull request that
+ * was read closed merges no more, whatever was asked before.
  */
 export function leftSays({ version, branch, defaultBranch, state, close }: Pick<Release, "version" | "branch" | "defaultBranch" | "state" | "close">, mayMerge: boolean): string {
   const tag = releaseTag(version);
   const pull = close?.pullRequest ?? null;
   const merged = close?.mergeCommit ?? null;
   if (merged !== null) return `Release ${version} is merged into ${defaultBranch}, and Owlery does not tag it any more. To publish it, put the tag ${tag} on the commit ${merged} and push the tag, unless it is there already.`;
-  if (pull !== null && mayMerge) return `Owlery asked GitHub to merge release ${version} into ${defaultBranch} and does not know whether GitHub did. Look at its pull request: ${pull.url}. If it is merged, publish the release by pushing the tag ${tag} on its merge commit. If it is still open, GitHub may merge it later: close it there to stop that. Owlery does not tag the release any more.`;
+  if (pull !== null && close?.liftedBy === "release") return `Owlery does not merge or tag release ${version} any more. Its pull request #${String(pull.number)} into ${defaultBranch} was closed without a merge: ${pull.url}. To publish the release, reopen it and merge it there, and push the tag ${tag} on its merge commit.`;
+  if (pull !== null && (mayMerge || askedBefore(close?.says ?? ""))) return `Owlery does not know whether GitHub merged release ${version} into ${defaultBranch}. Look at its pull request: ${pull.url}. If it is merged, publish the release by pushing the tag ${tag} on its merge commit. If it is still open, GitHub may merge it later: close it there to stop that. Owlery does not tag the release any more.`;
   if (pull !== null) return `Owlery does not merge or tag release ${version} any more. Its pull request #${String(pull.number)} into ${defaultBranch} stays on GitHub: ${pull.url}. To publish the release, merge it there and push the tag ${tag} on its merge commit.`;
   if (state === "opening") return `Owlery does not go on opening release ${version}. What it has made for it so far stays on GitHub: look there for the branch ${branch} and the milestone "${releaseMilestoneTitle(version)}".`;
   return `Owlery does not settle or close release ${version} any more. Its branch ${branch} stays on GitHub, with any pull request that is open into it. To publish the release, merge the branch into ${defaultBranch} and push the tag ${tag} on the merge commit.`;

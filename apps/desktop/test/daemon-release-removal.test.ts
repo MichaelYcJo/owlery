@@ -67,6 +67,7 @@ const kept = (run: Run): boolean => run.d["parts"].store.repository(1) !== undef
 const REFUSED = (does: string): string => `Owlery is ${does} right now, which cannot be taken back, so nothing was removed. That takes seconds, or ten minutes at most where GitHub or your signing program does not answer. Press "Remove" again then.`;
 const NOT_MERGED = (number: number): string => `Owlery does not merge or tag release 0.8.0 any more. Its pull request #${String(number)} into main stays on GitHub: ${urlOf(number)}. To publish the release, merge it there and push the tag v0.8.0 on its merge commit.`;
 const NOT_CLOSED = "Owlery does not settle or close release 0.8.0 any more. Its branch release/next stays on GitHub, with any pull request that is open into it. To publish the release, merge the branch into main and push the tag v0.8.0 on the merge commit.";
+const UNKNOWN = `Owlery does not know whether GitHub merged release 0.8.0 into main. Look at its pull request: ${urlOf(91)}. If it is merged, publish the release by pushing the tag v0.8.0 on its merge commit. If it is still open, GitHub may merge it later: close it there to stop that. Owlery does not tag the release any more.`;
 
 describe("a removal before a write of a release's close", () => {
   it.each([
@@ -221,9 +222,34 @@ describe("a removal while Owlery merges or tags a release", () => {
     w.set("accept-91", "");
     const run = await w.start();
     await run.release((release) => release.close?.says === TOOK_SAYS);
+    expect(await remove(run)).toMatchObject({ type: "done", said: UNKNOWN });
+  });
+
+  it("says so too where the daemon started again since, and has not read the pull request yet (H1)", async () => {
+    const w = await closing(false);
+    w.set("accept-91", "");
+    const first = await w.start();
+    await first.release((release) => release.close?.says === TOOK_SAYS);
+    await first.d.close();
+    w.set("hold-view", "91");
+    const run = await w.start();
+    await run.c.until(() => (w.held("view") ? true : undefined));
+    expect(await remove(run)).toMatchObject({ type: "done", said: UNKNOWN });
+    w.drop("hold-view");
+    await readEnded(run);
+    expect(merges(w).length).toBe(1);
+  });
+
+  it("says that the pull request was closed where the person closed it after GitHub took the merge (H1)", async () => {
+    const w = await closing(false);
+    w.set("accept-91", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.says === TOOK_SAYS);
+    w.set("closed-91", "");
+    await run.release((release) => release.close?.liftedBy === "release");
     expect(await remove(run)).toMatchObject({
       type: "done",
-      said: `Owlery asked GitHub to merge release 0.8.0 into main and does not know whether GitHub did. Look at its pull request: ${urlOf(91)}. If it is merged, publish the release by pushing the tag v0.8.0 on its merge commit. If it is still open, GitHub may merge it later: close it there to stop that. Owlery does not tag the release any more.`,
+      said: `Owlery does not merge or tag release 0.8.0 any more. Its pull request #91 into main was closed without a merge: ${urlOf(91)}. To publish the release, reopen it and merge it there, and push the tag v0.8.0 on its merge commit.`,
     });
   });
 });
