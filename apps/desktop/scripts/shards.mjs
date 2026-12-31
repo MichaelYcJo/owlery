@@ -206,7 +206,7 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
 
 // The workflow runs this module as a script, and a test file imports it.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  // A call that stalls ends within the step's 2 minutes, so a newer run that cannot be read costs its own times alone.
+  // Each call ends after 30 s, so one that stalls leaves the step's 2 minutes time to deal.
   const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { timeout: 30_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
   process.exit(main(process.argv.slice(2), { env: process.env, gh, write: (line) => process.stdout.write(`${line}\n`) }));
 }
