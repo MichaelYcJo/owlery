@@ -8,7 +8,7 @@ A test could wait once, for 30 seconds, for a whole chain: a review round, a bro
 
 - **A wait of a daemon's client, in `chain-run.ts` or `daemon-run.ts`, now has its 30 seconds for each step of the chain.** A step is the begin or the end of a stage, or another state of the chain. So a test can wait once for a chain's end, and needs no wait for each stage.
 - **A test with no client connected can wait the same way, with `untilStored` in `chain-stages.ts`.** It reads the steps from the daemon's store. A test that waits for the daemon's own exit uses it.
-- **The tests that called the plain wait `until` over more than one step now use one of these.** A plain `until` still has 30 seconds in all, so call it only for what comes within one stage.
+- **The tests that called the plain wait `until` over more than one stage now use one of these.** A plain `until` still has 30 seconds in all, so call it only for what comes within one stage.
 - **A wait that runs out after a step names that step**, as in "timed out after 30000 ms waiting for work item 1's chain rested, after the last step of work item 1's chain, stage 1, `round`, working".
 - **A limit the test names itself still holds for the whole wait.**
 
