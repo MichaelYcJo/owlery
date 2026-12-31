@@ -46,6 +46,11 @@ const one = { shell, stdout };
 // `claude`, `loginPath` then gives the PATH, and one shell was started.
 ```
 
+```aicd
+verdict: fixed 8f8274f0b44c5dd1d9b45519b8bc88dfda117b88
+answer: The record keeps the whole lines the shell had printed by its limit, and each ask while it stands is answered from them, the lookup and the read of the `PATH` alike. Half an answer is never taken for a whole one, which the round's change left open: of a shell that ran past its limit `askShell` gives no line that the limit cut, and `findClaude` takes a lookup only where the last line its script prints stands, since a missing config folder would read as none. Both hold for the first answer too. The case "answers from what a shell that stands had printed whole" of `apps/desktop/test/claude-in-shell.test.ts` holds the three, with the lookup's own script run whole, with two lines alone and with a line cut. It failed in a copy of the modules for each of three breaks: a record without the text, the cut line kept, and the last line not asked for. No sentence of `trail/phases/phase-8.md` states what the record drops. Cases that drive another program: `apps/desktop/test/claude-in-shell.test.ts` "answers from what a shell that stands had printed whole": the reads of each answer stand on the shell having printed its lines before its limit, shown reached by the ask of a new shell with twice the limit until the answer or the file it writes shows them; `apps/desktop/test/claude-in-shell.test.ts` "gives up a shell that no signal ends": as the record of round 4 states it, its helpers moved out of the case.
+```
+
 ### 2. The sentence on a shell that cannot be ended names no act, though ejecting the folder ends the wait
 
 ```aicd
@@ -62,6 +67,11 @@ if (end.standing) throw new Error(`the login shell (${shell}) did not answer whe
 ```
 
 The text the case pins changes with it, and so do H11's words.
+
+```aicd
+verdict: fixed 8f8274f0b44c5dd1d9b45519b8bc88dfda117b88
+answer: The sentence says to eject or disconnect the folder, and that the shell ends once the folder answers or is gone, in the round's words. H11, S42 and S43 of `frame/design.md`, both editions of `docs/architecture.md`, `changelog.md` and `gaps.md` follow. `trail/phases/phase-8.md` gives H11's last words as they stood at its commit. The changelog also says that a Claude Code pane and a setup still wait in such a shell. Cases that drive another program: none in `apps/desktop/test/claude-in-shell.test.ts`: the text alone changed for this finding.
+```
 
 ## Confirmations
 
