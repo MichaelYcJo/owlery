@@ -118,17 +118,18 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     expect(readHeavyRuns(runDir)).toMatchObject([{ name: READY_SETUP_NAME, peakMemory: expect.any(Number) }]);
   });
 
-  it("ends the shell and settles past the bound where macOS refuses to start `/bin/ps`, and the log says that what the setup had started was not read (S2 of #402)", async () => {
+  it("ends the shell and settles at its stop where macOS refuses to start `/bin/ps`, and the log says that what the setup had started was not read (S2 of #402)", async () => {
     const { out, giver, env, children, setup } = await standing();
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => said.mockRestore());
     psStandsIn(cleanups, () => REFUSED);
-    // The bound of the case before, for the same reason.
-    const run = runReadySetup(setup, { giver, env, boundMs: 3_000 });
+    const stop = new AbortController();
+    const run = runReadySetup(setup, { giver, env, stop: stop.signal });
     const shell = await numberIn(out, "shell.pid");
     // The job, in a group of its own, can go on, so the case ends it with its second process.
     children.push(await numberIn(out, "job.pid"), await numberIn(out, "child.pid"));
-    expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
+    stop.abort();
+    expect(await run).toEqual({ state: "stopped" });
     expect(stands(shell)).toBe(false);
     expect(said.mock.calls.flat()).toContain(`\`/bin/ps\` did not list what a ready worktree's setup had started, so Owlery ends its shell, process ${String(shell)}, with the shell's own group alone, and the rest can still run: spawn EPERM`);
   });

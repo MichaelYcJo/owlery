@@ -58,7 +58,7 @@ describe("a run of `/bin/ps`", () => {
   });
 
   it("ends at its limit with nothing of what it had printed, and the program with it, though the program ignores SIGTERM (S3)", async () => {
-    psStandsIn(cleanups, () => "trap '' TERM; echo 1; exec sleep 30");
+    psStandsIn(cleanups, () => "trap '' TERM; echo 1; exec sleep 120");
     // The limit is the case's fact, and nothing the case reads needs the stand-in to have come far.
     const run = await runPs(OWN, { limitMs: 300 });
     expect(run).toMatchObject({ printed: "", error: { code: PS_LATE, message: "`/bin/ps` gave no whole answer within 0.3 seconds" } });
@@ -68,8 +68,6 @@ describe("a run of `/bin/ps`", () => {
   it("settles at its limit where the system does not end the program either (S3)", async () => {
     const started: ChildProcess[] = [];
     psStandsIn(cleanups, () => "exec sleep 30", (child) => {
-      const kill = child.kill.bind(child);
-      cleanups.push(() => void kill("SIGKILL"));
       child.kill = () => true;
       started.push(child);
     });
