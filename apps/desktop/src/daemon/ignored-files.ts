@@ -35,7 +35,7 @@ export const FILES_NAMED = 5;
 export interface IgnoredRead {
   /** The worktree's top. */
   worktree: string;
-  /** What git lists as ignored there, each from the top, a folder ignored whole with `/` at its end and none of its files. */
+  /** What git lists as ignored there, each from the top, a folder ignored whole with `/` at its end. */
   listed: readonly string[];
   /** The file that holds the read to compare this one with, or null where there is none to compare with. */
   against: string | null;
@@ -78,7 +78,10 @@ function eachFolder(worktree: string, listed: readonly string[], give: (folder: 
     const is = stampAt(join(worktree, path));
     if (is !== null) alone.set(folder, [...(alone.get(folder) ?? []), name, is]);
   };
+  // Git lists a folder that holds nothing but ignored files and, beside it, each folder and file in it that a pattern names, so what stands below a listed folder is read with that folder alone.
+  const whole = new Set(listed.filter((path) => path.endsWith("/")));
   for (const path of listed) {
+    if (folderOf(path.replace(/\/$/u, ""), whole) !== "") continue;
     if (!path.endsWith("/")) {
       holds(path);
       continue;
@@ -171,8 +174,10 @@ function writes(file: string, write: (to: number) => void): void {
  * comparisons came to, in `changed`, and the read is written to `into`. It
  * gives what all comparisons so far came to. A path that is gone from git's
  * list and still stands in the worktree is no longer ignored and changed in
- * no way this read tells, so it is not named. It throws where the disk or a
- * kept file does not read.
+ * no way this read tells, so it is not named. One that git began to ignore
+ * since the earlier read is new, also where it stood in the worktree then,
+ * since that read holds no file git did not ignore. It throws where the disk
+ * or a kept file does not read.
  */
 export function readIgnored({ worktree, listed, against, changed, into }: IgnoredRead): ChangedFolder[] {
   const before = against === null ? null : keptRead(against);

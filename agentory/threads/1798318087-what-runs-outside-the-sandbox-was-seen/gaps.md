@@ -159,6 +159,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 21
+item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over the fix of round 22's finding 1
+answerer: the broad run
+state: open
+```
+
 ## Not done
 
 - **Claude Code still runs the person's shell setup outside the sandbox when an agent starts**, once, to keep it for each command. It starts in an empty folder of the system and not in the worktree, as two runs of `role:refusal:crafter:build` printed, so a setup that runs a file of the folder it starts in starts nothing a stage wrote. A setup that itself changes to the worktree could still start one. Read, not run.
@@ -172,6 +179,7 @@ state: open
 - **Nearly every work item of this repository gets a line that names a changed file, and with it a decision in the view.** Each run of the suite writes `apps/desktop/node_modules/.vite/vitest/<hash>/results.json`, and a build of the app writes `apps/desktop/dist/`. Owlery keeps no list of files that are ordinary, since which they are depends on a repository's tools. A person who reads the same decision at each work item may stop reading it.
 - **The line tells what changed while a stage of the daemon's chain ran, and nothing beside.** It does not tell what changed between two stages, what a session in a pane or a role session a person started changed, or what a pane's chain command would have to say, whose line is phase 6's.
 - **A folder in which more than five files changed is a count, so a dependency rewritten beside five other files of `node_modules/` is not named.** S27 sets the five. So is a file whose path spells a folder of this machine or is longer than 200 characters.
+- **A file that git began to ignore while a stage ran is named as new, also where it stood in the worktree before.** A stage that adds a line to `.gitignore`, or takes a file out of git and leaves it on the disk, does that. The read before the stage holds no file that git did not ignore then, so nothing tells the two apart. It happens once for each such change, and the change of the rule or of the tracked files stands in the diff.
 - **The read compares no text, so a file whose text is the same can be named.** A tool that writes a file again, or changes its rights, changes the time the read compares. On a disk that makes no copies of a file by reference, an installer can give several worktrees one file, and an install elsewhere could then count here. No file of this repository's worktrees is shared so. Read, not run.
 - **Four things of the read of ignored files are #2220's, of release 0.25.0**: it reads nothing inside a submodule, and the line says all the same that nothing changed; a name with a backtick ends its quotes in the crafter's prompt, and a URL-encoded or lower-case path of the machine is written; many ignored files one by one in one folder pass the ten seconds from about 25,000; and an inspection withheld over such a file waits for a later run of the check that may never be owed. Round 22 holds the runs.
 - **A work item whose stages an older build ran is said to have stages that were not read** for as long as it lives, since nothing can read back what they changed.

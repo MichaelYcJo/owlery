@@ -36,7 +36,7 @@ const BUILD = "The build of phase 1";
 const FIX = "The fix pass of round 1";
 const NONE = { new: 0, changed: 0, gone: 0 };
 
-/** A repository whose git ignores `node_modules/`, with one dependency installed, and the reads of its one work item, each time as a daemon that starts holds them. */
+/** A repository whose git ignores `node_modules/`, with one dependency installed and the packages a removed folder left, which git lists as `removed/` and as `removed/node_modules/`, and the reads of its one work item, each time as a daemon that starts holds them. */
 function installed(options: IgnoredReadsOptions = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
@@ -46,6 +46,7 @@ function installed(options: IgnoredReadsOptions = {}) {
   };
   put(".gitignore", "node_modules/\n");
   put("node_modules/dep/index.js", "module.exports = false;\n");
+  put("removed/node_modules/left/index.js", "module.exports = false;\n");
   git(made.repo, "add", ".gitignore");
   git(made.repo, "commit", "--quiet", "-m", "chore: ignore the dependencies");
   const of = { id: 7, createdAt: 1, worktree: made.repo };

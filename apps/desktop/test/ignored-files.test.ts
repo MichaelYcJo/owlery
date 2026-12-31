@@ -92,6 +92,28 @@ describe("two reads of the files git ignores", () => {
     expect(on.read(["cache/"])).toEqual([{ folder: "cache/", counts: { new: 1, changed: 1, gone: 0 }, paths: [["cache/back", "changed"], ["cache/grown", "new"]] }, old]);
   });
 
+  it("name nothing where a folder holds only ignored files and nothing wrote them, which git lists as a folder and each beside it, and one that a session wrote once (S29 of #2028)", () => {
+    const on = worktree(["logs/server.log", "old/app/.env.local"], ["logs/", "logs/server.log", "old/", "old/app/", "old/app/.env.local"]);
+    expect(on.read()).toEqual([]);
+    on.put("logs/server.log", "one line more\n");
+    expect(on.read()).toEqual([{ folder: "logs/", counts: { ...none, changed: 1 }, paths: [["logs/server.log", "changed"]] }]);
+  });
+
+  it("name nothing where git lists a folder's ignored file by itself at one read and with its folder at the other, since the folder's last other file went or one came, and name a renamed folder's file once gone and once new (S29 of #2028)", () => {
+    const [alone, whole] = [["logs/server.log"], ["logs/", "logs/server.log"]];
+    const on = worktree(["logs/server.log", "logs/notes.txt"], alone);
+    on.gone("logs/notes.txt");
+    expect(on.read(whole)).toEqual([]);
+    on.put("logs/notes.txt");
+    expect(on.read(alone)).toEqual([]);
+    on.gone("logs/notes.txt");
+    renameSync(join(on.top, "logs"), join(on.top, "kept"));
+    expect(on.read(["kept/", "kept/server.log"])).toEqual([
+      { folder: "", counts: { ...none, gone: 1 }, paths: [["logs/server.log", "gone"]] },
+      { folder: "kept/", counts: { ...none, new: 1 }, paths: [["kept/server.log", "new"]] },
+    ]);
+  });
+
   it("name no file that git ignores no more and that still stands, follow no link, and read past a folder that cannot be opened", () => {
     const on = worktree(["cache/kept", "out/committed", "shut/inside"], ["cache/", "out/", "shut/"]);
     on.put("elsewhere/file");
