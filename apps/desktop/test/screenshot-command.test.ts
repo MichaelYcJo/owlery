@@ -335,7 +335,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     ]);
     const all = shots(["night-watch", "register", "desk"]);
     expect(all).toHaveLength(702);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(696);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(702);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
     expect(all[677]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
     expect(all.slice(678).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
