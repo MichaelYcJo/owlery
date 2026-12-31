@@ -495,3 +495,9 @@ Mutations, in a clone at `3f4862a66` and `17655c506`: 23 over `gate-where.ts`, `
 Cases that drive another program:
 
 - `apps/desktop/test/chain-ignored-files.test.ts`, the three cases that read the path: each `readPath` stands on the gate's record committed, shown reached by the wait for the chain's rest, `rests` or `until`; the answer is read through `c.asked`, which waits for the message of its request
+
+### The base taken in at `cdda80125`
+
+Release/next at `ae2677538` came in, with #2173 and the settle of 0.23.0. The five files whose text conflicted hold both sides' insertions: the views `path` and `path-every` of this work and `daemon-waits` and `daemon-silent` of #2173, each with its place in the lists and in the comments that name the views. A run of every theme takes 708 shots, the last 18 of them those of a release's proposal, as `apps/desktop/test/screenshot-command.test.ts` holds.
+
+The sentences of round 9 were read against `ignored-reads.ts` and `gate-where.ts` of #2028, which writes both notes. The one of the changed files stands as offered. The one of the stages not read says "every stage that could change them", since the reads stand around the stages whose session may write and no other, so a review is never among the stages the line names.
