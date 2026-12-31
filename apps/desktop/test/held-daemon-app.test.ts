@@ -191,6 +191,8 @@ const NOTES_ACTS = `(() => {
 })()`;
 /** Notes in the page, from now on, the kind of each message it sends its daemon. */
 const NOTES_SENT = `(() => { window.sent = []; const { send } = WebSocket.prototype; WebSocket.prototype.send = function (text) { window.sent.push(JSON.parse(text).type); return send.call(this, text); }; return true; })()`;
+/** Waits until a process stands still at a signal, as `ps` says it: one that has not come to its own SIGSTOP yet would lose the SIGCONT sent before it. */
+const standsStill = (pid: number) => until(() => (execFileSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).startsWith("T") ? true : undefined), "the daemon stopped by the signal");
 const SAYS_SILENT = `(${STATUS} ?? "").startsWith(${JSON.stringify(SILENT)})`;
 
 describe("a window that found no daemon", () => {
@@ -227,12 +229,14 @@ describe("a window that found no daemon", () => {
 
     await app.until(SAYS_SILENT, "the sentence for a daemon that does not answer");
     const pid = await until(() => lookAtHold(runDir)?.pid, "the stopped daemon's id");
+    await standsStill(pid);
     // It names no address yet, so the window has none to wait at.
     expect(existsSync(join(runDir, "daemon.json"))).toBe(false);
     await connects(pid, "at its start");
 
     // The same daemon named its address by now, and the window waits there.
     process.kill(pid, "SIGSTOP");
+    await standsStill(pid);
     await app.reload(SAYS_SILENT, "the sentence for a daemon that does not answer");
     await connects(pid, "after its start");
   }, 3 * CASE_MS);
