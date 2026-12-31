@@ -21,4 +21,4 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Implementation** `crafter`: the release's work items run beside each other, more than the orchestrator can build beside the run.
 - **Review** through the review chain: a case made lighter can stop holding what it held, and nobody would see it.
 
-The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.23.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Phase 1 merges into release 0.23.0, whose check it takes time off (`frame/plan.md` *Judgments of the run*). Phases 2 to 4 merge after `v0.23.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.

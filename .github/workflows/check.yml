@@ -223,8 +223,9 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
-      # The typecheck stands here and not in a shard of `unit`: this job takes
-      # about half its limit, and each shard nearly all of its own (issue #2073).
+      # The typecheck stands here and not in a shard of `unit`: in release
+      # 0.23.0's runs of 2026-12-31 this job took about half its limit, and
+      # three of the four shards ran out theirs (issue #2073).
       # The app's types need about 2.5 GB, and Node takes 2 GB by itself on this
       # runner of 7 GB (issue #2231).
       - name: typecheck

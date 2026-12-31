@@ -4,7 +4,7 @@ The tree as read at `ae2677538994053b57f936d803ceeafbc6b9350e`.
 
 ## Scope
 
-The four shards of `check` hold the test files of the layers before the built app. A shard's job ends at 30 minutes, and a runner of 3 cores ends about 3,480 s of file time in it (`frame/grounding.md` *Facts*). This work lowers the time those files take in all. It moves no file out of the check and leaves the job's limit, the count of shards and the count of files at once as they stand.
+The four shards of `check` hold the test files of the layers before the built app. A shard's job ends at 30 minutes, and a runner of 3 cores ends about 3,480 s of file time in it (`frame/grounding.md` *Facts*). This work lowers the time those files take in all. It also moves the typecheck out of the first shard into the job `app`. It moves no file out of the check and leaves the job's limit, the count of shards and the count of files at once as they stand.
 
 1. **The daemon keeps what a commit holds of the records.** The daemon and the `owlery` chain command read the files of a commit under `agentory/` once and answer each later read of them from memory, where the commit is given by its whole id. The answers, and when nothing is kept, are rows S1 to S6. This subject is new and lives in `apps/desktop/src/daemon/commit-files.ts`. The four readers of a commit's files in `apps/desktop/src/daemon/commit-reads.ts` ask it and keep their names, arguments and results.
 2. **A world's work items can hold a route the case names.** The build of a world in `apps/desktop/test/chain-run.ts` takes the option of H1.
@@ -30,7 +30,7 @@ One measure serves every figure here: the seconds the files take on the runners 
 | as slow as the three cancelled attempts of `unit (2)` in run 52954191084 | 1.06, 1.15, 1.16 | 12,000 s | has to fall by 10 % |
 | the slowest seen, the cancelled attempt of `unit (4)` | 1.34 | 10,390 s | has to fall by 22 % |
 
-So the work aims at 10,390 s, and above 12,000 s it has not answered the issue. Shard 1 also runs the typecheck, which took up to about 90 s on 3 cores, so its room is about 180 s of file time less than the others'. The limits outside the repository are GitHub's: its macOS runners have 3 or 5 cores and nobody chooses which, their speed differs by a third between two runs of the same files, five macOS jobs run at once for the repository's plan, and the job's time holds the install.
+So the work aims at 10,390 s, and above 12,000 s it has not answered the issue. The typecheck, which took shard 1 up to about 90 s on 3 cores, runs in `app` from phase 1 on, so the four shards have the same room. The limits outside the repository are GitHub's: its macOS runners have 3 or 5 cores and nobody chooses which, their speed differs by a third between two runs of the same files, five macOS jobs run at once for the repository's plan, and the job's time holds the install.
 
 ### Cases left out
 
