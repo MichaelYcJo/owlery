@@ -68,9 +68,11 @@ describe("the path of a work item under its approval line, in the built app", ()
     return `[data-case="${mark}"]`;
   };
   const SHORT_FORM = ["Plan 4 phases", "Phases 1–4", "Reviews 1–2 2 problems", "Inspection withheld", "Review 3 1 problem", "Fixes 1 fixed", "Review 4 no problem", "Tests passed", "Inspection cleared"];
+  /** What happens now once a review was recorded after the inspection, which the lists say with the new head. */
+  const LAPSED = "Inspection lapsed";
   /** The short form once a fifth review was recorded, and once a sixth was. */
-  const MOVED_ONCE = [...SHORT_FORM, "Review 5 no problem"];
-  const MOVED = [...MOVED_ONCE, "Review 6 no problem"];
+  const MOVED_ONCE = [...SHORT_FORM, "Review 5 no problem", LAPSED];
+  const MOVED = [...SHORT_FORM, "Review 5 no problem", "Review 6 no problem", LAPSED];
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
 
   /** Leaves the view on screen for the summary, which previews no work item, and waits for the last read of a path, so none is on its way beside the one a case keeps back. */
@@ -384,7 +386,8 @@ describe("the path of a work item under its approval line, in the built app", ()
     await countAnew();
     scene(LONG).review(5);
     await keptBack(1);
-    await app.until(nodesAre(SHORT_FORM), "the strip as it was");
+    // The steps stand as they were, and what happens now is already of the head the branch is at.
+    await app.until(nodesAre([...SHORT_FORM, LAPSED]), "the strip as it was, with what happens now");
     await app.click(await node("Review 3 1 problem"));
     await app.until(`document.querySelector("#back .stage .record-text")`, "the record of the third review");
     expect(await value(`document.querySelector("#back .record-text").textContent`)).toBe(scene(LONG).text("trail/rounds/round-3.md"));
@@ -412,7 +415,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     await letGo();
     await app.click(await node("Review 3 1 problem"));
     for (const number of [7, 8]) scene(LONG).review(number);
-    await app.until(`[...document.querySelectorAll("${NODES}")].at(-1).textContent === "Review 8 no problem"`, "the eighth review");
+    await app.until(`[...document.querySelectorAll("${NODES}")].at(-2).textContent === "Review 8 no problem"`, "the eighth review");
     expect(await value(KEYBOARD)).toBe("Reviews 3–4 1 problem");
   });
 
@@ -532,7 +535,7 @@ describe("the path of a work item under its approval line, in the built app", ()
       for (const each of [LONG, KOREAN]) {
         await openView(each);
         await app.until(`document.querySelector("${NODES}")`, `the strip of ${each.title}`);
-        if (each === LONG) await showEvery(20);
+        if (each === LONG) await showEvery(21);
         for (const width of [1440, 900, 720]) {
           await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: width === 720 ? 2 : 1, mobile: false });
           for (const theme of THEMES) {
