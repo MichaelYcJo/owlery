@@ -517,16 +517,20 @@ describe("a run that waits", () => {
     const port = await freePorts(1);
     const said: string[] = [];
     const slot = await occupy(port + 1);
-    cleanups.push(() => void vi.restoreAllMocks());
-    // The third question is refused, and an hour passes, which is no break in the questions here.
-    const { connect, tries } = connecting(() => {
-      if (tries(port + 1) !== 3) return "EADDRNOTAVAIL";
-      const now = Date.now;
-      vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
-      return "ECONNREFUSED";
-    });
+    let code = "EADDRNOTAVAIL";
+    const { connect, tries } = connecting(() => code);
     const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, lineWaitMs: 7_200_000 });
-    await until(() => (tries(port + 1) > 6 || said.length > 1 ? true : undefined));
+    await until(() => (said.length > 0 ? true : undefined));
+    code = "ECONNREFUSED";
+    const before = tries(port + 1);
+    await until(() => (tries(port + 1) > before + 1 ? true : undefined));
+    // An hour passes, which is no break in the questions here.
+    code = "EADDRNOTAVAIL";
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+    cleanups.push(() => void vi.restoreAllMocks());
+    const asked = tries(port + 1);
+    await until(() => (tries(port + 1) > asked + 3 || said.length > 1 ? true : undefined));
     expect(said).toEqual([cannotAsk("run", port + 1, "EADDRNOTAVAIL", 50, UNASKED_MS)]);
     await slot.close();
     const taken = await taking;
