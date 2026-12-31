@@ -93,6 +93,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       ["a verdict taken back in its own section, below a comment the outer one holds", [...W1, "## Run 2", "<!-- taken back", "<!-- a note -->", ...CLEARED, "-->"], [3], [[10, commentedOutSays("the block", 8)]]],
       ["one taken back that holds a comment of its own below its verdict", [...W1, "<!--", ...SECOND, "<!-- a note -->", "-->"], [3], [[8, held(2, 7)]]],
       ["one taken back by a comment that never ends", [...W1, "  <!-- taken back", ...SECOND], [3], [[8, held(2, 7)]]],
+      ["one taken back by a comment that never ends, below an arrow in a sentence", ["It goes --> on.", "<!--", ...FIRST], [], [[3, held(1, 2)]]],
       ["the only run, taken back", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [], [[5, held(1, 3)]]],
       ["two runs taken back at once, and one below them", ["<!--", ...FIRST, ...SECOND, "-->", "## Run 3", "", ...WITHHELD], [17], [[2, held(1, 1)]]],
       ["two runs taken back at once, the first of which leaves a comment of its own open", ["<!--", ...FIRST, "<!-- a note", ...SECOND, "-->"], [], [[2, held(1, 1)]]],

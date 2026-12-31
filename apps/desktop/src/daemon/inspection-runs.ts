@@ -128,8 +128,8 @@ export function commentsEnded(text: string): string {
   for (const { above, lines } of partsOf(gfmLines(text))) {
     const open = (): number | undefined => recordLines(lines).comments.find(({ first }) => pairOf(lines, first) === undefined)?.first;
     for (let at = recordLines(lines).refusals.length === 0 ? open() : undefined; at !== undefined; at = open()) {
-      // A line that opens two takes two ends.
-      while (pairOf(lines, at) !== at) lines[at] += ` ${COMMENT_CLOSER}`;
+      // A line that opens two comments comes round again and takes a second end.
+      lines[at] += ` ${COMMENT_CLOSER}`;
       pieces[2 * (above + at)] = lines[at];
     }
   }
