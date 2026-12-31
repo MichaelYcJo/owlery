@@ -38,6 +38,11 @@ frame/design.md:33, in place of the sentence that opens "Shard 1 also runs the t
 The typecheck, which took shard 1 up to about 90 s on 3 cores, runs in `app` from phase 1 on, so the four shards have the same room.
 ```
 
+```aicd
+verdict: fixed 37f8ed7ae
+answer: Each of the five sentences stands as the round gives it. The plan's new row says by how much each shard fell short and what the typecheck took in each attempt.
+```
+
 ### 2. The workflow and both editions say that each shard takes nearly all of its limit, and two of four do not
 
 ```aicd
@@ -63,6 +68,11 @@ docs/testing.ko.md:254, the third cell
 
 apps/desktop/test/check-workflow.test.ts:156, the end of the title
 and no shard of unit does (#2073)
+```
+
+```aicd
+verdict: fixed 37f8ed7ae
+answer: The dated text stands in both editions and in the workflow, and the case's title names no reason.
 ```
 
 ## Confirmations
