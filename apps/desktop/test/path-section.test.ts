@@ -101,8 +101,10 @@ describe("a path past what a reader takes in or GitHub draws", () => {
   it("is drawn in its short form where the source would pass the 50,000 characters, or its lines the 500, GitHub's viewer draws", () => {
     const wide = path([plan(1), ...Array.from({ length: 58 }, () => question("{".repeat(80), "{".repeat(40)))]);
     expect(drawn(wide).length).toBeLessThan(16);
+    expect(drawn(wide)[0]).toBe('s1["Plan: 1 phase"]');
     const tangled = path([plan(1), ...Array.from({ length: 40 }, (_, at) => review(at + 1, Array.from({ length: at }, (_, to) => ({ problem: 1, how: "again", round: to + 1, number: 1 }))))]);
     expect(drawn(tangled).length).toBeLessThan(40);
+    expect(drawn(tangled)[0]).toBe('s1["Plan: 1 phase"]');
   });
 
   it("goes below a body where the two fit the limit, and leaves the body as it was where they do not (#724, S16)", () => {
