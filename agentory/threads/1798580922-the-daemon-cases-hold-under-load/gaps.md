@@ -62,7 +62,8 @@ closure: ran `agentic gate` at `43246b4d9033ff4e97290246d8d04f145cbbff6b`: exit 
 unverified: 8
 item: The whole suite and the typecheck of the whole tree over phase 6's change of the test helpers signals-sent.ts, cut-stages.ts and chain-stages.ts, of the new commit-ids.ts, and of the cases that read them
 answerer: the broad run: the first broad gate of this pull request over phase 6, which the orchestrator runs
-state: open
+state: closed
+closure: ran `agentic gate` at `63debd6b788dc8c55ca9a49b3ac2843af092debb`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
