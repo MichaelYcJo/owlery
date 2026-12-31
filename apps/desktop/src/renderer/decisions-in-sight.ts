@@ -21,6 +21,7 @@
 // sends both where nobody touched anything, as when a window or a screen
 // changes under a pointer that rests.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { keepColumn } from "./column-place";
 import { byId, connected, held, send } from "./shared";
 import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadHeavy, withholdsLook } from "./view/sight";
 
@@ -171,16 +172,16 @@ export function viewOpened(): void {
   places.set(first.read.workItemId, scroller.scrollTop);
 }
 
-/** Makes a change of the view that comes on its own, such as an answer drawn above the decision, and keeps the first unread heavy decision in sight where its words stood whole in the column. At the column's top the engine holds no place, so the change would push the decision out. */
-export function keepInSight(change: () => void): void {
+/** Makes a change of `part`, the strip of the path in the view, that comes on its own, and keeps the place of what the person reads (./column-place). At the column's top nothing holds a place, so the change could push the first unread heavy decision out: it stays in sight where its words stood whole in the column, unless that would move what the pointer rests on. */
+export function keepInSight(part: HTMLElement, change: () => void): void {
   const [first] = waiting();
   const whole = (): boolean => {
     const [box, words] = [scroller.getBoundingClientRect(), first === undefined ? null : wordsOf(first.element)];
     return words !== null && words.top >= box.top && words.bottom <= box.bottom;
   };
   const stood = whole();
-  change();
-  if (stood && !whole()) first?.element.scrollIntoView({ block: "nearest" });
+  const pointed = keepColumn(scroller, part, change);
+  if (stood && !pointed && !whole()) first?.element.scrollIntoView({ block: "nearest" });
 }
 
 /** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. It is not told where a daemon of an earlier build would take the look as a read of a heavy decision nobody saw (./view/sight, `withholdsLook`). */

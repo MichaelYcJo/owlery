@@ -106,6 +106,8 @@ const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((
 /** Round 1's own line on the sheet, in its round's part, and the expression that reads it. */
 const ROUND_ONE_SELECTOR = `#back .round .stage[data-line="round 1"]`;
 const ROUND_ONE = `document.querySelector(${JSON.stringify(ROUND_ONE_SELECTOR)})`;
+/** The strip of the path stands in the view: its answer comes after the view does, and makes the column longer. */
+const PATH_DRAWN = `document.querySelector("#view-detail .approval .path-strip .path-node") !== null`;
 /** The roles of the places the view's approval line holds, in its order, with commas between them. */
 const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place")].map((place) => place.dataset.role).join()`;
 /** The roles of the places of the view's approval line drawn skipped, in its order, with commas between them: each carries the state `skipped` on its place and on its mark, notes "Skipped", says "<Role>: Skipped" in its mark's words and is no button (H1 of #1223). */
@@ -468,12 +470,12 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
     await openLine(BUILDING_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
     // The opening brings the heavy decision into sight, once for the page, so the column is scrolled for each theme until the closed list of the kept findings under the decisions is the last thing in it, with the decision, the step and the approval line above it.
-    await app.until(`document.querySelector("#view-detail section.kept h3 .sum")?.textContent === "2" && document.querySelector("#view-detail section.kept li") === null`, "the list of the two kept findings, closed");
+    await app.until(`document.querySelector("#view-detail section.kept h3 .sum")?.textContent === "2" && document.querySelector("#view-detail section.kept li") === null && ${PATH_DRAWN}`, "the list of the two kept findings, closed, and the strip of the path");
     await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
   },
   "kept-findings": async () => {
     await openLine(BUILDING_ID);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && document.querySelector("#view-detail section.kept h3 button") !== null`, `the view of ${BUILDING} with its kept findings`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && document.querySelector("#view-detail section.kept h3 button") !== null && ${PATH_DRAWN}`, `the view of ${BUILDING} with its kept findings and the strip of its path`);
     await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
     await app.click("#view-detail section.kept h3 button");
     await app.until(`document.querySelectorAll("#view-detail section.kept li .copy-issue").length === 2`, "the two kept findings, each with its press");

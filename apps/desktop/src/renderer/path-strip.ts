@@ -14,9 +14,11 @@
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer comes. Where the lists name no head, as for an archived work item,
-// nothing tells that the branch moved or went, so a path that was kept is
-// asked for again as the person comes back.
+// answer brings the same path. An answer that brings the strip in or makes
+// it longer is drawn with its column held (./column-place). Where the lists
+// name no head, as for an archived work item, nothing tells that the branch
+// moved or went, so a path that was kept is asked for again as the person
+// comes back.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -31,8 +33,6 @@ export type StepPress = (step: PathStep, keyword: string, address: string) => vo
 /** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
 export interface InView {
   press: StepPress | null;
-  /** Makes the change of the strip that an answer brings, with the view held where the person reads it. */
-  holding: (change: () => void) => void;
 }
 
 export interface PathStrip {
@@ -100,8 +100,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. */
-export function pathStrip(): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it. */
+export function pathStrip(holding: (strip: HTMLElement, change: () => void) => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -271,8 +271,7 @@ export function pathStrip(): PathStrip {
       keep();
     }
     ask();
-    if (view === null) draw();
-    else view.holding(draw);
+    holding(element, draw);
     return true;
   });
 
