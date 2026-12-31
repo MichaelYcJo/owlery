@@ -127,6 +127,12 @@ The fix keeps every quotation of a record whose longer fences hold only fences t
 +An example of a block is quoted in a fence of four backticks that opens at the line's start and closes with four, since the reader refuses a block that may be an example, and a longer fence closed with three stays open over what stands below it.
 ```
 
+```aicd
+verdict: fixed 156f02bf9
+answer: Done in the build's own words, wider than the paste-ready fix. A block in a closed longer fence is refused where a fence of three backticks stands alone in it or in a longer one above, where one is still open above its bare opener, where a bare one stands alone below it, and where a longer fence left open above can end at its opener. An earlier quotation than the odd one stays a quotation, unlike in the paste-ready fix. A round's record is also refused at a finding a quotation holds with its heading and block where the findings outside skip its number (`round-record.ts#skippedFindings`, `chain_check.py#skipped_findings`). The two roles, the form and the implement skill say that four close with four. Of 5,832 records made of three findings and 18 shapes of a fix after each, 1,079 lost a finding with no word at 129da2945 and 151 do now, each the last of its record; `gaps.md` *Not done* names what makes them. No record the base read clean among them is refused. Mutants: of 82 breaks of the changed lines in the four modules, 20 survived and one had no verdict at first. 19 of the 20 and the one are red against rows added in 15f298da5, and the last, a check of a quoted heading's level, decided nothing and is removed there; beside them 63 breaks of the older lines, of which the one that survived is red against a changed row. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/src/daemon/round-record.ts`, `pr-check/skills/code-review/scripts/chain_check.py`, `apps/desktop/role-bundle/docs/forms/the-round-record.md`, `apps/desktop/role-bundle/skills/implement/SKILL.md`, `docs/aicd.md`, `docs/aicd.ko.md`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`
+```
+
 ### 2. An example of a block in a fence of three backticks is read as the record's own, so a quoted close closes a finding and a quoted confirmation confirms one
 
 ```aicd
@@ -194,6 +200,12 @@ The fix refuses a block only where the target's own pairing and Markdown's both 
 +                why = IN_SHORT_FENCE.format(above=fenced_by[index] + 1)
 ```
 
+```aicd
+verdict: fixed 156f02bf9
+answer: Refused at the block's line, as the orchestrator decided; S9 and H3 say so and `frame/plan.md` *Judgments of the run* holds the grounds. Done in the build's own words: the paste-ready fix refused only where the reader's own pairing had the fence open too, and this one refuses wherever Markdown has it open, a fence in a list whose closing line stands at the line's start among them, which opens a fence there. A fence of three that a longer run closes counts as closed where the text leaves none open. Every reader of the rule follows, `decisions.md` and its left steps among them. The 8 cases the round names say so. Two sentences of `trail/phases/phase-2.md` *Gaps of H3 filled* hold no longer: a step or a decision below a fence left open in `decisions.md` is refused again, and a line of three backticks alone is not the only lower end of an example, since the block's own last line is one too. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`, `apps/desktop/test/left-steps.test.ts`
+```
+
 ### 3. A sound review is still refused where its prose holds a compiler's underline above and below a block
 
 ```aicd
@@ -224,6 +236,12 @@ A line of tildes behind a list mark, and backticks behind an indent, keep the re
 +        return None
 ```
 
+```aicd
+verdict: fixed 156f02bf9
+answer: As the round gives it, in both readers, with a row of the table in S9 and one for tildes behind a nested list's mark, which stay refused. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/test/record-lines.test.ts`
+```
+
 ### 4. The changelog's list of what is still refused leaves out the cases of the longer fence and of a block with no end
 
 ```aicd
@@ -241,6 +259,11 @@ Why it matters: the first point says that prose keeps no block from being read "
 - **A block is still refused where it may be only an example, or where Owlery cannot tell.** That is a block inside a comment, one in a list, one below a fence of three backticks that was left open and can hold it, one in a longer fence while another fence of the record was left open, and one that has no closing line. The review or the inspection then still fails, and Owlery names the line and says what to change. A finding that went missing without a word would cost you more.
 
 - **An example is quoted in a fence of four backticks that also closes with four**, and nothing is read from it, as before. The agents that review and inspect are now told so.
+```
+
+```aicd
+verdict: fixed 156f02bf9
+answer: The round's text with three changes: a block with something else before it on its first line and a longer fence closed with another length than its own are named too, and a point of its own names the finding whose number the others skip. Each sentence was read against each refusal of `record-lines.ts` and `round-record.ts`.
 ```
 
 ## Confirmations
