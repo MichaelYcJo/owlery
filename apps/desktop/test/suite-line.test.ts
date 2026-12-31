@@ -376,18 +376,152 @@ describe("the line of the runs that wait", () => {
     const silent = await occupy(port + 6);
     expect((await take("run", { lineWaitMs: 100 })).held).toBe(1);
     expect(said.run).toEqual([]);
-    // Two runs before it leave one after the other, each of which has it read the line again, and the silent place is asked once.
+    // Two runs before it leave one after the other, so it reads the line again, and the silent place is asked once.
     const before = silent.connections();
     const first = await occupy(port + 7, (socket) => socket.write(lineOf("first", 1, port, 1)));
     const second = await occupy(port + 8, (socket) => socket.write(lineOf("second", 2, port, 2)));
     const taking = take("behind", { lineWaitMs: 100 });
     await waitsNow(said, "behind");
-    const asked = second.connections();
     await first.close();
-    await until(() => (second.connections() > asked ? true : undefined));
     await second.close();
     await taking;
     expect([silent.connections() - before, said.behind?.[0]]).toEqual([1, expect.stringMatching(waitsForNext("behind", "first", 2))]);
+  });
+
+  /** Three runs of the case's own that wait before the case's run, `one` the first of them and `three` the nearest, each on its place after the slot of the turn's port `port`. Each answers a connection while `answers` gives true for its name and how many it had. */
+  const threeBefore = async (port: number, answers: (name: string, connections: number) => boolean = () => true): Promise<{ held: Awaited<ReturnType<typeof occupy>>[]; asked: () => number[] }> => {
+    const held: Awaited<ReturnType<typeof occupy>>[] = [];
+    for (const [at, name] of ["one", "two", "three"].entries()) {
+      let connections = 0;
+      held.push(await occupy(port + 2 + at, (socket) => (answers(name, ++connections) ? socket.write(lineOf(name, at + 1, port, at + 1)) : undefined)));
+    }
+    return { held, asked: () => held.map((run) => run.connections()) };
+  };
+
+  it("opens no connection as a run before it leaves that is not the nearest, one to the next nearest as the nearest leaves, and reads the line again once none is left (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    const [one, two, three] = held;
+    // A run that came later, which only a reading of the whole line asks.
+    const later = await occupy(port + 10, (socket) => socket.write(lineOf("later", Date.now() + 3_600_000, port)));
+    const taking = take("run", NOT_AGAIN);
+    await waitsNow(said, "run");
+    expect([asked(), later.connections()]).toEqual([[1, 1, 1], 1]);
+    // The case hears of the second run's end on a connection of its own, and then asks each of the others itself, so a question the run had put to one of them would be counted by then.
+    const heard = await ask(port + 3, Date.now() + LINE_WAIT_MS);
+    if (heard.kind !== "holder") throw new Error(`The case read ${heard.kind}.`);
+    await two?.close();
+    await heard.closed;
+    await lineOn(port + 2);
+    await lineOn(port + 4);
+    await lineOn(port + 10);
+    expect([asked(), later.connections()]).toEqual([[2, 2, 2], 2]);
+    // The nearest leaves, so the first is the nearest and is asked, with no wait for the next question's time.
+    await three?.close();
+    await until(() => ((one?.connections() ?? 0) > 2 ? true : undefined));
+    expect([asked(), later.connections(), order]).toEqual([[3, 2, 2], 2, []]);
+    await one?.close();
+    expect((await taking).held).toBe(1);
+    expect(later.connections()).toBe(3);
+  });
+
+  it("asks the nearest run before it again and again, and no other (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    const taking = take("run", { readAgainMs: 50 });
+    await waitsNow(said, "run");
+    await until(() => ((held[2]?.connections() ?? 0) > 4 ? true : undefined));
+    expect([asked().slice(0, 2), order]).toEqual([[1, 1], []]);
+    for (const run of held.reverse()) await run.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("passes suspended runs one after the other, each as it is the nearest, and stands behind them again once they go on (S16 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    let resumed = false;
+    // The first two answer their first connection alone until they go on. The third answers until it leaves, so the run is told of no other time to ask the two.
+    const { held, asked } = await threeBefore(port, (name, connections) => name === "three" || resumed || connections === 1);
+    const passing = take("passes", { lineWaitMs: 1_000, ...NOT_AGAIN });
+    await waitsNow(said, "passes");
+    expect(asked()).toEqual([1, 1, 1]);
+    await held[2]?.close();
+    expect((await passing).held).toBe(1);
+    // The second was asked as it became the nearest, and the first as the second was passed.
+    expect([asked().slice(0, 2), order]).toEqual([[2, 2], ["passes"]]);
+    resumed = true;
+    const behind = take("behind", { readAgainMs: 50 });
+    await until(() => ((asked()[1] ?? 0) > 5 ? true : undefined));
+    expect([asked()[0], order]).toEqual([3, ["passes"]]);
+    await held[1]?.close();
+    await until(() => ((asked()[0] ?? 0) > 5 ? true : undefined));
+    expect(order).toEqual(["passes"]);
+    await held[0]?.close();
+    expect((await behind).held).toBe(1);
+  });
+
+  it("stands behind a run that gave no line and goes on while it waits behind another (S16 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const sockets: Socket[] = [];
+    let resumed = false;
+    const suspended = await occupy(port + 2, (socket) => {
+      sockets.push(socket);
+      if (resumed) socket.write(lineOf("suspended", 1, port));
+    });
+    const nearest = await occupy(port + 3, (socket) => socket.write(lineOf("nearest", 2, port)));
+    const taking = take("run", { lineWaitMs: 1_000, ...NOT_AGAIN });
+    await waitsNow(said, "run");
+    resumed = true;
+    sockets[0]?.write(lineOf("suspended", 1, port));
+    // The run closes that connection once it has read the line.
+    await until(() => (sockets[0]?.destroyed ? true : undefined));
+    await nearest.close();
+    await until(() => (suspended.connections() > 1 ? true : undefined));
+    // Its connection to the suspended run stays, and the slot is free.
+    expect([order, sockets[1]?.destroyed]).toEqual([[], false]);
+    await suspended.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("goes on where every run before it leaves between the reading of the line and the watch of the nearest, and where all leave at once (S15 of #2223)", async () => {
+    for (const between of [true, false]) {
+      const port = await freePorts(1);
+      const { take, said, order } = world(port, 1);
+      const { held } = await threeBefore(port);
+      const closeAll = (): Promise<unknown> => Promise.all(held.map((run) => run.close()));
+      // The run asks who holds the turn once it has read the line, and watches the nearest after the answer.
+      const turn = await occupy(port, (socket) => {
+        const answer = (): unknown => socket.write(lineOf("holder", Date.now()));
+        if (between) void closeAll().then(answer);
+        else answer();
+      });
+      const taking = take("run", NOT_AGAIN);
+      await waitsNow(said, "run");
+      await closeAll();
+      await turn.close();
+      expect([(await taking).held, order]).toEqual([1, ["run"]]);
+    }
+  });
+
+  it("asks the runs that hold every place once while it has none (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    // The run tries the first place again at each reading.
+    let tries = 0;
+    const listen = (server: Server, at: number): void => {
+      if (at === port + 2) tries++;
+      server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const taking = take("run", { places: 3, readAgainMs: 50, listen });
+    await waitsNow(said, "run");
+    await until(() => (tries > 4 ? true : undefined));
+    expect([asked(), order]).toEqual([[1, 1, 1], []]);
+    for (const run of held) await run.close();
+    expect((await taking).held).toBe(1);
   });
 
   it("holds no place once it starts without its slots, so the runs behind it go on (S8 of #2105)", async () => {

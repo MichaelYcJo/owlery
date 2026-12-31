@@ -160,14 +160,15 @@ export async function within(/** @type {Promise<void>} */ woken, /** @type {numb
  * asked again and gives no line within `lineAgainMs`, as a suspended run does.
  * It is asked every `readAgainMs`, each time on a connection of its own, and
  * the one of `held` stays, on which a port let go between two questions is
- * heard at once. The caller closes that connection, which ends the watch as a
- * port let go does, and the connection of a silent answer.
+ * heard at once. The first question comes after `firstMs`. The caller closes
+ * that connection, which ends the watch as a port let go does, and the
+ * connection of a silent answer.
  */
-export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs) {
+export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs, firstMs = readAgainMs) {
   let free = false;
   held.closed.then(() => (free = true));
-  for (;;) {
-    await within(held.closed, readAgainMs);
+  for (let ms = firstMs; ; ms = readAgainMs) {
+    await within(held.closed, ms);
     if (free) return null;
     const again = await ask(port, Date.now() + lineAgainMs);
     if (again.kind === "silent" && !free) return again;
