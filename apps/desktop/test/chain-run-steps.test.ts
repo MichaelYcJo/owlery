@@ -99,11 +99,11 @@ const neverComes = (c: Awaited<ReturnType<typeof client>>, ms?: number): { waits
 });
 
 describe("a wait of the chain client that names no bound, and `chainEnds`", () => {
-  it("wait for the end of a chain whose steps each come within the bound and which takes longer in all", async () => {
+  it("wait for the end of a chain whose steps each come within the bound and which takes longer in all, and `chainEnds` fails where the chain ends in another state than the one it was given", async () => {
     const { c, tells } = await listing();
     await tells({ 1: chainOf("running") });
     const began = Date.now();
-    const waits = [c.chain(1, "rested"), c.until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined)), chainEnds(c, 1, "rested")];
+    const waits = [c.chain(1, "rested"), c.until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined)), chainEnds(c, 1, "rested"), chainEnds(c, 1, "stopped")];
     const ends = await endsOf(waits);
     const steps: [Chain, string][] = [
       [chainOf("running", ["round", "working"]), "stage 1, `round`, working"],
@@ -118,8 +118,8 @@ describe("a wait of the chain client that names no bound, and `chainEnds`", () =
     }
     passes(STATE_MS - 1);
     await tells({ 1: chainOf("rested", ["round", "finished"], ["gate", "finished"]) });
-    await Promise.all(waits);
-    expect([ends, Date.now() - began]).toEqual([["passed", "passed", "passed"], (steps.length + 1) * (STATE_MS - 1)]);
+    await Promise.allSettled(waits);
+    expect([ends, Date.now() - began]).toEqual([["passed", "passed", "passed", "work item 1's chain ended rested and not stopped, after stage 2, `gate`, finished, with the chain rested: "], (steps.length + 1) * (STATE_MS - 1)]);
   });
 
   it.each([
