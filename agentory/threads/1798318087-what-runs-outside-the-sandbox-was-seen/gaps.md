@@ -142,28 +142,32 @@ closure: ran `pnpm --filter @owlery/desktop run role:refusal:crafter:build` at `
 unverified: 18
 item: The whole suite, the built-app files among it, the repository-wide lint and the repository-wide typecheck over phase 12
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 19
 item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 6
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 20
 item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over phase 13 and the fixes of round 21's findings 1, 3 and 4
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 21
 item: The whole suite, the files of the layer app that load the daemon among it, the repository-wide lint and the repository-wide typecheck over the fix of round 22's finding 1
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `a31f4a0bab9e40a889049533c30710a6c07dc499`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done

@@ -86,3 +86,11 @@ The run at fe1c4660167d skipped 18 test files whole, so what each reaches stays 
 
 The gate at fe1c4660167d ran 3 test files again, since the run before failed: failed in `apps/desktop/test/chain-stage-cut-worktree.test.ts`, `apps/desktop/test/chain-stage-refused.test.ts`, `apps/desktop/test/chain-start.test.ts`. The 1-minute load was 17.56 when the run started and 9.80 when it ended, on 10 cores.
 The run at fe1c4660167d skipped no test file whole.
+
+The gate at a31f4a0bab9e ran the typecheck and 285 test files for the change since its last run at fe1c4660167d: passed. The 1-minute load was 5.67 when the run started and 17.22 when it ended, on 10 cores.
+The run at a31f4a0bab9e skipped 4 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/role-session-merge.test.ts`, run by `role:run:merge` with `OWLERY_ROLE_RUN=merge`; `apps/desktop/test/role-session-resume.test.ts`, run by `role:refusal:resume` with `OWLERY_ROLE_REFUSAL=resume`; `apps/desktop/test/role-session-run-files.test.ts`, run by `role:run:run-files` with `OWLERY_ROLE_RUN=run-files`; `apps/desktop/test/screenshots.test.ts`, run by `screenshots` with `OWLERY_SCREENSHOTS=1`.
+
+```aicd
+run: a31f4a0ba against e89114ea0
+plugin: 0.69.9
+```
