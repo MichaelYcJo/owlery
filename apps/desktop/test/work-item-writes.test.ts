@@ -11,7 +11,7 @@ import { WorkItemWrites, pushedSays, writingSays } from "../src/daemon/work-item
 
 const MERGE = { is: "merge", number: 7, base: "main" } as const;
 const OPEN = { is: "open" } as const;
-const PUSH = { is: "push", branch: "owlery/first", remote: "origin" } as const;
+const PUSH = { is: "push", branch: "owlery/first", remote: "origin", before: null } as const;
 
 /** The subject on the work items 1 and 2 of repository 1 and 3 of repository 2, the one of `open` with an open pull request, and `gone`, why nothing starts in work item 1. */
 function writes({ open = 0, gone = null }: { open?: number; gone?: string | null } = {}) {
@@ -77,6 +77,21 @@ describe("a write of a work item's pull request beside an act that takes the wor
     expect(() => removals.removal(1)).toThrow(writingSays("Work 1", OPEN, "removal"));
     subject.over(1, "stage");
     expect([subject.asked(1, "delete").pushed, subject.leaves(1)]).toEqual([null, []]);
+  });
+
+  it("gives an act the first push that had begun, also of a work item with an open pull request, and none once the opening began or the writes ended", () => {
+    const { subject } = writes({ open: 2 });
+    const later = { ...PUSH, before: "1234567" };
+    subject.begins(1, "stage", PUSH);
+    subject.begins(1, "open press", later);
+    subject.begins(2, "stage", later);
+    const asked = subject.asked(1, "delete");
+    expect([asked.push, subject.pushOf(1), subject.pushOf(2), subject.pushOf(3)]).toEqual([PUSH, PUSH, later, null]);
+    asked.ends();
+    subject.over(1, "stage");
+    subject.begins(1, "open press", OPEN);
+    subject.over(2, "stage");
+    expect([subject.pushOf(1), subject.pushOf(2)]).toEqual([null, null]);
   });
 
   it("names no branch of a push where the work item has an open pull request", () => {

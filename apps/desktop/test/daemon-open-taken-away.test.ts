@@ -10,7 +10,7 @@
 // bare remote and a stand-in for `gh`, so the stage runs alone, no case starts
 // an agent and none reaches GitHub. The merge beside such an act stands in
 // `daemon-merge-taken-away.test.ts`.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { LOSS_CHANGED_SAYS } from "../src/daemon/archive-delete";
@@ -21,7 +21,7 @@ import { heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, commitsAfterMain, head } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { ARCHIVE, ARCHIVE_REMOVING, DELETE, REMOVAL, answerTo, heldChanges, pressedBehind, pushedAway, refusedWhile } from "./taken-away";
+import { ARCHIVE, ARCHIVE_REMOVING, DELETE, DELETE_UNFORCED, REMOVAL, REMOVAL_DELETING, answerTo, heldChanges, pressedBehind, pushedAway, refusedWhile } from "./taken-away";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -71,6 +71,18 @@ async function holding(step: Step) {
       await until(() => (kinds(this.chain())?.at(-1)?.[0] === "pull-request" ? true : undefined), "the lists with the stage");
       return performance.now() - from;
     },
+    /** Pushes the commit before the head to the branch given, before the push the case holds. */
+    older(branch: string): void {
+      writeFileSync(released, "");
+      git(item.worktree, "push", "--quiet", "origin", `HEAD~1:refs/heads/${branch}`);
+      for (const mark of [arrived, released]) rmSync(mark);
+    },
+    /** Holds the list before the opening too, lets the held push land, and waits until the sending asks for that list. */
+    async lands(): Promise<void> {
+      gh.answer("merged", { held: true });
+      writeFileSync(released, "");
+      await until(() => (gh.calls().some((call) => call.includes("merged")) ? true : undefined), "the list after the push landed");
+    },
     /** Waits until the chain runs no more. */
     ended: () => until(() => (stood.d["chains"].has(item.id) ? undefined : true), "the chain's end"),
   };
@@ -115,6 +127,64 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     expect([on.creates(), on.pushed()]).toEqual([0, [`${on.item.branch!} ${on.at}`]]);
   });
 
+  it.each([DELETE, DELETE_UNFORCED, REMOVAL_DELETING])("has a delete carried out whose turn comes once the push has put the commits it named on the remote, and opens no pull request: $act (S25)", async (act) => {
+    const on = await holding("the push");
+    await on.starts();
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, act, on.item.id);
+    on.release();
+    await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
+    goes();
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, said: pushedAway("Cleared work", on.item.branch!) });
+    await on.ended();
+    expect([existsSync(on.item.worktree), on.creates(), on.pushed()]).toEqual([false, 0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it.each([DELETE, REMOVAL_DELETING])("has a delete carried out that the person read during the push and pressed once it had landed, and opens no pull request: $act (S25)", async (act) => {
+    const on = await holding("the push");
+    await on.starts();
+    const read = await act.message(on.c, on.item.id);
+    await on.lands();
+    expect(await answerTo(on.c, read)).toEqual({ type: "done", requestId: expect.any(Number) as number, said: pushedAway("Cleared work", on.item.branch!) });
+    on.gh.release("merged");
+    await on.ended();
+    expect([existsSync(on.item.worktree), on.creates(), on.pushed()]).toEqual([false, 0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it.each(["the work item's branch", "another branch"])("has a delete carried out whose push landed where the remote held an older commit of the work item before, on $0 (S25)", async (where) => {
+    const on = await holding("the push");
+    const older = where === "another branch" ? "another" : on.item.branch!;
+    on.older(older);
+    await on.starts();
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, DELETE, on.item.id);
+    on.release();
+    await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
+    goes();
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, said: pushedAway("Cleared work", on.item.branch!) });
+    expect([on.creates(), on.pushed()]).toEqual([0, expect.arrayContaining([`${on.item.branch!} ${on.at}`])]);
+  });
+
+  const change = (worktree: string): void => writeFileSync(join(worktree, "README.md"), "changed\n");
+  it.each([
+    { what: "a commit made", act: (worktree: string) => git(worktree, "commit", "--quiet", "--allow-empty", "-m", "Meanwhile") },
+    { what: "a file changed", act: change },
+    { what: "a changed file stashed", first: change, act: (worktree: string) => git(worktree, "stash", "push", "--quiet") },
+    { what: "another branch made at its head", act: (worktree: string) => git(worktree, "branch", "another") },
+  ])("refuses a delete for $what since the person read, though a push of its commits landed too (S25)", async ({ first, act }) => {
+    const on = await holding("the push");
+    await on.starts();
+    first?.(on.item.worktree);
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, DELETE, on.item.id);
+    act(on.item.worktree);
+    on.release();
+    await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
+    goes();
+    expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
+    expect(existsSync(on.item.worktree)).toBe(true);
+  });
+
   it("has each act refused while gh opens the pull request, with nothing changed, and the archive carried out once the pull request is stored (S24)", async () => {
     const on = await holding("the opening");
     await on.starts();
@@ -137,7 +207,7 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     const tried = (): number => on.c.messages.filter((m) => m.type === "inbox" && kinds(m.workItems[0]?.chain)?.length === 1).length;
     const before = tried();
     await new Promise((resolve) => setTimeout(resolve, 2 * turn));
-    expect([tried() - before, on.creates(), on.chain()?.state]).toEqual([0, 0, "running"]);
+    expect([tried() - before, on.creates(), on.chain()?.state, on.chain()?.says]).toEqual([0, 0, "running", "The pull request stage waits, since work item 1 is being deleted. It goes on if that is refused."]);
     goes();
     expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
     const chain = await on.c.chain(on.item.id, "rested");
@@ -172,6 +242,28 @@ describe("a press of Open pull request beside an act that takes the work item aw
     expect(await answerTo(on.c, await ARCHIVE.message(on.c, on.item.id))).toMatchObject({ type: "done", said: pushedAway("Cleared work", on.item.branch!) });
     on.release();
     expect(await press).toMatchObject({ type: "error", message: `The pull request does not open: work item 1 is archived, restore it first. Its commit ${on.at.slice(0, 7)} was pushed to the branch ${on.item.branch!} on origin before that, and stays there.` });
+    expect([on.creates(), on.pushed()]).toEqual([0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it.each([DELETE, REMOVAL_DELETING])("is refused where a delete is pressed while its push runs, and the delete waits for that push, is carried out and names the branch: $act (S25)", async (act) => {
+    const on = await holding("the push");
+    const { press } = await pressed(on);
+    const { answer } = await pressedBehind(on.c, act, on.item.id);
+    on.release();
+    expect(await press).toMatchObject({ type: "error", message: `The pull request does not open: ${act.holds(on.item.id)}. Its commit ${on.at.slice(0, 7)} was pushed to the branch ${on.item.branch!} on origin before that, and stays there.` });
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, said: pushedAway("Cleared work", on.item.branch!) });
+    expect([existsSync(on.item.worktree), on.creates(), on.pushed()]).toEqual([false, 0, [`${on.item.branch!} ${on.at}`]]);
+  });
+
+  it("is refused where a delete the person read during the push is pressed once it had landed, and that delete is carried out (S25)", async () => {
+    const on = await holding("the push");
+    const { press } = await pressed(on);
+    const read = await DELETE.message(on.c, on.item.id);
+    await on.lands();
+    const { answer } = await pressedBehind(on.c, { ...DELETE, message: () => Promise.resolve(read) }, on.item.id);
+    on.gh.release("merged");
+    expect(await press).toMatchObject({ type: "error", message: `The pull request does not open: ${DELETE.holds(on.item.id)}. Its commit ${on.at.slice(0, 7)} was pushed to the branch ${on.item.branch!} on origin before that, and stays there.` });
+    expect(await answer).toEqual({ type: "done", requestId: expect.any(Number) as number, said: pushedAway("Cleared work", on.item.branch!) });
     expect([on.creates(), on.pushed()]).toEqual([0, [`${on.item.branch!} ${on.at}`]]);
   });
 

@@ -57,7 +57,7 @@ import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
-import type { WorkItemWrites } from "./work-item-writes";
+import type { BegunPush, WorkItemWrites } from "./work-item-writes";
 
 /** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
 function planOf(asked: PlanAsked): Promise<RenamePlan> {
@@ -487,14 +487,14 @@ export class WorkItemsSubject {
         const taken = deleteTaken(message);
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
-        await this.deleteAsked(id, stamp, force);
+        await this.deleteAsked(id, stamp, force, asked.push);
         const was = meanwhile(id);
         if (was !== null) throw new Error(answeredSays(was, "its delete", "nothing was deleted"));
         this.deleting.add(id);
         begun = true;
         let said: string | null;
         try {
-          said = await this.deleteOne(id, stamp, force, running);
+          said = await this.deleteOne(id, stamp, force, running, asked.push);
         } finally {
           this.deleting.delete(id);
         }
@@ -570,10 +570,12 @@ export class WorkItemsSubject {
     this.unsavedEdits.letGo(ids);
   }
 
-  /** Reads what a delete of the work item would lose, and refuses where its stamp is another than the one the person read, where the loss is blocked, and where work would be lost and the delete is not forced (`archive-delete.ts#lossChecked`). */
-  private async lossToRemove({ item, repository }: Held, stamp: string, force: boolean): Promise<{ unreachable: boolean; forced: boolean }> {
-    const { loss, forced } = await readLossToRemove(repository.folder, removedBranch(item), item.worktree, this.storedWorkOf(item.id), this.keptTexts(item.id), item.baseCommit);
-    const checked = lossChecked(loss, stamp, force);
+  /** Reads what a delete of the work item would lose, and refuses where its stamp is another than the one the person read, where the loss is blocked, and where work would be lost and the delete is not forced (`archive-delete.ts#lossChecked`). `push` is a push of Owlery's that had begun at the person's press, or null. Where it landed since the person read, the remote holds commits their loss named, and that alone refuses nothing: a loss of another stamp is read once more as it stands without the push, and taken where that is the one the person read. What the delete would lose is the first read's, so commits the remote now holds need no force. */
+  private async lossToRemove({ item, repository }: Held, stamp: string, force: boolean, push: BegunPush | null): Promise<{ unreachable: boolean; forced: boolean }> {
+    const read = (without: BegunPush | null): ReturnType<typeof readLossToRemove> => readLossToRemove(repository.folder, removedBranch(item), item.worktree, this.storedWorkOf(item.id), this.keptTexts(item.id), item.baseCommit, without);
+    const { loss, forced } = await read(null);
+    const known = loss.stamp !== stamp && push !== null ? (await read(push)).loss.stamp : loss.stamp;
+    const checked = lossChecked({ ...loss, stamp: known }, stamp, force);
     if ("refused" in checked) throw new Error(checked.refused);
     return { unreachable: checked.unreachable, forced };
   }
@@ -593,20 +595,21 @@ export class WorkItemsSubject {
    * commit or the chain's, and reads the loss, whose refusals are
    * `lossToRemove`'s. One it refuses ends no session, and stops no chain: a
    * chain that reaches its next step meanwhile finds nothing that holds the
-   * work item.
+   * work item. `push` is `lossToRemove`'s.
    */
-  async deleteAsked(id: number, stamp: string, force: boolean): Promise<void> {
+  async deleteAsked(id: number, stamp: string, force: boolean, push: BegunPush | null): Promise<void> {
     const held = this.store.workItem(id);
     if (!held) throw new Error(`no work item ${String(id)}`);
     if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
     await this.inDeleteTurn(held, false, () => Promise.resolve());
-    await this.lossToRemove(held, stamp, force);
+    await this.lossToRemove(held, stamp, force, push);
   }
 
   /**
    * Deletes one work item from disk and from the lists, for a request that
    * carries the stamp of the loss the person read, whether they chose to
-   * force the delete, and the running sessions they were told of. The caller
+   * force the delete, the running sessions they were told of, and a push of
+   * Owlery's that had begun at the press (`lossToRemove`). The caller
    * asked `deleteAsked` right before, and holds the work item in `deleting`
    * meanwhile. In this order, each step only where the one before it did not
    * refuse or fail:
@@ -647,7 +650,7 @@ export class WorkItemsSubject {
    * and git did not end well (`worktree-loss.ts#removeBranch`), and null
    * otherwise.
    */
-  async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<string | null> {
+  async deleteOne(id: number, stamp: string, force: boolean, told: Running, push: BegunPush | null): Promise<string | null> {
     const held = this.store.workItem(id);
     if (!held) throw new Error(`no work item ${String(id)}`);
     if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
@@ -656,7 +659,7 @@ export class WorkItemsSubject {
     const branch = removedBranch(held.item);
     const remove = async (): Promise<string | null> => {
       let said: string | null = null;
-      const { unreachable, forced } = await this.lossToRemove(held, stamp, force);
+      const { unreachable, forced } = await this.lossToRemove(held, stamp, force, push);
       if (!unreachable) {
         await removeWorktree(folder, worktree, force || forced);
         if (branch !== null) {

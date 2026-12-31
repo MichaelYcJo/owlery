@@ -145,8 +145,8 @@ export function wireWorkItems(root: Wiring): void {
     dropWorkItems: (ids) => parts.workItems.dropWorkItems(ids),
     archivingSays: (id) => parts.workItems.archivingSays(id),
     runningTold: (workItemIds, told) => parts.workItems.runningTold(workItemIds, told),
-    deleteAsked: (id, stamp, force) => parts.workItems.deleteAsked(id, stamp, force),
-    deleteOne: (id, stamp, force, told) => parts.workItems.deleteOne(id, stamp, force, told),
+    deleteAsked: (id, stamp, force, push) => parts.workItems.deleteAsked(id, stamp, force, push),
+    deleteOne: (id, stamp, force, told, push) => parts.workItems.deleteOne(id, stamp, force, told, push),
     ready: parts.ready,
   });
   parts.adoptions = new AdoptionsSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange });

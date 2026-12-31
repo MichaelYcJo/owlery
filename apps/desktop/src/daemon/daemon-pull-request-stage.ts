@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import type { ChainStage } from "../shared/protocol-chain";
 import type { BringUpSubject } from "./daemon-bring-up";
 import { OPEN_PULL_REQUEST, pullRequestOwed } from "./chain/pull-request";
-import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, actWaitSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
 import { type ChainBase, recordedRead } from "./chain/standing";
 import type { Standing, Step } from "./chain/step";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
@@ -35,7 +35,7 @@ export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "l
   bringUp: Pick<BringUpSubject, "onStage">;
   waits: Pick<WatchWaits, "sent">;
   /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
-  writes: Pick<WorkItemWrites, "begins" | "over" | "settled">;
+  writes: Pick<WorkItemWrites, "begins" | "held" | "over" | "settled">;
 }
 
 export class PullRequestStage {
@@ -118,7 +118,8 @@ export class PullRequestStage {
    * whether a change of the route waits for its commit and whether the work
    * item still takes writes (`begins`). Where one keeps it back, nothing more
    * is sent, a branch pushed before stays on the remote, and the stage is
-   * taken off the chain's stages, so none stands as failed. It gives undefined
+   * taken off the chain's stages, so none stands as failed. While the act has
+   * no answer yet, the chain's sentence says what it waits for. It gives undefined
    * once a delete, an archive or a removal of the repository that was asked
    * for has its answer, and the chain's next turn then commits the change of
    * the route, stops for a work item that is gone or archived, or runs the
@@ -175,7 +176,8 @@ export class PullRequestStage {
     }
     if (kept) {
       const left = this.uses.store.workItem(item.id)?.item.chain;
-      if (left) this.uses.chainSet(item.id, { ...left, says: before.says, stages: left.stages.filter((stage) => stage !== working) });
+      const act = this.uses.workItems.whyNoRun(item.id) === null ? this.uses.writes.held(item.id) : null;
+      if (left) this.uses.chainSet(item.id, { ...left, says: act === null ? before.says : actWaitSays(step.round, act), stages: left.stages.filter((stage) => stage !== working) });
       await this.uses.writes.settled(item.id);
       return undefined;
     }

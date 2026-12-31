@@ -57,7 +57,7 @@ export interface RepositoriesUses {
   /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
   answered: Pick<AnsweredMeanwhile, "since">;
   /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
-  writes: Pick<WorkItemWrites, "leaves">;
+  writes: Pick<WorkItemWrites, "leaves" | "pushOf">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** What was last read of each work item's branch, by the work item's id: the head it was read at among it. */
@@ -249,6 +249,8 @@ export class RepositoriesSubject {
     }
     // What the answer says of each work item whose push for a pull request had begun at the press (`work-item-writes.ts`).
     const pushed = this.writes.leaves(message.id);
+    // Those pushes by their work items' ids, whose landing alone refuses no delete of theirs (`daemon-work-items.ts#lossToRemove`).
+    const pushes = new Map(this.store.repository(message.id)?.workItems.map(({ id }) => [id, this.writes.pushOf(id)]));
     // The answer, with what git left of each branch's removal where it did not end well, and what is left of each release.
     const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
     const remove = async (): Promise<void> => {
@@ -289,7 +291,7 @@ export class RepositoriesSubject {
           // Every running session is one the person was told of, before the first delete ends any.
           this.runningTold(ids, running);
           const asked = async (id: number): Promise<void> => {
-            await this.deleteAsked(id, chosen.stamps[id] as string, chosen.force);
+            await this.deleteAsked(id, chosen.stamps[id] as string, chosen.force, pushes.get(id) ?? null);
             const why = leaves(id);
             if (why !== null) throw new Error(why);
           };
@@ -310,7 +312,7 @@ export class RepositoriesSubject {
               const one = async (): Promise<string | null> => {
                 await asked(item.id);
                 this.deleting.add(item.id);
-                return this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running);
+                return this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running, pushes.get(item.id) ?? null);
               };
               const left = await one().catch((error: unknown) => {
                 throw new Error([...said, `${item.title}: ${error instanceof Error ? error.message : String(error)}`].join(" "));

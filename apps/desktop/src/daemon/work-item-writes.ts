@@ -14,7 +14,9 @@
 // pressed while one is under way is refused before it ends or deletes
 // anything (`asked`, and `release-removal.ts#ReleaseRemovals.removal`). A push
 // refuses none: a branch on the remote can be deleted there, and its act's
-// answer names that branch (`asked`, `leaves`). A note ends once what became of
+// answer names that branch (`asked`, `leaves`). A push that lands takes its
+// commits off what a delete would lose, so the act is given the push too, and
+// that alone refuses no delete (`daemon-work-items.ts#lossToRemove`). A note ends once what became of
 // the write is stored (`over`), and each call of `gh` it waits for ends at
 // `github.ts#GITHUB_LIMIT_MS`, so no act stays refused over one that hangs.
 //
@@ -32,8 +34,15 @@ export type TakesAway = "delete" | "archive";
 /** Which part of the daemon a write is of. Each has one at a time in a work item. */
 export type WriteBy = "watch" | "merge press" | "stage" | "open press";
 
-/** A write of a work item's: the merge of its pull request, the opening of one, or the push of its head before that, with the branch and the remote it goes to. */
-export type ItemWrite = { is: "merge"; number: number; base: string } | { is: "open" } | { is: "push"; branch: string; remote: string };
+/** A push of a work item's head: the branch and the remote it goes to, and the commit the clone held that remote's branch at before the push, or null where it held none. */
+export interface BegunPush {
+  branch: string;
+  remote: string;
+  before: string | null;
+}
+
+/** A write of a work item's: the merge of its pull request, the opening of one, or the push of its head before that. */
+export type ItemWrite = { is: "merge"; number: number; base: string } | { is: "open" } | ({ is: "push" } & BegunPush);
 
 const ACTS = { removal: { done: "removed", button: "Remove" }, delete: { done: "deleted", button: "Delete" }, archive: { done: "archived", button: "Archive" } } as const;
 
@@ -44,7 +53,7 @@ export function writingSays(title: string, write: Exclude<ItemWrite, { is: "push
 }
 
 /** What the answer of an act says of a push that had begun when the person pressed it: the branch that can stand on the remote, with no pull request. */
-export function pushedSays(title: string, { branch, remote }: Pick<Extract<ItemWrite, { is: "push" }>, "branch" | "remote">): string {
+export function pushedSays(title: string, { branch, remote }: Pick<BegunPush, "branch" | "remote">): string {
   return `Owlery had begun to push "${title}" to the branch ${branch} on ${remote}, so that branch can stand there now. Owlery opens no pull request for it. Delete the branch there if you do not want it.`;
 }
 
@@ -102,8 +111,8 @@ export class WorkItemWrites {
     if (notes?.size === 0) this.writing.delete(id);
   }
 
-  /** Notes, at its press, an act that takes the work item away, and gives what ends the note once the person was answered, and what that answer adds of a push that had begun, or null. It throws the refusal while a merge or an opening is under way. */
-  asked(id: number, act: TakesAway): { ends: () => void; pushed: string | null } {
+  /** Notes, at its press, an act that takes the work item away, and gives what ends the note once the person was answered, what that answer adds of a push that had begun, or null, and that push (`pushOf`). It throws the refusal while a merge or an opening is under way. */
+  asked(id: number, act: TakesAway): { ends: () => void; pushed: string | null; push: BegunPush | null } {
     const title = this.uses.workItem(id)?.item.title ?? "";
     for (const { write } of this.writing.get(id)?.values() ?? []) if (write.is !== "push") throw new Error(writingSays(title, write, act));
     let end = (): void => undefined;
@@ -117,12 +126,18 @@ export class WorkItemWrites {
       this.pending.delete(id);
       pending.end();
     };
-    return { ends, pushed: this.pushed(id) };
+    return { ends, pushed: this.pushed(id), push: this.pushOf(id) };
   }
 
   /** What the answer of a removal of the repository, pressed now, says of each of its work items whose push had begun, a sentence each. */
   leaves(repositoryId: number): string[] {
     return [...this.writing.keys()].flatMap((id) => (this.uses.workItem(id)?.repository.id === repositoryId ? (this.pushed(id) ?? []) : []));
+  }
+
+  /** The push of the work item's head that had begun, and that no opening followed yet, as an act pressed now finds it: the first where the stage and a press each had one, or null. */
+  pushOf(id: number): BegunPush | null {
+    for (const { write } of this.writing.get(id)?.values() ?? []) if (write.is === "push") return write;
+    return null;
   }
 
   /** Resolves once no delete, no archive and no removal of its repository stands unanswered for the work item, at once where none does. */
@@ -139,7 +154,7 @@ export class WorkItemWrites {
   private pushed(id: number): string | null {
     const item = this.uses.workItem(id)?.item;
     if (item === undefined || item.pullRequest?.state === "open") return null;
-    for (const { write } of this.writing.get(id)?.values() ?? []) if (write.is === "push") return pushedSays(item.title, write);
-    return null;
+    const push = this.pushOf(id);
+    return push === null ? null : pushedSays(item.title, push);
   }
 }

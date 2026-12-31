@@ -22,7 +22,7 @@ export function answerTo(c: Client, message: { type: string; [field: string]: un
 
 /** An act: its button, what the refusals say was not done, why a write is held while it is asked for, and the message that asks for it. `others` are the repository's further work items, which a removal names. */
 interface TakingAct {
-  act: "removal" | "delete" | "archive" | "archive with its folder";
+  act: "removal" | "removal that deletes" | "delete" | "delete with no force" | "archive" | "archive with its folder";
   button: string;
   done: string;
   holds: (id: number) => string;
@@ -46,6 +46,17 @@ export const DELETE: TakingAct = {
     c.send({ type: "readLoss", requestId, id });
     const { loss } = await c.message("workItemLoss", (m) => m.requestId === requestId);
     return { type: "deleteWorkItem", id, stamp: loss.stamp, force: true, running: NONE_RUNNING };
+  },
+};
+/** A delete whose person did not check "Force delete". */
+export const DELETE_UNFORCED: TakingAct = { ...DELETE, act: "delete with no force", message: async (c, id) => ({ ...(await DELETE.message(c, id)), force: false }) };
+/** The removal of the repository that deletes its work items from disk too, of which it has the one. */
+export const REMOVAL_DELETING: TakingAct = {
+  ...REMOVAL,
+  act: "removal that deletes",
+  message: async (c, id) => {
+    const { stamp, force } = await DELETE.message(c, id);
+    return { ...(await REMOVAL.message(c, id)), delete: { stamps: { [id]: stamp }, force } };
   },
 };
 /** The archive that keeps the folder, which waits for no turn. */
