@@ -10,6 +10,7 @@ The line also used up the Mac's ports. Each waiting run connected to every other
 - **The wide run starts, at the latest, when the runs that held slots as it got the turn have ended**, however many small runs started past it by then.
 - **A run that waits connects to the whole line when it joins it and when it comes first. In between, it asks only the run right ahead of it and the run that holds the machine's turn**, each every 10 seconds. With 20 runs behind one that held the whole machine, about 500 connections are counted, where the same scene took 2,372 before.
 - **A run no longer starts beside one that holds the whole machine because it had no port left to ask who holds it.** It took each failed connection for a sign that nobody was there. Now only a connection that is refused, is reset or closes with no answer says that. After any other error the run waits, says once that it cannot ask, with the error's code, and tries again every 10 seconds.
+- **A run no longer starts beside all others at once where macOS was out of network buffers, memory or open files as it bound a port.** It says so once and tries again every 10 seconds, for 2 minutes in all. After that it goes on without, as before.
 - **The turn still goes from run to run in the order they began to wait.** A run that starts on spare slots leaves the line without having had the turn. No run starts before one ahead of it that asks for the whole machine, as a run that measures does, unless that one is suspended.
 
 What to know:

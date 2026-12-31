@@ -51,7 +51,8 @@ function isBefore(/** @type {HolderLine} */ one, /** @type {HolderLine} */ other
  * before this one, or null while it does not know them all. The line this run
  * writes says that it asks `asked` slots. Where a place cannot be bound for a
  * reason other than a holder and none could be bound, it hands `refused` the
- * port and the code, and the run goes on with no place. A port that gives no
+ * port and the code. Where that gives true it tries every place again, and
+ * otherwise the run goes on with no place. A port that gives no
  * line within `lineWaitMs`, or the line of a run that waits for another turn,
  * is no run of the line, and a port that gave no line is waited for once: its
  * connection stays, and the port is asked again once a line came on it, as the
@@ -65,7 +66,7 @@ function isBefore(/** @type {HolderLine} */ one, /** @type {HolderLine} */ other
  * port and the error's code, says that it is to be waited for. `asks` asks a
  * port. `listen` binds a server, and a case gives one that fails.
  */
-export async function joinLine(/** @type {{ turn: number; slots: number; holder: import("./suite-port.mjs").Holder; asked: number; waits: (before: HolderLine[], known: boolean) => Promise<boolean>; refused: (port: number, code: string) => void; unasked: (port: number, code: string) => boolean; asks?: ((port: number, deadline: number) => Promise<import("./suite-port.mjs").Answer>) | undefined; places?: number | undefined; lineWaitMs?: number | undefined; readAgainMs?: number | undefined; listen?: ((server: import("node:net").Server, port: number) => void) | undefined }} */ { turn, slots, asked, holder, waits, refused, unasked, asks = ask, places = PLACES, lineWaitMs = LINE_WAIT_MS, readAgainMs = READ_AGAIN_MS, listen = listenOn }) {
+export async function joinLine(/** @type {{ turn: number; slots: number; holder: import("./suite-port.mjs").Holder; asked: number; waits: (before: HolderLine[], known: boolean) => Promise<boolean>; refused: (port: number, code: string) => Promise<boolean>; unasked: (port: number, code: string) => boolean; asks?: ((port: number, deadline: number) => Promise<import("./suite-port.mjs").Answer>) | undefined; places?: number | undefined; lineWaitMs?: number | undefined; readAgainMs?: number | undefined; listen?: ((server: import("node:net").Server, port: number) => void) | undefined }} */ { turn, slots, asked, holder, waits, refused, unasked, asks = ask, places = PLACES, lineWaitMs = LINE_WAIT_MS, readAgainMs = READ_AGAIN_MS, listen = listenOn }) {
   // Every run of the line stands before one that has no place yet.
   /** @type {HolderLine} */
   const line = { is: "suite-turn", pid: holder.pid, folder: holder.folder, words: holder.words, since: Infinity, turn, asked };
@@ -171,7 +172,7 @@ export async function joinLine(/** @type {{ turn: number; slots: number; holder:
     }
     if (own !== null) break;
     if (failed !== null) {
-      refused(failed.port, failed.code);
+      if (await refused(failed.port, failed.code)) continue;
       leave();
       return /** @type {Place} */ ({ first: async () => {}, before: () => null, leave: () => {} });
     }

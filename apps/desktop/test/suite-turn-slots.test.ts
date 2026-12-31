@@ -432,6 +432,105 @@ describe("a run that waits", () => {
     await free(port);
   });
 
+  /** A `listen` that fails with `code` at each port `fails` names, as the system's would, and `tries`, how often a port was tried. */
+  const short = (code: string, fails: (port: number) => boolean): { listen: (server: Server, port: number) => void; tries: (port: number) => number } => {
+    const tried: number[] = [];
+    return {
+      tries: (port) => tried.filter((other) => other === port).length,
+      listen: (server, port) => {
+        tried.push(port);
+        if (fails(port)) server.emit("error", Object.assign(new Error("the system is short"), { code }));
+        else server.listen({ port, host: "127.0.0.1", exclusive: true });
+      },
+    };
+  };
+  const cannotBind = (port: number, code: string, unaskedMs: number): string => `run cannot bind port ${port}, one of the machine's turn, slots and line (${code}): the machine is short of memory or open files. It tries again every 0.04 s, for ${unaskedMs / 1000} s in all.`;
+
+  it("waits where the system is too short to bind its place, the turn or a slot, says so once, and starts beside no run that measures (#2223)", async () => {
+    for (const [of, code] of [["place", "ENOBUFS"], ["turn", "ENOMEM"], ["slot", "ENFILE"]] as const) {
+      const port = await freePorts(1);
+      const said: string[] = [];
+      const measures = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["measures"] }, say: () => {} });
+      const at = { place: port + 2, turn: port, slot: port + 1 }[of];
+      let isShort = true;
+      const { listen, tries } = short(code, (to) => isShort && (of === "place" ? to >= at : to === at));
+      let held = -1;
+      const taking = takeSlots({ port, slots: 1, asked: 1, holder: { pid: 2, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), listen, readAgainMs: 40 }).then((taken) => {
+        held = taken.held;
+        cleanups.push(taken.release);
+      });
+      await until(() => (tries(at) > 3 ? true : undefined));
+      expect([of, held, said]).toEqual([of, -1, [cannotBind(at, code, UNASKED_MS)]]);
+      isShort = false;
+      await until(() => (said.length > 1 ? true : undefined));
+      expect([of, held, said[1]]).toEqual([of, -1, expect.stringMatching(waitsForSlots("run", 1, "measures", 1, 1))]);
+      measures.release();
+      await taking;
+      expect([of, held, said.slice(2)]).toEqual([of, 1, [expect.stringMatching(starts("run"))]]);
+    }
+  });
+
+  it("waits for a system that stays short once for all its ports, and then goes on as where the port cannot be bound (#2223)", async () => {
+    for (const of of ["every port", "slot"]) {
+      const port = await freePorts(1);
+      const said: string[] = [];
+      const { listen, tries } = short("ENOBUFS", (to) => of === "every port" || to === port + 1);
+      const from = Date.now();
+      const taken = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), listen, readAgainMs: 40, unaskedMs: 200 });
+      const at = of === "slot" ? port + 1 : port + 2;
+      const placeless = `run has no place in the line of the runs that wait for the machine: port ${at} could not be bound (ENOBUFS).`;
+      const without = `run starts without the machine's slots: port ${of === "slot" ? at : port} could not be bound (ENOBUFS).`;
+      // The wait for a place leaves none for the turn, which it tries once.
+      expect([of, taken.held, said, tries(at) > 3, tries(port)]).toEqual([of, 0, [cannotBind(at, "ENOBUFS", 200), ...(of === "slot" ? [without] : [placeless, without])], true, 1]);
+      expect(Date.now() - from).toBeGreaterThanOrEqual(190);
+      await free(port);
+    }
+  });
+
+  it("holds no slot while it waits for the system where it went past a suspended holder of the turn (#2223)", async () => {
+    const port = await freePorts(2);
+    await occupy(port);
+    let isShort = true;
+    const { listen, tries } = short("ENOBUFS", (to) => isShort && to === port + 2);
+    const taking = takeSlots({ port, slots: 2, asked: 2, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: () => {}, listen, lineWaitMs: 100, readAgainMs: 100 });
+    await until(() => (tries(port + 2) > 1 ? true : undefined));
+    // It binds the first slot anew at each try, and lets it go at once.
+    await free(port + 1);
+    isShort = false;
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(2);
+  });
+
+  it("tries again at once where a run lets a slot go while it waits for the system (#2223)", async () => {
+    const port = await freePorts(2);
+    const [one, other] = [await occupy(port + 1, (socket) => socket.write(holdsSlot("one"))), await occupy(port + 2, (socket) => socket.write(holdsSlot("other")))];
+    const said: string[] = [];
+    let isShort = false;
+    const { listen } = short("ENOBUFS", (to) => isShort && to === port + 2);
+    const taking = takeSlots({ port, slots: 2, asked: 2, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), listen, readAgainMs: 3_600_000 });
+    await until(() => (said.length > 0 ? true : undefined));
+    isShort = true;
+    const waited = said.length;
+    await other.close();
+    await until(() => (said.length > waited ? true : undefined));
+    expect(said[waited]).toMatch(/^run cannot bind port \d+, .* \(ENOBUFS\)/u);
+    isShort = false;
+    await one.close();
+    const taken = await taking;
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(2);
+  });
+
+  it("starts at once on the slots the system has room for, beside one it is too short to bind (#2223)", async () => {
+    const port = await freePorts(2);
+    const said: string[] = [];
+    const { listen } = short("ENOBUFS", (to) => to === port + 1);
+    const taken = await takeSlots({ port, slots: 2, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), listen });
+    cleanups.push(taken.release);
+    expect([taken.held, said]).toEqual([1, []]);
+  });
+
   it("waits for the turn and for its slots while it can ask no holder, says so once, and names each holder once it can ask (#2223)", async () => {
     const port = await freePorts(2);
     const said: string[] = [];

@@ -28,7 +28,7 @@ import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { countsAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
 import { joinLine, READ_AGAIN_MS } from "./suite-line.mjs";
-import { ask, bind, connectTo, holding, LINE_AGAIN_MS, LINE_WAIT_MS, listenOn, pause, RETRY_MS, triesOf, UNASKED_MS, watch, within } from "./suite-port.mjs";
+import { ask, bind, connectTo, holding, isShort, LINE_AGAIN_MS, LINE_WAIT_MS, listenOn, pause, RETRY_MS, triesOf, UNASKED_MS, watch, within } from "./suite-port.mjs";
 import { mayAskAll, spareOf, spareSlots, takeSpare } from "./suite-spare.mjs";
 
 /** The port of the machine's turn. It, the slots after it and the places of the line after those are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
@@ -165,6 +165,11 @@ function neverAskedSays(/** @type {readonly string[]} */ words, /** @type {numbe
   return `${whatOf(words)} starts without the machine's slots: port ${port} is held, and who holds it could not be asked (${code}).`;
 }
 
+/** The sentence a run says once that cannot bind the port `port` since the system is short, for the code `code`, the time `againMs` between two tries and the time `unaskedMs` it waits for such ports in all. */
+function shortSays(/** @type {readonly string[]} */ words, /** @type {number} */ port, /** @type {string} */ code, /** @type {number} */ againMs, /** @type {number} */ unaskedMs) {
+  return `${whatOf(words)} cannot bind port ${port}, one of the machine's turn, slots and line (${code}): the machine is short of memory or open files. It tries again every ${againMs / 1000} s, for ${unaskedMs / 1000} s in all.`;
+}
+
 /** The sentence a run that takes no place in the line says, for the port `port` and the error code `code`. */
 function placelessSays(/** @type {readonly string[]} */ words, /** @type {number} */ port, /** @type {string} */ code) {
   return `${whatOf(words)} has no place in the line of the runs that wait for the machine: port ${port} could not be bound (${code}).`;
@@ -225,6 +230,11 @@ function spareSays(/** @type {readonly string[]} */ words, /** @type {number} */
  * bound for a reason other than a holder. Where it can bind no place of the
  * line for such a reason, it says so and goes on with none.
  *
+ * Where the reason is that the system is short (`suite-port.mjs#isShort`), the
+ * run first waits: it says so once and tries again every `readAgainMs`. It
+ * waits `unaskedMs` in all, whichever of its ports it waits for, so a
+ * shortage that stays holds it up no longer than that.
+ *
  * A port that is held and cannot be asked (`suite-port.mjs#ask`), as where the
  * system has no port left for a connection, is one whose holder this run does
  * not know: it waits for it, says so once, and tries the port again every
@@ -266,6 +276,22 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     if (!saidUnasked) say(unaskedSays(holder.words, at, code, readAgainMs, unaskedMs));
     saidUnasked = true;
     return Date.now() - since < unaskedMs;
+  };
+  let saidShort = false;
+  /** How long this run has waited for the system to have room for a bind. */
+  let shortMs = 0;
+  /** Waits until the port `at`, which the error `code` refused, is worth another try, or until `woken` settles, and gives true. It gives false at once where the error is no shortage of the system, and where this run has waited for one as long as it does. */
+  const waitsShort = async (/** @type {number} */ at, /** @type {string} */ code, /** @type {Promise<void>} */ woken = new Promise(() => {})) => {
+    if (!isShort(code) || shortMs >= unaskedMs) return false;
+    waitedSince ??= Date.now();
+    if (!saidShort) say(shortSays(holder.words, at, code, readAgainMs, unaskedMs));
+    saidShort = true;
+    const from = Date.now();
+    const ms = Math.min(readAgainMs, unaskedMs - shortMs);
+    await within(woken, ms);
+    // A run that was suspended meanwhile waited no longer for the system.
+    shortMs += Math.min(Date.now() - from, ms);
+    return true;
   };
   /** The process ids of the holders of a slot this run named. */
   const named = new Set();
@@ -354,7 +380,11 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     lineWaitMs,
     readAgainMs,
     listen,
-    refused: (at, code) => say(placelessSays(holder.words, at, code)),
+    refused: async (at, code) => {
+      if (await waitsShort(at, code)) return true;
+      say(placelessSays(holder.words, at, code));
+      return false;
+    },
     unasked: waitsUnasked,
     asks,
     waits: async (before, known) => {
@@ -440,7 +470,10 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       hasTurn = true;
       break;
     }
-    if (code !== "EADDRINUSE") return without(unboundSays(holder.words, String(port), code));
+    if (code !== "EADDRINUSE") {
+      if (await waitsShort(port, code)) continue;
+      return without(unboundSays(holder.words, String(port), code));
+    }
     let watching = /** @type {{ line: HolderLine; freed: Promise<boolean> } | null} */ (turnHolder);
     if (watching === null) {
       const answer = await asks(port, silentTries.since(port) + lineWaitMs);
@@ -540,6 +573,9 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     const woken = new Promise((resolve) => (wake = resolve));
     /** The slots this pass found held by a holder whose line this run does not have. */
     const unknown = [];
+    /** The first slot of this pass that the system is too short to bind, with the error's code. */
+    /** @type {{ slot: number; code: string } | null} */
+    let short = null;
     for (let slot = port + 1; slot <= port + slots && held.size < asked; slot++) {
       // A holder that is watched, or whose line can still come, wakes this run once it lets the slot go.
       if (held.has(slot) || watched.has(slot) || unanswered.get(slot) || spare.has(slot)) continue;
@@ -552,6 +588,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
         unasked.delete(slot);
         unaskedTries.end(slot);
       } else if (code === "EADDRINUSE") unknown.push(slot);
+      else if (isShort(code)) short ??= { slot, code };
       else return without(unboundSays(holder.words, String(slot), code));
     }
     if (held.size >= asked) break;
@@ -562,6 +599,10 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       break;
     }
     if (!hasTurn) letGo();
+    if (short !== null) {
+      if (await waitsShort(short.slot, short.code, woken)) continue;
+      return without(unboundSays(holder.words, String(short.slot), short.code));
+    }
     // All at once, since each that gives no line takes the whole of `lineWaitMs`.
     const retry = (await Promise.all(unknown.map(asksAt))).includes(true);
     // The next pass waited for the slowest answer of this one, which is no break in the tries of the other slots.

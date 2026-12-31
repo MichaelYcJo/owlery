@@ -16,7 +16,7 @@ export const LINE_AGAIN_MS = 10_000;
 /** How long a run waits before it binds again where a port was held and nothing answered on it, in milliseconds. */
 export const RETRY_MS = 20;
 
-/** How long a run asks again about a held port it cannot connect to before it takes its holder for a suspended run, in milliseconds. It is four times the 30 s for which macOS keeps the port of a closed connection, so a shortage of ports has the time to pass, and an error that stays holds a run up no longer. */
+/** How long a run asks again about a held port it cannot connect to before it takes its holder for a suspended run, in milliseconds. It is four times the 30 s for which macOS keeps the port of a closed connection, so a shortage of ports has the time to pass, and an error that stays holds a run up no longer. A run waits as long in all where the system is too short to bind a port (`isShort`). */
 export const UNASKED_MS = 120_000;
 
 /** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
@@ -85,6 +85,11 @@ export function bind(/** @type {import("node:net").Server} */ server, /** @type 
       }
     },
   );
+}
+
+/** Whether the error `code` of a bind says that the whole system is short of memory or open files, which passes and says nothing about the port. */
+export function isShort(/** @type {string} */ code) {
+  return ["ENOBUFS", "ENOMEM", "ENFILE"].includes(code);
 }
 
 /**
