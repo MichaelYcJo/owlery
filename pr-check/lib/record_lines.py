@@ -17,13 +17,14 @@ them: a block is read only where Markdown has no fence open at its line.
                 comment that holds no block
   refused       a block at its opener, with every other block read as before:
                 one that stands in any other fence, whether the fence closes or
-                not; one inside a comment; one that never closes; one that the
-                end of a list alone parts from a fence whose closing line
-                stands below it; and one between a fence of three backticks
-                that holds a line of three more and a bare one of three that
-                never closes. So is an opener with something before it on its
-                line. A finding lost with no word, or an example taken for a
-                close, costs more than a record that is refused
+                not; one inside a comment; one that never closes; and one that
+                Markdown shows, where a fence may have been opened wrongly or
+                ended too early above it: above a bare fence that never closes,
+                which may be that fence's end, and where a list's end alone
+                parts it from a fence whose closing line stands below it. So is
+                an opener with something before it on its line. A finding lost
+                with no word, or an example taken for a close, costs more than a
+                record that is refused
 
 Two longer fences that hold a block with nothing odd about them are a
 quotation, though a writer may have left both open: the text says nothing of
@@ -93,22 +94,17 @@ IN_COMMENT = (
     "the block"
 )
 MAY_BE_EXAMPLE = (
-    "the block may be an example, since the fence of three backticks at line "
-    "{above} does not close above it and the one at line {below} can be its "
-    "end: close the first above the block or delete the one that is not "
-    "meant, and quote an example in a fence of four backticks that opens at "
-    "the line's start"
+    "the block may be an example, since the fence at line {below} never closes "
+    "and may be the end of one that was to open above the block: for an "
+    "example, quote it in a fence of four backticks that opens at the line's "
+    "start and closes with four, and for the record's own, delete the fence at "
+    "line {below} or close it"
 )
 IN_FENCE = (
     "the block may be an example, since the fence at line {above} is still "
     "open here: close that fence above the block with as many marks as it "
     "opens with, or quote an example in a fence of four backticks that opens "
     "at the line's start and closes with four"
-)
-IN_LIST_FENCE = (
-    "the block may be an example, since it stands in the longer fence that "
-    "opens at line {fence} in a list: move the block out of that fence, or, "
-    "for an example, open the fence at the line's start"
 )
 IN_ODD_FENCE = (
     "the block may be the record's own, since it stands in the longer fence "
@@ -321,22 +317,14 @@ def record_lines(lines):
 
     placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
     fences, comments = _fences(lines, runs, comment_end)
-    prose = [fence for fence in fences.values() if lines[fence.first] not in OPENERS]
-    # The fence that never closes, a block apart, which is refused by itself.
-    never = next((fence for fence in prose if fence.last == count), None)
-    # A fence of three backticks that holds a line of three more. Where a bare
-    # one below it never closes, that may be the first one's end, and what
-    # stands between them its text.
-    nested = next(
-        (
-            fence
-            for fence in prose
-            if _is_short(fence.run)
-            and any(_is_short(run) for run in runs[fence.first + 1 : fence.last])
-        ),
+    # The fence that never closes, a block apart, which is refused by itself, and
+    # whether it is bare, and may be the end of one that Markdown does not have
+    # open there.
+    never = next(
+        (each for n, each in fences.items() if each.last == count and lines[n] not in OPENERS),
         None,
     )
-    may_end = never and _is_short(never.run) and never.run.bare and not never.run.marked
+    ends = never is not None and never.run.bare and not never.run.marked
 
     # The last comment above, `(first, last)`, and the last fence above that
     # never closes or holds a block it does not quote.
@@ -358,13 +346,9 @@ def record_lines(lines):
             if in_comment:
                 refusals.append((index, IN_COMMENT.format(comment=comment[0] + 1)))
             elif within is not None and index <= within.last:
-                if within.listed and not _is_short(within.run):
-                    refusals.append((index, IN_LIST_FENCE.format(fence=within.first + 1)))
-                else:
-                    refusals.append((index, IN_FENCE.format(above=within.first + 1)))
-            elif may_end and nested is not None and nested.last < index:
-                said = MAY_BE_EXAMPLE.format(above=nested.first + 1, below=never.first + 1)
-                refusals.append((index, said))
+                refusals.append((index, IN_FENCE.format(above=within.first + 1)))
+            elif ends:
+                refusals.append((index, MAY_BE_EXAMPLE.format(below=never.first + 1)))
             else:
                 placed.append((index, last))
             index = last

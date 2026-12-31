@@ -531,8 +531,8 @@ every other line as plain prose, from which it reads no row, so the heading
 a table hides a row or makes one. A block the reader refuses for where it
 stands leaves the memo unread and keeps the directory, and the settle
 names the line and why: a block in a list item or inside a comment, one that
-another fence may be quoting, as any left open above it may, and one with no
-closing line. So
+another fence may be quoting, as any left open above it may, and any with no
+word left open below it, and one with no closing line. So
 write each block at the line's start, and quote an example of one in a
 fence of four backticks that closes with four.
 The settle reads

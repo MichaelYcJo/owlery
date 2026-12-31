@@ -18,11 +18,10 @@
 //   closes, and an opener with something before it on its line. A finding lost
 //   with no word, or an example taken for a close, costs more than a record
 //   that is refused.
-// - Two blocks that Markdown shows are refused too, since each can stand in a
-//   fence that was closed wrongly: one that the end of a list alone parts from
-//   a fence whose closing line stands below it, and one between a fence of
-//   three backticks that holds a line of three more and a bare one of three
-//   that never closes.
+// - A block that Markdown shows is refused too where a fence may have been
+//   opened wrongly or ended too early above it: above a bare fence that never
+//   closes, which may be that fence's end, and where a list's end alone parts
+//   it from a fence whose closing line stands below it.
 // - Two longer fences that hold a block with nothing odd about them are a
 //   quotation, though a writer may have left both open: the text says
 //   nothing of it (`round-record.ts#skippedFindings` asks one thing more of
@@ -74,11 +73,10 @@ export interface RecordLines {
 export const NO_CLOSER = "the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
 export const MISPLACED = "something stands before the opener of a block on this line: write each line of a block at the line's start, and quote an example in a fence of four backticks that opens at the line's start";
 export const inCommentSays = (comment: number): string => `the block may be commented out, since an HTML comment opens at line ${String(comment)} and ends below this line: delete the comment, or end it above the block`;
-export const mayBeExampleSays = (above: number, below: number): string =>
-  `the block may be an example, since the fence of three backticks at line ${String(above)} does not close above it and the one at line ${String(below)} can be its end: close the first above the block or delete the one that is not meant, and quote an example in a fence of four backticks that opens at the line's start`;
+export const mayBeExampleSays = (below: number): string =>
+  `the block may be an example, since the fence at line ${String(below)} never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line ${String(below)} or close it`;
 export const inFenceSays = (above: number): string =>
   `the block may be an example, since the fence at line ${String(above)} is still open here: close that fence above the block with as many marks as it opens with, or quote an example in a fence of four backticks that opens at the line's start and closes with four`;
-export const inListFenceSays = (fence: number): string => `the block may be an example, since it stands in the longer fence that opens at line ${String(fence)} in a list: move the block out of that fence, or, for an example, open the fence at the line's start`;
 export const inOddFenceSays = (fence: number, odd: number): string =>
   `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and the fence at line ${String(odd)} has no other to pair with: close each fence with as many marks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
 
@@ -226,9 +224,8 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   /** The fence that never closes, a block apart, which is refused by itself. */
   const never = fences.find(({ first, last }) => last === count && !opensBlock(first));
 
-  /** A fence of three backticks that holds a line of three more. Where a bare one below it never closes, that may be the first one's end, and what stands between them its text. */
-  const nested = fences.find(({ first, last, run }) => isShort(run) && !opensBlock(first) && runs.slice(first + 1, last).some(isShort));
-  const mayEnd = never !== undefined && isShort(never.run) && never.run.bare && !never.run.marked;
+  /** Whether that fence is bare, and may be the end of one that Markdown does not have open there. */
+  const ends = never !== undefined && never.run.bare && !never.run.marked;
 
   /** The line that says a longer fence may be no quotation, or undefined: a fence of a list that its opener may have been meant to end, a line in it that would open another, a fence of three backticks there that pairs with none, or a fence of the text that never closes. A fence closed with another length than its own leaves one of them. */
   const oddOf = ({ first, last, run, ended }: Fence): number | undefined => {
@@ -260,8 +257,8 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
       const why =
         last >= stop ? NO_CLOSER
         : inComment ? inCommentSays(comment.first + 1)
-        : fence !== null ? (fence.listed && !isShort(fence.run) ? inListFenceSays : inFenceSays)(fence.first + 1)
-        : mayEnd && nested !== undefined && nested.last < index ? mayBeExampleSays(nested.first + 1, never.first + 1)
+        : fence !== null ? inFenceSays(fence.first + 1)
+        : ends ? mayBeExampleSays(never.first + 1)
         : null;
       if (why !== null) refusals.push({ index, why });
       else blocks.push({ first: index, last });

@@ -96,11 +96,13 @@ function stepOf(content: readonly string[], role: string): LeavesStep {
   const [block] = got.blocks;
   // A block that ends before its lines do, as one between tildes that holds a fence of its own, would drop the lines past it.
   if (block?.end !== content.length + 2) {
+    // A refusal for where the block stands names lines of the text built here, which nobody sees.
+    const why = block === undefined && got.refusals[0]?.unplaced !== true ? got.refusals[0]?.why : undefined;
     const met = content.map((line) => KEYED.exec(line)).find((found) => found?.[1]?.toLowerCase() === "met" && stripped(found[2] ?? "") !== "")?.[2];
     return {
       does: `${FILES_OUTSIDE_OPENS}${met ?? "one Owlery could not read."}`,
       how: `Owlery could not read the block that hands it over. Its lines: ${heldLines(content)}`,
-      grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${(block === undefined ? got.refusals[0]?.why : undefined) ?? "its lines do not make one block"}.`,
+      grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${why ?? "its lines do not make one block"}.`,
     };
   }
   const value = (key: string): string => stripped(field(block, key)?.value ?? "");

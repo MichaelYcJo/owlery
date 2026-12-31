@@ -392,10 +392,19 @@ describe("the reader of a round record", () => {
     }
   });
 
-  it("refuses each finding that paste-ready fixes of four backticks closed with three hold between them, and a finding between two lines of tildes whose number the others skip (S10, S11 of #2104)", () => {
+  it("takes no close out of an example whose fence's opening line was left out or stands behind four spaces, and refuses each block above the closing line that is left (S11 of #2104)", () => {
+    for (const opener of [[], [`    ${F}\`md`]]) {
+      const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "A close would read:", ...opener, CLOSE, `${F}\``));
+      expect([got.findings, got.refusals.map(({ line }) => line)]).toEqual([[], [1, 6, 12 + opener.length]]);
+    }
+  });
+
+  it("refuses each finding that paste-ready fixes of four backticks closed with three hold between them, and each block above the bare fence they leave open, and a finding between two lines of tildes whose number the others skip (S10, S11 of #2104)", () => {
     const fix = ["The fix:", `${F}\`ts`, "a();", F];
     const slipped = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, fix, "### 2. Another", FINDING, "### 3. A third", FINDING, "The fix:", `${F}\``, "b();", F));
-    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence at line \d+/u.exec(why)?.[0]])).toEqual([
+    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence at line \d+|the fence at line \d+ never closes/u.exec(why)?.[0]])).toEqual([
+      [1, "the fence at line 30 never closes"],
+      [6, "the fence at line 30 never closes"],
       [16, "the longer fence that opens at line 12 and the fence at line 14"],
       [22, "the longer fence that opens at line 12 and the fence at line 14"],
     ]);
