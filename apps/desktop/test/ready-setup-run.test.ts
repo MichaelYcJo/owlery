@@ -8,7 +8,7 @@
 // in `ready-setup-run-pty.test.ts`.
 import { describe, expect, it } from "vitest";
 import { MachineTurns } from "../src/daemon/machine-turns";
-import { READY_SETUP_BOUND_MS, type ReadyCommand, type ReadyStart, boundSays, groupsOf, runReadySetup } from "../src/daemon/ready-setup-run";
+import { LEFT_UNREAD, READY_SETUP_BOUND_MS, type ReadyCommand, type ReadyStart, boundSays, groupsOf, runReadySetup } from "../src/daemon/ready-setup-run";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { until } from "./waits";
 
@@ -24,8 +24,8 @@ interface Started {
   exit(exitCode: number, signal?: number): void;
 }
 
-/** A start that runs no process: each start is listed, exits when the case says, and ends with the signal SIGKILL, 9, when the run ends it. */
-function fakeStart(): { start: ReadyStart; started: Started[] } {
+/** A start that runs no process: each start is listed, exits when the case says, and ends with the signal SIGKILL, 9, when the run ends it, which says whether what it had started was `read`. */
+function fakeStart(read = true): { start: ReadyStart; started: Started[] } {
   const started: Started[] = [];
   const start: ReadyStart = (command, cwd) => {
     let resolve: (exit: { exitCode: number; signal: number }) => void = () => {};
@@ -38,6 +38,7 @@ function fakeStart(): { start: ReadyStart; started: Started[] } {
         run.ended = true;
         run.exit(0, 9);
         await exited;
+        return read;
       },
       stopMemory: () => 4_096,
     };
@@ -99,6 +100,8 @@ describe("the run of a ready worktree's setup", () => {
     expect(gate.waits).toBe(true);
     const gateTurn = (await gate.turn)!;
     expect(started[0]?.ended).toBe(true);
+    // It asks again once the end of the command said what it had read.
+    await until(() => (turns.queue().length === 2 ? true : undefined), "the setup's second ask");
     expect(shown(turns)).toEqual(["running Broad gate at gate", "waiting Ready worktree at ready"]);
     expect(told).toEqual(["waiting", "setting up", "waiting"]);
     expect(kept).toMatchObject([{ name: "Ready worktree", exitCode: null, peakFootprint: 4_096 }]);
@@ -108,6 +111,16 @@ describe("the run of a ready worktree's setup", () => {
     expect(told).toEqual(["waiting", "setting up", "waiting", "setting up"]);
     started[1]!.exit(0);
     expect(await run).toMatchObject({ state: "succeeded", exitCode: 0 });
+  });
+
+  it("fails and does not run its command again where another ask took its turn and what the command had started was not read, since that can still run in the folder (#402)", async () => {
+    const { turns, giver, now } = machine(1);
+    const { start, started } = fakeStart(false);
+    const run = runReadySetup(SETUP, { giver, env: ENV, start, now });
+    await until(() => (started.length === 1 ? true : undefined), "the command's start");
+    (await turns.ask({ folder: "/work/other", name: "test", place: "build" }).turn)!.end();
+    expect(await run).toMatchObject({ state: "failed", exitCode: null, failure: LEFT_UNREAD });
+    expect([started.length, turns.queue()]).toEqual([1, []]);
   });
 
   it("gives its turn up before its command starts where another ask comes between the grant and its start, and starts the command in its next turn", async () => {
@@ -133,7 +146,7 @@ describe("the run of a ready worktree's setup", () => {
     // A start that exits at once, so a run that started its command would end `succeeded`.
     const start: ReadyStart = (command) => {
       started.push(command.command);
-      return { exited: Promise.resolve({ exitCode: 0, signal: 0 }), end: async () => {}, stopMemory: () => null };
+      return { exited: Promise.resolve({ exitCode: 0, signal: 0 }), end: () => Promise.resolve(true), stopMemory: () => null };
     };
     // A giver that keeps no watch on the stop, as the run reads the turn only after its grant.
     const unwatched = { ...giver, ask: (asking: Parameters<typeof giver.ask>[0]) => giver.ask({ ...asking, gone: undefined }) };

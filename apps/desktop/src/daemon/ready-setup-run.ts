@@ -30,6 +30,9 @@ export function boundSays(boundMs: number): string {
   return `The setup ran past ${Number.isInteger(minutes) ? `${String(minutes)} minutes` : `${String(boundMs)} ms`}, so the daemon ended it.`;
 }
 
+/** The sentence of a setup that gave its turn up and does not run again, since what it had started was not read. */
+export const LEFT_UNREAD = "The setup gave its turn on the machine up to another command. Owlery could not read what the setup had started, so it does not run the setup again beside what may still run.";
+
 /** What a ready worktree's setup runs: the repository's main checkout, the ready worktree's folder, the command kept with the person's switch, and the block of ports the ready worktree holds, or null where it holds none. */
 export interface ReadySetup {
   repo: string;
@@ -54,8 +57,8 @@ export function readySetupCommand(env: NodeJS.ProcessEnv, command: string, ports
 export interface ReadyProcess {
   /** Settles once the command's shell has exited, with its code and the signal that ended it, 0 where none did. A process a signal ended reports the code 0. */
   exited: Promise<{ exitCode: number; signal: number }>;
-  /** Ends the shell and every process it started at once, and settles once `exited` has. */
-  end(): Promise<void>;
+  /** Ends the shell and every process it started at once, and settles once `exited` has: with false where what the shell had started was not read, so a part of it can go on. */
+  end(): Promise<boolean>;
   /** Stops reading the memory, and gives the most the shell and its descendants held, or null where no reading found them. */
   stopMemory(): number | null;
 }
@@ -92,8 +95,8 @@ export function groupsOf(listed: string, pid: number): number[] {
   return [...groups].filter((id) => id > 1);
 }
 
-/** Ends with SIGKILL each group `groupsOf` names for the shell `pid`, the shell's own first, so it starts no job after the read. A group already gone is passed over. Where the processes were not read, the shell's own group alone is ended, and the log says so. */
-async function endGroups(pid: number): Promise<void> {
+/** Ends with SIGKILL each group `groupsOf` names for the shell `pid`, the shell's own first, so it starts no job after the read. A group already gone is passed over. Where the processes were not read, the shell's own group alone is ended, the log says so, and it gives false. */
+async function endGroups(pid: number): Promise<boolean> {
   const run = await runPs(["-axo", "pid=,ppid=,pgid="]);
   const listed = wholeList(run);
   if (listed === null) console.error(`\`/bin/ps\` did not list what a ready worktree's setup had started, so Owlery ends its shell, process ${String(pid)}, with the shell's own group alone, and the rest can still run: ${run.error?.message ?? "the list was not whole"}`);
@@ -105,6 +108,7 @@ async function endGroups(pid: number): Promise<void> {
       // The group is gone already.
     }
   }
+  return listed !== null;
 }
 
 /** Starts the command under a pseudo-terminal of 80 by 24, as `pty.ts#TerminalSession` starts a pane's, with the daemon's environment less the variables and the ports of the pane it was started from (`hooks.ts#withoutPaneVariables`). */
@@ -115,8 +119,9 @@ export const startInTerminal: ReadyStart = ({ command, args, env }, cwd, base) =
   return {
     exited,
     end: async () => {
-      await endGroups(session.pid);
+      const read = await endGroups(session.pid);
       await exited;
+      return read;
     },
     stopMemory: () => memory.stop(),
   };
@@ -152,7 +157,8 @@ export interface ReadySetupOptions {
  * line once the command's shell has exited. Where another ask comes while
  * the turn is held (`machine-turns.ts#Turn.wanted`), it ends the command at
  * once and asks again, and the command runs from its start in the next
- * turn. A command that runs past `boundMs` from its start is ended, and the
+ * turn; where what the command had started was not read, the setup fails
+ * with `LEFT_UNREAD` instead, since one folder does not hold two runs of it. A command that runs past `boundMs` from its start is ended, and the
  * setup fails with why. The command's own exit ends the setup: it succeeds
  * with the code 0 and no signal, and fails otherwise, as does a command that
  * could not start.
@@ -188,10 +194,11 @@ export async function runReadySetup(setup: ReadySetup, options: ReadySetupOption
     }
     options.told?.("setting up");
     let cut: "wanted" | "stop" | "bound" | null = null;
+    let ending: Promise<boolean> = Promise.resolve(true);
     const cutBy = (why: "wanted" | "stop" | "bound") => (): void => {
       if (cut !== null) return;
       cut = why;
-      void running.end();
+      ending = running.end();
     };
     const wanted = cutBy("wanted");
     const stopped = cutBy("stop");
@@ -206,7 +213,10 @@ export async function runReadySetup(setup: ReadySetup, options: ReadySetupOption
     options.giver.ran(asked, turn, { exitCode: signal === 0 ? exitCode : null, peakFootprint: running.stopMemory() });
     // Read through a function: the listeners above set it, which the compiler does not follow.
     const why = ((): typeof cut => cut)();
-    if (why === "wanted") continue;
+    if (why === "wanted") {
+      if (await ending) continue;
+      return { state: "failed", exitCode: null, failure: LEFT_UNREAD, startedAt, endedAt };
+    }
     if (why === "stop") return { state: "stopped" };
     if (why === "bound") return { state: "failed", exitCode, failure: boundSays(boundMs), startedAt, endedAt };
     const failure = signal === 0 ? null : signalEnded(signal);

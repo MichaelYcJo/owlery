@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
-import { READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
+import { LEFT_UNREAD, READY_SETUP_NAME, type ReadySetupEnd, boundSays, runReadySetup } from "../src/daemon/ready-setup-run";
 import { TURN_SOCKET, TurnServer, takeTurn } from "../src/daemon/turn-socket";
 import { cleanups, client, daemon } from "./daemon-run";
 import { REFUSED, memoryWasRead, psStandsIn } from "./ps-stand-in";
@@ -120,19 +120,20 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     await until(() => (!stands(-job) && !stands(child) ? true : undefined), "the end of the job's group, its second process among it");
   });
 
-  it("ends the shell and settles at its stop where macOS refuses to start `/bin/ps`, and the log says that what the setup had started was not read (S2 of #402)", async () => {
-    const { out, giver, env, children, setup } = await standing();
+  it("ends the shell where a command asks and macOS refuses to start `/bin/ps`, fails and starts no second time beside what can still run, and the log says that what the setup had started was not read (S2 of #402)", async () => {
+    const { made, out, socket, giver, env, children, setup } = await standing();
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     cleanups.push(() => said.mockRestore());
     psStandsIn(cleanups, () => REFUSED);
-    const stop = new AbortController();
-    const run = runReadySetup(setup, { giver, env, stop: stop.signal });
+    const told: string[] = [];
+    const run = runReadySetup(setup, { giver, env, told: (state) => told.push(state) });
     const shell = await numberIn(out, "shell.pid");
     // The job, in a group of its own, can go on, so the case ends it with its second process.
     children.push(await numberIn(out, "job.pid"), await numberIn(out, "child.pid"));
-    stop.abort();
-    expect(await run).toEqual({ state: "stopped" });
-    expect(stands(shell)).toBe(false);
+    const taken = await takeTurn(socket, { folder: made.repo, name: "test", place: "build", alone: false }, () => {});
+    expect(await run).toMatchObject({ state: "failed", exitCode: null, failure: LEFT_UNREAD });
+    expect([told, stands(shell)]).toEqual([["waiting", "setting up"], false]);
+    if (taken.held) await taken.end({ exitCode: 0, peakFootprint: null });
     expect(said.mock.calls.flat()).toContain(`\`/bin/ps\` did not list what a ready worktree's setup had started, so Owlery ends its shell, process ${String(shell)}, with the shell's own group alone, and the rest can still run: spawn EPERM`);
   });
 
