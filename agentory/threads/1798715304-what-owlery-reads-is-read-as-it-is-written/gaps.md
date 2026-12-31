@@ -23,6 +23,12 @@ Two cases of `frame/design.md` *Cases left out*, as phase 1 leaves them, each `d
 - A name that fish, tcsh, csh or nushell holds and does not export reads as not set, since `/bin/sh` sees what the shell exports. An exported one is read.
 - elvish reads no `rc.elv` for a line it is given, so a `PATH` set there does not reach Owlery. `claude` is found where it stands on the `PATH` the daemon was started with.
 
+Three limits of a login shell that phase 1 leaves:
+
+- A shell that macOS holds past SIGKILL, since a disk or a network folder it reads does not answer, is waited for until that folder answers. `deferred #2236`.
+- The command that the sentence on a refused line gives prints `ok` where the shell's files end the shell only for want of a variable the terminal sets, such as `TMUX`. `deferred #2236`.
+- A program in a shell file that ignores SIGTERM and never ends goes on after the lookup, one more at each ask, where SIGTERM ends the shell, as it does ksh and fish. In tcsh and csh so does one started with `&`. `deferred 2027-01-01, nothing owed`.
+
 The other cases of that table belong to the phases that follow.
 
 The cases that start the person's own `claude` run only where a variable asks for them, and phase 1 ran none of them. It changed one line in each of `apps/desktop/test/pane-first-start.test.ts`, `apps/desktop/test/pane-memory.test.ts` and `apps/desktop/test/role-session-cases.ts`: they ask the login shell through `apps/desktop/src/daemon/claude-in-shell.ts#findClaude` in place of a lookup of their own. The typecheck read those lines. A run of them reads the person's own shell files, which the phase was not to do.

@@ -33,6 +33,11 @@ With one line the same two cases answered at 1.5 seconds as `overdue`, and the o
         }, SHELL_GRACE_MS);
 ```
 
+```aicd
+verdict: deferred #2236
+answer: The finding stands, and its fix goes to #2236 of this release. It is a `should` at a chain's third finding, where a fix pass takes the open `must` findings alone.
+```
+
 ### 2. The command prints `ok` for a person whose shell file opens tmux, while Owlery fails for just that line
 
 ```aicd
@@ -51,6 +56,11 @@ The pass leaves this as a limit. It is worth one more way on, because one common
 ```ts
 // the end of refusedSays, before "To keep that other shell"
 Where it prints ok all the same, look for such a line that asks for a variable your terminal sets, as \`[ -z "$TMUX" ] && exec tmux\` does.
+```
+
+```aicd
+verdict: deferred #2236
+answer: The finding stands, and its fix goes to #2236 of this release. It is a `should` at the third finding of the chain round-1#1, round-2#2, round-3#2, where a fix pass takes the open `must` findings alone.
 ```
 
 ## Confirmations
