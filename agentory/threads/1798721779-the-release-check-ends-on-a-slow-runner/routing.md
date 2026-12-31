@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | ci/2073-a-shard-ends-on-a-slow-runner |
+| Branch | ci/2073-the-slowest-chain-cases-end-where-their-facts-end |
 
 Answered 2026-12-31 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -22,3 +22,5 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Review** through the review chain: a case made lighter can stop holding what it held, and nobody would see it.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Phase 1 merges into release 0.23.0, whose check it takes time off (`frame/plan.md` *Judgments of the run*). Phases 2 to 4 merge after `v0.23.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+
+**The later part.** This branch holds phases 2 to 4 of the work item, for #2073: the slowest cases of a chain do less, and a release's run after it stands beside those before it. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).
