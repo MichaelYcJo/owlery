@@ -22,7 +22,6 @@ import { holdsCommitOf } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, ENV_MADE, ROUND, STEP, cutStages, ended, keepsNoCommit, keptAt, leaving, readsHead, readsKept, recorded, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { REFUSES, refusesSubject, signsThrough } from "./signing-program";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -73,7 +72,7 @@ describe("a stage whose commit is refused", () => {
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await c.until(() => (hold.held().length === 2 ? true : undefined));
     const step = loose(worktree).steps[0]!.id;
     const marked = c.asked({ type: "markStepTaken", requestId: 1, workItemId: 1, stepId: step });
     hold.release();
@@ -99,11 +98,11 @@ describe("a stage whose commit is refused", () => {
 
     expect(await c.startChain(1)).toBe("done");
     // The second refusal runs the round again in the same start, whose own commit the signer refuses too.
-    await until(() => (started().length === 1 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined), "the round that ran again");
+    await c.until(() => (started().length === 1 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined));
     expect(started()).toEqual(["proofer"]);
     mended();
     expect(await c.startChain(1)).toBe("done");
-    await until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined), "the chain's end");
+    await c.chain(1, "rested");
     expect(started()).toEqual(["proofer", ...cut.then]);
     expect(steps(worktree)).toEqual(STEP());
     // The first run's step stands in the take-back's commit, so the round's own, which leaves the same act, changes no line of that record.

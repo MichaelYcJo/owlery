@@ -76,7 +76,7 @@ describe("a daemon with no client and a merge the lists show as held for the per
     // The workflow run counts as a check that runs, so the daemon ends only once it has ended too.
     w.gh.unset("runs");
     w.c.socket.close();
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w), pullRequests(w)[0]?.personHold, pullRequests(w)[0]?.heldForPerson]).toEqual([["idle"], ["open", "open"], undefined, undefined]);
   });
 
@@ -89,7 +89,7 @@ describe("a daemon with no client and a merge the lists show as held for the per
     cleanups.push(() => told.mockRestore());
     w.gh.set("behind", "0");
     w.gh.unset("runs");
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w), pullRequests(w).map((pullRequest) => [pullRequest?.heldForPerson, pullRequest?.personHold])]).toEqual([["idle"], ["open", "open"], [[true, undefined], [true, undefined]]]);
   });
 
@@ -102,7 +102,7 @@ describe("a daemon with no client and a merge the lists show as held for the per
     expect([exits, pullRequests(w).map((pullRequest) => [pullRequest?.heldForPerson, pullRequest?.personHold])]).toEqual([[], [[true, undefined], [true, undefined]]]);
     w.gh.set("behind", "0");
     for (const name of ["checks-1", "checks-2", "runs"]) w.gh.unset(name);
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w)]).toEqual([["idle"], ["merged", "merged"]]);
   });
 });
@@ -143,7 +143,7 @@ describe("a daemon with no client and a merge whose inspection the base alone la
     await until(() => (mergeWaits(run).length === 0 && program.said().length > 0 ? true : undefined), "the end of the wait for the merge, and the notice of the lapse", { read: () => [waits(run), program.said()] });
     // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
     w.gh.unset("runs");
-    await exit(exits);
+    await exit(run, exits);
     // The second work item's own checks passed once its run ended, which finishes it.
     await until(() => (program.said().length >= 2 ? true : undefined), "the notice of each work item", { read: () => program.said() });
     expect([exits, stored(run), pullRequests(run)[0]?.personHold, program.said()]).toEqual([["idle"], ["open", "open"], undefined, [[{ title, body: "Inspection lapsed" }], [{ title: w.workItems[1]!.title, body: "Finished" }]]]);
