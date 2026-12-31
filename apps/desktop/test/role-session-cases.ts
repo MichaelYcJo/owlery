@@ -45,7 +45,7 @@ export const CRAFTER_RUN_MS = 2 * HEADLESS_LIMIT_MS + 10 * 60_000;
 export const CUT_AFTER_MS = 30_000;
 /** When, after the daemon's end, the cut run reads whether the session's CLI still runs. */
 export const CUT_SAMPLES_MS = [1000, 3000, 5000, 10_000, 20_000];
-/** The longest the cut run waits for the build stage's process to start, and for the next daemon to end the cut stage: the daemon's wait after `SIGTERM` and again after `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.endCut`) is 10 seconds each. */
+/** The longest the cut run waits for the build stage's process to start, and for the next daemon to end the cut stage: the daemon's wait after `SIGTERM` and again after `SIGKILL` (`cut-stage-end.ts#endCut`) is 10 seconds each. */
 export const CUT_WAIT_MS = 10 * 60_000;
 /** The branch the proofer's work item checks out, cut from `main`. */
 export const REVIEWED_BRANCH = "reviewed";

@@ -130,7 +130,7 @@ describe("a chain as the store reads it", () => {
     for (const held of [undefined, null, "s-1", {}, { id: "s-1" }, { id: "", account: null }, { id: 1, account: null }, { id: "s-1", account: 3 }, { id: "s-1", account: { id: 3 } }, { id: "s-1", account: { id: -1, name: "Work" } }, { id: "s-1", account: { id: "3", name: "Work" } }]) expect(read(held), JSON.stringify(held)).not.toHaveProperty("session");
   });
 
-  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, and as another's where ps exited naming no process or printed what it cannot read, since nothing then shows that it is the stage's (#55, Scope item 8)", () => {
+  it("reads a cut stage's process as its own where `ps -o lstart=` names a start no earlier than the second the stage started in and within a minute of it, as another's at any other start, and as neither where ps printed none or what it cannot read, since nothing then shows whose it is (#55, Scope item 8; #402)", () => {
     const at = new Date(2026, 11, 1, 10, 23, 45, 600).getTime();
     expect(cutStageRuns("Tue Dec  1 10:23:45 2026", at)).toBe(true);
     expect(cutStageRuns("Tue Dec  1 10:23:46 2026\n", at)).toBe(true);
@@ -141,8 +141,7 @@ describe("a chain as the store reads it", () => {
     expect(cutStageRuns("Mon Nov 30 22:00:00 2026", at)).toBe(false);
     expect(cutStageRuns("Tue Dec  1 10:23:44 2026", at)).toBe(false);
     expect(cutStageRuns("Wed Dec 31 23:59:59 2025", at)).toBe(false);
-    expect(cutStageRuns(null, at)).toBe(false);
-    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBe(false);
+    for (const printed of ["", "yesterday", "Tue Foo  1 10:23:45 2026", "2026-12-01T10:23:45"]) expect(cutStageRuns(printed, at), printed).toBeNull();
   });
 
   it("says that Owlery holds the merge for the heavy decisions, the reversals and the steps, and that the branch commits a path the ignore rules ignore (#55, Scope items 10 and 12)", () => {

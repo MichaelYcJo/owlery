@@ -161,20 +161,19 @@ export const CUT_START_WITHIN_MS = 60_000;
  * Whether the process a cut stage stored the id of is that stage's own, read
  * from what `ps -o lstart= -p <pid>` printed under the C locale: the start
  * of the process with that id, in local time to the second, such as
- * `Tue Dec  1 10:23:45 2026`, or null where ps exited naming no process. It
+ * `Tue Dec  1 10:23:45 2026`. It
  * is where the start is no earlier than the second the stage started in, by
  * the daemon's clock in milliseconds (`ChainStage.startedAt`), and no later
  * than `CUT_START_WITHIN_MS` after it: a process that started before the
  * stage, or long after it, holds an id the system gave again, as it does
- * to every process after a restart of the machine, and is another's. So is
- * one whose start ps printed in another form or not at all: nothing then
- * shows that the process is the stage's, and it is not signalled.
+ * to every process after a restart of the machine, and is another's. Null
+ * where ps printed no start, or one in another form: nothing then shows
+ * whose the process is.
  */
-export function cutStageRuns(printed: string | null, startedAt: number): boolean {
-  if (printed === null) return false;
+export function cutStageRuns(printed: string, startedAt: number): boolean | null {
   const match = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/u.exec(printed.trim());
   const month = match === null ? -1 : PS_MONTHS.indexOf(match[1] ?? "");
-  if (match === null || month < 0) return false;
+  if (match === null || month < 0) return null;
   const [day = 0, hours = 0, minutes = 0, seconds = 0, year = 0] = match.slice(2).map(Number);
   const started = new Date(year, month, day, hours, minutes, seconds).getTime();
   return started >= Math.floor(startedAt / 1000) * 1000 && started <= startedAt + CUT_START_WITHIN_MS;
@@ -192,7 +191,8 @@ export function cutStageRuns(printed: string | null, startedAt: number): boolean
  * the chain is stopped since `now`, the clock of the daemon that reads it:
  * nothing holds when the daemon before it ended. The store names each such
  * work item (`RepositoryStore#cutAtLoad`), and the daemon ends the stage's
- * process where it still runs and starts the chain again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
+ * process where it still runs, and starts the chain again once nothing
+ * of the stage's process group stands (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
  */
 export function chainRead(chain: WrittenChain | null | undefined, now: number): Chain | null {
   const copy = chain === undefined || chain === null ? null : chainOf(chain);
