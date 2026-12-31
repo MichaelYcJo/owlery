@@ -135,6 +135,7 @@ export function wireWorkItems(root: Wiring): void {
     dropWorkItems: (ids) => parts.workItems.dropWorkItems(ids),
     archivingSays: (id) => parts.workItems.archivingSays(id),
     runningTold: (workItemIds, told) => parts.workItems.runningTold(workItemIds, told),
+    deleteAsked: (id, stamp, force) => parts.workItems.deleteAsked(id, stamp, force),
     deleteOne: (id, stamp, force, told) => parts.workItems.deleteOne(id, stamp, force, told),
     ready: parts.ready,
   });

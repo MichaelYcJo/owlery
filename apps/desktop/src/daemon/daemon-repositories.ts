@@ -89,6 +89,7 @@ export interface RepositoriesUses {
   dropWorkItems: WorkItemsSubject["dropWorkItems"];
   archivingSays: WorkItemsSubject["archivingSays"];
   runningTold: WorkItemsSubject["runningTold"];
+  deleteAsked: WorkItemsSubject["deleteAsked"];
   deleteOne: WorkItemsSubject["deleteOne"];
   /** The keeper of ready worktrees: a repository's ready worktree as a client is sent it, the switch a `setRepository` turns, its refresh after an approval of the setup command, and the turn-off at a removal. */
   ready: Pick<ReadyKeeper, "shown" | "setKeeping" | "turnOff" | "refresh" | "followPerson">;
@@ -120,6 +121,7 @@ export class RepositoriesSubject {
   private readonly dropWorkItems: RepositoriesUses["dropWorkItems"];
   private readonly archivingSays: RepositoriesUses["archivingSays"];
   private readonly runningTold: RepositoriesUses["runningTold"];
+  private readonly deleteAsked: RepositoriesUses["deleteAsked"];
   private readonly deleteOne: RepositoriesUses["deleteOne"];
   private readonly ready: RepositoriesUses["ready"];
 
@@ -144,6 +146,7 @@ export class RepositoriesSubject {
     this.dropWorkItems = uses.dropWorkItems;
     this.archivingSays = uses.archivingSays;
     this.runningTold = uses.runningTold;
+    this.deleteAsked = uses.deleteAsked;
     this.deleteOne = uses.deleteOne;
     this.ready = uses.ready;
   }
@@ -259,13 +262,27 @@ export class RepositoriesSubject {
           if (archived) throw new Error(this.archivingSays(archived.id));
           // Every running session is one the person was told of, before the first delete ends any.
           this.runningTold(ids, running);
-          for (const id of ids) this.deleting.add(id);
+          const asked = (id: number): Promise<void> => this.deleteAsked(id, chosen.stamps[id] as string, chosen.force);
+          // Each work item is held once what is under way in its worktree has ended and its loss allows the delete, up to the first that is refused: that one and the ones after it are never held, so the removal stops no chain of theirs. The ones before it are deleted, and nothing starts in one of them while another's delete is under way.
+          const holds: number[] = [];
+          for (const { id } of items) {
+            if (!(await asked(id).then(() => true, () => false))) break;
+            holds.push(id);
+          }
+          // A session can have started in one of them during those waits.
+          this.runningTold(new Set(holds), running);
+          for (const id of holds) this.deleting.add(id);
           begun = true;
           const said: string[] = [];
           try {
             // One after another, each as a delete of its own. The first that is refused or fails ends the removal, and the ones before it are gone.
             for (const item of items) {
-              const left = await this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running).catch((error: unknown) => {
+              const one = async (): Promise<string | null> => {
+                await asked(item.id);
+                this.deleting.add(item.id);
+                return this.deleteOne(item.id, chosen.stamps[item.id] as string, chosen.force, running);
+              };
+              const left = await one().catch((error: unknown) => {
                 throw new Error([...said, `${item.title}: ${error instanceof Error ? error.message : String(error)}`].join(" "));
               });
               if (left !== null) said.push(`${item.title}: ${left}`);

@@ -113,7 +113,7 @@ export interface WordUses {
   commitBounds: () => CommitBounds;
   /** Whether a store of an archive that removed the work item's folder stands (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemoved: (workItemId: number) => boolean;
-  /** What a person's word is refused with while an archive of the work item is under way, from its turn to its end, or null where none is. It is asked before `folderRemoved`, since an archive's store stands before the folder is gone, and no restore runs before the archive has ended. */
+  /** What a person's word is refused with while an archive of the work item is under way, from the start of the end of its sessions to its own end, or null where none is. It is asked before `folderRemoved`, since an archive's store stands before the folder is gone, and no restore runs before the archive has ended. */
   archivingSays: (workItemId: number) => string | null;
   /** Whether the work item's folder is gone with no archive's store that gives its records (`daemon-record.ts#RecordSubject.goneByHand`). It is asked after `folderRemoved`, whose refusal names the restore. */
   goneByHand: RecordSubject["goneByHand"];
@@ -894,7 +894,7 @@ export class WordSubject {
    * write. Where `holdsWords`, as for a rename and a delete, the act also
    * takes the order a person's word is written in, and a word sent meanwhile
    * is written, or refused, once it has ended. An archive does not: a word
-   * is refused at once while one is under way (`folderTakesNoWord`). An act
+   * is refused at once from when it begins to end the sessions on (`folderTakesNoWord`). An act
    * whose turn comes after the daemon's close changes nothing and throws
    * `late`.
    */

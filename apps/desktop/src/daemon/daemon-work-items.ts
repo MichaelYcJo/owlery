@@ -461,7 +461,7 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. While it is under way the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
     const remove = async (): Promise<void> => {
       let begun = false;
@@ -470,6 +470,7 @@ export class WorkItemsSubject {
         const taken = deleteTaken(message);
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
+        await this.deleteAsked(id, stamp, force);
         this.deleting.add(id);
         begun = true;
         let said: string | null;
@@ -487,7 +488,7 @@ export class WorkItemsSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for what is under way in its worktree (`deleteOne`).
+    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for what is under way in its worktree (`deleteAsked`).
     void this.queueChange({ workItem: message.id }, remove);
   }
 
@@ -548,28 +549,56 @@ export class WorkItemsSubject {
     this.unsavedEdits.letGo(ids);
   }
 
+  /** Reads what a delete of the work item would lose, and refuses where its stamp is another than the one the person read, where the loss is blocked, and where work would be lost and the delete is not forced (`archive-delete.ts#lossChecked`). */
+  private async lossToRemove({ item, repository }: Held, stamp: string, force: boolean): Promise<{ unreachable: boolean; forced: boolean }> {
+    const { loss, forced } = await readLossToRemove(repository.folder, removedBranch(item), item.worktree, this.storedWorkOf(item.id), this.keptTexts(item.id), item.baseCommit);
+    const checked = lossChecked(loss, stamp, force);
+    if ("refused" in checked) throw new Error(checked.refused);
+    return { unreachable: checked.unreachable, forced };
+  }
+
+  /** Runs a delete's part in the turn of the work item's worktree (`daemon-word.ts#WordSubject.onWorkItem`), and has the log say what it was refused with at the daemon's close. */
+  private inDeleteTurn<T>({ item }: Held, holdsWords: boolean, act: () => Promise<T>): Promise<T> {
+    return this.word.onWorkItem(item.worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", holdsWords, act).catch((error: unknown) => {
+      this.saidAtClose(item.id, error instanceof Error ? error.message : String(error));
+      throw error;
+    });
+  }
+
+  /**
+   * What a delete reads before the work item is held in `deleting`: it
+   * refuses while an archive is ending the work item's sessions, waits for
+   * what Owlery has under way in the worktree, such as the person's own
+   * commit or the chain's, and reads the loss, whose refusals are
+   * `lossToRemove`'s. One it refuses ends no session, and stops no chain: a
+   * chain that reaches its next step meanwhile finds nothing that holds the
+   * work item.
+   */
+  async deleteAsked(id: number, stamp: string, force: boolean): Promise<void> {
+    const held = this.store.workItem(id);
+    if (!held) throw new Error(`no work item ${String(id)}`);
+    if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
+    await this.inDeleteTurn(held, false, () => Promise.resolve());
+    await this.lossToRemove(held, stamp, force);
+  }
+
   /**
    * Deletes one work item from disk and from the lists, for a request that
    * carries the stamp of the loss the person read, whether they chose to
    * force the delete, and the running sessions they were told of. The caller
-   * holds the work item in `deleting` meanwhile. In this order, each step
-   * only where the one before it did not refuse or fail:
+   * asked `deleteAsked` right before, and holds the work item in `deleting`
+   * meanwhile. In this order, each step only where the one before it did not
+   * refuse or fail:
    *
    * - It refuses while an archive is ending the work item's sessions.
-   * - It waits for what Owlery has under way in the worktree
-   *   (`daemon-word.ts#WordSubject.onWorkItem`), such as the person's own
-   *   commit, so what that leaves is read while the sessions still run.
-   * - It reads the loss and refuses where its stamp is another than the
-   *   one the person read, where the loss is blocked, and where work would
-   *   be lost and the delete is not forced (`archive-delete.ts#lossChecked`).
-   *   A delete it refuses here ends no session.
    * - It ends the running sessions, and refuses where one runs that the
    *   person was not told of or a pane's process outlives the wait. A
    *   headless session it stopped says that a delete began, which holds
    *   where the delete is refused after.
    * - It waits for the worktree's turn once more, for what began meanwhile,
-   *   and holds it to its end, so no commit, push or press of Owlery's runs
-   *   in the worktree beside what follows.
+   *   and holds it to its end, so no commit and no push or press of
+   *   a person's runs in the worktree beside what follows. The stage that
+   *   opens the chain's own pull request takes no such turn.
    * - It reads the loss once more and refuses in the same ways, so what a
    *   session wrote as it ended, or an act wrote whose turn came before, is
    *   not removed unread.
@@ -604,23 +633,16 @@ export class WorkItemsSubject {
     const { folder } = held.repository;
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
-    const stored = this.storedWorkOf(id);
-    const read = async (): Promise<{ unreachable: boolean; forced: boolean }> => {
-      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id), held.item.baseCommit);
-      const checked = lossChecked(loss, stamp, force);
-      if ("refused" in checked) throw new Error(checked.refused);
-      return { unreachable: checked.unreachable, forced };
-    };
     const remove = async (): Promise<string | null> => {
       let said: string | null = null;
-      const { unreachable, forced } = await read();
+      const { unreachable, forced } = await this.lossToRemove(held, stamp, force);
       if (!unreachable) {
         await removeWorktree(folder, worktree, force || forced);
         if (branch !== null) {
           said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal });
           if (said !== null) this.saidAtClose(id, said);
         }
-        if (stored !== null) await this.removeStoreOf(id);
+        if (this.storedWorkOf(id) !== null) await this.removeStoreOf(id);
         this.dropCopies(id);
         // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
         void this.chains.get(id)?.then(() => this.dropCopies(id));
@@ -630,16 +652,8 @@ export class WorkItemsSubject {
       if (held.item.request !== null) this.startRequest(held.item.request);
       return said;
     };
-    const inTurn = <T>(holdsWords: boolean, act: () => Promise<T>): Promise<T> =>
-      this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", holdsWords, act).catch((error: unknown) => {
-        this.saidAtClose(id, error instanceof Error ? error.message : String(error));
-        throw error;
-      });
-    // What is under way ends first, so a loss it changes refuses the delete while the sessions still run.
-    await inTurn(false, () => Promise.resolve());
-    await read();
     await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    return inTurn(true, remove);
+    return this.inDeleteTurn(held, true, remove);
   }
 
   /**

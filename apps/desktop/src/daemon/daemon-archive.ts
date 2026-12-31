@@ -43,6 +43,9 @@ import { personSetupIn } from "./person-setup";
 import { commandFrom, keptIn } from "./setup-command";
 import { beginSetup } from "./worktree-setup";
 
+/** What an archive that removes the folder is refused with where its turn of the worktree comes after the daemon's close. */
+const ARCHIVE_LATE = "Nothing was archived: the daemon closed before the archive's turn came.";
+
 /** The options of the daemon the archive reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ArchiveOptions {
   runDir?: string;
@@ -295,12 +298,18 @@ export class ArchiveSubject {
     void plan();
   }
 
-  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s. While it is under way the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s, asked once more after the wait of one that removes the folder. Until that wait has ended and the plan read then allows the archive (`asked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by an archive that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
   archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
     const archive = async (): Promise<void> => {
       let begun = false;
       try {
-        const taken = archiveTaken(message, { workItem: (id) => this.store.workItem(id), deleting: (id) => this.deleting.has(id), archiving: (id) => this.archiving.has(id), chainRuns: (id) => this.chains.has(id) });
+        const take = () => archiveTaken(message, { workItem: (id) => this.store.workItem(id), deleting: (id) => this.deleting.has(id), archiving: (id) => this.archiving.has(id), chainRuns: (id) => this.chains.has(id) });
+        let taken = take();
+        if ("removal" in taken && taken.removal !== null) {
+          await this.asked(taken.held, taken.removal);
+          // A chain can have started, or an archive that keeps the folder have begun, during the wait.
+          taken = take();
+        }
         if ("refused" in taken) throw new Error(taken.refused);
         if ("done" in taken) return this.send(socket, { type: "done", requestId: message.requestId });
         const { held, running, removal } = taken;
@@ -336,44 +345,51 @@ export class ArchiveSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then for what is under way in its worktree (`removing`).
+    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then for what is under way in its worktree (`asked`).
     if (message.removeFolder === undefined) void archive();
     else void this.queueChange({ workItem: message.id }, archive);
   }
 
+  /** Reads what an archive that removes the folder keeps, and refuses where the folder cannot be removed, where the stamp is another than the person read, and where `keep` names a folder the plan does not leave out (`archive-delete.ts#archivePlanChecked`). */
+  private async planToRemove({ item, repository }: Held, removal: Removal): Promise<ArchiveRead> {
+    const plan = await readArchive(repository.folder, item.worktree, { store: this.storeOf(item.id), sizes: false });
+    const refused = archivePlanChecked(plan, removal);
+    if (refused !== null) throw new Error(refused);
+    return plan;
+  }
+
+  /**
+   * What an archive that removes the folder reads before the work item is
+   * held in `archiving`: it waits for what Owlery has under way in the
+   * worktree (`daemon-word.ts#WordSubject.onWorkItem`), such as the person's
+   * own push or the chain's commit, and reads the plan, whose refusals are
+   * `planToRemove`'s. One it refuses ends no session, and stops no chain: a
+   * chain that reaches its next step meanwhile finds nothing that holds the
+   * work item.
+   */
+  private async asked(held: Held, removal: Removal): Promise<void> {
+    await this.word.onWorkItem(held.item.worktree, ARCHIVE_LATE, false, () => Promise.resolve());
+    await this.planToRemove(held, removal);
+  }
+
   /**
    * The part of an archive that removes the folder, while the work item is
-   * held in `archiving`, so nothing starts in it: it waits for what Owlery has
-   * under way in the worktree (`daemon-word.ts#WordSubject.onWorkItem`), such
-   * as the person's own push; it reads the plan, while the sessions still run, and
-   * refuses where the folder cannot be removed, where the stamp is another
-   * than the person read, and where `keep` names a folder the plan does not
-   * leave out (`archive-delete.ts#archivePlanChecked`); it ends the
+   * held in `archiving`, so nothing starts in it: it ends the
    * sessions, and refuses where a pane's process outlives the wait; it waits
-   * for the worktree's turn once more, for what began meanwhile, and holds it
-   * from here on, so no commit, push or press of
-   * Owlery's runs in the folder beside what follows; it reads
-   * the plan once more and refuses in the same ways; it keeps the work in the
+   * for the worktree's turn, for what began meanwhile, and holds it
+   * from here on, so no commit and no push or press of a
+   * person's runs in the folder beside what follows, where the stage that
+   * opens the chain's own pull request takes no such turn; it reads
+   * the plan once more and refuses in the same ways as before the hold (`asked`); it keeps the work in the
    * store, with the work item's records and the issue the worktree names then, and removes the folder last, which frees the work item's block for
    * another work item.
    */
   private async removing(held: Held, running: Running, removal: Removal): Promise<void> {
     const { id, worktree } = held.item;
-    const store = this.storeOf(id);
-    const read = async (): Promise<ArchiveRead> => {
-      const plan = await readArchive(held.repository.folder, worktree, { store, sizes: false });
-      const refused = archivePlanChecked(plan, removal);
-      if (refused !== null) throw new Error(refused);
-      return plan;
-    };
-    const late = "Nothing was archived: the daemon closed before the archive's turn came.";
-    // What is under way ends first, so a plan it changes refuses the archive while the sessions still run.
-    await this.word.onWorkItem(worktree, late, false, () => Promise.resolve());
-    await read();
     await this.workItems.endSessions(new Set([id]), running, "ended when the work item was archived", "A session did not end in time, so the folder was kept. Try again.");
     // The turn each ended pane ran writes its end snapshot of the folder as the pane left it, before the store keeps the work and the folder goes (`turn-bounds.ts#TurnBounds.written`).
     await this.turns.written(worktree);
-    await this.word.onWorkItem(worktree, late, false, async () => this.removed(held, store, await read(), removal));
+    await this.word.onWorkItem(worktree, ARCHIVE_LATE, false, async () => this.removed(held, this.storeOf(id), await this.planToRemove(held, removal), removal));
   }
 
   /** Keeps the work of an archive's plan in the store and removes the folder (`removing`). */

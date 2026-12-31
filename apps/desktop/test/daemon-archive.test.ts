@@ -147,6 +147,15 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([existsSync(workItem.worktree), d["parts"].store.workItem(workItem.id)?.item.ports]).toEqual([false, null]);
   });
 
+  it("keeps the folder and answers as done where an archive that keeps it was made while the one that removes it waited for the person's push (#2198, round 4)", async () => {
+    const { c, daemon: d, runDir, workItem, release } = await pushing();
+    c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 3);
+    release();
+    await c.message("done", (m) => m.requestId === 2);
+    expect([existsSync(workItem.worktree), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, expect.any(Number)]);
+  });
+
   it("archives nothing where the daemon closes while the archive waits for the person's push, and the log says so (#2198 S10)", async () => {
     const said = logged();
     const { daemon: d, runDir, workItem, waits } = await pushing({ commitCloseWaitMs: 100 });
