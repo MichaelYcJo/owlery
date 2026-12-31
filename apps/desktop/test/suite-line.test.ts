@@ -480,8 +480,9 @@ describe("the line of the runs that wait", () => {
     await until(() => (sockets[0]?.destroyed ? true : undefined));
     await nearest.close();
     await until(() => (suspended.connections() > 1 ? true : undefined));
-    // Its connection to the suspended run stays, and the slot is free.
-    expect([order, sockets[1]?.destroyed]).toEqual([[], false]);
+    // The reading of the line has asked it, so the run puts no question to it beside that one, and the case's three are the others.
+    for (let times = 0; times < 3; times++) await lineOn(port + 2);
+    expect([suspended.connections(), order]).toEqual([5, []]);
     await suspended.close();
     expect((await taking).held).toBe(1);
   });
