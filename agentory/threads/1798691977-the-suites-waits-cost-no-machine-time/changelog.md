@@ -6,14 +6,16 @@ Issue #2221. This is for whoever writes or reads a test of Owlery's. It changes 
 
 A test could wait once, for 30 seconds, for a whole chain: a review round, a broad gate, an inspection. On a busy machine that time ran out while the chain was still at work. The test failed in the gate, passed when it was run again, and somebody had to read why.
 
-- **A wait of the chain client in `chain-run.ts` now has its 30 seconds for each step of the chain.** A step is the begin or the end of a stage, or another state of the chain. So a test can wait once for a chain's end, and needs no wait for each stage.
+- **A wait of a daemon's client, in `chain-run.ts` or `daemon-run.ts`, now has its 30 seconds for each step of the chain.** A step is the begin or the end of a stage, or another state of the chain. So a test can wait once for a chain's end, and needs no wait for each stage.
+- **A test with no client connected can wait the same way, with `untilStored` in `chain-stages.ts`.** It reads the steps from the daemon's store. A test that waits for the daemon's own exit uses it.
+- **The tests that called the plain wait `until` over more than one step now use one of these.** A plain `until` still has 30 seconds in all, so call it only for what comes within one stage.
 - **A wait that runs out after a step names that step**, as in "timed out after 30000 ms waiting for work item 1's chain rested, after the last step of work item 1's chain, stage 1, `round`, working".
 - **A limit the test names itself still holds for the whole wait.**
 
 What to know:
 
 - A step of any work item's chain that the client sees counts. Where a test's own chain hangs while another one goes on, its wait fails later than before.
-- The limit of 60 seconds for a whole test stands. A chain that takes longer than that still fails its test, and the failure names the wait.
+- The limit of 60 seconds for a whole test stands. A chain that takes longer than that still fails its test, and the failure names the wait. Three tests came to that limit on a slowed machine with their chains still at work: one of a merge that a usage limit ended, one of the questions a failed stage leaves, and one of the bring-up of a second work item. Their chains are shorter now, and what they checked is still checked.
 
 ## A wait that reads git
 

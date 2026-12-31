@@ -4,19 +4,27 @@
 
 ```aicd
 unverified: 1
-item: The suite over this change, each test file that reads `apps/desktop/test/waits.ts`, `apps/desktop/test/chain-run.ts` or `apps/desktop/test/chain-stages.ts` and is not named in the Verified by cells of phases 1 and 2 among them, with the repository-wide typecheck
+item: The suite over this change, each test file that reads `apps/desktop/test/waits.ts`, `apps/desktop/test/chain-run.ts`, `apps/desktop/test/chain-stages.ts` or `apps/desktop/test/daemon-run.ts` and is not named in the Verified by cells of phases 1 and 2 among them, with the repository-wide typecheck
 answerer: the broad run: the orchestrator
 state: open
 ```
 
 ```aicd
 unverified: 2
-item: S7 and #2221's third promise: the files that wait on a chain, and the five that read git in a wait, pass slowed beside other work. In `apps/desktop`, for each of the eight parts listed under this block: `OWLERY_TEST_SLOW=1 OWLERY_TEST_AT_ONCE=3,1 node scripts/test-in-electron.mjs --reporter=verbose <the part's files>`, then each failed file once more alone. Bound: 150 minutes in all and 20 for a part, the wait for slots not counted; a part that ends at its bound is named here. The run also answers Q2 of `frame/questions.md`: a case that comes to its limit of 60 s is named with its time
+item: S7 and #2221's third promise: the files that wait on a chain, and the five that read git in a wait, pass slowed beside other work. In `apps/desktop`, for each part listed under this block: `OWLERY_TEST_SLOW=1 OWLERY_TEST_AT_ONCE=3,1 node scripts/test-in-electron.mjs --reporter=verbose <the part's files>`, then each failed file once more alone. Bound: 150 minutes in all and 20 for a part, the wait for slots not counted; a part that ends at its bound is named here. What ran on 2026-12-31 at `7bfc82e4d`: the eight parts, 13 to 15 minutes at most for a part and 86 in all; 1,183 of 1,186 cases passed, and three came to their limit of 60 s with the chain still at work (Q2 of `frame/questions.md`). What is left: the same command once at the fix pass's last commit over the files under `Left` below, whose waits or cases that pass changed
 answerer: before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*
 state: open
 ```
 
-The parts of row 2, the files as `git grep -lF '.chain(' -- 'apps/desktop/test/*.test.ts'` printed them at `2ad633a83` with the five of #2221's item 3, one part a line:
+Left of row 2, the test files whose waits or cases the fix pass of round 1 changed, themselves or through `cut-daemon-run.ts` and `stay-merges.ts`, one part a line:
+
+```
+test/chain-failed-questions.test.ts test/chain-judgment-cut.test.ts test/chain-resume.test.ts test/chain-session-records.test.ts test/chain-stage-refused.test.ts test/daemon-bring-up.test.ts test/daemon-merge-pass-limit.test.ts test/daemon-pull-request-chain-run.test.ts test/daemon-stay-answered.test.ts test/daemon-stay-offline.test.ts
+test/chain-failed-steps.test.ts test/chain-merged-by-hand.test.ts test/chain-route-left.test.ts test/chain-stage-cut.test.ts test/chain-start.test.ts test/daemon-gate.test.ts test/daemon-notices-run.test.ts test/daemon-release-hold.test.ts test/daemon-stay-limit.test.ts test/daemon-stay-persons.test.ts
+test/chain-gate.test.ts test/chain-merged-meanwhile.test.ts test/chain-run-steps.test.ts test/chain-stage-questions.test.ts test/chain-word-during-build.test.ts test/daemon-issue-done.test.ts test/daemon-prerequisites.test.ts test/daemon-releases.test.ts test/daemon-stay-merge.test.ts
+```
+
+The parts of row 2 that ran, the files as `git grep -lF '.chain(' -- 'apps/desktop/test/*.test.ts'` printed them at `2ad633a83` with the five of #2221's item 3, one part a line:
 
 ```
 test/chain-branch-name.test.ts test/chain-gate-failures.test.ts test/chain-inspection-cut.test.ts test/chain-merged-by-hand.test.ts test/chain-resume.test.ts test/chain-session-away.test.ts test/chain-start-beside.test.ts test/cut-files-merge.test.ts test/daemon-merge-leaves.test.ts test/daemon-prerequisites.test.ts test/daemon-usage-hold.test.ts test/pull-request-send.test.ts
