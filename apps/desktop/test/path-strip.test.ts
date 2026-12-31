@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { SHOWN_MS } from "../src/renderer/view/sight";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -33,6 +34,8 @@ const ARCHIVED = { id: 5, title: "Keep the export's columns", records: "17954008
 const ARCHIVED_GONE = { id: 7, title: "Trim the export", records: "1795400807-trim-the-export" };
 const EMPTY = { id: 6, title: "Read the export", records: "1795400806-read-the-export" };
 const HEAVY = { id: 8, title: "Move the drafts", records: "1795400808-move-the-drafts" };
+/** A question whose whole line takes many rows, so its card lies over the decision under the strip. */
+const HEAVY_ASKS = "Where do the drafts go while the export is under way and the person writes on? ".repeat(9).trim();
 const KOREAN_ASKS = "아무도 답하지 않은 줄 댓글의 개수를 파일 목록과 변경 탭 양쪽에 모두 보여줄까요?";
 
 /** The keys that move the selection through a list. */
@@ -99,6 +102,9 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.click(`${STRIP} > .path-every`);
     await app.until(`document.querySelectorAll("${NODES}").length === ${String(count)}`, "every step");
   };
+  /** Puts the window behind another one, or in front again, as the page is told of it. */
+  const inFront = (front: boolean): Promise<unknown> => value(`(() => { ${front ? "delete document.hasFocus" : "document.hasFocus = () => false"}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
+
   /** Hands the page the lists it has with another title of the long path, so the view is drawn anew while its path stays, and `titleBack` takes that back. */
   const anotherTitle = async (): Promise<void> => {
     await value(`window.__late.stands = window.__late.lists`);
@@ -139,7 +145,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     scene(SHORT).record("trail/gate.md", "# Broad gate: x\n\n```aicd\nrun: no commit\n```\n");
     scene(GONE).plan(1);
     scene(KOREAN).plan(2, [{ asks: KOREAN_ASKS, answer: "On hover" }, { asks: `${"가나다라마바사".repeat(20)}?`, answer: null }]);
-    scene(HEAVY).plan(1);
+    scene(HEAVY).plan(1, [{ asks: HEAVY_ASKS, answer: "To a file" }]);
     scene(HEAVY).record(RECORD_FILE, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", by: "crafter", heavy: "A later change moves every draft." }));
     scene(ARCHIVED).plan(1);
     scene(ARCHIVED).phase(1);
@@ -217,7 +223,7 @@ describe("the path of a work item under its approval line, in the built app", ()
 
   it("comes in above a heavy decision the view was opened to with the decision whole in sight still, and stands as the person left it where they come back (S11)", async () => {
     // Behind another window nothing is read, so the decision stays the one a view opens to.
-    await value(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); })()`);
+    await inFront(false);
     try {
       const top = `document.querySelector("#view-detail [data-heavy] .what").getBoundingClientRect().top`;
       /** Where the decision's words stand, and whether they stand whole in the column. */
@@ -242,10 +248,10 @@ describe("the path of a work item under its approval line, in the built app", ()
       await leaveView();
       await openView(HEAVY);
       await value(FRAMES_PAST);
-      expect([await value(decision), await value(`document.querySelectorAll("${NODES}").length`)]).toEqual([read, 1]);
+      expect([await value(decision), await value(`document.querySelectorAll("${NODES}").length`)]).toEqual([read, 2]);
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
-      await value(`(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); })()`);
+      await inFront(true);
     }
     // What the person opened in the path stands too.
     await letGo();
@@ -254,6 +260,33 @@ describe("the path of a work item under its approval line, in the built app", ()
     await openView(SHORT);
     await openView(LONG);
     expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
+  });
+
+  it("shows no word that the whole line of a step lies over, so a heavy decision under it is not read, and a press there reaches nothing under it (S13)", async () => {
+    await inFront(false);
+    try {
+      await openView(HEAVY);
+      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
+      await app.click(await node("Plan 1 phase"));
+      await app.key(":focus", KEYS.Tab);
+      const card = `document.querySelector("${STRIP} .path-whole")`;
+      const under = `(() => { const card = ${card}.getBoundingClientRect(); return [document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy"), document.querySelector("#view-detail [data-heavy] button")].map((each) => each.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2, covered: y >= card.top && y + height <= card.bottom })); })()`;
+      const covered = await value<{ x: number; y: number; covered: boolean }[]>(under);
+      expect(covered.map((each) => each.covered)).toEqual([true, true, true]);
+      await countAnew();
+      await inFront(true);
+      const act = `window.dispatchEvent(new WheelEvent("wheel"))`;
+      await value(`(${act}, new Promise((done) => setTimeout(done, ${String(3 * SHOWN_MS)})))`);
+      expect(await sent("decisionsRead")).toEqual([]);
+      // The press puts the line away, and the button that stood under it opens nothing.
+      const { x, y } = covered[2]!;
+      for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await value(FRAMES_PAST);
+      expect(await value(`[${card}.hidden, document.querySelectorAll("dialog[open]").length]`)).toEqual([true, 0]);
+      await app.until(`(${act}, window.__late.sent.some(({ type }) => type === "decisionsRead"))`, "the read of the decision in sight again");
+    } finally {
+      await inFront(true);
+    }
   });
 
   it("leaves the column where the person reads as the view is drawn anew, the keyboard on a control under the strip (S10)", async () => {

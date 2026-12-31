@@ -213,8 +213,8 @@
       .path-instead { color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       .path-unread { color: var(--state-failed); overflow-wrap: anywhere; }
       .path-strip .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      /* The whole line of the step the keyboard stands on, over what follows, so nothing moves. */
-      .path-whole { position: absolute; z-index: 2; left: 0; right: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); color: var(--ink); overflow-wrap: anywhere; pointer-events: none; }
+      /* The whole line of the step the keyboard stands on, over what follows, so nothing moves. It takes the pointer, since what a pointer reaches through it would count as shown to the person (decisions-in-sight.ts), and a press would land on a button nobody sees. */
+      .path-whole { position: absolute; z-index: 2; left: 0; right: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); color: var(--ink); overflow-wrap: anywhere; }
       /* The questions an agent asks in its pane, in place of its words: each question in the face of what an agent says, its choices under it as a numbered list in the agent's order, each choice's label in the strong ink and what it leads to in the muted one, and under a question that takes more than one choice the words that say so. No choice is a button and the card holds no field. Each text is plain, with its line breaks kept. */
       .detail .says .asked { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
       .detail .says .asks { font-family: var(--font-said); font-size: var(--size-said); font-weight: var(--weight-said); line-height: 1.35; letter-spacing: var(--tracking-title); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
