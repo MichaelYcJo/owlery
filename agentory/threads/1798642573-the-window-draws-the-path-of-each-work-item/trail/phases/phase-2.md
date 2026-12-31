@@ -15,6 +15,8 @@ The phase also mended the three findings of review round 2: finding 1 in `9fdce3
 
 - S11 says that the choice of "Show every step" holds while the view is open. It also holds where the person leaves the view and comes back, as an opened list of kept findings does. Otherwise what stands under the strip stands elsewhere on each return.
 - A strip that comes in late keeps the unread heavy decision a view opened to whole in sight (`keepInSight` of `apps/desktop/src/renderer/decisions-in-sight.ts`). At the column's top the engine holds no place, and the decision was pushed under the column's foot, so it did not count as read.
+- A strip that comes in late, or grows, leaves in place what the person reads or is about to press (`apps/desktop/src/renderer/column-place.ts`). First that is what the pointer rests on, then the control in sight that has the keyboard, and then, in a column the person scrolled, what follows the strip. The engine holds the first line in sight, which stands above the strip, so without this everything under the strip moved. The screenshot run at `c5c11772b` found it: the answer came 73 to 100 ms after the view asked, the strip came in 36 px high in the view of a work item under build, and the button of the kept findings went from 621 to 657 px with the column's foot at 659 px, under the inspection's part. At the base `ae2677538` nothing in that view moved. With the fix the button stands at 621 px with the answer held back by 0, 300 and 1500 ms. A list's preview holds its column the same way.
+- At the column's top, with neither the pointer nor the keyboard on what stands in it, what stands above the strip stays, and what follows it moves down once. A press there comes with the pointer on its target, which holds it.
 - A question past 80 characters and an answer past 40 are cut in the strip, and the whole line keeps all of both. Review round 2 named the limit: a question of an older table is a paragraph of up to 841 characters.
 - A step with no line on the sheet opens its record at the sheet's top (`apps/desktop/src/renderer/step-record.ts`). A question has none, nor has a failed run that a failure's own record tells of, nor comments sent back. "Hide the record" gives the keyboard back to the step.
 - Among the lines of one kind and record, a press opens the newest one that read the step's `commit`, and the newest one where none did.
@@ -74,7 +76,24 @@ agentic mutate apps/desktop/src/renderer/index.html --timeout 0 --tests "sh -c '
 red: the cases failed against the mutation (exit 1) (50.7s)
 ```
 
-`KEPT_PATHS`, the count of the work items whose path a view keeps, has no case.
+The three breaks of the held column ran in a clone at `c55bbfd10`:
+
+```
+agentic mutate apps/desktop/src/renderer/column-place.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-strip.test.ts'" --out <scratch>/m1 --replace 'if (pointed !== null) return' 'if (Math.random() > 2) return' --replace 'if (on !== null && ' 'if (Math.random() > 2 && on !== null && ' --replace 'scroller.scrollTop === 0 || next === null' 'next === null' --replace '>= box.bottom ? null : { element: next' '>= 1e9 ? null : { element: next' --replace 'element.contains(part) ? null : ' '' --replace 'part.contains(element) ? part : element' 'element'
+agentic mutate: 6 mutants, 6 red, 0 SURVIVED, 0 with no verdict (241.9s)
+```
+
+```
+agentic mutate apps/desktop/src/renderer/decisions-in-sight.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-strip.test.ts'" --out <scratch>/m2 --replace 'stood && !pointed &&' 'stood &&' --replace 'const pointed = keepColumn(scroller, part, change);' 'const pointed = false; change();'
+agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (51.5s)
+```
+
+```
+agentic mutate apps/desktop/src/renderer/list.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-strip.test.ts'" --out <scratch>/m3 --replace 'void keepColumn(previewDetail.parentElement!, strip, change)' '(void keepColumn, void strip, change())'
+red: the cases failed against the mutation (exit 1) (61.4s)
+```
+
+`KEPT_PATHS`, the count of the work items whose path a view keeps, has no case. Nor has the bound that a control with the keyboard holds the column only while it stands in sight.
 
 ### What the cases drive
 
@@ -82,7 +101,10 @@ Cases that drive another program:
 
 - `apps/desktop/test/path-strip.test.ts` "draws each step of a short path": the read of the nodes stands on the daemon's answer, shown reached by the `until` for the three steps
 - `apps/desktop/test/path-strip.test.ts` "stands in the short form for a long path": each press stands on the strip drawn before it, shown reached by `openLong`, `showEvery` and the `until` for the open or closed group
-- `apps/desktop/test/path-strip.test.ts` "comes in above a heavy decision": the answer is kept back, shown by `keptBack(1)`; the read before it stands on the view with its decision, shown reached by the `until` for `[data-heavy]`, and the read after it on the strip, shown reached by the `until` for its nodes and two frames
+- `apps/desktop/test/path-strip.test.ts` "comes in above a heavy decision": the answer is kept back, shown by `keptBack(1)`; the read before it stands on the view with its decision, shown reached by the `until` for `[data-heavy]`, and the read after it on the strip, shown reached by the `until` for its nodes and two frames; the read with the pointer above the strip on the refusal, shown reached by the `until` for `.path-instead` and two frames
+- `apps/desktop/test/path-strip.test.ts` "comes in late with what the person points at": each place is read on the view or the preview with its answer kept back, shown reached by `answerKept`, and read again on the strip, shown reached by the `until` for `.path-instead` and two frames
+- `apps/desktop/test/path-strip.test.ts` "grows with what follows it where it was": the first read stands on the strip, shown reached by the `until` for its nodes, and the second on the last of three reviews, shown reached by the `until` for its node and two frames
+- `apps/desktop/test/screenshots-views.ts` `build` and `kept-findings`: each shot stands on the strip of the path, shown reached by the `until` for `.path-node`
 - `apps/desktop/test/path-strip.test.ts` "leaves the column where the person reads": the hand-over stands on the lists the page holds, shown reached in `beforeAll` by the `until` after its refresh; the read after it on the view drawn anew, shown reached by the `until` for the other title and two frames
 - `apps/desktop/test/path-strip.test.ts` "brings the sheet to the line a step stands at": the reads stand on the opened record, shown reached by the `until` for `.record-text` and the one for the line at the sheet's top
 - `apps/desktop/test/path-strip.test.ts` "brings an earlier run of the tests": each read stands on the record under the line that read the step's commit, shown reached by the `until` that finds that line, and the one for its place at the top
