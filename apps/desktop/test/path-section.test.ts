@@ -50,7 +50,8 @@ describe("the section of the path", () => {
     );
   });
 
-  it("draws a long work whole, with what a merged part held in one node, and each problem that goes back to an earlier review as a dotted line with its words", () => {
+  it("draws a long work whole, with what a merged part held in one node, and each problem that goes back to an earlier review as a dotted line with its words, and sums up the newest inspection", () => {
+    expect(pathSection(heldPath(LONG_WORK))).toContain("<summary>The path of this work: 4 phases, 12 reviews, 23 problems found, inspection withheld</summary>");
     const lines = drawn(heldPath(LONG_WORK));
     expect(lines[2]).toBe('s2 --> s3[["Earlier part: merged<br>· Phase 1<br>· Phase 2<br>· Review 1: 4 problems<br>· Review 2: 2 problems<br>· Review 3: 3 problems<br>· Review 4: no problem<br>· Review 5: no problem<br>· Tests: passed on a rerun<br>· Tests: passed<br>· Inspection: cleared"]]');
     expect(lines.slice(3, 10)).toEqual(['s3 --> s4["Phase 3"]', 's4 --> s5["Phase 4"]', 's5 --> s6["Review 6: 6 problems"]', 's6 --> s7["Fixes: 6 fixed"]', 's7 --> s8["Review 7: 1 problem"]', 's8 --> s9["Fixes: 1 fixed, came back"]', 's9 --> s10["Review 8: 1 problem"]']);
@@ -71,8 +72,8 @@ describe("the section of the path", () => {
   });
 
   it("gives the steps of no known order no line, and says no last inspection where the order of one is not known", () => {
-    const given = path([question("Ship it?", "Yes")], { unplaced: [phase(1), inspection("withheld")] });
-    expect(drawn(given)).toEqual(['s1{{"Ship it? (Yes)"}}', 's1 ~~~ s2[["Order unknown: 2 steps<br>· Phase 1<br>· Inspection: withheld"]]']);
+    const given = path([question("Ship it?", "Yes")], { earlier: [inspection("cleared")], unplaced: [phase(1), inspection("withheld")] });
+    expect(drawn(given)).toEqual(['s1{{"Ship it?"}}', 's1 -->|"Yes"| s2[["Earlier part: merged<br>· Inspection: cleared"]]', 's2 ~~~ s3[["Order unknown: 2 steps<br>· Phase 1<br>· Inspection: withheld"]]']);
     expect(pathSection(given)).toContain("<summary>The path of this work: 1 phase</summary>");
   });
 
