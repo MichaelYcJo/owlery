@@ -15,7 +15,7 @@ A test could wait once, for 30 seconds, for a whole chain: a review round, a bro
 What to know:
 
 - A step of any work item's chain that the client sees counts. Where a test's own chain hangs while another one goes on, its wait fails later than before.
-- The limit of 60 seconds for a whole test stands. A chain that takes longer than that still fails its test, and the failure names the wait. Three tests came to that limit on a slowed machine with their chains still at work: one of a merge that a usage limit ended, one of the questions a failed stage leaves, and one of the bring-up of a second work item. Their chains are shorter now, and what they checked is still checked.
+- The limit of 60 seconds for a whole test stands. A chain that takes longer than that still fails its test, and the failure names the wait. Six tests came to that limit on a slowed machine with their chains still at work: one of a merge that a usage limit ended, one of the questions a failed stage leaves, one of the bring-up of a second work item, two of a stage whose commit was cut off, and one of a release that holds back a merge while it closes. Each does less in one test now, and what they checked is still checked. Two more tests that ran nearly as long are split too.
 
 ## A wait that reads git
 
