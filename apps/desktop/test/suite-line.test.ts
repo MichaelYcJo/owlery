@@ -444,7 +444,7 @@ describe("the line of the runs that wait", () => {
     let resumed = false;
     // The first two answer their first connection alone until they go on. The third answers until it leaves.
     const { held, asked } = await threeBefore(port, (name, connections) => name === "three" || resumed || connections === 1);
-    const passing = take("passes", { lineWaitMs: 1_000, ...NOT_AGAIN });
+    const passing = take("passes", { lineWaitMs: 500, ...NOT_AGAIN });
     await waitsNow(said, "passes");
     expect(asked()).toEqual([1, 1, 1]);
     await held[2]?.close();
@@ -472,7 +472,7 @@ describe("the line of the runs that wait", () => {
       if (resumed) socket.write(lineOf("suspended", 1, port));
     });
     const nearest = await occupy(port + 3, (socket) => socket.write(lineOf("nearest", 2, port)));
-    const taking = take("run", { lineWaitMs: 1_000, ...NOT_AGAIN });
+    const taking = take("run", { lineWaitMs: 500, ...NOT_AGAIN });
     await waitsNow(said, "run");
     resumed = true;
     sockets[0]?.write(lineOf("suspended", 1, port));
