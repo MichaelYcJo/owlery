@@ -82,6 +82,12 @@ What follows it, found by reading and by the run of 15 test files with the fix i
 - The third point of `changelog.md`, after its list: "A record that leaves quoted code open at its end is refused too, with the line, since what Owlery adds below it later would be lost."
 - H3 and S11 of `frame/design.md`, the orchestrator's.
 
+```aicd
+verdict: fixed cc8c4e601
+answer: Both readers refuse a fence in no list that never closes at its own line, where nothing else of the record is refused, as the round's patch has it; the sentence is worded anew. So a round, a section of an inspection and the notes of a gate are refused as they are handed over, and a fix pass's closes are never written below such a fence. The patch alone left a state of the same class: a record that reads, whose close does not, as below an HTML comment left open above one that ends, or a fence left open in a list above a later sample. `record-closes.ts#closeRefused` tries a close under each finding as `roundRecordOf` takes the record, and names the record's own line. A record that stands on a branch is refused at its line in its file, and `says.ts#refusedAtHead` adds that a person mends it and commits it. In a scratch repository the built chain command refused both hand-overs, stopped on a committed record with the sentence, asked for the commit where the worktree alone was mended, and owed the fix pass once it was committed; the pull request check names the same line. Of 31,338 generated tails that the base accepts none is refused now, so none was found that the release before took. The paths of `recordLines`, each by its rows of `record-lines.test.ts`, which `record_lines` shares: a block read below HTML, below closed fences and comments, the tables of S8 and S9; a block passed over, the table of S10; a block refused in a comment, below or in a fence, above a bare fence that never closes, in an odd longer fence, behind something and with no closer, the table of S11; a fence that never closes, by the rows that open `a fence with a word left open`, `a longer fence with a word closed` and `a fence of tildes with a word closed`, and one in a list, which is no refusal, by `a block above a fence in a list that nothing closes`. The refused hand-over is held by `is refused where a fix pass's close could not be read below a finding` of `chain-answers.test.ts`, the inspection by `takes no section that leaves a fence open below its verdict` of `inspection-records.test.ts`, which is the case that pinned the state as sound, and the record at the head by `is refused at the line of a fence it leaves open` of `chain-standing.test.ts`. 13 mutants of the change, all red. The history, 7,287 texts of every ref: none reads otherwise in its blocks and none is newly refused, and none of its 521 round records with no close is refused by the trial. The 25 lines the round names stay: `ends` and `oddOf` name the block that may be an example, which the fence's line alone would not say. What an inspection can still leave is in `gaps.md` *Not done*. Cases that drive another program: none in `apps/desktop/test/chain-answers.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/role-bundle-frame.test.ts`: functions and texts called with values; `apps/desktop/test/chain-standing.test.ts`: the reader of a head over files the case commits with git; `apps/desktop/test/record-blocks.test.ts`, `apps/desktop/test/record-lines.test.ts`: the Python readers, each run to its end
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md`, `apps/desktop/role-bundle/docs/forms/the-round-record.md`, `apps/desktop/role-bundle/skills/implement/SKILL.md`, `apps/desktop/src/daemon/chain/says.ts`, `apps/desktop/src/daemon/chain/standing.ts`, `apps/desktop/src/daemon/record-blocks.ts`, `apps/desktop/test/chain-answers.test.ts`, `apps/desktop/test/chain-standing.test.ts`, `apps/desktop/test/record-blocks.test.ts`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/role-bundle-frame.test.ts`, `docs/aicd.ko.md`, `docs/aicd.md`, `docs/architecture.ko.md`, `docs/architecture.md`, `pr-check/lib/fields.py`
+```
+
 ### 2. An example of a block inside `<pre>` is read as the record's own, so a quoted close closes a `must` and a quoted confirmation confirms a failed fix
 
 ```aicd
@@ -157,6 +163,11 @@ With it both texts are refused at their line, no text of the history changes, an
 
 With it, `docs/aicd.md` and `docs/aicd.ko.md` say "inside a comment, inside HTML that shows its text as written, as `<pre>` does," where they say "inside a comment,", and H3 follows. If it is put off instead, `gaps.md` *Not done* owes this sentence: "An example quoted in HTML is read as the record's own, `<pre>` and a `<details>` with no blank line among it, since HTML hides no block."
 
+```aicd
+verdict: deferred #2237
+answer: Put off by the stop at a chain's third finding, which the stop row of `frame/plan.md` *Judgments of the run* names. #2237 holds the fix and is of this release. `gaps.md` *Not done* and the third point of `changelog.md` say what is left.
+```
+
 ### 3. A plan's `build-after:` that the records' reader refuses is dropped by the plan's reader, and the build starts without the work it waits for
 
 ```aicd
@@ -183,6 +194,11 @@ The fix below refuses the block where it stands in a closed longer fence that op
 +  const all = gfmLines(text);
 +  const mayBeOwn = recordLines(all).quotations.flatMap(({ first, last }) => [...refused.keys()].filter((line) => line - 1 > first && line - 1 < last).map((line) => ({ line, lines: [all[line] ?? ""] })));
 +  for (const { line, lines } of [...blocks, ...openings, ...mayBeOwn].sort((a, b) => a.line - b.line)) {
+```
+
+```aicd
+verdict: deferred #2237
+answer: Put off by the same stop. #2237 holds the fix and is of this release. The base drops the block in the same way.
 ```
 
 ## Confirmations
