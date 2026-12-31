@@ -24,14 +24,16 @@ import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type EarlierLeftovers, type Leftovers, type ReadProcesses, earlierLeftWords, leftParagraph, withEarlierClause, withLeftClause } from "./gate-leftovers";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
+import { ignoredSays, ranWhere } from "./gate-where";
 import { watchMemory } from "./heavy-runs";
+import { type IgnoredReads, writingStages } from "./ignored-reads";
 import type { Ledger } from "./ledger";
 import { endRunLeftovers } from "./leftover-ends";
 import { inspectionRowsStop } from "./memo-hold";
@@ -99,6 +101,8 @@ export interface GateUses {
   placeOf: ChainStageSubject["placeOf"];
   /** The turn of a work item's worktree, which a record's commit takes (`daemon-chain-stage.ts#ChainStageSubject.turnOf`). */
   turnOf: ChainStageSubject["turnOf"];
+  /** What the reads of the files git ignores came to (`ignored-reads.ts#IgnoredReads`). */
+  ignored: Pick<IgnoredReads, "said">;
 }
 
 export class GateSubject {
@@ -119,6 +123,7 @@ export class GateSubject {
   private readonly send: GateUses["send"];
   private readonly placeOf: GateUses["placeOf"];
   private readonly turnOf: GateUses["turnOf"];
+  private readonly ignored: GateUses["ignored"];
 
   constructor(private readonly options: GateOptions, uses: GateUses) {
     this.store = uses.store;
@@ -131,6 +136,7 @@ export class GateSubject {
     this.send = uses.send;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
+    this.ignored = uses.ignored;
   }
 
   /** Whether the daemon closed (`GateUses.isClosed`). */
@@ -229,7 +235,8 @@ export class GateSubject {
    * and commits it. Each run is given a folder of its own outside the
    * worktree, made before it asks for its turn (`gate-folder.ts#gateFolder`):
    * the command is handed its file `notes.md` in `OWLERY_GATE_NOTES` and its
-   * folder `tmp` in `TMPDIR`. The text a passing run left in the notes file
+   * folder `tmp` in `TMPDIR`, beside the work item's branch in
+   * `OWLERY_GATE_BRANCH` (`gate.ts#GATE_BRANCH_VARIABLE`). The text a passing run left in the notes file
    * stands above its run block; a text the record's reader refuses fails the
    * stage with the reader's sentence. A folder that cannot be made fails the
    * stage before the run asks for its turn. Once the command has ended, and
@@ -238,9 +245,12 @@ export class GateSubject {
    * led or one whose arguments name the run's folder, ends each that is shown
    * to come from the run, and leaves every other running
    * (`leftover-ends.ts#endRunLeftovers`): a passing run's record names them,
-   * with what became of each, in a paragraph directly above its run block,
+   * with what became of each, in a paragraph above its run block,
    * below its notes, and a failed run's failure names them so in a clause
    * (`gate-leftovers.ts#leftParagraph`, `gate-leftovers.ts#withLeftClause`).
+   * Every passing run's record says directly above its run block that the
+   * check ran in the work item's worktree, and the failure of a command that
+   * failed there says so right behind how it ended (`gate-where.ts`).
    * A run the daemon's close ended lists nothing. The run is held as running
    * while the processes are read and ended, those of earlier runs before a
    * second run among them, so a stop or the daemon's close that comes then
@@ -376,6 +386,8 @@ export class GateSubject {
       throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     const env = await this.pullRequest.commandEnvironment();
+    // Before the command starts, since a read an earlier daemon left standing is compared here, and what the command writes is no stage's.
+    const ignoredCame = ignoredSays(await this.ignored.said({ id: item.id, createdAt: item.createdAt, worktree }, writingStages(this.store.workItem(item.id)?.item.chain?.stages ?? [])), worktree);
     // Nothing starts in a daemon that closed or in a work item that was archived, is being deleted, lost its folder or is in a repository being removed while the shell was asked.
     if (this.closed) throw new ChainStop("the daemon closed");
     const gone = this.workItems.whyNoRun(item.id);
@@ -429,7 +441,7 @@ export class GateSubject {
       if (!listing) throw new ChainStop("the daemon no longer keeps the work item");
       this.dropGateOutput(item.id);
       const startedAt = now();
-      const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables }, outputChars: this.options.gateOutputChars });
+      const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables, ...(item.branch === null ? {} : { [GATE_BRANCH_VARIABLE]: item.branch }) }, outputChars: this.options.gateOutputChars });
       const memory = watchMemory(started.pid);
       gate.process = started;
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
@@ -483,7 +495,7 @@ export class GateSubject {
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below"), where: ranWhere(ignoredCame) }, this.turnOf(item));
         } catch (error) {
           if (this.closed) {
             logEnded();
@@ -492,18 +504,19 @@ export class GateSubject {
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }
-      // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs carry.
-      if (failure !== null) failure = withLeftClause(failure, left);
-      // The stage also keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
-      const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
+      // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs (`bare`) carry.
+      const bare = failure === null ? null : withLeftClause(failure, left);
+      // The stage also says where the command ran, right behind how it ended, and keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
+      const { where } = outcome;
+      const kept = failure === null ? null : withEarlierClause(withLeftClause(`${failure}${where}`, left), earlierEnded);
       const done = gateEnded(withoutLive(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
       // The daemon may have closed while the run's record was committed.
       await enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
-      if (failure === null || kept === null) return null;
+      if (bare === null || kept === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure: again === null ? kept : failure, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
+      return { failure: kept, bare, where, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes(), ignored: ignoredCame }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);

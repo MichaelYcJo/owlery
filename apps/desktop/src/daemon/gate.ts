@@ -12,6 +12,14 @@ import { execFile, spawn } from "node:child_process";
 import { withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
+/**
+ * The variable that names to a check's command the work item's branch, by its
+ * short name, as its `routing.md` names it, so a command that reads the work
+ * item's records finds them whatever `HEAD` names. Both callers of
+ * `startGate` give it, and no role session gets it.
+ */
+export const GATE_BRANCH_VARIABLE = "OWLERY_GATE_BRANCH";
+
 /** How long a check's command may run, from its start, before the daemon ends it, where the options name no time. */
 export const GATE_LIMIT_MS = 60 * 60_000;
 

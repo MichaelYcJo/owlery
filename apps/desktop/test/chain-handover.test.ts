@@ -419,7 +419,7 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     ]);
     expect(git(worktree, "ls-files", "--", ".env").trim()).toBe("");
     // The framer's stage, which wrote no `.env`, is marked with nothing.
-    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local")).toHaveLength(1);
+    expect(committed(c, id).decisions.filter(({ kind, heavy }) => kind === "local" && heavy !== null)).toHaveLength(1);
   });
 
   it("marks an edit of an ignored `.env` file by a build that fails in a commit of its own, since no stage after it sees the edit (scenario 11)", async () => {
