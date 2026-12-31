@@ -135,7 +135,7 @@ describe("reading the login shell's answer for claude", () => {
   it("says of a shell that refused the line how it ended and which command shows why, with nothing the shell printed, and does not say that claude is missing (S6 of #2099)", () => {
     const refused = (shell: string): string => `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
     const error = (given: object): Parameters<typeof refusedSays>[1] => Object.assign(new Error("Command failed: sk-SECRET"), given) as Parameters<typeof refusedSays>[1];
-    const then = "in a terminal. Where that does not print ok, mend the error it shows, or take out the line of its files that ends it or starts another shell in its place, such as `exec fish`; `chsh` is what makes another shell your login shell";
+    const then = "in a terminal. Where that does not print ok, mend the error it shows, or take out the line of the shell's files that ends the shell or starts another one in its place, such as `exec fish`; `chsh` is what makes another shell your login shell";
     const line = "Run `/s/fish -l -i -c 'echo ok'`";
     expect(refusedSays("/s/fish", error({ code: 127 }))).toBe(`${refused("/s/fish")}. It ended with the exit code 127. ${line} ${then}`);
     expect(refusedSays("/s/fish", null)).toBe(`${refused("/s/fish")}. It ended with the exit code 0. ${line} ${then}`);

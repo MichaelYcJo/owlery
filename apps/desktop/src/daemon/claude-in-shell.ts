@@ -119,10 +119,11 @@ export function lookupStart(env: NodeJS.ProcessEnv): ShellStart {
 }
 
 /**
- * Where a person reads what their shell holds for `claude`, by the shell's
- * kind. No sentence of a lookup shows it, since an alias or a function may
- * hold a key, and a failed stage keeps its sentence, in the window, in
- * Owlery's files and in the prompt of the next stage.
+ * The command by which a person sees what their shell holds for `claude`, by
+ * the shell's kind. A sentence of the lookup shows no function and no alias
+ * but one that is a path alone, since any other may hold a key, and a failed
+ * stage keeps its sentence, in the window, in Owlery's files and in the
+ * prompt of the next stage.
  */
 function shownBy(kind: string): string {
   return ["tcsh", "csh", "nu"].includes(kind) ? "which claude" : "type claude";
@@ -165,7 +166,7 @@ export function refusedSays(shell: string, error: ExecFileException | null): str
   // A shell that never started has a system's code in place of an exit code.
   if (typeof error?.code === "string") return `${refused}: ${error.message}`;
   const ended = error?.signal ? `was ended by ${error.signal}` : `ended with the exit code ${String(error?.code ?? 0)}`;
-  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal. Where that does not print ok, mend the error it shows, or take out the line of its files that ends it or starts another shell in its place, such as \`exec fish\`; \`chsh\` is what makes another shell your login shell`;
+  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal. Where that does not print ok, mend the error it shows, or take out the line of the shell's files that ends the shell or starts another one in its place, such as \`exec fish\`; \`chsh\` is what makes another shell your login shell`;
 }
 
 /** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */
