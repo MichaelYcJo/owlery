@@ -3,16 +3,15 @@
 // the user's CLI through the login shell, a refresh's run and the account
 // folder it runs under, the person's state file it reads the first-start
 // mark from, the CLI's exit, its error output and its stop, and the notice
-// of an old CLI. The reads of what the shell and the CLI printed, given as
-// text, and the adapter's name and features are
-// `claude-adapter-reads.test.ts`'s.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+// of an old CLI. The adapter's name and features and the notice's text are
+// `claude-adapter-reads.test.ts`'s, and what a login shell answers for
+// `claude` is `claude-in-shell.test.ts`'s and `claude-in-shell-reads.test.ts`'s.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
-import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, LOOKUP_SCRIPT, parseLookup, promptLine } from "../src/daemon/adapters/claude";
+import { claudeAdapter, claudeArgs, ERROR_OUTPUT_CHARS, INITIALIZE_LINE, KILL_AFTER_MS, promptLine } from "../src/daemon/adapters/claude";
 import { FIRST_START_MARK, STATE_FILE } from "../src/daemon/adapters/claude-first-start";
-import { CREDENTIAL_NAMES } from "../src/daemon/credential-places";
 import { recordReading } from "./recorded-times";
 import { standInFrom } from "./stand-ins";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
@@ -24,24 +23,6 @@ afterEach(() => {
 
 /** How long a stand-in CLI that hangs sleeps, which a case's bound reads: a stop or a notice that waited for the CLI's own end would take this long from before the CLI started. */
 const HANG_MS = 30_000;
-
-describe("finding the user's CLI", () => {
-  it("the script it runs prints the three and each name that moves a place of the person's credentials, in a real shell, and an empty config folder and no name where the shell holds none (H3 of #2011)", async () => {
-    const folder = temporaryFolder();
-    script(folder, "claude", "exit 0");
-    const { execFileSync } = await import("node:child_process");
-    const printed = execFileSync("/bin/sh", ["-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin` }, encoding: "utf8" });
-    expect(parseLookup(printed)).toEqual({ cli: join(folder, "claude"), path: `${folder}:/usr/bin:/bin`, configDir: null, names: {} });
-    const configured = execFileSync("/bin/sh", ["-u", "-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: "/Users/person/.claude-work" }, encoding: "utf8" });
-    expect(parseLookup(configured)?.configDir).toBe("/Users/person/.claude-work");
-    // A name the shell keeps and does not export is printed as one it exports is.
-    const held = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, `/of ${name}`]));
-    const { HISTFILE: kept, ...exported } = held;
-    expect(parseLookup(execFileSync("/bin/sh", ["-u", "-c", `HISTFILE='${String(kept)}'; ${LOOKUP_SCRIPT}`], { env: { PATH: `${folder}:/usr/bin:/bin`, ...exported }, encoding: "utf8" }))?.names).toEqual(held);
-    // A shell that refuses an unset name still prints the lines.
-    expect(parseLookup(execFileSync("/bin/sh", ["-u", "-c", LOOKUP_SCRIPT], { env: { PATH: `${folder}:/usr/bin:/bin` }, encoding: "utf8" }))?.configDir).toBeNull();
-  });
-});
 
 describe("the Claude adapter's run", () => {
   /**
@@ -331,6 +312,36 @@ describe("the Claude adapter's run", () => {
     const folder = temporaryFolder();
     const { env } = fakeShell(folder, "");
     await expect(claudeAdapter(env).start({ prompt: "Q", cwd: folder, refresh: true }, () => {})).rejects.toThrow(`claude was not found by the login shell (${env.SHELL})`);
+  });
+
+  it("asks a login shell that refused the line again at the next session, and starts there once it answers (S6 of #2099)", async () => {
+    const folder = temporaryFolder();
+    const cli = script(folder, "cli", "exit 0");
+    const shell = script(folder, "zsh", `[ -e '${folder}/mended' ] || { echo 'syntax error' >&2; exit 127; }\nprintf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
+    const adapter = claudeAdapter({ SHELL: shell, HOME: folder });
+    await expect(adapter.start({ prompt: "Q", cwd: folder, refresh: true }, () => {})).rejects.toThrow(`the login shell (${shell}) could not run what Owlery asked it`);
+    writeFileSync(join(folder, "mended"), "");
+    await new Promise<void>((resolve, reject) => adapter.start({ prompt: "Q", cwd: folder, refresh: true }, (event) => event.type === "exit" && resolve()).catch(reject));
+  });
+
+  it("starts a session on the file an alias names, and names that file for a pane once the lookup answered, for as long as the person can run it; a CLI found on PATH, a lookup that failed and one not yet asked name none (S33 and S34 of #2099)", async () => {
+    const folder = temporaryFolder();
+    const cli = script(folder, "cli", `echo ran >> '${folder}/ran'`);
+    const answering = (name: string, answer: string): NodeJS.ProcessEnv => ({ SHELL: script(join(folder, name), "zsh", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${answer}' '/usr/bin:/bin'`), HOME: folder });
+    for (const name of ["aliased", "found", "failed"]) mkdirSync(join(folder, name));
+    const aliased = claudeAdapter(answering("aliased", `alias claude=${cli}`));
+    expect(aliased.aliasedCli?.()).toBeNull();
+    await new Promise<void>((resolve, reject) => aliased.start({ prompt: "Q", cwd: folder, refresh: true }, (event) => event.type === "exit" && resolve()).catch(reject));
+    expect(readFileSync(join(folder, "ran"), "utf8")).toBe("ran\n");
+    expect(aliased.aliasedCli?.()).toBe(cli);
+    const found = claudeAdapter(answering("found", cli));
+    await found.notice();
+    expect([found.defaultLoginFolder?.(), found.aliasedCli?.()]).toEqual([join(folder, ".claude"), null]);
+    const failed = claudeAdapter(answering("failed", "alias claude='claude --foo'"));
+    await failed.notice();
+    expect(failed.aliasedCli?.()).toBeNull();
+    rmSync(cli);
+    expect(aliased.aliasedCli?.()).toBeNull();
   });
 
   it("fails to start, saying so, where the login shell does not answer in time", async () => {

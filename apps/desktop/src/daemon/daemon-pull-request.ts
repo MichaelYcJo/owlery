@@ -60,11 +60,12 @@ import type { DraftsDoes } from "./daemon-drafts";
 import type { PublishDraftDoes } from "./daemon-publish-draft";
 import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
-import { gateEnvironment, loginPath } from "./gate";
+import { gateEnvironment } from "./gate";
 import { pathAt } from "./git-hooks";
 import { GITHUB_LIMIT_MS, type GitHubCli, NoRemoteNamed, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { HoldEnds, MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
+import { ShellPath } from "./login-shell";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
 import { Approvals, UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill } from "./merge-holds";
@@ -175,8 +176,8 @@ export interface PullRequestUses {
 }
 
 export class PullRequestSubject {
-  // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate: null where the shell printed none.
-  private gatePath: Promise<string | null> | undefined;
+  // The `PATH` of the person's interactive login shell, asked of that shell once in the daemon's life, at the first broad gate or call of `gh`.
+  private readonly shellPath = new ShellPath(process.env);
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub that no read has found merged, by the work item's id: the head and the checks it was asked at, the hold it left, and how its call ended while no read of the pull request has answered since. A merge is asked again only once a read has answered and the head or the checks changed (`mergeRead`).
   private readonly mergeAsks = new Map<number, MergeAsk>();
@@ -283,13 +284,13 @@ export class PullRequestSubject {
 
   /** The environment a broad gate's command, the person's `gh` and the push run with: the `gateEnv` option, or a pane's with the `PATH` of the person's interactive login shell, which is asked once in the daemon's life (`gate.ts#gateEnvironment`). */
   async commandEnvironment(): Promise<Record<string, string>> {
-    return this.options.gateEnv ?? gateEnvironment(process.env, await (this.gatePath ??= loginPath(process.env)));
+    return this.options.gateEnv ?? gateEnvironment(process.env, await this.shellPath.read());
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH` as the folder reads it (`git-hooks.ts#pathAt`). It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
   githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | "open the issue" | "read the repository a carry goes to" | DraftsDoes | PublishDraftDoes | "close the release" | SharedGitHubDoes | ReleasesDoes | "read the release's milestone" | "take the word on the release's number" | "propose the release" | "list the pull requests of the branch it pushes to"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", pathAt(worktree, env));
-    if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
+    if (found === null) throw new Error(this.shellPath.noGhSays(does));
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 

@@ -143,6 +143,14 @@ export interface RoleAdapter {
    */
   defaultLoginFolder?(): string | null;
   /**
+   * The file of the user's own CLI, where an alias of the person's login
+   * shell named it at the last lookup that answered, which a pane then starts
+   * in place of the CLI's name: the shell a pane's line runs in runs no alias.
+   * Null before a lookup has answered, where the shell found the CLI on its
+   * `PATH`, and where the file is one the person can run no more.
+   */
+  aliasedCli?(): string | null;
+  /**
    * The real path of the folder the agent keeps the conversations of the
    * config folder `folder` in, or null where the folder holds none. Two
    * config folders whose answers are one keep the same conversations, so a

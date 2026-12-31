@@ -29,7 +29,7 @@ Until a build is signed with Apple's Developer ID certificate, macOS refuses its
 4. Open System Settings, click Privacy & Security, and scroll down.
 5. Click "Open Anyway" beside the line about Owlery, and confirm with "Open".
 
-Owlery opens on the inbox. It runs your own `claude`, `git` and `gh` through your login shell, so each has to be installed and on the `PATH` your login shell sets.
+Owlery opens on the inbox. It runs your own `claude`, `git` and `gh` through your login shell, so each has to be installed and on the `PATH` your login shell sets. `claude` can also stand elsewhere, where an alias of your shell named `claude` holds the path of its file and nothing else.
 
 **An Owlery signed with the Developer ID certificate updates itself, on your word.** It asks GitHub for the newest published release when it starts, every six hours, and when you choose "Check for Updates…" from the Owlery menu. A draft or a prerelease is never offered. Where the newest release is newer, the status line at the foot of the sidebar names it: click that line, then "Download". Owlery checks the downloaded app's signature, its notarization and its version, and then offers "Restart", which quits Owlery and opens the newer version in its place. The restart does not stop Owlery's background process, so the sessions it holds keep running and the newer window attaches to them. A plain Quit installs nothing. Where an update fails, Owlery says what failed and keeps running.
 

@@ -34,10 +34,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { claudeAdapter, lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
+import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { FIRST_START_MARK, STATE_FILE, stateFileOf } from "../src/daemon/adapters/claude-first-start";
+import { findClaude } from "../src/daemon/claude-in-shell";
 import { HookServer, paneCommands, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
-import { TerminalSession, terminalEnv } from "../src/daemon/pty";
+import { TerminalSession } from "../src/daemon/pty";
 import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
@@ -181,11 +182,10 @@ describe.skipIf(!RUN)("a new account's first Claude Code pane with the person's 
     expect(held[FIRST_START_MARK], "OWLERY_PANE_ACCOUNT names a folder whose state file holds the first-start mark already, so this case would pass with or without the furnishing; take the key out of a copy first").not.toBe(true);
 
     // The person's own folder and state file, as the adapter reads them from the login shell (`claude.ts#claudeAdapter`).
-    const lookup = lookupCommand(process.env);
-    const found = parseLookup(execFileSync(lookup.command, lookup.args, { env: terminalEnv(process.env), encoding: "utf8", input: "", timeout: 20_000 }));
+    const found = await findClaude(process.env, 20_000);
     const home = process.env.HOME || homedir();
-    const ownFolder = found?.configDir ?? join(home, ".claude");
-    const ownState = stateFileOf(found?.configDir ?? null, home);
+    const ownFolder = found.configDir ?? join(home, ".claude");
+    const ownState = stateFileOf(found.configDir ?? null, home);
     expect(stateOf(ownState)[FIRST_START_MARK], `the person's own state file, ${ownState}, holds the first-start mark, which is what the furnishing carries`).toBe(true);
     const ownSettings = join(ownFolder, "settings.json");
     const settingsBefore = existsSync(ownSettings) ? readFileSync(ownSettings, "utf8") : null;

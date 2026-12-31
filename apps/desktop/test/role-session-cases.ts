@@ -7,18 +7,17 @@
 // of a build of `test/fixtures/build-run/`. The test file keeps the
 // conditions, so each `role:` script of `package.json` still selects its
 // case at that path.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { expect } from "vitest";
-import { lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
 import { routingText } from "../src/daemon/chain/routing";
+import { findClaude } from "../src/daemon/claude-in-shell";
 import { HEADLESS_LIMIT_MS } from "../src/daemon/daemon-role-sessions";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withNoBatch } from "../src/daemon/decision-record-text";
 import { readPhases } from "../src/daemon/plan-record";
-import { terminalEnv } from "../src/daemon/pty";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
@@ -235,11 +234,8 @@ export function refused(file: string): RegExp {
 
 /** The CLI as the person's login shell finds it, with the `PATH` and the config folder that shell gives, and the binary `OWLERY_ROLE_CLI` names in place of the CLI where it names one. */
 export async function foundCli(): Promise<{ cli: string; path: string; configDir: string | null }> {
-  const { command, args } = lookupCommand(process.env);
-  const printed = await new Promise<string>((resolve) => execFile(command, args, { env: terminalEnv(process.env), encoding: "utf8", timeout: 30_000 }, (_error, stdout) => resolve(stdout)).stdin?.end());
-  const found = parseLookup(printed);
-  expect(found, "the login shell finds claude").toBeDefined();
-  return { ...found!, cli: process.env.OWLERY_ROLE_CLI ?? found!.cli };
+  const found = await findClaude(process.env, 30_000);
+  return { ...found, cli: process.env.OWLERY_ROLE_CLI ?? found.cli };
 }
 
 /**

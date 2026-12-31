@@ -1,0 +1,186 @@
+// What the person's login shell answers for `claude`: the file it names, by
+// `PATH` or by an alias that holds that file's path alone, with the shell's
+// `PATH`, its config folder and the names that move a place of the person's
+// credentials, or the sentence that says what the shell answered in its
+// place. An alias is read as text. Neither an alias nor a function is run to
+// find out more (docs/architecture.md, "Agent adapters").
+import { execFile, type ExecFileException } from "node:child_process";
+import { accessSync, constants, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
+import { CREDENTIAL_NAMES } from "./credential-places";
+import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, type ShellStart, shellOf } from "./login-shell";
+import { terminalEnv } from "./pty";
+
+/** How much of the end of what a shell printed on its error stream a sentence holds, in a string's characters. */
+const SHELL_ERROR_CHARS = 400;
+
+/** How much of an alias's text a sentence holds, in a string's characters. */
+const ALIAS_CHARS = 200;
+
+/**
+ * What the lookup has a POSIX shell print: what it answers for `claude`, its
+ * `PATH`, the config folder it names, and the value of each name that moves a
+ * place of the person's credentials (`credential-places.ts#CREDENTIAL_NAMES`),
+ * each on a marked line of its own, the config folder's and a name's empty
+ * where the shell holds none. A name counts whether or not the shell exports
+ * it, as zsh keeps `HISTFILE`; from a shell that is no POSIX shell, `/bin/sh`
+ * sees the exported ones alone.
+ */
+export const LOOKUP_SCRIPT = [
+  `printf '\\n__owlery_cli=%s\\n' "$(command -v claude)"`,
+  PATH_SCRIPT,
+  `printf '__owlery_config=%s\\n' "\${${CONFIG_DIR_VARIABLE}:-}"`,
+  `printf '__owlery_env_%s=%s\\n' ${Object.keys(CREDENTIAL_NAMES).map((name) => `${name} "\${${name}:-}"`).join(" ")}`,
+].join("; ");
+
+/** What a shell holds for `claude` before it looks on `PATH`: an alias with its text, or a function. */
+type Held = { alias: string } | "function";
+
+/**
+ * How a shell that is no POSIX shell is asked, in its own words, what it
+ * holds for `claude`, and how its answer is read, by the shell's kind. The
+ * `/bin/sh` that takes over sees no alias of the shell's. fish keeps an alias
+ * as a function that its own description names, so the function's text is
+ * read; tcsh and csh print an alias's text; nushell prints the text and
+ * counts the functions of the name. A shell of any other kind is asked for
+ * none.
+ */
+const ASKS: Record<string, { ask: string; held: (printed: string) => Held | null }> = {
+  fish: { ask: `printf "\\n__owlery_definition=\\n"; functions claude; `, held: fishHeld },
+  tcsh: { ask: `/usr/bin/printf "\\n__owlery_alias="; alias claude; `, held: aliasHeld },
+  csh: { ask: `/usr/bin/printf "\\n__owlery_alias="; alias claude; `, held: aliasHeld },
+  nu: {
+    ask: `print $"(char nl)__owlery_alias=(scope aliases | where name == "claude" | get expansion | str join)"; print $"__owlery_functions=(scope commands | where name == "claude" and type == "custom" | length)"; `,
+    // The `^` that marks a command outside nushell is nushell's own, as the quotes around the path are.
+    held: (printed) => {
+      const held = aliasHeld(printed);
+      if (held !== null) return typeof held === "string" ? held : { alias: held.alias.replace(/^\^/, "").replace(/^(["'])([^"']*)\1$/, "$2") };
+      return Number(markedLine(printed, "functions") ?? 0) > 0 ? "function" : null;
+    },
+  },
+};
+
+/** An alias on the marked line a shell's own words printed, or null where the line is empty or missing. */
+function aliasHeld(printed: string): Held | null {
+  const text = markedLine(printed, "alias")?.trim() ?? "";
+  return text === "" ? null : { alias: text };
+}
+
+/** What fish holds, from the text of its function: an alias where the description calls it one and the function is a single command that passes its arguments on, so an alias the person edited since is read as the function it is. */
+function fishHeld(printed: string): Held | null {
+  const text = printed.split("\n__owlery_definition=\n")[1]?.split("\n__owlery_cli=")[0] ?? "";
+  const lines = text.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("#"));
+  if (lines.length === 0) return null;
+  const command = /^\s*(.*?)\s+\$argv\s*;?\s*$/.exec(lines[1] ?? "")?.[1];
+  return lines.length === 3 && command !== undefined && /--description .?alias claude[ =]/.test(lines[0]!) ? { alias: command } : "function";
+}
+
+/** A word as a POSIX shell quoted it to print it, without that quoting. An escape of `$'…'` that is no quote and no backslash keeps its backslash. */
+function unquoted(word: string): string {
+  return word.replace(/\$'((?:[^'\\]|\\.)*)'|'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/gs, (_whole, ansi?: string, single?: string, double?: string, escaped?: string) => ansi?.replace(/\\(['\\])/g, "$1") ?? single ?? double?.replace(/\\(["\\$`])/g, "$1") ?? escaped ?? "");
+}
+
+/** What a POSIX shell holds, from what it answered `command -v`: `alias claude=` with the text, the name alone for a function, and in ksh the alias's text with no more, which is an alias where its folder is not on `PATH`. */
+function posixHeld(kind: string, cli: string, path: string | null): Held | null {
+  if (cli === "claude") return "function";
+  const alias = /^alias claude=(.*)$/.exec(cli)?.[1] ?? (kind === "ksh" && cli !== "" && !(path ?? "").split(":").includes(dirname(cli)) ? cli : undefined);
+  return alias === undefined ? null : { alias: unquoted(alias) };
+}
+
+/** What stands for one word a shell would read as it is: no white space, no quote, no `$`, no backtick, no backslash, no operator, no bracket and no wildcard. */
+const PLAIN = /^[^\s'"$`\\;&|<>()[\]{}*?]+$/;
+
+/** The file an alias's text names where the text is a path alone, opening with `/`, `~/` or `$HOME/`, both of which are `home`; nothing for any other text. */
+export function aliasPath(text: string, home: string): string | undefined {
+  const rest = /^(?:~|\$HOME)\/(.*)$/s.exec(text)?.[1];
+  if (rest !== undefined) return PLAIN.test(rest) ? join(home, rest) : undefined;
+  return text.startsWith("/") && PLAIN.test(text) ? text : undefined;
+}
+
+/** Whether a path names a file the person may run. */
+export function runnable(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** What a lookup found: the CLI's file, the shell's `PATH`, the config folder the shell names or null, each name of `CREDENTIAL_NAMES` that holds a value, and whether an alias named the file. */
+export interface ClaudeInShell {
+  cli: string;
+  path: string;
+  configDir: string | null;
+  names: Record<string, string>;
+  aliased: boolean;
+}
+
+/** How the lookup is started in the person's interactive login shell, as a terminal pane starts a line there (`login-shell.ts#inLoginShell`). */
+export function lookupStart(env: NodeJS.ProcessEnv): ShellStart {
+  return inLoginShell(env, LOOKUP_SCRIPT, ASKS[kindOf(shellOf(env))]?.ask);
+}
+
+/** An alias's text as a sentence shows it: cut, and with the value of each variable it sets left out, since such a value may be a key and the sentence is kept with a failed stage. */
+function shownAlias(text: string): string {
+  const masked = text.replace(/\b([A-Za-z_]\w*=)(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\])+/gs, "$1…");
+  return masked.length > ALIAS_CHARS ? `${masked.slice(0, ALIAS_CHARS)}…` : masked;
+}
+
+/**
+ * Reads what a login shell printed for the lookup: what it found, or the
+ * sentence that says what the shell answered in its place. An alias or a
+ * function goes before a file on `PATH`, as in the person's terminal: an
+ * alias whose text is the path of a file they may run is that file, and any
+ * other alias, and a function, is a failure, since what it sets for `claude`
+ * would be dropped with no word. Undefined where the shell printed no marked
+ * line, so it did not run what it was asked.
+ */
+export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInShell | { failure: string } | undefined {
+  const answer = markedLine(printed, "cli");
+  if (answer === undefined) return undefined;
+  const shell = shellOf(env);
+  const kind = kindOf(shell);
+  const path = printedPath(printed);
+  const held = ASKS[kind]?.held(printed) ?? posixHeld(kind, answer, path);
+  const file = held === null || held === "function" ? undefined : aliasPath(held.alias, env.HOME || homedir());
+  const aliased = file !== undefined && runnable(file);
+  if (held !== null && !aliased) {
+    const says = held === "function" ? "a function" : `the alias "${shownAlias(held.alias)}"${file === undefined ? "" : ", which names no file you can run"}`;
+    return { failure: `the login shell (${shell}) answers claude with ${says}. Owlery starts the file of claude alone, and runs neither an alias nor a function. Have an alias named claude hold the path of that file and nothing else, or give the ${held === "function" ? "function" : "alias"} another name and have claude's folder on PATH` };
+  }
+  const cli = aliased ? file : answer;
+  if (!cli.startsWith("/")) return { failure: `claude was not found by the login shell (${shell})` };
+  if (path === null) return { failure: `the login shell (${shell}) gave Owlery no PATH to start claude with` };
+  const names = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, markedLine(printed, `env_${name}`) ?? ""]).filter(([, value]) => value !== "")) as Record<string, string>;
+  return { cli, path, configDir: markedLine(printed, "config") || null, names, aliased };
+}
+
+/** What a person reads of a shell that did not run what it was asked: how it ended, and the end of what it printed as an error. */
+export function refusedSays(shell: string, error: ExecFileException | null, printed: string): string {
+  const refused = `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
+  // A shell that never started has a system's code in place of an exit code.
+  if (typeof error?.code === "string") return `${refused}: ${error.message}`;
+  const ended = error?.signal ? `was ended by ${error.signal}` : `ended with the exit code ${String(error?.code ?? 0)}`;
+  // Without the colours a shell prints its errors in.
+  const words = printed.replace(/\u001b\[[0-9;]*m/g, "").trim();
+  const end = words.length > SHELL_ERROR_CHARS ? `…${words.slice(-SHELL_ERROR_CHARS)}` : words;
+  return `${refused}. It ${ended} and printed ${end === "" ? "no error" : `this as an error: ${end}`}`;
+}
+
+/** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */
+export function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ClaudeInShell> {
+  const { command, args, env: given } = lookupStart(env);
+  const shell = shellOf(env);
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs }, (error, stdout, stderr) => {
+      // The exit code is the profile's last word, not the lookup's: what was printed decides.
+      const answer = parseLookup(stdout, env);
+      if (answer !== undefined && !("failure" in answer)) resolve(answer);
+      else if (error?.killed) reject(new Error(`the login shell (${shell}) did not answer where claude is`));
+      else reject(new Error(answer?.failure ?? refusedSays(shell, error, stderr)));
+    }).stdin?.end();
+  });
+}

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudePaneCommand, paneCommands, setupPaneCommand, shellQuote, withoutPaneVariables, writeHookSettings } from "../src/daemon/hooks";
 import { issueRecordSays } from "../src/daemon/issue-record";
+import { inLoginShell } from "../src/daemon/login-shell";
 
 const dirs: string[] = [];
 function scratch(): string {
@@ -261,6 +262,30 @@ describe("withoutPaneVariables", () => {
   it("drops the block of the work item whose pane a process was started from, a PORT equal to its OWLERY_PORT among it, and keeps a PORT of the person's own (S11)", () => {
     expect(withoutPaneVariables({ OWLERY_PANE_ID: "9", OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "41000", PATH: "/usr/bin" })).toEqual({ PATH: "/usr/bin" });
     expect(withoutPaneVariables({ OWLERY_PANE_ID: "9", OWLERY_PORT: "41000", OWLERY_PORT_COUNT: "10", PORT: "3000", PATH: "/usr/bin" })).toEqual({ PORT: "3000", PATH: "/usr/bin" });
+  });
+});
+
+describe("a pane where the person's shell is no POSIX shell, or an alias names claude's file", () => {
+  it("starts a Claude Code pane's line and a setup's as the login shell takes a line, beside the pane's own variables (S2 and S3 of #2099)", () => {
+    for (const shell of ["/bin/tcsh", "/opt/fish", "/opt/nu"]) {
+      const env = { SHELL: shell };
+      const { env: carried, ...launch } = inLoginShell(env, "exec claude --settings '/x/hooks.json'");
+      expect(paneCommands(env, "/x/hooks.json", "/x/hooks.sock")("claude", 4, { folder: "/w", continueLatest: false, accountDir: null, base: null })).toEqual({ ...launch, env: { ...carried, OWLERY_PANE_ID: "4", OWLERY_HOOK_SOCKET: "/x/hooks.sock" } });
+      const setup = inLoginShell(env, "pnpm install\necho 'done'\n");
+      expect(setupPaneCommand(env, "pnpm install\necho 'done'\n", 6)).toEqual({ ...setup, env: { ...setup.env, OWLERY_PANE_ID: "6" } });
+      // The pane that opens the shell alone hands it no line.
+      expect(paneCommands(env, "/x/hooks.json", "/x/hooks.sock")("shell", 5, { folder: "/w", continueLatest: false, accountDir: null, base: null })).toEqual({ command: shell, args: ["-l"], env: { OWLERY_PANE_ID: "5", OWLERY_HOOK_SOCKET: "/x/hooks.sock" } });
+    }
+  });
+
+  it("starts the file the lookup's alias names as each Claude Code pane opens, and claude by its name where it names none (S34 of #2099)", () => {
+    let aliased: string | null = null;
+    const commandFor = paneCommands({ SHELL: "/bin/zsh" }, "/x/hooks.json", "/x/hooks.sock", () => null, null, null, () => aliased);
+    const line = (accountDir: string | null = null): string | undefined => commandFor("claude", 1, { folder: "/w", continueLatest: false, accountDir, base: null }).args[3];
+    expect(line()).toBe("exec claude --settings '/x/hooks.json'");
+    aliased = "/Users/a b/.claude/local/claude";
+    expect(line()).toBe("exec '/Users/a b/.claude/local/claude' --settings '/x/hooks.json'");
+    expect(line("/accounts/1")).toBe("exec env CLAUDE_CONFIG_DIR='/accounts/1' '/Users/a b/.claude/local/claude' --settings '/x/hooks.json'");
   });
 });
 

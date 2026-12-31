@@ -1,17 +1,16 @@
 // layer: process
 // The broad gate's run: one command handed to `/bin/sh -c` with no terminal,
-// what it printed, and the end of its process group at a stop; and the path
-// the login shell prints.
+// what it printed, and the end of its process group at a stop.
 // Every command is a stand-in the case writes, run in a temporary folder: no
-// case runs a repository's own check, and none asks the person's own login
-// shell. The environment a gate's command is given stands in
-// `gate-environment.test.ts`, and the daemon's run of a gate in
+// case runs a repository's own check. The environment a gate's command is
+// given stands in `gate-environment.test.ts`, the path the login shell prints
+// in `login-shell.test.ts`, and the daemon's run of a gate in
 // `daemon-gate.test.ts`.
 import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
+import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, outputCut, startGate } from "../src/daemon/gate";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
@@ -115,36 +114,5 @@ describe("a broad gate's command", () => {
     expect(end).toMatchObject({ exitCode: null, signal: null, output: "" });
     expect(end.error).toMatch(/ENOENT/u);
     await gate.stop();
-  });
-});
-
-/** A stand-in for the login shell (`stand-ins.ts#standIn`). */
-function shell(body: string): string {
-  const path = join(folder(), "shell");
-  return standIn(path, body);
-}
-
-describe("a broad gate's environment", () => {
-  it("asks the login shell for its path as an interactive login shell, with the script that prints it, and reads the marked line whatever else the profile prints and whatever the shell exits with", async () => {
-    const asked = shell(`echo "a profile's greeting"; printf '%s\\n' "$1 $2 $3" "\${CLAUDECODE:-unset} \${TERM:-unset}" "$4" > "$0.asked"; printf '\\n__owlery_path=%s\\n' '/login/bin:/usr/bin'; exit 7`);
-    expect(await loginPath({ SHELL: asked, PATH: "/usr/bin:/bin", CLAUDECODE: "1" })).toBe("/login/bin:/usr/bin");
-    // The shell is started as a pane's is: with a terminal's type, and without what the process that started the app gave it.
-    expect(readFileSync(`${asked}.asked`, "utf8")).toBe(`-l -i -c\nunset xterm-256color\n${PATH_SCRIPT}\n`);
-    // The script itself, run by a shell, prints the shell's own path on the marked line.
-    expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" })).toBe("/from/profile:/usr/bin:/bin");
-  });
-
-  it("gives no path where the shell prints no marked line, where the line is empty, and where the shell does not answer within the wait", async () => {
-    expect(await loginPath({ SHELL: shell("echo nothing marked"), PATH: "/usr/bin:/bin" })).toBeNull();
-    expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();
-    // A lookup that waited for the shell would end only after the shell's sleep.
-    const sleepMs = 5000;
-    const WAIT_MS = 200;
-    const before = Date.now();
-    expect(await loginPath({ SHELL: shell(`exec sleep ${String(sleepMs / 1000)}`), PATH: "/usr/bin:/bin" }, WAIT_MS)).toBeNull();
-    const took = Date.now() - before;
-    recordReading("the milliseconds loginPath took with a shell that sleeps past its limit of 200 ms", took);
-    // The lookup gives up at the wait it was handed, and not later: a wait that ran its length twice would still end before the shell's sleep.
-    expect(took).toBeLessThan(2 * WAIT_MS);
   });
 });
