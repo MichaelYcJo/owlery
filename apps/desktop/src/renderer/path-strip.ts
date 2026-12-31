@@ -11,16 +11,17 @@
 // other between. The element is made once and stays in the page while the
 // parts around it are drawn anew (`drawAround`), and what stands in it
 // changes only where what it says does, so the keyboard and the words under
-// the pointer stay. A view's strip keeps the path it last drew of a work item,
-// and what the person opened in it, for when they come back: the strip then
-// stands with the view, and nothing below it moves as an answer comes.
+// the pointer stay. A strip keeps the path it last drew of a work item, and
+// what the person opened in it, for when they come back: the strip then
+// stands with the view or the preview, and nothing below it moves as an
+// answer comes.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { keepKeyboard } from "./keyboard";
 import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
-import { asksPath, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
+import { asksPath, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
 
 /** What a press on a step hands on: the step, the words of its node, and the address of the node, which the keyboard comes back to. */
 export type StepPress = (step: PathStep, keyword: string, address: string) => void;
@@ -36,7 +37,7 @@ export interface PathStrip {
   element: HTMLElement;
   /** Shows the path of a work item, and asks for it where it is not the one held. */
   show: (workItem: WorkItem, view?: InView) => void;
-  /** Draws no work item, as when a view is left. A view's strip draws the path again as it stood where the person comes back. */
+  /** Draws no work item, as when a view is left. The strip draws the path again as it stood where the person comes back. */
   drop: () => void;
 }
 
@@ -47,9 +48,6 @@ type Taken = (requestId: number, read: PathRead | null) => boolean;
 const takers: Taken[] = [];
 
 const FEWEST: PathChoice = { every: false, turned: new Set() };
-
-/** How many work items a view's strip keeps the path of: the last ones the person looked at. */
-const KEPT_PATHS = 20;
 
 /** An answer, with what it was asked at. Its read is null where the daemon knows no path. */
 interface Held {
@@ -100,7 +98,7 @@ export function pathStrip(): PathStrip {
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
   /** The last answer for the work item shown. */
   let held: Held | null = null;
-  /** What a view's strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
+  /** What the strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
   const kept = new Map<number, { held: Held; choice: PathChoice }>();
   let drawn = "";
   /** The nodes on the screen by their addresses, those in a group among them. */
@@ -112,13 +110,11 @@ export function pathStrip(): PathStrip {
   whole.setAttribute("aria-hidden", "true");
   whole.hidden = true;
 
-  /** Keeps what a view shows of the work item. A refusal is not kept, so the path is asked for again where the person comes back. */
+  /** Keeps what is known of the work item. A refusal is not kept, so the path is asked for again where the person comes back. */
   function keep(): void {
-    if (workItem === null || view === null) return;
-    kept.delete(workItem.id);
-    if (held === null || held.read === null || "refusal" in held.read) return;
-    kept.set(workItem.id, { held, choice });
-    for (const id of [...kept.keys()].slice(0, -KEPT_PATHS)) kept.delete(id);
+    if (workItem === null) return;
+    if (held === null || held.read === null || "refusal" in held.read) kept.delete(workItem.id);
+    else keepLast(kept, workItem.id, { held, choice });
   }
 
   const addressOf = (node: StripNode): string => `path ${String(workItem?.id)} ${node.id}`;

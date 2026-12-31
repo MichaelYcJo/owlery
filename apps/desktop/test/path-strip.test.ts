@@ -458,6 +458,8 @@ describe("the path of a work item under its approval line, in the built app", ()
 
   it("stands in a list's preview as marks that open nothing, and asks for the path of the line the person stops at alone", async () => {
     const PREVIEW = "#inbox-preview-detail .approval .path-strip";
+    // The strip of the inbox knows no path on the way to the first line, so each other line's is asked for below.
+    await keep("path");
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
     const at = (id: number): string => `document.activeElement.dataset.workItem === "${String(id)}"`;
@@ -465,6 +467,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     const lines = await value<number[]>(`[...document.querySelectorAll("#inbox-lines button[data-work-item]")].map((each) => Number(each.dataset.workItem))`);
     for (let each = 0; each < lines.length; each++) await app.key(":focus", K);
     await app.until(at(lines[0]!), "the first line");
+    await letGo();
     await app.until(`document.querySelector("${PREVIEW} .path-node")`, "the strip in the preview");
     expect(await value(`[document.querySelectorAll("${PREVIEW} button").length, ...[document.querySelector("${PREVIEW} .face")].flatMap((each) => [each.getAttribute("role"), each.getAttribute("aria-label") === each.title && each.title !== ""])]`)).toEqual([0, "img", true]);
     expect(lines[0]).toBe(LONG.id);
@@ -482,6 +485,12 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`document.querySelector("${PREVIEW}")?.hidden ?? true`)).toBe(true);
     expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).toEqual([lines[1], lines.at(-1)]);
     await hand("path");
+    // A line the person comes back to shows its path with the preview, before any answer, so nothing below it moves.
+    await countAnew();
+    for (let each = 1; each < lines.length; each++) await app.key(":focus", K);
+    await app.until(at(lines[0]!), "the first line again");
+    expect((await nodes(`${PREVIEW} > .path-nodes > .path-node`)).slice(0, 2)).toEqual(["finished Plan 4 phases", "stack Phases 1–4"]);
+    expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).not.toContain(lines[0]);
   });
 
   it("holds within its column in every theme and in each appearance, at a narrow window, at text of 200 %, and with Korean words", async () => {
