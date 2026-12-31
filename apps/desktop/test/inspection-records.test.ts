@@ -139,11 +139,11 @@ describe("the text of a gate record", () => {
     expect([got.runs.map(({ commit, base }) => [commit, base]), got.refusals]).toEqual([[[HEAD, BASE]], []]);
   });
 
-  it("appends nothing to a record where the lines appended would leave an earlier run in a comment, and names the earlier run's line, nor where the notes leave a fence open above the new run, and names that run's (S11 of #2104)", () => {
+  it("appends nothing to a record where the lines appended would leave an earlier run in a comment, and names the earlier run's line, nor where the notes leave a fence open, and names that fence's (S11 of #2104)", () => {
     const stood = (above: string): string => `# Broad gate: 1-x\n\n${above}\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     expect(readGate(stood("<!-- a note")).refusals).toEqual([]);
     expect(() => gateText(stood("<!-- a note"), "1-x", { head: LATER, base: BASE }, null, "It ends --> here.\n")).toThrow("the run appended to trail/gate.md would not be read, line 5: the block may be commented out, since an HTML comment opens at line 3");
-    expect(() => gateText(null, "1-x", { head: LATER, base: BASE }, null, `The run printed:\n\n${F}text\nok\n`)).toThrow("the run appended to trail/gate.md would not be read, line 10: the block may be an example, since the fence at line 5 is still open here");
+    expect(() => gateText(null, "1-x", { head: LATER, base: BASE }, null, `The run printed:\n\n${F}text\nok\n`)).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 3: the fence opened here never closes");
   });
 });
 
@@ -355,11 +355,14 @@ describe("the text of an inspection", () => {
     expect([got.verdicts.length, got.refusals]).toEqual([1, []]);
   });
 
-  it("appends nothing to an inspection where a fence it leaves open may quote the section's verdict, and names that block's line, nor to one whose bare fence at its end may close a quotation of the verdict that stands", () => {
+  it("takes no section that leaves a fence open below its verdict, appends none to an inspection that leaves one open, and names the fence's line, or the verdict's where the bare fence may close a quotation of it (S11 of #2104)", () => {
+    for (const verdict of ["Verdict: cleared", "Verdict: withheld reason: the greeting has no full stop"]) {
+      const left = `${answered(1, `target: ${TARGET}`, verdict)}\nThe repair:\n\n${F}\`ts\ngreet();\n${F}\n`;
+      expect(() => sectionOf(left, { run: 1, target: TARGET })).toThrow(`its section holds a line Owlery cannot read, line ${String(left.split("\n").indexOf(`${F}\`ts`) + 1)}: the fence opened here never closes, so a block written below it could not be read: close it with as many marks as it opens with, or delete it`);
+    }
     const stood = (left: string): string => `# Inspection: 1-x\n\n${F}aicd\ntarget: ${TARGET}\nVerdict: cleared\n${F}\n\n${left}\nleft open\n`;
-    expect(readInspection(stood(`${F}text`)).refusals).toEqual([]);
     expect(() => inspectionText(stood(F), "1-x", SECTION.replace("## Run 1", "## Run 2"), PARTIES)).toThrow("inspection.md holds a line Owlery cannot read, line 3: the block may be an example, since the fence at line 8 never closes");
-    expect(() => inspectionText(stood(`${F}text`), "1-x", SECTION.replace("## Run 1", "## Run 2"), PARTIES)).toThrow("the section appended to inspection.md would not be read, line 17: the block may be an example, since the fence at line 8 is still open here");
+    expect(() => inspectionText(stood(`${F}text`), "1-x", SECTION.replace("## Run 1", "## Run 2"), PARTIES)).toThrow("inspection.md holds a line Owlery cannot read, line 8: the fence opened here never closes");
   });
 
   it("holds a section to what `sectionOf` holds an answer to: one verdict block, with none of the daemon's lines", () => {

@@ -532,7 +532,8 @@ a table hides a row or makes one. A block the reader refuses for where it
 stands leaves the memo unread and keeps the directory, and the settle
 names the line and why: a block in a list item or inside a comment, one that
 another fence may be quoting, as any left open above it may, and any with no
-word left open below it, and one with no closing line. So
+word left open below it, and one with no closing line. A fence outside every
+list that is never closed does the same where it hides no block. So
 write each block at the line's start, and quote an example of one in a
 fence of four backticks that closes with four.
 The settle reads

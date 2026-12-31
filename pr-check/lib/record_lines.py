@@ -22,7 +22,9 @@ them: a block is read only where Markdown has no fence open at its line.
                 ended too early above it: above a bare fence that never closes,
                 which may be that fence's end, and where a list's end alone
                 parts it from a fence whose closing line stands below it. So is
-                an opener with something before it on its line. A finding lost
+                an opener with something before it on its line, and, where
+                nothing else is refused, a fence in no list that never closes,
+                since Owlery writes blocks below what stands. A finding lost
                 with no word, or an example taken for a close, costs more than a
                 record that is refused
 
@@ -92,6 +94,10 @@ IN_COMMENT = (
     "the block may be commented out, since an HTML comment opens at line "
     "{comment} and ends below this line: delete the comment, or end it above "
     "the block"
+)
+NEVER_CLOSES = (
+    "the fence opened here never closes, so a block written below it could not "
+    "be read: close it with as many marks as it opens with, or delete it"
 )
 MAY_BE_EXAMPLE = (
     "the block may be an example, since the fence at line {below} never closes "
@@ -381,6 +387,11 @@ def record_lines(lines):
                 refusals.append((at, IN_ODD_FENCE.format(fence=index + 1, odd=odd + 1)))
                 at = next_opener[at + 1]
         index = fence.last
+    # Owlery writes blocks below what stands, a close or the next run's verdict
+    # among them, and each would be refused for this fence. One in a list ends
+    # at such a block.
+    if never is not None and not never.listed and not refusals:
+        refusals.append((never.first, NEVER_CLOSES))
     return RecordLines(placed, refusals, notices, quotations, shown)
 
 

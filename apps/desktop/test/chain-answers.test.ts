@@ -46,6 +46,24 @@ describe("a round's answer", () => {
     expect(refused(`${HEADING(1)}\n\nNo block stands here.\n`)).toMatch(/^the reader refuses its record: no round block: /u);
   });
 
+  it("is refused where a fix pass's close could not be read below a finding, with the line and what to change, and taken once that line is mended (S11 of #2104)", () => {
+    const F = "```";
+    const lost = "the fence opened here never closes, so a block written below it could not be read: close it with as many marks as it opens with, or delete it";
+    const whole = roundRecord(HEADING(1), TARGET, [1, 2]);
+    const record = (...tail: string[]): string => `${whole}${tail.join("\n")}\n`;
+    const led = (from: string): string => `### 2. ${/^### 2\. (?<symptom>.*)$/mu.exec(whole)?.groups?.symptom ?? ""} — ${from}`;
+    const at = whole.split("\n").length;
+    // The last finding's fix, with nothing below it that the reader could refuse.
+    for (const opener of [`${F}\`ts`, `${F}ts`, "~~~ts"]) expect(refused(record(opener, "greet();", ...(opener === `${F}ts` ? [] : [F]))), opener).toBe(`the reader refuses line ${String(at)} of its record: ${led(lost)}`);
+    expect(refused(record(`${F}\`ts`, "greet();", `${F}\``))).toBe("taken");
+    // What hides a close there though the record itself reads: the close stands between the line and what ends it.
+    const sample = ["", "## Not judged", "", F, "ok", F];
+    expect(refused(record(`- ${F}sh`, "  greet", ...sample))).toContain(`its record would not take the fix pass's close of finding 2: ${led(`the block may be an example, since the fence at line ${String(at)} is still open here`)}`);
+    expect(refused(record(`- ${F}sh`, "  greet", `  ${F}`, ...sample))).toBe("taken");
+    expect(refused(record("<!-- a note", "", "## Not judged", "", "<!-- another -->"))).toContain(`its record would not take the fix pass's close of finding 2: ${led(`the block may be commented out, since an HTML comment opens at line ${String(at)}`)}`);
+    expect(refused(record("<!-- a note -->", "", "## Not judged", "", "<!-- another -->"))).toBe("taken");
+  });
+
   it("is refused where its target line is another than the one the prompt gave", () => {
     expect(refused(roundRecord(HEADING(1), `${B} against main`))).toBe(`its record's target line reads \`${B} against main\`, and the round was given \`${TARGET}\``);
     // The commit shortened is another text than the prompt's.

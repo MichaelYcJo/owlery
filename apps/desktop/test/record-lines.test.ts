@@ -19,6 +19,7 @@ const CLOSE = [`${F}aicd`, "verdict: fixed 89abcde", "answer: The guard moved.",
 const NO_CLOSER = "the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
 const MISPLACED = "something stands before the opener of a block on this line: write each line of a block at the line's start, and quote an example in a fence of four backticks that opens at the line's start";
 const inComment = (at: number): string => `the block may be commented out, since an HTML comment opens at line ${String(at)} and ends below this line: delete the comment, or end it above the block`;
+const NEVER_CLOSES = "the fence opened here never closes, so a block written below it could not be read: close it with as many marks as it opens with, or delete it";
 const mayBeExample = (below: number): string =>
   `the block may be an example, since the fence at line ${String(below)} never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line ${String(below)} or close it`;
 const inFence = (above: number): string =>
@@ -71,6 +72,7 @@ const FENCES: Placed[] = [
   { name: "a block below a fence on a list mark's line, above another on such a line", lines: [`- ${F}`, ...FINDING, `- ${F}`], blocks: [2] },
   { name: "a block above a fence of three backticks that holds one, which its own last line closes", lines: [...FINDING, `${F}sh`, `- ${F}`, F, ...CLOSE], blocks: [1, 8] },
   { name: "a block one of whose lines names an opener", lines: [`${F}aicd`, "severity: must", `evidence: a line of ${F}aicd`, "location: `src/a.ts:12`", F], blocks: [1] },
+  { name: "a block above a fence in a list that nothing closes, which the next block written below it ends", lines: [...FINDING, `- ${F}sh`, "  a"], blocks: [1] },
 ];
 
 /** S10: a block that prose quotes. */
@@ -121,6 +123,9 @@ const REFUSED: Placed[] = [
   { name: "a block in a longer fence that holds a fence with a word and one on a list mark's line, neither of them closed", lines: [`${F}\``, `${F}sh`, `- ${F}`, ...FINDING, `${F}\``], blocks: [], refusals: [[4, inOddFence(1, 2)]] },
   { name: "a block below a fence in the outer of two lists on one line, whose closing line stands at the line's start", lines: ["- - a", "", `   ${F}`, F, ...FINDING, F], blocks: [], refusals: [[5, inFence(4)]] },
   { name: "a block between the two lines of a fence in a list whose item opens with a quote", lines: ["- > a", `    ${F}`, ...FINDING, `    ${F}`], blocks: [], refusals: [[3, inFence(2)]] },
+  { name: "a fence with a word left open below every block", lines: [...FINDING, `${F}ts`, "a"], blocks: [1], refusals: [[5, NEVER_CLOSES]] },
+  { name: "a longer fence with a word closed with three backticks below every block", lines: [...FINDING, "Fix:", `${F}\`ts`, "a", F], blocks: [1], refusals: [[6, NEVER_CLOSES]] },
+  { name: "a fence of tildes with a word closed with backticks, in a record that holds no block", lines: ["~~~ts", "a", F], blocks: [], refusals: [[1, NEVER_CLOSES]] },
   { name: "the second of two blocks below a fence left open, above one with a word that never closes", lines: [F, ...FINDING, ...FINDING, `${F}sh`], blocks: [6], refusals: [[2, inFence(1)]] },
   { name: "the second of two blocks below a fence left open, above one on a list mark's line that never closes", lines: [F, ...FINDING, ...FINDING, `- ${F}`], blocks: [6], refusals: [[2, inFence(1)]] },
   { name: "a block below a fence of prose left open, with no bare fence below it", lines: [`${F}ts`, "const a = 1;", ...FINDING, "prose", ...CLOSE], blocks: [8], refusals: [[3, inFence(1)]] },

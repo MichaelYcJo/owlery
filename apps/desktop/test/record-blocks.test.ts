@@ -116,7 +116,7 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a line of a unit separator alone inside a block", text: `${F}iadd\ntarget: 0123abc against main\n\u001f\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a closing fence followed by a no-break space", text: `${F}iadd\nrun: 0123abc against 89abcde\n${F} \n`, blocks: 0, refusals: [1], notices: [] },
   { name: "a key with no space after its colon", text: `${F}iadd\ntarget: 0123abc against main\nVerdict:cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
-  { name: "a fence of backticks whose info string holds a backtick", text: `${F}iadd \`verdict\`\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [], notices: [] },
+  { name: "a fence of backticks whose info string holds a backtick", text: `${F}iadd \`verdict\`\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [4], notices: [] },
   { name: "a block inside an HTML comment block", text: `<!--\n${RUN}-->\n`, blocks: 0, refusals: [2], notices: [] },
   // A fence run whose info string holds a backtick opens no fence, whatever stands above it.
   { name: "a fence run on the line after a comment left open", text: `prose <!-- open\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },

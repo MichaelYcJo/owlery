@@ -22,6 +22,8 @@
 //   opened wrongly or ended too early above it: above a bare fence that never
 //   closes, which may be that fence's end, and where a list's end alone parts
 //   it from a fence whose closing line stands below it.
+// - A fence in no list that never closes is refused at its own line where
+//   nothing else is refused, since Owlery writes blocks below what stands.
 // - Two longer fences that hold a block with nothing odd about them are a
 //   quotation, though a writer may have left both open: the text says
 //   nothing of it (`round-record.ts#skippedFindings` asks one thing more of
@@ -73,6 +75,7 @@ export interface RecordLines {
 export const NO_CLOSER = "the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
 export const MISPLACED = "something stands before the opener of a block on this line: write each line of a block at the line's start, and quote an example in a fence of four backticks that opens at the line's start";
 export const inCommentSays = (comment: number): string => `the block may be commented out, since an HTML comment opens at line ${String(comment)} and ends below this line: delete the comment, or end it above the block`;
+export const NEVER_CLOSES = "the fence opened here never closes, so a block written below it could not be read: close it with as many marks as it opens with, or delete it";
 export const mayBeExampleSays = (below: number): string =>
   `the block may be an example, since the fence at line ${String(below)} never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line ${String(below)} or close it`;
 export const inFenceSays = (above: number): string =>
@@ -293,6 +296,8 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     }
     index = fence.last;
   }
+  // Owlery writes blocks below what stands, a close or the next run's verdict among them, and each would be refused for this fence. One in a list ends at such a block.
+  if (never !== undefined && !never.listed && refusals.length === 0) refusals.push({ index: never.first, why: NEVER_CLOSES });
   return { blocks, refusals, notices, quotations, opened, shown };
 }
 

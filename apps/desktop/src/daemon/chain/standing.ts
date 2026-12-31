@@ -34,7 +34,7 @@ import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
-import { ChainStop, firstRefusal } from "./says";
+import { ChainStop, refusedAtHead } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { Check } from "../workflow";
 import type { Run } from "../inspection-records";
@@ -379,7 +379,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const rounds: RoundStanding[] = [];
   for (const { round, path } of numbered) {
     const record = readRoundRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.target === null) throw new ChainStop(`${path} holds no round block`);
     rounds.push({ round, target: record.target, findings: record.findings });
@@ -427,7 +427,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const count = last !== undefined && counts ? await smallChangeAt(worktree, head, config, from(directory), readFrom(last), against) : null;
   const gateFile = join(from(directory), GATE_FILE);
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
-  const unread = firstRefusal(gate, gateFile);
+  const unread = refusedAtHead(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
   // A block with an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes, records a run that failed in the files it names, and no step of Owlery's takes a failed run as a check's newest pass: where a check's newest run is one, the person decides.
   // Where the base names the check that runs the broad gate, no step reads a run of it.
@@ -442,7 +442,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const gateCommit = newest === undefined ? null : await heldCommit(worktree, newest.commit, head);
   const inspectionFile = join(from(directory), INSPECTION_FILE);
   const inspection = readInspection((await fileAt(worktree, head, inspectionFile)) ?? "");
-  const unreadVerdict = firstRefusal(inspection, inspectionFile);
+  const unreadVerdict = refusedAtHead(inspection, inspectionFile);
   if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
   const verdict = inspection.verdicts.at(-1);
   const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
@@ -587,7 +587,7 @@ export async function failuresAt(worktree: string, head: string, item: string): 
   const held: { path: string; failure: Failure; close: FailureClose | null }[] = [];
   for (const { number, path } of numbered) {
     const record = readFailureRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.failure?.number !== number) throw new ChainStop(`${path} holds the block of failure ${String(record.failure?.number ?? 0)}, and its name is failure ${String(number)}'s`);
     held.push({ path, failure: record.failure, close: record.close });
@@ -713,7 +713,7 @@ export async function mergeRecordsSince(worktree: string, head: string, item: st
 export async function batchesOwed(worktree: string, head: string, item: string): Promise<{ batch: number; open: number[] } | null> {
   for (const { batch, path } of await batchRecords(worktree, head, item)) {
     const record = readBatchRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.batch?.number !== batch) throw new ChainStop(`${path} holds the block of batch ${String(record.batch?.number ?? 0)}, and its name is batch ${String(batch)}'s`);
     const open = openComments(record);
