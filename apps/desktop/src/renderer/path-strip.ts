@@ -22,6 +22,7 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { columnOpened } from "./column-place";
 import { keepKeyboard } from "./keyboard";
 import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
@@ -100,8 +101,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it. */
-export function pathStrip(holding: (strip: HTMLElement, change: () => void) => void): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it, and is told whether the answer is the one the opening of the work item waited for. */
+export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -110,6 +111,8 @@ export function pathStrip(holding: (strip: HTMLElement, change: () => void) => v
   let choice = FEWEST;
   /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
+  /** Whether the answer that the opening of the work item shown waits for is still to come. */
+  let opening = false;
   /** The last answer for the work item shown. */
   let held: Held | null = null;
   /** What the strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
@@ -264,14 +267,18 @@ export function pathStrip(holding: (strip: HTMLElement, change: () => void) => v
   takers.push((requestId, read) => {
     if (asked?.requestId !== requestId) return false;
     const { workItemId, key, hold } = asked;
+    const first = opening;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
     if (workItem?.id === workItemId) {
       held = { key, hold, read };
+      opening = false;
       keep();
     }
     ask();
-    holding(element, draw);
+    // An answer for another work item leaves nothing to wait for where this one's path is the newest already.
+    if (asked === null) opening = false;
+    holding(element, first, draw);
     return true;
   });
 
@@ -286,8 +293,10 @@ export function pathStrip(holding: (strip: HTMLElement, change: () => void) => v
         // No list gives an empty key, so the kept path stands and `ask` reads it again.
         if (held !== null && shown.branchHead === undefined) held = { ...held, key: "" };
         keep();
+        columnOpened();
       }
       ask();
+      if (another) opening = asked !== null;
       draw();
     },
     drop() {
