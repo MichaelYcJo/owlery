@@ -6,12 +6,12 @@ The frame holds at HEAD. Its rule for a record's lines (`frame/design.md` *Data 
 
 **Gaps of H3 filled.** Each is judged against H3's sentence that a block prose may be quoting is refused at its line, and against `docs/aicd.md` *The record blocks*. The round's proofer reads them.
 
-- A block in a closed longer fence is refused, and not passed over, where another longer fence of the same character stands open above or below it. One of the fences may have been left open, and the block is then the record's own.
+- A block in a closed longer fence is refused, and not passed over, where a line in the fence pairs with none, where the fence opens at a line that may end one of a list, or where a fence of the text never closes. One of the fences may have been left open or closed with another length than its own, and the block is then the record's own.
 - An opener with words, a list's mark, a `>` or an indent before it is refused where the line below it reads as a field. With no field below, the line is prose.
-- The lower fence that can end an example is a line of three backticks alone, with nothing before it, or the block's own last line. A longer fence's lines inside a closed fence of three backticks are that fence's text.
+- A block below any fence that Markdown still has open is refused, whether the fence closes below it or not, since the block's own last line can be the fence's end or the fence may quote it.
 - A comment that ends inside the block's own lines refuses the block, and a comment's opener counts behind any white space.
 - The headings the readers place findings by stand on the lines the same rule shows, so a finding and its block are never placed by two readings. A block that is refused spoils its own finding, and the others are read (S11).
-- A step the inspector leaves, or a decision Owlery adds, below a fence of three backticks left open in `decisions.md` is refused, as at the base.
+- A step the inspector leaves, or a decision Owlery adds, below a fence left open in `decisions.md` is refused, as the base refused it below one of three backticks.
 - After a bare fence that makes a block a possible example, that fence can itself open the next one. With bare fences above, between and below two blocks, both are refused.
 - A refusal says whether the block was refused for where it stands (`unplaced`), which the readers of a prerequisite and of a release's own lines ask, and names the opener's line in each case.
 - A block that a move of the records brings to `aicd` has its opener's word moved also where the opener stands behind a list's mark or in a comment, so the reader refuses it under its new name and does not lose it.
