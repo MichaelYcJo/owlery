@@ -211,6 +211,23 @@ describe("repositories", () => {
     expect(d["parts"].store.repository(1)?.workItems.map(({ id }) => id)).toEqual([first.id, second.id]);
   });
 
+  it("ends no session where the person archived a work item while the removal waited behind another change of the repository (#2198, round 5)", async () => {
+    const { d, c, first, second, removal } = await two(true);
+    let ends = (): void => {};
+    void d["parts"].word.inWorktree(first.worktree, () => new Promise<void>((resolve) => { ends = resolve; }));
+    expect(await sentBehind(d, c, first.worktree, { type: "deleteWorkItem", requestId: 6, id: first.id, stamp: first.stamp, force: true, running: { panes: [first.pane], headless: [] } })).toBe("waits");
+    c.send({ ...removal, delete: undefined });
+    c.send({ type: "archiveWorkItem", requestId: 9, id: second.id, running: { panes: [second.pane], headless: [] } });
+    c.send({ type: "input", id: second.pane, data: "go\ngo\n" });
+    expect(await c.message("done", (m) => m.requestId === 9)).toEqual({ type: "done", requestId: 9 });
+    // The delete before the removal is refused for this file, so both work items stand at the removal's turn.
+    writeFileSync(join(first.worktree, "meanwhile.txt"), "kept\n");
+    ends();
+    await c.message("error", (m) => m.requestId === 6);
+    expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: expect.stringMatching(/^Second: The work item was archived since /u) });
+    expect(d["sessions"].get(first.pane)?.ended ?? false).toBe(false);
+  });
+
   it("deletes none of the work items where a session the person was not told of started in one of them while the removal waited (#2198, round 4)", async () => {
     const { d, c, first, second, removal, startsIn } = await two(true);
     let ends = (): void => {};
