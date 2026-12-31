@@ -1,12 +1,12 @@
 // layer: logic
 // What the strip of a work item's path holds (`src/renderer/view/path.ts`,
 // #724's `frame/design.md` S8, S9, S11, S12, S33 and S36): when the path is
-// asked for again, the nodes with their marks, a long path short and whole,
+// asked for again, whose paths are kept, the nodes with their marks, a long path short and whole,
 // what is said where no path stands, and the line of the inspection sheet a
 // step stands at. The words of a step are ./path-words.test.ts's, and which
 // steps the short form joins ./path-short.test.ts's.
 import { describe, expect, it } from "vitest";
-import { type PathChoice, asksPath, EVERY_STEP, FEWER_STEPS, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
+import { type PathChoice, asksPath, EVERY_STEP, FEWER_STEPS, keepLast, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
 import { type Back, composeBack } from "../src/shared/inspection-sheet";
 import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
@@ -44,6 +44,17 @@ describe("when the path is asked for", () => {
     const direct: WorkItem = { ...WORK, route: { route: "direct", destination: null } };
     expect(asksPath(direct)).toBe(false);
     expect(read(pathOf([plan]), FEWEST, direct)).toEqual({ nodes: [], button: null, unread: null, says: null });
+  });
+});
+
+describe("the paths a strip keeps", () => {
+  it("are those of the last 20 work items the person looked at, one they came back to among them", () => {
+    const kept = new Map<number, string>();
+    for (let id = 1; id <= 20; id++) keepLast(kept, id, "first");
+    keepLast(kept, 1, "again");
+    keepLast(kept, 21, "first");
+    expect([...kept.keys()]).toEqual([...Array.from({ length: 18 }, (_, at) => at + 3), 1, 21]);
+    expect(kept.get(1)).toBe("again");
   });
 });
 

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
+import { SHOWN_MS } from "../src/renderer/view/sight";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -33,6 +34,8 @@ const ARCHIVED = { id: 5, title: "Keep the export's columns", records: "17954008
 const ARCHIVED_GONE = { id: 7, title: "Trim the export", records: "1795400807-trim-the-export" };
 const EMPTY = { id: 6, title: "Read the export", records: "1795400806-read-the-export" };
 const HEAVY = { id: 8, title: "Move the drafts", records: "1795400808-move-the-drafts" };
+/** A question whose whole line takes many rows, so its card lies over the decision under the strip. */
+const HEAVY_ASKS = "Where do the drafts go while the export is under way and the person writes on? ".repeat(9).trim();
 const KOREAN_ASKS = "아무도 답하지 않은 줄 댓글의 개수를 파일 목록과 변경 탭 양쪽에 모두 보여줄까요?";
 
 /** The keys that move the selection through a list. */
@@ -49,7 +52,7 @@ describe("the path of a work item under its approval line, in the built app", ()
   const scenes = new Map<number, ReturnType<typeof pathScene>>();
   const scene = ({ id }: { id: number }) => scenes.get(id)!;
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
-  const { keep, keptBack, hand, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
+  const { answerKept, keep, keptBack, hand, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
 
   /** Each node of the strip as it is drawn: its mark, then its words. */
   const nodes = (of = NODES): Promise<string[]> => value(`[...document.querySelectorAll(${JSON.stringify(of)})].map((node) => node.querySelector(".state-icon").className.split(" ").at(-1) + " " + node.querySelector(".path-says").textContent)`);
@@ -99,6 +102,9 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.click(`${STRIP} > .path-every`);
     await app.until(`document.querySelectorAll("${NODES}").length === ${String(count)}`, "every step");
   };
+  /** Puts the window behind another one, or in front again, as the page is told of it. */
+  const inFront = (front: boolean): Promise<unknown> => value(`(() => { ${front ? "delete document.hasFocus" : "document.hasFocus = () => false"}; window.dispatchEvent(new Event("${front ? "focus" : "blur"}")); })()`);
+
   /** Hands the page the lists it has with another title of the long path, so the view is drawn anew while its path stays, and `titleBack` takes that back. */
   const anotherTitle = async (): Promise<void> => {
     await value(`window.__late.stands = window.__late.lists`);
@@ -139,7 +145,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     scene(SHORT).record("trail/gate.md", "# Broad gate: x\n\n```aicd\nrun: no commit\n```\n");
     scene(GONE).plan(1);
     scene(KOREAN).plan(2, [{ asks: KOREAN_ASKS, answer: "On hover" }, { asks: `${"가나다라마바사".repeat(20)}?`, answer: null }]);
-    scene(HEAVY).plan(1);
+    scene(HEAVY).plan(1, [{ asks: HEAVY_ASKS, answer: "To a file" }]);
     scene(HEAVY).record(RECORD_FILE, withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", by: "crafter", heavy: "A later change moves every draft." }));
     scene(ARCHIVED).plan(1);
     scene(ARCHIVED).phase(1);
@@ -217,7 +223,7 @@ describe("the path of a work item under its approval line, in the built app", ()
 
   it("comes in above a heavy decision the view was opened to with the decision whole in sight still, and stands as the person left it where they come back (S11)", async () => {
     // Behind another window nothing is read, so the decision stays the one a view opens to.
-    await value(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event("blur")); })()`);
+    await inFront(false);
     try {
       const top = `document.querySelector("#view-detail [data-heavy] .what").getBoundingClientRect().top`;
       /** Where the decision's words stand, and whether they stand whole in the column. */
@@ -242,10 +248,10 @@ describe("the path of a work item under its approval line, in the built app", ()
       await leaveView();
       await openView(HEAVY);
       await value(FRAMES_PAST);
-      expect([await value(decision), await value(`document.querySelectorAll("${NODES}").length`)]).toEqual([read, 1]);
+      expect([await value(decision), await value(`document.querySelectorAll("${NODES}").length`)]).toEqual([read, 2]);
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
-      await value(`(() => { delete document.hasFocus; window.dispatchEvent(new Event("focus")); })()`);
+      await inFront(true);
     }
     // What the person opened in the path stands too.
     await letGo();
@@ -254,6 +260,43 @@ describe("the path of a work item under its approval line, in the built app", ()
     await openView(SHORT);
     await openView(LONG);
     expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
+  });
+
+  it("shows no word that the whole line of a step lies over, so a heavy decision under it is not read, and a press there reaches nothing under it (S13)", async () => {
+    await inFront(false);
+    try {
+      await openView(HEAVY);
+      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
+      await app.click(await node("Plan 1 phase"));
+      await app.key(":focus", KEYS.Tab);
+      const card = `document.querySelector("${STRIP} .path-whole")`;
+      const under = `(() => { const card = ${card}.getBoundingClientRect(); return [document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy"), document.querySelector("#view-detail [data-heavy] button")].map((each) => each.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2, covered: y >= card.top && y + height <= card.bottom })); })()`;
+      const covered = await value<{ x: number; y: number; covered: boolean }[]>(under);
+      expect(covered.map((each) => each.covered)).toEqual([true, true, true]);
+      await countAnew();
+      await inFront(true);
+      const act = `window.dispatchEvent(new WheelEvent("wheel"))`;
+      await value(`(${act}, new Promise((done) => setTimeout(done, ${String(3 * SHOWN_MS)})))`);
+      expect(await sent("decisionsRead")).toEqual([]);
+      // The press puts the line away, and the button that stood under it opens nothing.
+      const { x, y } = covered[2]!;
+      const press = async (clickCount: number): Promise<unknown> => {
+        for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+        await value(FRAMES_PAST);
+        return value(`[${card}.hidden, document.querySelectorAll("dialog[open]").length]`);
+      };
+      expect(await press(1)).toEqual([true, 0]);
+      // Nor does the second press of a double press, which the person made before they saw the button. The keyboard's press does, and so does a press of its own, and a double press after that.
+      expect(await press(2)).toEqual([true, 0]);
+      const opened = `(() => { const open = [...document.querySelectorAll("dialog[open]")]; open.forEach((each) => each.close()); return open.length; })()`;
+      await value(`document.querySelector("#view-detail [data-heavy] button").click()`);
+      expect(await value(opened)).toBe(1);
+      expect([await press(1), await value(opened)]).toEqual([[true, 1], 1]);
+      expect([await press(2), await value(opened)]).toEqual([[true, 1], 1]);
+      await app.until(`(${act}, window.__late.sent.some(({ type }) => type === "decisionsRead"))`, "the read of the decision in sight again");
+    } finally {
+      await inFront(true);
+    }
   });
 
   it("leaves the column where the person reads as the view is drawn anew, the keyboard on a control under the strip (S10)", async () => {
@@ -409,6 +452,16 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await nodes("#archived-preview-detail .approval .path-strip > .path-nodes > .path-node")).toEqual(["finished Plan 1 phase", "finished Phase 1"]);
     await app.click(`#archived-lines button[data-work-item="${String(ARCHIVED_GONE.id)}"]`);
     await app.until(`document.querySelector("#archived-preview-detail .path-instead")?.textContent === "Owlery has no records to read for this work item, since it cannot read the head of the branch owlery/${ARCHIVED_GONE.records}."`, "why nothing is read of the one whose branch is gone");
+    // The lists say nothing of an archived work item's branch, so where the person comes back the path stands as it was kept and is asked for again.
+    git(made.repo, "branch", "--quiet", "-D", `owlery/${ARCHIVED.records}`);
+    await quiet("readPath");
+    await countAnew();
+    await keep("error");
+    await app.click(`#archived-lines button[data-work-item="${String(ARCHIVED.id)}"]`);
+    await answerKept("readPath");
+    expect(await nodes("#archived-preview-detail .approval .path-strip > .path-nodes > .path-node")).toEqual(["finished Plan 1 phase", "finished Phase 1"]);
+    await letGo();
+    await app.until(`document.querySelector("#archived-preview-detail .path-instead")?.textContent.endsWith("owlery/${ARCHIVED.records}.")`, "why nothing is read any more of the one whose branch went since");
   });
 
   it("stands away with no error where the daemon is of an earlier build, which knows no such request (S24)", async () => {
@@ -425,6 +478,8 @@ describe("the path of a work item under its approval line, in the built app", ()
 
   it("stands in a list's preview as marks that open nothing, and asks for the path of the line the person stops at alone", async () => {
     const PREVIEW = "#inbox-preview-detail .approval .path-strip";
+    // The strip of the inbox knows no path on the way to the first line, so each other line's is asked for below.
+    await keep("path");
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox");
     const at = (id: number): string => `document.activeElement.dataset.workItem === "${String(id)}"`;
@@ -432,6 +487,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     const lines = await value<number[]>(`[...document.querySelectorAll("#inbox-lines button[data-work-item]")].map((each) => Number(each.dataset.workItem))`);
     for (let each = 0; each < lines.length; each++) await app.key(":focus", K);
     await app.until(at(lines[0]!), "the first line");
+    await letGo();
     await app.until(`document.querySelector("${PREVIEW} .path-node")`, "the strip in the preview");
     expect(await value(`[document.querySelectorAll("${PREVIEW} button").length, ...[document.querySelector("${PREVIEW} .face")].flatMap((each) => [each.getAttribute("role"), each.getAttribute("aria-label") === each.title && each.title !== ""])]`)).toEqual([0, "img", true]);
     expect(lines[0]).toBe(LONG.id);
@@ -449,6 +505,12 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`document.querySelector("${PREVIEW}")?.hidden ?? true`)).toBe(true);
     expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).toEqual([lines[1], lines.at(-1)]);
     await hand("path");
+    // A line the person comes back to shows its path with the preview, before any answer, so nothing below it moves.
+    await countAnew();
+    for (let each = 1; each < lines.length; each++) await app.key(":focus", K);
+    await app.until(at(lines[0]!), "the first line again");
+    expect((await nodes(`${PREVIEW} > .path-nodes > .path-node`)).slice(0, 2)).toEqual(["finished Plan 4 phases", "stack Phases 1–4"]);
+    expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).not.toContain(lines[0]);
   });
 
   it("holds within its column in every theme and in each appearance, at a narrow window, at text of 200 %, and with Korean words", async () => {

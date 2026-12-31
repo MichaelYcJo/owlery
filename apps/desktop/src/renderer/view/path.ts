@@ -37,6 +37,16 @@ export function pathKey({ branch, branchHead, commits, recorded, baseBranch, bas
   return JSON.stringify([branch, baseBranch, baseCommit, branchHead ?? [commits?.[0]?.hash ?? null, recorded ?? null]]);
 }
 
+/** How many work items a strip keeps the path of: the last ones the person looked at. */
+const KEPT_PATHS = 20;
+
+/** Keeps `value` for a work item in `kept`, as the one looked at last, and lets go of what was looked at before the last `KEPT_PATHS`. */
+export function keepLast<T>(kept: Map<number, T>, workItemId: number, value: T): void {
+  kept.delete(workItemId);
+  kept.set(workItemId, value);
+  for (const id of [...kept.keys()].slice(0, -KEPT_PATHS)) kept.delete(id);
+}
+
 /** The mark of a node, by the class the page's style draws it from: a state's, or one of the three shapes of the path alone. */
 export type PathMark = "finished" | "failed" | "waiting" | "question" | "return" | "stack";
 
