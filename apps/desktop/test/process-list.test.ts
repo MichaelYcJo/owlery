@@ -7,9 +7,8 @@
 // `chain-command-gate-leftovers.test.ts`, the end of a cut stage in
 // `chain-handover-cut.test.ts`, that of a ready worktree's setup in
 // `ready-setup-run-pty.test.ts`, that of a held process in
-// `held-daemon-guards.test.ts`, the scratch folders in
-// `scratch-folders.test.ts`, and a heavy command's memory in
-// `heavy-run-memory.test.ts`. No case signals a process but a stand-in it
+// `held-daemon-guards.test.ts`, and the scratch folders in
+// `scratch-folders.test.ts`. No case signals a process but a stand-in it
 // started, through its handle.
 import type { ChildProcess } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
