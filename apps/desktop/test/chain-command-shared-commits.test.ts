@@ -21,6 +21,7 @@ import { clean, crafterRouting, framedFiles, givenRound, planOf } from "./chain-
 import { commitAll, head, write } from "./chain-work-item";
 import { BRANCH, BUNDLE, type CommandWorld, MODULE_M, commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, closesFixed, findingTo, read } from "./chain-command-cases";
+import { headSorts } from "./commit-ids";
 import { dated } from "./dated-commits";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -119,7 +120,7 @@ const sharedWorld = (newer: Newer, clash?: Clash) => (): CommandWorld => {
       clash?.base(repo);
     });
     // Git's merge of the two holds the side of the one whose id is first at a binary file, so the other work item's is the first.
-    for (let tries = 1; clash !== undefined && git(repo, "rev-parse", "main") < git(repo, "rev-parse", "other"); tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `chore: merge the side, try ${String(tries)}`);
+    if (clash !== undefined) headSorts(repo, "after", git(repo, "rev-parse", "other").trim());
     git(repo, "checkout", "--quiet", "other");
     write(repo, "other.txt", "The other work item's last file\n");
     commitAll(repo, "feat: the other work item's last commit");
@@ -222,8 +223,7 @@ describe("a branch that shares two newest commits with its base", () => {
       const standing = await standingOf(build.repo, directory, head(build.repo), "main", "head");
       const step = stepOwed(standing);
       if (step.is !== "build") throw new Error(`the order owes ${step.is}, and no build`);
-      const lists = () => Promise.reject(new Error("the records root names no listing"));
-      const { shown } = await buildStage({ worktree: build.repo, branch: BRANCH, directory }, standing, step, { named: "main", commit: null, reads: "main", branch: "main" }, lists);
+      const { shown } = await buildStage({ worktree: build.repo, branch: BRANCH, directory }, standing, step, { named: "main", commit: null, reads: "main", branch: "main" });
       const start = /^- The phase starts after: `([0-9a-f]{40})`$/mu.exec(shown)?.[1] ?? "";
       expect(git(build.repo, "show", "-s", "--format=%P", start).trim().split(" ").sort(), newer).toEqual([one, two]);
       expect(git(build.repo, "log", "--first-parent", "--reverse", "--no-merges", "--format=%s", `${start}..HEAD`).trim().split("\n"), newer).toEqual(["feat: greet", "chore: record the frame of the work item"]);

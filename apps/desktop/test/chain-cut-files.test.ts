@@ -5,7 +5,7 @@
 // finished the pass by hand, and before a round over a read an earlier build
 // kept and passed over, with nothing written where nothing differs, once
 // where a daemon ends between the commit and the removal of the read, and
-// once where a hook refuses the commit. A cut stage's unsigned commit is told
+// once where a signing program refuses the commit. A cut stage's unsigned commit is told
 // so too where git's settings sign (#2008). The read of a stage at work
 // stays. A cut stage that runs again is `chain-run-files-live.test.ts`'s, what the
 // decisions say and what keeps one back is `cut-stage-files.test.ts`'s, and a
@@ -15,14 +15,16 @@
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { type CrafterWork, clean, closeFinding, commitFix, fixes, noted, proofs, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, TRAILER, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { CUTS, DECISIONS, ROUND, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
 import { asRole, inheritsNoSigning, signs } from "./signed-repositories";
-import { standIn } from "./stand-ins";
+import { refusesSubject, signsThrough } from "./signing-program";
 
 inheritsNoSigning();
 
@@ -42,10 +44,10 @@ const TASKS = `${CUT_PASS} \`.vscode/tasks.json\` made; git ignores it, so no co
 
 /** Has git ignore the paths in the worktree, by no file of the repository's own, so a file a stage leaves there holds up no commit of the chain. */
 const ignores = (...paths: string[]) => (worktree: string): void => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), `${paths.join("\n")}\n`);
-/** The decisions of the kind `local` the head's record holds, each by what it decided. */
-const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--", DECISIONS).trim() === "" ? [] : recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says));
+/** The decisions of the kind `local` the head's record holds, each by what it decided, but for the line of a check, which names the same files again (`chain-ignored-files.test.ts`). */
+const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--", DECISIONS).trim() === "" ? [] : recorded(worktree).decisions.filter(({ kind, decided: says }) => kind === "local" && !says.startsWith(RAN_IN_WORKTREE)).map(({ decided: says }) => says));
 /** Waits until the chain rests at the end of its route: the next daemon's first lists still say how the daemon before it ended. */
-const atEnd = (c: Awaited<ReturnType<typeof client>>) => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+const atEnd = (c: Awaited<ReturnType<typeof client>>) => chainEnds(c, 1, "rested", (chain) => chain.atEnd === true);
 const keptRead = (runDir: string): string => join(runDir, "run-files", "1.json");
 
 /** A chain whose fix pass wrote the files given, did `then` and named `.vscode/tasks.json` in a call, and was cut by the daemon's end, with no daemon running. */
@@ -192,10 +194,9 @@ describe("what a cut stage left, before the chain goes on (#2031)", () => {
     expect([chain.waits, chain.stages.filter((stage) => "runFiles" in stage), head(worktree), existsSync(join(worktree, DECISIONS)), existsSync(keptRead(runDir))]).toEqual(["usage", [], from, false, false]);
   });
 
-  it("stands written in the worktree's record where a hook refuses its commit, and the chain goes on, whose next commit of the record carries it, once (T10)", async () => {
+  it("stands written in the worktree's record where the program that signs commits refuses its commit, and the chain goes on, whose next commit of the record carries it, once (T10)", async () => {
     const { worktree, next } = await cutPass(WROTE);
-    const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-    standIn(join(hooks, "commit-msg"), `if head -n 1 "$1" | grep -qx "${TOLD}"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
+    signsThrough(worktree, refusesSubject(TOLD));
     let record = "";
     const { c } = await next({ crafter: (cwd, prompt) => ((record = readFileSync(join(cwd, DECISIONS), "utf8")), fixes(cwd, prompt)) });
     await atEnd(c);

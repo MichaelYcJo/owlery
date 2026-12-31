@@ -11,23 +11,28 @@
 // and a choice the app cannot keep is said in the status line while the
 // creation goes on. A case keeps a remembered choice by writing
 // `create-choice.json` in the app's user data folder, as the app does, and
-// every creation opens a Shell, so no agent starts. The Settings dialog's
+// every creation opens a Shell, so no agent starts. Each case that creates a
+// work item takes a temporary clone of its own (`form-creations.ts`), and each
+// case starts with no choice kept. The Settings dialog's
 // field "Open, with one issue picked" shows that choice, changes it and
 // forgets it, and a Save that did not change it keeps what the file holds.
 // The stand-in for `gh` lists four invented issues, each read by number with
 // its body.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { MARKER } from "../src/shared/protocol-repository";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, REMEMBER_BOX, REMEMBERED_SAYS, SETTINGS_KEEP_FAILED, SETTINGS_LABEL, SETTINGS_SAYS } from "../src/renderer/view/create-choice";
 import { HAND_OVER_OPTION } from "../src/renderer/view/form";
 import { slugFor } from "../src/daemon/worktrees";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, SCREEN, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
+import { commitRecordsPlace, ownRepositories, typeRepository, worktreeMade } from "./form-creations";
 import { RECEIVER } from "./korean-pane";
+import { removeFolder } from "./remove-folder";
 import { commitFile, git, temporaryClone, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
+import { STATE_MS } from "./waits";
 
 /** The four open issues the stand-in lists, in this order. They are invented examples. */
 const ISSUES = [
@@ -40,7 +45,20 @@ const READ = { state: "OPEN", body: "A body.", author: { login: "dana" }, create
 
 describe("the new work item form's question and remembered choice in the built app", () => {
   let app: BuiltApp;
-  let clone: ReturnType<typeof temporaryClone>;
+  /** The clone each case starts from, on the branch `feature`, which holds the records place, so an issue's record can be written at it. */
+  const repositories = ownRepositories(() => {
+    const { base, origin, repo } = temporaryClone();
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    commitRecordsPlace(repo);
+    commitFile(repo, "feature.txt");
+    return { base, origin, repo };
+  });
+  /** The clone of the cases that create nothing. */
+  let quiet = "";
+  /** The folder of what the clones share: the worktrees' root and the stand-in for `gh`. */
+  let shared = "";
+  /** Ends the remotes that never answer, which cases made of their clones' own. */
+  const unansweringEnds: (() => void)[] = [];
   const CHOICE_FILE = (): string => join(app.userData, "create-choice.json");
   const ROWS = `[...document.querySelectorAll('#work-item-issues li[role="option"]')]`;
   const kind = (id: string): string => `document.getElementById(${JSON.stringify(id)})`;
@@ -50,14 +68,11 @@ describe("the new work item form's question and remembered choice in the built a
     await app.key("#work-item-issue", KEYS[key]);
   };
   const choose = (id: string, value: string): Promise<unknown> => app.evaluate(`(() => { const menu = document.getElementById(${JSON.stringify(id)}); menu.value = ${JSON.stringify(value)}; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  /** Opens the form on the clone, which stands in its repository field after the first opening. */
-  const openForm = async (): Promise<void> => {
+  /** Opens the form on the clone `repo`, starting from its branch `feature`. */
+  const openForm = async (repo: string): Promise<void> => {
     await app.click("#new-work-item");
     await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
-    if ((await app.evaluate<string>(`document.getElementById("work-item-repo").value`)) === "") {
-      await app.click("#work-item-repo");
-      await app.type("#work-item-repo", clone.repo);
-    }
+    await typeRepository(app, repo);
     await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
     await choose("work-item-base", "feature");
   };
@@ -88,10 +103,12 @@ describe("the new work item form's question and remembered choice in the built a
         boxWords: document.getElementById("work-item-remember-field").textContent,
       };
     })()`);
-  /** Presses Create and waits for the view of the work item the issue's title names. */
-  const created = async (title: string): Promise<void> => {
+  /** Presses Create and waits for the worktree the form names, `heldMs` longer than for any state where the case itself holds the creation back so long, and then for the view of the work item the issue's title names. */
+  const created = async (title: string, heldMs = 0): Promise<void> => {
+    const worktree = await app.evaluate<string>(`document.getElementById("work-item-worktree").textContent`);
     await app.click("#work-item-create");
-    await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}`);
+    await worktreeMade(worktree, STATE_MS + heldMs);
+    await app.until(`!document.getElementById("work-item-dialog").open && !document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`, `the view of the work item ${title}, once its worktree stood`);
   };
   const cancel = async (): Promise<void> => {
     await app.click("#work-item-cancel");
@@ -99,15 +116,9 @@ describe("the new work item form's question and remembered choice in the built a
   };
 
   beforeAll(async () => {
-    clone = temporaryClone();
-    git(clone.repo, "checkout", "--quiet", "-b", "feature");
-    // The checkout holds the records place, so an issue's record can be written at its base `feature`.
-    mkdirSync(join(clone.repo, "agentory"));
-    writeFileSync(join(clone.repo, "agentory", "README.md"), `${MARKER}\n`);
-    git(clone.repo, "add", "agentory");
-    git(clone.repo, "commit", "--quiet", "-m", "chore: the records place");
-    commitFile(clone.repo, "feature.txt");
-    const ghFolder = join(clone.base, "gh-bin");
+    quiet = (await repositories.take("quiet")).repo;
+    shared = realpathSync(mkdtempSync(join(tmpdir(), "owlery-form-")));
+    const ghFolder = join(shared, "gh-bin");
     mkdirSync(ghFolder);
     writeFileSync(join(ghFolder, "list.json"), JSON.stringify(ISSUES));
     writeFileSync(join(ghFolder, "list-mine.json"), "[]");
@@ -123,29 +134,34 @@ describe("the new work item form's question and remembered choice in the built a
         "esac",
       ].join("\n"),
     );
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: clone.root, OWLERY_RECEIVER_FILE: join(clone.base, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true, gh: join(ghFolder, "gh") });
+    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: join(shared, "worktrees"), OWLERY_RECEIVER_FILE: join(shared, "received"), OWLERY_RECEIVER_PATH: `${ghFolder}:/usr/bin:/bin` }, { inspectMain: true, gh: join(ghFolder, "gh") });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.until(SCREEN, "a screen in front");
   }, 120_000);
 
   afterAll(async () => {
     await app?.stop();
-    clone?.remove();
+    for (const end of unansweringEnds) end();
+    await repositories.remove();
+    if (shared !== "") removeFolder(shared);
   }, STOP_MS);
 
-  afterEach(atRestAfterFailure(() => app));
+  // A case that failed can have left a choice kept, or the folder that keeps one from being written.
+  beforeEach(() => rmSync(CHOICE_FILE(), { recursive: true, force: true }));
+  // Each case opens the form itself, so it starts from a page loaded anew, which no answer of a creation a failed case still waited for reaches.
+  afterEach(...atRestAfterFailure(() => app, () => undefined));
 
   it("asks at a pick of one issue where no choice is remembered: Open stands on the question, its sentence and the unchecked box under it, Name and Branch stand; Create is refused, naming Open, and creates nothing; a choice made in Open keeps the box, and the question cannot be chosen back (scenarios S1 and S2)", async () => {
-    await openForm();
+    await openForm(quiet);
     expect(existsSync(CHOICE_FILE())).toBe(false);
     await pickIssue(0);
     expect(await shown()).toEqual({ value: ASK_OPTION.value, options: [ASK_OPTION.value, "shell", "claude", HAND_OVER_OPTION.value], questionDisabled: false, hidden: [false, false, false], hint: ASK_OPTION.hint, remembered: "", box: true, checked: false, boxWords: REMEMBER_BOX });
-    const before = git(clone.repo, "for-each-ref", "refs/heads");
+    const before = git(quiet, "for-each-ref", "refs/heads");
     await app.click("#work-item-create");
     await app.until(`${kind("work-item-error")}.textContent === ${JSON.stringify(ASK_REFUSAL)}`, "the refusal naming Open");
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-dialog").open`)).toBe(true);
     expect(await app.evaluate<boolean>(`document.getElementById("work-item-create").disabled`)).toBe(false);
-    expect(git(clone.repo, "for-each-ref", "refs/heads")).toBe(before);
+    expect(git(quiet, "for-each-ref", "refs/heads")).toBe(before);
     await choose("work-item-kind", HAND_OVER_OPTION.value);
     // The refusal is answered once Open holds a choice, so it goes.
     expect(await app.evaluate<string>(`document.getElementById("work-item-error").textContent`)).toBe("");
@@ -164,24 +180,28 @@ describe("the new work item form's question and remembered choice in the built a
   });
 
   it("keeps nothing where Create is pressed with the box unchecked: the next pick asks again (scenario S5)", async () => {
-    await openForm();
+    const { repo } = await repositories.take("unkept");
+    await openForm(repo);
     await pickIssue(0);
     await choose("work-item-kind", "shell");
     await created(ISSUES[0]?.title ?? "");
     expect(existsSync(CHOICE_FILE())).toBe(false);
-    await openForm();
+    await openForm(repo);
     await pickIssue(1);
     expect(await shown()).toMatchObject({ value: ASK_OPTION.value, box: true, checked: false });
+    await cancel();
   });
 
   it("keeps the choice Open holds where the box is checked at Create, and the next opening's pick stands on it with the remembered sentence, no box, and Name and Branch (scenarios S5 and S4)", async () => {
-    // The form of the case before is still open, on its second issue, asking.
+    const { repo } = await repositories.take("kept");
+    await openForm(repo);
+    await pickIssue(1);
     await choose("work-item-kind", "shell");
     await app.click("#work-item-remember");
     expect(await shown()).toMatchObject({ value: "shell", box: true, checked: true });
     await created(ISSUES[1]?.title ?? "");
     expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: "shell" });
-    await openForm();
+    await openForm(repo);
     await pickIssue(2);
     expect(await shown()).toEqual({ value: "shell", options: ["shell", "claude", HAND_OVER_OPTION.value], questionDisabled: false, hidden: [false, false, false], hint: "", remembered: REMEMBERED_SAYS, box: false, checked: false, boxWords: REMEMBER_BOX });
     // A choice made in Open holds for this creation alone: the sentence goes, no box comes, and the file keeps the choice.
@@ -197,13 +217,13 @@ describe("the new work item form's question and remembered choice in the built a
 
   it("stands on a remembered hand-over with its sentence and the remembered sentence after it, hides Name and Branch, and shows no box (scenario S3); a file that holds no choice, or names a kind of pane the daemon does not offer, asks (scenario S7)", async () => {
     writeFileSync(CHOICE_FILE(), JSON.stringify({ create: "hand-over" }));
-    await openForm();
+    await openForm(quiet);
     await pickIssue(0);
     expect(await shown()).toEqual({ value: HAND_OVER_OPTION.value, options: ["shell", "claude", HAND_OVER_OPTION.value], questionDisabled: false, hidden: [true, true, false], hint: HAND_OVER_OPTION.hint, remembered: REMEMBERED_SAYS, box: false, checked: false, boxWords: REMEMBER_BOX });
     await cancel();
     for (const text of [JSON.stringify({ create: "gone" }), JSON.stringify({ create: null }), JSON.stringify({}), "{ not json"]) {
       writeFileSync(CHOICE_FILE(), text);
-      await openForm();
+      await openForm(quiet);
       await pickIssue(0);
       expect([text, (await shown()).value]).toEqual([text, ASK_OPTION.value]);
       await cancel();
@@ -213,7 +233,7 @@ describe("the new work item form's question and remembered choice in the built a
 
   it("stands no question, no box and no remembered sentence for no issue picked, and once the pick is taken out; two issues hide Open (scenario S8, and the case of two issues in test/work-item-form.test.ts)", async () => {
     writeFileSync(CHOICE_FILE(), JSON.stringify({ create: "hand-over" }));
-    await openForm();
+    await openForm(quiet);
     expect(await shown()).toMatchObject({ options: ["shell", "claude"], hint: "", remembered: "", box: false });
     await pickIssue(0);
     expect(await shown()).toMatchObject({ remembered: REMEMBERED_SAYS });
@@ -225,17 +245,18 @@ describe("the new work item form's question and remembered choice in the built a
   });
 
   it("creates the work item and says in the status line that the choice could not be kept, where the box is checked and the app cannot write its file; the next pick asks (scenario S9)", async () => {
+    const { repo } = await repositories.take("refused");
     // A folder stands where the file is written, so the read finds no choice and the write is refused.
     mkdirSync(CHOICE_FILE());
     try {
-      await openForm();
+      await openForm(repo);
       await pickIssue(3);
       expect(await shown()).toMatchObject({ value: ASK_OPTION.value });
       await choose("work-item-kind", "shell");
       await app.click("#work-item-remember");
       await created(ISSUES[3]?.title ?? "");
       await app.until(`document.getElementById("status").textContent === ${JSON.stringify(KEEP_FAILED)}`, "the status line saying the choice could not be kept");
-      await openForm();
+      await openForm(repo);
       await pickIssue(0);
       expect(await shown()).toMatchObject({ value: ASK_OPTION.value });
       await cancel();
@@ -290,7 +311,7 @@ describe("the new work item form's question and remembered choice in the built a
     await choose("app-settings-create", HAND_OVER_OPTION.value);
     await saveSettings();
     expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: "hand-over" });
-    await openForm();
+    await openForm(quiet);
     await pickIssue(0);
     expect(await shown()).toMatchObject({ value: HAND_OVER_OPTION.value, remembered: REMEMBERED_SAYS, box: false });
     // The form is cancelled, so no hand-over starts an agent.
@@ -301,7 +322,7 @@ describe("the new work item form's question and remembered choice in the built a
     await choose("app-settings-create", ASK_OPTION.value);
     await saveSettings();
     expect(JSON.parse(readFileSync(CHOICE_FILE(), "utf8"))).toEqual({ create: null });
-    await openForm();
+    await openForm(quiet);
     await pickIssue(0);
     expect(await shown()).toMatchObject({ value: ASK_OPTION.value, box: true });
     await cancel();
@@ -337,54 +358,56 @@ describe("the new work item form's question and remembered choice in the built a
     }
   });
 
+  /** A clone of the case's own whose `origin` holds `feature`, the records place on it, and answers no more. */
+  const unansweredBase = async (name: string): Promise<{ repo: string; unanswering: ReturnType<typeof unansweringOrigin> }> => {
+    const own = await repositories.take(name);
+    git(own.repo, "push", "--quiet", "origin", "feature");
+    const unanswering = unansweringOrigin(own);
+    unansweringEnds.push(unanswering.stop);
+    return { repo: own.repo, unanswering };
+  };
+
   it("says that the choice could not be kept where the base's fetch is under way at Create and answers after the keep, and the work item is still made (scenario S9)", async () => {
     // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The answers come in the order the keep, the fetch, the creation.
-    // The issue's record is written where the base holds the records place, which `origin/feature` does once `feature` is pushed.
-    git(clone.repo, "push", "--quiet", "origin", "feature");
-    const unanswering = unansweringOrigin(clone);
+    const { unanswering, repo } = await unansweredBase("fetch-last");
     mkdirSync(CHOICE_FILE());
     try {
-      await app.click("#new-work-item");
-      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
-      await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
-      await choose("work-item-base", "origin/feature");
+      await openForm(repo);
       await pickIssue(2);
-      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
       await choose("work-item-kind", "shell");
       await app.click("#work-item-remember");
-      await created(ISSUES[2]?.title ?? "");
+      // The base is chosen last, since the daemon ends its fetch after ten seconds and Create is to come before that.
+      await choose("work-item-base", "origin/feature");
+      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
+      await created(ISSUES[2]?.title ?? "", 10_000);
       const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
       expect(status).toContain(KEEP_FAILED);
       expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
       expect(unanswering.started().length).toBeGreaterThan(0);
     } finally {
-      unanswering.stop();
       rmSync(CHOICE_FILE(), { recursive: true, force: true });
     }
   });
 
   it("says that the choice could not be kept where the base's fetch is under way at Create and answers before the keep, and the work item is still made (scenario S9)", async () => {
     // `origin` never answers, so the form's fetch of `origin/feature` is under way at Create: the daemon gives the remote ten seconds, and the creation joins that fetch. The keep's answer is held back past the ten seconds, so the answers come in the order the fetch, the keep, the creation. This is the last case, which leaves the handler as it is.
-    // `origin/feature` was pushed by the case before.
-    const unanswering = unansweringOrigin(clone);
+    const { unanswering, repo } = await unansweredBase("fetch-first");
     mkdirSync(CHOICE_FILE());
     await app.evaluateMain(`(electron.ipcMain.removeHandler("owlery:save-create-choice"), electron.ipcMain.handle("owlery:save-create-choice", () => new Promise((resolve) => setTimeout(() => resolve(false), 13000))), true)`);
     try {
-      await app.click("#new-work-item");
-      await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
-      await app.until(`document.getElementById("work-item-base").value !== "" && !document.getElementById("work-item-base").disabled`, "the plan's bases");
-      await choose("work-item-base", "origin/feature");
+      await openForm(repo);
       await pickIssue(2);
-      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
       await choose("work-item-kind", "shell");
       await app.click("#work-item-remember");
-      await created(ISSUES[2]?.title ?? "");
+      // The base is chosen last, since the daemon ends its fetch after ten seconds and Create is to come before that.
+      await choose("work-item-base", "origin/feature");
+      expect(await app.evaluate<string>(`document.getElementById("work-item-base-state").textContent`)).toBe("Fetching origin/feature…");
+      await created(ISSUES[2]?.title ?? "", 13_000);
       const status = await app.evaluate<string>(`document.getElementById("status").textContent`);
       expect(status).toContain(KEEP_FAILED);
       expect(status).toContain("could not be fetched (origin did not answer in 10 seconds)");
       expect(unanswering.started().length).toBeGreaterThan(0);
     } finally {
-      unanswering.stop();
       rmSync(CHOICE_FILE(), { recursive: true, force: true });
     }
   });

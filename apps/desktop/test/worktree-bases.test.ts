@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseFetches, fetchBase } from "../src/daemon/worktree-bases";
+import { killUnderWay } from "../src/daemon/under-way";
 import { createWorktree } from "../src/daemon/worktrees";
 import { commitFile, git, lingeringOrigin, runs, unansweringOrigin } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -276,6 +277,17 @@ describe("the fetch of a base", () => {
     fetches.close();
     expect((await one).fetch).toBe("kept");
     expect(await two).toEqual(await one);
+    await ended(standIn.started());
+  });
+
+  it("is killed at the bound of the daemon's stop, with what git started for it", async () => {
+    const made = clone();
+    const standIn = unansweringOrigin(made);
+    cleanups.push(standIn.stop);
+    const fetching = fetchBase(made.repo, "origin/main", { waitMs: 30_000 });
+    await until(() => (standIn.started().length === 0 ? undefined : true), "the fetch's start of the stand-in");
+    killUnderWay();
+    expect(await fetching).toMatchObject({ fetch: "kept", failure: "git fetch ended with null" });
     await ended(standIn.started());
   });
 

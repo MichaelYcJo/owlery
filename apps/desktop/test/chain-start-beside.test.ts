@@ -58,6 +58,13 @@ function crossing(d: Daemon, worktree: string) {
   return { refused };
 }
 
+/** Gives Owlery the merge of the first work item, as a choice of the person's whose commit stands, since the bring-up starts for no other work item. */
+const givesMerge = (d: Daemon): void => {
+  const { store } = d["parts"];
+  const at = store.setRoute(1, { route: "whole", destination: "merge" }, "Merge it once it is green.")?.item.routeChange?.at;
+  if (at !== undefined) store.routeWritten(1, at);
+};
+
 const RUNS_SAYS = "The chain of work item 1 is already running.";
 
 /**
@@ -75,6 +82,9 @@ async function restedAtEnd() {
   const roleAdapter = roles({ proofer: clean }, { work: (_cwd: string, _prompt: string, given?: { role: string }) => (armed && given?.role === "inspector" ? ((inspects = true), held) : undefined) });
   const stood = await delegated(cleanups, { world: mergedWork, roleAdapter });
   onOwlChain(stood.made.repo);
+  // The view takes the merge into `release/x`, which is no default branch of the clone.
+  git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+  git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   const { d, url } = await stood.start();
   const c = await client({ url, d }, cleanups);
   await c.message("ready");
@@ -104,7 +114,7 @@ describe("a start of a chain that the bring-up of its branch to the base runs al
   it("is refused after a change of the route, stores nothing over the chain, which no list says stopped, and the daemon that ends meanwhile leaves a chain the next one goes on with (S10)", async () => {
     const { c, d, runDir, start, beside, listed, inspects, release } = await restedAtEnd();
     const from = c.messages.length;
-    await beside("the person's change of the work item's route", { type: "changeRoute", route: { route: "inspection", destination: "pull-request" }, grounds: "The change is small." });
+    await beside("the person's change of the work item's route", { type: "changeRoute", route: { route: "inspection", destination: "merge" }, grounds: "The change is small." });
     expect([storedChain(runDir)?.state, d["chains"].size]).toEqual(["running", 1]);
     await until(() => (inspects() ? true : undefined), "the inspector of the one run");
     await c.until(() => (listed(from).at(-1) === "running" ? true : undefined));
@@ -138,6 +148,7 @@ describe("a start of a chain that the bring-up of its branch to the base runs al
     const { c, d, runDir, url, workItems } = await standing(cleanups, ["Cleared work"], { world: settledWork });
     const other = await client(url, cleanups);
     await other.message("ready");
+    givesMerge(d);
     const { store, chainStart } = d["parts"];
     let ends = (): void => {};
     Object.assign(chainStart, { runChain: () => new Promise<void>((resolve) => (ends = () => (d["chains"].delete(1), resolve()))) });
@@ -157,6 +168,7 @@ describe("a start of a chain that the bring-up of its branch to the base runs al
     const { worktree } = workItems[0]!;
     write(worktree, `${DIRECTORY}/decisions.md`, withNoBatch("", "The person chose the route in the form, and the route runs no design stage."));
     commitAll(worktree, "chore: record a batch with no question");
+    givesMerge(d);
     const { store, chainStart, usageHold, prerequisites } = d["parts"];
     // The run of each start is the case's: it ends once the case has read what stands beside it.
     let ends = (): void => {};

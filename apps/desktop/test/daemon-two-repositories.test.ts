@@ -5,17 +5,19 @@
 // the case lets it go. Which step waits for which, by what it names, is
 // `change-queue.test.ts`'s, and what is taken back of a making the close ends
 // is `daemon-worktree-making.test.ts`'s. No case starts an agent.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { namesUnderWay } from "../src/daemon/under-way";
 import { answerTo, archiveRemoving, restorePlanOf } from "./daemon-archive-cases";
-import { FIRST_BLOCK, NONE_RUNNING, NO_GH, PORTS_FREE, SECOND_BLOCK, TOKEN, cleanups, client, daemon } from "./daemon-run";
+import { FIRST_BLOCK, NONE_RUNNING, NO_GH, PORTS_FREE, SECOND_BLOCK, TOKEN, branchedByRename, cleanups, client, daemon, withDirectory } from "./daemon-run";
 import { lossOf, silent } from "./daemon-work-items-cases";
 import { hangingProgram } from "./hanging-hook";
 import { git, temporaryRepository } from "./repositories";
+import { signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -127,6 +129,41 @@ describe("the changes of two repositories", () => {
     expect([await hooks[0]!.ended(), await hooks[1]!.ended()]).toEqual([1, 1]);
     const next = await client((await daemon({ runDir, worktreesRoot: root })).url);
     expect((await next.message("ready")).workItems).toEqual([]);
+  });
+
+  it("leave no commit under way and no lock of git's once the daemon closed, where a rename that ends during the close has its name committed while a change of the other repository still runs (#2156)", async () => {
+    const { base, d, c, one, two, creates, created } = await twoRepositories({ commitCloseWaitMs: 60_000 });
+    const item = await branchedByRename(c, await created(creates(one, "First name")), 49);
+    const { worktree } = item;
+    const directory = withDirectory(item);
+    git(worktree, "add", "agentory");
+    git(worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+    const head = git(worktree, "rev-parse", "HEAD");
+    /** Makes a hook that notes it runs and then waits until the case lets it go. */
+    const waits = (hook: string, name: string) => {
+      const [runs, goes] = [join(base, `${name}-runs`), join(base, `${name}-goes`)];
+      standIn(hook, `touch '${runs}'\nwhile [ ! -e '${goes}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+      cleanups.push(() => writeFileSync(goes, ""));
+      return { runs: () => until(() => (existsSync(runs) ? true : undefined), `the hook of the ${name}`), goes: () => writeFileSync(goes, "") };
+    };
+    const [other, rename] = [waits(hookOf(two), "creation"), waits(join(one, ".git", "hooks", "reference-transaction"), "rename")];
+    // A commit of Owlery's in the worktree runs no hook, and it runs the program that signs it.
+    const commit = hangingProgram(cleanups, join(base, "signer"), join(base, "hung-commits.txt"));
+    signsThrough(one, `'${join(base, "signer")}'`);
+    creates(two, "Held");
+    await other.runs();
+    c.send({ type: "renameWorkItem", requestId: 50, id: item.id, title: "Second name", branch: true });
+    await rename.runs();
+    const closing = d.close();
+    rename.goes();
+    await until(() => (commit.hung().length === 1 ? true : undefined), "the signing of the commit of the branch's name");
+    const lock = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index.lock").trim();
+    expect(existsSync(lock)).toBe(true);
+    other.goes();
+    await closing;
+    expect([namesUnderWay().includes("git commit"), existsSync(lock), git(worktree, "rev-parse", "HEAD"), await commit.ended()]).toEqual([false, false, head, 1]);
+    // The name is written, and the next daemon commits it.
+    expect(readFileSync(join(directory, "routing.md"), "utf8")).toContain("| Branch | owlery/second-name |");
   });
 
   it("begin at the start only once the archives' stores are read, whichever repository each is of (S6)", async () => {

@@ -166,12 +166,12 @@
 // finished mark, and its approval line counts the round and marks the
 // inspector's place, which waits on the questions. The record also holds one
 // decision made without asking, with the person's reversal of it, and no
-// commit holds the record. Before the app starts the run writes a
-// `pre-commit` hook that refuses a commit holding that record, so each try
+// commit holds the record. Before the app starts the run has the
+// program that signs commits refuse a commit holding that record, so each try
 // of the daemon's to commit the person's word fails: the parked work item's
 // line says "word not committed" after its count of the decisions, and the
 // parked view says above the decisions that the word was not committed,
-// with the hook's line, and that Owlery tries again. The finished work item is
+// with that program's line, and that Owlery tries again. The finished work item is
 // stored before the start with a rested chain and a pull request whose
 // checks passed. Its branch takes the records of a chain that cleared it
 // after one fix once the look is taken: round 1 with one finding, the
@@ -272,7 +272,8 @@
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
 // which stands in ./screenshots-wait.ts, those of a submodule whose files
-// changed, which stand in ./screenshots-submodule.ts, and the update's, which stand in
+// changed, which stand in ./screenshots-submodule.ts, that of a filter that
+// failed, which stands in ./screenshots-filter.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
 // ./screenshots-views.ts stands near its limit of lines. Each view waits for
 // what its shot shows, and the run then takes the shot once each pane on
@@ -297,6 +298,8 @@ import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure, readsTheInspectionFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
+import { daemonViews } from "./screenshots-daemon";
+import { filterViews } from "./screenshots-filter";
 import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
 import { releaseHoldViews } from "./screenshots-release";
@@ -310,13 +313,14 @@ import { leave as leaveViews, show as showViews } from "./screenshots-views";
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
-  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary. The view `inbox` is ./screenshots-release.ts's, which scrolls the inbox's list to the line whose merge waits for a release.
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's and the dialog of a daemon that does not answer, which stand over the summary. The view `inbox` is ./screenshots-release.ts's, which scrolls the inbox's list to the line whose merge waits for a release.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
+  const daemon = daemonViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...behind.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>

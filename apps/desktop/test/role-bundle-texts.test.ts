@@ -174,7 +174,7 @@ describe("the role bundle", () => {
     for (const [file, said] of [
       ["agents/crafter.md", "After these runs, run the command of `Fast checks` where the prompt names one, and act on its result, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
       ["agents/crafter.md", "so does step 7's run of the command of `Fast checks`."],
-      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, as that section states."],
+      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, and the line of `Tests reading paths`, where the prompt gives one, as that section states."],
       ["skills/agent-contract/SKILL.md", "apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
     ] as const)
       expect(flat(file), file).toContain(said);
@@ -214,10 +214,10 @@ describe("the role bundle", () => {
       "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `aicd` block:",
       "A build that meets such a question and has no default to build on writes no phase record",
       "**Commit before you break a unit, and undo the break with `Edit`.**",
-      "**Break every unit that adds behaviour, one break at a time.**",
+      "**Break every unit that adds behaviour, and count each break by its own red case.**",
       // The heavy runs each prompt ends with (S8 of #472).
-      "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the test files the repository's listing names for the paths that changed outside the work item's directory.",
-      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, and run each test file named, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states, and list the paths your own change touches with the same listing.",
+      "The prompt ends with the heavy runs: each heavy command whose input `Check inputs` of the `agentory/` root's `config.json` names, the paths of that input that changed since the newest building stage ended, the files the work item commits in its folder named as the command, and the line that runs the command of `Tests reading paths`, which lists the test files that read each path changed outside the work item's directory since that stage.",
+      "Run each command whose input changed or whose input your own change touches, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it. Run that line once your last commit stands, and each test file it lists. `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states both, and what to do where the line fails. Owlery has not run the line.",
       "The prompt ends with the heavy runs the pass owes, as a build's does (step 4).",
     ])
       expect(flat, said).toContain(said);
@@ -239,6 +239,17 @@ describe("the role bundle", () => {
       "A command that holds a single quote stands in a script under the scratch directory, which `<command>` then names, and a double quote in `<command>` stands as it is. Each path in these commands stands in double quotes, a path that `<command>` names among them,",
       "No call waits on a run while another call waits on it, and no wait waits for a line of the run's output, which a run that dies first never prints.",
       "No call polls a run or reads its output before it ends,",
+    ])
+      expect(verify, said).toContain(said);
+    // The crafter's session runs the listing of the test files, which Owlery runs for no prompt; and where it cannot run there, the build says so in its records and hands back no empty list (S13 of #314).
+    for (const said of [
+      "Owlery runs it for no prompt: it is the branch's own code, which an earlier session can have written and which no party may have read, so it runs in your session alone, as your other commands do.",
+      "Name in the hand-back and, in a build, in the phase's record the exit code, how many test files the line listed, how many of them you ran, and which run takes each of the others.",
+      // A listed file is left out only where a run read the last change, and never because the whole suite is a heavy command (round 10 of #314).
+      "Then run each test file it lists that the worktree holds, under the suite that owns it, but for one that a run of yours has run since the last commit that changed a path it reads.",
+      "An entry of `Heavy commands` that runs the whole suite takes no file off the list. Where you commit again after the line ran, run the line again, and run once more each file the command lists for the paths of that commit.",
+      "Where they name a file the branch changed, as one that holds an import the command cannot read, change that file as they say, commit it, and run the line again.",
+      "no list stands, and you make one: search the suite with `git grep -l` for the path and for the name of each unit the branch changed, run each test file the search names, and write one row of `gaps.md` *Not verified*, whose `item:` says the list was made by such a search and quotes the line that refused the command, and whose `answerer:` opens with `the broad gate`. Never hand back as though the list were empty.",
     ])
       expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
@@ -431,6 +442,12 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
     expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass \"<file>\"` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
+    // Whoever makes the pass answers each reversal in a block, the crafter and a pane's session alike (#2048).
+    expect(flat("agents/crafter.md")).toContain("For each decision the prompt of a fix pass names as reversed, that message holds one `reversal:` block too.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("For each decision `owed` lists under `reversals`, the answer holds one `reversal:` block too, as that file's *A reversal is answered in a block of its own* shows it,");
+    expect(flat("agents/orchestrator.md")).toContain("A decision that stands `reversed` or `applied` is one the person reversed, so you hold to its `reversal:` in place of its `decided:`. You hold to `decided:` where one stands `returned`: a fix pass handed that reversal back, and what becomes of it is the person's to say.");
+    expect(flat("skills/implement/fix-pass.md")).toContain("A pass never answers `applied` for a reversal it did in part, and never leaves out the block of one it could not do.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("Once `fix-pass` committed the record, it prints under `reversals` one entry for each decision that stood reversed, with the decision's id as `decision`. For one whose `became` is `returned`, tell the person that the pass did not carry their reversal out, give the reason `why` holds,");
     // Each call that prints questions under `asks` has the session decide each, by one rule for them all, before it calls the chain command again (#2059 S13).
     for (const [call, role] of [['round "<file>"', "proofer"], ['fix-pass "<file>" --by <id>', "crafter"], ['comments "<file>" --by <id>', "crafter"]]) expect(flat("skills/inspection/SKILL.md")).toContain(`run \`${call}\`. The answer's \`asks\` holds each question the ${role} asked: decide each as *What you judge* says. |`);
     expect(flat("skills/inspection/SKILL.md")).toContain("- For each question a stage asks, rule by *A question is first decided from the code and the policy*, before your next call of the chain command: an answer can change the tree that call reads. A question only the person can answer, a permission, a credential, an approval, a choice of what the product should be that no document makes, or a value somebody has to be accountable for, goes to the person in the pane, and you call the chain command again once they answered. *A run under `Automation` `yes`* below says where the run takes the question's default instead.");
@@ -768,7 +785,7 @@ describe("the role bundle", () => {
     // A judgment an earlier run left uncommitted is committed and asked of no second subagent, and a person's change is the person's to commit or take back (#1941).
     expect(pane).toContain("The step `route` that prints `left` holds none of them, since it hands you no role.");
     expect(pane).toContain("Where `owed` prints `left`, the orchestrator already judged the route, as `left` names it, and the commit of that judgment was cut or refused: start no subagent, and run `route` with no file, which commits that judgment as it stands.");
-    expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is a person's: tell the person, and run `owed` again once they committed it or took it back. |");
+    expect(pane).toContain("Where the command refuses because `routing.md` holds a change no commit holds, that change is not the orchestrator's: tell the person, and run `owed` again once they committed it or took it back. |");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
     expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. The answer's `asks` holds each question the crafter asked: decide each as *What you judge* says. |");
     expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");

@@ -16,6 +16,7 @@ import { REFRESH_PROMPT } from "../src/daemon/daemon-accounts";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { accountsAfter, added, cleanups, client, daemon, handedFolder, noted, PROOFER, workItemIn } from "./accounts-cases";
+import { heldWork } from "./held-work";
 import { pause } from "./waits";
 
 afterEach(async () => {
@@ -123,7 +124,9 @@ describe("a refresh of an account's usage", () => {
 
   it("refuses with its reason, and starts nothing, a refresh while a pane or a working session runs under the account or a refresh of it runs, for an id it keeps none of, and through an adapter that declares no refresh; and starts none at the daemon's start, at a client's hello, or as the daemon's clock passes an hour with no press (scenario 15)", async () => {
     let now = 1_000_000;
-    const { adapter, started } = noted(fakeAdapter({ delayMs: 300 }));
+    // The proofer's session, and then the refresh, work until the case has read what each of them refuses.
+    const [session, refresh] = [heldWork(), heldWork()];
+    const { adapter, started } = noted(fakeAdapter({ work: (_cwd, _prompt, role) => (role === undefined ? refresh : session).work() }));
     const { d, c, url } = await daemon({ roleAdapter: adapter, now: () => now });
     await c.request({ type: "addAccount", folder: handedFolder("Work") });
     const { workItemId } = await workItemIn(c);
@@ -137,15 +140,17 @@ describe("a refresh of an account's usage", () => {
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: 'The usage of "Work" is not refreshed while something runs under it, which hands over its values itself: the Claude Code pane in "A work item".' });
     c.send({ type: "close", id: pane.id });
     await c.message("inbox", (m) => !m.sessions.some((session) => session.id === pane.id));
-    const session = await d.startRoleSession(workItemId, "Who am I?", PROOFER, 1);
+    const proofer = await d.startRoleSession(workItemId, "Who am I?", PROOFER, 1);
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: `The usage of "Work" is not refreshed while something runs under it, which hands over its values itself: the proofer's session in "A work item".` });
-    await c.message("headless", (m) => m.headless.id === session.id && m.headless.state !== "working");
+    session.ends();
+    await c.message("headless", (m) => m.headless.id === proofer.id && m.headless.state !== "working");
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "done" });
     expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "error", message: 'The usage of "Work" is being refreshed already.' });
     // A refresh runs under its account, so the account is not removed meanwhile.
     expect(await c.request({ type: "removeAccount", id: 1 })).toMatchObject({ type: "error", message: '"Work" is not removed while something runs under it: a refresh of its usage.' });
     expect(await c.request({ type: "refreshUsage", id: 9 })).toMatchObject({ type: "error", message: "Owlery keeps no such account." });
     expect(started.filter((options) => "refresh" in options)).toHaveLength(1);
+    refresh.ends();
     const plain = await daemon({ roleAdapter: fakeAdapter({ features: ["role-tools", "permission-requests", "accounts"] }) });
     expect(plain.ready).toMatchObject({ refreshesUsage: false });
     expect(await plain.c.request({ type: "refreshUsage", id: SYSTEM_DEFAULT_ID })).toMatchObject({ type: "error", message: "The fake adapter does not refresh an account's usage." });

@@ -39,7 +39,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { ChainRuns, StartRefused, StartWaits } from "../src/daemon/chain-start-refusal";
 import { unreadSays } from "../src/daemon/merge-turns";
-import { NEXT_READ_SAYS } from "../src/daemon/merge-waits";
+import { NEXT_READ_SAYS, askedNoneSays } from "../src/daemon/merge-waits";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { StageStopped, chainStoppedSays } from "../src/daemon/chain/says";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
@@ -51,12 +51,13 @@ import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
-import { PULL_REQUEST_URL, client, standing } from "./chain-run";
+import { PULL_REQUEST_URL, client, heldGit, standing } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { onOwlChain } from "./daemon-route-commit-cases";
 import { noticeStandIn } from "./notice-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -525,6 +526,48 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     expect(asked.slice(-2)).toEqual(["--match-head-commit", merged]);
   });
 
+  it("merges nothing into the branch where the person took the merge back while the bring-up tested the base's merge (#2037)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    onOwlChain(stood.made, []);
+    git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const tests = heldGit(cleanups, stood.made.base, '[ "$1" = merge-tree ]');
+    const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
+    await c.message("ready");
+    await c.until(() => (tests.waiting() ? true : undefined));
+    expect(await c.asked({ type: "changeRoute", requestId: 5, workItemId: a.id, route: { route: "inspection", destination: "pull-request" }, grounds: "I merge it myself." })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (head(a.worktree) !== at && c.workItem(a.id)?.routeOwed === null ? true : undefined));
+    const changed = head(a.worktree);
+    tests.release();
+    expect(await c.asked({ type: "readLists", requestId: 6 })).toEqual({ type: "done", requestId: 6 });
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([changed, [], null]);
+  });
+
+  it("starts no chain for the merge of the base while a change of the route waits for its commit, so none stops over it, and stores why in words that stand past that commit (#2037, #2180)", async () => {
+    const stood = await opened();
+    const { a, at, gh } = stood;
+    baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
+    lacksOne(gh, at);
+    onOwlChain(stood.made, []);
+    git(stood.made.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(stood.made.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const tests = heldGit(cleanups, stood.made.base, '[ "$1" = merge-tree ]');
+    const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, wordPassMs: 60_000 }), cleanups);
+    await c.message("ready");
+    await c.until(() => (tests.waiting() ? true : undefined));
+    signsThrough(stood.made.repo, REFUSES);
+    expect(await c.asked({ type: "changeRoute", requestId: 5, workItemId: a.id, route: { route: "whole", destination: "merge" }, grounds: "Let it be reviewed." })).toEqual({ type: "done", requestId: 5 });
+    await c.until(() => (c.workItem(a.id)?.routeOwed?.waits === "retry" ? true : undefined));
+    tests.release();
+    expect(await c.asked({ type: "readLists", requestId: 6 })).toEqual({ type: "done", requestId: 6 });
+    expect([head(a.worktree), status(a.worktree), c.workItem(a.id)?.chain ?? null]).toEqual([at, [], null]);
+    const store = JSON.parse(readFileSync(stood.file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest }[] }[] };
+    expect(store.repositories[0]!.workItems.find(({ id }) => id === a.id)?.pullRequest.held?.endsWith(` ${askedNoneSays("route")}`)).toBe(true);
+  });
+
   it("runs the broad gate at the merged head where the merge brought a path of its input, commits its run, and pushes the head that holds it, with no round and no inspection (A2)", async () => {
     // The gate passes only on a tree that holds what the base brought, so its pass says it ran at the merged head.
     const stood = await opened(`test -f ${GATE_INPUT}input.txt`);
@@ -541,11 +584,10 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     expect([pushedHead(stood), status(a.worktree)]).toEqual([pushed, []]);
   });
 
-  it("takes back a merge a hook refuses, stops the chain with the merge's sentence, leaves the branch as it stood, and tries no merge again at the same head and commit of the base until a person starts the chain (A7)", async () => {
+  it("takes back a merge whose commit the program that signs it refuses, stops the chain with the merge's sentence, leaves the branch as it stood, and tries no merge again at the same head and commit of the base until a person starts the chain (A7)", async () => {
     const stood = await opened();
     const { a, at, gh } = stood;
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-merge-commit");
-    standIn(hook, "exit 1");
+    const signsNoMore = signsThrough(stood.made.repo, REFUSES);
     baseMoved(stood.made, stood.remote, { "other.txt": "Other work\n" });
     lacksOne(gh, at);
     const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
@@ -553,8 +595,8 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says.startsWith(chainStoppedSays(`Owlery's merge of \`${STORED_BASE}\` into the branch failed: `).replace(/\.$/u, ""))).toBe(true);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), pushedHead(stood)]).toEqual([at, [], false, null]);
-    // With the hook gone, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before the hook went, and a read that started a chain would store nothing.
-    rmSync(hook);
+    // With the signing off, a merge tried again would go through: the read at the same head and commit merges nothing, and carries the tip's sentence. GitHub's word on the merge, which decides nothing here since the check passed, tells that read from the ones before that, and a read that started a chain would store nothing.
+    signsNoMore();
     gh.answer("view", viewAt(at, { mergeable: "MERGEABLE", mergeStateStatus: "BEHIND" }));
     c.send({ type: "readLists", requestId: 7 });
     const after = await c.until(() => {
@@ -803,15 +845,24 @@ describe("the turn of a base among the delegated work items that wait on its tip
     expect([w.c.workItem(w.first.id)?.pullRequest?.state, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", []]);
   });
 
-  it("frees the turn at the read that finds the holder's checks passed and holds its merge on a workflow run of its head, and merges the base into the other at that read (A12)", async () => {
+  it("keeps the turn while every check listed of the holder's merged head passed and a workflow run of that head goes on, which counts as a check that runs, and frees it once the run ended and the holder merged (#2128 A12, A14)", async () => {
     const w = await waiting("false", { "other.txt": "Other work\n" });
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
     await w.c.chain(w.first.id, "rested");
     w.gh.set("running-1");
+    const running = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.";
     w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === running ? true : undefined));
+    for (const requestId of [8, 9]) {
+      w.c.send({ type: "readLists", requestId });
+      await w.c.message("done", (m) => m.requestId === requestId);
+      expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest?.held)).toEqual([running, BEHIND]);
+    }
+    expect([w.c.workItem(w.first.id)?.pullRequest?.checks, w.merged(w.second)]).toEqual(["pending", undefined]);
+    w.gh.unset("running-1");
+    w.c.send({ type: "readLists", requestId: 10 });
     await w.c.until(() => w.merged(w.second));
-    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
-    expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.", []]);
+    expect([w.merged(w.second)?.[0], w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([w.at.second, ["merged 1"]]);
   });
 
   it("frees the turn at the read that finds the holder's routing no longer delegating the merge, and merges the base into the other at that read (A12)", async () => {

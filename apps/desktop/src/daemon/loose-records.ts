@@ -7,7 +7,9 @@
 // the send of comments (`comment-send.ts#sendRefused`) ask this module, each
 // with an ending of its own, and are refused. The daemon's start is not
 // refused over a record that Owlery's own stage or judgment left there and
-// that the chain's next run takes up again (`ownLeft`).
+// that the chain's next run takes up again (`ownLeft`), nor over the text that
+// was put back of what a cut stage's session committed, which that start names
+// no more (`cut-session-records.ts#CutSessionRecords.standsGiven`).
 //
 // The module reads the worktree, git and the run folder, and writes nothing.
 import { lstatSync } from "node:fs";
@@ -78,7 +80,7 @@ export interface LooseEnding {
 /** The ending of the daemon's start. */
 export const START_ENDING: LooseEnding = { who: "the chain", then: "start again" };
 
-/** The ending of the chain command, whose own command can have left the record: one whose commit a hook refused is made again by that command, and by no commit of the session's. */
+/** The ending of the chain command, whose own command can have left the record: one whose commit was refused is made again by that command, and by no commit of the session's. */
 export const COMMAND_ENDING: LooseEnding = { who: "the chain", then: "run this command again. Where a command of this chain wrote it and its commit was refused, run that command again instead" };
 
 /** The ending of the send of comments. */

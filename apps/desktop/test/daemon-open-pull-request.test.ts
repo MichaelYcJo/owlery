@@ -12,7 +12,7 @@
 // case starts a pane: the press refused while a pane's stage stands is in
 // `daemon-open-pull-request-pane.test.ts`. No case starts an agent, and
 // nothing reaches GitHub.
-import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -30,7 +30,7 @@ import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, head, write } fr
 import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
 import { branchOf, git, writeStore } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { baseNames } from "./test-runner-merge-cases";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -723,14 +723,13 @@ describe("a press while the branch's new name waits for its commit (#1959)", () 
   const LAPSES = "that commit lapses the cleared inspection, so the pull request opens after a new inspection.";
   const subject = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
 
-  /** Renames the world's work item with its branch while a hook refuses every commit, waits until the lists say the name waits, and gives the act that takes the hook out. The daemon's own next try is a minute away. */
+  /** Renames the world's work item with its branch while the program that signs commits refuses every one, waits until the lists say the name waits, and gives the act that turns the signing off. The daemon's own next try is a minute away. */
   async function waiting(stood: Stood): Promise<() => void> {
     const { id } = stood.workItems[0]!;
-    const hook = join(stood.made.repo, ".git", "hooks", "pre-commit");
-    standIn(hook, "echo 'the hook says no.' >&2\nexit 1");
+    const signsNoMore = signsThrough(stood.made.repo, REFUSES);
     expect(await stood.c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
     await stood.c.until(() => (stood.c.workItem(id)?.wordOwed?.waits === "retry" ? true : undefined));
-    return () => rmSync(hook);
+    return signsNoMore;
   }
 
   it("is refused at a cleared head with nothing pushed and no call of gh, commits the name at once, which lapses the inspection, and a new inspection then opens the pull request at the new head (P1, H4)", async () => {
@@ -750,7 +749,7 @@ describe("a press while the branch's new name waits for its commit (#1959)", () 
     expect(git(stood.remote, "show", `${NEW}:${ROUTING}`)).toContain(`| Branch | ${NEW} |`);
   });
 
-  it("is refused at each press while the hook still refuses the name, and leaves the inspection cleared and the lists saying why the name waits (P2)", async () => {
+  it("is refused at each press while the signing program still refuses the name, and leaves the inspection cleared and the lists saying why the name waits (P2)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     const { id, worktree } = stood.workItems[0]!;
     const branch = branchOf(stood.workItems[0]!);
@@ -760,7 +759,7 @@ describe("a press while the branch's new name waits for its commit (#1959)", () 
     // A further act of the worktree's turn ends after the try the press asked for.
     await stood.d["wordCommits"].get(worktree);
     expect([head(worktree), stood.gh.calls(), branchesOf(stood.remote)]).toEqual([at, [], []]);
-    expect(stood.c.workItem(id)).toMatchObject({ wordOwed: { waits: "retry", why: "the hook says no", of: "branch" }, inspection: { state: "cleared" } });
+    expect(stood.c.workItem(id)).toMatchObject({ wordOwed: { waits: "retry", why: SIGNER_REFUSES, of: "branch" }, inspection: { state: "cleared" } });
   });
 
   it("is refused on a hotfix branch with no cleared inspection, and a second press, once the name is committed, opens the pull request at that commit (P3)", async () => {

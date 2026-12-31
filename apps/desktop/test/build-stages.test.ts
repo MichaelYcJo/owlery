@@ -9,12 +9,14 @@
 // function on a repository of its own or a copy of a world. The daemon's own
 // build stage stands in `chain-build.test.ts`, and its rounds and fix passes
 // in `chain-judgments.test.ts`.
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChainBase } from "../src/daemon/chain/standing";
 import { ChainStop } from "../src/daemon/chain/says";
 import type { Standing } from "../src/daemon/chain/step";
+import { changedFactsLine } from "../src/daemon/chain/changed-facts";
 import { ROUTE_CHANGE_SUBJECT } from "../src/daemon/chain/record-names";
 import { changedInView, routingText } from "../src/daemon/chain/routing";
 import { standingOf } from "../src/daemon/chain/standing";
@@ -22,15 +24,14 @@ import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { framerAnswersWritten } from "../src/daemon/frame-answers";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
-import { type NewStageQuestion, withAnswer, withAnsweredQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
+import { type NewStageQuestion, readDecisionRecord, withAnswer, withAnsweredQuestion, withDecision, withNoBatch, withReversal, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closedRecord, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, reversalBlock, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
-import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
-import { runListing } from "../src/daemon/gate";
+import { buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
 import { ROWS_HOLD_UNTIL } from "../src/daemon/memo-hold";
 import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
@@ -54,8 +55,6 @@ const NOTHING: Standing = { rounds: [], openQuestion: false, unruledQuestions: [
 
 /** The base a chain reads a branch against, as a commit, the way the daemon reads a work item's base commit. */
 const baseAt = (commit: string): ChainBase => ({ named: commit, commit, reads: commit, branch: null });
-/** A runner of the listing for a stage whose records root names no listing: a call of it fails the case. */
-const NO_LISTING: Lists = () => Promise.reject(new Error("the stage ran a listing its records root names none of"));
 
 describe("the build stage (#54)", () => {
   /**
@@ -87,7 +86,7 @@ describe("the build stage (#54)", () => {
     const { a, place, given, step, base, part } = await codedBeforeItsRecord();
     // The next stage of the phase reads the standing at the head the first stage left.
     const next: Standing = { ...given, head: part };
-    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
+    expect((await buildStage(place, next, step, baseAt(base))).shown).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
     write(a.worktree, phaseRecord(1), FOUND);
     await recordBuild(place, next, step, { answer: "The phase's record is written.", builtBy: "s-2" });
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject)).toEqual(["chore: record the frame of the work item", "feat: build part 1", "chore: record phase 1 of the build"]);
@@ -104,7 +103,7 @@ describe("the build stage (#54)", () => {
     const asked = [ask("Which greeting?", 1), ask("Which end?", 1), ask("Which file?", 2), ask("Which page?", 1), ask("Which flag?", 1), ask("Which key?", 1)].reduce(withStageQuestion, "");
     write(a.worktree, `${DIRECTORY}/decisions.md`, answers(withStepTaken(leaves(leaves(withReversal(rules(rules(rules(asked, 1, "Hello."), 2, "A full stop."), 3, "The kept one."), 8, "End it with a mark."), 5, "Read the flag's page."), 6, "Read the key's page."), 11)));
     const next: Standing = { ...given, head: commitAll(a.worktree, "chore: record the orchestrator's judgment during the build of phase 1") };
-    const { shown } = await buildStage(place, next, step, baseAt(base), NO_LISTING);
+    const { shown } = await buildStage(place, next, step, baseAt(base));
     expect(shown.split("\n").filter((line) => line.includes(" Ruled in "))).toEqual(['- "Which greeting?" Ruled in decision 7, "Hello."', '- "Which end?" Ruled in decision 8, "A full stop.", which the person reversed: "End it with a mark."', '- "Which flag?" Ruled in step 10, left for the person, "Read the flag\'s page."', '- "Which key?" Ruled in step 11, which the person has taken, "Read the key\'s page."', '- "Which tone?" Ruled in question 13, which the person answered: "A warm one."']);
     // The words another phase asked are no repeat, and the phase's own are.
     const asks = (words: string) => recordBuild({ ...place, left: (text) => text }, next, step, { answer: askBlock({ asks: words, grounds: "None." }), builtBy: "s-2" });
@@ -131,7 +130,7 @@ describe("the build stage (#54)", () => {
     const [answer, reversed, taken] = [withAnswer(record, 1, "release"), withReversal(record, 2, "Greet in Korean."), withStepTaken(record, 3)];
     const row = framerAnswersWritten(rows, record, answer, "2026-12-01").text;
     const refused = (path: string): ChainStop => new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${path}`);
-    const prompt = () => buildStage(place, next, step, baseAt(base), NO_LISTING);
+    const prompt = () => buildStage(place, next, step, baseAt(base));
     const recorded = () => recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-2" });
     write(a.worktree, phaseRecord(1), FOUND);
     // A change beside the word, a session's decision, is refused whichever word stands with it, and so is a change of the questions the answer does not make.
@@ -170,7 +169,7 @@ describe("the build stage (#54)", () => {
     git(a.worktree, "commit", "--quiet", "-m", ROUTE_CHANGE_SUBJECT);
     const routed = head(a.worktree);
     const next: Standing = { ...given, head: routed };
-    const prompt = (await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown;
+    const prompt = (await buildStage(place, next, step, baseAt(base))).shown;
     expect(prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
     expect(prompt).not.toContain(ROUTE_CHANGE_SUBJECT);
     write(a.worktree, phaseRecord(1), FOUND);
@@ -213,15 +212,15 @@ describe("the build stage (#54)", () => {
     const asked = `I cannot build past one question.\n\n${askBlock({ asks: "Which greeting?", grounds: "The frame names none." })}`;
     // The stage's prompt is refused before any session where a change no commit holds touches a record the build does not write, as the record's commit would be.
     write(worktree, `${DIRECTORY}/routing.md`, "# Rewritten\n");
-    await expect(buildStage(place, given, step, baseAt(base), NO_LISTING)).rejects.toThrow(new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${DIRECTORY}/routing.md`));
+    await expect(buildStage(place, given, step, baseAt(base))).rejects.toThrow(new ChainStop(`the worktree holds a change no commit holds to a record the build does not write, at ${DIRECTORY}/routing.md`));
     git(worktree, "checkout", "--quiet", "--", ".");
-    // A records root that names no listing has none run, and the prompt says so (S5 of #472).
-    const first = (await buildStage(place, given, step, baseAt(base), NO_LISTING)).shown;
+    // A records root that names no listing has the prompt say so (S5 of #472, S14 of #314).
+    const first = (await buildStage(place, given, step, baseAt(base))).shown;
     expect(first).toContain(`- The phase starts after: \`${base}\`\n`);
     expect(first).toContain("\nNo command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.\n");
     // A Status cell that names a commit the branch's line does not follow with that phase's record commit stops the build before any session, since the phase after it has no start to be read from.
     const closedByHand: Standing = { ...given, phases: [{ phase: 1, open: false, commit: at.slice(0, 8) }, { phase: 2, open: true, commit: null }] };
-    await expect(buildStage(place, closedByHand, { ...step, phase: 2, last: true }, baseAt(base), NO_LISTING)).rejects.toThrow(new ChainStop(`the Status cell of phase 1 in ${DIRECTORY}/frame/plan.md names \`${at.slice(0, 8)}\`, and the branch's line holds no \`chore: record phase 1 of the build\` right after it`));
+    await expect(buildStage(place, closedByHand, { ...step, phase: 2, last: true }, baseAt(base))).rejects.toThrow(new ChainStop(`the Status cell of phase 1 in ${DIRECTORY}/frame/plan.md names \`${at.slice(0, 8)}\`, and the branch's line holds no \`chore: record phase 1 of the build\` right after it`));
     // A question with no phase record is given back once the records are checked: the phase is owed again after the ruling.
     expect(await refusal(asked, null)).toBe("committed, asking 1");
     expect(head(worktree)).toBe(at);
@@ -235,7 +234,7 @@ describe("the build stage (#54)", () => {
     git(worktree, "add", "--", "src/own.ts");
     git(worktree, "commit", "--quiet", "-m", "chore: record the person's answers");
     const own = head(worktree);
-    expect((await buildStage(place, { ...given, head: own }, step, baseAt(base), NO_LISTING)).shown).toContain(`\n- \`${own.slice(0, 8)}\` chore: record the person's answers\n`);
+    expect((await buildStage(place, { ...given, head: own }, step, baseAt(base))).shown).toContain(`\n- \`${own.slice(0, 8)}\` chore: record the person's answers\n`);
     git(worktree, "reset", "--quiet", "--hard", at);
     // A stage that commits its code and a change to the plan is refused for that commit, though the plan's newest commit is then its own (round 1, finding 2, as the fold after its fix pass settles it).
     write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", "", ""]));
@@ -284,7 +283,7 @@ describe("the build stage (#54)", () => {
     commitAll(worktree, "chore: skip the rounds");
     write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main"));
     const later: Standing = { ...given, head: commitAll(worktree, FAILED_STAGE_SUBJECT) };
-    const { shown } = await buildStage(place, later, step, baseAt(base), NO_LISTING);
+    const { shown } = await buildStage(place, later, step, baseAt(base));
     expect([shown.includes("chore: skip the rounds"), shown.includes(FAILED_STAGE_SUBJECT)]).toEqual([true, false]);
     write(worktree, phaseRecord(1), FOUND);
     expect(await recordBuild({ ...place, back: () => [] }, later, step, { answer: "The phase is built.", builtBy: "s-2" })).toEqual({ asks: [] });
@@ -296,7 +295,7 @@ describe("the build stage (#54)", () => {
     write(worktree, `${DIRECTORY}/frame/plan.md`, planOf(["", ""]));
     write(worktree, `${DIRECTORY}/decisions.md`, withNoBatch("", "What the stage changed was put back."));
     const back: Standing = { ...given, head: commitAll(worktree, FAILED_STAGE_SUBJECT) };
-    expect((await buildStage(place, back, step, baseAt(base), NO_LISTING)).shown).toContain("feat: build the part");
+    expect((await buildStage(place, back, step, baseAt(base))).shown).toContain("feat: build the part");
     write(worktree, phaseRecord(1), FOUND);
     expect(await recordBuild(place, back, step, { answer: "The phase is built.", builtBy: "s-2" })).toEqual({ asks: [] });
     git(worktree, "reset", "--quiet", "--hard", before);
@@ -305,7 +304,7 @@ describe("the build stage (#54)", () => {
     plans(["", "", ""], "chore: record the frame of the work item");
     plans([""], "feat: plan one part");
     const again: Standing = { ...given, head: plans(["", "", ""], FAILED_STAGE_SUBJECT) };
-    const said = (await buildStage(place, again, step, baseAt(base), NO_LISTING)).shown;
+    const said = (await buildStage(place, again, step, baseAt(base))).shown;
     expect([said.includes("feat: build the part"), said.includes("feat: plan one part")]).toEqual([false, true]);
     git(worktree, "reset", "--quiet", "--hard", before);
     // No refusal committed anything, and the record of phase 1 stands uncommitted.
@@ -404,26 +403,26 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
   it("names in a fix pass's prompt each heavy command's input that a merge of the base changed since phase 2's record, what no path of it changed where no merge followed, and every path outside the directory as the input of a command whose pathspec git refuses, with git's words, each entry no command takes, and the paths a merge of the base brought to a branch with no record of a building stage, read from where the branch left its base (S1, S2 and S6)", async () => {
     const { place, commits } = twoPhases({ "Heavy commands": { screenshots: "pnpm run screenshots", "test:app": "pnpm run test:app", install: "pnpm install" }, "Check inputs": { "Broad gate": ["src/"], screenshots: ["src/renderer/"], "test:app": [":(bogus)src/"], install: "src/", lint: ["src/"] } });
     const at = (commit: string): Standing => ({ ...NOTHING, head: commit, base: "main" });
-    const merged = (await fixPassStage(place, at(commits.merge), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;
+    const merged = (await fixPassStage(place, at(commits.merge), FIX_PASS, MAIN)).prompt.shown;
     expect(merged).toContain(`\nHeavy runs since \`${commits.phase2.slice(0, 8)}\`, where the build of phase 2 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
     expect(merged).toMatch(/\n- `test:app` \(`pnpm run test:app`\), whose input is every path outside the work item's directory, since git refuses a pathspec of `test:app` of `Check inputs` \([^\n]*bogus[^\n]*\): its input changed in `src\/renderer\/view\.ts`\. /u);
     // An entry that holds no list of pathspecs takes every path outside the directory too, so it costs a run and skips none.
     expect(merged).toContain("\n- `install` (`pnpm install`), whose input is every path outside the work item's directory, since `install` of `Check inputs` holds no list of git pathspecs, each a text that is not white space alone: its input changed in `src/renderer/view.ts`. ");
     expect(merged).toContain("\n- `lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths.\nRun each command whose input changed");
-    const unmerged = (await fixPassStage(place, at(commits.phase2), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;
+    const unmerged = (await fixPassStage(place, at(commits.phase2), FIX_PASS, MAIN)).prompt.shown;
     expect(unmerged).toContain("\n- `screenshots` (`pnpm run screenshots`), whose input is `src/renderer/`: no path of its input changed.");
     expect(unmerged).toContain(", and each one whose input your own change touches,");
     // A branch with no record of a building stage that merged its base names the paths that merge brought, read from where it left its base.
-    const pane = (await fixPassStage(place, at(paneMerged(place.worktree, commits.routing)), FIX_PASS, MAIN, NO_LISTING)).prompt.shown;
+    const pane = (await fixPassStage(place, at(paneMerged(place.worktree, commits.routing)), FIX_PASS, MAIN)).prompt.shown;
     expect(pane).toContain(`\nHeavy runs since \`${commits.base.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. `);
   });
 
-  it("runs the command of `Tests reading paths` once in the worktree over the paths changed outside the directory since the newest stage's end, each one word, names each file it prints that the worktree holds, runs nothing where no such path changed, says how it failed where it exits with another code than 0, and names the shots the work item commits in its folder named as the command (S3 and S5)", async () => {
+  it("runs no command of `Tests reading paths` and gives the session the line that runs it, with the paths changed outside the directory since the newest stage's end: the line gives the command each of them and each path of the session's own commits as one word, writes what it prints to the scratch folder and ends with another code than 0 where git or the command fails (S13 and S14 of #314); and names the shots the work item commits in its folder named as the command (S3 and S5); and the last phase's prompt names the search for each fact the work item changed from where the branch left its base (S5 of #1469)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const worktree = made.repo;
-    // The stand-in writes each argument it was given on a line of its own, and prints a path the worktree holds twice and one it does not.
-    const lister = standIn(join(made.base, "lists"), 'printf \'%s\\n\' "$@" >> "$0.args"\nif [ -f "$0.fail" ]; then echo "no graph here" >&2; exit 3; fi\nprintf \'src/part.ts\\nsrc/gone.ts\\nsrc/part.ts\\n\'');
+    // The stand-in writes each argument it was given on a line of its own, and prints one path.
+    const lister = standIn(join(made.base, "lists"), 'printf \'%s\\n\' "$@" > "$0.args"\nif [ -f "$0.fail" ]; then echo "no graph here" >&2; exit 3; fi\nprintf \'test/part.test.ts\\n\'');
     write(worktree, CONFIG, `${JSON.stringify({ "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["src/renderer/"] }, "Tests reading paths": shellQuote(lister), "Fast checks": "node checks.mjs" })}\n`);
     const base = commitAll(worktree, "chore: hold the records root's config");
     git(worktree, "checkout", "--quiet", "-b", "work");
@@ -437,30 +436,47 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     for (const shot of shots) write(worktree, shot, "png");
     const recorded = commitAll(worktree, "chore: record phase 1 of the build");
     const place = { worktree, branch: "work", directory: join(worktree, DIRECTORY) };
-    const lists: Lists = (command, paths, cwd) => runListing({ command, paths, cwd, env: { PATH: process.env.PATH ?? "" } });
     const at = (commit: string): Standing => ({ ...NOTHING, head: commit, base, implementation: "crafter", phases: [{ phase: 1, open: false, commit: code.slice(0, 8) }, { phase: 2, open: true, commit: null }] });
     const step = { is: "build" as const, phase: 2, of: 2, last: true };
     const args = `${lister}.args`;
 
-    // Nothing changed outside the directory since phase 1's record: the listing is not run.
-    const still = (await buildStage(place, at(recorded), step, baseAt(base), lists)).shown;
+    // Nothing changed outside the directory since phase 1's record.
+    const still = (await buildStage(place, at(recorded), step, baseAt(base))).shown;
     expect(still).toContain(`\nHeavy runs since \`${recorded.slice(0, 8)}\`, where the build of phase 1 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: no path of its input changed. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
-    expect(still).toContain("\nNo path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with ");
-    expect(existsSync(args)).toBe(false);
+    expect(still).toContain(", lists them, and you run it. Since then and before this stage, no path outside the work item's directory changed. Once your last commit stands, ");
+    // The last phase's search covers phase 1's commits too: it starts where the branch left the base, and the phase at phase 1's commit (S5 of #1469).
+    expect(still).toContain(`\n- The phase starts after: \`${code.slice(0, 8)}\`\n`);
+    expect(still).toContain(`\n\n${changedFactsLine(base)}\n\n`);
     // The command of `Fast checks` is read at the head and named last (S1 of #1796).
     expect(still).toContain("\nRun `node checks.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree ");
 
     write(worktree, "src/renderer/view.ts", "export {};\n");
     write(worktree, "src/my part.ts", "export {};\n");
     const drawn = commitAll(worktree, "feat: draw the view");
-    const listed = (await buildStage(place, at(drawn), step, baseAt(base), lists)).shown;
-    expect(readFileSync(args, "utf8")).toBe("src/my part.ts\nsrc/renderer/view.ts\n");
-    expect(listed).toContain(`\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
-    expect(listed).toContain(`\nThe test files that read the paths changed outside the work item's directory since then, as \`${shellQuote(lister)}\` lists them: \`src/part.ts\`. List the paths your own change touches with the same command before you hand back.\n`);
+    const { shown } = await buildStage(place, at(drawn), step, baseAt(base));
+    expect(shown).toContain(`\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: its input changed in \`src/renderer/view.ts\`. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
+    expect(shown).toContain(`: \`${shellQuote(lister)}\`, the command \`Tests reading paths\` of \`${CONFIG}\` names, lists them, and you run it. Since then and before this stage, these paths outside the work item's directory changed: \`src/my part.ts\`, \`src/renderer/view.ts\`. `);
+    // The command is a line the head holds, which an earlier stage can have written, so neither prompt started it.
+    expect(existsSync(args)).toBe(false);
 
+    // The line as the session runs it, once its own commits stand: a file whose name a shell would read, a moved file by both of its paths, and a record of the work item, which is no path of the listing's.
+    write(worktree, "src/it's $HOME;x.ts", "export {};\n");
+    renameSync(join(worktree, "src/part.ts"), join(worktree, "src/moved.ts"));
+    write(worktree, phaseRecord(2), "# Phase 2\n");
+    commitAll(worktree, "feat: build part 2");
+    const scratch = join(made.base, "scratch folder");
+    mkdirSync(scratch);
+    const line = (/\n```sh\n(.*)\n```\n/u.exec(shown)?.[1] ?? "").replaceAll("<scratch>", scratch);
+    const ran = (text: string): string => execFileSync("/bin/sh", ["-c", text], { cwd: worktree, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    expect(ran(line)).toBe("0");
+    expect(readFileSync(args, "utf8").split("\n").filter(Boolean).sort()).toEqual(["src/it's $HOME;x.ts", "src/moved.ts", "src/my part.ts", "src/part.ts", "src/renderer/view.ts"]);
+    expect(readFileSync(join(scratch, "test-files.txt"), "utf8")).toBe("test/part.test.ts\n");
+    // A command that fails ends the line with another code, and so does a git that cannot name the paths, which starts no command.
     writeFileSync(`${lister}.fail`, "");
-    const failed = (await buildStage(place, at(drawn), step, baseAt(base), lists)).shown;
-    expect(failed).toContain(`\nThe command \`${shellQuote(lister)}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file.`);
+    expect(ran(line)).not.toBe("0");
+    rmSync(args);
+    expect(ran(line.replace(recorded, "0".repeat(40)))).not.toBe("0");
+    expect(existsSync(args)).toBe(false);
   });
 });
 
@@ -485,7 +501,7 @@ describe("the fix pass's record (#54)", () => {
       write(repo, MEMO, READING_MEMO);
       // A shot of the work item's `screenshots/` folder the pass took again is committed with it (#1281).
       write(repo, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n");
-      await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
+      await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by, second: false });
       expect(commitsAfterMain(repo).at(-1), by).toEqual({ subject: "chore: record the fix pass of round 1", body, paths: [`${DIRECTORY}/gaps.md`, `${DIRECTORY}/screenshots/view-dark.png`, `${DIRECTORY}/trail/rounds/round-1.md`] });
       expect(status(repo), by).toEqual([]);
     }
@@ -496,6 +512,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group. */
   const reviewedWork = world(() => commandWorld());
   const RECORD = `${DIRECTORY}/trail/rounds/round-1.md`;
+  const DECISIONS = `${DIRECTORY}/decisions.md`;
   const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
   const WHY = "Why it matters: finding 1 leaves a sentence with no end.\n";
   const REWRITTEN = "- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.";
@@ -526,9 +543,38 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   /** Records a fix pass whose answer is `answer`, on a standing read at `read` where one is given, and at the worktree's head otherwise. */
   const pass = async (place: Place, answer: string, read?: Awaited<ReturnType<typeof owed>>) => {
     const { standing, step } = read ?? (await owed(place));
-    return recordFixPass(place, standing, step, { committed: await fixPassCommitted(place, standing, step), answer, builtBy: null });
+    return recordFixPass(place, standing, step, { committed: await fixPassCommitted(place, standing, step), answer, builtBy: null, second: false });
   };
   const lastSubject = (repo: string): string | undefined => commitsAfterMain(repo).at(-1)?.subject;
+
+  /** The work item of `reviewed` with two decisions the person reversed, and a pass that left two commits, the first of which closes the round's finding. */
+  const reversed = async () => {
+    const decided = (text: string, says: string): string => withDecision(text, { kind: "default", decided: says, grounds: "The code names none." });
+    const stood = withReversal(withReversal(decided(decided("", "Leave the commits unsigned."), "Start from main."), 1, "Sign them with my key."), 2, "Start from the release.");
+    const { repo, target, place } = await reviewed();
+    write(repo, DECISIONS, stood);
+    const before = commitAll(repo, "chore: record the person's word");
+    const fix = commitFix(repo);
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "fix: a later commit of the pass");
+    return { repo, target, place, stood, before, fix, said: `${closesBlock(1, `fixed ${fix}`)}\n${reversalBlock(1, "returned", "This session holds no key of yours.")}` };
+  };
+
+  it("commits nothing of a pass whose block on a reversal does not hold, and leaves the decision as the person did (#2048 S5)", async () => {
+    const { repo, place, stood, said } = await reversed();
+    await expect(pass(place, `${said}\n${reversalBlock(3, "applied 0000000")}`)).rejects.toThrow("its answer says what became of a reversal of decision 3, and the pass got none of that decision");
+    expect([commitsAfterMain(repo).at(-1)?.subject, git(repo, "show", `HEAD:${DECISIONS}`), status(repo)]).toEqual(["fix: a later commit of the pass", stood, []]);
+  });
+
+  it("commits what the answer says became of a reversal with the round record, and the step beside one not carried out in the same commit (#2048 S1, S2)", async () => {
+    const { repo, target, place, before, fix, said } = await reversed();
+    await pass(place, `${said}\n${reversalBlock(2, `applied ${fix.slice(0, 7)}`)}`);
+    expect(commitsAfterMain(repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [DECISIONS, RECORD] });
+    const held = readDecisionRecord(git(repo, "show", `HEAD:${DECISIONS}`));
+    // The commit the pass named, which is neither the head it left nor the round's target.
+    expect(held.decisions.map(({ state }) => state)).toEqual([{ is: "returned", message: "Sign them with my key.", why: "This session holds no key of yours." }, { is: "applied", message: "Start from the release.", commit: fix }]);
+    expect(held.steps.map(({ grounds, by, state }) => [grounds, by, state])).toEqual([["On the reversal of decision 1: This session holds no key of yours.", "owlery", "left"]]);
+    expect([status(repo), [target, before].includes(fix)]).toEqual([[], false]);
+  });
 
   it("writes no round record where the worktree's head moved during the round, and where the round left a change outside the work item's directory", async () => {
     for (const leave of [(repo: string) => void commitFix(repo), (repo: string) => write(repo, "notes.txt", "notes\n")]) {
@@ -615,7 +661,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
       const cut = leave(on.repo);
       const read = await owed(on.place);
       expect(read.step, name).toMatchObject({ round: 1, open: [1] });
-      const { prompt } = await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING);
+      const { prompt } = await fixPassStage(on.place, read.standing, read.step, baseAt(on.main));
       expect(prompt.shown, name).toContain(`\n${REWRITTEN}\n`);
       expect(prompt.shown, name).not.toContain("These paths held a change no commit holds");
       expect([readFileSync(join(on.repo, RECORD), "utf8"), status(on.repo)], name).toEqual([committed, []]);
@@ -629,7 +675,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     // A worktree that holds the record as committed is written nothing, and its prompt says nothing of it.
     const kept = await reviewed();
     const read = await owed(kept.place);
-    expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main), NO_LISTING)).prompt.shown).not.toContain(REWRITTEN);
+    expect((await fixPassStage(kept.place, read.standing, read.step, baseAt(kept.main))).prompt.shown).not.toContain(REWRITTEN);
   });
 
   it("gives a later part's fix pass the findings at a chain's second finding where only the part before it was settled (#2010)", async () => {
@@ -642,7 +688,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const shown = async (): Promise<string> => {
       const read = await owed(on.place);
       expect(read.step).toMatchObject({ round: 2, open: [1] });
-      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main))).prompt.shown;
     };
     expect(await shown()).not.toContain("second finding");
     // The base comes to hold round 1, as the merge of the part before leaves it.
@@ -662,7 +708,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const shown = async (): Promise<string> => {
       const read = await owed(on.place);
       expect(read.step).toMatchObject({ round: 2, open: [1] });
-      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown;
+      return (await fixPassStage(on.place, read.standing, read.step, baseAt(on.main))).prompt.shown;
     };
     expect(await shown()).toContain("\n- The open findings at a chain's second finding,");
     const settled = [{ finding: 1, settles: "fix" as const, grounds: "The code shows where the stop goes." }];
@@ -679,7 +725,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const fix = commitFix(on.repo);
     write(on.repo, MEMO, OLD_FORM_MEMO);
     const read = await owed(on.place);
-    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
+    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main))).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
     await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`${OLD_FORM_STOPS}; the round record at ${RECORD} stands as committed again, and the pass hands back its closes again`);
     expect([lastSubject(on.repo), status(on.repo)]).toEqual(["fix: end the greeting", [` M ${MEMO}`]]);
     // A commit of the pass's own that removes the memo: the head read after the pass holds none, and the round's target does.
@@ -688,12 +734,12 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const removed = `the closing memo ${MEMO} was removed: the branch held it at ${on.target.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
     // The prompt `owed` hands after that commit reads the memo where the pass's record commit reads it, at the round's target too.
     const after = await owed(on.place);
-    expect((await fixPassStage(on.place, after.standing, after.step, baseAt(on.main), NO_LISTING)).prompt.shown).toContain(memoSaid(removed));
+    expect((await fixPassStage(on.place, after.standing, after.step, baseAt(on.main))).prompt.shown).toContain(memoSaid(removed));
     await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`${removed}. ${MEMO_HOLDS}`);
     expect(lastSubject(on.repo)).toBe("chore: drop the closing memo");
     write(on.repo, MEMO, READING_MEMO);
     const mended = await owed(on.place);
-    expect((await fixPassStage(on.place, mended.standing, mended.step, baseAt(on.main), NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    expect((await fixPassStage(on.place, mended.standing, mended.step, baseAt(on.main))).prompt.shown).not.toContain("Owlery would not commit this stage's record");
     await pass(on.place, closesBlock(1, `fixed ${fix}`), mended);
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [MEMO, RECORD] });
   });
@@ -703,7 +749,7 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     write(on.repo, MEMO, memoOf(FREE_CLOSE, { answerer: "before the inspection" }));
     commitAll(on.repo, "docs: close a row in free text");
     const read = await owed(on.place);
-    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main))).prompt.shown).not.toContain("Owlery would not commit this stage's record");
     const fix = commitFix(on.repo);
     write(on.repo, MEMO, memoOf(FREE_CLOSE, { answerer: "before the inspection", closure: "seen on screen" }));
     commitAll(on.repo, "docs: close the other row");
@@ -770,15 +816,15 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
 
   it("stops a phase whose closing memo holds an open row that says no kind, one whose phase the plan does not hold, or a row the stage closed in free text, committing nothing, names the row in the next stage's prompt, and commits the phase once the rows are spelt, with a row closed in free text before the stage as it stood (S1 to S5 of #1792)", async () => {
     const { worktree, place, standing, step, base, code } = built(memoOf(FREE_CLOSE, { answerer: "the orchestrator" }, { answerer: "before the inspection" }));
-    expect((await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown).toContain("row 2 at line 13 is open, and its `answerer:` line opens with no kind of open row. In that form");
+    expect((await buildStage(place, standing, step, baseAt(base))).shown).toContain("row 2 at line 13 is open, and its `answerer:` line opens with no kind of open row. In that form");
     write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 2" }, { answerer: "before the inspection", closure: "seen on screen" }));
     const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "a later part", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
     await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${held}. Owlery commits the stage's record only once ${ROWS_HOLD_UNTIL}`));
     expect([head(worktree), readFileSync(join(worktree, PLAN), "utf8")]).toEqual([code, planOf([""])]);
     const next: Standing = { ...standing, head: code };
-    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(held, ROWS_HOLD_UNTIL));
+    expect((await buildStage(place, next, step, baseAt(base))).shown).toContain(memoSaid(held, ROWS_HOLD_UNTIL));
     write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 1: the settle" }, { answerer: "before the inspection", closure: `ran \`make\` at \`${code.slice(0, 7)}\`: it passed` }));
-    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).not.toContain("Owlery would not commit this stage's record");
+    expect((await buildStage(place, next, step, baseAt(base))).shown).not.toContain("Owlery would not commit this stage's record");
     await recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" });
     expect(newest(worktree)).toEqual(["chore: record phase 1 of the build", PLAN, MEMO, phaseRecord(1)]);
   });
@@ -806,7 +852,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const dropped = head(worktree);
     const next: Standing = { ...standing, head: dropped };
     const removed = `the closing memo ${MEMO} was removed: the branch held it at ${code.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
-    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(removed));
+    expect((await buildStage(place, next, step, baseAt(base))).shown).toContain(memoSaid(removed));
     await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}`));
     expect([head(worktree), status(worktree)]).toEqual([dropped, [`?? ${phaseRecord(1)}`]]);
   });
@@ -821,7 +867,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     git(worktree, "commit", "--quiet", "-m", "docs: correct the plan");
     const next: Standing = { ...standing, head: head(worktree) };
     const removed = `the closing memo ${MEMO} was removed: the branch held it at ${code.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
-    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(removed));
+    expect((await buildStage(place, next, step, baseAt(base))).shown).toContain(memoSaid(removed));
     write(worktree, "src/more.ts", "export {};\n");
     git(worktree, "add", "--", "src/more.ts");
     git(worktree, "commit", "--quiet", "-m", "feat: build more of the part");
@@ -852,7 +898,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     git(never.worktree, "branch", BASE, never.base);
     const tip = moveBase(never.worktree, MEMO, READING_MEMO);
     const onName: Standing = { ...never.standing, base: BASE };
-    expect((await buildStage(never.place, onName, never.step, named(tip), NO_LISTING)).shown).not.toContain("Owlery would not commit this stage's record");
+    expect((await buildStage(never.place, onName, never.step, named(tip))).shown).not.toContain("Owlery would not commit this stage's record");
     await recordBuild(never.place, onName, never.step, { answer: "The phase is built.", builtBy: "s-1" });
     expect(newest(never.worktree)).toEqual(["chore: record phase 1 of the build", PLAN, phaseRecord(1)]);
     // A2: the branch held the memo and removed it by a commit, while the base's tip takes the same memo.
@@ -863,7 +909,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const dropped = head(removed.worktree);
     const held = moveBase(removed.worktree, MEMO, READING_MEMO);
     const next: Standing = { ...removed.standing, base: BASE, head: dropped };
-    expect((await buildStage(removed.place, next, removed.step, named(held), NO_LISTING)).shown).toContain(memoSaid(removedAt(removed.code)));
+    expect((await buildStage(removed.place, next, removed.step, named(held))).shown).toContain(memoSaid(removedAt(removed.code)));
     await expect(recordBuild(removed.place, next, removed.step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removedAt(removed.code)}. ${MEMO_HOLDS}`));
     expect([head(removed.worktree), status(removed.worktree)]).toEqual([dropped, [`?? ${phaseRecord(1)}`]]);
     // A3: the branch removed its memo, then merged the base that another work item moved.
@@ -874,7 +920,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const moved = moveBase(merged.worktree, "src/other.ts", "export const other = 1;\n");
     git(merged.worktree, "merge", "--quiet", "--no-ff", "--no-edit", BASE);
     const after: Standing = { ...merged.standing, base: BASE, head: head(merged.worktree) };
-    expect((await buildStage(merged.place, after, merged.step, named(moved), NO_LISTING)).shown).toContain(memoSaid(removedAt(merged.code)));
+    expect((await buildStage(merged.place, after, merged.step, named(moved))).shown).toContain(memoSaid(removedAt(merged.code)));
     await expect(recordBuild(merged.place, after, merged.step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removedAt(merged.code)}. ${MEMO_HOLDS}`));
   });
 
@@ -892,14 +938,14 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
     const standing: Standing = { ...NOTHING, head: at, base: BASE, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }] };
     const step = { is: "build" as const, phase: 1, of: 1, last: true };
-    expect((await buildStage(place, standing, step, named(moved), NO_LISTING)).shown).toContain(`\n- The phase starts after: \`${shared}\`\n`);
+    expect((await buildStage(place, standing, step, named(moved))).shown).toContain(`\n- The phase starts after: \`${shared}\`\n`);
     await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`the phase holds no commit of the build after ${shared.slice(0, 7)}, where it starts`));
     expect([head(worktree), status(worktree)]).toEqual([at, [`?? ${phaseRecord(1)}`]]);
   });
 
   it("names in a build's prompt why the memo would stop the phase's record commit, and holds no such line where the memo reads or none stands (A5)", async () => {
     const { worktree, place, standing, step, base } = built();
-    const prompt = async (): Promise<string> => (await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown;
+    const prompt = async (): Promise<string> => (await buildStage(place, standing, step, baseAt(base))).shown;
     expect(await prompt()).not.toContain("Owlery would not commit this stage's record");
     write(worktree, MEMO, OLD_FORM_MEMO);
     expect(await prompt()).toContain(`\n- The closing memo: \`${MEMO}\`${memoSaid(OLD_FORM_SAYS)}`);

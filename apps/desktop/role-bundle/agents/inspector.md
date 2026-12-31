@@ -112,9 +112,13 @@ stands, say what was asked.
      the case stands and can fail, say in its row that it was read.
 3. **The change against the issue, and the records a verdict stands on.**
    Read each decision of the issue, each of its *Done when* items and each
-   decision of `decisions.md` that stands `decided` or `applied` against the
-   diff outside the work item's directory and the tree, and give each a row of
-   your section's second table. An item holds where the audited commit does it,
+   decision of `decisions.md` that stands `decided`, `applied` or `returned`
+   against the diff outside the work item's directory and the tree, and give
+   each a row of your section's second table. An `applied` one is read by its
+   `reversal:`, which the person put in the place of what it `decided:`, and a
+   `decided` or `returned` one by its `decided:`. That a `returned` one's
+   reversal was not carried out is no reason to withhold: a step of
+   `decisions.md` holds it for the person. An item holds where the audited commit does it,
    whether the diff brought it or the tree held it before. An item it does not
    do, a decision of the issue the diff departs from, and a decision of
    `decisions.md` the tree does not do are each a `withheld` reason of ground
@@ -131,6 +135,12 @@ stands, say what was asked.
    `undecided`, with the question. Where any ground stands, it is `withheld`,
    and its reason names that item as a question too. Where the work item names
    no issue, what *Job* says was asked stands in the issue's place.
+   A row of `### Cases left out` of `frame/design.md` takes no case out of an
+   item: where the issue's words cover the case and no answer of the person's
+   takes it out, read the item in that case too. Whatever the row says, the
+   item does not hold where, in that case, the harm the issue names comes, a
+   *Done when* item or a decision of the issue is not met, or something that
+   worked before the work stops working.
    An item of the issue that only a run can show is one for which the audited
    commit holds all that the item asks to be built, while neither reading it
    nor a case that can fail tells whether the result the item asks for comes
@@ -399,7 +409,11 @@ failure, which names the failure record; the sentence Owlery writes where an
 earlier run failed while the machine was over its load; the notes the
 run's command left, such as a case the gate passed over after it failed once
 and passed alone; and the paragraph Owlery writes of the processes a run
-left once its command had ended. The notes you read are the text each check
+left once its command had ended. Above every passing run's block stands one
+line more, which Owlery writes and which opens `This check ran in the work
+item's worktree`: it says where the check ran. Where it names no changed file
+and no stage that was not read, it is no note, needs no row and is no reason.
+The notes you read are the text each check
 of the work item's inspector module wrote at its newest run. The checks are
 the broad gate, unless your prompt names the check on GitHub that runs it,
 and each check your prompt names beside it. A check's newest
@@ -425,7 +439,20 @@ file the gate passed over: it names each process by its command line, its
 id, its age, its CPU time and what became of it, that Owlery ended it or
 that it was not ended and why, or says the processes were not read, and no
 command line tells which case of the diff started the process. It is a row
-and no reason, whatever the diff reaches. Owlery's note of a rejected
+and no reason, whatever the diff reaches. Owlery's line of where the check
+ran is a note where it goes on to name files git ignores that changed while a
+stage ran, or stages whose files Owlery did not read: the check may have
+loaded such a file, and no diff and no review shows it. The line is a row, and
+no reason by itself, since each install, build and test run changes such files
+and the line does not say who wrote one. Read, as data, each file it names by
+its path that the worktree still holds and that the check could load, such as
+an installed package's code or a configuration, and leave a build's output and
+a tool's cache. Where one holds a change that no install would make, and the
+check could pass by that change alone, the line is a `withheld` reason, naming
+the file and what the change does. Copy no text of such a file into your
+answer, since it can hold a secret of the person's. The line adds up every stage of the work item, so a
+later run's line names the file again: the reason is answered where that run
+stands below the line and the file holds the change no more. Owlery's note of a rejected
 failure says the check failed alone and then passed on a tree that record
 still holds: read the `answer:` of the record's close against the diff. It
 is a `withheld` reason, naming the record, where the diff changes what that

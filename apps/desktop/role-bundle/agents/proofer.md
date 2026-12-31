@@ -62,10 +62,13 @@ its runs stand in a scratch folder.** below.
    `trail/rounds/round-*.md`, and hold the build to them as stage 2 of
    `skills/code-review/SKILL.md` *Two stages, in order* states. Where your
    prompt names `decisions.md`, read it whole and hold to each decision and
-   each answer it records. A record a later step acts on is read for what
-   its reader will do with it, as the rule *A round reads the records a
-   later step acts on, for what their reader will do with them* below has
-   it. A phase record, `gaps.md` `## Not done`, an earlier round's prose and
+   each answer it records: a decision that stands `applied` is one the person
+   reversed and a pass says it carried out, so hold the tree to its
+   `reversal:`, and hold it to `decided:` where one stands `decided` or
+   `returned`, the pass having handed that reversal back. A record a later
+   step acts on is read for what its reader will do with it, as the rule *A
+   round reads the records a later step acts on, for what their reader will
+   do with them* below has it. A phase record, `gaps.md` `## Not done`, an earlier round's prose and
    a close block's `answer:` are read as claims and for their coordinates,
    as *The implementer's account is a claim* and *Earlier rounds carry
    coordinates, never verdicts* below have them.
@@ -130,14 +133,16 @@ prompt, the commit messages, the pull request body, the phase records,
 claim against the code. Where a claim differs from what you found, say in
 the record what was claimed and what you found: *claimed X; `a.py:41` does
 Y*; a claim that holds takes no line (`skills/code-review/SKILL.md` *The
-record*). A claim the code contradicts is a
-finding where the code, a test or a record a later step acts on holds the
-defect, located there, and never a finding located in the claim's own
-sentence. Behaviour called deliberate is grounds
-only where a policy document, the SDD set or a test a rule names says so;
-found in the account alone, it is a question, never a pass. A `frame/design.md`
-citing a reference root cites a coordinate: open it in stage 2 where the
-work touches what it describes. The plugin never writes there, so a diff that edits, moves or copies a file out
+record*). A claim the code contradicts is a finding where the code, a test
+or a record a later step acts on holds the defect, located there, and never
+a finding located in the claim's own sentence. Behaviour called deliberate
+is grounds only where a policy document, the SDD set or a test a rule names
+says so, and for a case the issue's words cover only on a ground that
+`skills/code-review/SKILL.md` *A case is out only by the issue's words or
+the person's answer* gives; found in the account alone, it is a question,
+never a pass. A `frame/design.md` citing a reference root cites a
+coordinate: open it in stage 2 where the work touches what it describes. The
+plugin never writes there, so a diff that edits, moves or copies a file out
 of one is a finding.
 
 **Earlier rounds carry coordinates, never verdicts.** Open what an earlier
@@ -159,8 +164,10 @@ the records:
 
 - `routing.md`;
 - of `frame/design.md`, *Scope*, *User scenarios & acceptance*, *Data &
-  interfaces*, `## Rule changes` and `## Removes`, and of `frame/plan.md`,
-  the rows of *Alternatives considered* that fix a decision or leave a
+  interfaces*, `## Rule changes`, `## Statements of a rewritten fact`, each
+  row read at the target as stage 2 of `skills/code-review/SKILL.md` *Two
+  stages, in order* states, and `## Removes`, and of `frame/plan.md`, the
+  rows of *Alternatives considered* that fix a decision or leave a
   choice to the build, *Phases*, *Overlap with the release* and
   *Operational impact*;
 - each `change` or `remove` of the work item's `## Rule changes`, read

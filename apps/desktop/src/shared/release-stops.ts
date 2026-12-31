@@ -35,11 +35,14 @@ function stopKey(release: NoticeRelease | undefined): string | null {
   return stop === undefined ? null : JSON.stringify([stop.is, stop.at]);
 }
 
+/** What a notification of a release is titled with: its number and the name of its repository. */
+export const releaseTitle = ({ version }: Pick<NoticeRelease, "version">, { name }: Pick<Repository, "name">): string => `Release ${version} of ${name}`;
+
 /**
  * The notifications for the releases whose close stopped for the person since
  * the lists were `before`: one for each of `releases` that holds a stop now
- * which `told` does not name. It is titled with the release's number and the
- * name of its repository, and says the stop's words (`RELEASE_STOPS`). A stop
+ * which `told` does not name. It is titled as each of a release is
+ * (`releaseTitle`), and says the stop's words (`RELEASE_STOPS`). A stop
  * is another where its kind or its place differs (`ReleaseStop.at`), so one
  * that a read takes away and a later one sets again is told once. None is
  * given for a release whose repository `repositories` does not hold, nor for
@@ -59,6 +62,6 @@ export function releaseStopNotifications(before: readonly NoticeRelease[], relea
     const known = told.get(release.id) === key;
     told.set(release.id, key);
     const repository = repositories.find(({ id }) => id === release.repositoryId);
-    return known || repository === undefined || repository.id === inFront ? [] : [{ release: release.id, title: `Release ${release.version} of ${repository.name}`, body: RELEASE_STOPS[stop.is] }];
+    return known || repository === undefined || repository.id === inFront ? [] : [{ release: release.id, title: releaseTitle(release, repository), body: RELEASE_STOPS[stop.is] }];
   });
 }

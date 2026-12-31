@@ -10,9 +10,9 @@
 // file's world, and starts no daemon. The chain the daemon runs on these
 // stages stands in `chain-judgments-route.test.ts`, `chain-route-left.test.ts`, `chain-branch-name.test.ts` and `chain-frame.test.ts`,
 // and the units that read text alone in `frame-batch.test.ts`.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { lookStep } from "../src/daemon/chain/judgments";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { reframePrompt } from "../src/daemon/chain/prompts";
@@ -22,8 +22,9 @@ import { standingOf } from "../src/daemon/chain/standing";
 import { type Standing, stepOwed } from "../src/daemon/chain/step";
 import { readDecisionRecord, withAnswer, withDecision, withReversal, withStageQuestion, withStepTaken } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { commitLeftRoute, commitRouteOwes, declaredDirectory, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
+import { commitLeftRoute, commitRouteOwes, declaredDirectory, leftRoute, recordFrame, recordRouteJudgment, reframeStage, routeStage } from "../src/daemon/stages-before-build";
 import { issueRecordText } from "../src/daemon/issue-record";
+import { judgmentWaitsFile } from "../src/daemon/judgment-waits";
 import { MARKER } from "../src/shared/protocol-repository";
 import { OWL_CHAIN_SKELETON } from "../src/shared/protocol-skeletons";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -376,10 +377,10 @@ describe("the orchestrator's judgment of a route left to it", () => {
   describe("one an earlier run left in the worktree", () => {
     const SUBJECT = "chore: record the orchestrator's judgment of the work item's route";
     type Made = ReturnType<typeof routed>;
-    /** Has a hook refuse the commit of the judgment given, so it stands written, and gives the two files as the worktree then holds them. */
+    /** Has a signing program refuse the commit of the judgment given, so it stands written, and gives the two files as the worktree then holds them. */
     const leaves = async (made: Made, judged: Parameters<typeof recordRouteJudgment>[3]) => {
       refuseOnce(made.repo, SUBJECT);
-      await expect(recordRouteJudgment(made.place, await made.read(), OWL_CHAIN_SKELETON, judged, NOW)).rejects.toThrow("was written and not committed: the hook refuses");
+      await expect(recordRouteJudgment(made.place, await made.read(), OWL_CHAIN_SKELETON, judged, NOW)).rejects.toThrow("was written and not committed: error: the signer refuses");
       const text = (path: string): string | null => (existsSync(join(made.repo, path)) ? readFileSync(join(made.repo, path), "utf8") : null);
       return { routing: text(ROUTING), record: text(RECORD) };
     };
@@ -465,6 +466,40 @@ describe("the orchestrator's judgment of a route left to it", () => {
       };
       await expect(commitLeftRoute(late.place, await late.read(), OWL_CHAIN_SKELETON, turn)).rejects.toThrow(new ChainStop(says));
       expect([head(late.repo), readFileSync(join(late.repo, ROUTING), "utf8"), existsSync(join(late.repo, RECORD))]).toEqual([before, byHand, false]);
+    });
+
+    it("is somebody else's where Owlery holds nothing of it, and Owlery holds one from before the routing is written until its commit stands (#2037 S17)", async () => {
+      const says = `${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
+      const made = routed();
+      const held = await judgmentWaitsFile(made.repo);
+      const { routing } = await leaves(made, SMALL);
+      const kept = readFileSync(held, "utf8");
+      expect([kept.includes(SMALL.grounds), kept.includes("# Routing"), status(made.repo)]).toEqual([true, false, [` M ${ROUTING}`]]);
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      cleanups.push(() => log.mockRestore());
+      for (const none of [null, "{", JSON.stringify({ ...(JSON.parse(kept) as object), form: 2 }), "null"]) {
+        if (none === null) rmSync(held);
+        else writeFileSync(held, none);
+        await expect(leftRoute(made.place, await made.read()), String(none)).rejects.toThrow(new ChainStop(says));
+      }
+      expect(log).toHaveBeenCalledTimes(3);
+      expect(log.mock.calls.every(([said]) => String(said).startsWith(`what ${made.repo} holds of a judgment of the route was not read: `))).toBe(true);
+      writeFileSync(held, kept);
+      expect(await commitLeftRoute(made.place, await made.read(), OWL_CHAIN_SKELETON)).toEqual({ route: "inspection", asked: false });
+      expect([existsSync(held), git(made.repo, "show", `HEAD:${ROUTING}`)]).toEqual([false, routing]);
+
+      // A judgment whose first commit stands leaves nothing held, and neither does one another commit took: the same words over the head of then are somebody else's.
+      const stood = routed();
+      await recordRouteJudgment(stood.place, await stood.read(), OWL_CHAIN_SKELETON, SMALL, NOW);
+      expect(existsSync(await judgmentWaitsFile(stood.repo))).toBe(false);
+      const other = routed();
+      await leaves(other, SMALL);
+      taken(other);
+      const again = routingText(NAME, BRANCH, "2026-12-01", null, { ...LEFT, answered: "2026-12-01" });
+      write(other.repo, ROUTING, again);
+      commitAll(other.repo, "chore: leave the route to the orchestrator again");
+      write(other.repo, ROUTING, judgedRoutingText(again, SMALL, null, TODAY));
+      await expect(leftRoute(other.place, await other.read())).rejects.toThrow(new ChainStop(says));
     });
 
     it("has its questions of the batch written and committed once another commit took it to the head without them, after which the order parks, and none where the record holds a batch, a framer writes it or no issue made the work item (#1959, J2)", async () => {

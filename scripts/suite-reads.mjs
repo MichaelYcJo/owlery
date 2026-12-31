@@ -14,8 +14,15 @@
 // `apps/desktop/test/own-repository.ts#ownPath`, which throws for a place
 // `PATH_READERS` does not hold, and for a reader it does not name among that
 // place's readers. Two cases read every file under places a module of their
-// own lists, as text, and `WALK_READERS` joins those places to them, which
-// `ownPath` reads with `PATH_READERS`.
+// own lists, as text, and `apps/desktop/test/reader-rows.test.ts` reads every
+// module under `apps/desktop/test` so. `WALK_READERS` joins those places to
+// them, which `ownPath` reads with `PATH_READERS`.
+//
+// The setup of every test file loads these maps at run time, through
+// `own-repository.ts`, by a path the listing does not follow, so a change of
+// them names the files that read them and not the whole suite:
+// `apps/desktop/test/reader-rows.test.ts`, which holds them against the calls
+// of the two helpers, is one of those files.
 //
 // The module imports only modules that import nothing, since `scripts/gate.mjs`
 // imports it in a job with Node alone.
@@ -33,8 +40,11 @@ export const SUITE_READERS = {
   // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds, and whose rule of the check a repository names another.
   "docs/aicd.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   "docs/aicd.ko.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
+  // The rules of the suite's runs, in both editions, whose rule on load a case holds.
+  "docs/testing.md": ["apps/desktop/test/load-rule.test.ts"],
+  "docs/testing.ko.md": ["apps/desktop/test/load-rule.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
-  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
+  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/role-session-listing.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives and the title of a hotfix branch, and the names of the files of a worktree's setup and of the variables of its ports.
   "README.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
@@ -70,16 +80,25 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
   // A helper bundles the daemon a case ends in a process of its own, whose imports are followed too.
   "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/cut-daemon-run.ts"],
-  // A case bundles the runner, or the full process, it starts in a process of its own, whose imports are followed too.
+  // A case bundles the runner, the full process, the process whose read hangs, or the one whose thread a call holds with the second thread of its stop, which it starts in a process of its own, whose imports are followed too.
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/test/full-process.ts": ["apps/desktop/test/bounded-git.test.ts"],
-  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/test/hanging-read-process.ts": ["apps/desktop/test/stop-reads.test.ts"],
+  "apps/desktop/test/held-stop-process.ts": ["apps/desktop/test/held-stop.test.ts"],
+  "apps/desktop/src/daemon/held-stop-main.ts": ["apps/desktop/test/held-stop.test.ts"],
+  // A case bundles the thread that reads the files git ignores, and starts it from the bundle.
+  "apps/desktop/src/daemon/ignored-files-main.ts": ["apps/desktop/test/ignored-reads.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/screen-lock.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-line.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-port.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/launcher-words.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/screen-lock.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/kept-failures.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-ends.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-folder.mjs": ["apps/desktop/test/suite-folders-left.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-folders-left.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
@@ -94,6 +113,8 @@ export const PATH_READERS = {
   "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/pr-check-writer.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/version-files.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
   "apps/desktop/role-bundle": [
+    "apps/desktop/test/cases-left-out.test.ts",
+    "apps/desktop/test/changed-facts.test.ts",
     "apps/desktop/test/chain-command-run.ts",
     "apps/desktop/test/claude-adapter-cases.ts",
     "apps/desktop/test/daemon-role-sessions-cases.ts",
@@ -139,6 +160,29 @@ export const PATH_READERS = {
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
   "scripts/records-check.mjs": ["apps/desktop/test/records-check.test.ts"],
+  // A case hands the listing the path of these maps, and each other file here computes a place or a reader it gives `ownPath` or `ownFile`, which `apps/desktop/test/reader-rows.test.ts` cannot read from its text: a change of the maps runs it, and its own call throws where its row went.
+  "scripts/suite-reads.mjs": [
+    "apps/desktop/test/case-candidates.test.ts",
+    "apps/desktop/test/case-candidates-new.test.ts",
+    "apps/desktop/test/citations.test.ts",
+    "apps/desktop/test/credential-places.test.ts",
+    "apps/desktop/test/file-sizes.test.ts",
+    "apps/desktop/test/gate-leftovers.test.ts",
+    "apps/desktop/test/launcher-tree.ts",
+    "apps/desktop/test/load-rule.test.ts",
+    "apps/desktop/test/pr-check-post.test.ts",
+    "apps/desktop/test/pr-check-test-runner.test.ts",
+    "apps/desktop/test/records-place-config.test.ts",
+    "apps/desktop/test/records-place-workflow-text.test.ts",
+    "apps/desktop/test/role-signing.test.ts",
+    "apps/desktop/test/run-files.test.ts",
+    "apps/desktop/test/test-runner.test.ts",
+    "apps/desktop/test/tests-reading.test.ts",
+    "apps/desktop/test/themes.test.ts",
+    "apps/desktop/test/version-files.test.ts",
+    "apps/desktop/test/view-new-inspection.test.ts",
+    "apps/desktop/test/worktree-ports.test.ts",
+  ],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   "pr-check/skills/code-review/scripts/chain_check.py": ["apps/desktop/test/pull-request-checks-titles.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
@@ -181,12 +225,13 @@ export const PATH_READERS = {
 };
 
 /**
- * Each place two cases read whole, as text and running none of it, with the
- * case that reads it, from the repository's top: the case of the bound on a
- * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, and
- * the case of the citations of a unit, for each place of `CASE_READS` of
- * `apps/desktop/scripts/citing.mjs`. The listing names a place's case for a
- * path that is the place or stands under it, and follows no import of it.
+ * Each place a case reads whole, as text and running none of it, with the
+ * cases that read it, from the repository's top: the case of the bound on a
+ * file's size, for each folder of `FOLDERS` of `scripts/file-sizes.mjs`, the
+ * case of the citations of a unit, for each place of `CASE_READS` of
+ * `apps/desktop/scripts/citing.mjs`, and the case of the rows of these maps,
+ * for the suite's folder. The listing names a place's cases for a path that is
+ * the place or stands under it, and follows no import of it.
  *
  * @type {Readonly<Record<string, readonly string[]>>}
  */
@@ -195,5 +240,6 @@ export const WALK_READERS = (() => {
   const walked = {};
   for (const folder of FOLDERS) (walked[folder] ??= []).push("apps/desktop/test/file-sizes.test.ts");
   for (const place of CASE_READS) (walked[place] ??= []).push("apps/desktop/test/citations.test.ts");
+  (walked["apps/desktop/test"] ??= []).push("apps/desktop/test/reader-rows.test.ts");
   return walked;
 })();

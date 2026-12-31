@@ -10,6 +10,7 @@ import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { FILES_OUTSIDE_OPENS } from "../src/shared/finding-step";
 import { skeletonRefusesSays } from "../src/daemon/chain/skeletons";
 import { copyText } from "../src/daemon/copy-source";
+import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";
 import { SKELETONS } from "../src/shared/protocol-skeletons";
 import { releaseMergeWords } from "../src/shared/protocol-release";
 import { NUMBER_SAYS } from "../src/daemon/release-number";
@@ -225,7 +226,7 @@ export const GATE = "sh scripts/check.sh";
 export const GATE_PRINTED = " Test Files  2 passed\n      Tests  12 passed\n";
 export const GATE_SCRIPT = "#!/bin/sh\nprintf ' Test Files  2 passed\\n      Tests  12 passed\\n'\n";
 /** Why the shown work item's broad gate failed, as the daemon writes it, and what that run printed, which the run stores as the output of the shown chain's gate. */
-export const GATE_FAILURE = "the command exited with code 1";
+export const GATE_FAILURE = `the command exited with code 1${FAILED_IN_WORKTREE}`;
 export const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query string\n AssertionError: expected '/login' to be '/login?next=%2Fhistory'\n Test Files  1 failed | 1 passed\n      Tests  1 failed | 11 passed\n";
 /** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished", and that view with its proofer's place pressed and round 1's record shown is the view "picked". */
 export const FINISHED = "Add an export of the history";
@@ -391,7 +392,7 @@ export function refusedWorkflowText(): string {
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));
-/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection. */
+/** The work item the run stores with a cleared inspection and its pull request merged, as the daemon stores a pull request a merge went through: its records, its pull request's number and address. Its view is the view "merged", which offers "Archive" in the pull request's place, counts the commit of code its branch gained since (#2013) and holds the row of `MERGED_DECISION`, whose reversal lapsed the inspection, beside that of `MERGED_RETURNED`. */
 export const MERGED = "Show the export's progress";
 export const MERGED_RECORDS = "1795396363-show-the-exports-progress";
 /** The decision its record held at the merge, and the person's reversal, which a commit after the merge holds, so its row in the view "merged" says that no settle reads it and offers its carry to an issue (#1842). */
@@ -399,6 +400,8 @@ export const MERGED_DECISION = { kind: "scope", decided: "The progress counts th
 export const MERGED_REVERSAL = "Show the percentage too: a year's export runs for minutes.";
 /** The step its record held at the merge, which files an issue and is left, so the view "merged" says under its "Mark taken" that no settle reads that mark (#2023). */
 export const MERGED_STEP = { does: `${FILES_OUTSIDE_OPENS}The exported file keeps its old name after a rename.`, how: "Rename an export, then export it again.", grounds: "Owlery sorted it to an issue.", by: "proofer" } as const;
+/** The decision whose reversal its record held at the merge as not carried out, with the person's message and the fix pass's reason, so the view "merged" shows why and "Reverse" on its row, and its step among the steps for the person, whose mark no settle reads there (#2048). */
+export const MERGED_RETURNED = { decision: { kind: "default", decided: "The export's commits carry no signature.", grounds: "The repository asks for none.", by: "crafter" }, reversal: "Sign them with my key.", why: "This session holds no key of yours." } as const;
 export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */
@@ -580,10 +583,10 @@ export const ASKED_OF_PARKED = [
 /** The decision made without asking that the run writes into the parked work item's record after its questions, so it takes the id after theirs, and the person's message that reverses it. */
 export const DECIDED_FOR_PARKED = { kind: "scope", decided: "The hotfix leaves its changelog entry to the release script.", grounds: "The issue names no changelog entry, and the release script writes one for each tag.", by: "crafter" } as const;
 export const REVERSED_SAYS = "Write the changelog entry in the hotfix: the release script skips a hotfix's tag.";
-/** The line the `pre-commit` hook the run writes prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
-export const HOOK_SAYS = "a hotfix branch takes no commit of its record of decisions.";
+/** The line the program that signs commits, which the run writes, prints where it refuses a commit holding the parked work item's record, which it does at every try of the daemon's, and the line's words and the sentence of the parked view the run waits for. */
+export const SIGNER_SAYS = "a hotfix branch takes no commit of its record of decisions.";
 export const PARKED_MARK = "1 reversed, word not committed";
-export const PARKED_OWED = `The record holds a word of yours that was not committed: ${HOOK_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
+export const PARKED_OWED = `The record holds a word of yours that was not committed: error: ${SIGNER_SAYS.replace(/\.$/u, "")}. Owlery tries again.`;
 /** The subjects of the commits the run makes on the branch of `QUEUED`, the work item whose stage waits for the machine, before the look is taken, oldest first, none of which another branch holds, so its delete dialog lists more commits than the list shows at once. Some are longer than a row of the dialog, which cuts them. They are invented examples. */
 export const QUEUED_COMMITS = [
   "Read the settings from settings.json beside the old settings.ini",

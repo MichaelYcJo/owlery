@@ -131,16 +131,30 @@ passing, and the defect shows later, when a reader acts on the document.
 
 #### A unit: a break by hand
 
-A party proves condition 2 of one unit by breaking it by hand, one break at
-a time, since the bundle ships no command that breaks one. Commit first.
-Run the cases that cover the unit on the committed file, and go on only
-where they pass: a case that already fails would read as a case that
-noticed the break. Break the unit with one `Edit`, in whatever way makes it
-wrong: a constant, a flipped comparison or a sentence a case pins. Run the
-same cases and see one fail on the break. Undo the break with one `Edit`,
-and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the
-file is the committed one again. A unit that stays green while broken has
-nothing behind it.
+A party proves condition 2 of one unit by breaking it by hand, since the
+bundle ships no command that breaks one. Commit first. Run the cases that
+cover the unit on the committed file, and go on only where they pass: a case
+that already fails would read as a case that noticed the break. Break the
+unit with one `Edit`, in whatever way makes it wrong: a constant, a flipped
+comparison or a sentence a case pins. Run the same cases and see one fail on
+the break. Undo the break with one `Edit`, and run `git -C "<worktree>" diff
+--quiet -- "<file>"`, which exits 0 once the file is the committed one
+again. A unit that stays green while broken has nothing behind it.
+
+**A run of one break stops at its first failing case.** One red case answers
+the break, and each case after it costs time and shows nothing more. So the
+command of that run carries the runner's option that stops at the first
+failure, such as `--bail 1` under Vitest or `-x` under pytest, where the
+runner has one. The run on the committed file carries none. A run that has
+to show one named case failing selects that case alone.
+
+**Several breaks may share one run where each has a case of its own.** Name
+beforehand the one case that has to fail for each break, and share the run
+only where none of those cases runs the code of another break. The shared
+run carries no option that stops it, and goes on to its end. Each break
+counts only where its own case failed. A break whose case did not fail, and
+one whose case cannot be told apart from another's, is run alone. Undo every
+break before the next run, and check each file as above.
 
 ### 3. Bound to the tree
 
@@ -239,6 +253,34 @@ refuses it or its tool is missing, is one row of `gaps.md` *Not verified*,
 whose `item:` quotes the line that refused it and whose `answerer:` opens
 with `the broad gate`. The run is no broad gate, and the suite stays
 `unverified`.
+
+**The command of `Tests reading paths` is the crafter's to run, once its last
+commit stands.** `Tests reading paths` of the `agentory/` root's `config.json`
+names the command that lists the test files that read given paths, and the
+crafter's prompt holds the line that runs it. Owlery runs it for no prompt: it
+is the branch's own code, which an earlier session can have written and which
+no party may have read, so it runs in your session alone, as your other
+commands do. Run the line as the prompt gives it. It writes the list to a file
+of your scratch directory and prints its exit code. Then run each test file it
+lists that the worktree holds, under the suite that owns it, but for one that
+a run of yours has run since the last commit that changed a path it reads.
+Leave out a file that the repository's document on its tests gives to another
+run. An entry of `Heavy commands` that runs the whole suite takes no file off
+the list. Where you commit again after the line ran, run the line again, and
+run once more each file the command lists for the paths of that commit. Name
+in the hand-back and, in a build, in the phase's record the exit code, how
+many test files the line listed, how many of them you ran, and which run takes
+each of the others.
+Where the code is not 0, the command's own words say why. Where they name a
+file the branch changed, as one that holds an import the command cannot read,
+change that file as they say, commit it, and run the line again. Where they
+name anything else, as a file the sandbox refuses, a tool that is missing or a
+file the branch did not change, no list stands, and you make one: search the
+suite with `git grep -l` for the path and for the name of each unit the branch
+changed, run each test file the search names, and write one row of `gaps.md`
+*Not verified*, whose `item:` says the list was made by such a search and
+quotes the line that refused the command, and whose `answerer:` opens with
+`the broad gate`. Never hand back as though the list were empty.
 
 **A suite's command runs to its exit code in one call.** The party running
 a set types each suite's command in one call that ends when the command

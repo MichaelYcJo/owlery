@@ -29,14 +29,14 @@
 // none, so the sheet shows the limit used on that line alone.
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { APPEARANCES, THEMES } from "../src/shared/appearance";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { gateText } from "../src/daemon/inspection-records";
 import { type HandedCheck, type HandedComment, batchRecordText } from "../src/daemon/comment-batch";
 import { withCloses } from "./batch-closes";
@@ -167,6 +167,7 @@ describe("the inspection sheet in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("puts the cleared, the lapsed and the plain work item's lines each in its state's group with its state's mark, named by its heading, ends the cleared and the lapsed item of the sidebar in the inspection's place, as their lines end, and counts the lapsed line on the bell", async () => {
     await app.click("#nav-inbox");

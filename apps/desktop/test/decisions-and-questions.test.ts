@@ -15,7 +15,7 @@
 // fourth records the commit its branch was cut at, so the daemon reads its
 // branch, and its branch holds the records of an inspection, committed with git
 // before the app starts as a chain commits them. The daemon's first read of
-// that inspection, the `git show` of its `inspection.md` in the fourth's worktree, waits
+// that inspection, which lists the records of the branch's head in the fourth's worktree, waits
 // until the first case releases it, so `ready` goes out without the fourth's
 // inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
@@ -167,8 +167,8 @@ describe("the decisions and the questions in the built app", () => {
         seen(fourth, { inspection: null }),
       ],
     };
-    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionAt`). No other git command runs as `show` in the fourth's worktree before the release.
-    heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1" = show ]`);
+    // The app's daemon runs git from the path the app inherits, and reads an inspection at a head (`inspection-state.ts#inspectionAt`) from the list of the records there, which it asks git for with this `ls-tree` in the work item's worktree (`commit-files.ts`). Nothing else asks for one in the fourth's worktree before the release.
+    heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1 $2 $3" = "ls-tree -r -t" ]`);
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {
@@ -193,7 +193,7 @@ describe("the decisions and the questions in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("opens on the summary with the lists that changed since the look while the daemon's read of an inspection waits, joins that inspection given since the look when the read ends, counted first and its line first, the decision the look does not hold counted apart, shows on the lines the count of the decisions not yet seen and a parked work item's question, lists every decision in its view, the last first, with who decided, its age and what became of one that no longer stands, names the line of the record that was not read, reverses a decision with a typed message, takes the answers of the parked one by the keyboard alone, draws no section for a question the look holds as answered, and commits each word as a commit of the record alone", async () => {
     // The look holds two of the first work item's three decisions, no question of the second and no inspection of the fourth, so one decision is new, the parked work item changed and the fourth's inspection was given. The daemon's read of the fourth's inspection waits, so its `ready` went out without that inspection: the summary opens on the two others, and the fourth has no line and no strong title in the sidebar.

@@ -20,6 +20,7 @@ import type { BudgetsSubject } from "./daemon-budgets";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
 import type { HeavyReads } from "./heavy-reads";
+import type { IgnoredReads } from "./ignored-reads";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -66,6 +67,7 @@ import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { PortClaims } from "./port-claims";
 import type { TurnBounds } from "./turn-bounds";
+import type { CutSessionRecords } from "./cut-session-records";
 import type { CutStageFilesSubject } from "./cut-stage-files";
 import type { UnruledQuestionsSubject } from "./unruled-questions";
 import type { PullRequestSubject } from "./daemon-pull-request";
@@ -191,6 +193,8 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
   workflowDrafts: WorkflowDraftsSubject;
+  /** What the session of a stage that the daemon's end cut did to the records no role writes, held from this daemon's start and put back (`cut-session-records.ts`). */
+  cutSessions: CutSessionRecords;
   /** What a stage left that the daemon's end cut, told in the work item's record before its chain's next stage, before a merge Owlery asks, and once the work merged (`cut-stage-files.ts`). */
   cutStageFiles: CutStageFilesSubject;
   /** The questions of the stages that nothing will rule on by itself, as steps left for the person: what each read of a record shows of them, the act that has a merged work item's record hold them, and a person's answer at a settle in the work item's own record (`unruled-questions.ts`). */
@@ -207,8 +211,10 @@ export interface DaemonParts {
   mergePullRequest: MergePullRequestSubject;
   /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */
   openPullRequest: OpenPullRequestSubject;
-  /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, where they are written, and the listing a crafter's stage runs. */
+  /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, and where they are written. */
   chainStage: ChainStageSubject;
+  /** The reads of the files git ignores around each stage whose session may write (`ignored-reads.ts`), which the record of a check names. */
+  ignored: IgnoredReads;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
   /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */

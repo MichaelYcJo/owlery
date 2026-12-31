@@ -93,6 +93,12 @@ holds the first actor inside the window. Where the fix pass can open the
 window in no case, it writes no case in the race's name, and the `answer:`
 says that no case opens the window and what the pass tried.
 
+Before the fix pass writes or changes a case that drives a window or a
+process it does not own, it opens `skills/code-review/when-a-case-acts.md`,
+in the repair of a `withheld` verdict too. It writes the wait into the case
+where an act or a read has none, and states what each waits for where that
+file's *The statement of a case* puts it.
+
 **A mutant that survives in a fix pass is closed before the hand-back.** A
 mutant is one break of a unit the fix pass changed, made by hand as
 `skills/verify/SKILL.md` *A unit: a break by hand* states, and it survives
@@ -142,7 +148,8 @@ are committed, the fix pass runs the set the *Review rounds
 1..n* row of `skills/verify/SKILL.md` *Scope: cheap and often, broad and
 once* names, as one command through the repository's runner. Before it hands
 back, it also runs the command of `Fast checks`, where the prompt names one,
-as that section states.
+and the line of `Tests reading paths`, where the prompt gives one, as that
+section states.
 
 Where a phase's *Verified by* cell in `frame/plan.md` names a run on the
 real path for a promise, and that run covers a path the fixes changed, the
@@ -245,6 +252,42 @@ the pass ends. In a chain the
 daemon runs, it also commits nothing where the head the pass left does not
 descend from the head before the pass; in a pane, the chain command reads
 the head only after the pass, and holds no head from before it.
+
+## A reversal is answered in a block of its own
+
+**For each decision its prompt names as reversed, the pass does what the
+person says and hands back one `aicd` block that says what became of it.**
+The person reversed the decision with a message, and no other party of the
+chain tells them whether it was carried out. The block stands in the final
+message beside the close blocks:
+
+```aicd
+reversal: <the reversed decision's id>
+verdict: <`applied <commit>` or `returned`>
+answer: <for `returned`, what of it the tree does not hold and why, on one line>
+```
+
+`applied` says that the tree holds all the person asked for. It names the
+commit that holds it: one of the pass, or an earlier commit of the branch
+where the tree held it before the pass. `returned` says that it does not. A
+reversal the pass could not carry out is `returned`, as one that asks for a
+key, an account or an act outside the machine the session does not hold, and
+so is one it carried out in part. Its `answer:` says what the tree holds of
+it, what is missing and why, in words the person can act on. A pass never
+answers `applied` for a reversal it did in part, and never leaves out the
+block of one it could not do.
+
+Owlery writes each answer into the work item's `decisions.md` with the
+record's commit: the decision stands `applied` with that commit, or
+`returned` with the reason, beside a step left for the person, who says it
+again in other words or lets it be. A reversal the answer names in no block
+goes back to the person too, with the words that the pass did not say what
+became of it. Where the pass asks a question and no pass was recorded on the
+round before it, such a reversal waits instead, and the next pass gets it
+again. Owlery refuses the pass, and commits nothing of the record, where two
+blocks name one decision, where a block names a decision the pass was given
+no reversal of, where a `returned` one holds no `answer:`, and where the
+branch does not hold the commit an `applied` one names.
 
 ## The changelog fragment comes along
 

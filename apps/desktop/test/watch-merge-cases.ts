@@ -19,6 +19,7 @@ import { writeRelease } from "./held-release";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
+import { reviewsIn } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
@@ -90,7 +91,7 @@ export const QUEUE = Object.fromEntries(
 ) as Record<"holds" | "auto" | "letGo", string>;
 
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
-export const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
+export const reviewsOf = (...reviews: [string, string, number][]): string => reviewsIn("2026-12-17T10", ...reviews);
 
 /** An ended check run of the name and conclusion given, as `checks-<number>` lists it. */
 export const checkRun = (name: string, conclusion: string): Record<string, unknown> => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: null, workflowName: name });
@@ -128,8 +129,9 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * while `list-fails` stands, once the hold of `list-held` ended, which stands until `list-released` does, and no merged one; the look's list of
  * the repository's open ones is empty, or what `found` holds, once the same hold ended; and `pr edit` keeps the body it was given in
  * `body-<number>`, or fails while `edit-fails` stands. `repo view` gives every method allowed and merge as the
- * person's default, or fails with exit 1 while `repo-fails` stands; the rules on a branch allow a squash alone, or say what
- * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
+ * person's default, or fails with exit 1 while `repo-fails` stands, and holds
+ * while `repo-held` stands until `repo-released` does; the rules on a branch allow a squash alone, or say what
+ * `rules` holds; the workflow runs of a head are none, or what `runs` holds, and the pull requests of a commit what `pulls` holds, or a failed call;
  * and the head lacks as many commits of the base as `behind` holds, or as
  * many as went through `pr merge`, as GitHub's base moves with each merge;
  * the comparison that gives it holds while `compare-held` stands until
@@ -160,11 +162,11 @@ function mergeGh(base: string) {
       'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
-      '  "repo view") if [ -e "$d/repo-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
+      '  "repo view") if [ -e "$d/repo-held" ]; then while [ ! -e "$d/repo-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/repo-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
+      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git -c commit.gpgsign=false commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
       '      if [ -e "$d/base-again-fails-$n" ]; then rm -f "$d/base-again-fails-$n"; echo "HTTP 502" >&2; exit 1; fi',
       '      if [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; rm -f "$d/base-again-$n"; exit 0; fi',
       '    fi',
@@ -186,6 +188,7 @@ function mergeGh(base: string) {
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
+      '    */commits/*/pulls\\?*) if [ -e "$d/pulls" ]; then cat "$d/pulls"; else echo "HTTP 502" >&2; exit 1; fi ;;',
       '    */compare/*) if [ -e "$d/compare-held" ]; then while [ ! -e "$d/compare-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi; if [ -e "$d/behind" ]; then b=$(cat "$d/behind"); else b=$(ls "$d" | grep -c "^merged-"); fi; printf \'{"behind_by":%s}\\n\' "$b" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",

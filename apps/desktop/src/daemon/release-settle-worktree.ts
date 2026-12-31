@@ -22,6 +22,7 @@ import type { SettleReach } from "./release-settle-github";
 import { SETTLE_TRAILER } from "./settle-removal";
 import { treeCommit } from "./signed-tree-commit";
 import { pathSaid } from "./taken-back-copies";
+import { addWorktree } from "./worktree-making";
 
 /** The reason git's lock of a settle's worktree gives, which `git worktree list --porcelain` prints as `locked owlery settle worktree`. */
 export const SETTLE_WORKTREE_REASON = "owlery settle worktree";
@@ -92,14 +93,17 @@ export async function leftSettleWorktrees(reach: SettleReach, root: string): Pro
  * locked with the reason `SETTLE_WORKTREE_REASON`, so no prune of the clone's
  * worktrees takes it while a session works in it, and with no hook of the
  * repository, since no person works in it. Where git fails, it throws with
- * git's words, and git has removed what it made of the worktree.
+ * git's words, and what git left of the worktree is taken back
+ * (`worktree-making.ts#addWorktree`).
  */
 export async function makeSettleWorktree(reach: SettleReach, root: string, tip: string): Promise<string> {
   const folder = join(placeOf(root, reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
   mkdirSync(dirname(folder), { recursive: true });
-  // The hooks are turned off through git's environment, so git's words of a failure name the command `git worktree`.
-  const hookless = { ...reach.cli, env: { ...reach.cli.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" } };
-  await releaseGit(reach.folder, hookless)(["worktree", "add", "--quiet", "--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON, folder, tip]);
+  const { env, limitMs, ended } = reach.cli;
+  await addWorktree(reach.folder, folder, ["--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON], tip, ended, { env: { ...env, GIT_TERMINAL_PROMPT: "0" }, limitMs, hooks: "none" }).catch((error: unknown) => {
+    const said = error instanceof Error ? error.message : String(error);
+    throw new Error(said.startsWith("git worktree add") ? said : `git worktree add failed: ${said}`);
+  });
   return folder;
 }
 

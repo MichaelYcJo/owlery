@@ -90,10 +90,10 @@ function carriedOf(message: { directory?: unknown; decision?: unknown; row?: unk
   return { directory, decision };
 }
 
-/** The decision or the row a client's message names, as two carries of one are told to be of one. */
-function keyOf(message: { id?: unknown; directory?: unknown; decision?: unknown; row?: unknown }): string {
+/** The decision or the row a client's message names, and its place, as two carries of one are told to be of one: the main checkout and a work item's worktree can hold the decision of one number reversed in other words. */
+function keyOf(message: { id?: unknown; workItemId?: unknown; directory?: unknown; decision?: unknown; row?: unknown }): string {
   const { is, id } = (message.row ?? {}) as { is?: unknown; id?: unknown };
-  return JSON.stringify([message.id, message.directory, message.decision, is, id]);
+  return JSON.stringify([message.id, message.workItemId, message.directory, message.decision, is, id]);
 }
 
 /** What a sentence calls that which a carry takes to an issue. */

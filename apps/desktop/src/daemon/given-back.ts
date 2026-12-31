@@ -68,6 +68,11 @@ export async function blobOf(worktree: string, path: string, text: string): Prom
   return stdout.trim();
 }
 
+/** The worktree's text of the file at `path` as git commits it, where only its line ends can differ: a text that holds `\r\n` where the head's holds none is read back from the blob git makes of it, since `core.autocrlf` or an attribute turns them. It throws git's words where git refuses the text. */
+export async function textAsCommitted(worktree: string, path: string, text: string, head: string | null): Promise<string> {
+  return !text.includes("\r\n") || head?.includes("\r\n") === true ? text : git(worktree, ["cat-file", "blob", await blobOf(worktree, path, text)], BRANCH_OUTPUT_BYTES);
+}
+
 /** The text of an entry's blob. */
 export async function entryText(worktree: string, entry: TreeEntry): Promise<string> {
   return git(worktree, ["cat-file", "blob", entry.blob], BRANCH_OUTPUT_BYTES);

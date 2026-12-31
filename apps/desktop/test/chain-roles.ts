@@ -10,6 +10,7 @@ import type { RoundStanding } from "../src/daemon/chain/step";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type NewDecision, readDecisionRecord, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
 import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -98,9 +99,9 @@ export function clean(given: { heading: string; target: string }): string {
   return roundRecord(given.heading, given.target);
 }
 
-/** A gate record as the daemon writes one: the heading, then one run block for each run, the oldest first, each as its head and the base's commit. */
-export function gateRecord(workItem: string, runs: readonly (readonly [head: string, base: string])[]): string {
-  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
+/** A gate record as the daemon writes one: the heading, then for each run, the oldest first, the paragraph of where it ran, `where` as the case gives it, and its run block, which holds its head and the base's commit. */
+export function gateRecord(workItem: string, runs: readonly (readonly [head: string, base: string])[], where = RAN_IN_WORKTREE): string {
+  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => [`${where}\n`, "```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
 /** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the three tables, the last of which the line `No record note.` stands in place of, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
@@ -264,6 +265,16 @@ export function closesBlock(finding: number, verdict: string): string {
   return ["```aicd", `closes: ${String(finding)}`, `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
 }
 
+/** A pass's `reversal:` block, as its answer holds one, of the decision given with the verdict given, and with the answer where one is given. */
+export function reversalBlock(decision: number, verdict: string, answer?: string): string {
+  return ["```aicd", `reversal: ${String(decision)}`, `verdict: ${verdict}`, ...(answer === undefined ? [] : [`answer: ${answer}`]), "```", ""].join("\n");
+}
+
+/** The ids of the reversed decisions a fix pass's prompt names. */
+export function givenReversals(prompt: string): number[] {
+  return [...prompt.matchAll(/^ {2}- decision (\d+), .*: the person says "/gmu)].map((named) => Number(named[1]));
+}
+
 /** Appends a close block under a finding of the record at a path of the folder, as the record a fix pass committed holds it: a case writes so a record of a chain's past, or a pass that edits the record, which Owlery refuses. */
 export function closeFinding(folder: string, record: string, finding: number, verdict: string): void {
   const text = readFileSync(join(folder, record), "utf8");
@@ -334,10 +345,10 @@ export function commitRuling(folder: string, given: { workItem: string; decision
   return commitAll(folder, "chore: record the orchestrator's ruling on the inspector's question");
 }
 
-/** The fix pass of a crafter that does its part: it commits a fix, and gives its answer, which closes each open finding `fixed` with that commit. */
+/** The fix pass of a crafter that does its part: it commits a fix, and gives its answer, which closes each open finding `fixed` with that commit and says of each reversal that the commit holds it. */
 export function fixes(cwd: string, prompt: string): string {
   const commit = commitFix(cwd);
-  return givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)).join("\n");
+  return [...givenFix(prompt).open.map((finding) => closesBlock(finding, `fixed ${commit}`)), ...givenReversals(prompt).map((decision) => reversalBlock(decision, `applied ${commit}`))].join("\n");
 }
 
 /** A plan whose Phases table holds one row for each Status cell given. */

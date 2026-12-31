@@ -15,7 +15,7 @@
 // It reads git's objects alone and writes nothing, so a tag that stands on
 // the remote alone is none here. The close of a release fetches those before
 // it reads (`daemon-release-close.ts`), and the settle command does not.
-import { spawnSync } from "node:child_process";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The names of the release tags, as `git tag --list` matches them. */
@@ -29,14 +29,16 @@ export interface EarlierReleases {
   trees: string[];
 }
 
-/** What git prints for those arguments in the folder. Throws where git ends in any way but an exit of 0, or of 1 where `none` says that this exit means it found none, with what git said. */
-function git(folder: string, args: string[], none = false): string {
-  const ran = spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES });
-  if (ran.status !== 0 && !(none && ran.status === 1)) {
-    const said = (ran.error?.message ?? ran.stderr).trim();
-    throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);
-  }
-  return ran.stdout;
+/** What git prints for those arguments in the folder, waited for under the limit of every git of the daemon's (`bounded-git.ts#execGit`). Throws where git ends in any way but an exit of 0, or of 1 where `none` says that this exit means it found none, with what git said, or that it was ended. The settle's reads run it too (`settle.ts`). */
+export function gitPrinted(folder: string, args: string[], none = false): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execGit(args, { cwd: folder, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      if (error === null || (none && error.code === 1)) return resolve(stdout);
+      // A git that did not start, or that printed too much, says why in its error alone.
+      const said = (typeof error.code === "string" ? error.message : stderr).trim();
+      reject(new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`));
+    });
+  });
 }
 
 /** The lines of what git printed, without the empty one after the last. */
@@ -59,23 +61,26 @@ const linesOf = (printed: string): string[] => printed.split("\n").filter((line)
  * so it reads as an earlier release of that commit from then on.
  *
  * Throws with git's words where git cannot read the commit, the tags or what
- * they share: a tag not read is no release that never came.
+ * they share: a tag not read is no release that never came. So it does where one of these
+ * gits reached its limit or the daemon's stop ended it.
  */
-export function earlierReleases(folder: string, commit = "HEAD"): EarlierReleases {
+export async function earlierReleases(folder: string, commit = "HEAD"): Promise<EarlierReleases> {
   // A person's `column.ui` or `tag.sort` changes neither the lines nor their order.
-  const tags = (...which: string[]): string[] => linesOf(git(folder, ["-c", "versionsort.suffix=-", "tag", "--no-column", "--sort=version:refname", "--list", RELEASE_TAGS, ...which]));
+  const tags = async (...which: string[]): Promise<string[]> => linesOf(await gitPrinted(folder, ["-c", "versionsort.suffix=-", "tag", "--no-column", "--sort=version:refname", "--list", RELEASE_TAGS, ...which]));
   const named = (names: readonly string[]): string[] => names.map((name) => `refs/tags/${name}`);
-  const read = new Set([...tags("--no-contains", commit), ...tags("--points-at", commit)]);
+  const read = new Set([...(await tags("--no-contains", commit)), ...(await tags("--points-at", commit))]);
   if (read.size === 0) return { since: null, trees: [] };
-  const shared = linesOf(git(folder, ["merge-base", "--all", commit, ...named([...read])], true));
+  const shared = linesOf(await gitPrinted(folder, ["merge-base", "--all", commit, ...named([...read])], true));
   if (shared.length === 0) return { since: null, trees: [] };
-  const holding = tags(...shared.flatMap((one) => ["--contains", one])).filter((name) => read.has(name));
-  const last = linesOf(git(folder, ["merge-base", "--independent", ...named(holding)]));
-  const since = tags(...last.flatMap((one) => ["--points-at", one])).at(-1) ?? null;
+  const holding = (await tags(...shared.flatMap((one) => ["--contains", one]))).filter((name) => read.has(name));
+  const last = linesOf(await gitPrinted(folder, ["merge-base", "--independent", ...named(holding)]));
+  const since = (await tags(...last.flatMap((one) => ["--points-at", one]))).at(-1) ?? null;
   return { since, trees: [...new Set([...shared, ...last])] };
 }
 
 /** Each entry one of the trees holds under `threads`, a path from the repository's top such as `agentory/threads`, by its own path from there: the directories the earlier releases shipped, where the trees are theirs. Throws with git's words where git cannot read a tree. */
-export function heldIn(folder: string, trees: readonly string[], threads: string): Set<string> {
-  return new Set(trees.flatMap((tree) => git(folder, ["ls-tree", "-z", "--name-only", tree, "--", `${threads}/`]).split("\0").filter((path) => path !== "")));
+export async function heldIn(folder: string, trees: readonly string[], threads: string): Promise<Set<string>> {
+  const held = new Set<string>();
+  for (const tree of trees) for (const path of (await gitPrinted(folder, ["ls-tree", "-z", "--name-only", tree, "--", `${threads}/`])).split("\0")) if (path !== "") held.add(path);
+  return held;
 }

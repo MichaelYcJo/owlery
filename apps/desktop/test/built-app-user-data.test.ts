@@ -9,12 +9,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdDaemonsStart, killProgramsOn, programsOn, untilDaemonRuns } from "./app-programs";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
 import { removeFolder } from "./remove-folder";
 import { temporaryRepository } from "./repositories";
-import { STATE_MS } from "./waits";
+import { CASE_MS } from "./waits";
 
-describe("the user data folder the built app's harness removes", () => {
+// Each case makes a start of the app, and stops the app where the start succeeds.
+describe("the user data folder the built app's harness removes", { timeout: CASE_MS + START_STOP_MS }, () => {
   let app: BuiltApp | undefined;
   const cleanups: (() => void)[] = [];
 
@@ -100,7 +101,7 @@ describe("the user data folder the built app's harness removes", () => {
     expect(existsSync(join(named, "suite-gh", "gh"))).toBe(true);
   });
 
-  it("removes the folder of a random name it made at the stop of a run that a signal ends, once the app and a daemon that has written no daemon.json yet have ended", { timeout: 2 * STATE_MS + STOP_MS }, async () => {
+  it("removes the folder of a random name it made at the stop of a run that a signal ends, once the app and a daemon that has written no daemon.json yet have ended", async () => {
     const { worktrees } = ownGround();
     const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees, SHELL: "/usr/bin/true" }, { writeRun: holdDaemonsStart });
     cleanups.push(() => killProgramsOn(started.userData));

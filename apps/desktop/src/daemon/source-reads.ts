@@ -21,6 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
+import { hookEnvironment } from "./git-hooks";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 
 /** How long, in milliseconds, one git of a read runs before it is ended. */
@@ -227,15 +228,22 @@ export class SourceReads {
    * SIGKILL `END_GRACE_MS` later where git has not exited. It never rejects:
    * a git that could not start ends with code null and its error's words.
    */
-  private git(cwd: string, args: string[], input?: string): Promise<Ran> {
+  private async git(cwd: string, args: string[], input?: string): Promise<Ran> {
     const limitMs = this.options.limitMs ?? SOURCE_READ_MS;
     const ended = this.closing.signal;
+    const began = Date.now();
+    let env: NodeJS.ProcessEnv | undefined;
+    try {
+      env = await hookEnvironment(cwd, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended });
+    } catch (error) {
+      if (!ended.aborted) return { code: null, stdout: Buffer.alloc(0), stderr: error instanceof Error ? error.message : String(error), ended: null };
+    }
     return new Promise((resolve) => {
       if (ended.aborted) {
         resolve({ code: null, stdout: Buffer.alloc(0), stderr: "", ended: "Owlery closed before the read" });
         return;
       }
-      const child = spawn("git", args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } });
+      const child = spawn("git", args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env });
       // Git's input is closed at once where no input is given, so it reads an end there as it reads one from no input at all. A git that exits before it has read all of its input leaves the rest unwritten, which is no failure of the read: its exit says how it ended.
       child.stdin.on("error", () => undefined);
       child.stdin.end(input);
@@ -270,7 +278,7 @@ export class SourceReads {
         signal("SIGTERM");
         kill = setTimeout(() => signal("SIGKILL"), END_GRACE_MS);
       };
-      const timer = setTimeout(() => end(`git did not answer in ${String(limitMs / 1000)} seconds and was ended`), limitMs);
+      const timer = setTimeout(() => end(`git did not answer in ${String(limitMs / 1000)} seconds and was ended`), Math.max(0, limitMs - (Date.now() - began)));
       const onClose = (): void => end("Owlery closed during the read");
       ended.addEventListener("abort", onClose, { once: true });
       const settle = (code: number | null, error?: string): void => {

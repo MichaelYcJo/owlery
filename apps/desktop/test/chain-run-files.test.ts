@@ -11,11 +11,13 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { RUN_GROUNDS, RUN_HEAVY } from "../src/daemon/run-files";
 import { closesBlock, commitFix, fixes, givenFix, linedRecord, roundRecord, type CrafterWork } from "./chain-roles";
 import { type Cleanups, commitsAfterMain, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
+import { refusesSubject, signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
@@ -30,15 +32,10 @@ const FAILED = "chore: record what a failed stage changed on the machine";
 const passes = (crafter: CrafterWork, more: Partial<Cut["given"]> = {}): Cut => ({ ...CUTS["fix-pass"], given: { crafter, ...more } });
 /** Has git ignore the paths in the worktree, by no file of the repository's own. */
 const ignores = (...paths: string[]) => (worktree: string): void => writeFileSync(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude").trim(), `${paths.join("\n")}\n`);
-/** The decisions of the kind `local` the head's record holds, each by what it decided. */
-const decided = (worktree: string): string[] => recorded(worktree).decisions.filter(({ kind }) => kind === "local").map(({ decided: says }) => says);
-/** Has a `commit-msg` hook refuse each commit of the subject until the function it gives is called. */
-function refuses(worktree: string, subject: string): () => void {
-  const hooks = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
-  writeFileSync(join(hooks, "refusing"), "");
-  standIn(join(hooks, "commit-msg"), `if [ -e '${join(hooks, "refusing")}' ] && head -n 1 "$1" | grep -qx "${subject}"; then echo "the hook refuses" >&2; exit 1; fi\nexit 0`);
-  return () => rmSync(join(hooks, "refusing"));
-}
+/** The decisions of the kind `local` the head's record holds, each by what it decided, but for the line of a check, which names the same files again (`chain-ignored-files.test.ts`). */
+const decided = (worktree: string): string[] => recorded(worktree).decisions.filter(({ kind, decided: says }) => kind === "local" && !says.startsWith(RAN_IN_WORKTREE)).map(({ decided: says }) => says);
+/** Has the program that signs commits refuse each one of the subject, until the function it gives is called. */
+const refuses = (worktree: string, subject: string): (() => void) => signsThrough(worktree, refusesSubject(subject));
 
 describe("a stage that leaves a file another program runs otherwise than it stood (#469)", () => {
   it("names each such file in one heavy decision of its own commit, beside the `.env` decision for a file of both, and sends it with the work item, with no name for a file that stood before the stage or for an empty folder another program makes (N1, N2, N9, M4, M7)", async () => {
@@ -63,7 +60,7 @@ describe("a stage that leaves a file another program runs otherwise than it stoo
     expect([more, under(worktree, FAILED), git(worktree, "show", "--format=", "--name-only", commit).split("\n").includes(DECISIONS)]).toEqual([[], [], true]);
     const says = "The fix pass of round 1 ended with `.claude/settings.json` made, `.vscode/.env` made and `.vscode/tasks.json` made since Owlery read the worktree before it; the commits made since then change `.vscode/tasks.json`; git ignores `.claude/settings.json` and `.vscode/.env`, so no commit carries them.";
     expect(decided(worktree)).toEqual(["The fix pass of round 1 ended with `.vscode/.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.", says]);
-    expect(recorded(worktree).decisions.at(-1)).toMatchObject({ kind: "local", by: "owlery", heavy: RUN_HEAVY, grounds: RUN_GROUNDS, state: { is: "decided" } });
+    expect(recorded(worktree).decisions.filter(({ heavy }) => heavy !== null).at(-1)).toMatchObject({ kind: "local", by: "owlery", heavy: RUN_HEAVY, grounds: RUN_GROUNDS, state: { is: "decided" } });
     expect(await c.until(() => c.workItem(1)?.decisions?.find((each) => each.says === says))).toMatchObject({ kind: "local", heavy: RUN_HEAVY });
   });
 
@@ -140,7 +137,7 @@ describe("a stage that leaves a file another program runs otherwise than it stoo
     await starts();
     await c.chain(1, "stopped");
     expect(await c.startChain(1)).toBe("done");
-    // The second refusal runs the pass again in the same start, whose commit the hook refuses too.
+    // The second refusal runs the pass again in the same start, whose commit the signer refuses too.
     await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && under(worktree, CUT_STAGE_SUBJECT).length === 1 ? true : undefined));
     mended();
     expect(await c.startChain(1)).toBe("done");
@@ -170,6 +167,6 @@ describe("a stage that leaves a file another program runs otherwise than it stoo
     await starts();
     expect((await ended(c)).state).toBe("rested");
     expect(decided(worktree)).toEqual([`The fix pass of round 1 ended, and Owlery names no edit of a file that another program runs, since its read of those files ${half} the stage failed: fatal: the index does not read.`]);
-    expect(recorded(worktree).decisions.at(-1)?.heavy).toBe(RUN_HEAVY);
+    expect(recorded(worktree).decisions.filter(({ heavy }) => heavy !== null).at(-1)?.heavy).toBe(RUN_HEAVY);
   });
 });

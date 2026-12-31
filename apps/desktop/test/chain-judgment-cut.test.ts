@@ -7,14 +7,14 @@
 // one the judgment could not have made that still leaves a finding to another
 // value than `fix`, or an earlier build of Owlery wrote
 // the ruling. One case ends a daemon in a
-// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a git
-// hook holds the commit. The others copy the work item's directory in the
-// hook, as the daemon left it when it asked git for the commit, let the
-// hook refuse, close the daemon, and put that copy back, which is the tree
+// process of its own (`cut-daemon-run.ts`) with `SIGKILL` while a
+// signing program holds the commit. The others copy the work item's directory in the
+// signing program, as the daemon left it when it asked git for the commit, let the
+// program refuse, close the daemon, and put that copy back, which is the tree
 // such an end leaves. Each then starts another daemon on the same run
 // folder. The last cases stay on one daemon: the commit of a judgment waits
 // its turn behind the person's push, the person writes a word on one of its
-// blocks meanwhile, and the hook then refuses that commit (#1942). Which blocks are taken for the judgment stands in
+// blocks meanwhile, and the signing program then refuses that commit (#1942). Which blocks are taken for the judgment stands in
 // `judgment-left.test.ts`. Every session runs on the fake adapter, and no
 // case starts an agent.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,8 +23,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { INSPECTION_RULING_SUBJECT } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withReversal, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
+import { opensReturned } from "../src/shared/returned-step";
 import { REVIEW_ALONE, type Roles, givenWeighing, judges, linedRecord, clean, noted, roles, round, rulingBlock, runSection, settlementBlock, settlesRoundOne } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
 import { branchOf, git } from "./repositories";
@@ -60,10 +62,7 @@ const judgments = (worktree: string, subject = SUBJECT): string[] => git(worktre
 type Client = Awaited<ReturnType<typeof client>>;
 /** The chain once it runs no more. */
 const ended = (c: Client, id: number) =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain != null && chain.state !== "running" ? chain : undefined;
-  });
+  chainEnds(c, id);
 
 /** Round 1's settlement as `settlesRoundOne` answers it, and how the round's record is then closed. */
 const SETTLEMENT = "Round 1's open findings are settled: round-1#1 defer, round-1#2 reject and round-1#3 follow-up.";
@@ -210,7 +209,7 @@ describe("a settlement cut between its write and its commit", () => {
     expect([atHead(worktree).decisions.length, atHead(worktree).steps.map(({ id, state }) => [id, state]), closesAt(worktree)]).toEqual([1, [[2, "taken"]], SETTLED_CLOSES]);
   });
 
-  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a git hook held the commit, which the hook then refused (S10)", async () => {
+  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a signing program held the commit, which the signing program then refused (S10)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roundsCeiling: 1 });
     await stood.d.close();
     const { worktree, id } = stood.workItems[0]!;
@@ -420,7 +419,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
    * Runs a chain whose orchestrator, before it answers, has the person's
    * push take the worktree's turn, which a `pre-push` hook holds, so the
    * judgment's blocks stand and its commit waits. `word` is then sent and
-   * answered, the push is let go, a hook refuses the commit, and the chain
+   * answered, the push is let go, a signing program refuses the commit, and the chain
    * is started once more. It gives the record the refused commit left, and
    * how many sessions of the orchestrator started.
    */
@@ -443,7 +442,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
     expect(c.messages.some((message) => "requestId" in message && message.requestId === 90)).toBe(false);
     writeFileSync(released, "");
     expect(await c.message("pushed")).toMatchObject({ requestId: 90 });
-    expect(await c.chain(id, "stopped")).toMatchObject({ says: expect.stringContaining("was written and not committed: the hook refuses") as string });
+    expect(await c.chain(id, "stopped")).toMatchObject({ says: expect.stringContaining("was written and not committed: error: the signer refuses") as string });
     const left = readDecisionRecord(inWorktree(worktree));
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
@@ -463,6 +462,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
     const reversed = [[1, SETTLEMENT, { is: "reversed", message: "End the greeting now." }]];
     for (const { decisions } of [left, atHead(worktree, judgments(worktree)[0])]) expect(decisions.map(({ id, decided, state }) => [id, decided, state])).toEqual(reversed);
     expect(atHead(worktree).decisions.filter(({ decided }) => decided === SETTLEMENT)).toHaveLength(1);
-    expect([orchestrators, judgments(worktree).length, atHead(worktree).steps.length, closesAt(worktree)]).toEqual([1, 1, 1, SETTLED_CLOSES]);
+    // The fix pass that got the reversal says nothing of it, so its step stands after the settlement's one (#2048).
+    expect([orchestrators, judgments(worktree).length, atHead(worktree).steps.map(({ grounds }) => opensReturned(grounds)), closesAt(worktree)]).toEqual([1, 1, [false, true], SETTLED_CLOSES]);
   });
 });

@@ -12,7 +12,7 @@
 // `merge-holds.test.ts` and `merge-queue.test.ts`, what a failed read keeps of
 // it in `pull-request-watch.test.ts`, and what is told of it in
 // `merge-left.test.ts`.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -231,6 +231,29 @@ describe("a merge GitHub took (H1's queue, S10, S11)", () => {
     expect(merges(w)).toHaveLength(1);
   });
 
+  it("is asked no second time where a workflow run of the head began since and stands among the checks the lists hold, by a daemon that starts again either, whether the queue holds it or let it go (#2128 A22)", async () => {
+    const w = await watching((gh) => (gh.set("took-1"), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
+    await firstRead(w);
+    expect([line(w).held, merges(w).length]).toEqual([TOOK_SAYS, 1]);
+    w.gh.set("runs", runsOf("in_progress", null));
+    expect(await readAgain(w, 1)).toMatchObject(ALL);
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ checks: "pending", listCount: 2 });
+    /** Has another daemon start on what the one before stored, and read each pull request once. */
+    const restarted = async (d: World["d"]) => {
+      await d.close();
+      const begun = await w.start({ gh: w.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...WHOLE });
+      const next = { ...w, ...begun, c: await client(begun, cleanups) };
+      await next.c.message("ready");
+      return { next, gives: await readAgain(next, 1) };
+    };
+    const { next, gives } = await restarted(w.d);
+    expect(gives).toMatchObject(ALL);
+    w.gh.set("queue", QUEUE.letGo);
+    expect(await readAgain(next, 2)).toMatchObject({ ...LET_GO, why: expect.any(String) as string });
+    expect((await restarted(next.d)).gives).toMatchObject({ held: LET_GO_SAYS, personHold: "queue" });
+    expect(merges(w)).toHaveLength(1);
+  });
+
   it("ends as the person's once they merged the pull request on GitHub, and the line then says that it merged", async () => {
     const w = await watching((gh) => (gh.set("took-1"), gh.set("queue", QUEUE.letGo), gh.set("running-2"), gh.set("behind", "0")), {}, null, true, WHOLE);
     await firstRead(w);
@@ -261,7 +284,9 @@ describe("two sentences that said something untrue of the merge", () => {
     await firstRead(w);
     const draft = "The pull request is a draft, and Owlery merges none until it is marked ready for review.";
     expect(line(w)).toMatchObject({ held: draft, personHold: "draft" });
-    const end = failingGit(w.made.base, 'case "$*" in *inspection.md*) fails ;; esac; if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *inspection.md*) fails ;; esac; printf \'%s\\n\' "$given" | "$real" "$@"; exit; fi');
+    // The first read kept what the head holds of the records (`commit-files.ts`). A `.git` file of another time is another worktree to it, so the reads below ask git for the list again, which fails, as does each call that names the inspection.
+    utimesSync(join(w.first.worktree, ".git"), 1, 1);
+    const end = failingGit(w.made.base, 'case "$*" in "ls-tree -r -t "*|*inspection.md*) fails ;; esac; if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *inspection.md*) fails ;; esac; printf \'%s\\n\' "$given" | "$real" "$@"; exit; fi');
     const unread = `Owlery could not read the clone for the merge, so it does not merge the pull request: fatal: the disk is gone. ${READS_AGAIN}`;
     expect(await readAgain(w, 1)).toMatchObject({ held: `${draft}${LAST_READ_FAILED}${unread}`, personHold: "draft" });
     w.gh.unset("draft-1");

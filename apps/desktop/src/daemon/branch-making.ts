@@ -1,8 +1,8 @@
 // The making of a work item's branch at the commit its worktree stands
 // detached at, answered by what stands once git has ended, since git's exit
-// code does not say it. `git switch -c` makes the branch, points the
-// worktree's `HEAD` at it and runs the `post-checkout` hook, in that order,
-// and a hook can refuse or hold it at each of the three. Where the worktree
+// code does not say it. `git switch -c` makes the branch and then points the
+// worktree's `HEAD` at it, and it can fail or be ended at each of the two. It
+// runs no hook of the repository (`git-hooks.ts`). Where the worktree
 // is on the branch, the branch is made (`makeBranch`). Where it is not, a
 // branch git made is taken away again where git can and nothing else took it
 // up (`branchTakenBack`), which the making of the branch that tracks a
@@ -10,7 +10,7 @@
 // branch is named is `worktrees.ts#branchName`'s.
 import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
-import { BRANCH_OUTPUT_BYTES, branchOfHead, closed, git, gitIn, withoutHooks } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, branchOfHead, closed, git, gitIn } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
@@ -64,7 +64,7 @@ export async function branchTakenBack(folder: string, name: string, begun: (comm
     const holder = listedWorktrees(await git(folder, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES)).find(({ branch }) => branch === name);
     if (holder !== undefined) return ` The branch ${name} stands at the commit ${commit}, checked out in ${holder.folder}.`;
     if (!(await begun(commit))) return ` A branch ${name} stands at the commit ${commit}, which Owlery did not make it at.`;
-    const removed = await commitRunner({ limitMs: gitLimitMs(), env: await withoutHooks(folder) })(folder, ["update-ref", "-d", `refs/heads/${name}`, commit]);
+    const removed = await commitRunner({ limitMs: gitLimitMs(), hooks: "none" })(folder, ["update-ref", "-d", `refs/heads/${name}`, commit]);
     if (removed.code === 0 || (await commitAt(folder, name)) === null) return "";
     return ` The branch ${name} still stands at the commit ${commit}, and Owlery could not remove it: ${closed(removed.ended ?? (removed.said || "git update-ref failed"))}`;
   } catch (error) {
@@ -90,7 +90,7 @@ async function takeMeanwhile(worktree: string, name: string): Promise<void> {
     const [made, before] = (await Promise.all([git(worktree, ["rev-parse", "--verify", ref]), git(worktree, ["rev-parse", "--verify", "HEAD@{1}"])])).map((line) => line.trim());
     if (made === undefined || before === undefined || before === made || !(await holdsCommit(worktree, before, made))) return;
     // The old value is checked, so a commit made on the branch since moves nothing back.
-    await gitIn(worktree, ["update-ref", "-m", "owlery: take the commit made while the branch was made", ref, before, made], await withoutHooks(worktree));
+    await gitIn(worktree, ["update-ref", "-m", "owlery: take the commit made while the branch was made", ref, before, made]);
   } catch {
     // The branch stands, and the worktree is on it.
   }

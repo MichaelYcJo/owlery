@@ -62,7 +62,7 @@ function isDecision(value: unknown): value is Decision {
     typeof value.grounds === "string" &&
     (value.heavy === undefined || isTextOrNull(value.heavy)) &&
     isTextOrNull(value.by) &&
-    (value.state === "decided" || value.state === "reversed" || value.state === "applied" || value.state === "carried") &&
+    (value.state === "decided" || value.state === "reversed" || value.state === "applied" || value.state === "returned" || value.state === "carried") &&
     isTextOrNull(value.reversal) &&
     isTextOrNull(value.landed) &&
     isNumberOrNull(value.since)

@@ -14,9 +14,9 @@
 // `watch-merge-waits.test.ts`. The stand-in for `gh` is
 // `watch-merge-cases.ts`'s, so nothing reaches GitHub.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision, withStep } from "../src/daemon/decision-record-text";
@@ -27,7 +27,7 @@ import { client } from "./chain-run";
 import { commitAll, write } from "./chain-work-item";
 import { noticeStandIn } from "./notice-stand-in";
 import { branchOf, git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, signsNoMore, signsThrough } from "./signing-program";
 import { STATE_MS, pause, until } from "./waits";
 import { BASE, cleanups, failingGit, reviewsOf, watching } from "./watch-merge-cases";
 
@@ -138,26 +138,27 @@ it("makes the hour of a git that fails at the base's Test runner, with git's own
   await until(() => (w.stored(w.first.id).state === "merged" ? true : undefined), "the merge once git reads the base");
 });
 
-/** The records that hold the first work item's merge for the person, each with the act that ends it, sent as a window sends it, and the call of `gh` that fails meanwhile, for the second work item too where it is the repository's. */
-type Ends = { record: string; acts: (w: Awaited<ReturnType<typeof reading>>) => void };
+/** The records that hold the first work item's merge for the person, each with the act that ends it, sent as a window sends it, what the person is told before the hour once they did it, and the call of `gh` that fails meanwhile, for the second work item too where it is the repository's. */
+type Ends = { record: string; acts: (w: Awaited<ReturnType<typeof reading>>) => void; before: string[] };
 const RECORDS: [string, "read" | "step", string, Ends][] = [
   ["a heavy decision they then read", "read", "repo-fails", {
     record: withDecision("", { kind: "local", decided: "The drafts go to a file.", grounds: "The frame names no store.", heavy: "A later change moves every draft.", by: "crafter" }),
     acts: (w) => w.c.send({ type: "decisionsRead", workItemId: w.first.id, decisions: w.c.workItem(w.first.id)!.decisions.map(({ id, says, heavy }) => ({ id, says, heavy })) }),
+    before: [],
   }],
-  ["a step they then mark taken, whose commit a hook refuses", "step", "view-fails-1", {
+  ["a step they then mark taken, whose commit the program that signs it refuses", "step", "view-fails-1", {
     record: withStep("", { does: "Publish the page.", how: "By hand.", grounds: "It leaves the machine.", by: "crafter" }),
     // The commit of the mark would lapse the inspection, whose line then says that.
     acts: (w) => {
-      const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
-      mkdirSync(dirname(hook), { recursive: true });
-      standIn(hook, "exit 1");
+      signsThrough(w.first.worktree, REFUSES);
       w.c.send({ type: "markStepTaken", requestId: 1, workItemId: w.first.id, stepId: 1 });
     },
+    // The lists say the refusal at once, before a read of GitHub counts the mark, so the person is told of it too.
+    before: ["A commit the merge waits for was refused"],
   }],
 ];
 
-it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, while the reads fail, and tells of it once (S21)", HOUR, async (_, hold, flag, { record, acts }) => {
+it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, while the reads fail, and tells of it once (S21)", HOUR, async (_, hold, flag, { record, acts, before }) => {
   const w = await reading("running-1", "running-2");
   await until(() => (w.stored(w.first.id).held?.startsWith("A check on") === true ? true : undefined), "the first read of the merge");
   writeFileSync(join(workItemDirectory(w.first.worktree, branchOf(w.first))!, RECORD_FILE), record);
@@ -172,9 +173,9 @@ it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, wh
   await w.leaves();
   expect((await w.unread(w.first.id)).held?.startsWith(`${SAYS}, so it does not merge the pull request.`)).toBe(true);
   const told = () => w.told().filter(({ title }) => title === "First work");
-  await until(() => (told().length > 0 ? true : undefined), "the notice of the hour");
+  await until(() => (told().some(({ body }) => body === SAYS) ? true : undefined), "the notice of the hour");
   await w.reads(3);
-  expect(told()).toEqual([{ title: "First work", body: SAYS }]);
+  expect(told()).toEqual([...before, SAYS].map((body) => ({ title: "First work", body })));
   expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
   w.gh.unset(flag);
   await until(() => (w.stored(w.first.id).personHold === undefined ? true : undefined), "the hour gone at the read that came through");
@@ -183,8 +184,6 @@ it.each(RECORDS)("makes the hour of a merge the person ended the hold of, %s, wh
 it("follows a branch renamed while the reads fail and no window is connected, so a head brought to GitHub's ends its hold, and a commit of code after the rename leaves the hour with no hold the line waits on (S21, #1937)", HOUR, async () => {
   const w = await reading("running-1", "running-2");
   await w.c.until(() => ([w.first, w.second].every(({ id }) => w.c.workItem(id)?.pullRequest?.held?.startsWith("A check on") === true) ? true : undefined));
-  // The commit of a new name is refused, so each branch stays where the case leaves it.
-  const hook = resolve(w.first.worktree, git(w.first.worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim());
   const code = (worktree: string): string => (write(worktree, "feature.txt", "Hello again.\n"), commitAll(worktree, "feat: greet again"), git(worktree, "rev-parse", "HEAD").trim());
   // GitHub stands at a commit the branch does not hold, as one pushed from elsewhere.
   const pushed = code(w.first.worktree);
@@ -194,7 +193,6 @@ it("follows a branch renamed while the reads fail and no window is connected, so
   w.gh.set("view-fails-1");
   await w.reads(2);
   await w.leaves();
-  mkdirSync(dirname(hook), { recursive: true });
   /** Has the next read of the work item, which fails, wait at GitHub while `act` runs, so none before that end follows the rename it makes. */
   const during = async (item: typeof w.first, act: () => void): Promise<void> => {
     for (const flag of ["view-fails", "view-held"]) w.gh.set(`${flag}-${String(item.id)}`);
@@ -204,17 +202,18 @@ it("follows a branch renamed while the reads fail and no window is connected, so
     act();
     w.gh.set(`view-released-${String(item.id)}`);
   };
+  // The commit of a new name is refused, so each branch stays where the case leaves it.
   await during(w.first, () => {
-    standIn(hook, "exit 1");
+    signsThrough(w.first.worktree, REFUSES);
     git(w.first.worktree, "reset", "--quiet", "--hard", pushed);
     git(w.first.worktree, "branch", "-m", "first-by-hand");
   });
   // The hold ends at the read that follows the rename, and not only with the hour.
   await until(() => (w.stored(w.first.id).personHold === undefined && w.stored(w.first.id).held?.startsWith(SAYS) !== true ? true : undefined), "the hold gone before the hour");
-  rmSync(hook);
+  signsNoMore(w.first.worktree);
   await during(w.second, () => {
     code(w.second.worktree);
-    standIn(hook, "exit 1");
+    signsThrough(w.second.worktree, REFUSES);
     git(w.second.worktree, "branch", "-m", "second-by-hand");
   });
   for (const { id } of [w.first, w.second]) {

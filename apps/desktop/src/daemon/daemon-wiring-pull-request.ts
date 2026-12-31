@@ -42,7 +42,7 @@ export function wirePullRequest(root: Wiring): void {
     checksLimitMs: options.checksLimitMs,
     restMs: options.prRestPollMs,
   });
-  parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.cutStageFiles = new CutStageFilesSubject(options, { store: parts.store, chains: root.chains, workItems: parts.workItems, word: parts.word, record: parts.record, sessions: parts.cutSessions, commitBounds: root.commitBounds, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.unruled = new UnruledQuestionsSubject(options, { store: parts.store, branches: root.branches, cutFiles: parts.cutStageFiles, word: parts.word, isClosed: root.isClosed, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
@@ -64,6 +64,8 @@ export function wirePullRequest(root: Wiring): void {
     cutFiles: parts.cutStageFiles,
     repositories: parts.repositories,
     releaseHold: (repositoryId, base) => mergeHold(parts.releases.releases.releases(), { repositoryId, base, closes: options.releaseClose === true }),
+    holdEnds: (repositoryId, base) => parts.releaseClose.holdEnds(repositoryId, base),
+    readBranchAnew: (workItemId) => parts.reads.readBranchNow(workItemId, true),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     inspectionOf: (item, head, place) => parts.reads.inspectionOf(item, head, place),
@@ -77,6 +79,6 @@ export function wirePullRequest(root: Wiring): void {
       ? new ReleaseNumberSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), roleSessions: parts.roleSessions, broadcastInbox: () => parts.clientsSubject.broadcastInbox(), send: (socket, message) => parts.clientsSubject.send(socket, message), reread: (releaseId) => parts.releaseClose.reread(releaseId) })
       : null;
   parts.releaseClose = new ReleaseCloseSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), mergeTurns: parts.pullRequest.mergeTurns, personMergesOf: (folder) => parts.repositories.personMergesOf(folder), holdEnded: (repositoryId, branch) => parts.pullRequest.readBase(repositoryId, branch), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), roleSessions: parts.roleSessions, numbers: parts.releaseNumber, issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held) });
-  parts.mergePullRequest = new MergePullRequestSubject(options, { store: parts.store, chains: root.chains, branches: root.branches, workItems: parts.workItems, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), mergeTurns: parts.pullRequest.mergeTurns, cutFiles: parts.cutStageFiles, inFreeWorktree: (worktree, act) => parts.word.inFreeWorktree(worktree, act) });
+  parts.mergePullRequest = new MergePullRequestSubject(options, { store: parts.store, chains: root.chains, branches: root.branches, workItems: parts.workItems, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), mergeTurns: parts.pullRequest.mergeTurns, runs: parts.pullRequest.runs, cutFiles: parts.cutStageFiles, inFreeWorktree: (worktree, act) => parts.word.inFreeWorktree(worktree, act) });
   parts.openPullRequest = new OpenPullRequestSubject(options, { store: parts.store, ledger: parts.ledger, chains: root.chains, branches: root.branches, pullRequestDue: root.pullRequestDue, ending: root.ending, isClosed: root.isClosed, workItems: parts.workItems, pullRequest: parts.pullRequest, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act), tryWord: (held) => parts.word.tryWord(held), cutFiles: parts.cutStageFiles, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
 }

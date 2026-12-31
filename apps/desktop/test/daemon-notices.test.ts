@@ -7,7 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoticesSubject, type NoticesOptions } from "../src/daemon/daemon-notices";
 import type { HandedNotice, Notifier, NotifierRun } from "../src/daemon/notifier";
-import type { NoticeLists } from "../src/shared/notices";
+import { STOPPED_WAITING } from "../src/daemon/stay";
+import type { Notice, NoticeLists } from "../src/shared/notices";
 import type { Question } from "../src/shared/protocol-decisions";
 import type { PersonHold, PullRequest } from "../src/shared/protocol-github";
 import type { ListedRelease, ReleaseStop } from "../src/shared/protocol-release";
@@ -421,6 +422,36 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.logged).toEqual([]);
   });
 
+  it("goes with the merges and releases the daemon stops waiting for as it ends at the limit of its waits, counted with them where more than three go (#2049, S10 and S20)", () => {
+    const [one, two, three] = [1, 2, 3].map((id) => ({ title: `Work item ${String(id)}`, body: STOPPED_WAITING.merge, opens: `work-item/${String(id)}` })) as [Notice, Notice, Notice];
+    const closes: Notice = { title: "Release 0.8.0 of project", body: STOPPED_WAITING.release, opens: "release/7" };
+    const said = (parks: number[], ...notices: Notice[]): string[][] => {
+      const s = subject();
+      s.notices.take(withParked(...parks));
+      s.notices.stopsWaiting(notices);
+      expect(s.handed).toEqual([]);
+      void s.notices.handOnNow();
+      vi.advanceTimersByTime(600_000);
+      expect(s.handed.length).toBeLessThanOrEqual(1);
+      expect(s.logged).toEqual([]);
+      return (s.handed[0] ?? []).map(({ title, body, id }) => [title, body, id.split(":")[3]!]);
+    };
+    expect(said([4], one, closes)).toEqual([["Work item 4", "Waiting for your answer", "work-item/4"], [one.title, one.body, one.opens], [closes.title, closes.body, closes.opens]]);
+    expect(said([], one, two, three, closes)).toEqual([["Owlery", "Owlery stopped waiting for 3 merges and 1 release in the background after six hours. Open Owlery to go on", "window"]]);
+    // A group of one work item's notices says first what the daemon stopped waiting for.
+    expect(said([1, 2], one, two)).toEqual([one, two].map(({ title, body, opens }) => [title, `${body}, and 1 more`, opens]));
+    const counted = (parks: number[], ...notices: Notice[]): string => said(parks, ...notices)[0]![1]!;
+    const others = (count: number): Notice[] => Array.from({ length: count }, (_, at) => ({ ...closes, opens: `release/${String(at + 1)}` }));
+    expect([counted([1, 2, 3], closes), counted([2, 3, 4], one), counted([4], one, two, three), counted([4, 5], ...others(2)), counted([], ...others(4))]).toEqual([
+      "Owlery stopped waiting for 1 release in the background after six hours, and 3 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 1 merge in the background after six hours, and 3 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 3 merges in the background after six hours, and 1 other thing happened. Open Owlery to go on",
+      "Owlery stopped waiting for 2 releases in the background after six hours, and 2 other things happened. Open Owlery to go on",
+      "Owlery stopped waiting for 4 releases in the background after six hours. Open Owlery to go on",
+    ]);
+    expect(said([])).toEqual([]);
+  });
+
   it("is said on one line of the log where the program did not show it, and not tried again", async () => {
     const s = subject();
     s.notices.take(withParked(1));
@@ -443,6 +474,11 @@ describe("what happens while no window is connected (#1266)", () => {
     expect(s.notices.forWindow()).toEqual({});
     s.notices.take(withParked(1, 2));
     expect(s.notices.forWindow()).toEqual({ notices: [waits(2)] });
+    s.notices.stopsWaiting([]);
+    expect(s.logged).toEqual([]);
+    // What the daemon stops waiting for as it ends is told by nobody else, so the log says it was not shown (#2049, S19).
+    s.notices.stopsWaiting([waits(1), waits(2)]);
+    expect([s.logged, s.notices.handOnNow(), s.handed]).toEqual([["notifications not shown, the daemon was given no program that shows them"], undefined, []]);
   });
 });
 
@@ -451,7 +487,7 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
   const DECISION = { id: 4, kind: "local", says: "A file.", grounds: "None.", by: "crafter", state: "decided", heavy: "It is costly.", read: false, since: null } as unknown as WorkItem["decisions"][number];
   /** What each hold of the person's is judged by beside its sentence. A hold of a later build has no row here, and the table then does not build. */
   const HOLDS: Record<PersonHold, { pull?: Partial<PullRequest>; item?: Partial<WorkItem> }> = {
-    call: {}, base: {}, read: { item: { decisions: [DECISION] } }, record: { item: { unread: [{ line: 3, why: "No line." }] } }, step: { item: { steps: [STEP] } }, into: {}, draft: {}, local: {}, method: {}, folder: {}, branch: {}, head: {}, several: {}, body: {}, start: {}, check: {}, queue: {}, route: {},
+    call: {}, base: {}, read: { item: { decisions: [DECISION] } }, record: { item: { unread: [{ line: 3, why: "No line." }] } }, reversal: { item: { decisions: [{ ...DECISION, heavy: null, state: "reversed" }] } }, step: { item: { steps: [STEP] } }, into: {}, draft: {}, local: {}, method: {}, folder: {}, branch: {}, head: {}, several: {}, body: {}, start: {}, check: {}, queue: {}, route: {},
     commit: { pull: { refusedCommit: "step 3" } }, unread: { pull: { unreadSince: 5 } },
   };
   const PULL: PullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "open", head: HEAD, pushed: HEAD, checks: "passed", list: [], listCount: 0, readAt: 10, failure: null };

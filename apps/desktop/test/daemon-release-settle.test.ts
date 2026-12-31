@@ -30,6 +30,7 @@ import { type ListedRelease, type Release, releaseMergeWords } from "../src/shar
 import { BRANCH, CLOSING, NOW, OWLERY, RELEASE, SETTLE_TITLE, T, WORK, addWork, named, openInto, pullLine, refusingGit, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { PHASE_2_ROW, planOf } from "./part-records";
 import { git } from "./repositories";
+import { baseEvent, reviewsPage } from "./reviews-answer";
 import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
@@ -441,7 +442,7 @@ describe("the settle the daemon starts in a release's close", () => {
     afterEach(() => vi.unstubAllEnvs());
 
     /** That release at the tip `tip` pushes, beside the work item 2 a person gave Owlery to merge, on a daemon whose `git` refuses each call `pattern` matches. */
-    async function refusing(tip: (w: World) => void, pattern: string, more: { createdAt?: number; others?: string } = {}) {
+    async function refusing(tip: (w: World) => void, pattern: string, { input, ...more }: { createdAt?: number; others?: string; input?: string } = {}) {
       const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
       tip(w);
       w.set(`listed-${named(settleBranch("0.8.0", w.remoteAt(BRANCH)))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
@@ -449,7 +450,7 @@ describe("the settle the daemon starts in a release's close", () => {
       openInto(w, 1002);
       if (more.others !== undefined) w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(1002, "feat: work 1002", "open")}\n${more.others}\n`);
       const { fail, answers, refused } = refusingGit(w);
-      fail(pattern);
+      fail(pattern, input);
       const run = await w.start();
       const readsMore = async (): Promise<void> => {
         const reads = w.reads();
@@ -491,13 +492,13 @@ describe("the settle the daemon starts in a release's close", () => {
     });
 
     it.each([
-      ["the key that names the version files", "^cat-file --batch$"],
-      ["a version file", "^ls-tree -z --full-tree .*VERSION$"],
-    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern) => {
+      ["the key that names the version files", "^cat-file --batch$", "/config\\.json"],
+      ["a version file", "^ls-tree -z --full-tree .*VERSION$", undefined],
+    ])("keeps the hold while git refuses the read of %s, and leaves the same work out at the next read (A10)", async (_, pattern, input) => {
       const { run, answers, refused, readsMore } = await refusing(
         (w) => void versionTip(w, "0.8.0", true),
         pattern,
-        { others: pullLine(85, "feat: more work", "open") },
+        { others: pullLine(85, "feat: more work", "open"), input },
       );
       await run.release((release) => release.close?.says?.includes("#85") === true);
       await readsMore();
@@ -713,6 +714,22 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
     expect(w.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 92"]);
+  });
+
+  it("holds the settle's merge as a stop at its head where its base was changed after a workflow run of the head was created, says so in the release's row, and merges it once it was opened again (#2128, A28)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("runs", JSON.stringify({ total_count: 1, workflow_runs: [{ id: 1, workflow_id: 3, name: "check", event: "pull_request", status: "completed", conclusion: "success", created_at: "2026-12-16T08:00:00Z" }] }));
+    const event = (is: Parameters<typeof baseEvent>[0]): string => JSON.stringify(reviewsPage([], { event: baseEvent(is, "2026-12-16T09:00:00Z") }));
+    w.set("reviews", event("BaseRefChangedEvent"));
+    w.set("pending-91", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.says?.startsWith("A check on the head of the settle's pull request #91") === true);
+    w.drop("pending-91");
+    const held = await run.release((release) => release.close?.says?.startsWith("The base of the pull request was changed after GitHub had started workflows on its head") === true);
+    expect(held.close).toMatchObject({ heldForPerson: true, stops: { is: "check", at: w.remoteAt(w.settle) } });
+    expect(w.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    w.set("reviews", event("ReopenedEvent"));
+    await run.release((release) => release.close?.says === MERGED);
   });
 
   it("asks no merge and fetches no settle's branch where the view reads the settle's pull request merged, which the list read open, as where another daemon merged it and GitHub deleted its branch, and says that it merged (A10)", async () => {

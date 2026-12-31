@@ -23,10 +23,11 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { HAND_OVER_BEFORE_END_MS } from "../src/renderer/view/unsaved-edits";
-import { alive, APP_END_MS, BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { alive, APP_END_MS, atRestAfterFailure, BuiltApp, SCREEN, STOP_MS, untilGone } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
+import { letUnsavedEditsGo } from "./unsaved-edits-left";
 import { pause, STATE_MS, until } from "./waits";
 
 /** The sentence the daemon gives while a session of the work item, or an agent it started, works. */
@@ -185,9 +186,6 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     return opened;
   };
 
-  /** The screen in front once the page has loaded. */
-  const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;
-
   /** Waits until a daemon other than `earlier` runs for the app, as the run folder names it, which the page's load started, and the page draws the work item's line from its lists, and attaches the case's client to it. */
   const daemonInPlaceOf = async (earlier: number): Promise<void> => {
     await until(() => {
@@ -251,12 +249,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     if (firstUserData !== "") rmSync(firstUserData, { recursive: true, force: true });
     made?.remove();
   }, STOP_MS);
-
-  // A case that fails while the page holds its sends, as at a read between a hold and its release, would leave them held under the cases after it, which would then fail at a wait and name themselves in its place (#1581). After a failed case the page sends what it held. A case whose app has quit leaves no page to ask. A page that holds no list, as one loaded anew or one no hold reached, fails the release, and the `catch` takes that failure, since the case has failed already.
-  afterEach(async ({ task }) => {
-    if (task.result?.state !== "fail" || !alive(app.pid)) return;
-    await releaseSends().catch(() => undefined);
-  });
+  // The cases start from the tree of the Files tab of a page that sends as the app does, over a free work item whose tracked files stand as committed, and ask the daemon that runs.
+  afterEach(...atRestAfterFailure(() => app, async () => {
+    git(item.worktree, "checkout", "--", ".");
+    await viewFiles();
+    if (socket?.readyState !== WebSocket.OPEN) await attach();
+    feed("Stop");
+  }));
 
   it("hands the whole text to the daemon while the person types, one hand-over at a time, which a second client reads with the file's path in its lists (U8)", async () => {
     await viewFiles();
@@ -275,6 +274,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   });
 
   it('marks the tab "Files" after a reload of the page from the daemon\'s lists, opens the file with the kept text unsaved, handing nothing over for it, and lets the edit go at an undo back to the text read, the mark leaving at once and the next reload bringing no edit back (U1, U7)', async () => {
+    // The case before hands its edit on. Where it failed, the hook let that edit go, and this case makes its own.
+    if ((await keptEdit()) === null) {
+      await viewFiles();
+      await open("notes.txt");
+      await typeAtFirstLine(" typed on and on");
+      await kept("notes.txt", NOTES.replace("the first line", "the first line typed on and on"));
+    }
     await reload();
     await app.evaluate(`(() => { window.keeps = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (JSON.parse(data).type === "keepUnsavedEdit") window.keeps += 1; send.call(this, data); }; })()`);
     await app.click(line());
@@ -433,9 +439,11 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   });
 
   it("hands over the read taken after a save with the text typed while the save was on its way, so a reload brings the edit back with no notice of a change on disk (U1, U8)", async () => {
+    // The case of the save above leaves "one2" in the file, or "one" where it failed.
+    const secret = readFileSync(join(item.worktree, ".env"), "utf8").trim();
     await open(".env");
     await typeAtFirstLine("3");
-    await kept(".env", "SECRET=one23\n");
+    await kept(".env", `${secret}3\n`);
     // The save and the typing after it reach the daemon together, so the hand-over of that typing names the read the save started from.
     await holdSends();
     await app.key(CONTENT, COMMAND.s);
@@ -445,9 +453,9 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     const read = await asked({ type: "readWorktreeFile", workItemId: item.id, path: ".env", since: null });
     if (read.type !== "worktreeFile" || read.edit == null) throw new Error(`the file was not read: ${JSON.stringify(read)}`);
     const saved = read.edit.read;
-    expect(read.text).toBe("SECRET=one23\n");
+    expect(read.text).toBe(`${secret}3\n`);
     await until(async () => ((await keptEdit())?.read === saved ? true : undefined), "the daemon keeping the edit with the read after the save");
-    expect(await keptEdit()).toEqual({ path: ".env", text: "SECRET=one234\n", read: saved });
+    expect(await keptEdit()).toEqual({ path: ".env", text: `${secret}34\n`, read: saved });
     await reload();
     await viewFiles();
     await drawn(".env");
@@ -657,6 +665,8 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   it("hands over again at the person's second word of an update an edit whose last hand-over the daemon refused, so the daemon keeps it where it now can (U10, U12)", async () => {
     const store = join(app.userData, "run", "unsaved-edits");
     mkdirSync(store, { recursive: true, mode: 0o700 });
+    // A new page counts each refusal once, whatever a case before this one changed of the page's sends.
+    await reload();
     await viewFiles();
     await open("notes.txt");
     // Each hand-over the page sends and each refusal it takes are counted, so the store is made writable again only once the daemon refused every hand-over of the typing.
@@ -756,8 +766,14 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  // The complete quit and a third start: the limit is U2's, whose steps this case takes, with the daemon's stop inside the quit.
-  it('hands the text typed last over at the press of "Quit Owlery Completely…" before the daemon ends, and brings the edit back once a new start of the app on the same folder of user data started another daemon (U2, U10)', { timeout: APP_END_MS + 6 * STATE_MS }, async () => {
+  // The complete quit and a third start: the limit is U2's, whose steps this case takes, with the daemon's stop inside the quit, and four waits more for the start it makes after a failed U2.
+  it('hands the text typed last over at the press of "Quit Owlery Completely…" before the daemon ends, and brings the edit back once a new start of the app on the same folder of user data started another daemon (U2, U10)', { timeout: APP_END_MS + 10 * STATE_MS }, async () => {
+    // The app the case before started again, or, where that case failed with the app quit, one this case starts, without the edit that case left at the daemon.
+    if (!alive(app.pid)) {
+      app = await BuiltApp.start(ENV(), { inspectMain: true, userDataAt: firstUserData });
+      await app.until(SCREEN, "a screen in front");
+      await letUnsavedEditsGo(app, Date.now() + 2 * STATE_MS);
+    }
     await viewFiles();
     await open("notes.txt");
     await typeAtFirstLine(" quit");

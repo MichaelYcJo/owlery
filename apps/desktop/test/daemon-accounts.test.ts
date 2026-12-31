@@ -373,20 +373,20 @@ describe("the daemon's accounts", () => {
     const bare = handedFolder("Bare");
     const before = [contents(signed), contents(bare), contents(unsaid)];
     for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
-    expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
-    expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
+    expect((await c.until(() => firstListing(c, 1))).accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
+    expect((await c.until(() => firstListing(c, 2))).accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
+    expect((await c.until(() => firstListing(c, 3))).accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
     expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
     // A folder the store refuses is refused before the CLI is asked of it, and one named with a slash at its end is asked of, and kept, without the slash.
     for (const at of ["Signed", join(bare, "missing"), signed]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "error" });
     const slashed = handedFolder("Slashed");
     expect(await c.request({ type: "addAccount", folder: `${slashed}/` })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 4)?.accounts[4]).toMatchObject({ id: 4, name: "Slashed", folder: slashed });
+    expect((await c.until(() => firstListing(c, 4))).accounts[4]).toMatchObject({ id: 4, name: "Slashed", folder: slashed });
     expect(calls()).toEqual([`auth status|${signed}`, `auth status|${bare}`, `auth status|${slashed}`]);
     // An adapter that signs no account in asks nothing, and names the account by its folder with its sign-in not read.
     const plain = await daemon();
     expect(await plain.c.request({ type: "addAccount", folder: handedFolder("Plain") })).toMatchObject({ type: "done" });
-    expect(firstListing(plain.c, 1)?.accounts[1]).toMatchObject({ name: "Plain", signedIn: null });
+    expect((await plain.c.until(() => firstListing(plain.c, 1))).accounts[1]).toMatchObject({ name: "Plain", signedIn: null });
   });
 });
 

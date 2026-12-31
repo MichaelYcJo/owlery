@@ -11,23 +11,26 @@
 // changes `src/unstaged.txt` without staging it, deletes `gone.txt`, and
 // writes untracked a file with a Korean name, a binary file and a link,
 // with `.env` and a file under `node_modules` that git ignores. The second
-// one's worktree is removed. The page's socket's `send` is wrapped, so the
-// case counts the reads the page sends the daemon. The start names a
+// one's worktree is removed. The page's socket's `send` is wrapped, so a case
+// reads which folders and files the page asked the daemon for since an act.
+// The tab reads again at each move of the work item's head, of its changes or
+// of a pane's state, and the daemon tells those together or one after the
+// other, so no case counts the readings (issue #1219). The start names a
 // program that notes each file it is handed in the place of the editor, and
 // the app's user data folder keeps an editor this Mac holds as the one
 // chosen in Settings. The setup then opens the first one's view and waits
 // until it holds the inspection sheet's tab, which it holds once the daemon's
-// own timed read has found that commit, so no case reads the strip or counts
-// the Files tab's reads before that read is drawn.
+// own timed read has found that commit, so no case reads the strip or the
+// Files tab's reads before that read is drawn.
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installedApps } from "../src/main/openers";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { KEYS } from "./built-app-presses";
 import { branchOf, git, temporaryRepository } from "./repositories";
@@ -66,9 +69,29 @@ describe("the Files tab in the built app", () => {
     await app.until(viewOf(title), `the view of ${title}`);
   };
 
-  /** The reads of the Files tab the page sent the daemon since its socket's `send` was wrapped, by their type. */
-  const sent = (): Promise<{ readFolder: number; readWorktreeFile: number }> =>
-    app.evaluate(`({ readFolder: window.sentOfFiles.filter((m) => m.type === "readFolder").length, readWorktreeFile: window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").length })`);
+  /** How many reads of the Files tab the page sent the daemon so far, from which `asked` goes on. */
+  const readsSoFar = (): Promise<number> => app.evaluate("window.sentOfFiles.length");
+
+  /** What the Files tab asked the daemon for since `from` (`readsSoFar`), each once however often it was read: a folder by its path, "" the worktree's top, and a file by its path with the side its line was read at. */
+  const asked = (from: number): Promise<{ folders: string[]; files: [string, unknown][] }> =>
+    app.evaluate(`(() => {
+      const since = window.sentOfFiles.slice(${String(from)});
+      const once = (all) => [...new Set(all.map((each) => JSON.stringify(each)))].map((each) => JSON.parse(each));
+      return { folders: once(since.filter((m) => m.type === "readFolder").map((m) => m.path)), files: once(since.filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])) };
+    })()`);
+
+  /** Presses the element `selector` finds, and gives what the press itself asked the daemon for, in its order: the reads the page sent while it handled the click, and none the tab sent for a move the daemon told before or after it. */
+  const askedByPress = async (selector: string): Promise<[string, string][]> => {
+    await app.evaluate(`(() => {
+      window.__askedByPress = null;
+      let from;
+      window.addEventListener("click", () => { from = window.sentOfFiles.length; }, { capture: true, once: true });
+      window.addEventListener("click", () => { window.__askedByPress = window.sentOfFiles.slice(from).map((m) => [m.type, m.path]); }, { once: true });
+    })()`);
+    await app.click(selector);
+    await app.until("window.__askedByPress !== null", `the click of ${selector} handled`);
+    return app.evaluate("window.__askedByPress");
+  };
 
   /** The tree's rows as the page draws them: each entry's path, its kind, the letter of its mark, whether its name is in the ink of a folder that holds a change, whether it is in the ink of an ignored entry, and whether it is open where it opens. */
   const rows = (): Promise<[string, string, string, boolean, boolean, string | null][]> =>
@@ -175,14 +198,15 @@ describe("the Files tab in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
-    // The setup opened this view with the page's `send` already wrapped, so the count below holds the reads of its opening; the press only keeps the view in front, and the sidebar ignores it while that view is open.
+    // The setup opened this view with the page's `send` already wrapped, so the reads below hold those of its opening; the press only keeps the view in front, and the sidebar ignores it while that view is open.
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.files")`, "the Files tab");
     // The Files tab stands after the Changes tab and before the pane's, and the inspection sheet's tab before them all.
     expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Files", "Shell"]);
-    expect(await sent()).toEqual({ readFolder: 0, readWorktreeFile: 0 });
+    expect(await asked(0)).toEqual({ folders: [], files: [] });
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
 
     await app.click("#place-tabs .tab.files .label");
@@ -201,8 +225,8 @@ describe("the Files tab in the built app", () => {
       ["gone.txt", "file", "D", false, false, null],
     ]);
     // An ignored folder does not open, and its press asks nothing.
-    await app.click(row("node_modules"));
-    expect(await sent()).toEqual({ readFolder: 1, readWorktreeFile: 0 });
+    expect(await askedByPress(row("node_modules"))).toEqual([]);
+    expect(await asked(0)).toEqual({ folders: [""], files: [] });
 
     await app.click(row("src"));
     await app.until(`document.querySelector('${row("src/committed.txt")}')`, "the folder src listed under it");
@@ -229,7 +253,7 @@ describe("the Files tab in the built app", () => {
     // No line is marked or said to differ where the file was opened from the tree. Whether the text takes typing is #1083's, in ./file-edit.test.ts.
     expect(await app.evaluate(`document.querySelectorAll("#files .cm-line.diff-marked, #files .file-differs").length`)).toBe(0);
     expect(await app.evaluate(`document.querySelector('${row("src/committed.txt")}').classList.contains("selected")`)).toBe(true);
-    expect(await app.evaluate(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])`)).toEqual([["src/committed.txt", null]]);
+    expect(await asked(0)).toEqual({ folders: ["", "src"], files: [["src/committed.txt", null]] });
 
     // A file not drawn says why: the deleted file, the binary file and the link with the path it names.
     for (const [path, says] of [
@@ -245,8 +269,9 @@ describe("the Files tab in the built app", () => {
   });
 
   it("walks the tree by keyboard: the left arrow closes a folder, the right opens it and goes into it, the arrows move between rows, and Return opens a file (scenario 1)", async () => {
-    // The tab stands in front with `src` open, as the case before left it.
-    await app.evaluate(`document.querySelector('${row("src")}').focus()`);
+    // The tab stands in front with `src` open and the keyboard on the link in it, as the presses of the case before left it. The left arrow goes to the folder that holds the link, and the next one closes it. The page's own `focus()` would put the keyboard on a row with no word to the tree, whose next drawing gives it back to the row the person chose (issue #1219).
+    await app.key(row("src/link.txt"), KEYS.ArrowLeft);
+    await app.until(`document.activeElement?.dataset.path === "src"`, "the keyboard on the folder that holds the link");
     await app.key(row("src"), KEYS.ArrowLeft);
     await app.until(`document.querySelector('${row("src")}').getAttribute("aria-expanded") === "false" && !document.querySelector('${row("src/kept.txt")}')`, "src closed by the left arrow");
     await app.key(row("src"), KEYS.ArrowRight);
@@ -264,28 +289,40 @@ describe("the Files tab in the built app", () => {
     await app.until(`document.activeElement?.dataset.path === "src"`, "the keyboard on the folder that holds the file");
   });
 
-  it("reads its open folders and its file, which holds no unsaved edit, again when the branch's head moves and at a press of Refresh, drawing the file as read and keeping the folders open and the file's line in sight (scenario 7)", async () => {
+  it("reads its open folders and its file, which holds no unsaved edit, again when the branch's head moves and at a press of Refresh, drawing the file as read and keeping the folders open, the file's line in sight and the keyboard on the row the person moved it to (scenario 7)", async () => {
     await app.click(row("src/long.txt"));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "src/long.txt" && document.querySelector("#files .file-text .cm-line")`, "the long file drawn");
     await app.evaluate(`(() => { const scroller = document.querySelector("#files .cm-scroller"); scroller.scrollTop = scroller.scrollHeight * 0.4; })()`);
     await until(async () => ((await lineAtTop()) ?? 0) > 100 || undefined, "the long file scrolled past line 100");
-    const inSight = await lineAtTop();
-    const before = await sent();
+    const inSight = (await lineAtTop()) ?? 0;
+    // The keyboard goes on to the next row, which opens nothing, so it stands on another row than the open file's.
+    await app.key(row("src/long.txt"), KEYS.ArrowDown);
+    const onRow = `document.activeElement?.dataset.path === "src/staged.txt"`;
+    await app.until(onRow, "the keyboard one row under the open file's");
+    /** The long file as the worktree holds it from now on, with the line in sight under the top one saying `says`. */
+    const write = (says: string): void => writeFileSync(join(shown.worktree, "src", "long.txt"), Array.from({ length: LONG }, (_, at) => (at === inSight ? says : `line ${String(at + 1)} of the long file`)).join("\n") + "\n");
+    /** Waits until the tab drew the long file with that line and the line at the top where it was, and reads that `src` is still open. */
+    const readAgain = async (says: string, after: string): Promise<void> => {
+      await app.until(`[...document.querySelectorAll("#files .file-text .cm-line")].some((line) => line.textContent === ${JSON.stringify(says)})`, `the long file read again ${after}`);
+      await until(async () => ((await lineAtTop()) === inSight ? true : undefined), `line ${String(inSight)} at the top ${after}`);
+      expect(await app.evaluate(`document.querySelector('${row("src")}').getAttribute("aria-expanded")`), after).toBe("true");
+    };
+    const before = await readsSoFar();
     // The head moves: the tab reads the top, the open folder and the file again.
     writeFileSync(join(shown.worktree, "src", "kept.txt"), "the first line of kept, committed later\n");
-    git(shown.worktree, "commit", "--quiet", "-am", "feat: change the kept file");
+    write("a line of the long file, committed");
+    git(shown.worktree, "commit", "--quiet", "-am", "feat: change the kept file and the long one");
     await app.until(`document.querySelector('${row("src/kept.txt")} .mark')?.textContent === "M"`, "the kept file marked once the head moved");
-    expect(await sent()).toEqual({ readFolder: before.readFolder + 2, readWorktreeFile: before.readWorktreeFile + 1 });
-    await app.until(`window.sentOfFiles.filter((m) => m.type === "readWorktreeFile").length === ${String(before.readWorktreeFile + 1)} && document.querySelector("#files .file-text .cm-line")`, "the long file read again");
-    await until(async () => ((await lineAtTop()) === inSight ? true : undefined), `line ${String(inSight)} in sight again`);
-    expect(await app.evaluate(`document.querySelector('${row("src")}').getAttribute("aria-expanded")`)).toBe("true");
+    await readAgain("a line of the long file, committed", "once the head moved");
+    expect(await app.evaluate(onRow), "the keyboard on the row the person moved it to").toBe(true);
+    expect(await asked(before)).toEqual({ folders: ["", "src"], files: [["src/long.txt", null]] });
 
     // Refresh reads them again, and a file the disk holds since is listed.
     writeFileSync(join(shown.worktree, "src", "later.txt"), "a later file\n");
-    await app.click("#files .files-bar button");
+    write("a line of the long file, not staged");
+    expect(await askedByPress("#files .files-bar button")).toEqual([["readFolder", ""], ["readFolder", "src"], ["readWorktreeFile", "src/long.txt"]]);
     await app.until(`document.querySelector('${row("src/later.txt")} .mark')?.textContent === "A"`, "the later file listed after Refresh");
-    expect(await sent()).toEqual({ readFolder: before.readFolder + 4, readWorktreeFile: before.readWorktreeFile + 2 });
-    await until(async () => ((await lineAtTop()) === inSight ? true : undefined), `line ${String(inSight)} in sight after Refresh`);
+    await readAgain("a line of the long file, not staged", "after Refresh");
   });
 
   it.runIf(EDITORS.length > 0)("opens the drawn file in the editor chosen in Settings at the line in sight at a press of Open in editor (scenario 3)", async () => {
@@ -301,10 +338,15 @@ describe("the Files tab in the built app", () => {
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.getElementById("files").hidden && !document.getElementById("changes").hidden`, "the Changes tab in front");
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
-    const before = await sent();
+    const before = await readsSoFar();
+    // While it is not in front it asks nothing, also where the head moves, which it reads again at in front.
+    writeFileSync(join(shown.worktree, "src", "kept.txt"), "the first line of kept, committed while the tab is away\n");
+    git(shown.worktree, "commit", "--quiet", "-m", "feat: change the kept file once more", "--", "src/kept.txt");
+    await app.until(`[...document.querySelectorAll("#view-detail section.commits .commit .subject")].some((subject) => subject.textContent === "feat: change the kept file once more")`, "the commit in the work item's view");
+    expect(await asked(before)).toEqual({ folders: [], files: [] });
     await app.click("#place-tabs .tab.files .label");
     await app.until(`document.querySelector('${row("src")}')`, "the top listed again");
-    expect(await sent()).toEqual({ readFolder: before.readFolder + 1, readWorktreeFile: before.readWorktreeFile });
+    expect(await asked(before)).toEqual({ folders: [""], files: [] });
     expect(await app.evaluate(`document.querySelector('${row("src")}').getAttribute("aria-expanded")`)).toBe("false");
     expect(await place()).toMatchObject({ editors: 0 });
     // A pane's tab comes in front: the stage stands, and the tab's place is emptied.
@@ -331,7 +373,7 @@ describe("the Files tab in the built app", () => {
     await openView(shown);
     await app.click("#place-tabs .tab.changes .label");
     await app.until(`document.querySelector("#place-tabs .tab.changes.active")`, "the Changes tab in front");
-    const before = await app.evaluate<number>(`window.sentOfFiles.length`);
+    const before = await readsSoFar();
     const button = '#view-detail section.files .file > button.quiet[title="Open src/committed.txt in the Files tab"]';
     expect(await app.evaluate(`document.querySelector('${button}').textContent`)).toBe("Open file");
     // The row keeps its press, which opens the file's diff, and "Open file" stands after it.
@@ -341,7 +383,7 @@ describe("the Files tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll("#files .file-text .cm-line")].map((line) => line.textContent)`)).toEqual(COMMITTED);
     expect(await marked()).toEqual([]);
     expect(await app.evaluate(`document.querySelectorAll("#files .file-differs").length`)).toBe(0);
-    expect(await app.evaluate(`window.sentOfFiles.slice(${String(before)}).filter((m) => m.type === "readWorktreeFile").map((m) => [m.path, m.since])`)).toEqual([["src/committed.txt", null]]);
+    expect((await asked(before)).files).toEqual([["src/committed.txt", null]]);
     expect(await app.evaluate(`document.querySelector("#place-tabs .tab.changes.active")`)).toBeNull();
   });
 

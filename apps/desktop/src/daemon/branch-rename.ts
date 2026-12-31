@@ -8,10 +8,10 @@
 // here. Whether a work item's branch can be renamed is
 // `worktrees.ts#planBranchRename`'s.
 import { existsSync, readFileSync } from "node:fs";
-import { commitRunner, endedAtClose } from "./bounded-git";
+import { commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { holdsCommit } from "./commit-reads";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
-import { BRANCH_OUTPUT_BYTES, closed, git, gitIn, withoutHooks } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, closed, git, gitIn } from "./worktree-git";
 import { listedWorktrees } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
 
@@ -80,10 +80,9 @@ const holds = async (repo: string, holder: string, held: string): Promise<boolea
  * branch.
  */
 async function putBack(repo: string, from: string, to: string, at: string, made: boolean, ours: readonly string[], limitMs: number): Promise<string> {
-  const env = await withoutHooks(repo);
   /** Runs one git, and gives null, or why it did not exit 0. */
   const back = async (folder: string, args: string[], input?: string): Promise<string | null> => {
-    const put = await commitRunner({ limitMs, env })(folder, args, input);
+    const put = await commitRunner({ limitMs, hooks: "none" })(folder, args, input);
     return put.code === 0 ? null : (put.ended ?? (put.said || `git ${args[0] ?? ""} failed`));
   };
   const make = (name: string): Promise<string | null> => back(repo, ["update-ref", "-m", REFLOG, "--stdin"], `create refs/heads/${name} ${at}\n`);
@@ -197,7 +196,7 @@ export async function renameBranch(repo: string, from: string, to: string, limit
           }
           throw new Error(words);
         }
-        const onward = at !== base && (await holds(repo, at, after.old)) && (await gitIn(repo, ["update-ref", "-m", REFLOG, `refs/heads/${from}`, at, after.old], await withoutHooks(repo))).failed === false;
+        const onward = at !== base && (await holds(repo, at, after.old)) && (await commitRunner({ limitMs: gitLimitMs(), hooks: "none" })(repo, ["update-ref", "-m", REFLOG, `refs/heads/${from}`, at, after.old])).code === 0;
         throw new Error(onward ? words : `${closed(words)} The branch ${from} stands at the commit ${after.old}, which does not hold the branch's commit ${at}.`);
       }
       let back: string;

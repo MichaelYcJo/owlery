@@ -1,10 +1,11 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
+import { branchOwedSays, decisionLines, decisionMark, DECISIONS_HEAD, LATE_SAYS, LATE_UNKNOWN_SAYS, NO_PASS_SAYS, RETURNED_AFTER_MERGE_SAYS, routeOwedSays, stepLines, STEPS_HEAD, TAKEN_AFTER_MERGE_SAYS, takenAfterMergeSays, UNANSWERED_SAYS, unreadLines, wordOwedMark, wordOwedSays } from "../src/renderer/view/decisions";
 import { inboxGroups, inboxLine, inboxSummary, workItemEntries } from "../src/renderer/view/line";
 import { matchWorkItems } from "../src/renderer/view/lists";
 import { FILES_OUTSIDE_OPENS, UNRULED_OPENS } from "../src/shared/finding-step";
 import type { Look } from "../src/shared/protocol";
+import { returnedGrounds } from "../src/shared/returned-step";
 import type { Decision, LeftStep } from "../src/shared/protocol-decisions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, SEARCH, session, secondRow } from "./view-fixtures";
@@ -84,6 +85,10 @@ describe("the decisions made without asking", () => {
     expect(TAKEN_AFTER_MERGE_SAYS).toBe("The work item has merged, and no settle reads a mark made here. A step that still keeps a directory is marked taken in \"Settle the records…\" of the repository's menu, which reads the commit the main checkout stands at.");
     expect([says("open"), says("merged", false)]).toEqual([["", "", ""], ["", "", ""]]);
     expect(takenAfterMergeSays({ ...LOGIN, steps }, 1, true)).toBe("");
+    // The step beside a returned decision keeps a directory too, and its words name a pass that comes no more (#2048 S10).
+    const returned = [step(1, { grounds: returnedGrounds(4, "No key of yours stands here.") })];
+    expect(takenAfterMergeSays({ ...LOGIN, steps: returned, pullRequest: { state: "merged" } as WorkItem["pullRequest"] }, 1, true)).toBe(RETURNED_AFTER_MERGE_SAYS);
+    expect(RETURNED_AFTER_MERGE_SAYS).toBe(`${TAKEN_AFTER_MERGE_SAYS} No fix pass gets a reversal said again after the merge. Where you say it in other words, the decision's row then offers to carry it to an issue.`);
   });
 
   it("says of the step over a question nothing ruled on, once the work item merged and while the step is left, where that question is answered for a settle and what an answer there does here, and counts the step on the line (#2013, S17)", () => {
@@ -118,16 +123,40 @@ describe("the decisions made without asking", () => {
       decision(7, { kind: "fold", says: "Round 1's open findings change no design.", grounds: "Each is a fix in the code.", by: "orchestrator", since: NOW }),
     ];
     const DEFAULT = { kind: "Default taken", says: "Start from main.", grounds: "Grounds: frame/questions.md Q1 states main as its default.", by: "", heavy: "", read: "" };
+    /** What the line of a decision the person reversed holds whatever became of the reversal. */
+    const WORDS = { message: "기본값 말고 main에서 시작해 주세요", says: "", stands: false };
     expect(decisionLines({ ...LOGIN, decisions }, NOW)).toEqual([
-      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
-      { id: 6, ...DEFAULT, age: "2 min", reversed: { head: "Carried to #53", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 5, ...DEFAULT, age: "", reversed: { head: "Applied in abc1234", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", read: "", age: "less than a minute", reversed: null, late: null },
-      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", read: "", age: "5 min", reversed: null, late: null },
-      { id: 2, ...DEFAULT, age: "3 min", reversed: { head: "Reversed", message: "기본값 말고 main에서 시작해 주세요" }, late: null },
-      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", read: "", age: "3 h", reversed: null, late: null },
+      { id: 7, kind: "Fold judged", says: "Round 1's open findings change no design.", grounds: "Grounds: Each is a fix in the code.", by: "Decided by orchestrator", heavy: "", read: "", age: "less than a minute", reversed: null, reversible: true, late: null },
+      { id: 6, ...DEFAULT, age: "2 min", reversed: { ...WORDS, head: "Carried to #53" }, reversible: false, late: null },
+      { id: 5, ...DEFAULT, age: "", reversed: { ...WORDS, head: "Applied in abc1234" }, reversible: false, late: null },
+      { id: 4, kind: "Answered from the tree", says: "The base is main.", grounds: "Grounds: agentory/config.json names no other.", by: "", heavy: "", read: "", age: "less than a minute", reversed: null, reversible: true, late: null },
+      { id: 3, kind: "Scope chosen", says: "Leave the phone's screen out.", grounds: "Grounds: docs/roadmap.md, Milestones, row 3.", by: "Decided by orchestrator", heavy: "", read: "", age: "5 min", reversed: null, reversible: true, late: null },
+      { id: 2, ...DEFAULT, age: "3 min", reversed: { ...WORDS, head: "Reversed", says: UNANSWERED_SAYS }, reversible: false, late: null },
+      { id: 1, kind: "Route", says: "Build it with no framer.", grounds: "Grounds: The issue names one file.", by: "", heavy: "", read: "", age: "3 h", reversed: null, reversible: true, late: null },
     ]);
     expect(decisionLines(LOGIN, NOW)).toEqual([]);
+  });
+
+  it("says of a reversal not carried out why, with the decision not struck through, and that no fix pass has answered one, which it no longer says once the work merged (#2048 S11)", () => {
+    const says = (workItem: WorkItem) => decisionLines(workItem, NOW).map(({ reversed }) => reversed && [reversed.head, reversed.says, reversed.stands]);
+    const decisions = [decision(1, REVERSAL), decision(2, { ...REVERSAL, state: "returned", why: "This session holds no key of yours." })];
+    const returned = ["Reversed, and not carried out", "Why: This session holds no key of yours.", true];
+    expect(says({ ...LOGIN, decisions })).toEqual([returned, ["Reversed", UNANSWERED_SAYS, false]]);
+    expect(says({ ...LOGIN, decisions, pullRequest: { state: "merged" } as WorkItem["pullRequest"] })).toEqual([returned, ["Reversed", "", false]]);
+    // The step beside a returned one counts for the person, and the decision itself in neither count.
+    expect(decisionMark({ ...LOGIN, decisions }, null).text).toBe("1 reversed");
+  });
+
+  it("offers \"Reverse\" on a decision that stands as made and on one whose reversal was not carried out, once the work merged too, and on none that waits for a pass, was applied or was carried (#2048 S10, S11)", () => {
+    const states = ["decided", "reversed", "returned", "applied", "carried"] as const;
+    const decisions = states.map((state, at) => decision(at + 1, state === "decided" ? {} : { ...REVERSAL, state }));
+    for (const pullRequest of [null, { state: "merged" } as WorkItem["pullRequest"]]) expect(decisionLines({ ...LOGIN, decisions, pullRequest }, NOW).map(({ id, reversible }) => [states[id - 1], reversible]).reverse()).toEqual([["decided", true], ["reversed", false], ["returned", true], ["applied", false], ["carried", false]]);
+  });
+
+  it("says of a reversal on a route with no review that no fix pass answers it, and how one comes to, and on every other route, one the branch's head does not tell among them, that none has yet (#2048)", () => {
+    const says = (route: WorkItem["route"]) => decisionLines({ ...LOGIN, decisions: [decision(1, REVERSAL)], route }, NOW)[0]?.reversed?.says;
+    expect(["whole", "review", "orchestrator", "inspection", "direct"].map((route) => says({ ...LOGIN.route, route } as WorkItem["route"]))).toEqual([UNANSWERED_SAYS, UNANSWERED_SAYS, UNANSWERED_SAYS, NO_PASS_SAYS, NO_PASS_SAYS]);
+    expect(says(null)).toBe(UNANSWERED_SAYS);
   });
 
   it("says of a heavy decision that stands as made whether the person read it, and nothing of one that does not stand, one that is not heavy or one a daemon of an earlier build sends with no mark (#548, round 1)", () => {

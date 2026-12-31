@@ -51,6 +51,8 @@ function put(base: string, path: string, text: string, mode = 0o644): void {
 const COPIED = {
   "daemon.js": "the daemon's script",
   "chain.js": "the chain command",
+  "held-stop.js": "the second thread of a stop",
+  "ignored-files.js": "the thread that reads the files git ignores",
   "bundle/agents/crafter.md": "a role's definition",
   "bundle/workflows/owl-chain.json": "the Owl Chain",
   "node_modules/node-pty/package.json": "node-pty's package",
@@ -129,7 +131,7 @@ function acts(app: string, runDir: string, given: { answering?: Found; packaged?
 }
 
 describe("findOrStart in a packaged app", () => {
-  it("makes a whole copy of the app's build in builds/<build> of the run folder where no daemon answers and no copy stands, and starts the daemon from its script: the copy holds the script, the chain command, the role bundle and each module the build leaves out that the app holds, as files with their sources' bytes, and no source map, no other file of dist/ and no other module", async () => {
+  it("makes a whole copy of the app's build in builds/<build> of the run folder where no daemon answers and no copy stands, and starts the daemon from its script: the copy holds the script, the chain command, the second thread of a stop, the thread that reads the files git ignores, the role bundle and each module the build leaves out that the app holds, as files with their sources' bytes, and no source map, no other file of dist/ and no other module", async () => {
     const base = folder();
     const app = standInApp(base);
     const runDir = join(base, "run");
@@ -385,6 +387,8 @@ describe("copyHash", () => {
   it.each<[string, (app: string, base: string) => void]>([
     ["a byte of the chain command", (app) => put(app, "dist/chain.js", "the chain command, changed")],
     ["a byte of a file of the role bundle", (app) => put(app, "dist/bundle/agents/crafter.md", "a role's definition, changed")],
+    ["a byte of the second thread of a stop", (app) => put(app, "dist/held-stop.js", "the second thread of a stop, changed")],
+    ["a byte of the thread that reads the files git ignores", (app) => put(app, "dist/ignored-files.js", "the thread that reads the files git ignores, changed")],
     ["a file added to the role bundle", (app) => put(app, "dist/bundle/agents/proofer.md", "a role's definition")],
     ["a file removed from the role bundle", (app) => rmSync(join(app, "dist/bundle/workflows/owl-chain.json"))],
     ["a file of the role bundle renamed", (app) => renameSync(join(app, "dist/bundle/agents/crafter.md"), join(app, "dist/bundle/agents/framer.md"))],

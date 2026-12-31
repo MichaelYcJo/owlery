@@ -7,29 +7,27 @@
 // `apps/desktop/test/suite-turn-slots.test.ts`, but for the calls beside a
 // launcher's run in the cases of a turn's port it cannot hold.
 // Each case that starts the launcher starts it in a process of its own, with
-// a turn's port of the case's own and the slots after it, an environment that
-// holds no variable of Owlery's but the ones the case names, and a stand-in
-// for Electron in place of vitest, which marks its start and waits for the
-// case.
+// a turn's port of the case's own, before the slots and the places of the
+// line (`suite-ports.ts#freePorts`), an environment that holds no variable of
+// Owlery's but the ones the case names, and a stand-in for Electron in place
+// of vitest, which marks its start and waits for the case. Its readings of the
+// machine show the case's own processes alone (`left-programs.ts#READS_OWN`).
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
-import { availableParallelism, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { takeSlots } from "../scripts/suite-turn.mjs";
-import { electronAt } from "./electron-stand-in";
+import { electronAt, NAMES_ITS_RUN } from "./electron-stand-in";
 import { copyLauncher } from "./launcher-tree";
+import { READS_OWN, stillRuns } from "./left-programs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
-import { described, until as untilState } from "./waits";
+import { APP_DIR, CORES, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
 
-const APP_DIR = realpathSync(join(__dirname, ".."));
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
-
-/** The machine's slots, one for each core, which a launcher the case starts counts. */
-const CORES = availableParallelism();
 
 /** The slots a run of the layers `process`, `daemon` and `pty` alone asks, the configuration's count of files at once. */
 const WHOLE = filesAtOnce(CORES);
@@ -43,7 +41,6 @@ const UNIT = ["--project", "pty", "--all"];
 /** Whether a run of `UNIT` leaves a slot free and two of them do not fit together, as on a machine of three cores or more. */
 const ROOM = WHOLE < CORES && 2 * WHOLE > CORES;
 
-const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -52,82 +49,6 @@ function folder(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-suite-turn-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
-}
-
-/** Gives `find`'s answer once it gives one, and names the find's source where it never does. */
-const until = <T>(find: () => T | undefined | Promise<T | undefined>): Promise<T> => untilState(find, described(find));
-
-/**
- * The first of `count` ports of the loopback address in a row that nothing
- * listened on a moment ago, for the case's own turn and slots. They stand
- * above the machine's own turn and slots and under the range a system hands
- * out for outgoing connections, so no run of the suite and no client socket
- * holds one by chance.
- */
-async function freePorts(count: number): Promise<number> {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const first = 28_000 + Math.floor(Math.random() * (4_000 - count));
-    const servers: Server[] = [];
-    let free = true;
-    for (let port = first; port < first + count && free; port++) {
-      const server = createServer();
-      free = await new Promise<boolean>((resolve) => {
-        server.once("error", () => resolve(false));
-        server.listen({ port, host: "127.0.0.1", exclusive: true }, () => resolve(true));
-      });
-      if (free) servers.push(server);
-    }
-    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-    if (free) return first;
-  }
-  throw new Error(`No ${count} ports in a row were free in 50 attempts.`);
-}
-
-/** Listens on `port` of the loopback address, hands each connection to `answer`, and counts the connections; `close` lets the port go. */
-async function occupy(port: number, answer: (socket: Socket) => void = () => {}): Promise<{ connections: () => number; close: () => Promise<void> }> {
-  let connections = 0;
-  const sockets = new Set<Socket>();
-  const server = createServer((socket) => {
-    connections++;
-    sockets.add(socket);
-    socket.on("error", () => {});
-    answer(socket);
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen({ port, host: "127.0.0.1" }, resolve);
-  });
-  let closed: Promise<void> | undefined;
-  const close = (): Promise<void> => {
-    closed ??= new Promise<void>((resolve) => {
-      for (const socket of sockets) socket.destroy();
-      server.close(() => resolve());
-    });
-    return closed;
-  };
-  cleanups.push(close);
-  return { connections: () => connections, close };
-}
-
-/** Resolves once nothing listens on any of `ports`, each of which the case then binds and lets go. */
-async function free(...ports: number[]): Promise<void> {
-  for (const port of ports) await (await occupy(port)).close();
-}
-
-/** The first line whoever listens on `port` writes to a connection, read as JSON. */
-function lineOn(port: number): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const socket = createConnection({ port, host: "127.0.0.1" });
-    let text = "";
-    socket.setEncoding("utf8");
-    socket.on("error", reject);
-    socket.on("data", (chunk: string) => {
-      text += chunk;
-      if (!text.includes("\n")) return;
-      socket.destroy();
-      resolve(JSON.parse(text.slice(0, text.indexOf("\n"))));
-    });
-  });
 }
 
 /**
@@ -145,6 +66,7 @@ function electronStandIn(): string {
   return electronAt(
     folder(),
     [
+      NAMES_ITS_RUN,
       'mark="$OUT/$MARK"',
       'echo $$ > "$mark.pid"',
       `printf '%s' "\${OWLERY_TEST_TURN-}" > "$mark.turn"`,
@@ -166,11 +88,15 @@ function plainEnvironment(): NodeJS.ProcessEnv {
 
 type Launched = { child: ChildProcess; said: () => string[]; exit: Promise<{ code: number | null; signal: NodeJS.Signals | null }> };
 
-/** Starts the launcher `launcher` with `words` in `cwd`, on the turn's port `port`, with the stand-in of `dist` as Electron, `$OUT` and `$MARK`, and the variables of `env`. A launcher still running at the case's end is killed. */
+/** Starts the launcher `launcher` with `words` in `cwd`, on the turn's port `port`, with the stand-in of `dist` as Electron, `$OUT` and `$MARK`, a stand-in for `ioreg` that prints nothing, so what the launcher says does not turn on whether this Mac's screen is locked (`screen-lock.test.ts`), and the variables of `env`. A launcher still running at the case's end is killed. */
 function launch(words: string[], { port, dist, out, mark, env = {}, launcher = LAUNCHER, cwd = APP_DIR }: { port: number | string; dist: string; out: string; mark: string; env?: NodeJS.ProcessEnv; launcher?: string; cwd?: string }): Launched {
-  const child = spawn(process.execPath, [launcher, ...words], {
+  const hook = join(folder(), "reads-own.cjs");
+  writeFileSync(hook, READS_OWN);
+  const unread = folder();
+  standIn(join(unread, "ioreg"), "exit 1");
+  const child = spawn(process.execPath, ["--require", hook, launcher, ...words], {
     cwd,
-    env: { ...plainEnvironment(), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(port), OUT: out, MARK: mark, ...env },
+    env: { ...plainEnvironment(), PATH: `${unread}:${process.env.PATH ?? ""}`, ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OWLERY_TEST_TURN_PORT: String(port), OUT: out, MARK: mark, ...env },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let err = "";
@@ -187,25 +113,10 @@ function launch(words: string[], { port, dist, out, mark, env = {}, launcher = L
   return { child, said: () => err.split("\n").filter((line) => line !== ""), exit };
 }
 
-/** The pattern of a whole line that holds `before`, a time of the clock, and `after`. */
-function withClock(before: string, after: string): RegExp {
-  const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`^${escape(before)}\\d{2}:\\d{2}:\\d{2}${escape(after)}$`, "u");
-}
-
-/** The sentence a run of `what` says when the run of `holder` holds the turn. */
-const waits = (what: string, holder: string): RegExp => withClock(`${what} waits for the machine: ${holder} in ${APP_DIR} holds the turn since `, ".");
-
-/** The sentence a run of `what` that asks `asked` of `slots` slots says when the run of `holder` holds `count` of them. */
-const waitsForSlots = (what: string, asked: number, holder: string, count: number, slots = CORES): RegExp => withClock(`${what} waits for ${asked} of the machine's ${slots} slots: ${holder} in ${APP_DIR} holds ${count} of them since `, ".");
-
-/** The sentence a run of `what` says when it starts after a wait. */
-const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");
-
-/** A world of launcher runs: a folder `$OUT`, the stand-in for Electron, and a turn's port of the case's own, with free ports after it for each of the machine's slots and one more. */
+/** A world of launcher runs: a folder `$OUT`, the stand-in for Electron, and a turn's port of the case's own, with free ports after it for each of the machine's slots and each place of the line. */
 async function runs(): Promise<{ out: string; dist: string; port: number; marked: (name: string) => boolean }> {
   const out = folder();
-  return { out, dist: electronStandIn(), port: await freePorts(CORES + 2), marked: (name) => existsSync(join(out, name)) };
+  return { out, dist: electronStandIn(), port: await freePorts(CORES), marked: (name) => existsSync(join(out, name)) };
 }
 
 describe("the launcher's slots", () => {
@@ -235,14 +146,16 @@ describe("the launcher's slots", () => {
     await free(...slots);
   });
 
-  it("takes no slot for a run of `logic` files alone, with a filter or a bail written as two words too (R12, S1 of #581)", async () => {
+  it("takes no slot and no place in the line for a run of `logic` files alone, with a filter or a bail written as two words too (R12, S1 of #581)", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
+    // A run that took a place would ask every other one who stands there.
+    const place = await occupy(port + CORES + 2);
     const [logic = ""] = filesByLayer(APP_DIR).logic;
     for (const [mark, words] of [["a", [logic]], ["b", [logic, "--bail", "1"]], ["c", ["-t", "a case", logic]]] as const) {
       const run = launch([...words], { port, dist, out, mark });
       await until(() => (marked(`${mark}.started`) ? true : undefined));
-      expect([words, held.connections(), run.said()]).toEqual([words, 0, []]);
+      expect([words, held.connections(), place.connections(), run.said()]).toEqual([words, 0, 0, []]);
       writeFileSync(join(out, `${mark}.go`), "");
       expect(await run.exit).toEqual({ code: 0, signal: null });
     }
@@ -267,12 +180,13 @@ describe("the launcher's slots", () => {
     }
   });
 
-  it("takes no slot inside a run (R12)", async () => {
+  it("takes no slot and no place in the line inside a run (R12)", async () => {
     const { out, dist, port, marked } = await runs();
     const held = await occupy(port);
+    const place = await occupy(port + CORES + 2);
     const run = launch(["--all"], { port, dist, out, mark: "a", env: { OWLERY_TEST_TURN: "held" } });
     await until(() => (marked("a.started") ? true : undefined));
-    expect([held.connections(), run.said()]).toEqual([0, []]);
+    expect([held.connections(), place.connections(), run.said()]).toEqual([0, 0, []]);
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
   });
@@ -360,17 +274,17 @@ describe("the launcher's slots", () => {
     expect(await run.exit).toEqual({ code: 0, signal: null });
     // A bind the system refuses with a code of its own, made by the listen the case gives.
     const said: string[] = [];
-    const port = await freePorts(2);
+    const port = await freePorts(1);
     const refused = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: ["test/pty.test.ts"] }, say: (line) => said.push(line), listen: (server) => server.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" })) });
-    expect([refused.held, said]).toEqual([0, [`test/pty.test.ts starts without the machine's slots: port ${port} could not be bound (EACCES).`]]);
+    expect([refused.held, said]).toEqual([0, [`test/pty.test.ts has no place in the line of the runs that wait for the machine: port ${port + 2} could not be bound (EACCES).`, `test/pty.test.ts starts without the machine's slots: port ${port} could not be bound (EACCES).`]]);
   });
 
-  it("starts without its slots where another program holds the turn's port (R13)", async () => {
+  it("holds its slots where another program holds the turn's port (R13, S33 of #2170)", async () => {
     const { out, dist, port, marked } = await runs();
     const other = await occupy(port, (socket) => socket.write("hello\n"));
     const run = launch(["--all"], { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
-    expect(run.said()).toEqual([`the whole suite starts without the machine's slots: port ${port} is held by a program that is no run of this suite.`]);
+    expect([run.said(), await lineOn(port + 1)]).toEqual([[], expect.objectContaining({ pid: run.child.pid })]);
     writeFileSync(join(out, "a.go"), "");
     expect(await run.exit).toEqual({ code: 0, signal: null });
     await other.close();
@@ -381,18 +295,24 @@ describe("the launcher's slots", () => {
       ["a close", (socket) => socket.destroy()],
     ];
     for (const [kind, answer] of answers) {
-      const own = await freePorts(2);
+      const own = await freePorts(1);
       const program = await occupy(own, answer);
       const said: string[] = [];
       const taken = await takeSlots({ port: own, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300 });
-      expect([kind, taken.held, said], kind).toEqual([kind, 0, [`the whole suite starts without the machine's slots: port ${own} is held by a program that is no run of this suite.`]]);
+      cleanups.push(taken.release);
+      expect([kind, taken.held, said], kind).toEqual([kind, 1, []]);
       await program.close();
     }
-    // A port whose bind is refused as held while nothing listens on it, so each connection is refused.
-    const empty = await freePorts(2);
+    // A turn's port whose bind is refused as held while nothing listens on it, so each connection is refused.
+    const empty = await freePorts(1);
     const said: string[] = [];
-    const taken = await takeSlots({ port: empty, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen: (server) => server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" })) });
-    expect([taken.held, said]).toEqual([0, [`the whole suite starts without the machine's slots: port ${empty} is held by a program that is no run of this suite.`]]);
+    const listen = (server: Server, at: number): void => {
+      if (at === empty) server.emit("error", Object.assign(new Error("address in use"), { code: "EADDRINUSE" }));
+      else server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const taken = await takeSlots({ port: empty, slots: 1, asked: 1, holder: { pid: process.pid, folder: APP_DIR, words: [] }, say: (line) => said.push(line), lineWaitMs: 300, listen });
+    cleanups.push(taken.release);
+    expect([taken.held, said]).toEqual([1, []]);
   });
 
   it.skipIf(!ROOM)("starts a run of one file beside a run of the layer's every file, and a second such run says which runs hold the slots it waits for, waits, and starts once enough are free (R10)", async () => {
@@ -445,9 +365,10 @@ describe("the launcher's slots", () => {
     const waiter = holder === "a" ? "b" : "a";
     const slotsLine = waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE);
     await until(() => (both[waiter].said().some((line) => slotsLine.test(line)) ? true : undefined));
-    // The waiter may have met the holder while it held the turn, before it took its slots.
+    // The waiter may have met the holder before it took its slots: in the line, or while it held the turn.
+    const behind = [waits("--project pty", "--project pty"), waitsForNext("--project pty", "--project pty")];
     const said = both[waiter].said();
-    expect([both[holder].said(), said.at(-1), said.slice(0, -1).every((line) => waits("--project pty", "--project pty").test(line)), said.length <= 2, marked(`${waiter}.started`)]).toEqual([[], expect.stringMatching(slotsLine), true, true, false]);
+    expect([both[holder].said(), said.at(-1), said.slice(0, -1).every((line) => behind.some((sentence) => sentence.test(line))), said.length <= 2, marked(`${waiter}.started`)]).toEqual([[], expect.stringMatching(slotsLine), true, true, false]);
     writeFileSync(join(out, `${holder}.go`), "");
     await until(() => (marked(`${waiter}.started`) ? true : undefined));
     writeFileSync(join(out, `${waiter}.go`), "");
@@ -488,7 +409,7 @@ describe("the launcher's slots", () => {
     expect(first.said()).toEqual([]);
   });
 
-  it.skipIf(!ROOM)("starts when the holder is killed, whatever the holder left running", async () => {
+  it.skipIf(!ROOM)("starts when the holder is killed, once the vitest the holder left running has ended (S23 of #2109)", async () => {
     const { out, dist, port, marked } = await runs();
     const first = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
@@ -497,13 +418,10 @@ describe("the launcher's slots", () => {
     first.child.kill("SIGKILL");
     expect(await first.exit).toEqual({ code: null, signal: "SIGKILL" });
     await until(() => (marked("b.started") ? true : undefined));
-    // The first run's vitest still runs.
-    const firstVitest = Number(readFileSync(join(out, "a.pid"), "utf8"));
-    expect([marked("a.ended"), process.kill(firstVitest, 0)]).toEqual([false, true]);
-    expect(second.said()).toEqual([expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(starts("--project pty"))]);
-    writeFileSync(join(out, "a.go"), "");
+    // The second launcher ended it, and so it did not end by itself.
+    expect([marked("a.ended"), stillRuns(Number(readFileSync(join(out, "a.pid"), "utf8")))]).toEqual([false, false]);
+    expect(second.said().filter((line) => !line.includes("whose launcher was killed"))).toEqual([expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(starts("--project pty"))]);
     writeFileSync(join(out, "b.go"), "");
-    await until(() => (marked("a.ended") ? true : undefined));
     expect(await second.exit).toEqual({ code: 0, signal: null });
   });
 
@@ -530,30 +448,42 @@ describe("the launcher's slots", () => {
     }
   });
 
-  it.skipIf(!ROOM)("of the runs that wait, the one that holds the turn names the holder of the slots, the other names it, and each takes the slots in turn", async () => {
+  it.skipIf(!ROOM)("starts the runs that wait in the order they began to, each says how many stand before it, and one that is killed or ended while it waits holds nobody up (#2105)", async () => {
     const { out, dist, port, marked } = await runs();
-    const shard = { a: "--project pty --shard=1/3", b: "--project pty --shard=2/3", c: "--project pty --shard=3/3" };
-    const holder = launch([...UNIT, "--shard=1/3"], { port, dist, out, mark: "a" });
+    const shard = (name: string): string => `--project pty --shard=${name.charCodeAt(0) - 96}/6`;
+    const start = (name: string): Launched => launch([...UNIT, shard(name).slice("--project pty ".length)], { port, dist, out, mark: name });
+    const holder = start("a");
     await until(() => (marked("a.started") ? true : undefined));
-    const waiting = { b: launch([...UNIT, "--shard=2/3"], { port, dist, out, mark: "b" }), c: launch([...UNIT, "--shard=3/3"], { port, dist, out, mark: "c" }) };
-    await until(() => (waiting.b.said().length > 0 && waiting.c.said().length > 0 ? true : undefined));
-    const next = waitsForSlots(shard.b, WHOLE, shard.a, WHOLE).test(waiting.b.said()[0] ?? "") ? "b" : "c";
-    const last = next === "b" ? "c" : "b";
-    expect([waiting[next].said(), waiting[last].said()]).toEqual([[expect.stringMatching(waitsForSlots(shard[next], WHOLE, shard.a, WHOLE))], [expect.stringMatching(waits(shard[last], shard[next]))]]);
+    // Each begins to wait once the one before it has said that it does. The first of them holds the turn while it waits for the slots, and the others stand in the line.
+    const waiting: Record<string, Launched> = {};
+    for (const name of ["b", "c", "d", "e", "f"]) {
+      const run = start(name);
+      waiting[name] = run;
+      await until(() => (run.said().length > 0 ? true : undefined));
+    }
+    const said = (name: string): string[] | undefined => waiting[name]?.said();
+    expect(["b", "c", "d", "e", "f"].map(said)).toEqual([[expect.stringMatching(waitsForSlots(shard("b"), WHOLE, shard("a"), WHOLE))], ...["c", "d", "e", "f"].map((name, at) => [expect.stringMatching(waits(shard(name), shard("b"), at + 1))])]);
+    for (const [name, signal] of [["c", "SIGKILL"], ["e", "SIGTERM"]] as const) {
+      waiting[name]?.child.kill(signal);
+      expect(await waiting[name]?.exit).toEqual({ code: null, signal });
+    }
     writeFileSync(join(out, "a.go"), "");
     expect(await holder.exit).toEqual({ code: 0, signal: null });
-    await until(() => (marked(`${next}.started`) ? true : undefined));
-    await until(() => (waiting[last].said().length > 1 ? true : undefined));
-    expect([marked(`${last}.started`), waiting[last].said()]).toEqual([false, [expect.stringMatching(waits(shard[last], shard[next])), expect.stringMatching(waitsForSlots(shard[last], WHOLE, shard[next], WHOLE))]]);
-    writeFileSync(join(out, `${next}.go`), "");
-    await until(() => (marked(`${last}.started`) ? true : undefined));
-    expect(waiting[next].said()).toEqual([expect.stringMatching(waitsForSlots(shard[next], WHOLE, shard.a, WHOLE)), expect.stringMatching(starts(shard[next]))]);
-    expect(waiting[last].said()).toEqual([expect.stringMatching(waits(shard[last], shard[next])), expect.stringMatching(waitsForSlots(shard[last], WHOLE, shard[next], WHOLE)), expect.stringMatching(starts(shard[last]))]);
-    writeFileSync(join(out, `${last}.go`), "");
-    expect([await waiting.b.exit, await waiting.c.exit]).toEqual([
-      { code: 0, signal: null },
-      { code: 0, signal: null },
-    ]);
+    const left = ["b", "d", "f"];
+    for (const [at, name] of left.entries()) {
+      const later = left.slice(at + 1);
+      await until(() => ([name, ...later].some((each) => marked(`${each}.started`)) ? true : undefined));
+      // The next run takes the turn and says which run holds its slots, so it stood behind this one until now.
+      const [next] = later;
+      if (next !== undefined) await until(() => ((said(next)?.length ?? 0) > 1 ? true : undefined));
+      expect([name, marked(`${name}.started`), later.map((each) => marked(`${each}.started`))]).toEqual([name, true, later.map(() => false)]);
+      if (next !== undefined) expect(said(next)?.[1]).toEqual(expect.stringMatching(waitsForSlots(shard(next), WHOLE, shard(name), WHOLE)));
+      writeFileSync(join(out, `${name}.go`), "");
+      expect(await waiting[name]?.exit).toEqual({ code: 0, signal: null });
+    }
+    expect([said("f")?.length, said("f")?.[2]]).toEqual([3, expect.stringMatching(starts(shard("f")))]);
+    // No run of the line left a port held.
+    await free(...Array.from({ length: CORES + 7 }, (_, at) => port + at));
   });
 
   it.skipIf(!ROOM)("leaves nothing where a waiting run is ended", async () => {

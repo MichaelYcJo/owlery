@@ -16,12 +16,11 @@
 // that grammar refuses blocks the plan with its file and its line. The move
 // rewrites no commit, so the trailers of the history stay, and it reads and
 // writes no pull request body.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { MARKER, ROOT } from "../shared/protocol-repository";
-import { commitRunner } from "./bounded-git";
+import { commitRunner, execGit } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
 import { gfmLines, walk } from "./markdown-walk";
@@ -307,7 +306,7 @@ const FILE_MODES = ["100644", "100755"];
 /** The bytes of a file a commit holds, as git stores them. It throws with git's words where git cannot read them. */
 function blob(folder: string, commit: string, path: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["cat-file", "blob", `${commit}:${path}`], { cwd: folder, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execGit(["cat-file", "blob", `${commit}:${path}`], { cwd: folder, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.toString("utf8").trim() || `git could not read ${path} of the commit`));
       else resolve(stdout);
     });

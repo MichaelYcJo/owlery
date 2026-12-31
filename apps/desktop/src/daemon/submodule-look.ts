@@ -36,9 +36,10 @@
 // gives each such folder that holds anything.
 import { constants } from "node:fs";
 import { type FileHandle, lstat, mkdir, mkdtemp, open, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
-import { execGit } from "./bounded-git";
+import { execGit, gitLimitMs } from "./bounded-git";
+import { withoutHooks } from "./git-hooks";
 import { copyIndex } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 
@@ -142,8 +143,10 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
   const made = await mkdtemp(join(tmpdir(), "owlery-look-"));
   try {
     const cwd = place.folder ?? made;
+    // No hook of the person's own configuration, which the made directory is read under, runs in the submodule's folder. The names are read with no repository, so no setting of the submodule's is read.
+    const off = await withoutHooks(cwd, { limitMs: gitLimitMs() }, { ...process.env, GIT_DIR: devNull });
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...off,
       GIT_DIR: made,
       GIT_WORK_TREE: cwd,
       GIT_INDEX_FILE: join(made, "index"),
@@ -159,7 +162,7 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
     };
     const run: Run = (args, options = {}) =>
       new Promise((done, fail) => {
-        execGit(["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: options.input, env: { ...env, ...options.env } }, (error, stdout, stderr) => {
+        execGit(["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: options.input, env: { ...env, ...options.env }, hooks: "given" }, (error, stdout, stderr) => {
           // The person knows the submodule's git directory, and not the one made for the look.
           if (error) fail(new Error((stderr.trim() || error.message).replaceAll(made, place.own)));
           else done({ stdout, stderr });

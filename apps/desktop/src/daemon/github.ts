@@ -64,10 +64,12 @@ import { GATE_KILL_AFTER_MS } from "./gate";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
+import { commandOf } from "./bounded-git";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
+import { HooksUnread, hookEnvironment } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
@@ -75,6 +77,7 @@ import { asCode } from "../shared/code-span";
 import { testRunnerBodySays } from "../shared/test-runner-says";
 import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
+import { begins } from "./under-way";
 import { readUnplaced } from "./unplaced-checks";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
@@ -166,16 +169,34 @@ export interface Ended {
  * the process reads that text on its standard input, which then ends, as the
  * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`) and the
  * opening of an issue its body (`issue-opening.ts`); without
- * it the process's standard input is closed.
+ * it the process's standard input is closed. A git runs in a linked worktree
+ * with the repository's hooks off (`git-hooks.ts`), but where `hooks` is
+ * `kept`, and with the other programs the configuration names as
+ * `git-programs.ts` states. Any other command is a `gh`, which starts a git of
+ * its own, and is given what a git there is. Where the configuration cannot be
+ * read it is given as a command that failed with git's words.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string }): Promise<Ended> {
+export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
+  const began = Date.now();
+  let env: NodeJS.ProcessEnv = options.env;
+  if (options.ended?.aborted !== true) {
+    try {
+      env = (await hookEnvironment(options.cwd, options.env, options, { args: command === "git" ? args : [], hooks: options.hooks })) ?? env;
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
+      if (!(error instanceof HooksUnread) || typeof error.code === "string" || error.by === "close") return { ...unread, error: said };
+      if (error.by === "limit") return { ...unread, stopped: true };
+      if (error.by === null) return { ...unread, code: error.code, err: said };
+    }
+  }
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const spawned = { cwd: options.cwd, env: options.env, detached: true };
+    const spawned = { cwd: options.cwd, env, detached: true };
     const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
     if (options.input !== undefined && child.stdin !== null) {
       // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
@@ -222,11 +243,15 @@ export function runProcess(command: string, args: readonly string[], options: { 
     const limit = setTimeout(() => {
       stopped = true;
       endGroup();
-    }, options.limitMs);
+    }, options.limitMs - (Date.now() - began));
+    // The end of the reads leaves the process to its limit and its signal, and the stop's bound kills it (`under-way.ts`).
+    const name = command === "git" ? commandOf(args) : "gh";
+    const over = begins({ name, deletes: () => name === "git worktree remove", end: null, kill: () => signal("SIGKILL") });
     ended?.addEventListener("abort", endGroup, { once: true });
     const finish = (end: Pick<Ended, "code" | "signal" | "error">): void => {
       if (settled) return;
       settled = true;
+      over();
       ended?.removeEventListener("abort", endGroup);
       clearTimeout(limit);
       clearTimeout(kill);
@@ -374,7 +399,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
  * upstream and no local branch. It throws as `pushBranch` states.
  */
 export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, commit: string, as: string): Promise<void> {
-  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { hooks: "kept", cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`git push to ${remote}`, ended, cli.limitMs);
   if (why !== null) {
     const said = gfmLines(ended.err).filter((line) => !/^To /u.test(line.trim()));
@@ -922,7 +947,7 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
-    (value.recordHold === undefined || (isRecord(value.recordHold) && [value.recordHold.marked, value.recordHold.reversed].every((count) => count === undefined || typeof count === "number") && (value.recordHold.apart === undefined || typeof value.recordHold.apart === "string"))) &&
+    (value.recordHold === undefined || (isRecord(value.recordHold) && [value.recordHold.marked, value.recordHold.reversed, value.recordHold.unanswered].every((count) => count === undefined || typeof count === "number") && (value.recordHold.apart === undefined || typeof value.recordHold.apart === "string"))) &&
     (value.changesHold === undefined || (Array.isArray(value.changesHold) && value.changesHold.every((author) => author === null || typeof author === "string"))) &&
     (value.mergeState === undefined || isMergeState(value.mergeState)) &&
     (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&

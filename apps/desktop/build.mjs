@@ -1,4 +1,4 @@
-// Bundles the main process, the script that shows notices, the daemon, the chain command, the preload and the renderer into the folder the first argument names, `dist` where none is
+// Bundles the main process, the script that shows notices, the daemon, the second thread of its stop, the chain command, the preload and the renderer into the folder the first argument names, `dist` where none is
 // named, and copies the page, what it loads and the role bundle there. Every path it writes or removes is under that folder.
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -42,6 +42,22 @@ await Promise.all([
     define: { OWLERY_VERSION: JSON.stringify(version) },
     // The command starts no pane, and the module it takes a pane's environment from loads node-pty, so the native module stays out of the bundle as it does for the daemon.
     external: ["node-pty"],
+  }),
+  // The second thread of a stop of the daemon, which the daemon starts from beside its own script.
+  esbuild.build({
+    ...common,
+    entryPoints: ["src/daemon/held-stop-main.ts"],
+    outfile: join(out, "held-stop.js"),
+    platform: "node",
+    format: "cjs",
+  }),
+  // The thread that reads the files git ignores in a worktree, which the daemon starts from beside its own script.
+  esbuild.build({
+    ...common,
+    entryPoints: ["src/daemon/ignored-files-main.ts"],
+    outfile: join(out, "ignored-files.js"),
+    platform: "node",
+    format: "cjs",
   }),
   esbuild.build({
     ...common,
@@ -88,7 +104,7 @@ const bundled = async (path) => {
 // The stage agents, one definition for each pair of the protocol, which a stage that runs a definition of a repository's own workflow is launched as, and which
 // the tree's bundle holds none of (`writeStageAgents` of src/daemon/adapters/claude-stage-agents.ts). They are written after the models, which they name none of.
 (await bundled("src/daemon/adapters/claude-stage-agents.ts")).writeStageAgents(join(resolve(out), "bundle"));
-// The daemon's script, built last: it carries the hash of the other files a packaged app copies beside it, `chain.js`, the role bundle as the steps above
+// The daemon's script, built last: it carries the hash of the other files a packaged app copies beside it, `chain.js`, `held-stop.js`, `ignored-files.js`, the role bundle as the steps above
 // left it and the modules this build leaves out, so a change of any of them changes the script's bytes and with them its build (`copyHash` and
 // `OUTSIDE_MODULES` of src/main/daemon-files.ts). A packaged app copies each of those modules the package holds beside the copy of this script.
 const { copyHash, OUTSIDE_MODULES } = await bundled("src/main/daemon-files.ts");

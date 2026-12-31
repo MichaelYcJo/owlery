@@ -14,6 +14,7 @@ import { type WorkItemLoss } from "../shared/protocol-work-item";
 import { type CommitBounds, commitRunner, endedAtClose, gitLimitMs } from "./bounded-git";
 import { branchHead } from "./branch-since-base";
 import { CONFIG_LIMIT_MS, inConfigTurn } from "./config-turns";
+import { pastFailedFilters } from "./failed-filters";
 import { type Planted, unlookedSays } from "./planted-gitlinks";
 import { plantedNow } from "./planted-gitlinks-kept";
 import { unopened } from "./submodule-look";
@@ -178,7 +179,8 @@ export async function readLossToRemove(repo: string, branch: string | null, work
   if (own !== undefined && existsSync(own.folder)) {
     // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. A repository a stage planted here is named as one nobody looked inside.
     planted = await plantedNow(own.folder);
-    status = await git(own.folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+    // A file whose filter failed is named by its bytes on disk, so the loss leaves no change out (`failed-filters.ts`).
+    status = (await pastFailedFilters(own.folder, (options) => git(own.folder, ["--no-optional-locks", ...options, "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES))).value;
     const listing = await gitSaying(own.folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" });
     others = listing.stdout;
     shut = unopened(listing.stderr);
@@ -236,6 +238,12 @@ async function changedSince(folder: string, since: number): Promise<boolean> {
  * folder among them, nothing is removed: no file is ever removed but through
  * that one command.
  *
+ * Without the force, git runs `git status` in the worktree, which can start
+ * the hook of a change of the index there. So the removal runs with the hooks
+ * off, as a git in the worktree does (`git-hooks.ts`), and where the hooks'
+ * names cannot be read, nothing is removed and the error is git's words. A
+ * forced one starts no git in the worktree and no hook.
+ *
  * Git runs under `bounded-git.ts#gitLimitMs`. Where it was ended there, what
  * stands answers. A worktree that is gone, folder and entry, was removed.
  * Otherwise it throws the sentence that names the command and the limit, and
@@ -250,7 +258,7 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
   const own = linkedAt(await git(repo, MAIN_CHECKOUT, BRANCH_OUTPUT_BYTES), worktree);
   if (own === undefined) return;
   const began = Date.now();
-  const removed = await commitRunner({ limitMs: gitLimitMs() })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
+  const removed = await commitRunner({ limitMs: gitLimitMs(), ...(force ? {} : { hooks: { of: own.folder } }) })(repo, ["worktree", "remove", ...(force ? ["--force"] : []), own.folder]);
   if (removed.code === 0) return;
   if (removed.ended === null) throw new Error(removed.said || "git worktree remove failed");
   if (!existsSync(own.folder)) {
@@ -270,9 +278,8 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * (`config-turns.ts#inConfigTurn`). No ref of a remote is named to git, and
  * nothing is pushed.
  *
- * `bounds` gives that git its environment, the daemon's own where none is
- * given: a branch Owlery takes back goes with the hooks off
- * (`worktree-git.ts#withoutHooks`). It also gives the signal of the daemon's
+ * `bounds` says that a branch Owlery takes back goes with the hooks off
+ * (`CommitBounds.hooks`). It also gives the signal of the daemon's
  * close, for a removal a person's delete asks for: `ended` ends that git as
  * the limit does, and a removal whose turn comes after it starts nothing.
  *
@@ -281,7 +288,7 @@ export async function removeWorktree(repo: string, worktree: string, force: bool
  * says so with git's words, or that git was ended. Where the branch stands,
  * or git cannot say, it throws them.
  */
-export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, bounds: Pick<CommitBounds, "env" | "ended"> = {}): Promise<string | null> {
+export async function removeBranch(repo: string, branch: string, limitMs = CONFIG_LIMIT_MS, bounds: Pick<CommitBounds, "hooks" | "ended"> = {}): Promise<string | null> {
   if (!(await branchExists(repo, branch))) return null;
   return inConfigTurn(
     repo,

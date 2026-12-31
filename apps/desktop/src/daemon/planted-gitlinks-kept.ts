@@ -1,8 +1,9 @@
 // The daemon's record of the repositories inside a worktree, and who reads
 // against it (#470). The record is what stood when a stage whose grant writes
 // began (`planted-gitlinks.ts#repositoriesIn`). It stands until the read after
-// that stage names nothing, or until the person starts the chain again after
-// the stop on what the read named. While it stands, each git of the daemon's
+// that stage names nothing, or until a person's word to go on after the stop on
+// what the read named is taken: the chain started on it, or rests on its
+// request's hold. A start that is refused takes no word. While it stands, each git of the daemon's
 // that can enter a repository inside the worktree first asks `whyNoGit`, or
 // `plantedNow` where it says of the read in words of its own. With
 // no record nothing is named: no command of a stage has written in the
@@ -153,16 +154,16 @@ export function endsStage(runDir: string | undefined, of: ReadOf, stage: string,
 /**
  * Why the chain of a work item does not start, or null where it may, read
  * before the start runs any git that writes. A chain that stopped on what a
- * read named starts by a person's word alone, which lets go of the record:
- * what still stands is theirs. A record with no such stop is one that the
- * daemon's end left during a stage, so the worktree is read against it as the
- * stage's end would have read it.
+ * read named starts by a person's word alone, and
+ * this lets go of nothing: the record goes where that word is taken
+ * (`daemon-chain-start.ts#ChainStartSubject.beginChain`, `#startInspection`),
+ * so a start refused for another reason leaves each git held as before. A
+ * record with no such stop is one that the daemon's end left during a stage,
+ * so the worktree is read against it as the stage's end would have read it.
  */
 export async function whyStartStops(runDir: string | undefined, of: ReadOf, byPerson: boolean): Promise<string | null> {
   const kept = open.get(keyOf(of.worktree));
   if (kept === undefined) return null;
   if (kept.stopped === null) return endsStage(runDir, of, "The stage that Owlery's end cut", await plantedNow(of.worktree));
-  if (!byPerson) return kept.stopped;
-  dropsStood(runDir, of.id);
-  return null;
+  return byPerson ? null : kept.stopped;
 }

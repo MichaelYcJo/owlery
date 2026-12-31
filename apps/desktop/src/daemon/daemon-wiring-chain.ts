@@ -10,15 +10,16 @@ import { PrerequisitesSubject } from "./daemon-prerequisites";
 import { WaitWordSubject } from "./daemon-wait-word";
 import { UsageHoldSubject } from "./daemon-usage-hold";
 import { GateSubject } from "./daemon-gate";
+import { IgnoredReads } from "./ignored-reads";
 
 /** Builds the chain's parts, in the order the root built them. */
 export function wireChain(root: Wiring): void {
   const { options, parts } = root;
+  parts.ignored = new IgnoredReads(options, { closes: root.closes, isClosed: root.isClosed });
   parts.chainStage = new ChainStageSubject(options, {
     store: parts.store,
     chainStaged: root.chainStaged,
     closes: root.closes,
-    ending: root.ending,
     isClosed: root.isClosed,
     workflowOf: root.workflowOf,
     roleSessions: parts.roleSessions,
@@ -30,6 +31,7 @@ export function wireChain(root: Wiring): void {
     accounts: parts.accounts,
     accountsSubject: parts.accountsSubject,
     machine: parts.machine,
+    ignored: parts.ignored,
   });
   parts.gate = new GateSubject(options, {
     store: parts.store,
@@ -42,6 +44,7 @@ export function wireChain(root: Wiring): void {
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     placeOf: (item, directory) => parts.chainStage.placeOf(item, directory),
     turnOf: (item) => parts.chainStage.turnOf(item),
+    ignored: parts.ignored,
   });
   parts.prerequisites = new PrerequisitesSubject(options, { store: parts.store, recordsRead: root.recordsRead, chains: root.chains, isClosed: root.isClosed, queueChange: root.queueChange, chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain), startResting: (workItemId) => parts.chainStart.startResting(workItemId), storeRefusal: (workItemId, start, refused) => void parts.chainStart.storeRefusal(workItemId, start, refused), scheduleWatch: () => parts.pullRequest.scheduleWatch(), fetches: parts.fetches, cli: async (folder) => parts.pullRequest.githubCli(await parts.pullRequest.commandEnvironment(), folder, "read the issue") });
   parts.chainRun = new ChainRunSubject(options, {

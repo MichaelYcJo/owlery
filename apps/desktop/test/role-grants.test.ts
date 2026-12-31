@@ -10,7 +10,7 @@
 // session or git. The daemon's answer to a session's requests, end to end,
 // stands in `daemon-role-sessions-grants.test.ts`, and a start refused and
 // the places handed to the adapter in `daemon-role-sessions.test.ts`.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -393,7 +393,7 @@ describe("what stops a role session's start, and the folders its tools and comma
   /** The places each role's commands are given, with how many scratch folders were made. */
   const placed = (role: RoleStage): { places: unknown; made: number } => {
     let made = 0;
-    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: ["/run"] }, () => {
+    const places = commandPlaces(role, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: ["/run"], configured: [] }, () => {
       made += 1;
       return "/run/scratch/1-a";
     });
@@ -406,20 +406,20 @@ describe("what stops a role session's start, and the folders its tools and comma
 
   /** Whether a crafter's commands are refused a path: a refused place is it or stands above it, with a `**` part read as any folders between, or none, as the sandbox of Claude Code 2.1.341 read it. */
   const refusedToCrafter = (path: string): boolean => {
-    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: [] }, () => "/run/scratch/1-a");
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: "/r/.git/worktrees/four", unread: [], configured: [] }, () => "/run/scratch/1-a");
     const literal = (part: string): string => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     return commands.refuse.some((place) => new RegExp(`^${place.split("/**/").map(literal).join("/(?:.*/)?")}(?:/|$)`, "u").test(path));
   };
   const OWN = "/r/.git/worktrees/four";
 
-  it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files (#470, A1, A3)", () => {
-    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir"].map((name) => `/r/.git/${name}`)];
+  it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files, and what Owlery takes its own judgment of the route by (#470, A1, A3; #2037 S17)", () => {
+    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir", "owlery-route-judgment.json"].map((name) => `/r/.git/${name}`)];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });
 
   it("refuses them the worktree's own places by their whole paths too, so those hold under a sandbox that reads no pattern (#470, A1)", () => {
-    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [] }, () => "/run/scratch/1-a");
-    expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`]));
+    const { commands } = commandPlaces({ role: "crafter", stage: "build" }, { worktree: "/w/four", gitFolder: "/r/.git", gitDirectory: OWN, unread: [], configured: [] }, () => "/run/scratch/1-a");
+    expect(commands.refuse).toEqual(expect.arrayContaining(["/w/four/.git", `${OWN}/commondir`, `${OWN}/gitdir`, `${OWN}/config.worktree`, `${OWN}/owlery-route-judgment.json`]));
   });
 
   it("refuses them those of a submodule and of one inside it, a `.git` that would make a folder a repository, and those of the repository's own checkout and of another work item's worktree (#470, A0)", () => {
@@ -428,9 +428,72 @@ describe("what stops a role session's start, and the folders its tools and comma
       ...["/w/four/lib/.git", "/w/four/lib/inner/.git", "/w/four/new/.git", "/w/four/new/.git/config"],
       ...[`${OWN}/modules/lib`, `${OWN}/modules/lib/modules/inner`, `${OWN}/modules/a/name/in/folders`].flatMap((folder) => control.map((name) => `${folder}/${name}`)),
       ...["/r/.git/modules/lib/config", "/r/.git/modules/lib"],
-      ...["commondir", "gitdir", "config.worktree"].map((name) => `/r/.git/worktrees/five/${name}`),
+      ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `/r/.git/worktrees/five/${name}`),
     ];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
+  });
+
+  /** A worktree, and the main checkout and the git folder of its repository, all standing, and what a crafter's commands are refused there for the files git's configuration comes from, past the places they always are. */
+  const configuredIn = () => {
+    const { worktree } = worktreeOf();
+    const main = join(worktree, "..", "..", "main");
+    const gitFolder = join(main, ".git");
+    const own = join(gitFolder, "worktrees", "asked-in");
+    mkdirSync(own, { recursive: true });
+    const refused = (...configured: string[]): string[] => {
+      const places = (files: string[]): string[] => commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder, gitDirectory: own, unread: [], configured: files }, () => "/run/scratch/1-a").commands.refuse;
+      const before = places([]);
+      expect(places(configured).slice(0, before.length)).toEqual(before);
+      return places(configured).slice(before.length);
+    };
+    return { worktree, main, gitFolder, refused };
+  };
+
+  it("refuses a crafter's commands each file git's configuration comes from or would include, by its own name and by where a link of that name leads, whether or not it stands, in the git folder and in the worktree, and no such file elsewhere and no folder one names (S48 of #314)", () => {
+    const { worktree, main, gitFolder, refused } = configuredIn();
+    for (const folder of ["worktrees/five", "team"]) mkdirSync(join(gitFolder, folder), { recursive: true });
+    for (const file of [join(gitFolder, "config"), join(gitFolder, "team", "stands"), join(gitFolder, "led"), join(main, "of-the-checkout")]) writeFileSync(file, "");
+    symlinkSync("led", join(gitFolder, "link"));
+    const git = (path: string): string => join(gitFolder, path);
+    expect(refused(git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg"))).toEqual([git("team/stands"), git("team/none"), git("none"), join(worktree, "tree.cfg")]);
+    expect(refused(git("link"))).toEqual([git("link"), git("led")]);
+    // A command could move a folder that holds the file to a folder that does not stand, so that folder is refused.
+    expect(refused(git("new/deep/none"), git("new/other"))).toEqual([git("new")]);
+    // The configuration and a worktree's own are refused already, no command writes the main checkout or the home, and git reads no setting from a folder.
+    expect(refused(git("config"), git("worktrees/five/config.worktree"), join(main, "of-the-checkout"), join(main, "none"), "/home/person/.gitconfig", gitFolder, git("team"))).toEqual([]);
+  });
+
+  // Each row lays out links in the git folder, each a name there with where it leads, names an included file, and gives the places a command would change to have git find another file there.
+  it.each<[string, Record<string, string>, string, string[]]>([
+    ["a link to a folder", { team: "real" }, "team/x", ["team", "real/x"]],
+    ["a link to a link", { a: "b", b: "c" }, "a", ["a", "b", "c"]],
+    ["a link to a file that does not stand", { l: "target" }, "l", ["l", "target"]],
+    ["a link to one in a folder that does not stand", { l: "new/deep/target" }, "l", ["l", "new"]],
+    ["a link into the main checkout, where no command writes", { team: "../tools/git" }, "team/x", ["team"]],
+    ["a link to a link in the main checkout that leads back", { team: "../tools/back" }, "team/x", ["team", "real/x"]],
+    ["a link the way goes up again from", { team: "real/deep" }, "team/../x", ["team", "real/x"]],
+    ["a link to the git folder itself, which is not refused", { self: "." }, "self/real/x", ["self", "real/x"]],
+    ["a link to a folder and no file below it", { team: "real" }, "team", ["team"]],
+    ["links in a cycle", { round: "about", about: "round" }, "round/x", ["round", "about"]],
+    ["no link, but a file named as a folder", {}, "real/x/y", ["real/x/y"]],
+    ["no link, but a name longer than the system reads", {}, "x".repeat(300), []],
+  ])("refuses a crafter's commands each link on the way to a file git's configuration includes, at the link's own place, with what the way ends at: %s (#2207)", (_, links, included, places) => {
+    const { worktree, main, gitFolder, refused } = configuredIn();
+    for (const folder of [join(gitFolder, "real", "deep"), join(main, "tools", "git")]) mkdirSync(folder, { recursive: true });
+    writeFileSync(join(gitFolder, "real", "x"), "");
+    symlinkSync(join(gitFolder, "real"), join(main, "tools", "back"));
+    for (const [name, leads] of Object.entries(links)) symlinkSync(leads, join(gitFolder, name));
+    // As git and the daemon write it: a `..` in it is not settled in the text.
+    expect(refused(`${gitFolder}/${included}`)).toEqual(places.map((place) => join(gitFolder, place)));
+    symlinkSync(gitFolder, join(worktree, "of-the-tree"));
+    expect(refused(`${worktree}/of-the-tree/${included}`)).toEqual([join(worktree, "of-the-tree"), ...places.map((place) => join(gitFolder, place))]);
+  });
+
+  it("takes a file on the way by where it stands, where the volume reads another case of its folders' names as the same (#2207)", () => {
+    const { gitFolder, refused } = configuredIn();
+    writeFileSync(join(gitFolder, "x"), "");
+    const other = gitFolder.toUpperCase();
+    expect(refused(join(other, "x"))).toEqual(existsSync(other) ? [join(gitFolder, "x")] : []);
   });
 
   it("refuses them nothing a commit writes, in the worktree or inside a submodule, and no file of the work with a name that opens with `.git` (#470, A2)", () => {

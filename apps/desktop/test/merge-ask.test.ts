@@ -6,7 +6,7 @@
 // way, and the branch's head that moved. Every daemon runs on the world of
 // `watch-merge-cases.ts`, two work items whose cleared pull requests the
 // person delegated the merge of, with its stand-in for `gh`, real git, real
-// worktrees and real hooks. What the look keeps of the base, the release's
+// worktrees, whose commits a program signs. What the look keeps of the base, the release's
 // hold and the order of two merges stands in `watch-merge.test.ts`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +22,7 @@ import { onOwlChain } from "./chain-delegated";
 import { head, write } from "./chain-work-item";
 import { messageAnswer } from "./merge-message-answer";
 import { git } from "./repositories";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause } from "./waits";
 import { baseAgain, cleanups, urlOf, watching } from "./watch-merge-cases";
@@ -51,10 +52,10 @@ async function changeRoute(w: World, item: Item, requestId: number): Promise<voi
 /** The sentence a press is refused with where the person changed the route after it. */
 const changedSays = (item: Item): string => `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge pull request #${String(item.id)}. Press Merge again if it should still merge.`;
 
-/** A `pre-commit` hook that notes its start, waits until `go`, and then refuses the commit. */
-function hangingHook(w: World): { started: () => boolean; go: () => void } {
-  const [started, go] = [join(w.made.base, "hook-started"), join(w.made.base, "hook-go")];
-  standIn(join(w.made.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.02; done\nexit 1`);
+/** A program that signs commits, which notes its start, waits until `go`, and then refuses the commit. */
+function hangingSigner(w: World): { started: () => boolean; go: () => void } {
+  const [started, go] = [join(w.made.base, "signer-started"), join(w.made.base, "signer-go")];
+  signsThrough(w.made.repo, `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.02; done\nexit 1`);
   const free = (): void => writeFileSync(go, "");
   cleanups.push(() => (existsSync(w.made.base) ? free() : undefined));
   return { started: () => existsSync(started), go: free };
@@ -112,19 +113,19 @@ describe("the watch's last look and its merge", () => {
     expect(merges(w, w.first)).toEqual([]);
   });
 
-  it("merges nothing where a hook holds a commit in the worktree, ends that read and merges the other work item's pull request while the hook still holds, and merges at a later read once the commit was refused (M4)", async () => {
+  it("merges nothing where the program that signs it holds a commit in the worktree, ends that read and merges the other work item's pull request while the program still holds, and merges at a later read once the commit was refused (M4)", async () => {
     const w = await looking("running-1", "running-2");
-    const hook = hangingHook(w);
+    const signer = hangingSigner(w);
     write(w.first.worktree, "feature.txt", "A greeting, changed\n");
     git(w.first.worktree, "add", "feature.txt");
     const commit = w.c.asked({ type: "commitStaged", requestId: 1, workItemId: w.first.id, message: "feat: greet again" });
-    await w.c.until(() => (hook.started() ? true : undefined));
+    await w.c.until(() => (signer.started() ? true : undefined));
     for (const flag of ["running-1", "running-2"]) w.gh.unset(flag);
     // The answer comes once the read of every pull request has ended.
     expect(await w.c.asked({ type: "readLists", requestId: 2 })).toEqual({ type: "done", requestId: 2 });
     expect([merges(w, w.first).length, merges(w, w.second).length, w.callsIn(w.first).filter((call) => call === baseAgain(1)).length]).toEqual([0, 1, 0]);
     expect(w.c.workItem(w.first.id)?.pullRequest?.held).toBe(askedNoneSays("busy"));
-    hook.go();
+    signer.go();
     expect(await commit).toMatchObject({ type: "error", requestId: 1 });
     // The answer waits five seconds at most for the reads, so the merge itself is waited for.
     expect(await w.c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });
@@ -264,9 +265,9 @@ describe("the last look and the merge of a person's press of Merge", () => {
     expect(merges(w, w.first)).toEqual([]);
   });
 
-  it("refuses the press where a hook refused the commit of a change made after it, so the change still waits, and merges at the next press, the person's newer word (M3, M6)", async () => {
+  it("refuses the press where the program that signs it refused the commit of a change made after it, so the change still waits, and merges at the next press, the person's newer word (M3, M6)", async () => {
     const w = await looking("running-1", "merge-held");
-    standIn(join(w.made.repo, ".git", "hooks", "pre-commit"), "exit 1");
+    signsThrough(w.made.repo, REFUSES);
     await w.c.until(() => (merges(w, w.second).length === 1 ? true : undefined));
     const reads = w.callsIn(w.first).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
@@ -274,7 +275,7 @@ describe("the last look and the merge of a person's press of Merge", () => {
     // A second press, as from another window, waits for the first and came before the change too.
     const behind = w.c.asked({ type: "mergePullRequest", requestId: 4, workItemId: w.first.id });
     await changeRoute(w, w.first, 2);
-    await w.c.until(() => (w.c.workItem(w.first.id)?.routeOwed?.why?.includes("git commit failed") === true ? true : undefined));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.routeOwed?.why?.includes(SIGNER_REFUSES) === true ? true : undefined));
     w.gh.set("merge-released");
     expect(await answer).toEqual({ type: "error", requestId: 1, message: changedSays(w.first) });
     expect(await behind).toEqual({ type: "error", requestId: 4, message: changedSays(w.first) });
@@ -284,14 +285,14 @@ describe("the last look and the merge of a person's press of Merge", () => {
     expect(merges(w, w.first)).toHaveLength(1);
   });
 
-  it("refuses the press, without waiting for the hook, where a hook holds the commit of the person's change in the worktree, and reads nothing more of GitHub (M3, M5)", async () => {
+  it("refuses the press, without waiting for the program that signs it, where that program holds the commit of the person's change in the worktree, and reads nothing more of GitHub (M3, M5)", async () => {
     const w = await looking("running-1", "running-2");
-    const hook = hangingHook(w);
+    const signer = hangingSigner(w);
     await changeRoute(w, w.first, 1);
-    await w.c.until(() => (hook.started() ? true : undefined));
+    await w.c.until(() => (signer.started() ? true : undefined));
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 2, workItemId: w.first.id })).toEqual({ type: "error", requestId: 2, message: "Something is under way in the worktree of work item 1, such as a commit, so Owlery does not merge pull request #1 now. Press Merge again once it has ended." });
     expect(w.callsIn(w.first).filter((call) => call === baseAgain(1) || call.startsWith("pr merge"))).toEqual([]);
-    hook.go();
+    signer.go();
   });
 
   it("refuses the press, with the archive's sentence, and asks no merge where the person archived the work item while an earlier merge into the base took its turn", async () => {

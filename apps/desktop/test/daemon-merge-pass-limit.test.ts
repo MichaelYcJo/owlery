@@ -23,6 +23,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { BASE, TIP } from "./bring-up-world";
 import type { CrafterWork } from "./chain-roles";
 import type { client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { type ConflictingWork, MEETING, RESETS, conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, nearLimit, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
@@ -45,17 +46,9 @@ type Client = Awaited<ReturnType<typeof client>>;
 /** Whether a chain rests on the usage limit. */
 const waited = (chain: Chain | null | undefined): boolean => chain?.state === "rested" && chain.waits === "usage";
 /** The chain once it rests on the usage limit with `stages` stages. */
-const restsOnLimit = (c: Client, id: number, stages = 0): Promise<Chain> =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain && waited(chain) && chain.stages.length === stages ? chain : undefined;
-  });
+const restsOnLimit = (c: Client, id: number, stages = 0): Promise<Chain> => chainEnds(c, id, "rested", (chain) => waited(chain) && chain.stages.length === stages);
 /** The chain once it rests at the end of its route with `stages` stages. */
-const restsAtEnd = (c: Client, id: number, stages = 0): Promise<Chain> =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain?.state === "rested" && chain.atEnd === true && chain.stages.length === stages ? chain : undefined;
-  });
+const restsAtEnd = (c: Client, id: number, stages = 0): Promise<Chain> => chainEnds(c, id, "rested", (chain) => chain.atEnd === true && chain.stages.length === stages);
 /** Asks the watch for a read, and waits until the pull request carries `held`. */
 const reads = async (c: Client, id: number, requestId: number, held: string): Promise<void> => {
   c.send({ type: "readLists", requestId });

@@ -4,16 +4,18 @@
 // range changed and those a push would send, the trailers of a line's
 // commits, the work another work item's branch gave, where an inspection
 // lapsed, and a file as a commit holds it.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type TakenWork } from "../shared/protocol-chain";
 import { takenFromGained } from "./base-gained";
+import { namesAt, textAt } from "./commit-files";
+import { pastFailedFilters } from "./failed-filters";
 import { mergeResolution } from "./merge-resolution";
 import { type SharedState, sameShared, sharedState } from "./shared-state";
 import { looseInside } from "./submodule-loose";
 import { baseRef } from "./worktree-bases";
+import { execGit } from "./bounded-git";
 import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
 /**
@@ -61,13 +63,10 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
   const asked = [...named.keys()].filter((name) => name !== "" && !/[\r\n]/u.test(name));
   if (asked.length === 0) return named;
   const printed = await new Promise<string>((resolve, reject) => {
-    const child = execFile("git", ["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["cat-file", "--batch-check=%(objectname) %(objecttype)"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: asked.map((name) => `${name}^{commit}\n`).join("") }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || error.message));
       else resolve(stdout);
     });
-    // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`bounded-git.ts#gitWith`).
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(asked.map((name) => `${name}^{commit}\n`).join(""));
   });
   const lines = printed.split("\n").slice(0, -1);
   if (lines.length !== asked.length) throw new Error(`git printed ${String(lines.length)} lines for ${String(asked.length)} names asked of it`);
@@ -192,11 +191,12 @@ function nulPaths(printed: string): string[] {
  * inside an initialized submodule, which this git does not name
  * (`submodule-pointers.ts`), but for those git's configuration of the
  * repository has it ignore (`submodule-loose.ts#looseInside`). A submodule that read could not look inside, and a file it could not compare,
- * give no path: whether they changed is not known. It throws git's words where
- * git cannot say.
+ * give no path: whether they changed is not known. A file whose filter failed
+ * is compared as it stands on disk (`failed-filters.ts`). It throws git's
+ * words where git cannot say.
  */
 export async function uncommittedPaths(worktree: string): Promise<string[]> {
-  const printed = await git(worktree, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES);
+  const { value: printed } = await pastFailedFilters(worktree, (options) => git(worktree, ["--no-optional-locks", ...options, "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES));
   const paths = printed.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3));
   return [...new Set([...paths, ...(await looseInside(worktree))])];
 }
@@ -258,12 +258,11 @@ export async function sentPaths(worktree: string, from: string, to: string): Pro
 export async function ignoredAmong(worktree: string, paths: readonly string[], untracked = false): Promise<string[]> {
   if (paths.length === 0) return [];
   const printed = await new Promise<string>((done, failed) => {
-    const child = execFile("git", ["check-ignore", ...(untracked ? [] : ["--no-index"]), "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execGit(["check-ignore", ...(untracked ? [] : ["--no-index"]), "--stdin", "-z"], { cwd: worktree, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, input: paths.map((path) => `${path}\0`).join("") }, (error, stdout, stderr) => {
       // Exit code 1: no path given is ignored.
       if (error && error.code !== 1) failed(new Error(stderr.trim() || error.message));
       else done(stdout);
     });
-    child.stdin?.end(paths.map((path) => `${path}\0`).join(""));
   });
   return nulPaths(printed);
 }
@@ -785,10 +784,10 @@ export async function changedOutside(worktree: string, from: string, to: string,
   return { paths: [...paths, ...conflicts.filter((path) => !counted.has(path) && !inFolder(path)).map((path) => ({ path, added: 0, removed: 0 }))], text };
 }
 
-/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. */
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there. This reader and the three below take what a commit's whole id names under `agentory/` from `commit-files.ts`, which keeps it in memory. */
 export async function fileAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {
-    return await git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+    return await textAt(worktree, commit, path, () => git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES));
   } catch {
     return null;
   }
@@ -796,8 +795,7 @@ export async function fileAt(worktree: string, commit: string, path: string): Pr
 
 /** The text of the file at a path, as `fileAt` gives it, for a caller a failed read must stop: null only where the commit holds nothing at the path, and git's words thrown where git cannot read the commit. */
 export async function fileReadAt(worktree: string, commit: string, path: string): Promise<string | null> {
-  if ((await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", path], BRANCH_OUTPUT_BYTES)) === "") return null;
-  return git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+  return textAt(worktree, commit, path, async () => ((await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", path], BRANCH_OUTPUT_BYTES)) === "" ? null : git(worktree, ["show", `${commit}:${path}`], BRANCH_OUTPUT_BYTES)));
 }
 
 /**
@@ -810,10 +808,10 @@ export async function blobIdAt(worktree: string, commit: string, path: string): 
   return (await git(worktree, ["rev-parse", "--verify", `${commit}:${path}`], BRANCH_OUTPUT_BYTES)).trim().slice(0, 12);
 }
 
-/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `git show`, which `fileAt` runs, prints a folder's list of names, and `git cat-file blob` refuses a folder. For a path a client names. */
+/** The text of the file at a path, from the worktree's top, as a commit holds it, or null where the commit holds no file there, a folder among what is none: `fileAt` gives a folder's list of names, which `git show` prints, and `git cat-file blob` refuses a folder. For a path a client names. */
 export async function blobAt(worktree: string, commit: string, path: string): Promise<string | null> {
   try {
-    return await git(worktree, ["cat-file", "blob", `${commit}:${path}`], BRANCH_OUTPUT_BYTES);
+    return await textAt(worktree, commit, path, () => git(worktree, ["cat-file", "blob", `${commit}:${path}`], BRANCH_OUTPUT_BYTES));
   } catch {
     return null;
   }
@@ -821,5 +819,6 @@ export async function blobAt(worktree: string, commit: string, path: string): Pr
 
 /** The files a commit holds directly in a folder, and what it holds at each path of `beside`, each by its path from the worktree's top, in git's order. None where the commit holds none of them. It throws git's words where the commit is none. */
 export async function filesAt(worktree: string, commit: string, folder: string, ...beside: string[]): Promise<string[]> {
-  return nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${folder.replace(/\/+$/u, "")}/`, ...beside], BRANCH_OUTPUT_BYTES));
+  const inside = folder.replace(/\/+$/u, "");
+  return namesAt(worktree, commit, inside, beside, async () => nulPaths(await git(worktree, ["ls-tree", "-z", "--name-only", commit, "--", `${inside}/`, ...beside], BRANCH_OUTPUT_BYTES)));
 }

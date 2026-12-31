@@ -23,7 +23,7 @@ import { RECORD_FILE } from "./decision-record";
 import { shellQuote } from "./hooks";
 import { type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
 import { type MergeAccount, accountFault, accountOf, mergeRecordText } from "./merge-record";
-import { type PathSides, mergeSides, unmergedPaths } from "./merge-sides";
+import { type PathSides, mergeSides, programPaths, unmergedPaths } from "./merge-sides";
 import { ACCOUNT_BLOCK, NO_MERGE_BLOCK, field, isSessionId } from "./record-blocks";
 import { AT_ONCE, CommitKept, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
 import type { TakenBase } from "./take-base";
@@ -72,6 +72,13 @@ function sideLines(side: PathSides, commit: string): string[] {
   return [`- \`${side.path}\``, ...commits, `  - ${records}`];
 }
 
+/** The lines of the prompt on the paths in conflict that git's attributes give a merge program, none where there is none: the daemon's merge starts such a program outside the worktree (`git-programs.ts`), and the pass's own git, which its session runs under the sandbox, starts it in the worktree. */
+function programLines(paths: readonly string[]): string[] {
+  if (paths.length === 0) return [];
+  const one = paths.length === 1;
+  return ["", `Git's attributes give ${pathsSaid(paths)} a program that merges ${one ? "it" : "them"}, which Owlery starts outside the worktree. Where the program is a file of this repository, or needs one, it did not merge there, and the file holds git's own merge of the text. \`git checkout --merge -- <path>\` has git merge ${one ? "the path" : "one of them"} again with the program started in the worktree.`];
+}
+
 /**
  * The prompt of the pass on a merge (A2 of #920): the base, the commit that
  * was merged and the head it was merged into, the work item's own directory
@@ -83,7 +90,8 @@ function sideLines(side: PathSides, commit: string): string[] {
  * Then each path in conflict with each commit of the base's side that changed
  * it, by its whole id and its subject, and the work items' directories those
  * commits changed with the commit they are read at, or that the base's side
- * names no record (`merge-sides.ts#mergeSides`). Then what the pass does: it
+ * names no record (`merge-sides.ts#mergeSides`), and the paths of them that
+ * have a merge program, with how the pass has it run. Then what the pass does: it
  * resolves each conflict so that both sides' behaviour holds, adds a case
  * where the two works meet, concludes the merge with `git commit --no-edit`
  * with `git -C` and the worktree's path quoted for a POSIX shell
@@ -95,7 +103,7 @@ function sideLines(side: PathSides, commit: string): string[] {
  * that makes no merge (`record-blocks.ts#NO_MERGE_BLOCK`), with what Owlery
  * does after each. The agent is given nothing after what a window shows.
  */
-export function mergePrompt(given: { worktree: string; directory: string; merge: HandedMerge; sides: readonly PathSides[]; drafts: readonly string[]; stopped?: string | null }): StagePrompt {
+export function mergePrompt(given: { worktree: string; directory: string; merge: HandedMerge; sides: readonly PathSides[]; programs: readonly string[]; drafts: readonly string[]; stopped?: string | null }): StagePrompt {
   const { merge } = given;
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = `${given.directory}/${MERGES_FOLDER.split("\\").join("/")}/${mergeFile(merge.number)}`;
@@ -111,6 +119,7 @@ export function mergePrompt(given: { worktree: string; directory: string; merge:
     "Each path git left in conflict, with each commit of the base's side that changed it since the branch last shared a commit with the base, the oldest first:",
     "",
     ...given.sides.flatMap((side) => sideLines(side, merge.base.commit)),
+    ...programLines(given.programs),
     "",
     `Read what each side's records say its work means, then resolve each conflict so that the behaviour of both sides holds. Add a case where the two works meet, one that fails where either side's behaviour is lost, in the merge commit or in a commit after it. Conclude the merge with \`git -C ${shellQuote(given.worktree)} commit --no-edit\`, which keeps git's message with the routing trailer in it, so that the merge commit's first parent is \`${merge.onto}\` and its second \`${merge.base.commit}\`. Rewrite no commit: no amend, no rebase, no reset, and no merge of another commit. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes over each project a file you changed belongs to, and the test files that \`Tests reading paths\` of the records root's \`config.json\` names for the paths you resolved and the cases you added, where it names a command. Write no file of \`${given.directory}\`: Owlery writes the merge record.`,
     "",
@@ -140,9 +149,10 @@ export function mergePrompt(given: { worktree: string; directory: string; merge:
  * The merge the chain left under way in the worktree, as the pass is handed
  * it, and the pass's prompt (`mergePrompt`): each path git left unmerged
  * (`merge-sides.ts#unmergedPaths`), the number the head before the merge
- * gives the next merge record (`nextMergeNumber`), and the two sides of each
+ * gives the next merge record (`nextMergeNumber`), the two sides of each
  * path (`merge-sides.ts#mergeSides`), the folder that holds the work items'
- * directories being the one that holds the work item's. The prompt names each
+ * directories being the one that holds the work item's, and which of the paths
+ * have a merge program (`merge-sides.ts#programPaths`). The prompt names each
  * path outside the work item's directory that the worktree held uncommitted
  * before the merge began, in the order of their names: the chain stops on such
  * a path and on none inside the directory. It throws a
@@ -157,7 +167,8 @@ export async function mergeStage(place: Pick<Place, "worktree" | "directory">, b
   if (paths.length === 0) throw new ChainStop(`the merge of \`${base.name}\` under way in the worktree leaves no path in conflict to hand to the crafter`);
   const merge: HandedMerge = { base, onto, number: await nextMergeNumber(worktree, directory, onto), paths };
   const sides = await mergeSides(worktree, onto, base.commit, paths, posix.dirname(directory));
-  return { prompt: mergePrompt({ worktree, directory, merge, sides, drafts: drafts.filter((path) => !inFolder(path, directory)).sort(), stopped }), merge };
+  const programs = await programPaths(worktree, paths);
+  return { prompt: mergePrompt({ worktree, directory, merge, sides, programs, drafts: drafts.filter((path) => !inFolder(path, directory)).sort(), stopped }), merge };
 }
 
 /**
@@ -283,7 +294,7 @@ export async function afterMergePass(place: Pick<Place, "worktree" | "directory"
  * block can name (`record-blocks.ts#isSessionId`). It throws a `ChainStop`
  * where the head already holds a record at that path, since Owlery never
  * edits one, and where the record does not read, with nothing written. Where
- * the commit is refused, by git or a hook among the causes, and the daemon's
+ * the commit is refused, by git among the causes, and the daemon's
  * chain keeps that commit, the record stays as written, and it throws the
  * `stage-commit.ts#CommitKept` that says the chain's next start makes the
  * commit again. Where none is kept, since the run folder took no file, it

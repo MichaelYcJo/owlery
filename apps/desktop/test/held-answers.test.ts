@@ -19,8 +19,10 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { commitClearedAfterAFix } from "./chain-roles";
 import { LATE, lateAnswers } from "./late-answers";
+import { menuInPage } from "./menu-in-page";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -42,13 +44,18 @@ describe("a press in the window while the daemon's answers arrive, in the built 
 
   const FINDING = "#changes .finding-head button";
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
-  const { keep, keptBack, hand, refuse, sent, countAnew } = lateAnswers(() => app);
+  const { keep, keptBack, hand, refuse, answerKept, sent, countAnew } = lateAnswers(() => app);
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
   const inFront = (place: "changes" | "files"): string => `document.querySelector("#place-tabs .tab.${place}.active") !== null`;
   /** The Files tab with the finding's file drawn at the finding's line. */
   const OPENED = `${inFront("files")} && [...document.querySelectorAll("#files .cm-line.diff-marked")].some((line) => line.textContent === "A greeting.")`;
 
+  /** Opens a work item's view from its line of the sidebar, at the view's start: the sidebar does nothing at the line of the view that stands open, which would keep the tab, the source and the drawing another case left there, so that view is left for the inbox first. */
   const openView = async ({ id, title }: WorkItem): Promise<void> => {
+    if (await value<boolean>(viewOf(title))) {
+      await app.click("#nav-inbox");
+      await app.until(`!document.getElementById("inbox-screen").hidden && document.getElementById("work-item-view").hidden`, "the inbox, with the view left");
+    }
     await app.click(`#repositories button[data-work-item="${String(id)}"]`);
     await app.until(viewOf(title), `the view of ${title}`);
   };
@@ -172,7 +179,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await value(`Object.assign(window.__late, { keep: [], kept: [], swallow: [] })`);
     expect(errors, "the errors the page's code threw").toEqual([]);
   });
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   afterAll(async () => {
     socket?.close();
@@ -400,6 +407,7 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await toFinding(...READS);
     await keptBack(3);
     const CHOOSER = "#changes .changes-bar select";
+    const systems = await menuInPage(app, CHOOSER);
     await value(`document.querySelector("${CHOOSER}").toggleAttribute("data-open-here", true)`);
     await app.cdp("Runtime.evaluate", { expression: `document.querySelector("${CHOOSER}").showPicker()`, userGesture: true });
     await app.until(`document.querySelector("${CHOOSER}:open")`, "the chooser's menu open");
@@ -407,9 +415,10 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     // A wait that measures time on purpose: an answer that did not wait for the menu is drawn within it.
     await pause(3 * MENU_ASK_MS, "the span in which the hold asks more than once whether the menu stands open");
     expect(await value(`[document.querySelector("${CHOOSER}[data-open-here]:open") !== null, document.querySelector("#changes .finding-reading") !== null]`)).toEqual([true, true]);
-    // The menu is the system's and takes no key of the debugging port, so the page closes it by taking the chooser's box away.
-    await value(`document.querySelector("${CHOOSER}").style.display = "none"`);
+    // The open menu holds the keyboard.
+    await app.key(":focus", KEYS.Escape);
     await app.until(DRAWN, "both halves of the finding once the menu closed");
+    await systems();
   });
 
   it("puts the inspection sheet in front at a press of its tab where the Files tab's tree arrives during the press (#2072, S4)", async () => {
@@ -418,6 +427,168 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && !document.getElementById("back").hidden`, "the inspection sheet, after the click");
     await value(FRAMES_PAST);
     expect(await value(`document.querySelector("#place-tabs .tab.back.active") !== null`)).toBe(true);
+  });
+
+  describe("on the inspection sheet while it reads its records anew (#2187)", () => {
+    const PLACE = "#back .finding .places .open";
+    const ROUND = '#back .stage[data-line="round 1"]';
+    const says = `document.querySelector("#changes .finding-says")?.textContent`;
+    /** The words of the Changes tab over the finding the sheet drew, at the place it named. */
+    const SEEN = `${inFront("changes")} && ${says}?.startsWith("Finding 1 of round 1: feature.txt, line 1,")`;
+    let told = 0;
+
+    /**
+     * Hands the page the daemon's last lists with other records of the first
+     * work item, as after a commit on its branch, and with the second one's
+     * told as holding records too. The sheet asks for its records and its
+     * ledger anew, and both answers are kept back once the daemon gave them,
+     * the daemon's own lists from then on among what is kept.
+     */
+    const readsAnew = async (): Promise<void> => {
+      await keep("inbox", "backRecords", "ledger");
+      told += 1;
+      await value(`(() => { const lists = JSON.parse(window.__late.lists); for (const each of lists.workItems) { const told = lists.workItems.find(({ id }) => id === ${String(found.id)}); if (each.id === ${String(found.id)} || each.id === ${String(other.id)}) each.recorded = { ...told.recorded, commits: ${String(told)} }; if (each.id === ${String(other.id)}) each.inspection = told.inspection; } window.__late.hand(JSON.stringify(lists)); })()`);
+      await answerKept("readBackRecords");
+      await answerKept("readLedger");
+    };
+    /** Opens the sheet of the first work item with its finding's place drawn, and has it read its records anew. */
+    const sheetReadsAnew = async (): Promise<void> => {
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.back .label");
+      await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("${PLACE}")`, "the sheet with its finding's place");
+      await readsAnew();
+    };
+    const answers = (): Promise<unknown> => hand("backRecords", "ledger");
+    /** Has the kept answer's round 1 hold the finding given in place of its own. */
+    const nowHolds = (finding: { number: number; path: string; lines: string }): Promise<unknown> =>
+      value(`(() => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === "backRecords"); const answer = JSON.parse(window.__late.kept[at]); const [round] = answer.records.rounds; round.findings = [{ ...round.findings[0], number: ${String(finding.number)}, places: [${JSON.stringify({ path: finding.path, lines: finding.lines })}] }]; window.__late.kept[at] = JSON.stringify(answer); })()`);
+    const placed = (): Promise<string[]> => value(`[...document.querySelectorAll("${PLACE}")].map((place) => place.textContent)`);
+
+    // The lists a case handed over give way to the daemon's own, so the next case starts from what the daemon says.
+    afterEach(() => value(`window.__late.hand(window.__late.lists)`));
+
+    it("opens the finding the person sees at a press of its place before the answers come, and as answers arrive during the press whose records name another place for it", async () => {
+      await sheetReadsAnew();
+      await app.click(PLACE);
+      await app.until(SEEN, "the finding the sheet drew, in the Changes tab, with the sheet's answers still kept back");
+
+      // The records came and the ledger did not, so the sheet stands as it was drawn.
+      await sheetReadsAnew();
+      await nowHolds({ number: 1, path: "two.txt", lines: "2" });
+      await hand("backRecords");
+      await app.click(PLACE);
+      await app.until(SEEN, "the finding the sheet drew, with the ledger alone kept back");
+
+      await sheetReadsAnew();
+      await nowHolds({ number: 1, path: "two.txt", lines: "2" });
+      await pressWhile(PLACE, answers);
+      await app.until(SEEN, "the finding the person saw, though the records name another place for it now");
+    });
+
+    it("opens nothing of another finding: it draws the records that no longer hold the finding, and shows no place of its own on another work item's sheet that waits", async () => {
+      await sheetReadsAnew();
+      const [before] = await placed();
+      await nowHolds({ number: 2, path: "two.txt", lines: "2" });
+      expect(await placed()).toEqual([before]);
+      await answers();
+      await app.until(`document.querySelector("${PLACE}")?.textContent.includes("two.txt")`, "the sheet drawn from the records that came");
+      expect(await placed()).not.toContain(before);
+      await app.click(PLACE);
+      await app.until(`${inFront("changes")} && ${says}?.startsWith("Finding 2 of round 1: two.txt, line 2,")`, "the finding the records hold now");
+
+      await sheetReadsAnew();
+      await openView(other);
+      await app.until(`document.querySelector("#back .back-waits")?.textContent === "Reading the records."`, "the other work item's sheet, which waits for its answers");
+      expect(await placed()).toEqual([]);
+    });
+
+    it("shows a stage's record and hides it at the press, and keeps what the press asked for once the answers come", async () => {
+      const button = `document.querySelector('${ROUND} .show')`;
+      const text = `document.querySelector('${ROUND} .record-text')`;
+      await sheetReadsAnew();
+      await app.click(`${ROUND} .show`);
+      await app.until(`${text}?.textContent.includes("Review round 1")`, "round 1's record, with the sheet's answers still kept back");
+      await answers();
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, ${text} !== null]`)).toEqual(["Hide the record", true]);
+
+      await readsAnew();
+      await app.click(`${ROUND} .show`);
+      await app.until(`${button}.textContent === "Show the record" && ${text} === null`, "round 1's record hidden, with the sheet's answers still kept back");
+      await answers();
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, ${text} === null]`)).toEqual(["Show the record", true]);
+
+      // The sheet asks once more before the first answers came, and the record pressed meanwhile stays.
+      await readsAnew();
+      await app.click(`${ROUND} .show`);
+      await app.until(`${text} !== null`, "round 1's record, pressed while the first answers are kept back");
+      await readsAnew();
+      await answers();
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, ${text}?.textContent.includes("Review round 1")]`)).toEqual(["Hide the record", true]);
+    });
+
+    it("keeps a record that was open before the sheet read anew, with its text read again once the answers came, and lets it go where the sheet holds its line no more", async () => {
+      const button = `document.querySelector('${ROUND} .show')`;
+      const text = `document.querySelector('${ROUND} .record-text')`;
+      const later = "# Review round 1, as a later commit holds it";
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.back .label");
+      await app.until(button, "the sheet with round 1's line");
+      await app.click(`${ROUND} .show`);
+      await app.until(`${text}?.textContent.includes("Review round 1")`, "round 1's record");
+      await value(`window.__stood = ${text}`);
+      await readsAnew();
+      await value(`window.__late.keep.push("recordFile")`);
+      await answers();
+      // The record is asked for again, and the older text stands until the answer comes.
+      await answerKept("readRecordFile");
+      await value(FRAMES_PAST);
+      expect(await value(`[${button}.textContent, window.__stood.isConnected]`)).toEqual(["Hide the record", true]);
+      await value(`(() => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === "recordFile"); window.__late.kept[at] = JSON.stringify({ ...JSON.parse(window.__late.kept[at]), text: ${JSON.stringify(later)} }); })()`);
+      await hand("recordFile");
+      await app.until(`${text}?.textContent === ${JSON.stringify(later)}`, "round 1's record as the answer holds it now");
+
+      // The record goes with its line, and a later sheet that holds the line again shows none.
+      await readsAnew();
+      await value(`(() => { for (const [at, text] of window.__late.kept.entries()) { const answer = JSON.parse(text); if (answer.type === "backRecords") Object.assign(answer.records, { rounds: [], left: [] }); if (answer.type === "ledger") answer.entries = []; window.__late.kept[at] = JSON.stringify(answer); } })()`);
+      await answers();
+      await app.until(`document.querySelector('${ROUND}') === null && document.querySelector("#back .back-head") !== null`, "the sheet with no line of round 1");
+      await readsAnew();
+      await answers();
+      await app.until(button, "round 1's line again");
+      expect(await value(`[${button}.textContent, ${text} === null]`)).toEqual(["Show the record", true]);
+    });
+
+    it("shows a record that an open line names only now beside the one that stood open", async () => {
+      await keep();
+      await openView(found);
+      await app.click("#place-tabs .tab.back .label");
+      await app.until(`document.querySelector('${ROUND} .show')`, "the sheet with round 1's line");
+      await app.click(`${ROUND} .show`);
+      await app.until(`document.querySelector('${ROUND} .record-text')?.textContent.includes("Review round 1")`, "round 1's record");
+      await readsAnew();
+      // The worktree holds no file of the second path, so the daemon refuses it, and the refusal stands under it.
+      await value(`(() => { const at = window.__late.kept.findIndex((text) => JSON.parse(text).type === "backRecords"); const answer = JSON.parse(window.__late.kept[at]); const stage = answer.records.left.find(({ kind, round }) => kind === "round" && round === 1); stage.paths = [...stage.paths, "trail/rounds/round-1-more.md"]; window.__late.kept[at] = JSON.stringify(answer); })()`);
+      await answers();
+      await app.until(`document.querySelectorAll('${ROUND} .record-path').length === 2 && document.querySelector('${ROUND} .record-text')?.textContent.includes("Review round 1") && document.querySelector('${ROUND} .record-refused')`, "both paths under the line, the new one with the daemon's refusal");
+    });
+
+    it("marks the stages of a place of the approval line at its press, before the answers come", async () => {
+      // Each scroll of a part of the sheet, by the part's class.
+      await value(`(() => { window.__scrolls = []; const scroll = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = function (...given) { if (this.closest("#back")) window.__scrolls.push(this.className); return scroll.apply(this, given); }; })()`);
+      await sheetReadsAnew();
+      await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
+      await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked, with the sheet's answers still kept back");
+      expect(await value("window.__scrolls")).toEqual(["round marked"]);
+      // The answers scroll it no second time, so the person's own scroll stays.
+      await answers();
+      await value(FRAMES_PAST);
+      expect(await value("window.__scrolls")).toEqual(["round marked"]);
+    });
   });
 
   it("raises the notification of a chain that stopped at once where the lists that say so arrive during a press, and draws them after the release (#2072, S10)", async () => {
@@ -529,7 +700,9 @@ describe("a press in the window while the daemon's answers arrive, in the built 
     await ask();
     expect(await pressWhile(FINDING, async () => {
       await hand("archivePlan");
+      // The plan asked for now is not kept back: it can arrive while the press is still down, and nothing would hand it over.
       await value(`(() => {
+        window.__late.keep = [];
         document.querySelector('#repositories button[data-work-item="${String(found.id)}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
         [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Archive").click();
       })()`);

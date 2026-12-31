@@ -4,9 +4,8 @@
 // whether it failed with its words and the lines it printed; the bound on
 // what a read of a branch's log or diff, or of the repository's refs, holds;
 // the read of a local branch that the making, the naming and the removal of a
-// branch share, and that of the branch a folder's `HEAD` is on; the environment of a git that runs no hook of the repository
-// (`withoutHooks`), for what Owlery takes back or puts back; and git's words
-// as a sentence (`closed`).
+// branch share, and that of the branch a folder's `HEAD` is on; and git's
+// words as a sentence (`closed`).
 import { execGit } from "./bounded-git";
 
 /**
@@ -18,11 +17,11 @@ import { execGit } from "./bounded-git";
  */
 export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
 
-/** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed. `env` is git's environment, the daemon's own where none is given. */
+/** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed, with why as their `cause`. `env` is git's environment, the daemon's own where none is given. */
 export function gitSaying(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     execGit(args, { cwd, encoding: "utf8", maxBuffer, env }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
+      if (error) reject(new Error(stderr.trim() || error.message, { cause: error }));
       else resolve({ stdout, stderr });
     });
   });
@@ -57,16 +56,6 @@ export function gitIn(worktree: string, args: string[], env: Record<string, stri
   return new Promise((done) => {
     execGit(args, { cwd: worktree, encoding: "utf8", env: { ...process.env, ...env } }, (error, stdout, stderr) => done({ failed: error !== null, said: `${stderr}${stdout}`.trim() || (error?.message ?? ""), printed: stdout.split("\n").filter((line) => line !== "") }));
   });
-}
-
-/** The environment of a git that runs none of the repository's hooks: those of its hooks folder, and those its configuration names, which git 2.54 and later run beside them. */
-export async function withoutHooks(repo: string): Promise<Record<string, string>> {
-  const named = (await git(repo, ["config", "--null", "--name-only", "--get-regexp", "^hook\\..*\\.event$"]).catch(() => "")).split("\0").filter((key) => key !== "");
-  const set: [string, string][] = [["core.hooksPath", "/dev/null"], ...named.map((key): [string, string] => [`${key.slice(0, -".event".length)}.enabled`, "false"])];
-  const given = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
-  const env = { ...process.env, GIT_CONFIG_COUNT: String(given + set.length) } as Record<string, string>;
-  set.forEach(([key, value], index) => Object.assign(env, { [`GIT_CONFIG_KEY_${String(given + index)}`]: key, [`GIT_CONFIG_VALUE_${String(given + index)}`]: value }));
-  return env;
 }
 
 /** Git's words, or why git was ended, closed as a sentence. */

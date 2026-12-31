@@ -40,7 +40,7 @@ describe("the run's app", () => {
     const tree = readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8");
     for (const app of runs) {
       expect([readFileSync(join(app, "package.json"), "utf8") === tree, lstatSync(join(app, "node_modules")).isSymbolicLink(), readlinkSync(join(app, "node_modules"))], app).toEqual([true, true, join(APP_DIR, "node_modules")]);
-      for (const name of ["main.js", "daemon.js", "chain.js", "preload.js", "renderer.js", "index.html"]) expect(existsSync(join(app, "dist", name)), `${app} ${name}`).toBe(true);
+      for (const name of ["main.js", "daemon.js", "chain.js", "held-stop.js", "ignored-files.js", "preload.js", "renderer.js", "index.html"]) expect(existsSync(join(app, "dist", name)), `${app} ${name}`).toBe(true);
     }
     const bundles = runs.map((app) => filesOf(join(app, "dist", "bundle")));
     expect(bundles[0]?.length).toBeGreaterThan(0);

@@ -109,7 +109,7 @@ describe("the question screen in the built app", () => {
   }, STOP_MS);
 
   // The cases share one app, so a dialog or a menu a failed case leaves open would keep every later case from opening one.
-  afterEach(atRestAfterFailure(() => app));
+  afterEach(...atRestAfterFailure(() => app));
 
   it("leads to the screen from the sidebar and the view, stands the keyboard on the first question's chosen option with every default chosen, moves a choice with the arrows and to the next question with Tab and with Return in a field, chooses \"Another answer\" at a word typed, offers no field to the route question, sends the request at ⌘Return, and drops it from the screen and the count once the records hold each answer (scenarios 7 and 8)", async () => {
     await app.click("#nav-inbox");

@@ -48,7 +48,7 @@ describe("the Claude adapter's launch", () => {
       "--setting-sources",
       "",
       "--settings",
-      '{"disableAllHooks":true,"autoMemoryEnabled":false,"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false,"filesystem":{"allowWrite":[],"denyWrite":["/work/tree","/app/dist/bundle"],"denyRead":["/run"],"allowRead":[]},"network":{"strictAllowlist":true,"allowedDomains":[],"allowLocalBinding":true}}}',
+      '{"disableAllHooks":true,"autoMemoryEnabled":false,"includeGitInstructions":false,"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false,"filesystem":{"allowWrite":[],"denyWrite":["/work/tree","/app/dist/bundle"],"denyRead":["/run"],"allowRead":[]},"network":{"strictAllowlist":true,"allowedDomains":[],"allowLocalBinding":true}}}',
       "--strict-mcp-config",
       "--permission-mode",
       "default",

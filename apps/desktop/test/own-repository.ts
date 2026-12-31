@@ -8,11 +8,21 @@
 // maps, and each throws here for a reader its map does not name among its
 // readers. Each place either returns is declared for the rest of the test
 // file's run, which the guard of every layer, `reach-guard.ts`, reads.
+//
+// The guard is a setup file of every project and imports this module, so the
+// listing names every test file for a module this one imports. This module
+// therefore loads the maps at run time, by a path the listing cannot read, and
+// a change of the maps names the files that read them and not the whole suite.
+// `reader-rows.test.ts` holds the maps against the calls of the two helpers, so
+// a row that goes while its call stands still fails at that change.
 import { join, relative, sep } from "node:path";
-import { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } from "../../../scripts/suite-reads.mjs";
 
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
+
+// The path of the maps, computed, with `@vite-ignore` at the import below, so that `scripts/import-closure.mjs` passes the import over.
+const MAPS = join(TOP, "scripts", "suite-reads.mjs");
+const { PATH_READERS, SUITE_READERS, SUITE_READS, WALK_READERS } = (await import(/* @vite-ignore */ MAPS)) as typeof import("../../../scripts/suite-reads.mjs");
 
 /** Each place `ownFile` and `ownPath` returned in this test file's run, by its absolute path. */
 const declared: string[] = [];

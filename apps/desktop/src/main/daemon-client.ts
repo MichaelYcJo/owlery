@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildOf, type Discovery, readDiscovery, readyOf } from "../daemon/discovery";
-import { HELD_EXIT, holderOf } from "../daemon/run-folder-hold";
+import { HELD_EXIT, lookAtHold } from "../daemon/run-folder-hold";
+import { askHolder, doneBy, exists, heldBy, heldNow, outlived, silentSays, unknownHolder } from "./held-daemon";
 
 /** Whether a daemon answers at this address with this token. */
 export async function answers(discovery: Discovery, timeoutMs = 1000): Promise<boolean> {
@@ -143,9 +144,10 @@ const passed = (ms: number): Promise<undefined> => new Promise((resolve) => setT
  * Rejects as soon as a process it started has exited for another reason and
  * no daemon answers on the folder, with the last line that process logged, as
  * a `DaemonEnded`. Rejects after `timeoutMs`, and not as a `DaemonEnded`,
- * where nothing answered: with the holder named where another process held the
- * folder, which it does not signal, and otherwise with the log's path. The
- * window shows the rejection's message as it is.
+ * where nothing answered: where a process holds the folder then, another's
+ * daemon or the one it started, with that process named, which it does not
+ * signal (./held-daemon, `silentSays`), and otherwise with the log's path.
+ * The window shows the rejection's message as it is.
  *
  * `notifier` is the text of `OWLERY_NOTIFIER` for a daemon it starts, which
  * names the program that shows a notification while no window is connected
@@ -181,18 +183,8 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     }
     if (!asked) await passed(LOOK_MS);
   }
-  if (refused) {
-    const holder = holderOf(runDir);
-    // The last start may have taken the folder from a holder that ended, and then the daemon that did not answer is the app's own.
-    if (holder !== own.pid) throw new Error(silentSays(holder, logFile));
-  }
-  throw new Error(`the daemon did not start; see ${logFile}`);
-}
-
-/** What the window shows where a daemon holds the run folder and did not answer within the app's wait. Ending it is the person's act, by "Force Quit", since a process that stands still does not read the signal of a plain quit, and where the hold's file gives no process id, a restart of the Mac ends it. */
-function silentSays(holder: number | undefined, logFile: string): string {
-  const [which, end] = holder === undefined ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
-  return `Owlery's background process does not answer.${which} Quit Owlery and open it again. If it still does not answer, ${end}, which cuts the sessions it runs, and open Owlery again; see ${logFile}`;
+  const now = await heldNow(runDir);
+  throw new Error(now.by === "one" ? `${silentSays(now.holder?.pid)} See ${logFile}` : `the daemon did not start; see ${logFile}`);
 }
 
 /**
@@ -205,39 +197,51 @@ export function otherBuild(found: Discovery, daemonScript: string): boolean {
   return found.build === undefined || found.build !== buildOf(daemonScript);
 }
 
-/** True while a process with this id exists. One of another user is there, and answers EPERM. */
-function exists(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
+/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take, with 5 seconds to spare for a loaded Mac past its limit (`../daemon/stop-limit.ts#STOP_LIMIT_MS`) and 1 past the end of one whose thread a call holds (`../daemon/held-stop.ts#HELD_TIMES`), so it reports no failure where there is none. A daemon whose git still deletes a worktree's files can take longer, and the app then says that it did not stop. */
+export const STOP_WAIT_MS = 15_000;
+
+/** How often a stop begins anew where another daemon took the run folder between its two looks at who holds it. */
+const STOP_TRIES = 3;
 
 /**
- * Stops the daemon of this run folder, and no other process. It reads the
- * folder's `daemon.json` and asks whether a daemon answers at that file's
- * address with that file's token. Only where one does, it sends SIGTERM to
- * the process the file names, at which a daemon of any build removes its
- * file, ends its sessions and exits, and waits until that process is gone.
- * Where no file stands or nothing answers, it signals nothing and is done.
+ * Stops the daemon of this run folder, and no other process. Where a daemon
+ * answers at the address of the folder's `daemon.json` with that file's token,
+ * it sends SIGTERM to the process the file names, at which a daemon of any
+ * build removes its file, ends its sessions and exits, and waits until that
+ * process is gone. Where none answers, the file decides nothing: it asks the
+ * process that holds the run folder's lock (./held-daemon, `heldBy` and
+ * `askHolder`), and where nobody holds it, it signals nothing and is done.
  *
  * Rejects where the process is still there after `timeoutMs`, with a
  * sentence the window shows as it is. It signals nothing else then: no
  * daemon answers any more that could say the id is still the daemon's.
+ * Rejects with `DaemonHeld` (./held-daemon) where a daemon that did not answer
+ * did not hear the signal either, and with a sentence that names no process
+ * where one holds the folder and which it is cannot be told, which it does not
+ * signal.
  */
-export async function stopDaemon(runDir: string, timeoutMs = 5000): Promise<void> {
-  const named = readDiscovery(runDir);
-  if (!named || !(await answers(named))) return;
+export async function stopDaemon(runDir: string, timeoutMs = STOP_WAIT_MS): Promise<void> {
+  for (let tries = 0; tries < STOP_TRIES; tries += 1) {
+    const [first, firstAt] = [lookAtHold(runDir), performance.now()];
+    const named = await answeringDaemon(runDir);
+    if (named) return stopAnswering(named.pid, timeoutMs);
+    // A daemon that took the folder during the hello has not been asked.
+    const now = first === undefined && lookAtHold(runDir) !== undefined ? { by: "changed" as const } : await heldBy(runDir, first, firstAt);
+    if (now.by === "nobody") return;
+    if (now.by === "one") {
+      if (now.holder === undefined) break;
+      return askHolder(runDir, now.holder, timeoutMs);
+    }
+  }
+  throw unknownHolder();
+}
+
+/** Stops the daemon that answered as the process `pid`, and waits until it is gone. */
+async function stopAnswering(pid: number, timeoutMs: number): Promise<void> {
   try {
-    process.kill(named.pid, "SIGTERM");
+    process.kill(pid, "SIGTERM");
   } catch {
     // It ended between its answer and the signal.
   }
-  const deadline = Date.now() + timeoutMs;
-  while (exists(named.pid)) {
-    if (Date.now() >= deadline) throw new Error(`Owlery's background process did not stop. It is process ${named.pid}.`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  if (!(await doneBy(() => !exists(pid), Date.now() + timeoutMs))) throw outlived(pid);
 }

@@ -15,19 +15,20 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import { heldGit } from "./chain-run";
-import { type Client, cleanups, client, daemon, logged, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
+import { type Client, cleanups, client, commitsEnded, daemon, logged, PROOFER, silent, storedWorlds, watchedGit, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { DEFAULT, newest, QUICK, RECORD, rests, reversal, WHO, WORKING } from "./daemon-word-cases";
 import { hangingHook } from "./hanging-hook";
+import { heldWork } from "./held-work";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { pause, until } from "./waits";
 
 /** The work item a case starts from, in a world this file builds once. */
 const stored = storedWorlds(["First name"]);
 const NEW = "owlery/second-name";
 const ROUTING = "agentory/threads/1-item/routing.md";
-/** What the lists carry after a commit of the name that the hook of `refusing` refused. */
-const REFUSED = { waits: "retry", why: "the hook says no", of: "branch" } as const;
+/** What the lists carry after a commit of the name that the program of `refusing` refused. */
+const REFUSED = { waits: "retry", why: SIGNER_REFUSES, of: "branch" } as const;
 /** The options of a case that waits on what happens: a short pass, a short first wait and a read of the branches every 30 ms. */
 const READS = { ...QUICK, commitPollMs: 30 } as const;
 /** The same with the daemon's own first wait of a minute, so no try is due by the clock while a case runs. */
@@ -45,12 +46,8 @@ describe("the commit of a renamed branch's new name", () => {
     await given.c.message("inbox", (m) => m.workItems.some((item) => item.id === a.id && item.commits?.length === 1));
     return { ...given, a, directory };
   }
-  /** Has the repository refuse every commit with a line of its hook, and gives the hook's path. */
-  const refusing = (repo: string): string => {
-    const hook = join(repo, ".git", "hooks", "pre-commit");
-    standIn(hook, "echo 'the hook says no.' >&2\nexit 1");
-    return hook;
-  };
+  /** Has the program that signs the repository's commits refuse every one, and gives what turns the signing off. */
+  const refusing = (repo: string): (() => void) => signsThrough(repo, REFUSES);
   const rename = async (c: Client, id: number, title = "Second name"): Promise<void> => {
     c.send({ type: "renameWorkItem", requestId: 1, id, title, branch: true });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
@@ -60,17 +57,17 @@ describe("the commit of a renamed branch's new name", () => {
   /** Waits until the worktree's commits after the declaration are these. */
   const committed = (worktree: string, expected: readonly string[]) => until(() => (JSON.stringify(subjects(worktree)) === JSON.stringify(expected) ? true : undefined), `the commits ${expected.join(", ")}`, { read: () => subjects(worktree) });
 
-  it("is tried again after a hook refused it: the lists say that the name waits and why, the log says it once, and once the hook is gone the pass commits the routing alone, with a decision of the record left as it stood, and the lists say nothing more (#1873's B1, B2)", async () => {
+  it("is tried again after the program that signs commits refused it: the lists say that the name waits and why, the log says it once, and once git signs no more the pass commits the routing alone, with a decision of the record left as it stood, and the lists say nothing more (#1873's B1, B2)", async () => {
     const { c, d, made, a, directory } = await standing(READS);
     d.decided(a.id, DEFAULT);
-    const hook = refusing(made.repo);
+    const signsNoMore = refusing(made.repo);
     const said = logged();
     await rename(c, a.id);
     await rests(c, a.id, REFUSED);
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
-    expect([subjects(a.worktree), said.filter((line) => line.includes("the hook says no"))]).toEqual([[], [expect.stringMatching(/^the renamed branch's routing was not committed: /)]]);
-    rmSync(hook);
+    expect([subjects(a.worktree), said.filter((line) => line.includes(SIGNER_REFUSES))]).toEqual([[], [expect.stringMatching(/^the renamed branch's routing was not committed: /)]]);
+    signsNoMore();
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
     expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "AICD-Routing: 1-item", by: WHO, paths: [ROUTING] });
     expect(git(a.worktree, "show", `HEAD:${ROUTING}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
@@ -79,26 +76,35 @@ describe("the commit of a renamed branch's new name", () => {
     await rests(c, a.id, null);
   });
 
-  it("is tried at once, before the wait after a failure is over, where the routing's text changed (#1873's B1)", async () => {
+  it("is tried at once, before the wait after a failure is over, where the routing's text changed, which a line of a person's makes wait for them, and commits once that line is gone (#1873's B1, #2037 S18)", async () => {
     const { c, made, a, directory } = await standing(WAITS);
-    const hook = refusing(made.repo);
+    const signsNoMore = refusing(made.repo);
     await rename(c, a.id);
     await rests(c, a.id, REFUSED);
-    rmSync(hook);
+    signsNoMore();
     // A wait that measures time on purpose: a pass that did not wait would commit within it.
     await pause(10 * QUICK.wordPassMs, "ten turns of the pass in the wait after a failure");
     expect(subjects(a.worktree)).toEqual([]);
-    writeFileSync(join(directory, "routing.md"), `${readFileSync(join(directory, "routing.md"), "utf8")}\nA line of a person's.\n`);
+    const named = readFileSync(join(directory, "routing.md"), "utf8");
+    writeFileSync(join(directory, "routing.md"), `${named}\nA line of a person's.\n`);
+    await rests(c, a.id, { waits: "retry", why: `${ROUTING} holds a change Owlery did not write: commit the file, or take out that change alone, since the file can also hold what Owlery wrote there for you`, of: "branch" });
+    expect(subjects(a.worktree)).toEqual([]);
+    writeFileSync(join(directory, "routing.md"), named);
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
     await rests(c, a.id, null);
   });
 
   it("waits for a session that works in the work item, with the lists saying so, and is made once the session has ended (#1873's B3)", async () => {
-    const { c, d, a } = await standing({ ...READS, roleAdapter: fakeAdapter({ delayMs: 600 }) });
+    // The session works until the case has read what waits for it.
+    const session = heldWork();
+    const { c, d, a } = await standing({ ...READS, roleAdapter: fakeAdapter({ work: session.work }) });
     await d.startRoleSession(a.id, "Quick?", PROOFER);
     await rename(c, a.id);
     await rests(c, a.id, { ...WORKING, of: "branch" });
+    // The lists say so before the first try has ended, so the case reads the log once it has.
+    await commitsEnded(d, a.worktree);
     expect(subjects(a.worktree)).toEqual([]);
+    session.ends();
     await c.message("headless", (m) => m.headless.state === "finished");
     await committed(a.worktree, [RENAMED_ROUTING_SUBJECT]);
     await rests(c, a.id, null);
@@ -106,11 +112,11 @@ describe("the commit of a renamed branch's new name", () => {
 
   it("is found from the tree by a daemon that starts after the one that renamed, once a window connects (#1873's B4)", async () => {
     const { c, d, made, runDir, a } = await standing(WAITS);
-    const hook = refusing(made.repo);
+    const signsNoMore = refusing(made.repo);
     await rename(c, a.id);
     await rests(c, a.id, REFUSED);
     await d.close();
-    rmSync(hook);
+    signsNoMore();
     const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, ...WAITS });
     expect(subjects(a.worktree)).toEqual([]);
     await (await client(url)).message("ready");
@@ -119,10 +125,10 @@ describe("the commit of a renamed branch's new name", () => {
 
   it("is owed no more once another commit put the name at the head: the lists say nothing, and the daemon commits nothing (#1873's B5)", async () => {
     const { c, made, a } = await standing(WAITS);
-    const hook = refusing(made.repo);
+    const signsNoMore = refusing(made.repo);
     await rename(c, a.id);
     await rests(c, a.id, REFUSED);
-    rmSync(hook);
+    signsNoMore();
     // The wait after the failure is a minute, so the person's commit comes first.
     git(a.worktree, "commit", "--quiet", "-m", "the person's commit", "--", ROUTING);
     await rests(c, a.id, null);
@@ -134,12 +140,12 @@ describe("the commit of a renamed branch's new name", () => {
   it("goes with a word of the person's that is owed beside it: the lists say the word's wait, and one commit holds both files (#1873's B6)", async () => {
     const { c, made, a, directory } = await standing(READS);
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
-    const hook = refusing(made.repo);
+    const signsNoMore = refusing(made.repo);
     await rename(c, a.id);
     await rests(c, a.id, REFUSED);
     await reversal(c, 2, a.id, 1);
-    await rests(c, a.id, { waits: "retry", why: "the hook says no" });
-    rmSync(hook);
+    await rests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
+    signsNoMore();
     await committed(a.worktree, ["chore: record the person's word"]);
     expect(newest(a.worktree).paths).toEqual([RECORD, ROUTING]);
     await rests(c, a.id, null);

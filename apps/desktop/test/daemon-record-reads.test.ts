@@ -135,7 +135,7 @@ describe("the decisions made without asking", () => {
 
   it("reverses a decision at a `reverseDecision`: the block reads `reversed` with the message as typed, the answer comes before the inbox that carries it with a new time, and a second reversal, an id that is a question's, an id the record does not hold, a message of white space, a work item it does not keep and one with no directory are each refused with the file byte for byte as it stood and no inbox after", async () => {
     let clock = 1000;
-    // The daemon reads the branches at the hello and at a `readLists` alone, and at no interval within the case: a commit the reversal makes reaches no list among the messages the case counts, as a read at the interval could: the `readLists` of `parkedByHand` leaves the next read of the interval where it stood, so it can come at any step after the helper.
+    // The daemon reads the branches at the hello, at a `readLists` and once the reversal is committed, and at no interval within the case, as a read at the interval could reach a list among the messages the case counts: the `readLists` of `parkedByHand` leaves the next read of the interval where it stood, so it can come at any step after the helper.
     const { d, c, url, workItems } = await withStoredWorkItems(stored(["Decided for", "Another", "No directory"]), { now: () => clock, commitPollMs: 60_000 });
     const [a, b, none] = workItems as [(typeof workItems)[0], (typeof workItems)[0], (typeof workItems)[0]];
     const directories = [withDirectory(a), withDirectory(b)] as const;
@@ -156,11 +156,13 @@ describe("the decisions made without asking", () => {
     expect(itemOf(await other.message("inbox"), a.id)?.decisions).toEqual([reversed]);
     expect(other.messages.map((m) => m.type)).toEqual(["ready", "inbox"]);
 
+    // Owlery commits the reversal and then has the branch read, which tells every client once more, so the count below starts after that.
+    await c.message("inbox", (m) => itemOf(m, a.id)?.branchHead !== itemOf(inbox, a.id)?.branchHead);
     c.messages.length = 0;
     clock = 3000;
     const bytes = directories.map(bytesIn);
     const refusals = [
-      [2, { workItemId: a.id, decisionId: first.id, message: "again" }, "decision 1 is reversed, and only a decision that stands decided is reversed"],
+      [2, { workItemId: a.id, decisionId: first.id, message: "again" }, "decision 1 is reversed, and only a decision that stands decided or returned is reversed"],
       [3, { workItemId: b.id, decisionId: 2, message: "a question's id" }, "the record holds no decision 2"],
       [4, { workItemId: b.id, decisionId: 9, message: "of none" }, "the record holds no decision 9"],
       [5, { workItemId: b.id, decisionId: second.id, message: " \n\t" }, "Say why the decision is reversed."],
@@ -413,7 +415,7 @@ describe("what a work item's records say of its chain", () => {
     return git(worktree, "rev-parse", "HEAD").trim();
   };
 
-  it("says Framed at the framer's place once a commit of the branch holds the frame and not before, under a routing that names the framer and one that names none, reads it in the process of git that lists the rounds, and says it still where the frame is then edited or the directory renamed, and not of another work item's frame that came with the base (S14 of #590)", async () => {
+  it("says Framed at the framer's place once a commit of the branch holds the frame and not before, under a routing that names the framer and one that names none, reads it in no process of git of its own but from the list of the records at the head, and says it still where the frame is then edited or the directory renamed, and not of another work item's frame that came with the base (S14 of #590)", async () => {
     const { c, made, workItems } = await withStoredWorkItems(stored(["Recorded", "Another"]), ASKED);
     const [a, b] = workItems as [(typeof workItems)[0], (typeof workItems)[0]];
     const read = async (id = a.id) => framer(await listsRead(c), id);
@@ -428,7 +430,9 @@ describe("what a work item's records say of its chain", () => {
     const head = commit(a.worktree, "docs: frame the work item", "agentory");
     const watched = watchedGit(made.base);
     expect(await read()).toEqual([true, "Framed"]);
-    expect(watched.noted().filter((line) => line.includes("/frame/design.md"))).toEqual([`ls-tree -z --name-only ${head} -- agentory/threads/1-item/trail/rounds/ agentory/threads/1-item/frame/design.md`]);
+    // The daemon asks for the list in the worktree, and in the repository's folder too.
+    const list = `ls-tree -r -t -z ${head} -- agentory/`;
+    expect(new Set(watched.noted().filter((line) => line.includes("/frame/design.md") || line.includes(`${head} -- agentory/`)))).toEqual(new Set([list]));
     watched.stop();
     put(directory, "frame/design.md", "");
     expect(await read()).toEqual([true, "Framed"]);
@@ -473,11 +477,13 @@ describe("what a work item's records say of its chain", () => {
     const refusal = join(made.base, "refuses");
     writeFileSync(refusal, "");
     mkdirSync(join(made.base, "refusing-bin"));
-    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && [ "$1" = ls-tree ] && case "$*" in *"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && case "$*" in "ls-tree -r -t "*|"ls-tree "*"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${join(made.base, "refusing-bin")}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
     });
+    // The daemon has listed the head's records already where they are kept, so git refuses the list of a head it has not read, and the read of the frame alone that follows a refused list.
+    git(a.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
     const directory = withDirectory(a);
     put(directory, "frame/design.md", "# Design\n");
     expect(framer(await listsRead(c), a.id)).toEqual([true, "Framed"]);

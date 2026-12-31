@@ -81,6 +81,10 @@ describe("a person's stop of a chain that waits for the work its build is built 
   it("is judged behind a start the watch makes for the merge of the base, outside the queue of changes, so the chain that started runs on and the stop is refused (S11)", async () => {
     const { c, made, worktree, stop, word, daemon } = await waiting(cleanups);
     const at = head(worktree);
+    // The bring-up starts for no work item whose merge the person keeps.
+    const { store } = daemon["parts"];
+    const given = store.setRoute(1, { route: "whole", destination: "merge" }, "Merge it once it is green.")?.item.routeChange?.at;
+    if (given !== undefined) store.routeWritten(1, given);
     // The start's read of the paths no commit holds, one of its checks.
     const starting = heldGit(cleanups, made.base, `case "$*" in "--no-optional-locks status "*" -z --untracked-files=all") true;; *) false;; esac`);
     const bringsUp = daemon["parts"].chainStart.startBringUp(1, { name: "main", commit: git(made.repo, "rev-parse", "main").trim() });
@@ -97,9 +101,9 @@ describe("a person's stop of a chain that waits for the work its build is built 
 
   it("is judged behind the hold's turn that found the chain at rest and waits for a word being written in the worktree, so no start follows a stop (S11)", async () => {
     const { c, made, worktree, stop, word, daemon, started } = await waiting(cleanups);
-    const held = heldGit(cleanups, made.base, `case "$*" in *" ${head(worktree)}:${PLAN}") false;; "show "*":${PLAN}") true;; *) false;; esac`);
+    const held = heldGit(cleanups, made.base, `case "$*" in "ls-tree -r -t -z ${head(worktree)} "*) false;; "ls-tree -r -t -z "*) true;; *) false;; esac`);
     expect(await word([7, 8])).toMatchObject({ type: "done" });
-    await until(() => (held.waiting() ? true : undefined), "the hold's read of the plan after the word, held");
+    await until(() => (held.waiting() ? true : undefined), "the read of the records at the word's commit, held");
     let written = (): void => {};
     const writing = new Promise<void>((resolve) => (written = resolve));
     let waits = false;

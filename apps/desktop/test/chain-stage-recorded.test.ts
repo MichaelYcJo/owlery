@@ -1,5 +1,5 @@
 // layer: daemon
-// A stage whose commit was cut or refused and whose record a hook or the
+// A stage whose commit was cut or refused and whose record a program, a hook or the
 // person changed since (#1940), over the chain of a daemon: where the branch
 // holds the record in their words the stage is recorded, and where the
 // commit was refused the next start commits the record as it stands, each
@@ -7,7 +7,7 @@
 // that waits is committed after the kept commit (#1959's C9). What counts as
 // the record of each kind of stage stands in `cut-commit.test.ts`. Every
 // session runs on the fake adapter, and no case starts an agent.
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
@@ -16,6 +16,7 @@ import { builds, clean, framedForBuild, noted, phaseOf, phaseRecord, roles } fro
 import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, refuseOnce, status } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, LEAVES, ROUND, STEP, cutStages, ended, keptAt, readsHead, steps, under } from "./cut-stages";
 import { git } from "./repositories";
+import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
 import { standIn } from "./stand-ins";
 
 const cleanups: Cleanups = [];
@@ -35,26 +36,26 @@ const BUILD: Cut = {
   from: (item) => void framedForBuild(item),
 };
 
-const hook = (worktree: string, name: string): string => join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), name);
-/** A `pre-commit` hook that ends each staged file whose path holds `of` with an empty line where it lacks one, as a formatter does, and runs `then` where it changed one. */
+/** The text of `sh` that ends each file of `paths` whose path holds `of` with an empty line where it lacks one, as a formatter does, and runs `then` where it changed one. */
+const formatter = (paths: string, of: string, then: string): string => `changed=0\nfor f in $(${paths} | grep '${of}'); do\n  if [ -n "$(tail -n 1 "$f")" ]; then printf '\\n' >> "$f"; changed=1; fi\ndone\nif [ $changed = 1 ]; then ${then}; fi`;
+/** A `pre-commit` hook of that text, which the person's git runs and Owlery's does not. */
 const formats = (worktree: string, of: string, then: string): void => {
-  writeFileSync(hook(worktree, "pre-commit"), `#!/bin/sh\nchanged=0\nfor f in $(git diff --cached --name-only | grep '${of}'); do\n  if [ -n "$(tail -n 1 "$f")" ]; then printf '\\n' >> "$f"; changed=1; fi\ndone\nif [ $changed = 1 ]; then ${then}; fi\nexit 0\n`);
-  chmodSync(hook(worktree, "pre-commit"), 0o755);
+  standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-commit"), `${formatter("git diff --cached --name-only", of, then)}\nexit 0`);
 };
 /** What stands of the stage once: its step, no decision that it runs again, no kept commit and nothing loose. */
 const once = (worktree: string, runDir: string) => [steps(worktree), under(worktree, CUT_STAGE_SUBJECT), existsSync(keptAt(runDir)), status(worktree)];
 const ONCE = [STEP(), [], false, []];
 
-describe("a stage's record that a hook or the person changed", () => {
+describe("a stage's record that a program, a hook or the person changed", () => {
   it.each([
     [CUTS.round, "rounds/round-", ROUND],
     [BUILD, "frame/plan\\|phases/phase-", phaseRecord(1)],
-  ])("is committed by the next start as the hook that refused it left it, with no second session, for the stage $is (S16)", async (cut, of, record) => {
+  ])("is committed by the next start as the program that refused it left it, with no second session, for the stage $is (S16)", async (cut, of, record) => {
     const { adapter, started } = noted(roles(cut.given, { session: () => ({ id: "fake-1", model: "fake" }) }));
     const { c, worktree, runDir, starts } = await upTo(cut, { options: { roleAdapter: adapter } });
-    formats(worktree, of, "echo formatted >&2; exit 1");
+    signsThrough(worktree, formatter(`printf '%s\\n' "$paths"`, of, "echo formatted >&2; exit 1"));
     await starts();
-    // Each later stage's commit is refused once by the hook too, and made by the start after it.
+    // Each later stage's commit is refused once by the program too, and made by the start after it.
     for (let at = 0; at < 6 && (await ended(c)).state === "stopped"; at += 1) expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
     expect(started.map(({ role }) => role?.role)).toEqual([cut.role ?? "crafter", ...cut.then]);
@@ -105,11 +106,11 @@ describe("a stage's record that a hook or the person changed", () => {
 
 describe("a branch's new name that waits beside a stage's kept commit", () => {
   const NEW = "owlery/second-name";
-  /** A round cut in its commit, and the work item then renamed with its branch while a hook refuses every commit whose subject `subjects` matches. */
+  /** A round cut in its commit, and the work item then renamed with its branch while the program that signs commits refuses each whose subject `subjects` matches. */
   const renamed = async (subjects: string) => {
     const on = await cutAt(CUTS.round);
     const { c, started } = await on.next();
-    const refuses = (pattern: string): void => void standIn(hook(on.worktree, "commit-msg"), `if head -n 1 "$1" | grep -qx "${pattern}"; then echo "the hook says no" >&2; exit 1; fi\nexit 0`);
+    const refuses = (pattern: string): void => void signsThrough(on.worktree, `if printf '%s\\n' "$subject" | grep -qx "${pattern}"; then ${REFUSES}; fi`);
     refuses(subjects);
     expect(await c.asked({ type: "renameWorkItem", requestId: 70, id: 1, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
     await c.until(() => (c.workItem(1)?.wordOwed?.waits === "retry" ? true : undefined));
@@ -132,7 +133,7 @@ describe("a branch's new name that waits beside a stage's kept commit", () => {
   it("stops the chain where git refuses it after the kept commit stood, which stays, and the next start commits the name and goes on (S17)", async () => {
     const { c, worktree, runDir, started, mended } = await renamed(RENAMED_ROUTING_SUBJECT);
     expect(await c.startChain(1)).toBe("done");
-    expect(await ended(c)).toMatchObject({ state: "stopped", says: `The chain stopped: the branch's new name in ${ROUTING} was not committed: the hook says no.`, stages: [{ kind: "round", state: "finished" }] });
+    expect(await ended(c)).toMatchObject({ state: "stopped", says: `The chain stopped: the branch's new name in ${ROUTING} was not committed: ${SIGNER_REFUSES}.`, stages: [{ kind: "round", state: "finished" }] });
     expect([after(worktree), started(), existsSync(keptAt(runDir)), steps(worktree)]).toEqual([[CUTS.round.subject], [], false, STEP()]);
     mended();
     expect(await c.startChain(1)).toBe("done");

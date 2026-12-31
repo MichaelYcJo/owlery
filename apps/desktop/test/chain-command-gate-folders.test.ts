@@ -19,7 +19,7 @@ import { leftRemovedSays } from "../src/daemon/gate-folders-left";
 import { makerGone } from "../src/daemon/run-makers";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { alive } from "./built-app";
-import { commandOn } from "./chain-command-run";
+import { BRANCH, commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { clean, givenRound } from "./chain-roles";
 import { head } from "./chain-work-item";
@@ -55,12 +55,13 @@ async function owesGate(on: Awaited<ReturnType<typeof commandOn>>): Promise<void
 }
 
 describe("the run folders of the chain command's gate", () => {
-  it("removes, once it has made the run's folder, a folder an earlier run left in the same place whose maker no longer runs, says so on its error output, and hands its own folder to the command as before (S2, S11)", async () => {
+  it("removes, once it has made the run's folder, a folder an earlier run left in the same place whose maker no longer runs, says so on its error output, and hands its own folder to the command as before, beside the work item's branch (S2, S11, S23 of #2028)", async () => {
     const parent = place();
     const { left, ended } = leftFolder(parent);
-    const on = await commandOn(cleanups, { gate: 'if [ -d "$TMPDIR" ]; then echo "$TMPDIR" > "$HOME/tmp"; fi', gateFolderParent: parent });
+    const on = await commandOn(cleanups, { gate: 'if [ -d "$TMPDIR" ]; then echo "$TMPDIR" > "$HOME/tmp"; fi; echo "$OWLERY_GATE_BRANCH" > "$HOME/branch"', gateFolderParent: parent });
     await owesGate(on);
     expect(await on.said(["gate"])).toMatchObject({ recorded: "gate", round: 1 });
+    expect(read(join(on.folder, "branch"))).toBe(`${BRANCH}\n`);
     const own = dirname(read(join(on.folder, "tmp")).trim());
     expect([dirname(own), basename(own)]).toEqual([parent, expect.stringMatching(new RegExp(`^owlery-gate-${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"))]);
     await until(() => (on.told.includes(leftRemovedSays(left, ended)) ? true : undefined), "the line of the removed folder", { read: () => on.told });

@@ -51,6 +51,8 @@ export function wireWord(root: Wiring): void {
     workflowOf: root.workflowOf,
     armWordPass: () => parts.word.armWordPass(),
     inWorktree: (worktree, act) => parts.word.inWorktree(worktree, act),
+    nameWritten: (held) => parts.word.nameWritten(held),
+    answersAgain: (id, worktree, directory, stands) => parts.word.answersAgain(id, worktree, directory, stands),
   });
   parts.word = new WordSubject(options, {
     store: parts.store,
@@ -68,6 +70,7 @@ export function wireWord(root: Wiring): void {
     queueChange: root.queueChange,
     resumeChain: (workItemId, from) => parts.chainStart.resumeChain(workItemId, from),
     marksCommitted: (workItemId) => parts.pullRequest.marksCommitted(workItemId),
+    readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     startRequest: (request) => parts.chainStart.startRequest(request),
     whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
     works: (workItemId) => parts.workItems.works(workItemId),

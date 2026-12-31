@@ -24,9 +24,10 @@ import { repoView, viewAt } from "./chain-delegated";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
 import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
-import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
+import { CUTS, type Cut, cutStages, ended, ownStartEnded, under } from "./cut-stages";
 import { TITLES, conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -119,10 +120,7 @@ describe("the questions a stage's answer asks", () => {
   it.each(ASKING)("stand in the commit of its record, in the answer's order, and get their ruling next, for the stage $cut.is (Q1)", async ({ cut, by, at, first }) => {
     const { c, worktree, starts } = await upTo(cut);
     await starts();
-    const chain = await c.until(() => {
-      const now = c.workItem(1)?.chain;
-      return now && now.state !== "running" && now.stages.some(({ kind }) => kind === "ruling") ? now : undefined;
-    });
+    const chain = await chainEnds(c, 1, undefined, (now) => now.stages.some(({ kind }) => kind === "ruling"));
     const [commit = "", ...more] = under(worktree, cut.subject);
     expect([more, questionsAt(worktree, commit)]).toEqual([[], [[first, STORE, by, at.stage, at.number], [first + 1, FLAG, by, at.stage, at.number]]]);
     expect(recordAt(worktree, commit).stageQuestions[1]).toMatchObject({ grounds: "A comment names it.", options: [{ label: "yes", implies: "It stays." }, { label: "no", implies: "" }], default: "yes" });
@@ -178,10 +176,7 @@ describe("the questions a stage's answer asks", () => {
     const says = `The build of phase 1 failed: it left no phase record and asked again what has its ruling already: "${STORE}". The rulings stand in ${directoryOf(worktree)}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch.`;
     const stopped = async (stages: number) => {
       expect(await c.startChain(id)).toBe("done");
-      const chain = await c.until(() => {
-        const now = c.workItem(id)?.chain;
-        return now && now.state !== "running" && now.stages.length >= stages ? now : undefined;
-      });
+      const chain = await chainEnds(c, id, undefined, (now) => now.stages.length >= stages);
       return [chain.says, stagesOf(chain).slice(-3).map(([kind, , state]) => `${String(kind)} ${String(state)}`)];
     };
     expect(await stopped(3)).toEqual([says, ["build finished", "ruling finished", "build failed"]]);
@@ -210,7 +205,7 @@ describe("the questions a stage's answer asks", () => {
     const { id, worktree } = workItems[0]!;
     framedForBuild(workItems[0]!, planOf([""]));
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(id, "stopped")).says).toContain("error: the signer refuses");
     expect([started.length, questionsAt(worktree).length]).toEqual([3, 1]);
     expect(await c.startChain(id)).toBe("done");
     const chain = await c.until(() => {
@@ -281,7 +276,7 @@ describe("the questions a stage's answer asks", () => {
     writeFileSync(file, JSON.stringify(store));
     const { adapter: another, started } = adapter();
     const c = await client(await start({ roleAdapter: another }), cleanups);
-    const held = await c.until(() => (c.workItem(id)?.chain?.state === "running" ? undefined : (c.workItem(id)?.chain ?? undefined)));
+    const held = await ownStartEnded(c, id);
     expect([held.state, held.waits, stagesOf(held)], held.says).toEqual(["rested", "usage", [["build", 1, "finished"]]]);
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
     const chain = await c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, state }) => kind === "round" && state === "finished") ? (c.workItem(id)?.chain ?? undefined) : undefined));
@@ -361,7 +356,7 @@ describe("the ruling a head owes on a stage's question", () => {
       const on = await asked([[STORE, ROUND_1], [FLAG, ROUND_1]]);
       refuseOnce(on.worktree, SUBJECT);
       expect(await on.c.startChain(on.id)).toBe("done");
-      expect((await on.c.chain(on.id, "stopped")).says, String(another)).toContain("the hook refuses");
+      expect((await on.c.chain(on.id, "stopped")).says, String(another)).toContain("error: the signer refuses");
       expect([rulings(on.worktree), on.prompts().length], String(another)).toEqual([0, 1]);
       const written = readFileSync(join(on.worktree, directoryOf(on.worktree), "decisions.md"), "utf8");
       if (another) await on.d.close();

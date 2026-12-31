@@ -18,7 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { copyHash, wholeCopy } from "../src/main/daemon-files";
+import { copyHash, DIST_MEMBERS, wholeCopy } from "../src/main/daemon-files";
+import { couldHaveWritten } from "../src/main/held-daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
@@ -107,7 +108,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
 
     // The stand-in app folder, in a package's layout: the built files a copy takes, and the modules the build leaves out, as folders of its own.
     app = join(made.base, "Owlery.app", "Contents", "Resources", "app");
-    for (const name of ["daemon.js", "chain.js", "bundle"]) cpSync(join(runAppDist(), name), join(app, "dist", name), { recursive: true });
+    for (const name of DIST_MEMBERS) cpSync(join(runAppDist(), name), join(app, "dist", name), { recursive: true });
     for (const name of ["node-pty", "ws"]) cpSync(join(APP_DIR, "node_modules", name), join(app, "node_modules", name), { recursive: true, dereference: true });
     runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-copy-run-")));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -181,6 +182,10 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     expect(written.script).toBe(join(copy, "daemon.js"));
     expect(written.build).toBe(createHash("sha256").update(readFileSync(join(runAppDist(), "daemon.js"))).digest("hex"));
     expect(dirname(copy)).toBe(join(runDir, "builds"));
+  });
+
+  it("runs with a command line the app knows for a daemon's, as it asks before it signals one that does not answer", async () => {
+    expect(await couldHaveWritten(discovery(runDir).pid, Date.now())).toBe(true);
   });
 
   it("opens a pane through the copy's node-pty that prints its line, launches a role session with the copy's role bundle, and runs the copy's chain command through its launcher, once the app's folder is removed, and again once a folder of another build stands at its path", async () => {

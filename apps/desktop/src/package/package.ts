@@ -439,7 +439,7 @@ export async function verifyPackage(dmg: string, log: (line: string) => void): P
     check(!existsSync(join(copy, "planted")), "the planted copy of the package's build", `builds/${packageBuild} still holds the file planted beside a script with other bytes, so it was run or kept as planted`);
     const copyBuild = createHash("sha256").update(readFileSync(copyScript)).digest("hex");
     check(copyBuild === packageBuild, "the copy's script", `builds/${packageBuild}/daemon.js has the SHA-256 ${copyBuild}, not the package's`);
-    for (const member of ["chain.js", "bundle", join("node_modules", "node-pty"), join("node_modules", "ws")]) check(existsSync(join(copy, member)), "the copy's members", `builds/${packageBuild} holds no ${member}`);
+    for (const member of ["chain.js", "held-stop.js", "ignored-files.js", "bundle", join("node_modules", "node-pty"), join("node_modules", "ws")]) check(existsSync(join(copy, member)), "the copy's members", `builds/${packageBuild} holds no ${member}`);
     log("ok   the planted folder of another build is gone, the planted folder of the package's build was replaced by a whole copy whose script has the package's bytes, and nothing else stands under builds/");
 
     paneThrough(join(copy, "node_modules", "node-pty"), "the copy's node-pty");

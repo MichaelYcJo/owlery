@@ -1,6 +1,44 @@
 #!/bin/sh
-# The stand-in for `gh` in checks-wait.test.ts, which puts this folder first on
-# the PATH of `scripts/checks-wait.mjs`. It reaches no GitHub: gh.mjs beside it
-# answers each call from the answers the case wrote, and notes the call. The
-# case names the Node that runs it in GH_STAND_IN_NODE.
-exec "$GH_STAND_IN_NODE" "$(dirname "$0")/gh.mjs" "$@"
+# The stand-in for `gh` in checks-wait.test.ts, which stands first on the
+# command's PATH. It is a shell script alone, since each read of the command
+# calls it four times and a start of Node for each was most of the file's time.
+#
+# It appends its arguments, joined by spaces, as one line to the file
+# GH_STAND_IN_CALLS names. GH_STAND_IN_ANSWERS names the folder of the answers:
+# its file `keys` holds one call a line, and the folder named by that line's
+# number holds the call's answers, `0`, `1` and so on, which the calls take in
+# turn, the last one answering every call after. An answer holds what gh prints,
+# in `stdout` and `stderr`, and the code it exits with, in `status`, or the file
+# `hang`, which makes the call never answer: it ends by itself only once the file
+# of the calls, and so the case's folder, is gone. A call that `keys` does not
+# hold exits 97 and says so, so a read the case did not arrange fails the command.
+key="$*"
+
+turn=0
+while IFS= read -r line; do
+  if [ "$line" = "$key" ]; then turn=$((turn + 1)); fi
+done < "$GH_STAND_IN_CALLS"
+printf '%s\n' "$key" >> "$GH_STAND_IN_CALLS"
+
+at=0
+found=""
+while IFS= read -r line; do
+  at=$((at + 1))
+  if [ "$line" = "$key" ]; then found=$at; fi
+done < "$GH_STAND_IN_ANSWERS/keys"
+if [ -z "$found" ]; then
+  echo "the stand-in for gh holds no answer for: gh $key" >&2
+  exit 97
+fi
+
+while [ "$turn" -gt 0 ] && [ ! -d "$GH_STAND_IN_ANSWERS/$found/$turn" ]; do turn=$((turn - 1)); done
+answer="$GH_STAND_IN_ANSWERS/$found/$turn"
+if [ -e "$answer/hang" ]; then
+  # The sleep holds none of the call's output, so ending the call ends its pipes with it.
+  while [ -e "$GH_STAND_IN_CALLS" ]; do sleep 1 > /dev/null 2>&1; done
+  exit 0
+fi
+/bin/cat "$answer/stdout"
+/bin/cat "$answer/stderr" >&2
+read -r status < "$answer/status"
+exit "$status"

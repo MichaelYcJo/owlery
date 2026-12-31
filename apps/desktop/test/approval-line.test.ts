@@ -25,7 +25,7 @@
 // the cases read.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
 import { workflowText } from "../src/daemon/records-place";
 import { DIRECT_ROUTE_LINE, REVIEW_ROUTE_LINE } from "../src/renderer/view/inspection";
@@ -36,7 +36,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { RouteChoice } from "../src/shared/protocol-route";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { until } from "./waits";
 import { KEYS } from "./built-app-presses";
 import { commitInspection, roundRecord } from "./chain-roles";
@@ -193,6 +193,7 @@ describe("the approval line in the built app", () => {
     await app?.stop();
     made?.remove();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   it('draws one section headed "Approval line" in the view\'s right column and in the inbox\'s preview for a work item that carries no route, with no route\'s words and the framer\'s, the crafter\'s, the proofer\'s and the inspector\'s places in order, the framer\'s skipped while its records hold no frame, each with its mark, its name and its note, and the inspection\'s place in the inspector\'s (S4)', async () => {
     expect(second.item("Alpha")?.route).toBeUndefined();
@@ -553,7 +554,10 @@ describe("the approval line in the built app", () => {
     await app.click("#tabs .tab .label");
     await app.until(`document.getElementById("back").hidden`, "the pane in front");
     await app.click('#view-detail section.approval .place[data-role="proofer"] button.press');
-    await app.until(`document.querySelector("#back .round.marked")`, "the sheet with the proofer's round marked");
+    // The press puts the sheet in front, which then waits for the daemon's two answers (#1614).
+    await app.until(`!document.getElementById("back").hidden && document.querySelector("#place-tabs .tab.back.active")`, "the inspection sheet in front, by the press of the proofer's place");
+    await app.until(`document.querySelector("#back .back-head")`, "the sheet drawn from the records and the ledger, once the daemon answered both");
+    await app.until(`document.querySelector("#back .round.marked")`, "the proofer's round marked on the sheet");
     expect(await picked()).toEqual({ front: true, marked: ["Round 1"], rounds: 1, none: null, lit: ["Round 1"], inView: true });
     expect((await buttons("#view-detail")).find(([role]) => role === "proofer")).toEqual(["proofer", true, true]);
     // The picked place, the lit mark, the marked line and the marked round's title take the ground of the sheet's tab in front, the selected ground, with its edge.

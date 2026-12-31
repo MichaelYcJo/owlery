@@ -3,6 +3,8 @@
 // the daemon's keeper of fetches, `BaseFetches`.
 import { spawn } from "node:child_process";
 import { BASE_FETCH_MS, type BaseFetch } from "../shared/protocol-repository";
+import { hookEnvironment } from "./git-hooks";
+import { begins } from "./under-way";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /**
@@ -93,14 +95,21 @@ const FETCH_PRINTED_GRACE_MS = 300;
  * after the exit where the pipe is still open then, and a fetch whose git has
  * exited is not given up and its group is not signalled.
  */
-function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
+async function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
+  const began = Date.now();
+  let env: NodeJS.ProcessEnv | undefined;
+  try {
+    env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0" }, { limitMs: waitMs, ended });
+  } catch (error) {
+    if (ended?.aborted !== true) return (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  }
   return new Promise((resolve) => {
     if (ended?.aborted) {
       resolve(`the fetch from ${remote} was ended`);
       return;
     }
     const args = ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", "--refmap=", remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`];
-    const child = spawn("git", args, { cwd: repo, detached: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    const child = spawn("git", args, { cwd: repo, detached: true, stdio: ["ignore", "ignore", "pipe"], env });
     let printed = "";
     let givenUp: string | null = null;
     let exited = false;
@@ -109,23 +118,30 @@ function askRemote(repo: string, remote: string, branch: string, waitMs: number,
     child.stderr.on("data", (text: string) => {
       if (printed.length < FETCH_PRINTED_CHARS) printed += text;
     });
-    const giveUp = (why: string): void => {
+    const signal = (name: NodeJS.Signals): void => {
       // Once git has exited its group may be gone, and the group's id may name another's processes.
-      if (exited || givenUp !== null || child.pid === undefined) return;
-      givenUp = why;
+      if (exited || child.pid === undefined) return;
       try {
         // The negative id names the group git leads.
-        process.kill(-child.pid, "SIGTERM");
+        process.kill(-child.pid, name);
       } catch {
         // The group is gone already.
       }
     };
-    const timer = setTimeout(() => giveUp(`${remote} did not answer in ${String(waitMs / 1000)} seconds`), waitMs);
+    const giveUp = (why: string): void => {
+      if (exited || givenUp !== null || child.pid === undefined) return;
+      givenUp = why;
+      signal("SIGTERM");
+    };
+    // The daemon's close ends the fetches as it begins (`BaseFetches.close`), and the stop's bound kills one that outlives that.
+    const over = begins({ name: "git fetch", deletes: () => false, end: null, kill: () => signal("SIGKILL") });
+    const timer = setTimeout(() => giveUp(`${remote} did not answer in ${String(waitMs / 1000)} seconds`), Math.max(0, waitMs - (Date.now() - began)));
     const onEnded = (): void => giveUp(`the fetch from ${remote} was ended`);
     ended?.addEventListener("abort", onEnded, { once: true });
     const settle = (failure: string | null): void => {
       clearTimeout(timer);
       clearTimeout(grace);
+      over();
       ended?.removeEventListener("abort", onEnded);
       resolve(failure);
     };

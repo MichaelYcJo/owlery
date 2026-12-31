@@ -8,13 +8,14 @@
 // holds an open question. Every session runs on the fake adapter, on a temporary
 // repository whose branch holds a batch the case committed, and no case
 // starts an agent. Starting a `Daemon` needs this layer.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
+import { shellQuote } from "../src/daemon/hooks";
 import { withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { REVIEW_ALONE, clean, commitFix, noted, roles } from "./chain-roles";
@@ -78,11 +79,15 @@ const closesIn = (text: string): unknown[] => readBatchRecord(text).comments.map
 const ended = (kind: ChainStage["kind"], round: number, headlessId: number): ChainStage => ({ kind, round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId, refusals: 0, gate: null });
 
 describe("the pass of a batch of line comments in the daemon's chain", () => {
-  it("hands one crafter every open comment of the batch in one prompt, commits the record its answer's closes make with the pass's subject and its session's trailer after the crafter's fix, enters the pass in the stages and the ledger as the fix pass of round 0, and goes on to round 1 (acceptance rows 6 and 14, design H5, H6, H7 and H9)", async () => {
+  it("hands one crafter every open comment of the batch in one prompt that names the command of `Tests reading paths`, which the daemon does not start, commits the record its answer's closes make with the pass's subject and its session's trailer after the crafter's fix, enters the pass in the stages and the ledger as the fix pass of round 0, and goes on to round 1 (acceptance rows 6 and 14, design H5, H6, H7 and H9)", async () => {
     const closes = (commit: string): Record<number, string[]> => ({ 1: close(`fixed ${commit}`), 2: close(`fixed ${commit}`), 3: close("rejected", "The sentence stands as the person allowed.") });
     const { adapter, started } = noted(roles({ proofer: clean, crafter: crafter(closes) }));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
+    // What the command of `Tests reading paths` would leave where the daemon started it for the pass (S13 of #314).
+    const mark = join(made.base, "ran");
+    const lister = `touch ${shellQuote(mark)};`;
+    write(a.worktree, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Tests reading paths": lister }, null, 2)}\n`);
     const sent = sentBatch(a.worktree, branchOf(a));
 
     expect(await c.startChain(a.id)).toBe("done");
@@ -92,6 +97,8 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
     expect(crafters).toHaveLength(1);
     const prompt = crafters[0]?.prompt ?? "";
     expect(prompt).toContain(`\`${RECORD}\``);
+    expect(prompt).toContain(`\`${lister}\`, the command \`Tests reading paths\` of \`agentory/config.json\` names, lists them, and you run it.`);
+    expect(existsSync(mark)).toBe(false);
     expect(prompt).toContain("- Its open comments: 1, 2 and 3");
     for (const comment of readBatchRecord(sent).comments) {
       expect(prompt, String(comment.number)).toContain(comment.heading);
@@ -169,7 +176,7 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
 
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    const sentence = `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
+    const sentence = `${RECORD} was written and not committed: error: the signer refuses; the batch's record at ${RECORD} stands as committed again, and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended`;
     expect(stopped.says).toBe(`The fix pass of round 0 failed: ${sentence}.`);
     const first = started.filter(({ role }) => role?.role === "crafter")[0]?.prompt ?? "";
     expect(first).not.toContain("so Owlery wrote it back before the pass");

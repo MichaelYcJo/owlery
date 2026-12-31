@@ -13,6 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUNDS_CEILING } from "../src/daemon/chain/step";
 import { earlierRunSays, gateAgainSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { FAILED_IN_WORKTREE, RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { routingText } from "../src/daemon/chain/routing";
 import { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "../src/daemon/chain-command-stages";
@@ -20,7 +21,7 @@ import { noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends"
 import { USAGE } from "../src/daemon/chain-command-here";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
-import { inside } from "../src/daemon/hooks";
+import { inside, shellQuote } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
@@ -40,7 +41,7 @@ import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, sta
 import { world } from "./worlds";
 import { git } from "./repositories";
 import { alive } from "./built-app";
-import { RUN_TMP, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
+import { RUN_TMP, aboveRunBlock, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 
 /** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
 const greetWork = world(() => commandWorld());
@@ -274,10 +275,12 @@ describe("the chain command", () => {
     expect(text).toContain("ran outside Owlery's daemon");
   });
 
-  it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the test files its listing prints for the paths changed outside the directory, run in the pane's worktree (S7 of #472)", async () => {
+  it("hands a pane's fix pass the prompt that names the heavy runs the records root declares, the paths of their input changed since the branch left its base, and the command that lists the test files, which the pane's session runs and `owed` does not (S7 of #472, S15 of #314)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const config = JSON.parse(read(join(on.repo, "agentory/config.json"))) as Record<string, unknown>;
-    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["feature.txt"] }, "Tests reading paths": "ls -d" }, null, 2)}\n`);
+    const mark = join(on.runDir, "ran");
+    const lister = `touch ${shellQuote(mark)};`;
+    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["feature.txt"] }, "Tests reading paths": lister }, null, 2)}\n`);
     commitAll(on.repo, "chore: name the heavy runs");
     await on.said(["start"]);
     const first = await on.said(["owed"]);
@@ -287,7 +290,8 @@ describe("the chain command", () => {
     const prompt = read(pass.prompt);
     const fork = git(on.repo, "merge-base", "HEAD", "main").trim();
     expect(prompt).toContain(`\nHeavy runs since \`${fork.slice(0, 8)}\`, where the branch left its base:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`feature.txt\`: its input changed in \`feature.txt\`. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.\n`);
-    expect(prompt).toContain("\nThe test files that read the paths changed outside the work item's directory since then, as `ls -d` lists them: `agentory/config.json`, `feature.txt`. List the paths your own change touches with the same command before you hand back.\n");
+    for (const said of [`\`${lister}\`, the command`, ", lists them, and you run it. Since then and before this stage, these paths outside the work item's directory changed: `agentory/config.json`, `feature.txt`. ", `\ngit diff --no-renames --name-only -z ${fork} HEAD -- `]) expect(prompt).toContain(said);
+    expect(existsSync(mark)).toBe(false);
   });
 
   it("prints at `owed` for a fix pass each open finding at a chain's third finding as `chains`, and none below it, and names in the fix pass's prompt the open finding at a chain's second finding as the daemon's prompt does; `owed` commits nothing (acceptance rows 19, 20 and 21 of #801)", async () => {
@@ -359,14 +363,14 @@ describe("the chain command", () => {
     closeFinding(on.repo, record, 1, `fixed ${fix}`);
     expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `the round record at ${record} differs from the committed one at line 18: ${RULE}`)}\n` });
     writeFileSync(join(on.repo, record), committed);
-    // A record commit the hook refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
+    // A record commit the signer refuses leaves the record as committed, or names it where Owlery could not write it back, and the same call records the pass once the cause is mended (#869 S15).
     const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
     refuseOnce(on.repo, "chore: record the fix pass of round 1", `ln -sf nowhere '${join(on.repo, record)}'`);
-    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; Owlery could not write the round record at ${record} back as committed (Owlery writes no record at ${record}: a link stands at that path, and a record is a file of its own.), ${again}`)}\n` });
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: error: the signer refuses; Owlery could not write the round record at ${record} back as committed (Owlery writes no record at ${record}: a link stands at that path, and a record is a file of its own.), ${again}`)}\n` });
     rmSync(join(on.repo, record));
     writeFileSync(join(on.repo, record), committed);
     refuseOnce(on.repo, "chore: record the fix pass of round 1");
-    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: the hook refuses; the round record at ${record} stands as committed again, ${again}`)}\n` });
+    expect(await on.run(["fix-pass", passed, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 1, `${record} was written and not committed: error: the signer refuses; the round record at ${record} stands as committed again, ${again}`)}\n` });
     expect([read(join(on.repo, record)), status(on.repo)]).toEqual([committed, []]);
     expect(head(on.repo)).toBe(fixed);
     expect(await on.said(["fix-pass", passed, "--by", "agent-crafter"])).toMatchObject({ recorded: "fix-pass", round: 1, open: [] });
@@ -496,7 +500,7 @@ describe("the chain command", () => {
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The broad gate failed: the command exited with code 3.\nthe suite is red\n" });
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `The broad gate failed: the command exited with code 3${FAILED_IN_WORKTREE}.\nthe suite is red\n` });
     expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
@@ -517,7 +521,7 @@ describe("the chain command", () => {
 
     writeFileSync(join(on.folder, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
     expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: before });
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`aicd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(`# Broad gate: ${basename(DIRECTORY)}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${before} against ${on.main}\n\`\`\`\n`);
     const files = read(join(on.folder, "files")).trim().split("\n");
     expect(files).toHaveLength(2);
     expect(new Set(files).size).toBe(2);
@@ -543,7 +547,8 @@ describe("the chain command", () => {
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
     const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     // The child runs with an empty environment, so nothing shows where it comes from; and where a gate runs the suite, the child's arguments name the folder of that run too, since the case's folder stands in it.
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    const says = aboveRunBlock(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`));
+    expect(says, says).toMatch(new RegExp(`^${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.$`, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
@@ -668,7 +673,7 @@ describe("the chain command", () => {
     const round = await signalled.said(["owed"]);
     await signalled.said(["round", signalled.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(signalled.repo);
-    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
+    expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the signal SIGKILL ended the command${FAILED_IN_WORKTREE}`)}\n` });
     expect(head(signalled.repo)).toBe(before);
 
     const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while [ -d "$HOME" ]; do sleep 0.05; done`, gateLimitMs: 300 });
@@ -679,7 +684,7 @@ describe("the chain command", () => {
     // What the stopped shell printed follows the sentence, so the sentence is read from the start.
     const end = await limited.run(["gate"]);
     expect(end.code).toBe(1);
-    expect(end.err.startsWith(`${stoppedSays("gate", 1, "the command reached its time limit and was stopped")}\n`)).toBe(true);
+    expect(end.err.startsWith(`${stoppedSays("gate", 1, `the command reached its time limit and was stopped${FAILED_IN_WORKTREE}`)}\n`)).toBe(true);
     // The run's folder went with what the command left in it (S3 of #604).
     expect(existsSync(dirname(read(join(limited.folder, "tmp")).trim()))).toBe(false);
     expect(head(limited.repo)).toBe(held);
@@ -719,21 +724,21 @@ describe("the chain command", () => {
     const record = read(join(once.repo, DIRECTORY, "trail/gate.md"));
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
-    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
+    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none })}\n\nThe second run passed over a file.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: `);
     expect(record).not.toContain("The first run failed.");
 
     load.now = 9;
     const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3", gateFolderParent: outside() });
     await answering(twice);
     const before = head(twice.repo);
-    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none))}\nthe suite is red\n` });
+    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `${twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none)}, both${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(head(twice.repo)).toBe(before);
 
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
     load.now = 1;
     const calm = await commandOn(cleanups, { gate: 'touch "$HOME/gate.$$"; echo the suite is red; exit 3' });
     await answering(calm);
-    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the command exited with code 3")}\nthe suite is red\n` });
+    expect(await calm.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, `the command exited with code 3${FAILED_IN_WORKTREE}`)}\nthe suite is red\n` });
     expect(readdirSync(calm.folder).filter((name) => name.startsWith("gate."))).toHaveLength(1);
   });
 

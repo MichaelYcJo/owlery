@@ -212,11 +212,13 @@
       /* After the approval line, the whole sentence of the commit the branch took from another work item's unmerged work, which the line cuts at its width: in the colour of a failure, wrapped to its end, and plain text the person can select. */
       .detail .took { font-size: var(--size-second); color: var(--state-failed); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       /* A heavy decision's "Heavy:" and why it is costly to undo stands under what was decided, in the ink of what was decided. */
-      .decision .what, .decision .heavy, .decision .grounds, .decision .message { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      .decision .what, .decision .heavy, .decision .grounds, .decision .message, .decision .answered { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .decision .grounds, .decision .reversal, .decision .late { color: var(--ink-muted); }
       .decision .late { margin-top: var(--space-2); overflow-wrap: anywhere; user-select: text; }
       .decision > button { align-self: flex-start; }
       .decision .reversal { margin-top: var(--space-2); font-size: var(--size-caption); }
+      /* Under the person's message, that no fix pass has answered it yet, or why it was not carried out, in the ink of the message. */
+      .decision .answered { margin-top: var(--space-2); }
       .decision.reversed .what { text-decoration: line-through; color: var(--ink-muted); }
       /* A step left for the person, a row of a list of records in the form of a decision: what it asks on a row, with "Mark taken" in a view while it is left and "Taken" once it is taken, then how and its grounds. Each text is plain, with its line breaks kept. */
       .step { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 0; box-shadow: var(--line-edge); font-size: var(--size-second); }
@@ -1110,8 +1112,10 @@
       #answer-words:focus { outline: none; }
       #answer-words:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
       #answer-words:read-only { color: var(--ink-faint); }
-      #answer-ends { display: grid; min-height: 2.8em; margin-bottom: var(--space-4); }
-      #answer-ends > * { grid-area: 1 / 1; min-width: 0; min-height: 0; margin-bottom: 0; line-height: 1.4; }
+      :is(#answer-ends, #daemon-ends) { display: grid; min-height: 2.8em; margin-bottom: var(--space-4); }
+      /* Three lines, those of the wait, so the dialog keeps its height at the press. */
+      #daemon-ends { min-height: 4.2em; }
+      :is(#answer-ends, #daemon-ends) > * { grid-area: 1 / 1; min-width: 0; min-height: 0; margin-bottom: 0; line-height: 1.4; }
       /* The dialog that publishes a draft release (./publish-draft.ts), as wide as the dialog of the settle: under its heading the repository's name in the secondary colour and the tag in the fixed-width face, the sentence of the note's range wrapped, the note in a field of several lines in the form of a field, which scrolls inside its own box, and the box that marks the release latest in the form of a dialog's choice. */
       #publish-draft-dialog { width: min(720px, 92vw); }
       #publish-draft-repository { margin-bottom: var(--space-1); color: var(--ink-muted); overflow-wrap: anywhere; }
@@ -1975,8 +1979,12 @@
       <form id="daemon-form">
         <h2 id="daemon-head" class="head"></h2>
         <p id="daemon-says" class="says"></p>
+        <p id="daemon-loses" class="says" hidden></p>
         <div id="daemon-sessions" hidden></div>
-        <p id="daemon-error" class="refusal" role="alert"></p>
+        <div id="daemon-ends">
+          <p id="daemon-waits" class="says" aria-live="polite"></p>
+          <p id="daemon-error" class="refusal" role="alert"></p>
+        </div>
         <div class="row end">
           <button type="button" id="daemon-cancel" class="quiet">Cancel</button>
           <button type="submit" id="daemon-submit" class="primary"></button>

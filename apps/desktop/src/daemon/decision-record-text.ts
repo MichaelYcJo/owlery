@@ -19,6 +19,8 @@
 import type { LeftStep } from "../shared/protocol-decisions";
 import type { QuestionSets } from "../shared/protocol-roles";
 import { CHAIN_STAGES } from "../shared/protocol-roles";
+import { isFindingStep } from "../shared/finding-step";
+import { returnedOf, reversible } from "../shared/returned-step";
 import { isChainStageName } from "../shared/stage-models";
 import { gfmLines, stripped } from "./markdown-walk";
 import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
@@ -34,6 +36,8 @@ export type DecisionState =
   | { is: "decided" }
   | { is: "reversed"; message: string }
   | { is: "applied"; message: string; commit: string }
+  /** The fix pass that got the reversal did not carry it out, and `why` says why. */
+  | { is: "returned"; message: string; why: string }
   | { is: "carried"; message: string; home: string };
 
 /** One decision made for the work item without asking. `line` is the 1-based line of its block's opener. */
@@ -212,7 +216,9 @@ function decisionOf(block: Block): DecisionBlock {
           ? { is: "applied", message, commit: state?.groups.commit ?? "" }
           : word === "carried"
             ? { is: "carried", message, home: state?.groups.home ?? "" }
-            : { is: "decided" },
+            : word === "returned"
+              ? { is: "returned", message, why: value("answer:") }
+              : { is: "decided" },
     line: block.line,
   };
 }
@@ -307,6 +313,12 @@ export function owedWords(committed: string | null, written: string): OwedWords 
     answered: now.questions.filter((question) => question.state.is === "answered" && before.questions.find((held) => held.id === question.id)?.state.is !== "answered").map((question) => question.id),
     taken: now.steps.filter((step) => step.state === "taken" && before.steps.find((held) => held.id === step.id)?.state !== "taken").map((step) => step.id),
   };
+}
+
+/** The words of `owed` (`owedWords`) that a merge the person gave Owlery waits for the commit of, given the steps of the written text: each reversal, and each step marked taken but two kinds. A step that holds a finding (`shared/finding-step.ts#isFindingStep`) holds no merge. The step beside a decision whose reversal waits for a commit too was taken by that reversal (`chain/reversal-answers.ts#withPersonsReversal`), or the reversal is the person's later word on it, so the reversal alone is what the merge waits for. */
+export function mergeWords(steps: readonly Pick<StepBlock, "id" | "does" | "by" | "grounds">[], { reversed, taken }: Pick<OwedWords, "reversed" | "taken">): Pick<OwedWords, "reversed" | "taken"> {
+  const apart = new Set(steps.filter((step) => isFindingStep(step) || reversed.includes(returnedOf(step.grounds) ?? 0)).map(({ id }) => id));
+  return { reversed, taken: taken.filter((id) => !apart.has(id)) };
 }
 
 /**
@@ -502,12 +514,12 @@ export function withNoBatch(text: string, grounds: string): string {
   ]);
 }
 
-/** The text with the person's reversal of a decision that stands `decided`: the state becomes `reversed`, and the message follows it. */
+/** The text with the person's reversal of a decision that stands `decided` or `returned` (`shared/returned-step.ts#reversible`): the state becomes `reversed`, and the message follows it, in place of the message and the reason a returned one held. The step beside a returned one is `chain/reversal-answers.ts#withPersonsReversal`'s to end. */
 export function withReversal(text: string, id: number, message: string): string {
   const block = found(text, DECISION_BLOCK, id);
   const state = decisionOf(block).state.is;
-  if (state !== "decided") throw new Error(`decision ${id} is ${state}, and only a decision that stands decided is reversed`);
-  return rewritten(text, block, moved(block, "reversed", [["reversal:", oneLine(message)]]));
+  if (!reversible(state)) throw new Error(`decision ${id} is ${state}, and only a decision that stands decided or returned is reversed`);
+  return rewritten(text, block, moved(block, "reversed").flatMap(([key, value]): [string, string][] => (key === "state:" ? [[key, value], ["reversal:", oneLine(message)]] : key === "reversal:" || key === "answer:" ? [] : [[key, value]])));
 }
 
 /** The text with a `reversed` decision written `applied`, naming the commit that took the reversal in. */
@@ -518,12 +530,28 @@ export function withApplied(text: string, id: number, commit: string): string {
   return rewritten(text, block, moved(block, `applied ${oneLine(commit)}`));
 }
 
-/** The text with a `reversed` decision written `carried`, naming the issue or the work item the reversal went to. */
+/** The text with a `reversed` decision written `returned`, why the fix pass that got the reversal did not carry it out standing on an `answer:` line after the person's message. */
+export function withReturned(text: string, id: number, why: string): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written returned`);
+  return rewritten(text, block, moved(block, "returned").flatMap(([key, value]): [string, string][] => (key === "reversal:" ? [[key, value], ["answer:", oneLine(why)]] : [[key, value]])));
+}
+
+/** The text with an `applied` or a `returned` decision written `reversed` again, with the person's message and without what the fix pass said of it: the inverse of `withApplied` and `withReturned`. */
+export function withReversedAgain(text: string, id: number): string {
+  const block = found(text, DECISION_BLOCK, id);
+  const state = decisionOf(block).state.is;
+  if (state !== "applied" && state !== "returned") throw new Error(`decision ${id} is ${state}, and only an applied or a returned decision is written reversed again`);
+  return rewritten(text, block, moved(block, "reversed").filter(([key]) => key !== "answer:"));
+}
+
+/** The text with a `reversed` or a `returned` decision written `carried`, naming the issue or the work item the reversal went to, without the reason a returned one held. Its step stays as it stands. */
 export function withCarried(text: string, id: number, home: string): string {
   const block = found(text, DECISION_BLOCK, id);
   const state = decisionOf(block).state.is;
-  if (state !== "reversed") throw new Error(`decision ${id} is ${state}, and only a reversed decision is written carried`);
-  return rewritten(text, block, moved(block, `carried ${oneLine(home)}`));
+  if (state !== "reversed" && state !== "returned") throw new Error(`decision ${id} is ${state}, and only a reversed or a returned decision is written carried`);
+  return rewritten(text, block, moved(block, `carried ${oneLine(home)}`).filter(([key]) => key !== "answer:"));
 }
 
 /** The text with the person's answer to an `open` question: the state becomes `answered`, and the answer follows it. */
@@ -621,12 +649,6 @@ export function addedStageQuestion(id: number, question: NewStageQuestion): Adde
   return { is: "ask", id, text: assemble(stageQuestionPairs(id, question), KINDS) };
 }
 
-/** A decision a change of the record wrote `applied`, with the commit it names. */
-export interface AppliedReversal {
-  id: number;
-  commit: string;
-}
-
 /** The lines of a block that a later word of the person's changes. */
 const WORD_KEYS: readonly string[] = ["state:", "reversal:", "answer:"];
 
@@ -679,12 +701,6 @@ export function recordChange(before: string, after: string): { blocks: BlockChan
   return { blocks, outside: blocks.length === 0 || stood.outside !== stands.outside };
 }
 
-/** The decisions that stand `reversed` in `before` and `applied` in `after`, each with its commit. */
-export function appliedReversals(before: string, after: string): AppliedReversal[] {
-  const reversed = new Set(readDecisionRecord(before).decisions.flatMap(({ id, state }) => (state.is === "reversed" ? [id] : [])));
-  return readDecisionRecord(after).decisions.flatMap(({ id, state }) => (state.is === "applied" && reversed.has(id) ? [{ id, commit: state.commit }] : []));
-}
-
 /**
  * The text with each block given in it once, and the blocks with the ids they
  * then bear. A block stands already where the text holds one of its kind and
@@ -735,18 +751,4 @@ export function withoutAddedBlock(text: string, added: AddedBlock): string {
   if (block === undefined) return text;
   const lines = text.match(LINES_WITH_ENDS) ?? [];
   return [...lines.slice(0, block.line - 1), ...lines.slice(block.end)].join("");
-}
-
-/** The text with each reversal given written `reversed` again, where its decision stands `applied` with the commit it names, and any other decision as it stands: the inverse of `withAppliedReversals`. */
-export function withReversalsBack(text: string, applied: readonly AppliedReversal[]): string {
-  return applied.reduce((next, { id, commit }) => {
-    const block = blocksOf(next).blocks.find((each) => each.kind === DECISION_BLOCK && idOf(each) === id);
-    const state = block === undefined ? null : decisionOf(block).state;
-    return block !== undefined && state?.is === "applied" && state.commit === commit ? rewritten(next, block, moved(block, "reversed")) : next;
-  }, text);
-}
-
-/** The text with each reversal given written `applied`, where its decision still stands `reversed`, and any other decision as it stands. */
-export function withAppliedReversals(text: string, applied: readonly AppliedReversal[]): string {
-  return applied.reduce((next, { id, commit }) => (readDecisionRecord(next).decisions.some((decision) => decision.id === id && decision.state.is === "reversed") ? withApplied(next, id, commit) : next), text);
 }

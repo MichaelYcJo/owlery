@@ -23,6 +23,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
 import { PULL_REQUEST_URL, ghStandIn, type GhStandIn } from "./chain-run";
+import { chainClearsAndRests } from "./chain-stages";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { type RoleStandIn, roleStandIn } from "./role-stand-in";
@@ -104,8 +105,8 @@ describe("#66's control beside the merge button of a work item's view in the bui
 
     // The press of New inspection in the section starts the chain: the gate, then the inspector, whose verdict clears the head the commit by hand left.
     await app.click("#pull-request-offer [data-way-back] .new-inspection button");
-    // The foot's sentence of the chain reads the inspector's words only once the chain rested, which is when a press of Merge can run in the work item.
-    await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${GONE}`, "the inspection cleared again with the chain rested and the control gone");
+    await chainClearsAndRests(app, roles);
+    await app.until(GONE, "New inspection and its place drawn as nothing in the pull request section, once the inspection cleared again");
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
 
     // Nothing pushed the way back's commits: the stored pull request still holds the commit that lapsed the inspection, which is the pull request's head on GitHub as Owlery last read it, and the branch's head is the commit the way back left. The button stands disabled with the sentence that names both and says to push the branch, which the app's click refuses to press.

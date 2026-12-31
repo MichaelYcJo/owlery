@@ -20,9 +20,11 @@ import { LAST_READ_FAILED } from "../src/shared/merge-left";
 import type { PersonHold, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 import { readDecisionRecord, withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
-import { type HeadBeside, headApartSays } from "../src/daemon/chain/says";
+import { withPersonsReversal } from "../src/daemon/chain/reversal-answers";
+import { type HeadBeside, headApartSays, recordHoldOf } from "../src/daemon/chain/says";
 import { ASKED_OPEN_SAYS, LET_GO_SAYS, TOOK_SAYS, UNKNOWN_SAYS } from "../src/daemon/merge-end";
 import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, READS_AGAIN, askInQueue, endedBefore, mergeChosen, mergeTurn, owesMerge, readsEnded, rewriteFailureSays, rewriteOf, tookBefore, unreadBeforeMerge, unreadHourSays, unreadStands, unrewrittenSays, watches, withFailedRead, withNoJudgment } from "../src/daemon/pull-request-watch";
+import { ENDED, RETURNED } from "./returned-record";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -229,6 +231,19 @@ describe("what of the record the person has still to read or take before a merge
     for (const text of [left, withStepTaken(left, 1)]) expect(unreadBeforeMerge(given({ read: read(text), committed: withStep("", step), text }))).toEqual({ ...none, apart: headApartSays(beside("read"), { heavy: 0, steps: 1, refused: 0 }) });
   });
 
+  // One rule says which marks a merge waits for, for the count here and for what the lists say of a refused commit (#2180, A32).
+  it("counts the reversal alone where the person reversed a returned decision again, whether its step was taken with it or before, and beside it a step they did mark taken", () => {
+    const again = withPersonsReversal(RETURNED, 1, "Sign them with the key of the other Mac.");
+    const counts = unreadBeforeMerge(given({ committed: RETURNED, text: again }));
+    expect(counts).toEqual({ heavy: 0, steps: 0, refused: [], reversed: 1 });
+    expect(recordHoldOf(counts)?.held).toBe('Owlery holds the merge until a commit holds your reversal of 1 decision. Owlery makes that commit itself. That commit lapses the inspection, so press "New inspection" after it.');
+    expect(unreadBeforeMerge(given({ committed: RETURNED, text: withPersonsReversal(ENDED, 1, "Sign them after all.") }))).toEqual(counts);
+    // The mark alone, with no reversal said again, is the person's word on that step.
+    expect(unreadBeforeMerge(given({ committed: RETURNED, text: ENDED }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1 });
+    const beside = withStep(RETURNED, step);
+    expect(unreadBeforeMerge(given({ committed: beside, text: withStepTaken(withPersonsReversal(beside, 1, "Sign them."), 3) }))).toEqual({ heavy: 0, steps: 1, refused: [], marked: 1, reversed: 1 });
+  });
+
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {
     expect(unreadBeforeMerge(given({ committed: withStepTaken(withStep("", step), 1), text: null }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     expect(unreadBeforeMerge(given({ read: undefined }))).toEqual({ heavy: 0, steps: 0, refused: [] });
@@ -259,7 +274,25 @@ describe("what of the record the person has still to read or take before a merge
     for (const text of [null, "", held]) expect(unreadBeforeMerge(given({ committed: held, text, holds }))).toEqual({ heavy: 0, steps: 0, refused: [] });
     expect(unreadBeforeMerge(given({ committed: held, text: withReversal(held, 1, "No."), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], reversed: 1 });
     expect(unreadBeforeMerge(given({ committed: withDecision("", { ...HEAVY, decided: "Another." }), holds }))).toEqual({ heavy: 0, steps: 0, refused: [], apart: one("gone") });
-    for (const committed of [withReversal(held, 1, "No."), withDecision("", { ...HEAVY, heavy: undefined })]) expect(unreadBeforeMerge(given({ committed }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+    expect(unreadBeforeMerge(given({ committed: withDecision("", { ...HEAVY, heavy: undefined }) }))).toEqual({ heavy: 0, steps: 0, refused: [] });
+  });
+
+  it("counts each reversal of the person's, whatever its decision weighs, in `reversed` while no commit holds it and in `unanswered` once the head does, never in both, and none that a commit answered (#2048 S13, S15)", () => {
+    const none = { heavy: 0, steps: 0, refused: [] };
+    const light = withDecision("", { ...HEAVY, heavy: undefined });
+    const both = withDecision(light, HEAVY);
+    for (const text of [light, held]) {
+      const reversed = withReversal(text, 1, "No.");
+      expect(unreadBeforeMerge(given({ committed: text, text: reversed }))).toEqual({ ...none, reversed: 1 });
+      // The worktree's record says the same, says nothing or is gone: the head's holds it all the same.
+      for (const here of [reversed, "", null]) expect(unreadBeforeMerge(given({ committed: reversed, text: here }))).toEqual({ ...none, unanswered: 1 });
+      const applied = withReversal(text, 1, "No.").replace("state: reversed", `state: applied ${"a".repeat(40)}`);
+      expect(applied).not.toBe(reversed);
+      expect(unreadBeforeMerge(given({ committed: applied, text: applied }))).toEqual(none);
+    }
+    expect(unreadBeforeMerge(given({ committed: withReversal(both, 1, "No."), text: withReversal(withReversal(both, 1, "No."), 2, "Nor this.") }))).toEqual({ ...none, reversed: 1, unanswered: 1 });
+    // A decision the head's record does not hold yet is reversed in the worktree alone.
+    expect(unreadBeforeMerge(given({ committed: light, text: withReversal(both, 2, "No.") }))).toEqual({ ...none, reversed: 1 });
   });
 
   it("holds the merge on a step the head holds left and a line of its record that was not read, where the worktree's record holds neither, on such a line whatever the worktree's holds, and on no filing step", () => {
@@ -383,6 +416,8 @@ describe("what a read of the watch does with the merge's answer", () => {
       expect(tookBefore(stored, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${TOOK_SAYS} It gave its turn away.` }, at)).toEqual(TOOK);
       expect(tookBefore({ ...stored, held: `${LET_GO_SAYS}${LAST_READ_FAILED}no.`, personHold: "queue" }, at)).toEqual(LET_GO);
+      // A workflow run of the head that stands among the stored checks is none of the checks the merge was asked with (#2128 A22).
+      for (const state of ["pending", "failed"] as const) expect(tookBefore({ ...stored, checks: state, list: [{ name: "check", state, link: null }, ...stored.list], listCount: stored.listCount + 1 }, at)).toEqual(TOOK);
       expect([tookBefore(null, at), tookBefore({ ...stored, held: "A check runs." }, at), tookBefore({ ...stored, held: "Refused.", personHold: "call" }, at), tookBefore(stored, { ...at, url: `${stored.url}2` }), tookBefore(stored, { ...at, base: "main" })]).toEqual([null, null, null, null, null]);
     });
   });
@@ -407,7 +442,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
   it("keeps each hold of the person's the last read left, and a request for changes, with the failure after it, over the hour too", () => {
     const hour = { since: 5, now: 6, cleared: true };
     const says = `The hold.${LAST_READ_FAILED}${SAID}`;
-    for (const hold of ["read", "record", "step", "into", "local", "method", "start", "call", "base", "head", "check", "queue"] as const) {
+    for (const hold of ["read", "record", "reversal", "step", "into", "local", "method", "start", "call", "base", "head", "check", "queue"] as const) {
       const before = held(hold, { heldForPerson: true, recordHold: { marked: 1 } });
       for (const when of [null, hour]) expect(withFailedRead(before, READ, failed(), when), hold).toEqual({ ...before, held: says });
     }
@@ -450,6 +485,11 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
     expect(withFailedRead(before, read, failed(), null)).toBe(read);
   });
 
+  it("keeps the hold of a merge the queue let go where a workflow run of the head began or ended since the stored read, though it stands among the checks (#2128 A22)", () => {
+    const run = (state: "pending" | "failed"): Partial<PullRequest> => ({ checks: state, list: [{ name: "check", state, link: null }], listCount: 1 });
+    for (const [before, now] of [[{}, run("pending")], [run("pending"), {}], [run("pending"), run("failed")]] as const) expect(withFailedRead(held("queue", before), { ...READ, ...now }, failed(), null).personHold).toBe("queue");
+  });
+
   it("keeps a draft that is still one, and a branch no read of the clone found", () => {
     expect(withFailedRead(held("draft", { draft: true }), { ...READ, draft: true }, failed(), null).personHold).toBe("draft");
     expect(withFailedRead(held("branch"), READ, failed(["folder"]), null).personHold).toBe("branch");
@@ -466,7 +506,7 @@ describe("what a read that failed stores (#2016, H7, S9, S21)", () => {
     // A merge judged beyond the repository's facts failed at a check, which comes after the base, the draft, the heads and a second pull request.
     expect(past({ facts: true })).toEqual(["folder", "branch", "into", "draft", "head", "several", "body"]);
     const reads = past({ facts: true, read: true });
-    const kept = (["head", "several", "body", "into", "draft", "read", "record", "step", "local", "method", "start", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
+    const kept = (["head", "several", "body", "into", "draft", "read", "record", "reversal", "step", "local", "method", "start", "call", "base", "check", "queue"] as const).filter((hold) => withFailedRead(held(hold, { draft: true, pushed: "" }), { ...READ, draft: true, pushed: "" }, failed(reads), null).personHold === hold);
     expect(kept).toEqual(["local", "method", "start", "call", "base", "check", "queue"]);
     const asked: PullRequest = { ...OPEN, held: "The hold.", changesHold: ["dana"], personHold: "call" };
     expect(withFailedRead(asked, READ, failed("all"), null)).toBe(READ);

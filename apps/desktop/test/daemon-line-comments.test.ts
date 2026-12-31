@@ -14,8 +14,8 @@
 // and its batch's number are `comment-send.test.ts`'s
 // (`src/daemon/comment-send.ts`): a refusal here is one case of each read
 // the daemon hands that decision, end to end.
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
@@ -37,6 +37,7 @@ import { COMMENTS_CALL, PULL_REQUEST_URL, client, heldGit, stageWorld, standing 
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { branchOf, git } from "./repositories";
+import { REFUSES, signsThrough } from "./signing-program";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -323,13 +324,11 @@ describe("the pending line comments over the daemon's socket", () => {
     write(a.worktree, RECORD, closed(open, { 1: close("rejected", "The greeting stands.") }));
     commitAll(a.worktree, "chore: record the fix pass of line comments, batch 1");
 
-    // A commit the repository's hook refuses leaves no record behind, and the comments pending.
-    const hooks = resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "hooks").trim());
-    write(hooks, "pre-commit", "#!/bin/sh\necho refused by the hook >&2\nexit 1\n");
-    chmodSync(join(hooks, "pre-commit"), 0o755);
-    expect(await sent(c, a.id)).toMatch(/refused by the hook/u);
+    // A commit the program that signs it refuses leaves no record behind, and the comments pending.
+    const signsNoMore = signsThrough(a.worktree, REFUSES);
+    expect(await sent(c, a.id)).toMatch(/the signer refuses/u);
     expect(status(a.worktree)).toEqual([]);
-    rmSync(join(hooks, "pre-commit"));
+    signsNoMore();
 
     expect(await commentsOf(c, { type: "readLineComments", workItemId: a.id })).toHaveLength(1);
     expect(await sent(c, a.id)).toMatchObject({ batch: 2, to: "pane" });
@@ -395,8 +394,8 @@ describe("the pending line comments over the daemon's socket", () => {
     const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     c.send({ type: "reverseDecision", requestId: nextRequest++, workItemId: a.id, decisionId: 1, message: "Not from main." });
     await c.until(() => (commit.waiting() ? true : undefined));
-    // The send's last reads of git before its turn, of the batches the head holds, are held too, so the send has read what refuses it before it is let go; it then queues in the worktree's turn behind the word's commit, and the chain starts after that, as a person's second press does.
-    const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
+    // The send's read of the head is held too, which is asked of git before its turn at each send, where what the head holds of the batches can be kept from an earlier read, so the send has read what refuses it before it is let go; it then queues in the worktree's turn behind the word's commit, and the chain starts after that, as a person's second press does.
+    const reading = heldGit(cleanups, made.base, '[ "$*" = "rev-parse --verify HEAD^{commit}" ]');
     const sending = sent(c, a.id);
     await c.until(() => (reading.waiting() ? true : undefined));
     // The end of the last turn queued in the worktree is the word's commit's, until the send has queued behind it.
@@ -425,8 +424,8 @@ describe("the pending line comments over the daemon's socket", () => {
     withRecords(a.worktree, branchOf(a));
     await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
     const before = head(a.worktree);
-    // The send's last reads of git before its turn, of the batches the head holds, wait until the case lets them go, and the chain starts and is stored running meanwhile.
-    const reading = heldGit(cleanups, made.base, '[ "$1" = ls-tree ] && case "$*" in *trail/comments/*) true;; *) false;; esac');
+    // The send's read of the head, which it makes before its turn and after its look at what runs, waits until the case lets it go, and the chain starts and is stored running meanwhile. The first such read alone is held, since the chain's start reads the head too.
+    const reading = heldGit(cleanups, made.base, `[ "$*" = "rev-parse --verify HEAD^{commit}" ] && mkdir '${join(made.base, "once")}' 2>/dev/null`);
     const sending = sent(c, a.id);
     await c.until(() => (reading.waiting() ? true : undefined));
     expect(await c.startChain(a.id)).toBe("done");

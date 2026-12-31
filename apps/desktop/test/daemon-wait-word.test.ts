@@ -8,7 +8,7 @@
 // Every stage runs on the fake adapter, so no case starts an agent or reaches
 // GitHub. What the word decides from values stands in `wait-word.test.ts`,
 // and a person's stop of the chain in `daemon-wait-stop.test.ts`.
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { START_WITHOUT_SUBJECT } from "../src/daemon/chain/record-names";
@@ -20,6 +20,7 @@ import { commitsIn, newest } from "./daemon-route-commit-cases";
 import { heldGit as heldAnswer } from "./daemon-run";
 import { GROUNDS, MERGED, PLAN, ROUTING, planNaming, waitOn, waiting } from "./daemon-wait-cases";
 import { branchOf, git } from "./repositories";
+import { REFUSED_COMMIT } from "./signing-program";
 import { until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -162,61 +163,62 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     refuseOnce(stood.worktree, START_WITHOUT_SUBJECT);
     const texts = () => [PLAN, ROUTING].map((path) => readFileSync(join(stood.worktree, path), "utf8"));
     const before = texts();
-    await refused(stood, () => stood.word([7, 8]), "The build was not started without that work, since the commit that records it failed: the hook refuses");
+    await refused(stood, () => stood.word([7, 8]), `The build was not started without that work, since the commit that records it failed: ${REFUSED_COMMIT}`);
     expect(texts()).toEqual(before);
     expect(await stood.word([7])).toMatchObject({ type: "done" });
     expect(newest(stood.worktree).subject).toBe(START_WITHOUT_SUBJECT);
   });
 
-  it("puts both files back where a hook changed their white space alone before it refused, staged or not, and gives git's reason alone (S6)", async () => {
+  it("puts both files back where the program that signs the commit changed their white space alone before it refused, and gives git's reason alone (S6)", async () => {
     const stood = await waiting(cleanups);
     const text = (path: string): string => readFileSync(join(stood.worktree, path), "utf8");
     const before = [text(PLAN), text(ROUTING)];
-    // The hook takes about 2 s in the slowed run, and the word's answer comes after it.
+    // The program takes about 2 s in the slowed run, and the word's answer comes after it.
     const slow = process.env.OWLERY_TEST_SLOW === "1" ? "sleep 2; " : "";
-    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}perl -0pi -e 's/without waiting for/without\\n  waiting for/' ${ROUTING}; printf '\\n\\n' >> ${PLAN}; git add -- ${PLAN} ${ROUTING}; grep -c '^  waiting for' ${ROUTING} >&2`);
-    expect(await stood.word([7])).toMatchObject({ type: "error", message: "The build was not started without that work, since the commit that records it failed: 1\nthe hook refuses" });
+    refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${slow}perl -0pi -e 's/without waiting for/without\\n  waiting for/' ${ROUTING}; printf '\\n\\n' >> ${PLAN}; grep -c '^  waiting for' ${ROUTING} >&2`);
+    expect(await stood.word([7])).toMatchObject({ type: "error", message: `The build was not started without that work, since the commit that records it failed: error: 1\n${REFUSED_COMMIT.slice("error: ".length)}` });
     expect([text(PLAN), text(ROUTING), status(stood.worktree)]).toEqual([...before, []]);
   });
 
   it("leaves a file that holds other words once the commit is refused, or that cannot be written back, byte for byte as it stands, and names it with the word's change and git's reason (S6)", async () => {
     const stood = await waiting(cleanups);
     const text = (path: string): string => readFileSync(join(stood.worktree, path), "utf8");
-    const hooks = git(stood.worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim();
+    const kept = join(stood.made.base, "left-by-the-program");
+    mkdirSync(kept);
     const frame = join(stood.worktree, PLAN, "..");
     cleanups.push(() => chmodSync(frame, 0o755));
     const [waits, routing] = [planNaming("#7 #8"), text(ROUTING)];
     const twin = (line: string): string => `${waits}\n~~~\nbuild-after: ${line}\n~~~\n`;
-    const wrote = (path: string): string => `printf 'The hook wrote this.\\n' >> ${path}`;
+    const wrote = (path: string): string => `printf 'The program wrote this.\\n' >> ${path}`;
     const holds: Record<string, string> = {
       [PLAN]: `in ${PLAN}, the line "build-after: #7", which read "build-after: #7 #8" before`,
       [ROUTING]: `in ${ROUTING}, the line that opens "Changed ${TODAY} by the person, in the work item's view: the build starts without waiting for #8."`,
     };
-    // What each row is, the plan and the routing the branch holds, what the hook does before it refuses, and the files left as the hook left them.
-    const rows: { is: string; plan: string; routing: string; hook: string; left: string[] }[] = [
-      { is: "both files with a line of the hook's", plan: waits, routing, hook: `${wrote(PLAN)}; ${wrote(ROUTING)}`, left: [PLAN, ROUTING] },
-      { is: "a plan that quotes the block's old line", plan: twin("#7 #8"), routing, hook: wrote(PLAN), left: [PLAN] },
-      { is: "a plan whose block the hook put back", plan: waits, routing, hook: `perl -pi -e 's/^build-after: #7$/build-after: #7 #8/' ${PLAN}; ${wrote(PLAN)}`, left: [PLAN] },
-      { is: "a plan that quotes the word's new line, whose block the hook changed", plan: twin("#7"), routing, hook: `perl -0pi -e 's/build-after: #7\\n/build-after: #12\\n/' ${PLAN}`, left: [PLAN] },
-      { is: "a routing with no grounds, where the word writes their heading too", plan: waits, routing: routing.replace(/\n## Why this way[\s\S]*$/u, ""), hook: wrote(ROUTING), left: [ROUTING] },
-      { is: "a plan whose folder takes no write", plan: waits, routing, hook: `chmod 555 '${frame}'`, left: [PLAN] },
-      { is: "files the hook put back itself", plan: waits, routing, hook: [PLAN, ROUTING].map((path) => `git show HEAD:${path} > ${path}`).join("; "), left: [] },
+    // What each row is, the plan and the routing the branch holds, what the program that signs the commit does before it refuses, and the files left as it left them.
+    const rows: { is: string; plan: string; routing: string; does: string; left: string[] }[] = [
+      { is: "both files with a line of the program's", plan: waits, routing, does: `${wrote(PLAN)}; ${wrote(ROUTING)}`, left: [PLAN, ROUTING] },
+      { is: "a plan that quotes the block's old line", plan: twin("#7 #8"), routing, does: wrote(PLAN), left: [PLAN] },
+      { is: "a plan whose block the program put back", plan: waits, routing, does: `perl -pi -e 's/^build-after: #7$/build-after: #7 #8/' ${PLAN}; ${wrote(PLAN)}`, left: [PLAN] },
+      { is: "a plan that quotes the word's new line, whose block the program changed", plan: twin("#7"), routing, does: `perl -0pi -e 's/build-after: #7\\n/build-after: #12\\n/' ${PLAN}`, left: [PLAN] },
+      { is: "a routing with no grounds, where the word writes their heading too", plan: waits, routing: routing.replace(/\n## Why this way[\s\S]*$/u, ""), does: wrote(ROUTING), left: [ROUTING] },
+      { is: "a plan whose folder takes no write", plan: waits, routing, does: `chmod 555 '${frame}'`, left: [PLAN] },
+      { is: "files the program put back itself", plan: waits, routing, does: [PLAN, ROUTING].map((path) => `git show HEAD:${path} > ${path}`).join("; "), left: [] },
     ];
     for (const row of rows) {
       write(stood.worktree, PLAN, row.plan);
       write(stood.worktree, ROUTING, row.routing);
       if (status(stood.worktree).length > 0) commitAll(stood.worktree, `docs: ${row.is}`);
-      refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${row.hook}; cp ${PLAN} "${hooks}/plan-left"; cp ${ROUTING} "${hooks}/routing-left"`);
+      refuseOnce(stood.worktree, START_WITHOUT_SUBJECT, `${row.does}; cp ${PLAN} "${kept}/plan-left"; cp ${ROUTING} "${kept}/routing-left"`);
       const answer = await stood.word([8]);
       chmodSync(frame, 0o755);
       const [them, files] = row.left.length === 1 ? ["it as it stands", "the file"] : ["them as they stand", "the files"];
       const message =
         row.left.length === 0
-          ? "The build was not started without that work, since the commit that records it failed: the hook refuses"
-          : `The build was not started without that work. ${row.left.join(" and ")} changed while the commit that records it ran, or could not be written back, so Owlery left ${them}. Owlery's own change can still stand there: ${row.left.map((path) => holds[path]).join("; ")}. Undo that change, or take ${files} back, before you commit. The commit failed: the hook refuses`;
+          ? `The build was not started without that work, since the commit that records it failed: ${REFUSED_COMMIT}`
+          : `The build was not started without that work. ${row.left.join(" and ")} changed while the commit that records it ran, or could not be written back, so Owlery left ${them}. Owlery's own change can still stand there: ${row.left.map((path) => holds[path]).join("; ")}. Undo that change, or take ${files} back, before you commit. The commit failed: ${REFUSED_COMMIT}`;
       expect(answer, row.is).toMatchObject({ type: "error", message });
-      const kept = (path: string, name: string, before: string): string => (row.left.includes(path) ? readFileSync(join(hooks, name), "utf8") : before);
-      expect([text(PLAN), text(ROUTING)], row.is).toEqual([kept(PLAN, "plan-left", row.plan), kept(ROUTING, "routing-left", row.routing)]);
+      const stays = (path: string, name: string, before: string): string => (row.left.includes(path) ? readFileSync(join(kept, name), "utf8") : before);
+      expect([text(PLAN), text(ROUTING)], row.is).toEqual([stays(PLAN, "plan-left", row.plan), stays(ROUTING, "routing-left", row.routing)]);
       git(stood.worktree, "checkout", "--quiet", "--", PLAN, ROUTING);
     }
     expect(stood.started).toEqual([]);
@@ -233,8 +235,8 @@ describe("a person's word that a build starts without work it waits for (#1248)"
 
   it("starts the chain at the next daemon's start where the daemon ended after the commit and before it read the wait again (S8)", async () => {
     const stood = await waiting(cleanups);
-    // The hold's read of the plan at the word's commit is held, so the daemon closes with the wait unread.
-    const held = heldGit(cleanups, stood.made.base, `case "$*" in *" ${head(stood.worktree)}:${PLAN}") false;; "show "*":${PLAN}") true;; *) false;; esac`);
+    // The list of the records at the word's commit is held, which the hold's read of the plan asks, so the daemon closes with the wait unread.
+    const held = heldGit(cleanups, stood.made.base, `case "$*" in "ls-tree -r -t -z ${head(stood.worktree)} "*) false;; "ls-tree -r -t -z "*) true;; *) false;; esac`);
     expect(await stood.word([7, 8])).toMatchObject({ type: "done" });
     await until(() => (held.waiting() ? true : undefined), "the read of the wait after the word's commit, held");
     const closing = stood.close();

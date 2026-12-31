@@ -8,14 +8,15 @@ import { posix } from "node:path";
 import type { RoleStage } from "../../shared/protocol-roles";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
-import { ISSUE_FILE } from "../issue-record";
+import { ISSUE_FILE, fenced } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { type MemoUnread, memoUnreadLines } from "../memo-unread";
-import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
+import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY, defaultGateInput } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { addedSentencesLine } from "./added-sentences";
-import { closesForm } from "./answer-forms";
+import { changedFactsLine } from "./changed-facts";
+import { REVERSAL_FORM, closesForm } from "./answer-forms";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
@@ -291,7 +292,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * checker reads a project, naming no command, then that the pass hands back
  * one `closes:` block for each finding it answers in its final message, in
  * the form `answer-forms.ts#closesForm` shows, and edits no line of the round record, which
- * Owlery writes and commits, then each path no commit
+ * Owlery writes and commits, then, where the person reversed a decision, that it
+ * hands back one `reversal:` block for each, in the form
+ * `answer-forms.ts#REVERSAL_FORM` shows, and what each verdict of it says
+ * (`reversalLines`), then each path no commit
  * holds (`drafts`), which a fix pass the daemon's end cut or the person may
  * have left (`draftLines`), where one stands, then
  * the read of the sentences the pass adds about the code
@@ -320,7 +324,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(returning.length === 0 ? [] : [`- The open findings at a chain's second finding, each joined by its \`reopens:\` or \`recurs:\` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open \`must\` is then settled and each open \`should\` is put off to the person, and in a pane the chain stops for the person's word.`, ...returning.map(({ finding, findings }) => `  - finding ${String(finding)}, after \`${findings.at(-2) ?? ""}\``)]),
     ...toFixLines("The weighing of the round's open `should` findings", given.weighed ?? null, given.open),
     ...toFixLines("The orchestrator's settlement", given.settled ?? null, given.open),
-    ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
+    ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed. For each, do what the person says, and say in your answer what became of it:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
     ...(given.rewritten === true ? ["- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer."] : []),
@@ -331,6 +335,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...closesForm("finding"),
     "",
     `Edit no line of the round record and commit none of it: Owlery places the lines of each block below its \`closes:\` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its \`screenshots/\` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.`,
+    ...reversalLines(given.reversals),
     "",
     ...(given.drafts.length === 0 ? [] : [...draftLines(given.drafts), ""]),
     addedSentencesLine(null),
@@ -338,6 +343,19 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
+}
+
+/** The lines of a fix pass's prompt that ask for one `reversal:` block for each decision the person reversed, with its form and what each verdict says, and none where the pass got no reversal. */
+function reversalLines(reversals: readonly Reversal[]): string[] {
+  if (reversals.length === 0) return [];
+  return [
+    "",
+    `Hand back as well, in the same message, one \`reversal:\` block for ${reversals.length === 1 ? "the decision" : "each of the decisions"} the person reversed, in this form:`,
+    "",
+    ...REVERSAL_FORM,
+    "",
+    "Write `applied <commit>` only where the tree now holds all the person asked for, with the commit that holds it: one of this pass, or an earlier one of the branch where the tree held it already. Write `returned` where you did not carry it out, or carried out a part of it, and say on the `answer:` line what the tree holds, what is missing and why. Owlery writes what you say into the record of decisions, and a returned one goes back to the person. So does one you name in no block, unless you ask a question on the record's first pass: the next pass then gets it again. Owlery refuses the pass where a block names a decision that is not listed above, where two name one, and where one names a commit the branch does not hold.",
+  ];
 }
 
 /** The lines of a fix pass's list that name each finding of `open` a judgment left to fix, with its grounds, under the judgment's name and decision, and none where no judgment is given or it left none of them to fix. */
@@ -685,7 +703,7 @@ export function reframePrompt(given: { round: number; worktree: string; director
   return { shown, diff: "" };
 }
 
-/** How many changed paths of one heavy command's input, and how many test files of the listing, a crafter's prompt names before it counts the rest (`heavyRunsLines`). */
+/** How many changed paths of one heavy command's input, and how many of those the listing of the test files is run over, a crafter's prompt names before it counts the rest (`heavyRunsLines`). */
 export const HEAVY_RUNS_NAMED = 20;
 
 /**
@@ -699,10 +717,10 @@ export const HEAVY_RUNS_NAMED = 20;
  * that commit, why its own entry was not taken, in which case its input is
  * every path outside the work item's directory, and the files the head
  * holds in the folder of the work item's directory named as the command;
- * the sentences of the entries no command takes; and the test files the
- * command of `Tests reading paths` lists for the paths changed outside the
- * work item's directory since that commit, null where no such key stands;
- * and the command of `Fast checks`, or why its value is not taken, null
+ * the sentences of the entries no command takes; the command of `Tests
+ * reading paths`, which the session runs, with the paths changed outside the
+ * work item's directory since that commit, or why its value is not taken,
+ * null where no such key stands; and the command of `Fast checks`, or why its value is not taken, null
  * where no such key stands.
  */
 export interface HeavyRuns {
@@ -710,7 +728,7 @@ export interface HeavyRuns {
   since: { commit: string; stage: { phase: number } | { round: number } | { batch: number } | { failure: number } | null };
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
-  tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+  tests: { command: string; changed: readonly string[] } | { unread: string } | null;
   fast: { command: string } | { unread: string } | null;
 }
 
@@ -718,6 +736,20 @@ export interface HeavyRuns {
 function namedCut(items: readonly string[]): string {
   const named = items.slice(0, HEAVY_RUNS_NAMED).map((item) => `\`${item}\``).join(", ");
   return items.length > HEAVY_RUNS_NAMED ? `${named}, and ${String(items.length - HEAVY_RUNS_NAMED)} more` : named;
+}
+
+/**
+ * The line that runs `command`, a line for a shell, at the worktree's top
+ * over every path changed outside the work item's directory between
+ * `since.commit` and the head at the time it is run, each path one word after
+ * the command whatever characters it holds, and writes what the command
+ * prints to a file of the scratch directory. The paths go through a file and
+ * not through a pipe, whose exit code would leave out a `git` that failed and
+ * so read as a listing that names no file. A moved file is given by both of
+ * its paths, as `commit-reads.ts#pathsBetween` reads one.
+ */
+export function listingLine(command: string, { directory, since }: Pick<HeavyRuns, "directory" | "since">): string {
+  return `git diff --no-renames --name-only -z ${since.commit} HEAD -- ${defaultGateInput(directory).map(shellQuote).join(" ")} > "<scratch>/changed-paths" && xargs -0 sh -c ${shellQuote(`${command} "$@"`)} sh < "<scratch>/changed-paths" > "<scratch>/test-files.txt"; echo $?`;
 }
 
 /**
@@ -731,13 +763,12 @@ function namedCut(items: readonly string[]): string {
  * which spares a command whose files the work item commits where a merge
  * of the base alone changed its input and the work item commits none.
  * Where `Check inputs` names no heavy command's input, one line says so in
- * their place. Then a paragraph on the test files that read the paths
- * changed outside the work item's directory since then, as the command of
- * `Tests reading paths` listed them, or why none are listed: no such key, a
- * value that does not read, no such path, or the command's failure; and
- * that the crafter lists the paths its own change touches with that
- * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
- * are. Last, a line on the command of `Fast checks`: the command, to run
+ * their place. Then a paragraph on the command of `Tests reading paths`,
+ * which the session runs and Owlery does not: the command, the paths changed
+ * outside the work item's directory since then, and the line that runs it
+ * (`listingLine`), or that the repository names none, or why the key's value
+ * is not taken. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more
+ * there are. Last, a line on the command of `Fast checks`: the command, to run
  * once over the tree before the hand-back, or that the repository names
  * none, or why the key's value is not taken.
  */
@@ -760,14 +791,16 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     const kept = files.length === 0 ? `The work item commits no file of it in \`${posix.join(given.directory, name)}/\`.` : `The work item commits ${namedCut(files)} of it.`;
     return `- \`${name}\` (\`${command}\`), whose input is ${reads}: ${moved} ${kept}`;
   });
-  const own = (command: string): string => `List the paths your own change touches with ${command} before you hand back.`;
   const { tests } = given;
-  let listing: string;
-  if (tests === null) listing = `No command lists the test files that read given paths: \`${TESTS_READING_KEY}\` of \`${config}\` names none.`;
-  else if ("unread" in tests) listing = `In \`${config}\`, ${tests.unread}, so this prompt lists no test file.`;
-  else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
-  else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
-  else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  let listing: string[];
+  if (tests === null) listing = [`No command lists the test files that read given paths: \`${TESTS_READING_KEY}\` of \`${config}\` names none.`];
+  else if ("unread" in tests) listing = [`In \`${config}\`, ${tests.unread}, so this prompt names no command that lists the test files that read given paths.`];
+  else
+    listing = [
+      `Owlery has not listed the test files that read what changed: \`${tests.command}\`, the command \`${TESTS_READING_KEY}\` of \`${config}\` names, lists them, and you run it. Since then and before this stage, ${tests.changed.length === 0 ? "no path outside the work item's directory changed" : `these paths outside the work item's directory changed: ${namedCut(tests.changed)}`}. Once your last commit stands, and before you hand back, run this line at the worktree's top, with \`<scratch>\` as your scratch directory. It gives the command each path changed outside that directory since then, your own change among them. Run the test files it lists, and act where it fails, as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`,
+      "",
+      fenced(listingLine(tests.command, given), "sh").trimEnd(),
+    ];
   const { fast } = given;
   let checks: string;
   if (fast === null) checks = `\`${config}\` names no command under \`${FAST_CHECKS_KEY}\`.`;
@@ -779,7 +812,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     ...given.unread.map((sentence) => `- ${sentence}.`),
     ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
-    listing,
+    ...listing,
     "",
     checks,
     "",
@@ -816,12 +849,15 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * worktree's is from the top of the worktree the prompt names
  * (`openingLine`). Above the heavy runs it names the read of the sentences
  * the phase's commits add about the code, from the commit the phase starts
- * after (`added-sentences.ts#addedSentencesLine`). The stage is given no diff, and no place for its
+ * after (`added-sentences.ts#addedSentencesLine`), and above that, for the
+ * plan's last phase alone, the search of the tree for each fact the work
+ * item's commits changed, from the commit its branch and the base went apart
+ * at (`fork`, `changed-facts.ts#changedFactsLine`). The stage is given no diff, and no place for its
  * commands: the daemon appends the scratch folder it makes when the session
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; fork: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; ruled?: readonly { asks: string; ruling: string }[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -848,6 +884,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
       ? ["The worktree holds no path an earlier stage of this phase left."]
       : draftLines(given.drafts)),
     "",
+    ...(given.last ? [changedFactsLine(given.fork), ""] : []),
     addedSentencesLine(given.from),
     "",
     ...heavyRunsLines(given.runs),

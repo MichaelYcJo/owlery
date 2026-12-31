@@ -10,6 +10,8 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hookEnvironment } from "./git-hooks";
+import { begins, readsEnded } from "./under-way";
 
 /** How many snapshots this process has begun, which names each one's index file apart from another under way. */
 let begun = 0;
@@ -34,15 +36,21 @@ const ABORTED = "The operation was aborted";
  * them: SIGTERM, then SIGKILL `SNAPSHOT_END_GRACE_MS` later to whatever of
  * the group is left. It throws once git's pipes close, or at that SIGKILL
  * where git has exited and only a process outside its group holds a pipe.
+ * The daemon's close ends the group the same way, and after it no git of a
+ * snapshot starts (`under-way.ts#endReads`), since nothing keeps a turn past
+ * the daemon's end.
  */
-function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
+async function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
+  const env = await hookEnvironment(cwd, index === undefined ? undefined : { ...process.env, GIT_INDEX_FILE: index }, { ended }).catch((error: unknown) => {
+    throw ended.aborted || readsEnded() ? new Error(ABORTED) : error;
+  });
   return new Promise((resolve, reject) => {
-    if (ended.aborted) {
+    if (ended.aborted || readsEnded()) {
       reject(new Error(ABORTED));
       return;
     }
     // `execFile` hands `spawn` no `detached`, so git is spawned here to lead a group the abort can signal whole.
-    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(index === undefined ? {} : { env: { ...process.env, GIT_INDEX_FILE: index } }) });
+    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env });
     let stdout = "";
     let stderr = "";
     let code: number | null = null;
@@ -51,6 +59,7 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
     let exited = false;
     let killed = false;
     let settled = false;
+    let ending = false;
     child.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));
     child.stderr.setEncoding("utf8").on("data", (text: string) => (stderr += text));
     const signal = (name: NodeJS.Signals): void => {
@@ -65,13 +74,16 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
     const settle = (error?: string): void => {
       if (settled) return;
       settled = true;
+      over();
       ended.removeEventListener("abort", end);
-      if (ended.aborted) reject(new Error(ABORTED));
+      if (ending) reject(new Error(ABORTED));
       else if (error !== undefined) reject(new Error(error));
       else if (code === 0) resolve(stdout);
       else reject(new Error(stderr.trim() || `git ${args[0] ?? ""} ended with ${String(code ?? by)}`));
     };
     function end(): void {
+      if (ending) return;
+      ending = true;
       signal("SIGTERM");
       // The SIGKILL comes at its time even where git's pipes closed first, for a process of the group that outlived SIGTERM and holds none of them.
       setTimeout(() => {
@@ -81,6 +93,7 @@ function run(cwd: string, args: string[], ended: AbortSignal, index?: string): P
       }, SNAPSHOT_END_GRACE_MS);
     }
     ended.addEventListener("abort", end, { once: true });
+    const over = begins({ name: `git ${args[0] ?? ""}`, deletes: () => false, end, kill: () => signal("SIGKILL") });
     child.on("error", (error) => settle(error.message));
     // A settle at `exit` comes only after the abort, which refuses with the abort's words, so only `close` reads the signal.
     child.on("exit", (exitCode) => {

@@ -9,8 +9,8 @@
 // `rawInput`, a held press (`apps/desktop/test/built-app-held-press.ts`)
 // waits as a click waits and sends its release when the case asks, and a wait
 // for a state that names no bound waits `STATE_MS`.
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { atRestAfterFailure, BuiltApp, START_STOP_MS, STOP_MS } from "./built-app";
 import { pause, STATE_MS } from "./waits";
 import { KEYS, NOT_INPUT_SAYS, REFUSED_SAYS } from "./built-app-presses";
 
@@ -27,10 +27,11 @@ describe("the presses of the built app's harness", () => {
   let app: BuiltApp | undefined;
   beforeAll(async () => {
     app = await BuiltApp.start({});
-  }, 60_000);
+  }, START_STOP_MS);
   afterAll(async () => {
     await app?.stop();
   }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
 
   /**
    * Lays `html` on a stage that covers the window above everything the app

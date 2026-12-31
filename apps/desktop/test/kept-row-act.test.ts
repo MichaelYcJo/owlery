@@ -13,6 +13,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, write
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROW_MOVED_SAYS, checkRowCarry, endKeptRow, readRowDraft, writeRowCarried } from "../src/daemon/kept-row-act";
+import { withCarried } from "../src/daemon/decision-record-text";
 import { NO_ANSWER_SAYS, ROW_DIFFERS_SAYS, ROW_GONE_SAYS } from "../src/daemon/kept-row-ends";
 import { NO_IDENTITY_SAYS, editedSays } from "../src/daemon/record-in-checkout";
 import { NO_BRANCH_SAYS, SETTLE_CHANGED_SAYS, planSettle, settleRecords } from "../src/daemon/settle-removal";
@@ -21,6 +22,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import type { CarriedRow, EndedRow } from "../src/shared/protocol-settle";
 import { planOf } from "./part-records";
 import { git, runs, temporaryRepository } from "./repositories";
+import { ENDED, RETURNED, RETURNED_ROW } from "./returned-record";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -124,6 +126,24 @@ describe("the mark of a step taken from the row that keeps its directory", () =>
     expect([last.removes, last.keeps, existsSync(join(repo, TWO))]).toEqual([[TWO, ONE], [], true]);
     await settleRecords(repo, last.stamp);
     expect([existsSync(join(repo, TWO)), existsSync(join(repo, ONE)), status(repo)]).toEqual([false, false, "A  other.txt\n"]);
+  });
+
+  it("ends the row of a decision whose reversal the fix pass did not carry out, whose step it marks, with the decision as it stood, and is refused where the row or the step is gone, the decision carried among it (#2048 S9, S10)", async () => {
+    const { repo, press } = await repository();
+    const directory = `${T}/6-r`;
+    write(repo, pathOf(directory), RETURNED);
+    commitAll(repo, "docs: a pass's word");
+    const plan = await planSettle(repo);
+    expect(plan.keeps.find((kept) => kept.directory === directory)?.rows).toEqual([{ line: 1, ...RETURNED_ROW }]);
+    const row = RETURNED_ROW.ends.row as EndedRow;
+    await endKeptRow(repo, { ...press, directory, commit: plan.commit, row });
+    expect(read(repo, directory)).toBe(ENDED);
+    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: record at a settle that the person took step 2");
+    expect((await planSettle(repo)).removes).toEqual([directory]);
+    await expect(endKeptRow(repo, { ...press, directory, commit: head(repo), row })).rejects.toThrow(ROW_GONE_SAYS);
+    write(repo, pathOf(directory), withCarried(RETURNED, 1, "#12"));
+    commitAll(repo, "docs: carried");
+    await expect(endKeptRow(repo, { ...press, directory, commit: head(repo), row })).rejects.toThrow(ROW_GONE_SAYS);
   });
 
   it("leaves the record of the work item's own worktree, whose branch stands checked out there, as it is", async () => {

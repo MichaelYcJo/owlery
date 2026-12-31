@@ -94,7 +94,7 @@ afterEach(() => {
   removes.splice(0).reverse().forEach((remove) => remove());
 });
 
-const kept = (text: string): KeptCommit => ({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: "d", head: "h", texts: [], paths: [], cell: null, blocks: addedBlocks("", text), applied: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: null, then: { asks: null, stops: null } }) as unknown as KeptCommit;
+const kept = (text: string): KeptCommit => ({ stage: { kind: "build", round: 1, startedAt: 5, refusals: 0 }, directory: "d", head: "h", texts: [], paths: [], cell: null, blocks: addedBlocks("", text), reversals: [], subject: "chore: record phase 1 of the build", trailers: ["A: b"], refused: null, then: { asks: null, stops: null } }) as unknown as KeptCommit;
 
 /** The subject over one work item whose chain's newest stage failed, with a folder in its worktree's place; the act and the writes of a word note their calls, and the act answers `state.told`. */
 function on(item: { pullRequest?: { state: string } | null; archivedAt?: number | null } = {}) {
@@ -105,7 +105,7 @@ function on(item: { pullRequest?: { state: string } | null; archivedAt?: number 
   const held = { repository: { id: 1, folder: join(base, "repository") }, item: { id: 1, createdAt: 1, worktree, branch: "work", archivedAt: null, pullRequest: null, chain: { stages: [{ kind: "build", round: 1, state: "failed", failure: "The commit was refused.", startedAt: 5, endedAt: 6, refusals: 0 }] }, ...item } } as unknown as Held;
   const items = [held];
   const store = { workItem: (id: number) => items.find((each) => each.item.id === id), workItems: () => items };
-  const cut = new CutStageFilesSubject({ runDir: base }, { store, isClosed: () => state.closed } as unknown as CutStageFilesUses);
+  const cut = new CutStageFilesSubject({ runDir: base }, { store, isClosed: () => state.closed, sessions: { owes: () => false } } as unknown as CutStageFilesUses);
   const state = { told: null as unknown, tries: [] as string[], words: [] as [number, string][], texts: new Map<number, string>(), refuses: false, sent: 0, closed: false };
   const branches = new Map([[1, { head: "a" }]]);
   const uses: UnruledQuestionsUses = {

@@ -1,12 +1,12 @@
 // layer: daemon
 // A judgment of the route the orchestrator made and no commit holds, because
-// the daemon ended before its commit or a git hook refused it (#1941): the
+// the daemon ended before its commit or a signing program refused it (#1941): the
 // chain's next run commits it as it stands and asks nothing again, and over
 // a person's edit of the routing it stops before it starts a session. In a
 // pane, the chain command's `owed` names such a judgment, its `route`
 // commits it with no file, and `owed` refuses over a person's edit. One case
-// ends a daemon in a process of its own with `SIGKILL` while a hook holds
-// the commit (`cut-daemon-run.ts`). The others that cut one have the hook
+// ends a daemon in a process of its own with `SIGKILL` while a signing program holds
+// the commit (`cut-daemon-run.ts`). The others that cut one have the signing program
 // copy the daemon's store at the commit and refuse it, close the daemon and
 // put that store back, which with the files the refusal leaves is what such
 // an end leaves. Which text is Owlery's stands in `route-left.test.ts`, and
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUTE_SUBJECT } from "../src/daemon/chain/record-names";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
-import { routingText } from "../src/daemon/chain/routing";
+import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { PARKED_SAYS, reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { issueRecordText } from "../src/daemon/issue-record";
@@ -69,7 +69,7 @@ async function left(route: Route, before: (worktree: string) => void = () => und
 }
 type Left = Awaited<ReturnType<typeof left>>;
 
-/** Runs the chain to the judgment's commit, which a hook refuses, and leaves the worktree and the run folder as an end of the daemon there leaves them; it gives the routing left. */
+/** Runs the chain to the judgment's commit, which a signing program refuses, and leaves the worktree and the run folder as an end of the daemon there leaves them; it gives the routing left. */
 async function cut(stood: Left): Promise<string> {
   const [store, kept] = [join(stood.runDir, "repositories.json"), join(stood.made.base, "kept.json")];
   refuseOnce(stood.worktree, ROUTE_SUBJECT, `cp '${store}' '${kept}'`);
@@ -104,7 +104,7 @@ describe("a judgment of the route the daemon's end cut before its commit", () =>
     expect([again.orchestrators(), judgments(bare.worktree), atHead(bare.worktree, ROUTING), status(bare.worktree)]).toEqual([0, 1, unbuilt, []]);
   });
 
-  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a git hook held the commit (S2)", async () => {
+  it("is committed once by the next daemon where the first one's process was ended with SIGKILL while a signing program held the commit (S2)", async () => {
     const stood = await left("direct");
     await stood.d.close();
     await killedAt(cleanups, stood, { worktree: stood.worktree, subject: ROUTE_SUBJECT, roles: "judges" });
@@ -131,12 +131,47 @@ describe("a judgment of the route the daemon's end cut before its commit", () =>
   });
 });
 
-describe("a judgment of the route whose commit a hook refused", () => {
+/** A judgment of the route as Owlery itself writes one over the routing given, which the orchestrator did not make. */
+const forged = (text: string): string => judgedRoutingText(text, { route: "whole", grounds: "Another's.", look: null }, null, TODAY);
+const OVER = `${ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`;
+
+describe("a judgment of the route written into the routing by somebody else, in the very form Owlery writes one", () => {
+  it("stops the chain before a session of the orchestrator starts, and is neither committed nor written over (#2037 S17)", async () => {
+    const { c, worktree, id, routed, orchestrators } = await left("direct");
+    const text = forged(routingOf(worktree));
+    write(worktree, ROUTING, text);
+    expect(await c.startChain(id)).toBe("done");
+    expect((await c.chain(id, "stopped")).says).toContain(OVER);
+    expect([orchestrators(), head(worktree), routingOf(worktree)]).toEqual([0, routed, text]);
+  });
+
+  it("stops the chain of the next daemon where it stands in place of the one whose commit a signing program refused, which that daemon commits once it stands there again (#2037 S17)", async () => {
+    const stood = await left("direct");
+    refuseOnce(stood.worktree, ROUTE_SUBJECT);
+    expect(await stood.c.startChain(stood.id)).toBe("done");
+    expect((await stood.c.chain(stood.id, "stopped")).says).toContain("error: the signer refuses");
+    await stood.d.close();
+    const routing = routingOf(stood.worktree);
+    const text = forged(atHead(stood.worktree, ROUTING));
+    write(stood.worktree, ROUTING, text);
+    const { c, orchestrators } = await stood.next();
+    expect(await c.startChain(stood.id)).toBe("done");
+    await c.until(() => (c.workItem(stood.id)?.chain?.says.includes(OVER) === true ? true : undefined));
+    expect([orchestrators(), head(stood.worktree), routingOf(stood.worktree)]).toEqual([0, stood.routed, text]);
+    write(stood.worktree, ROUTING, routing);
+    c.messages.length = 0;
+    expect(await c.startChain(stood.id)).toBe("done");
+    expect((await c.chain(stood.id, "rested")).says).toBe(reviewedSays(0));
+    expect([orchestrators(), judgments(stood.worktree), atHead(stood.worktree, ROUTING), status(stood.worktree)]).toEqual([0, 1, routing, []]);
+  });
+});
+
+describe("a judgment of the route whose commit a signing program refused", () => {
   it("stops the chain with git's reason, and a person's start then commits it and starts no session of the orchestrator (S3)", async () => {
     const { c, worktree, id, orchestrators } = await left("direct");
     refuseOnce(worktree, ROUTE_SUBJECT);
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).says).toContain(`${ROUTING} was written and not committed: the hook refuses`);
+    expect((await c.chain(id, "stopped")).says).toContain(`${ROUTING} was written and not committed: error: the signer refuses`);
     const routing = routingOf(worktree);
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
@@ -150,15 +185,15 @@ describe("a judgment of the route left in the worktree, while another act holds 
     const { c, worktree, id, routed, orchestrators, made } = await left("direct", undefined, 41);
     refuseOnce(worktree, ROUTE_SUBJECT);
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
-    // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of the issue's record, the last before the commit asks for the turn.
-    const reading = heldGit(cleanups, made.base, 'case "$*" in "show "*issue.md) true ;; *) false ;; esac');
+    expect((await c.chain(id, "stopped")).says).toContain("error: the signer refuses");
+    // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of where the worktree's git directory stands, which holds the judgment left there, the last it asks git for before the commit asks for the turn.
+    const reading = heldGit(cleanups, made.base, '[ "$*" = "rev-parse --path-format=absolute --git-dir" ]');
     const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
     standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
     cleanups.push(() => writeFileSync(released, ""));
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
-    await until(() => reading.waiting() || undefined, "the chain's read of the issue's record");
+    await until(() => reading.waiting() || undefined, "the chain's read of the judgment left in the worktree");
     c.send({ type: "pushWorkItem", requestId: 90, workItemId: id });
     await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
     reading.release();
@@ -186,12 +221,12 @@ describe("a person's edit of the routing no commit holds, where the chain owes t
     };
     const edits = (text: string): string => text.replace("| Merge | the person |", "| Merge | Owlery |");
     await stopped(edits(atHead(worktree, ROUTING)), 0);
-    // Taken back, the chain asks the orchestrator, whose commit a hook refuses.
+    // Taken back, the chain asks the orchestrator, whose commit a signing program refuses.
     git(worktree, "checkout", "--quiet", "--", ROUTING);
     refuseOnce(worktree, ROUTE_SUBJECT);
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "stopped")).says).toContain("the hook refuses");
+    expect((await c.chain(id, "stopped")).says).toContain("error: the signer refuses");
     const byHand = edits(routingOf(worktree));
     await stopped(byHand, 1);
     git(worktree, "commit", "--quiet", "-m", "chore: let Owlery merge", "--", ROUTING);
@@ -214,19 +249,19 @@ describe("a judgment of the route in a pane, where the worktree's routing holds 
     const routing = join(on.repo, PANE_ROUTING);
     const prompts = join(on.runDir, "chain");
     const answered = (route: string): string => on.answer(`${route}.md`, `\`\`\`aicd\nroute: ${route}\ngrounds: One file's greeting changes.\n\`\`\`\n`);
-    /** Hands `route` the judgment `inspection`, whose commit a hook refuses, removes the prompts and gives the routing left. */
+    /** Hands `route` the judgment `inspection`, whose commit a signing program refuses, removes the prompts and gives the routing left. */
     const refused = async (): Promise<string> => {
       const before = head(on.repo);
       refuseOnce(on.repo, ROUTE_SUBJECT);
       const end = await on.run(["route", answered("inspection")]);
-      expect([end.code, end.err.includes("the hook refuses"), head(on.repo)]).toEqual([1, true, before]);
+      expect([end.code, end.err.includes("error: the signer refuses"), head(on.repo)]).toEqual([1, true, before]);
       rmSync(prompts, { recursive: true, force: true });
       return readFileSync(routing, "utf8");
     };
     return { ...on, routing, prompts, answered, refused };
   };
 
-  it("is named by `owed` with no prompt once a hook refused its commit, and `route` commits it as it stands with no file, or in place of a file it says was not used; with none left, `route` with no file is refused (S8)", async () => {
+  it("is named by `owed` with no prompt once a signing program refused its commit, and `route` commits it as it stands with no file, or in place of a file it says was not used; with none left, `route` with no file is refused (S8)", async () => {
     const on = await pane();
     expect(await on.run(["route"])).toEqual({ code: 1, out: "", err: `\`route\` takes the file that holds the role's answer.\n${USAGE}` });
     const routing = await on.refused();
@@ -240,6 +275,17 @@ describe("a judgment of the route in a pane, where the worktree's routing holds 
     const kept = await handed.refused();
     expect(await handed.said(["route", handed.answered("whole")])).toEqual({ recorded: "route", route: "inspection", commit: head(handed.repo), says: `${ANSWER_NOT_USED_SAYS} ${routeJudgedSays("inspection", true, false)}`, left: [] });
     expect([atHead(handed.repo, PANE_ROUTING), judgments(handed.repo), status(handed.repo)]).toEqual([kept, 1, []]);
+  });
+
+  it("is somebody else's where the orchestrator did not make it: `owed` and `route` refuse with that sentence and leave the file (#2037 S17)", async () => {
+    const on = await pane();
+    const text = forged(readFileSync(on.routing, "utf8"));
+    writeFileSync(on.routing, text);
+    const before = head(on.repo);
+    for (const call of [["owed"], ["route"], ["route", on.answered("inspection")]]) {
+      expect(await on.run(call), call.join(" ")).toMatchObject({ code: 1, out: "", err: expect.stringContaining(`${PANE_ROUTING} holds a change no commit holds, so the orchestrator's judgment is not written over it`) as string });
+    }
+    expect([head(on.repo), readFileSync(on.routing, "utf8")]).toEqual([before, text]);
   });
 
   it("is a person's where they edited it or the routing alone: `owed` refuses with the sentence the daemon's chain stops with, writes no prompt and leaves the edit, and hands the prompt once the edit is taken back (S14)", async () => {

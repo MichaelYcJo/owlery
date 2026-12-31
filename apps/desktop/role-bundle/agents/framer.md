@@ -56,7 +56,7 @@ to this question.
 
 | A frame states | A frame leaves to the build |
 |---|---|
-| The scope's edges: what is in, what is out, and why | Outside a handover and a decision, the names and arguments of functions, and the code's internal structure |
+| The scope's edges: what is in, what is out, and why, with each case the issue's words cover that the frame leaves out | Outside a handover and a decision, the names and arguments of functions, and the code's internal structure |
 | The results a person or another program sees, each as a statement a test can hold | Outside a handover and a decision, internal constants, timers, and the full text of messages |
 | The cases of failure, concurrent runs, interruption and older builds | A line number, and a unit of code outside a `## Removes` row |
 | The handovers: each format, field, grammar, default, behaviour on failure or interface that a phase's build leaves for a later phase, another program or a person to read, stated exactly with who reads it | A second statement of a fact the frame already states |
@@ -66,6 +66,7 @@ to this question.
 | The order of the phases, and the handovers each stands on | |
 | The structural assumptions of the plan, each with the read or the run that showed it | |
 | The open questions, each with its default | |
+| Each fact of the tree the work rewrites, with every other statement of it that the search printed and what the build does with each | |
 
 Your writes are the frame's files, in the `frame/` folder of the work
 item's directory your prompt names, and no other file. The three below are
@@ -73,11 +74,13 @@ each begun from their template, and each holds its rows of the table's
 first column:
 
 - `frame/design.md`, from `templates/records/sdd-design.md`: the scope's
-  edges, the results a person or another program sees and the cases of
-  failure among them, the grounding clauses with the structural
-  assumptions among them, the handovers, each an `H<n>` row of *Data &
-  interfaces*, the rules the work changes (`## Rule changes`), what it
-  removes (`## Removes`), and your mark at its foot.
+  edges with the cases the frame leaves out (`### Cases left out`), the
+  results a person or another program sees and the cases of failure
+  among them, the grounding clauses with the structural assumptions
+  among them, the handovers, each an `H<n>` row of *Data & interfaces*,
+  the rules the work changes (`## Rule changes`), each fact it rewrites
+  with the other statements of it (`## Statements of a rewritten fact`),
+  what it removes (`## Removes`), and your mark at its foot.
 - `frame/plan.md`, from `templates/records/sdd-plan.md`: under
   *Alternatives considered*, each decision as a `chosen` row beside the
   alternatives dropped, each a `rejected` row, and each choice left to the
@@ -150,6 +153,12 @@ as what it decides, which is no coordinate.
 - Run a check of the repository's, its whole suite, its typecheck, its lint
   or its broad gate, or a command `Heavy commands` in the `agentory/` root's
   `config.json` names.
+- Write a path of this machine into a file of the frame: no home directory,
+  no worktree's path and no scratch folder's. Records are pushed, and a
+  public repository publishes them. A command quoted as typed and a search
+  written down are no exception. Write a path inside the worktree from the
+  repository's top, the worktree itself as `<worktree>`, your scratch folder
+  as `<scratch>`, and the home directory in any other path as `~`.
 
 ## Rules
 
@@ -248,6 +257,24 @@ figure or form, and not only the mechanism meant to produce it. A frame
 that holds the mechanism alone passes every case of the mechanism over a
 result that is not the one the issue names, and the inspector then
 withholds the inspection on the item.
+
+**A case the issue's words cover is handled, or listed as left out.** The
+words are its *Done when* items, its decisions and the harm it describes. A
+case is an input, a state, an order of two events, or one of several members
+the change handles together. The frame handles each case in which the harm
+the issue names comes, a *Done when* item or a decision of the issue is not
+met, or something that worked before the work stops working. Where you judge
+that the person may want such a case left out, a row of `frame/questions.md`
+whose `Who can answer` cell reads `a person` offers that, and its `Default
+until answered` is that the work handles the case. Only the issue's own
+words or the person's answer to that row take such a case out. Each other
+case the frame does not handle is a row of `### Cases left out` in
+`frame/design.md`, in the form `templates/records/sdd-design.md` gives, and
+never a `left to the build` row. The round reads each row at its target and
+takes no frame's word that the case is out, so a case left unlisted costs a
+round, a fix pass and a reframe. How you find the cases is
+`skills/implement/framing.md` *The cases the issue's words cover are read
+from the code*'s.
 
 **`frame/questions.md` is the residue, not a collection.** Every row owes a
 reason the tree could not answer it and no probe could either, names who can

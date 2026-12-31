@@ -14,6 +14,7 @@ import WebSocket from "ws";
 import type { RoleStart } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
+import { CONFIG_OF_HOOKS } from "../src/daemon/git-hooks";
 import { shellQuote } from "../src/daemon/hooks";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -153,8 +154,10 @@ export async function approveSetup(c: Awaited<ReturnType<typeof client>>, comman
  * Puts a `git` before the real one on the path the daemon runs git from: it
  * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
  * the runs of the command, whatever options of git's own stand before its
- * name, and `noted` gives each run's arguments, joined by spaces. The cases' own git goes through it too, until
- * `stop`.
+ * name, and `noted` gives each run's arguments, joined by spaces. Neither
+ * holds the reading of the hooks' names that `git-hooks.ts` makes beside a
+ * git, whose count `git-hooks.test.ts` holds. The cases' own git goes through
+ * it too, until `stop`.
  */
 export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
   const bin = join(base, "bin");
@@ -167,7 +170,7 @@ export function watchedGit(base: string, seconds = 0): { calls: (command: string
     process.env.PATH = path;
   };
   cleanups.push(stop);
-  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []);
+  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "" && line !== CONFIG_OF_HOOKS.join(" ")) : []);
   return {
     calls: (command) => lines().map((line) => line.split(" ")).filter((words) => words[commandAt(words)] === command).length,
     noted: lines,
@@ -372,6 +375,12 @@ export const startedWith = (given: RoleStart): string => (given.scratch === unde
 // A pane that prints nothing, so a client's messages are the daemon's answers and its lists alone.
 export const silent = () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} });
 
+/** A pane's command that the system refuses to start: it is longer than the system takes, and node-pty throws there as it does at the system's limit on processes or on terminals. */
+export const refusedCommand = () => ({ command: "/bin/sh", args: ["-c", ":", "x".repeat(1_100_000)], env: {} });
+
+/** What a person reads of a start the system refused (`src/daemon/pty.ts#TerminalSession.spawn`). */
+export const REFUSED_START = "The system started no process (posix_spawnp failed). Too many processes or terminals may be open. Close some, and try again.";
+
 /** A daemon on a run folder of a temporary repository, a client of it, and a work item the client created under each title, each with the shell pane its creation opened and given its branch by a rename (`branchedByRename`). */
 export async function withWorkItems(titles: readonly string[], options: Partial<DaemonOptions> = {}) {
   const made = temporaryRepository();
@@ -491,6 +500,24 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
   c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId, workItemId: 999 });
   await c.message("error", (m) => m.requestId === requestId);
 }
+
+/**
+ * Waits until every commit the daemon was asked for in the worktree before
+ * this call has ended, by a turn of the worktree's own that comes after
+ * theirs. Git moves the branch before it takes the index's lock away, so a
+ * commit that `git log` shows can still be under way, and a git of the case
+ * that writes the index is then refused. A case that waited for a commit of
+ * the daemon in the log waits for this before it runs such a git. Lists that
+ * say nothing is owed are no sign of that end, since a read of the record
+ * finds the word at the new head before it. A read of
+ * the status needs no such wait where the commit is one of
+ * `src/daemon/worktree-stands.ts#commitPaths`, which stages its paths before
+ * the commit starts. After the save of a file (`src/daemon/hand-save.ts`),
+ * which stages none, it does.
+ * A case that reads that no commit was made waits for this too: the lists say
+ * what a try waits for from what runs, before that try has ended.
+ */
+export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
 
 /**
  * Waits for the answer `done` to the request `requestId`, and gives the first

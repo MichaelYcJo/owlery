@@ -7,7 +7,8 @@
 // (`daemon-release-settle.ts`, issue #239), and reads a commit with
 // `readCommit` below.
 //
-// A directory is kept while its record holds a `reversed` decision, an `open`
+// A directory is kept while its record holds a `reversed` decision, a
+// `returned` one whose step stands `left`, an `open`
 // question, a stage's question with no ruling
 // (`chain/stage-rulings.ts#unruledQuestions`), a step that files an issue and
 // stands `left` (`kept-row-ends.ts`, which says which press ends each) or a block the reader
@@ -46,7 +47,6 @@
 // `frame/design.md` H2), and the removal reads through it what it removes
 // (issue #139), a directory an earlier release shipped whole and that no row
 // keeps now among them, so the two read one rule of what keeps a directory.
-import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_FOLDER } from "./chain/record-names";
@@ -57,14 +57,14 @@ import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
-import { earlierReleases, heldIn } from "./earlier-releases";
-import { pastSettings } from "./git-past-settings";
-import { askEnds, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
+import { earlierReleases, gitPrinted, heldIn } from "./earlier-releases";
+import { execGit } from "./bounded-git";
+import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row that keeps a directory: of its `decisions.md`, a reversed decision, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a reversed decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
+/** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number | null;
   why: string;
@@ -104,16 +104,6 @@ const KINDS: DecisionKind[] = ["route", "default", "scope", "answered", "chosen"
 
 /** A pull request's number at the end of a commit's subject, as a squash merge writes it. */
 const PULL_REQUEST = /\(#([1-9][0-9]*)\)$/;
-
-/** What git prints for those arguments in the folder, given what `git-past-settings.ts` states for its command beside them. Throws where git exits other than 0, with what git said. */
-function git(folder: string, ...args: string[]): string {
-  try {
-    return execFileSync("git", ["-C", folder, ...pastSettings(args)], { encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    const said = String((error as { stderr?: unknown }).stderr ?? "").trim();
-    throw new Error(`git ${args.join(" ")} failed${said === "" ? "" : `: ${said}`}`);
-  }
-}
 
 /** Throws, naming the path, where what stands there is a link that leads to nothing; returns where nothing stands there at all. */
 function nothingStands(folder: string, path: string): void {
@@ -163,8 +153,8 @@ function recordText(folder: string, path: string): string | null {
 }
 
 /** The pull request the commit that added the file came in by, or null where its subject names none or no commit added it. */
-function pullRequestOf(folder: string, path: string): number | null {
-  const subject = git(folder, "log", "-1", "--diff-filter=A", "--format=%s", "--", path).trim();
+async function pullRequestOf(folder: string, path: string): Promise<number | null> {
+  const subject = (await gitPrinted(folder, ["log", "-1", "--diff-filter=A", "--format=%s", "--", path])).trim();
   const number = PULL_REQUEST.exec(subject)?.[1];
   return number === undefined ? null : Number(number);
 }
@@ -180,10 +170,10 @@ interface HeldAt {
 }
 
 /** What the commit, `HEAD` by default, holds under `threads`. */
-function headOf(folder: string, threads: string, commit = "HEAD"): HeldAt {
+async function headOf(folder: string, threads: string, commit = "HEAD"): Promise<HeldAt> {
   const files = { [RECORD_FILE]: new Map<string, string>(), [CLOSING_MEMO_FILE]: new Map<string, string>(), [PLAN_PATH]: new Map<string, string>() };
   const links = new Set<string>();
-  for (const entry of git(folder, "ls-tree", "-r", "-z", commit, "--", `${threads}/`).split("\0")) {
+  for (const entry of (await gitPrinted(folder, ["ls-tree", "-r", "-z", commit, "--", `${threads}/`])).split("\0")) {
     const match = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t(.*)$/s.exec(entry);
     if (match === null) continue;
     const [, mode, object, path] = match as unknown as [string, string, string, string];
@@ -208,11 +198,13 @@ interface ShippedIn {
 }
 
 /** The trees of the earlier releases that hold one of the directories `ids`, each with the ones it holds. */
-function shippedIn(folder: string, trees: readonly string[], threads: string, ids: ReadonlySet<string>): ShippedIn[] {
-  return trees.flatMap((tree) => {
-    const shipped = new Set([...heldIn(folder, [tree], threads)].map((path) => path.slice(threads.length + 1)).filter((id) => ids.has(id)));
-    return shipped.size === 0 ? [] : [{ tree, ids: shipped, held: headOf(folder, threads, tree) }];
-  });
+async function shippedIn(folder: string, trees: readonly string[], threads: string, ids: ReadonlySet<string>): Promise<ShippedIn[]> {
+  const found: ShippedIn[] = [];
+  for (const tree of trees) {
+    const shipped = new Set([...(await heldIn(folder, [tree], threads))].map((path) => path.slice(threads.length + 1)).filter((id) => ids.has(id)));
+    if (shipped.size > 0) found.push({ tree, ids: shipped, held: await headOf(folder, threads, tree) });
+  }
+  return found;
 }
 
 /**
@@ -226,26 +218,31 @@ function shippedIn(folder: string, trees: readonly string[], threads: string, id
  * tree does. `textOf` gives an object's text, and throws with why where git
  * cannot read it: a memo not read is no memo that names no part.
  */
-function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: string | undefined, textOf: (object: string) => string): boolean {
-  return shipped.some(({ tree, ids, held }) => {
-    if (!ids.has(id) || held.files[PLAN_PATH].get(id) !== plan) return false;
-    const text = (file: ReadFile): string => {
+async function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: string | undefined, textOf: (object: string) => string | Promise<string>): Promise<boolean> {
+  for (const { tree, ids, held } of shipped) {
+    if (!ids.has(id) || held.files[PLAN_PATH].get(id) !== plan) continue;
+    const text = async (file: ReadFile): Promise<string> => {
       const object = held.files[file].get(id);
       try {
-        return object === undefined ? "" : textOf(object);
+        return object === undefined ? "" : await textOf(object);
       } catch (error) {
         throw new Error(`${id}/${file} of the earlier release's commit ${tree} cannot be read: ${(error as Error).message}`);
       }
     };
-    return planKeeps(text(PLAN_PATH)) === null && laterPartRows(text(CLOSING_MEMO_FILE)).length === 0;
-  });
+    if (planKeeps(await text(PLAN_PATH)) === null && laterPartRows(await text(CLOSING_MEMO_FILE)).length === 0) return true;
+  }
+  return false;
 }
 
 /** Each row of the record that keeps its directory, in the record's order. */
 function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   const rows: (KeptRow & { line: number })[] = [];
   for (const decision of got.decisions) {
-    if (decision.state.is === "reversed") rows.push({ line: decision.line, why: `decision ${decision.id} is reversed; decided: ${decision.decided}; reversal: ${decision.state.message}`, decision: decision.id });
+    const { id, state } = decision;
+    const keeps = decisionKeeps(decision, got.steps);
+    if (keeps === null || state.is === "decided") continue;
+    const became = state.is === "returned" ? `is reversed, and the fix pass did not carry that out; decided: ${decision.decided}; reversal: ${state.message}; why not: ${state.why}` : `is reversed; decided: ${decision.decided}; reversal: ${state.message}`;
+    rows.push({ line: decision.line, why: `decision ${id} ${became}`, decision: id, ...keeps });
   }
   for (const question of got.questions) {
     const ends = questionEnds(question);
@@ -296,21 +293,21 @@ function planRows(plan: string | null): KeptRow[] {
  * git cannot read `since`, the earlier releases or `HEAD`, and where a file it
  * reads stands and cannot be read.
  */
-export function readSettle(folder: string, since?: string): SettleReading {
+export async function readSettle(folder: string, since?: string): Promise<SettleReading> {
   const root = rootOf(folder);
   if (root === null) return { root, kept: [], notices: [], since: since ?? null, release: [] };
   const threads = `${root}/threads`;
-  const earlier = since === undefined ? earlierReleases(folder) : { since, trees: [since] };
+  const earlier = since === undefined ? await earlierReleases(folder) : { since, trees: [since] };
   const standing = directoriesIn(folder, threads);
-  const shipped = shippedIn(folder, earlier.trees, threads, new Set(standing));
-  const head = headOf(folder, threads);
+  const shipped = await shippedIn(folder, earlier.trees, threads, new Set(standing));
+  const head = await headOf(folder, threads);
 
   const kept: KeptDirectory[] = [];
   const notices: SettleReading["notices"] = [];
   const release: ListedWorkItem[] = [];
-  const blob = (object: string): string => git(folder, "cat-file", "blob", object);
+  const blob = (object: string): Promise<string> => gitPrinted(folder, ["cat-file", "blob", object]);
   /** The text of a file `HEAD` holds of a directory whose file the working tree lacks, or null where it holds none. */
-  const atHead = (id: string, file: ReadFile): string | null => {
+  const atHead = async (id: string, file: ReadFile): Promise<string | null> => {
     const link = head.links.has(id) ? id : linkAt(head, id, file);
     if (link !== null) throw new Error(`${threads}/${link} is a link in HEAD, and the settle reads a record only where one stands`);
     const object = head.files[file].get(id);
@@ -322,14 +319,14 @@ export function readSettle(folder: string, since?: string): SettleReading {
     const inTree = (file: ReadFile): string | null => (stands.has(id) ? recordText(folder, `${directory}/${file}`) : null);
     const text = inTree(RECORD_FILE);
     const got = readDecisionRecord(text ?? "");
-    const parts = [...planRows(inTree(PLAN_PATH) ?? atHead(id, PLAN_PATH)), ...memoRows({ is: "rows", rows: laterPartRows(inTree(CLOSING_MEMO_FILE) ?? atHead(id, CLOSING_MEMO_FILE) ?? "") })];
-    const rows = [...rowsOf(text === null ? readDecisionRecord(atHead(id, RECORD_FILE) ?? "") : got), ...parts];
+    const parts = [...planRows(inTree(PLAN_PATH) ?? (await atHead(id, PLAN_PATH))), ...memoRows({ is: "rows", rows: laterPartRows(inTree(CLOSING_MEMO_FILE) ?? (await atHead(id, CLOSING_MEMO_FILE)) ?? "") })];
+    const rows = [...rowsOf(text === null ? readDecisionRecord((await atHead(id, RECORD_FILE)) ?? "") : got), ...parts];
     if (rows.length > 0) kept.push({ directory, rows });
     for (const notice of got.notices) notices.push({ directory, ...notice });
     if (!stands.has(id)) continue;
-    if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), blob))) {
+    if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !(await shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), blob)))) {
       const refused = got.refusals.map((refusal) => ({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` }));
-      release.push({ id, pullRequest: pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, refused });
+      release.push({ id, pullRequest: await pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, refused });
     }
   }
   kept.sort((a, b) => (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
@@ -358,8 +355,8 @@ export interface SettledReading {
 const FILE_MODES = ["100644", "100755"];
 
 /** The entry of a tree that holds that path at the commit, as `git ls-tree` gives it, or null where none stands. */
-function entryAt(folder: string, commit: string, path: string): { mode: string; object: string } | null {
-  const match = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t/.exec(git(folder, "ls-tree", "-z", commit, "--", path).split("\0")[0] ?? "");
+async function entryAt(folder: string, commit: string, path: string): Promise<{ mode: string; object: string } | null> {
+  const match = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t/.exec((await gitPrinted(folder, ["ls-tree", "-z", commit, "--", path])).split("\0")[0] ?? "");
   return match === null ? null : { mode: match[1] as string, object: match[2] as string };
 }
 
@@ -407,36 +404,39 @@ export interface CommitReading {
  * (`earlier-releases.ts`) shipped whole is left out (`shippedWhole`), and one
  * whose plan and memo stand as such a release shipped them is left out with
  * its files not read, since it names a part now where it named one then.
- * Every record, memo and plan is read by one `git cat-file --batch` that it awaits, so a commit of
- * many directories holds the daemon's thread no longer than one of a few;
- * where git ends that batch, each is read alone, at the batch's own limit. A
+ * Each git is waited for with the daemon's thread free. One
+ * `git cat-file --batch` reads every record, memo and plan;
+ * where git itself ends that batch, each is read alone, with room for as much
+ * as the batch. A
  * file whose object git cannot read, one its store lacks or holds corrupt
  * among them, or holds as no file, is unread, naming the object; where it
  * was read alone, also with git's words where git printed any, and otherwise
  * with the message of the read's error, as for a read that ended with no
  * exit code. Throws where git cannot read the commit, its earlier releases,
  * or the memo that says whether one of them shipped a directory whole, with
- * what git said. It reads no working tree and writes nothing.
+ * what git said, and where a git reached its limit or the daemon's stop ended
+ * it, which leaves what stands there unknown, with the sentence that says so.
+ * It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
-  const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
-  const readme = entryAt(folder, commit, `${ROOT}/README.md`);
-  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, earlier: [], directories: [], continued: new Set() };
+  const commit = (await gitPrinted(folder, ["rev-parse", "--verify", `${revision}^{commit}`])).trim();
+  const readme = await entryAt(folder, commit, `${ROOT}/README.md`);
+  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(await gitPrinted(folder, ["cat-file", "blob", readme.object]))) return { commit, root: null, since: null, earlier: [], directories: [], continued: new Set() };
   const threads = `${ROOT}/threads`;
-  const { since, trees } = earlierReleases(folder, commit);
+  const { since, trees } = await earlierReleases(folder, commit);
   const reading = (directories: DirectoryAt[], continued = new Set<string>()): CommitReading => ({ commit, root: ROOT, since, earlier: trees, directories, continued });
-  const place = entryAt(folder, commit, threads);
+  const place = await entryAt(folder, commit, threads);
   if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [], gaps: [], memo: null, unfinished: false }]);
-  const head = headOf(folder, threads, commit);
+  const head = await headOf(folder, threads, commit);
   const standing: { mode: string; directory: string; id: string }[] = [];
-  for (const entry of git(folder, "ls-tree", "-z", commit, "--", `${threads}/`).split("\0")) {
+  for (const entry of (await gitPrinted(folder, ["ls-tree", "-z", commit, "--", `${threads}/`])).split("\0")) {
     const match = /^([0-7]{6}) [a-z]+ [0-9a-f]+\t(.*)$/s.exec(entry);
     if (match === null) continue;
     const [, mode, directory] = match as unknown as [string, string, string];
     if (mode !== "040000" && mode !== "120000") continue;
     standing.push({ mode, directory, id: directory.slice(threads.length + 1) });
   }
-  const shipped = shippedIn(folder, released ? [] : trees, threads, new Set(standing.map(({ id }) => id)));
+  const shipped = await shippedIn(folder, released ? [] : trees, threads, new Set(standing.map(({ id }) => id)));
   /** The files that say whether a part of a work item is still to merge. */
   const naming = [CLOSING_MEMO_FILE, PLAN_PATH] as const;
   const entries = standing.filter(({ id }) => !shipped.some(({ ids, held }) => ids.has(id) && naming.every((file) => held.files[file].get(id) === head.files[file].get(id))));
@@ -445,21 +445,18 @@ export async function readCommit(folder: string, revision: string, released = tr
   const printed =
     objects.length === 0
       ? Buffer.alloc(0)
-      : await new Promise<Buffer | null>((resolve) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
-          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
-          child.stdin?.on("error", () => undefined);
-          child.stdin?.end(`${objects.join("\n")}\n`);
+      : await new Promise<Buffer | null>((resolve, reject) => {
+          execGit(["cat-file", "--batch"], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, input: `${objects.join("\n")}\n` }, (error, stdout) => (error?.ended === true ? reject(error) : resolve(error ? null : stdout)));
         });
   /** Each object's text where git holds it as a file, and otherwise why it is no record. */
   const texts = new Map<string, string>();
   const why = new Map<string, string>();
   if (printed === null) {
     for (const object of objects) {
-      // At the batch's own limit, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
-      const one = await new Promise<{ text: string } | { said: string }>((resolve) => {
-        execFile("git", ["-C", folder, "cat-file", "blob", object], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
-          resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
+      // With the batch's own room, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
+      const one = await new Promise<{ text: string } | { said: string }>((resolve, reject) => {
+        execGit(["cat-file", "blob", object], { cwd: folder, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
+          error?.ended === true ? reject(error) : resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
         );
       });
       if ("text" in one) texts.set(object, one.text);
@@ -488,7 +485,7 @@ export async function readCommit(folder: string, revision: string, released = tr
     return text;
   };
   for (const { mode, directory, id } of entries) {
-    if (shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), readBack)) continue;
+    if (await shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), readBack)) continue;
     if (shipped.some(({ ids }) => ids.has(id))) continued.add(directory);
     if (mode === "120000") {
       directories.push({ directory, unread: `${directory} is a link, and the settle reads a work item's directory only where one stands`, rows: [], gaps: [], memo: null, unfinished: false });
@@ -569,7 +566,7 @@ function code(text: string): string {
 function stateOf(decision: DecisionBlock): string {
   const state = decision.state;
   if (state.is === "decided") return "`decided`";
-  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : "reversed";
+  const word = state.is === "applied" ? `applied ${state.commit}` : state.is === "carried" ? `carried ${state.home}` : state.is;
   return `${code(word)}: ${literal(state.message)}`;
 }
 
@@ -625,7 +622,7 @@ const USAGE = "usage: settle [--list] [--since <ref>]";
  * is refused with its usage. It exits 2 where it cannot read or do what it
  * was asked to.
  */
-export function command(args: readonly string[], cwd: string, print: Printer): number {
+export async function command(args: readonly string[], cwd: string, print: Printer): Promise<number> {
   let list = false;
   let since: string | undefined;
   let wrong: string | null = null;
@@ -646,7 +643,7 @@ export function command(args: readonly string[], cwd: string, print: Printer): n
   }
   let reading: SettleReading;
   try {
-    reading = readSettle(git(cwd, "rev-parse", "--show-toplevel").trim(), since);
+    reading = await readSettle((await gitPrinted(cwd, ["rev-parse", "--show-toplevel"])).trim(), since);
   } catch (error) {
     print.err(`settle: ${(error as Error).message}\n`);
     return 2;

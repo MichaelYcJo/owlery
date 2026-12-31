@@ -4,9 +4,9 @@
 // awake, and `keep-awake-hold.test.ts` the hold itself.
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
-import { BuiltApp } from "./built-app";
+import { BuiltApp, START_STOP_MS } from "./built-app";
 import { childrenHolding, end, runs } from "./keep-awake-holds";
-import { until } from "./waits";
+import { CASE_MS, until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -20,8 +20,8 @@ function holdsOf(watchedPid: number, parent = process.pid): number[] {
   return pids;
 }
 
-// The window's control and its status line against the daemon the app starts, which holds through the real program.
-describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", () => {
+// The window's control and its status line against the daemon the app starts, which holds through the real program. The case starts and stops an app of its own.
+describe.skipIf(process.platform !== "darwin")("keeping the Mac awake in the built app", { timeout: CASE_MS + START_STOP_MS }, () => {
   it("offers the three choices in the sidebar's foot, shows the daemon's, and says in the status line that the daemon holds while its one `caffeinate` child runs", async () => {
     // No work item and no pane: the app starts once, in the background, with a user data folder of its own.
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
