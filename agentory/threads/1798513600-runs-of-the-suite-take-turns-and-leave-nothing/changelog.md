@@ -28,7 +28,7 @@ Issue #620: nothing told an agent not to load the machine on purpose. On 2026-12
 
 What to know:
 
-- A small run no longer slips past a large one that has waited longer, also where it would fit in the slots left over. On a machine that is nearly full it can wait for much of a whole run.
+- A small run no longer slips past a large one that has waited longer, also where it would fit in the slots left over. On a machine that is nearly full it can wait for much of a whole run, while slots it could use stand free. Whether the order should let a small run through is issue #2223, which this release does not answer.
 - A branch has this once it holds the change. Until it merges the base, its runs can still pass the ones that wait, start without their slots at the first suspended run they meet, and leave what an ended or a killed run left.
 - A run that waits finds that a holder is suspended about 20 seconds after the stop at most. Where it starts without its slots then, it runs beside whatever holds them, so the machine can carry more than its count until it ends. A run that measures asks every slot, so it starts so beside any suspended run that holds one.
 - A run that still works, but gives no answer within 10 seconds, or within 2 seconds of a run's first question, counts as suspended until it answers.

@@ -6,28 +6,32 @@
 unverified: 1
 item: The whole suite, the repository-wide checks and the lint over the tree of phase 4
 answerer: the broad run: the files run in their place stand in trail/phases/phase-4.md
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the run at `6748d8c391c4`, whose tree holds the four phases, ran the typecheck and every test file and passed
 ```
 
 ```aicd
 unverified: 2
 item: The whole suite, the repository-wide checks and the lint over the tree of phase 1
 answerer: the broad run: the files run in their place stand in trail/phases/phase-1.md
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the run at `6748d8c391c4`, whose tree holds the four phases, ran the typecheck and every test file and passed
 ```
 
 ```aicd
 unverified: 3
 item: The whole suite, the repository-wide checks and the lint over the tree of phase 2
 answerer: the broad run: the files run in their place stand in trail/phases/phase-2.md
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the run at `6748d8c391c4`, whose tree holds the four phases, ran the typecheck and every test file and passed
 ```
 
 ```aicd
 unverified: 4
 item: The whole suite, the repository-wide checks and the lint over the tree of phase 3
 answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the run at `6748d8c391c4`, whose tree holds the four phases, ran the typecheck and every test file and passed
 ```
 
 ```aicd

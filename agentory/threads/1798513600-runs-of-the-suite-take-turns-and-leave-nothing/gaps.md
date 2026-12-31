@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite and the typecheck over the tree
 answerer: the broad run: the orchestrator's broad gate
-state: open
+state: closed
+closure: recorded in `trail/gate.md`: the run at `66b817dfbf87`, the last one, ran the typecheck and every test file and passed
 ```
 
 ```aicd
