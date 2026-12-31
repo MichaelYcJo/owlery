@@ -191,6 +191,12 @@ The fix takes the end Markdown gives each fence of three wherever Markdown leave
                  index = last + 1
 ```
 
+```aicd
+verdict: fixed c625eed40
+answer: As the round gives it, in both readers, with its row. Of every text of up to six of eleven pieces, 227,147 close every fence and hold a block; 472 of them had an example read as the record's own with nothing refused at the round's target, and 400 do now. Each of the 400 holds a fence of three behind a list's mark that is never closed, which the round's pieces did not have; it is left on the orchestrator's word and stands in `gaps.md` *Not done*. The unit `recordLines`, each path of its text for a fence of three: Markdown's own end above the next block, held by the row "a block below a lone fence of three backticks in a longer fence, below a fence that a longer run closes" and by "a line of three backticks behind five spaces"; Markdown's end past it, and none, held by the rows of S11 for a block below a fence left open; the rule's own pairing where the text leaves a fence open, held by "a fence left open above one that closes". Mutants of the changed lines for the three findings, in the four modules: 31, of which 7 survived at first. Six are red against rows added in 42ece7a32. The seventh drops the question whether the opener that Markdown ends is one of three, and is equivalent, since `markdownEnds` is asked at a fence of three alone. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`: the Python readers, each run to its end
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/trail/phases/phase-2.md`, `apps/desktop/test/record-lines.test.ts`
+```
+
 ### 2. A sound review that quotes a lone line of three backticks and, below it, an example of a block is refused, where the base read it
 
 ```aicd
@@ -251,6 +257,12 @@ A fence whose opener names a language ends no fence above it, so a mismatch abov
    { name: "a quotation above a bare fence in a list that is left open", lines: [`${F}\``, ...FINDING, `${F}\``, `- ${F}`], blocks: [] },
    { name: "a quotation below a fence of tildes that holds a lone fence of three backticks", lines: ["~~~", F, "~~~", `${F}\``, ...FINDING, `${F}\``], blocks: [] },
    { name: "a quotation above a comment and a fence left open of another character", lines: [`${F}\``, ...FINDING, `${F}\``, "<!-- a", "~~~", ...CLOSE], blocks: [9] },
+```
+
+```aicd
+verdict: fixed c625eed40
+answer: As the round gives it, in both readers, with its row. Of 17,576 records of three findings and 26 kinds of sound prose after each, the base read 6,156 clean; the round's target refused 1,404 of those and the fix refuses 1,052: those whose example holds a lone line of three itself, and those whose example opens with a bare fence of four below such a line, both of which the round names as left. No sound record loses a finding with no word. The last findings of the 5,832 records of round 1's close are lost with no word in 151, as before. The unit `recordLines`, each path of the sign: a lone line in the quotation itself, one above a bare opener, one above an opener with a word, and one below, each held by a row of the table; each break of the condition is red. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`: the Python readers, each run to its end
+location: `apps/desktop/test/record-lines.test.ts`
 ```
 
 ### 3. The refusal of a skipped number names a finding that two separate quotations make up, and tells a review that quotes an earlier finding to change its number
@@ -423,6 +435,12 @@ The unit is `skippedFindings`, which the pass made. H3 says that a record is ref
    });
  
    it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {
+```
+
+```aicd
+verdict: fixed c625eed40
+answer: The round's diff, in both readers, with its case. The sentence ends in the build's words: "or, for an example or a finding of another round, quote it behind `>`", and a case holds that a finding of round 1 quoted so is read past in a record that numbers from 4. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`: the Python readers, each run to its end
+location: `apps/desktop/src/daemon/record-lines.ts`, `pr-check/lib/record_lines.py`, `apps/desktop/test/round-record.test.ts`
 ```
 
 ## Confirmations
