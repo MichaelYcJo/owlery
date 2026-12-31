@@ -40,6 +40,11 @@ file. Owlery commits the
 
 The two documents need no change once the prompt agrees with them.
 
+```aicd
+verdict: fixed 91cc2b6f7
+answer: The prompt of a failed check says that it ran in the work item's worktree, that a file git ignores can be the cause, and what the crafter does then, and `crafter.md` says the same. From 1d954850c on it names the files that changed too.
+```
+
 ### 2. The pull request's body would tell people that the record names a setup command as the way to a checkout, which this release neither says nor does
 
 ```aicd
@@ -53,6 +58,11 @@ Why it matters: `agentic pr-body` copies *Operational impact* into the body. The
 
 ```markdown
 - **Every repository, with a setup or without one.** Its check runs in the work item's worktree as before, and nothing stops. The gate's record now says that the check loaded what stands there where git ignores it, and the sentence of a failed check says that it ran there. Phase 13 adds which of those files changed while a session wrote. From #2212 on, a repository in whose new worktrees a setup runs has its checks run in a checkout of their own.
+```
+
+```aicd
+verdict: deferred #2006
+answer: No fix pass took it, since a chain of findings had reached its third. The sentence is phase 13's own too, since that phase names the changed files, and I wrote it anew in 42e25e2b9, which round 22 reads. Nothing is left for an issue. *Operational impact* says what every repository's check does in this release, and gives the checkout of its own to #2212.
 ```
 
 ### 3. The inspector's rule on the new line can be lost with no case failing
@@ -75,6 +85,11 @@ In `apps/desktop/test/role-bundle-review.test.ts`, in the list of that case, aft
     expect(RAN_IN_WORKTREE.startsWith("This check ran in the work item's worktree")).toBe(true);
 ```
 
+```aicd
+verdict: deferred #2006
+answer: No fix pass took it, since a chain of findings had reached its third. H5 gives the sentence to phase 13, whose 1d954850c round 22 reads. Nothing is left for an issue. Phase 13 rewrote the sentence of `inspector.md`, since the line is not in the same words each time any more, and the case of `role-bundle-review.test.ts` holds it.
+```
+
 ### 4. The screenshots show a failed gate in words the daemon no longer writes
 
 ```aicd
@@ -91,6 +106,11 @@ export const GATE_FAILURE = `${FAILED_IN_WORKTREE}the command exited with code 1
 ```
 
 It takes `import { FAILED_IN_WORKTREE } from "../src/daemon/gate-where";` beside the scene's other imports from `src/daemon`.
+
+```aicd
+verdict: deferred #2006
+answer: No fix pass is owed, since a chain of findings had reached its third. I had handed it to phase 13's build before I read that, and the build's own pictures then showed a regression of phase 6 against release 0.22.0: the inbox cut off the exit code. So 77c793cfa stands and is not reverted, and round 22 reads it. Nothing is left for an issue. The scene of the screenshot run writes the sentence the daemon writes. The inbox did cut the exit code, so the sentence says how the command ended before where it ran.
+```
 
 ## Confirmations
 
