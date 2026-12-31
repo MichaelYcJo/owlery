@@ -528,7 +528,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect((await sent<{ workItemId: number }>("readPath")).map(({ workItemId }) => workItemId)).not.toContain(lines[0]);
   });
 
-  it("comes in late with what the person points at, has the keyboard on or scrolled to where it was, in a view and in a list's preview, and moves nothing above it at the column's top (S10)", async () => {
+  it("comes in late with what the person points at, has the keyboard on or scrolled to where it was, in a view and in a list's preview, and moves nothing above it at the column's top", async () => {
     /** The column, the first line of the approval line's section, and the first part under it. */
     const parts = (preview: boolean): [string, string, string] => (preview ? ["#inbox-preview .preview-body", "#inbox-preview-detail .approval h3", "#inbox-preview-detail .approval + *"] : ["#view-scroll", "#view-detail .approval h3", "#view-detail .approval + *"]);
     const wait = async (preview: boolean): Promise<void> => {
@@ -590,7 +590,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     }
   });
 
-  it("grows with what follows it where it was in a scrolled column, and with the step under the pointer where the pointer rests on one (S10)", async () => {
+  it("grows with what follows it where it was in a scrolled column, and with the step under the pointer where the pointer rests on one", async () => {
     const FIRST = `document.querySelector("${NODES} > .press")`;
     const stands = `[${FIRST}.getBoundingClientRect().top, document.querySelector("#view-detail .approval + *").getBoundingClientRect().top, document.querySelector("${STRIP}").getBoundingClientRect().height]`;
     /** How far the first step and what follows the strip move, and whether the strip grew, as three more reviews come. */
