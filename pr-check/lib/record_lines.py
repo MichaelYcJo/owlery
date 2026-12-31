@@ -152,7 +152,9 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # that holds an opener; and `shown` the lines with every quotation and every
 # closed fence of prose blanked, where a reader looks for headings. A block's
 # own lines stay in `shown`: none of them that reads as a field is a heading.
-RecordLines = collections.namedtuple("RecordLines", "blocks refusals notices quotations shown")
+RecordLines = collections.namedtuple(
+    "RecordLines", "blocks refusals notices quotations shown closed unended"
+)
 
 
 def _columns(prefix):
@@ -347,10 +349,15 @@ def record_lines(lines, above=0):
         # A comment left open hides nothing, and HTML left open hides all below.
         if RAW_OPENER.match(lines[index]):
             return next_raw_end[index]
-        opens = lines[index].lstrip().startswith(blocks.OPENER)
-        return next_end[index] if opens and next_end[index] < count else None
+        if not lines[index].lstrip().startswith(blocks.OPENER):
+            return None
+        if next_end[index] < count:
+            return next_end[index]
+        unended.append(index)
+        return None
 
     placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
+    closed, unended = [], []
     fences, hidden = _fences(lines, runs, hidden_to)
     # The fence that never closes, a block apart, which is refused by itself, and
     # whether it is bare, and may be the end of one that Markdown does not have
@@ -404,6 +411,7 @@ def record_lines(lines, above=0):
         if fence.last == count or (holds and not quotes):
             within = fence
             continue
+        closed.append((index, fence.last))
         for at in range(index, fence.last + 1):
             shown[at] = ""
             if not quotes and at > index and _misplaced(lines, runs, at, True):
@@ -428,7 +436,7 @@ def record_lines(lines, above=0):
             refusals.append((never.first, NEVER_CLOSES))
         elif html is not None:
             refusals.append((html, HTML_NEVER_ENDS))
-    return RecordLines(placed, refusals, notices, quotations, shown)
+    return RecordLines(placed, refusals, notices, quotations, shown, closed, unended)
 
 
 def shown_lines(text):

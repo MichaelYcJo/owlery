@@ -8,8 +8,8 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspection-records";
-import { noVerdictSays, readRuns } from "../src/daemon/inspection-runs";
-import { HTML_NEVER_ENDS, NEVER_CLOSES, NO_CLOSER, inCommentSays, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
+import { commentedOutSays, noVerdictSays, quotedRunSays, readRuns } from "../src/daemon/inspection-runs";
+import { HTML_NEVER_ENDS, MISPLACED, NEVER_CLOSES, NO_CLOSER, inCommentSays, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
 import { F, PR_CHECK_LIB } from "./record-texts";
 
 const TARGET = "0123abc0123abc0123abc0123abc0123abc01234 against main";
@@ -68,11 +68,9 @@ function bothRead(table: readonly Row[]): void {
 }
 
 describe("an inspection read run by run (H10 of #2237)", () => {
-  it("reads each section by itself, so a comment one leaves open, a fence it leaves open in a list and HTML it holds hide no verdict of the next, and a line is named by its place in the file, in the daemon and in the pull request check (S39)", () => {
+  it("reads each section by itself, so a fence one leaves open in a list and HTML it holds hide no verdict of the next, and a line is named by its place in the file, in the daemon and in the pull request check (S39)", () => {
     bothRead([
-      ["a comment left open below a verdict, above a section that holds a comment's end", [...FIRST, "<!-- a note", "", "## Run 2", "", "It ended --> here.", ...WITHHELD], [3, 12], []],
       ["a longer fence in a list left open above a verdict, and one like it in the next section", [...FIRST.slice(0, 2), `- ${F}\`md`, "  a", ...CLEARED, "", "## Run 2", "", `- ${F}\`md`, "  a", ...WITHHELD], [5, 14], []],
-      ["what stands above the first section, by itself", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [7], []],
       ["a refusal in a later section", [...FIRST, "", "## Run 2", "", "<!--", ...WITHHELD, "-->"], [3], [[11, inCommentSays(10)]]],
       ["a block with a line that does not read, in a later section", [...FIRST, "", "## Run 2", "", ...verdict("perhaps")], [3], [[12, PERHAPS]]],
       ["HTML and a fence left open below an earlier section's verdict", [...FIRST, "<pre>", "", "## Run 2", "", ...WITHHELD, "", "## Run 3", "", `${F}ts`, "", "## Run 4", "", ...CLEARED], [3, 11, 22], [[7, HTML_NEVER_ENDS], [18, NEVER_CLOSES]]],
@@ -80,8 +78,42 @@ describe("an inspection read run by run (H10 of #2237)", () => {
         ...FIRST, "## Run 2", "<pre>", ...CLEARED, "</pre>", "## Run 3", "~~~", ...CLEARED, "## Run 4", `${F}\`ts`, F, ...CLEARED, `${F}\``, "## Run 5", `${F}aicd`, F, "## Run 6", `${F}aicd`, "state: a", F, "## Run 7", `${F}aicd`, `target: ${TARGET}`, F, "## Run 8", `${F}Aicd`, F,
       ], [3], [[9, inHtmlSays(8)], [16, inFenceSays(15)], [23, inOddFenceSays(21, 22)], [29, "an empty `aicd` block: its first line opens with `target:`"], [33, "`state: a` opens no `aicd` block this record holds: a block's first line opens with `target:`"], [36, "the verdict block holds no `Verdict:` line, and it holds one"]]],
       ["an inspection with no line that is a run's heading alone, read as one part", ["# Inspection: 1-x", "", "<!--", "## Run 1 of the audit", ...CLEARED, "-->"], [], [[5, inCommentSays(3)]]],
-      ["a run's heading alone in a quotation, which cuts it", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[8, NEVER_CLOSES], [10, "the block may be an example, since the fence at line 14 never closes and may be the end of one that was to open above the block: for an example, quote it in a fence of four backticks that opens at the line's start and closes with four, and for the record's own, delete the fence at line 14 or close it"]]],
       ["headings that are no run's: a leading zero, a zero, a word after the number, white space at either end, a third level, a first level", ["<!--", "## Run 01", "## Run 0", "## Run 2 again", "## Run 2 ", " ## Run 2", "### Run 2", "# Run 2", ...CLEARED, "-->"], [], [[9, inCommentSays(1)]]],
+    ]);
+  });
+
+  const held = (run: number, comment: number): string => commentedOutSays(`\`## Run ${String(run)}\``, comment);
+  it("refuses, at the first run's heading or block in it, a comment that a part leaves open, whether it ends below or never, and gives no verdict it may hold, in the daemon and in the pull request check", () => {
+    const SECOND = ["## Run 2", "", ...CLEARED];
+    const W1 = ["## Run 1", "", ...WITHHELD];
+    bothRead([
+      ["a cleared run taken back, over several lines", [...W1, "", "<!-- taken back: the case is absent", "", ...SECOND, "-->"], [3], [[10, held(2, 8)]]],
+      ["one taken back with words behind the comment's end", [...W1, "", "<!--", ...SECOND, "--> taken back by the owner"], [3], [[9, held(2, 8)]]],
+      ["one taken back that holds a comment of its own above its verdict, at which Markdown ends the outer one", [...W1, "<!--", "## Run 2", "<!-- a note -->", ...CLEARED], [3, 10], [[8, held(2, 7)]]],
+      ["one taken back that holds a comment of its own below its verdict", [...W1, "<!--", ...SECOND, "<!-- a note -->", "-->"], [3], [[8, held(2, 7)]]],
+      ["one taken back by a comment that never ends", [...W1, "  <!-- taken back", ...SECOND], [3], [[8, held(2, 7)]]],
+      ["the only run, taken back", ["# Inspection: 1-x", "", "<!-- a note", "", ...FIRST, "-->"], [], [[5, held(1, 3)]]],
+      ["two runs taken back at once, and one below them", ["<!--", ...FIRST, ...SECOND, "-->", "## Run 3", "", ...WITHHELD], [17], [[2, held(1, 1)]]],
+      ["two runs, each taken back by itself", ["<!--", ...FIRST, "-->", "<!--", ...SECOND, "-->"], [], [[2, held(1, 1)], [10, held(2, 9)]]],
+      ["an older run quoted in a comment below a newer verdict", [...FIRST, "", "## Run 2", "", ...WITHHELD, "", "<!-- it read:", ...FIRST, "-->"], [3, 10], [[16, held(1, 15)]]],
+      ["a verdict taken back in its own section by a comment that never ends, and a run below it", [...W1, "## Run 2", "<!-- taken back", ...CLEARED, "## Run 3", "", ...CLEARED], [3], [[9, commentedOutSays("the block", 8)]]],
+      ["a comment left open above a section that ends it in a sentence, which may be either", [...FIRST, "<!-- a note", "", "## Run 2", "", "It ended --> here.", ...WITHHELD], [3, 12], [[9, held(2, 7)]]],
+    ]);
+  });
+
+  it("takes the verdicts where a comment left open holds no run and no block: below the last verdict, or an opener in a sentence, in a list or in a fence", () => {
+    bothRead([
+      ["below the last verdict", [...FIRST, "<!-- a note"], [3], []],
+      ["in a sentence, in a list and in a fence", ["## Run 1", "A `<!--`, and <!-- a note", "- <!-- a", F, "<!--", F, ...CLEARED, "## Run 2", "", ...CLEARED], [7, 13], []],
+    ]);
+  });
+
+  it("refuses a run's heading in a fence that closes, with the fence's lines and what to change, in place of what the cut parts of the fence are refused for", () => {
+    bothRead([
+      ["a whole run quoted in a fence of four", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[9, quotedRunSays("## Run 1", 8, 14)]]],
+      ["two runs quoted in one fence, and a refusal outside it", ["## Run 1", "", ...verdict("perhaps"), `${F}\`md`, ...FIRST, "## Run 2", "", ...CLEARED, `${F}\``, "## Run 3", "", ...WITHHELD], [23], [[5, PERHAPS], [8, quotedRunSays("## Run 1", 7, 20)]]],
+      ["a heading alone, in a fence of three", [...FIRST, `${F}md`, "## Run 7", F], [3], [[8, quotedRunSays("## Run 7", 7, 9)]]],
+      ["the quotation as the sentence has it written", [...FIRST, "", "## Run 2", "", ...WITHHELD, `${F}\`md`, "> ## Run 1", ...CLEARED, `${F}\``], [3, 10], []],
     ]);
   });
 
@@ -122,6 +154,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   const PARTIES = { builtBy: ["s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain", inspector: "owl-chain" };
   it.each<[left: string, above: string[], below: string[]]>([
     ["a comment open below its verdict", [], ["<!-- a note"]],
+    ["a comment open above its verdict", ["<!-- a note", "", "  <!--"], []],
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
@@ -129,6 +162,19 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       const got = readInspection(inspectionText(first, "1-x", sectionOf(section(2, "cleared", over, under), { run: 2, target: TARGET }), PARTIES));
       expect([got.verdicts.map(({ is }) => is), got.refusals], [...over, ...under].join("\n")).toEqual([["withheld", "cleared"], []]);
     }
+  });
+
+  it("ends a comment a section leaves open on the line that opens it, as the section is taken and before the next is written below one a person left, and changes no other line (S39)", () => {
+    const open = section(1, "withheld reason: a", ["<!-- a note", "It goes on."], ["Done.", "  <!--"]);
+    const taken = open.replace("<!-- a note", "<!-- a note -->").replace("  <!--", "  <!-- -->");
+    for (const end of ["\n", "\r\n"]) expect(sectionOf(open.replaceAll("\n", end), { run: 1, target: TARGET })).toBe(taken.replaceAll("\n", end));
+    const first = `${inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", [], []), { run: 1, target: TARGET }), PARTIES)}<!-- a person's\n`;
+    const next = sectionOf(section(2, "cleared", [], ["-->"]), { run: 2, target: TARGET });
+    const both = inspectionText(first, "1-x", next, PARTIES);
+    expect(both.startsWith(`${first.trimEnd()} -->\n\n## Run 2\n`)).toBe(true);
+    expect(readInspection(both).verdicts.map(({ is }) => is)).toEqual(["withheld", "cleared"]);
+    // A section with a line the reader refuses is refused for that line, and not mended past it.
+    expect(() => sectionOf(section(1, "cleared", [`<!-- ${F}aicd`, "target: a"], []), { run: 1, target: TARGET })).toThrow(`its section holds a line Owlery cannot read, line 3: ${MISPLACED}`);
   });
 
   it("takes no section whose verdict stands inside HTML that shows its text as it is written, and names its line (S37)", () => {

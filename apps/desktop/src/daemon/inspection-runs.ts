@@ -3,12 +3,21 @@
 // a section, and a later one is written below whatever the earlier ones left:
 // a comment, HTML or a list's fence that one leaves open would pair with a
 // line of the next. So the text is cut at each line that is `## Run <N>` alone,
-// wherever that line stands, in a quotation too, and each part is read by
-// itself by the records' one rule (`record-lines.ts`), the part above the
-// first such line among them. A section then reads for good as it read when it
-// was handed over, and a comment that opens in one section holds nothing of
-// the next. An inspection the AgenticSeal plugin wrote holds no such line, and
-// is read as one part.
+// and each part is read by itself by the records' one rule (`record-lines.ts`),
+// the part above the first such line among them. An inspection the AgenticSeal
+// plugin wrote holds no such line, and is read as one part.
+//
+// A comment that a part leaves open may hold what stands below it, as a person
+// takes a run back, or its writer may have forgotten to end it, and the text
+// does not say which. So the first run's heading or block it holds, up to the
+// line that ends it or the file's end, is refused, and no block it holds is
+// given (`commentedOut`). Owlery writes no such text: it ends each comment a
+// section leaves open, on the line that opens it, where it hides nothing
+// (`commentsEnded`), as it is handed over and before the next is written below.
+//
+// A heading of a run in a fence that closes is a quotation the cut parts, or
+// stands below a fence that a section left open. What the parts are refused for
+// in that fence gives way to one refusal at the heading (`quotedRuns`).
 //
 // The newest verdict that reads is not taken for the work item's where a newer
 // section holds none that reads, as one whose block's opener is misspelt: the
@@ -22,7 +31,7 @@
 // `inspection.md` goes through `readRuns`.
 //
 // It reads no file, so a test and the daemon read alike.
-import { SPACE, gfmLines, stripped } from "./markdown-walk";
+import { COMMENT_CLOSER, SPACE, gfmLines, stripped } from "./markdown-walk";
 import { type BlocksRead, type Kind, VERDICT_BLOCK, readLines } from "./record-blocks";
 import { recordLines } from "./record-lines";
 import { headingLevel } from "./round-record";
@@ -34,6 +43,11 @@ const VERDICT_LOOKING = new RegExp(`^(?:[${SPACE}*_+-]|[0-9]{1,9}[.)](?=[ \\t]))
 
 export const noVerdictSays = (line: string): string =>
   `\`${stripped(line)}\` stands below the newest verdict that reads, so a newer section holds no verdict that reads: open its verdict's block with a line of three backticks and \`aicd\` alone, or, where it gives no verdict, move this line above that verdict or delete it`;
+
+export const commentedOutSays = (what: string, comment: number): string =>
+  `${what} may be commented out, since the HTML comment that opens at line ${String(comment)} has not ended here: where it was taken back, delete it with the comment, and where it counts, end the comment above it`;
+export const quotedRunSays = (heading: string, first: number, last: number): string =>
+  `\`${heading}\` stands between the fence that opens at line ${String(first)} and the one that closes at line ${String(last)}, and Owlery begins another run's section at each such line, in a quotation too: where the fence quotes it, write \`>\` before it on its line, and where the section counts, close the fence above it`;
 
 /** A part of an inspection: how many of the file's lines stand above it, and its own. */
 interface Part {
@@ -47,6 +61,54 @@ export const runHeadings = (lines: readonly string[]): number[] => lines.flatMap
 function partsOf(lines: readonly string[]): Part[] {
   const starts = [0, ...runHeadings(lines).filter((index) => index > 0)];
   return starts.map((above, at) => ({ above, lines: lines.slice(above, starts[at + 1]) }));
+}
+
+/** The comments that the parts leave open, each by its 0-based line in the file with the line that ends it, the text's length where none does. */
+function openComments(lines: readonly string[], parts: readonly Part[]): { first: number; last: number }[] {
+  const comments: { first: number; last: number }[] = [];
+  for (const first of parts.flatMap((part) => recordLines(part.lines).unended.map((index) => part.above + index))) {
+    if (first <= (comments.at(-1)?.last ?? -1)) continue;
+    const end = lines.findIndex((line, index) => index > first && line.includes(COMMENT_CLOSER));
+    comments.push({ first, last: end === -1 ? lines.length : end });
+  }
+  return comments;
+}
+
+/** What a text's parts gave without what stands in a comment one of them left open: the first run's heading or block in it is refused. */
+function commentedOut(lines: readonly string[], parts: readonly Part[], got: BlocksRead): BlocksRead {
+  let { blocks, refusals } = got;
+  for (const { first, last } of openComments(lines, parts)) {
+    const holds = (line: number): boolean => line > first + 1 && line <= last + 1;
+    const heading = (runHeadings(lines).find((index) => holds(index + 1)) ?? lines.length) + 1;
+    const line = Math.min(heading, blocks.find((block) => holds(block.line))?.line ?? lines.length + 1);
+    if (line > lines.length) continue;
+    blocks = blocks.filter((block) => !holds(block.line));
+    refusals = [...refusals, { line, why: commentedOutSays(line === heading ? `\`${lines[line - 1] ?? ""}\`` : "the block", first + 1), block: line, unplaced: true }];
+  }
+  return { ...got, blocks, refusals };
+}
+
+/** What a text's parts gave, with one refusal at the first run's heading in each fence of the whole text that closes, in place of the refusals and the blocks that stand in the fence, where the parts gave a refusal there: the cut left the fence open in one part and began another in the next. */
+function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
+  let { blocks, refusals } = got;
+  for (const { first, last } of recordLines(lines).closed) {
+    const holds = ({ line }: { line: number }): boolean => line > first && line <= last + 1;
+    const heading = runHeadings(lines).find((index) => index > first && index < last);
+    if (heading === undefined || !refusals.some(holds)) continue;
+    blocks = blocks.filter((block) => !holds(block));
+    refusals = [...refusals.filter((refusal) => !holds(refusal)), { line: heading + 1, why: quotedRunSays(lines[heading] ?? "", first + 1, last + 1), block: heading + 1, unplaced: true }];
+  }
+  return { ...got, blocks, refusals };
+}
+
+/** The text with each comment that a part of it leaves open ended on the line that opens it, which hides no other line. A part that holds a line the records' rule refuses stays as it is. */
+export function commentsEnded(text: string): string {
+  const pieces = text.split(/(\r\n|\r|\n)/u);
+  for (const { above, lines } of partsOf(gfmLines(text))) {
+    const { refusals, unended } = recordLines(lines);
+    for (const index of refusals.length === 0 ? unended : []) pieces[2 * (above + index)] += ` ${COMMENT_CLOSER}`;
+  }
+  return pieces.join("");
 }
 
 /** The 1-based line of the first heading of the second level, or line that opens with `Verdict:`, below the line `end`, and that line, or null where none stands. */
@@ -63,20 +125,21 @@ function belowNewest(parts: readonly Part[], end: number): { line: number; said:
 
 /**
  * What an inspection's text holds of the kinds, the verdict's where none are
- * given: each part's blocks, refusals and notices, in the file's order, and
+ * given: each part's blocks, refusals and notices, in the file's order, what
+ * a comment left open or a fence around a run's heading makes of them, and
  * the refusal of a newer section that holds no verdict that reads. That one is
  * given only where nothing else below the newest verdict is refused, since the
  * other names what to change more closely.
  */
 export function readRuns(text: string, kinds: readonly Kind[] = [VERDICT_BLOCK]): BlocksRead {
-  const parts = partsOf(gfmLines(text));
+  const all = gfmLines(text);
+  const parts = partsOf(all);
   const reads = parts.map(({ above, lines }) => readLines(lines, kinds, above));
-  const blocks = reads.flatMap((part) => part.blocks);
-  const refusals = reads.flatMap((part) => part.refusals);
+  const { blocks, refusals, notices } = commentedOut(all, parts, quotedRuns(all, { blocks: reads.flatMap((part) => part.blocks), refusals: reads.flatMap((part) => part.refusals), notices: reads.flatMap((part) => part.notices) }));
   const newest = blocks.at(-1);
   if (newest !== undefined && !refusals.some(({ line }) => line > newest.end)) {
     const below = belowNewest(parts, newest.end);
     if (below !== null) refusals.push({ line: below.line, why: noVerdictSays(below.said), block: below.line, unplaced: true });
   }
-  return { blocks, refusals, notices: reads.flatMap((part) => part.notices) };
+  return { blocks, refusals, notices };
 }

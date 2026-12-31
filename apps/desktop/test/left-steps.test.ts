@@ -197,13 +197,13 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
       later(made, taken(2));
       expect(git(made.repo, "show", `HEAD:${RECORD}`)).toContain("state: taken\r\n");
     }],
-    ["a cleared verdict whose commit adds a step, below a section that left a comment open which the prose below its own verdict would end (S39 of #2237)", held, (made) => {
+    ["a cleared verdict whose commit adds a step, below a section that left a fence open in a list, which a fence of its own prose would end (S39 of #2237)", held, (made) => {
       const { repo, gate } = made;
       verdict(made, [], "withheld reason: the greeting has no end");
-      write(repo, INSPECTION, `${textOf(repo, INSPECTION)}\n<!-- a note\n`);
+      write(repo, INSPECTION, textOf(repo, INSPECTION).replace(/^```(?:iadd|aicd)$/mu, (opener) => `- \`\`\`\`md\n  a\n${opener}`));
       commitAll(repo, "docs: note the inspection");
       record(repo, step("inspector"));
-      write(repo, INSPECTION, `${inspectionWith(textOf(repo, INSPECTION), "1-x", 2, `${gate} against main`)}\nIt ended --> here.\n`);
+      write(repo, INSPECTION, inspectionWith(textOf(repo, INSPECTION), "1-x", 2, `${gate} against main`).replace("## Run 2\n", "## Run 2\n\n````\na\n````\n"));
       commitAll(repo, "chore: record the inspector's verdict");
     }],
     ["a mark on a side branch whose merge keeps the first parent's text", held, (made) => {

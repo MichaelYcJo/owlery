@@ -30,7 +30,7 @@
 // no capital and no full stop, as a `ChainStop`'s is.
 import { join } from "node:path";
 import { RAN_IN_WORKTREE, namesNothing } from "./gate-where";
-import { readRuns, runHeadings } from "./inspection-runs";
+import { commentsEnded, readRuns, runHeadings } from "./inspection-runs";
 import { gfmLines } from "./markdown-walk";
 import { BUILDERS_JOIN, RUN_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
 
@@ -291,7 +291,9 @@ function inspectorsBlock(section: string): Block {
 
 /**
  * The run's section an inspector's answer holds: the answer from its first line
- * that opens with `## Run ` to its end, unchanged. It throws, saying which,
+ * that opens with `## Run ` to its end, unchanged but that each comment it
+ * leaves open is ended on its own line (`inspection-runs.ts#commentsEnded`),
+ * since a comment left open would hold the runs below it. It throws, saying which,
  * where the answer holds no such line, where that heading is not this run's,
  * where the section holds a second heading of a run, where the reader refuses
  * a line of the section, where the section holds no
@@ -314,7 +316,7 @@ export function sectionOf(answer: string, given: { run: number; target: string; 
   if (at === -1) throw new Error(`its answer holds no section of the inspection: no line of it reads \`${heading}\``);
   const headed = (lines[at] ?? "").replace(/\r$/u, "");
   if (headed !== heading) throw new Error(`its section is headed \`${headed}\`, and the run was given \`${heading}\``);
-  const section = lines.slice(at).join("\n");
+  const section = commentsEnded(lines.slice(at).join("\n"));
   const block = inspectorsBlock(section);
   const target = field(block, "target:")?.value ?? "";
   if (target !== given.target) throw new Error(`its verdict's target line reads \`${target}\`, and the run was given \`${given.target}\``);
@@ -340,7 +342,8 @@ function lineStart(text: string, line: number): number {
 /**
  * The text of a work item's `inspection.md` with one run's section more: the
  * heading `# Inspection: <work item>` where no inspection stands, then what
- * stands, unchanged, and below it the section, changed in its verdict block
+ * stands, unchanged but that a comment left open below its last verdict is
+ * ended on its own line, and below it the section, changed in its verdict block
  * alone, where the daemon's six lines stand before the closing fence.
  * `before` is the file as it stands, or null, and `section` is what
  * `sectionOf` gave. It throws, saying which, where the reader refuses a line
@@ -361,7 +364,7 @@ export function inspectionText(before: string | null, workItem: string, section:
   const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${parties.workflow}`, `inspector: ${parties.inspector}`];
   const closer = lineStart(section, block.end);
   const ended = `${section}${/[\r\n]$/u.test(section) ? "" : "\n"}`;
-  const text = `${above(before ?? `# Inspection: ${workItem}\n`)}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
+  const text = `${above(commentsEnded(before ?? `# Inspection: ${workItem}\n`))}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
   const got = readInspection(text);
   const unread = refusedAt(got.refusals, `the section appended to ${INSPECTION_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);

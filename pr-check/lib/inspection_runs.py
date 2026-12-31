@@ -4,12 +4,21 @@ begins, and what the whole file then holds.
 Each run of an inspector appends a section, and a later one is written below
 whatever the earlier ones left: a comment, HTML or a list's fence that one
 leaves open would pair with a line of the next. So the text is cut at each line
-that is `## Run <N>` alone (`RUN_HEADING`), wherever that line stands, in a
-quotation too, and each part is read by itself by the records' one rule
-(`lib/record_lines.py`), the part above the first such line among them. A
-section then reads for good as it read when it was handed over, and a comment
-that opens in one section holds nothing of the next. An inspection the
-AgenticSeal plugin wrote holds no such line, and is read as one part.
+that is `## Run <N>` alone (`RUN_HEADING`), and each part is read by itself by
+the records' one rule (`lib/record_lines.py`), the part above the first such
+line among them. An inspection the AgenticSeal plugin wrote holds no such line,
+and is read as one part.
+
+A comment that a part leaves open may hold what stands below it, as a person
+takes a run back, or its writer may have forgotten to end it, and the text does
+not say which. So the first run's heading or block it holds, up to the line that
+ends it or the file's end, is refused, and no block it holds is given
+(`_commented_out`). Owlery's daemon ends each comment a section leaves open as
+it writes the section, so none it wrote stands so.
+
+A heading of a run in a fence that closes is a quotation the cut parts, or
+stands below a fence that a section left open. What the parts are refused for in
+that fence gives way to one refusal at the heading (`_quoted_runs`).
 
 The newest verdict that reads is not taken for the work item's where a newer
 section holds none that reads, as one whose block's opener is misspelt: the
@@ -51,16 +60,82 @@ NO_VERDICT = (
     "backticks and `aicd` alone, or, where it gives no verdict, move this line "
     "above that verdict or delete it"
 )
+COMMENTED_OUT = (
+    "{what} may be commented out, since the HTML comment that opens at line "
+    "{comment} has not ended here: where it was taken back, delete it with the "
+    "comment, and where it counts, end the comment above it"
+)
+QUOTED_RUN = (
+    "`{heading}` stands between the fence that opens at line {first} and the one "
+    "that closes at line {last}, and Owlery begins another run's section at each "
+    "such line, in a quotation too: where the fence quotes it, write `>` before "
+    "it on its line, and where the section counts, close the fence above it"
+)
+
+
+def _run_headings(lines):
+    """The 0-based line of each heading of a run's section among LINES."""
+    return [n for n, line in enumerate(lines) if RUN_HEADING.fullmatch(line)]
 
 
 def _parts(lines):
     """`[(above, lines)]` for each part of LINES, an inspection's: how many of
     the file's lines stand above it, and its own."""
-    starts = [0] + [n for n, line in enumerate(lines) if n and RUN_HEADING.fullmatch(line)]
+    starts = [0] + [n for n in _run_headings(lines) if n]
     return [
         (above, lines[above:below])
         for above, below in zip(starts, starts[1:] + [len(lines)], strict=True)
     ]
+
+
+def _open_comments(lines, parts):
+    """`[(first, last)]`, the comments that PARTS leave open, each by its 0-based
+    line in the file with the line that ends it, the count of LINES where none
+    does."""
+    comments = []
+    for above, own in parts:
+        for index in record_lines.record_lines(own).unended:
+            first = above + index
+            if comments and first <= comments[-1][1]:
+                continue
+            ends = (n for n in range(first + 1, len(lines)) if blocks.CLOSER in lines[n])
+            comments.append((first, next(ends, len(lines))))
+    return comments
+
+
+def _commented_out(lines, parts, got):
+    """GOT, what PARTS gave, without what stands in a comment one of them left
+    open: the first run's heading or block in it is refused."""
+    found, refusals, unplaced = got
+    for first, last in _open_comments(lines, parts):
+        held = [n + 1 for n in _run_headings(lines) if first < n <= last]
+        opened = [block.line for block in found if first + 1 < block.line <= last + 1]
+        if not held and not opened:
+            continue
+        line = min(held + opened)
+        what = f"`{lines[line - 1]}`" if line in held else "the block"
+        found = [block for block in found if not first + 1 < block.line <= last + 1]
+        refusals = refusals + [(line, COMMENTED_OUT.format(what=what, comment=first + 1))]
+        unplaced = unplaced | {line}
+    return found, refusals, unplaced
+
+
+def _quoted_runs(lines, got):
+    """GOT, what the parts gave, with one refusal at the first run's heading in
+    each fence of LINES that closes, in place of the refusals and the blocks that
+    stand in the fence, where the parts gave a refusal there: the cut left the
+    fence open in one part and began another in the next."""
+    found, refusals, unplaced = got
+    for first, last in record_lines.record_lines(lines).closed:
+        heading = next((n for n in _run_headings(lines) if first < n < last), None)
+        held = {line for line, _why in refusals if first < line <= last + 1}
+        if heading is None or not held:
+            continue
+        found = [block for block in found if not first < block.line <= last + 1]
+        said = QUOTED_RUN.format(heading=lines[heading], first=first + 1, last=last + 1)
+        refusals = [each for each in refusals if each[0] not in held] + [(heading + 1, said)]
+        unplaced = (unplaced - held) | {heading + 1}
+    return found, refusals, unplaced
 
 
 def _below_newest(parts, end):
@@ -81,16 +156,20 @@ def _below_newest(parts, end):
 
 def read(text, kinds=fields.INSPECTION):
     """`fields.Read` of TEXT, an inspection's: each part's blocks, refusals,
-    notices and unplaced lines, in the file's order, and the refusal of a newer
+    notices and unplaced lines, in the file's order, what a comment left open or
+    a fence around a run's heading makes of them, and the refusal of a newer
     section that holds no verdict that reads. That one is given only where
     nothing else below the newest verdict is refused, since the other names what
     to change more closely, and it is `unplaced`, as it refuses no line of a
     block."""
-    parts = _parts(blocks.gfm_lines(text or ""))
+    whole = blocks.gfm_lines(text or "")
+    parts = _parts(whole)
     reads = [fields.read_lines(lines, kinds, above) for above, lines in parts]
     found = [block for part in reads for block in part.blocks]
     refusals = [refusal for part in reads for refusal in part.refusals]
     unplaced = {line for part in reads for line in part.unplaced}
+    quoted = _quoted_runs(whole, (found, refusals, unplaced))
+    found, refusals, unplaced = _commented_out(whole, parts, quoted)
     if found and not any(line > found[-1].end for line, _why in refusals):
         below = _below_newest(parts, found[-1].end)
         if below is not None:

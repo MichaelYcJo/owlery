@@ -21,6 +21,8 @@ describe("the pull request check", () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
 
+  const file = "agentory/threads/1-x/inspection.md";
+
   // The worlds of the file's cases, each built once (`worlds.ts#world`). A case takes a copy of the one it starts from, removed when it ends.
   const reviewedWork = world(() => reviewedBuild());
   const clearedWork = world(() => clearedBuild());
@@ -58,15 +60,25 @@ describe("the pull request check", () => {
     expect(named.output).toContain("agentory/threads/1-x:0  the pull request's body, line 16: not read: ````Iadd` opens a fence like an `aicd` block and is not one");
   });
 
-  it("passes a ready pull request whose newest verdict stands below a run that left a comment open, which the prose below that verdict would end: the verdict clears, its confirmations hold, and the body's section copies it (S39 of #2237)", async () => {
+  it("passes a ready pull request whose newest verdict stands below a run that left a fence open in a list, which a fence above that verdict would end: the verdict clears, its confirmations hold, and the body's section copies it (S39 of #2237)", async () => {
     const made = await confirmedWork.copy(cleanups);
-    const file = "agentory/threads/1-x/inspection.md";
     const text = readFileSync(join(made.repo, file), "utf8");
     const at = text.indexOf("```iadd");
-    write(made.repo, file, `${text.slice(0, at)}${section(1, git(made.repo, "rev-parse", "HEAD").trim()).replace("Verdict: cleared", "Verdict: withheld reason: a")}\n<!-- a note\n\n## Run 2\n\n${text.slice(at)}\nIt ended --> here.\n`);
+    write(made.repo, file, `${text.slice(0, at)}${section(1, git(made.repo, "rev-parse", "HEAD").trim()).replace("Verdict: cleared", "Verdict: withheld reason: a").replace("```iadd", "- ````md\n  a\n```iadd")}\n## Run 2\n\n${"````\na\n````"}\n${text.slice(at)}`);
     commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
     const passed = await run(made, { body: bodySection(...made.block).join("\n") });
     expect(passed.exit, passed.output).toBe(0);
+  });
+
+  it("refuses a ready pull request whose cleared run a comment holds, at the run's heading, though its body copies that run's verdict (S42 of #2237)", async () => {
+    const made = await confirmedWork.copy(cleanups);
+    const text = readFileSync(join(made.repo, file), "utf8");
+    write(made.repo, file, `${section(1, git(made.repo, "rev-parse", "HEAD").trim()).replace("Verdict: cleared", "Verdict: withheld reason: a")}\n<!-- taken back\n\n## Run 2\n\n${text.slice(text.indexOf("```iadd"))}-->\n`);
+    commitAll(made.repo, "docs: take the inspection back", "1-x");
+    const refused = await run(made, { body: bodySection(...made.block).join("\n") });
+    expect(refused.exit, refused.output).toBe(1);
+    expect(refused.output).toContain(`${file}:10  \`## Run 2\` may be commented out, since the HTML comment that opens at line 8 has not ended here`);
+    expect(refused.output).toContain("the section's verdict block copies none");
   });
 
   it("passes a ready pull request whose newest verdict names the base's commit beside its name, as the daemon writes it, and whose body copies that line (S6 of #1948)", async () => {
