@@ -136,14 +136,13 @@ describe("reading the login shell's answer for claude", () => {
 
   it("says of a shell that refused the line how it ended and which command shows why, with nothing the shell printed, and does not say that claude is missing (S6 of #2099)", () => {
     const refused = (shell: string): string => `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
-    const error = (given: object): Parameters<typeof refusedSays>[1] => Object.assign(new Error("Command failed: sk-SECRET"), given) as Parameters<typeof refusedSays>[1];
     const then = "in a terminal. Where that does not print ok, mend the error it shows, or take out the line of the shell's files that ends the shell or starts another one in its place, such as `exec fish`; `chsh` is what makes another shell your login shell";
-    const line = "Run `/s/fish -l -i -c 'echo ok'`";
-    expect(refusedSays("/s/fish", error({ code: 127 }))).toBe(`${refused("/s/fish")}. It ended with the exit code 127. ${line} ${then}`);
-    expect(refusedSays("/s/fish", null)).toBe(`${refused("/s/fish")}. It ended with the exit code 0. ${line} ${then}`);
-    expect(refusedSays("/s/fish", error({ code: null, signal: "SIGSEGV" }))).toBe(`${refused("/s/fish")}. It was ended by SIGSEGV. ${line} ${then}`);
+    const ended = { code: 127, signal: null, unstarted: null };
+    expect(refusedSays("/s/fish", ended)).toBe(`${refused("/s/fish")}. It ended with the exit code 127. Run \`/s/fish -l -i -c 'echo ok'\` ${then}`);
+    expect(refusedSays("/s/zsh", { ...ended, code: 0 })).toBe(`${refused("/s/zsh")}. It ended with the exit code 0. Run \`/s/zsh -l -i -c 'echo ok'\` ${then}`);
+    expect(refusedSays("/s/zsh", { ...ended, code: null, signal: "SIGSEGV" })).toContain(`${refused("/s/zsh")}. It was ended by SIGSEGV. Run`);
     // tcsh and csh take no -l beside another option.
-    for (const kind of ["tcsh", "csh"]) expect(refusedSays(`/bin/${kind}`, error({ code: 1 }))).toBe(`${refused(`/bin/${kind}`)}. It ended with the exit code 1. Run \`/bin/bash -c 'exec -a -${kind} /bin/${kind} -i -c "echo ok"'\` ${then}`);
-    expect(refusedSays("/s/fish", error({ code: "ENOENT", message: "spawn /s/fish ENOENT" }))).toBe(`${refused("/s/fish")}: spawn /s/fish ENOENT`);
+    for (const kind of ["tcsh", "csh"]) expect(refusedSays(`/bin/${kind}`, ended)).toContain(`Run \`/bin/bash -c 'exec -a -${kind} /bin/${kind} -i -c "echo ok"'\` in a terminal`);
+    expect(refusedSays("/s/fish", { code: null, signal: null, unstarted: "spawn /s/fish ENOENT" })).toBe(`${refused("/s/fish")}: spawn /s/fish ENOENT`);
   });
 });

@@ -83,6 +83,7 @@ export const PATH_READERS = {
   // A case bundles the runner, the full process, the process whose read hangs, or the one whose thread a call holds with the second thread of its stop, which it starts in a process of its own, whose imports are followed too.
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/test/full-process.ts": ["apps/desktop/test/bounded-git.test.ts"],
+  "apps/desktop/test/full-process-shell.ts": ["apps/desktop/test/login-shell.test.ts"],
   "apps/desktop/test/hanging-read-process.ts": ["apps/desktop/test/stop-reads.test.ts"],
   "apps/desktop/test/held-stop-process.ts": ["apps/desktop/test/held-stop.test.ts"],
   "apps/desktop/src/daemon/held-stop-main.ts": ["apps/desktop/test/held-stop.test.ts"],

@@ -135,6 +135,9 @@ describe("finding the user's CLI", () => {
     const folder = temporaryFolder();
     const refusing = script(folder, "elvish", "echo 'no such option' >&2; exit 127");
     expect(await says({ SHELL: refusing })).toContain(`the login shell (${refusing}) could not run what Owlery asked it to find claude with. It ended with the exit code 127. Run \``);
+    const killed = script(folder, "bash", "kill -KILL $$");
+    expect(await says({ SHELL: killed })).toContain("It was ended by SIGKILL. Run `");
+    expect(await says({ SHELL: join(folder, "gone") })).toMatch(/could not run what Owlery asked it to find claude with: spawn .*\/gone ENOENT$/);
     const silent = script(folder, "zsh", "exit 0");
     expect(await says({ SHELL: silent })).toContain(`the login shell (${silent}) could not run what Owlery asked it to find claude with. It ended with the exit code 0. Run \``);
   });

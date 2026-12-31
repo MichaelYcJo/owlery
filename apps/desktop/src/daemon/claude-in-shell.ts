@@ -4,14 +4,12 @@
 // credentials, or the sentence that says what the shell answered in its
 // place. An alias is read as text. Neither an alias nor a function is run to
 // find out more (docs/architecture.md, "Agent adapters").
-import { execFile, type ExecFileException } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { CREDENTIAL_NAMES } from "./credential-places";
-import { inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, SHELL_KILL, type ShellStart, shellOf, tryLine } from "./login-shell";
-import { terminalEnv } from "./pty";
+import { askShell, inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, type ShellEnd, type ShellStart, shellOf, tryLine } from "./login-shell";
 
 /**
  * What the lookup has a POSIX shell print: what it answers for `claude`, its
@@ -160,26 +158,21 @@ export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInSh
   return { cli, path, configDir: markedLine(printed, "config") || null, names, aliased };
 }
 
-/** What a person reads of a shell that did not run what it was asked: how it ended, and the command that shows them why. What the shell printed as an error is left out, since a shell told to print each line it reads prints a key its files set, and a failed stage keeps the sentence. */
-export function refusedSays(shell: string, error: ExecFileException | null): string {
+/** What a person reads of a shell that did not run what it was asked: how it ended, the command that shows them why, and what to do. What the shell printed as an error is never read (`login-shell.ts#askShell`), since a shell told to print each line it reads prints a key its files set, and a failed stage keeps the sentence. */
+export function refusedSays(shell: string, end: Pick<ShellEnd, "code" | "signal" | "unstarted">): string {
   const refused = `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
-  // A shell that never started has a system's code in place of an exit code.
-  if (typeof error?.code === "string") return `${refused}: ${error.message}`;
-  const ended = error?.signal ? `was ended by ${error.signal}` : `ended with the exit code ${String(error?.code ?? 0)}`;
+  if (end.unstarted !== null) return `${refused}: ${end.unstarted}`;
+  const ended = end.signal === null ? `ended with the exit code ${String(end.code)}` : `was ended by ${end.signal}`;
   return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal. Where that does not print ok, mend the error it shows, or take out the line of the shell's files that ends the shell or starts another one in its place, such as \`exec fish\`; \`chsh\` is what makes another shell your login shell`;
 }
 
 /** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */
-export function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ClaudeInShell> {
-  const { command, args, env: given } = lookupStart(env);
+export async function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ClaudeInShell> {
   const shell = shellOf(env);
-  return new Promise((resolve, reject) => {
-    execFile(command, args, { env: { ...terminalEnv(env), ...given }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (error, stdout) => {
-      // The exit code is the profile's last word, not the lookup's: what was printed decides.
-      const answer = parseLookup(stdout, env);
-      if (answer !== undefined && !("failure" in answer)) resolve(answer);
-      else if (error?.killed) reject(new Error(`the login shell (${shell}) did not answer where claude is`));
-      else reject(new Error(answer?.failure ?? refusedSays(shell, error)));
-    }).stdin?.end();
-  });
+  const end = await askShell(lookupStart(env), env, timeoutMs);
+  // The exit code is the profile's last word, not the lookup's: what was printed decides.
+  const answer = parseLookup(end.stdout, env);
+  if (answer !== undefined && !("failure" in answer)) return answer;
+  if (end.overdue) throw new Error(`the login shell (${shell}) did not answer where claude is`);
+  throw new Error(answer?.failure ?? refusedSays(shell, end));
 }

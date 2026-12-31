@@ -6,17 +6,23 @@
 // a shell prints, with what a person is told where it prints none. No case
 // asks the person's own login shell or reads its files.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
-import { inLoginShell, LINE_VARIABLE, loginPath, PATH_SCRIPT, ShellPath } from "../src/daemon/login-shell";
+import { askShell, inLoginShell, LINE_VARIABLE, loginPath, PATH_SCRIPT, printedPath, SHELL_CHARS, ShellPath } from "../src/daemon/login-shell";
 import { recordReading } from "./recorded-times";
+import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const folders: string[] = [];
+/** What ends the programs a case started that no lookup ends. */
+const ends: (() => void)[] = [];
 afterEach(() => {
+  for (const end of ends.splice(0)) end();
   for (const folder of folders.splice(0)) removeFolder(folder);
 });
 
@@ -79,6 +85,24 @@ describe("a line in the person's login shell", () => {
 /** How long a case's read of a shell that answers may take, over what the shells took on a loaded machine. */
 const LOOKUP_MS = 30_000;
 
+/** Whether a process a case started still runs. */
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Asks with a limit twice as long each time, from a second to `LOOKUP_MS` and past it once, until the answer is of a shell that came as far as the case needs before its limit. */
+async function longer<T>(ask: (limitMs: number) => Promise<T>, reached: (answer: T) => boolean): Promise<T> {
+  for (let limitMs = 1000; ; limitMs *= 2) {
+    const answer = await ask(limitMs);
+    if (reached(answer) || limitMs > LOOKUP_MS) return answer;
+  }
+}
+
 describe("the login shell's PATH", () => {
   it("asks the login shell for its path as an interactive login shell, with the script that prints it, and reads the marked line whatever else the profile prints and whatever the shell exits with", async () => {
     const asked = shell(`echo "a profile's greeting"; printf '%s\\n' "$1 $2 $3" "\${CLAUDECODE:-unset} \${TERM:-unset}" "$4" > "$0.asked"; printf '\\n__owlery_path=%s\\n' '/login/bin:/usr/bin'; exit 7`);
@@ -110,11 +134,49 @@ describe("the login shell's PATH", () => {
     expect(took).toBeLessThan(2 * WAIT_MS);
   });
 
-  it("ends a shell that ignores the signal a program is asked to end with, as an interactive zsh does, at the end of the wait (S7 of #2099)", async () => {
+  it("ends with the shell a program its files wait for, and lets one that left for a session of its own go on, and takes nothing the shell prints once it goes on without that program (S7 of #2099)", async () => {
     const home = folder();
-    // A wait of the shell's own, so its end leaves no process behind. A lookup that waited for the shell would end only after those ten minutes, past the case's own bound.
-    writeFileSync(join(home, ".zshrc"), "zmodload zsh/zselect; zselect -t 60000\n");
-    expect(await loginPath({ SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" }, 1000)).toBeNull();
+    mkdirSync(join(home, "away"));
+    // The first leaves for a session of its own, as an agent that serves the person's terminals does, and holds the shell's output. The shell waits for the second.
+    writeFileSync(join(home, ".zshrc"), [`/usr/bin/perl -MPOSIX -e 'exit if fork; POSIX::setsid(); open F, ">$ENV{HOME}/part.$$"; print F $$; close F; rename "$ENV{HOME}/part.$$", "$ENV{HOME}/away/$$"; sleep 600'`, `until [ -n "$(ls "$HOME/away")" ]; do sleep 0.05; done`, "sleep 600 &", 'echo $! > "$HOME/waited"', "wait", ""].join("\n"));
+    const away = (): number[] => readdirSync(join(home, "away")).map(Number);
+    ends.push(() => away().filter(runs).forEach((pid) => process.kill(pid, "SIGKILL")));
+    const env = { SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" };
+    const end = await longer((limitMs) => askShell(inLoginShell(env, PATH_SCRIPT), env, limitMs), () => existsSync(join(home, "waited")));
+    expect([end.overdue, printedPath(end.stdout)]).toEqual([true, null]);
+    const waited = Number(readFileSync(join(home, "waited"), "utf8"));
+    await until(() => (runs(waited) ? undefined : true), "the end of the program the shell waited for");
+    expect(away().filter(runs)).toEqual(away());
+  });
+
+  it("signals nothing where the shell has ended, so a program it left behind goes on, and reads the PATH the shell printed though that program holds its output (S7 of #2099)", async () => {
+    const left = shell(`sleep 600 &\necho $! > "$0.left"\necho __owlery_path=/login/bin`);
+    ends.push(() => runs(Number(readFileSync(`${left}.left`, "utf8"))) && process.kill(Number(readFileSync(`${left}.left`, "utf8")), "SIGKILL"));
+    const env = { SHELL: left, PATH: "/usr/bin:/bin" };
+    const end = await longer((limitMs) => askShell(inLoginShell(env, PATH_SCRIPT), env, limitMs), ({ overdue }) => !overdue);
+    expect(end).toMatchObject({ code: 0, signal: null, overdue: false, unstarted: null });
+    expect(printedPath(end.stdout)).toBe("/login/bin");
+    expect(runs(Number(readFileSync(`${left}.left`, "utf8")))).toBe(true);
+  });
+
+  it("reads the PATH of a shell that printed it and then does not end (S7 of #2099)", async () => {
+    const hanging = shell("echo __owlery_path=/login/bin\nexec sleep 600");
+    expect(await longer((limitMs) => loginPath({ SHELL: hanging, PATH: "/usr/bin:/bin" }, limitMs), (path) => path !== null)).toBe("/login/bin");
+  });
+
+  it("reads the PATH after more than a megabyte of the shell's output and of its errors, and keeps no more than the end of it (S7 of #2099)", async () => {
+    const loud = shell(`head -c 5000000 /dev/zero | tr '\\0' x\nhead -c 5000000 /dev/zero | tr '\\0' x >&2\nprintf '\\n__owlery_path=/login/bin\\n'`);
+    const env = { SHELL: loud, PATH: "/usr/bin:/bin" };
+    const { stdout } = await askShell(inLoginShell(env, PATH_SCRIPT), env, LOOKUP_MS);
+    expect(printedPath(stdout)).toBe("/login/bin");
+    expect(stdout.length).toBeLessThanOrEqual(2 * SHELL_CHARS);
+  });
+
+  it("says that no shell started, and the process goes on, where the process has no file descriptor left to start one with (S7 of #2099)", async () => {
+    const script = join(folder(), "full.cjs");
+    await build({ entryPoints: [ownPath("apps/desktop/test/full-process-shell.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", external: ["node-pty"], logLevel: "error" });
+    const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: join(__dirname, "..", "node_modules") };
+    expect(execFileSync("/bin/sh", ["-c", 'ulimit -n 200; exec "$0" "$1"', process.execPath, script], { env, encoding: "utf8" })).toBe("unstarted: spawn /bin/sh EMFILE\n");
   });
 
   it("asks a shell that gave no PATH again once a minute has passed, and not before, keeps the PATH it then gives, and says of a gh that is not found what the last answer was (S7 of #2099)", async () => {

@@ -8,8 +8,9 @@
 // that is not known as one reads its own configuration and is then replaced
 // by `/bin/sh`, which runs the line with what the shell exports
 // (docs/architecture.md, "Agent adapters").
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { basename } from "node:path";
+import type { Readable } from "node:stream";
 import { terminalEnv } from "./pty";
 
 /** The shells a POSIX line is handed to as it stands, by the last part of the shell's path. */
@@ -73,8 +74,77 @@ export function tryLine(shell: string): string {
   return LOGIN_BY_NAME.has(kind) ? `/bin/bash -c 'exec -a -${kind} ${shell} -i -c "echo ok"'` : `${shell} -l -i -c 'echo ok'`;
 }
 
-/** How a login shell that outlives its wait is ended: an interactive zsh, bash, tcsh and csh ignore SIGTERM, and `execFile` answers only once the shell is gone. */
-export const SHELL_KILL = "SIGKILL";
+/** How a start of the login shell ended. */
+export interface ShellEnd {
+  /** The end of what the shell printed, at least its last `SHELL_CHARS` characters and at most twice as many. Of a shell that ran past its limit it is what it printed until then. */
+  stdout: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  /** Whether the shell still ran at its limit and was ended. */
+  overdue: boolean;
+  /** The system's error where no shell started, and null otherwise. */
+  unstarted: string | null;
+}
+
+/** How much of the end of what a shell printed is kept, in a string's characters. The lookups' marked lines are the last a shell prints but for what its files print as it ends. */
+export const SHELL_CHARS = 1_000_000;
+
+/** How long after SIGTERM the shell's group is sent SIGKILL, in milliseconds: an interactive zsh, bash, tcsh and csh ignore SIGTERM, and a git a shell file waits for has to clean up (`bounded-git.ts`). */
+const SHELL_GRACE_MS = 500;
+
+/**
+ * Runs a start of the login shell with nothing on its input. The shell leads
+ * a session and a group of its own, and at the limit that group is ended, so
+ * a program its files wait for ends with it. The group is signalled only
+ * while the shell still runs, since only then does its number surely name the
+ * shell's own group. So a program goes on that left the group, as an agent
+ * that serves the person's terminals does, that an ended shell left behind,
+ * or that outlives SIGTERM where the shell does not. What the shell prints
+ * after its limit is not kept, since it then went on without what was ended.
+ */
+export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellEnd> {
+  return new Promise((resolve) => {
+    const child = spawn(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    let stdout = "";
+    let overdue = false;
+    let kill: NodeJS.Timeout | undefined;
+    // A process with no file descriptor left is given a child with no output at all, whose error is told a turn later.
+    const output = child.stdout as Readable | undefined;
+    output?.setEncoding("utf8").on("data", (text: string) => {
+      if (overdue) return;
+      stdout += text;
+      if (stdout.length > 2 * SHELL_CHARS) stdout = stdout.slice(-SHELL_CHARS);
+    });
+    /** Signals the shell's group while the shell runs, and says whether it ran. */
+    const signalled = (name: NodeJS.Signals): boolean => {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return false;
+      try {
+        // The negative id names the group the shell leads, since it was started detached.
+        process.kill(-child.pid, name);
+      } catch {
+        // The group is gone already.
+      }
+      return true;
+    };
+    const limit = setTimeout(() => {
+      overdue = signalled("SIGTERM");
+      // A program that goes on may hold the pipe, whose end the shell's end waits for.
+      if (!overdue) output?.destroy();
+      else
+        kill = setTimeout(() => {
+          signalled("SIGKILL");
+          output?.destroy();
+        }, SHELL_GRACE_MS);
+    }, timeoutMs);
+    const end = (unstarted: string | null): void => {
+      clearTimeout(limit);
+      clearTimeout(kill);
+      resolve({ stdout, code: child.exitCode, signal: child.signalCode, overdue, unstarted });
+    };
+    child.once("error", (error) => end(error.message));
+    child.once("close", () => end(null));
+  });
+}
 
 /** What a lookup has the login shell print of its `PATH`, on a marked line of its own. */
 export const PATH_SCRIPT = `printf '\\n__owlery_path=%s\\n' "$PATH"`;
@@ -98,13 +168,8 @@ export function printedPath(printed: string): string | null {
  * with a pane's environment. Its exit code is its profile's last word and
  * decides nothing.
  */
-export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<string | null> {
-  const start = inLoginShell(env, PATH_SCRIPT);
-  return new Promise((resolve) => {
-    execFile(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, encoding: "utf8", timeout: timeoutMs, killSignal: SHELL_KILL }, (_error, stdout) => {
-      resolve(printedPath(stdout));
-    }).stdin?.end();
-  });
+export async function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<string | null> {
+  return printedPath((await askShell(inLoginShell(env, PATH_SCRIPT), env, timeoutMs)).stdout);
 }
 
 /** How soon after a read that gave no `PATH` the shell is asked again, in milliseconds: the watch of the pull requests reads it at each of its turns, and a shell that hangs costs each ask its whole wait. */
