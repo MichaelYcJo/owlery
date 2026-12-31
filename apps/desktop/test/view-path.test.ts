@@ -143,6 +143,11 @@ describe("the nodes of the strip", () => {
     // Two questions in the same words: nothing says which of them the step is.
     expect(asks(listed("Both", null))).toEqual(["question / Which? / no answer yet"]);
     expect(asks(listed("Another"), question("Which?", "Both"))).toEqual(["question / Which? / Both"]);
+    // An answer to a question in other words is none of this one's.
+    expect(asks(listed("Both"), question("Whose?", null))).toEqual(["question / Whose? / no answer yet"]);
+    // So too where the question stands in a group: one the work is parked with has no known order, and one of an earlier part stands with it.
+    const grouped = pathOf([], { unplaced: [question("Which?", null)], earlier: [question("Which?", null)] });
+    expect(read(grouped, EVERY, listed("Both")).nodes.flatMap(({ group }) => group?.inside.map(words))).toEqual(["question / Which? / Both", "question / Which? / Both"]);
   });
 
   it("pass over a step of a kind this build does not know, in a group too", () => {

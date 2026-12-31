@@ -118,6 +118,8 @@ describe("the end of a work item's path", () => {
     const seven = { issue: 7, says: "#7 is open", workItems: [2] };
     expect(now(waits(seven), { workItems: [searching] })).toEqual(["no-agent / Waits for / “Speed up search”"]);
     expect(read(waits(seven), { workItems: [searching] }).nodes[0]?.to).toEqual({ workItemId: 2 });
+    // The daemon names the work item too, which is what holds where it was picked from no issue.
+    expect(now(waits(seven), { workItems: [{ ...searching, issue: null }] })).toEqual(["no-agent / Waits for / “Speed up search”"]);
     // The other work stopped, so nothing on this machine ends the wait.
     const stopped = { ...searching, archivedAt: null, chain: null };
     expect(now(waits(seven), { workItems: [stopped] })).toEqual(["waiting / Waits for / “Speed up search”"]);
@@ -238,6 +240,8 @@ describe("the end of the path beside the line of the work item", () => {
     ["merge", { pullRequest: { ...checked("passed", "passed"), personHold: "of a later build" as "draft" } }, "waiting / Needs you / the merge is yours"],
     ["checks", { pullRequest: checked("pending", "pending") }, "working / Checks / running"],
     ["check", { pullRequest: checked("failed", "failed") }, "failed / Checks / failed"],
+    // The inspection's own check failed at the head the inspection cleared.
+    ["check", { inspection: CLEARED, branchHead: commit(9), pullRequest: { ...PULL, checks: "failed", list: [check("inspection", "failed")], listCount: 1, inspectionCheck: { state: "failed", link: null } } }, "failed / Checks / failed"],
     ["merged", { pullRequest: { ...PULL, state: "merged" } }, "finished / Merged"],
     ["closed", { pullRequest: { ...PULL, state: "closed" } }, "finished / Pull request / closed"],
     ["release", { inspection: CLEARED, pullRequest: { ...checked("passed", "passed"), releaseHold: "0.8.0" } }, "no-agent / Waits for / release 0.8.0"],

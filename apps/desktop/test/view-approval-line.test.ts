@@ -77,6 +77,8 @@ describe("the approval line", () => {
     expect(crafter(building(2), phases("built", "open", "open"))).toEqual(["working", "Phase 2 of 3", "Crafter: Building phase 2 of 3, 4 min"]);
     expect(crafter(building(1), phases("open", "open"))?.[1]).toBe("Phase 1 of 2");
     expect(crafter(building(2), null)).toEqual(["working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    // A phase alone counts phases: a pass of fixes is numbered by its review.
+    expect(crafter(chained("running", stage({ kind: "fix-pass", round: 2 })), phases("built", "built"))?.[1]).toBe(crafter(chained("running", stage({ kind: "fix-pass", round: 2 })), null)?.[1]);
     // Where the phases to build are not numbered from 1 on, the number would not say how far the build came.
     expect([crafter(building(3), phases("built", "deferred", "open"))?.[1], crafter(building(4), phases("built", "open"))?.[1]]).toEqual(["Phase 3", "Phase 4"]);
     // Between two phases the place says what is built.
