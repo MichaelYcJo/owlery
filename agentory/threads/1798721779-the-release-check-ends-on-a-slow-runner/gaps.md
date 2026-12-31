@@ -6,7 +6,8 @@
 unverified: 1
 item: The broad gate over the phase's tree: the whole suite, the repository-wide lint and the other checks of its command
 answerer: the broad run: the orchestrator's run before the pull request
-state: open
+state: closed
+closure: ran `agentic gate` at `d10a5e6e485f8ee844e53b4fd91c84554f9db191`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done

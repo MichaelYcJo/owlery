@@ -72,7 +72,7 @@ The daemon outlives the window and starts every git of a chain itself, so it can
 
 | Rule | Document |
 |---|---|
-| The readers of a commit's files in `commit-reads.ts` keep in memory what a commit, named by its whole id, holds of the records, up to 8 MB, and reads every other name from git at each read. | `docs/architecture.md` and `docs/architecture.ko.md`, *Memory design* |
+| The readers of a commit's files in `commit-reads.ts` keep in memory what a commit, named by its whole id, holds of the records, up to 8 MB, and ask git for every other name at each read. | `docs/architecture.md` and `docs/architecture.ko.md`, *Memory design* |
 | A chain's case also ends at the last stage its facts stand on, by the route its world holds, beside starting from the world of its own stage. | `docs/testing.md` and `docs/testing.ko.md`, *One world per file* |
 | The deal's rule gives the sum the four shards end within 30 minutes on the slowest runner seen, and the figures of the run after this work. | `docs/testing.md` and `docs/testing.ko.md`, *`check` on GitHub* |
 
