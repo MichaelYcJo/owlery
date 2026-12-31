@@ -23,6 +23,20 @@ answerer: the broad run: the broad gate of the work item, once its rounds end
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The whole suite over phase 3's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran the chain command's, those of the route's change and commit, of the turn socket, of a pane's stage and agents, and the logic layer's that read the changed texts, and none of the built app's
+answerer: the broad run: the broad gate of phase 3's pull request, once its rounds end
+state: open
+```
+
+```aicd
+unverified: 5
+item: S12, S13 and S17 with an agent: a Claude Code session in a pane reads the skill and the command's output once, goes on at the changed route, hands no review that was taken out and tries no pull request at the branch. The steps are in trail/phases/phase-3.md, On the real path; the bound is 30 minutes
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path
+state: open
+```
+
 ## Not done
 
 - Phase 1: a daemon that started again knows of a merge an earlier one asked GitHub for by the release's stored sentence alone. Where no such sentence stands, since the earlier daemon ended during the call itself or a later read put another sentence in its place, the removal's answer says that the pull request stays on GitHub and how to publish the release, and not that GitHub may merge it by itself.
@@ -33,3 +47,8 @@ state: open
 - Phase 2: a delete or such an archive that was pressed on what no longer holds, as where a session started since, is refused only once what is under way has ended, and not at once.
 - Phase 2: a git that a person, a session in a pane or an agent starts by itself holds no turn, so a rename or a delete may still run beside it, as before the change.
 - Phase 2: while an act waits, the other changes of the same repository wait behind it, creations among them, up to the 5 minutes of a commit or a push that hangs. The words of S11 stand in the four dialogs, and the form of a new work item says nothing of such a wait.
+- Phase 3: a change of the route that comes after `body` printed its file is not seen before the session's own `gh pr create`, as the frame's *Cases left out* has it.
+- Phase 3: where the session's call is ended while Owlery commits the change, or Owlery commits it between two turns of the session, no later call names the change. The steps, the destination and `body` still follow the new route, and the session tells the person nothing of the change it did not make.
+- Phase 3: a chain of the daemon's that rested at the end of the old route is not started again after a commit a pane's session asked for. Where that session then goes no further, the person starts the chain in Owlery.
+- Phase 3: a session on the direct route whose person changes it to another while the pane is open is told nothing, since such a pane was opened without the chain command.
+- Phase 3: an agent that ended without telling Owlery counts as at work until the session's turn ends, so the change is held until then. The refusal says what the session does.
