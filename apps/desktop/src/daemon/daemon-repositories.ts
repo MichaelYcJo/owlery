@@ -78,7 +78,7 @@ export interface RepositoriesUses {
   releaseNumber: Pick<ReleaseNumberSubject, "dropped">;
   /** The releases' close, which stops the settler's session of a removed repository's releases and says what the removal leaves of each (`daemon-release-close.ts#ReleaseCloseSubject.dropped`, #2194). */
   releaseClose: Pick<ReleaseCloseSubject, "dropped">;
-  /** The writes of a release that a removal excludes, from its press to its end (`release-removal.ts#ReleaseRemovals.removal`). */
+  /** The writes on GitHub that a removal excludes, for a release and for a work item's pull request, from its press to its end (`release-removal.ts#ReleaseRemovals.removal`). */
   releaseRemovals: Pick<ReleaseRemovals, "removal">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting" | "settingHeld">;

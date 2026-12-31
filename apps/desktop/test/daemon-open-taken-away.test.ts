@@ -130,7 +130,10 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     const { answer } = await pressedBehind(on.c, { ...DELETE, message: () => Promise.resolve({ ...read, stamp: "another loss" }) }, on.item.id);
     on.release();
     await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
-    expect([on.creates(), on.chain()?.state]).toEqual([0, "running"]);
+    // A chain that did not wait for the act's answer would try its stage again and again in this time.
+    const calls = on.gh.calls().length;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect([on.gh.calls().length - calls, on.creates(), on.chain()?.state]).toEqual([0, 0, "running"]);
     goes();
     expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
     const chain = await on.c.chain(on.item.id, "rested");

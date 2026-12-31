@@ -310,9 +310,10 @@ export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } 
  * work item's `routing.md` from the worktree's top: the caller judged the
  * routing at `head`, and a change of the route whose commit has landed waits
  * no more, so `inTheWay` cannot say it. Any other commit that landed after it
- * leaves the push as it is. `inTheWay` is asked in the step that starts the
- * push too, with nothing awaited between the two. It throws, with the second half of a sentence, where a step before the
- * push or the push itself fails.
+ * leaves the push as it is. `inTheWay` is asked right before the call of the
+ * push, which reads the environment git runs with and then starts it. It
+ * throws, with the second half of a sentence, where a step before the push or
+ * the push itself fails.
  */
 export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; routing: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
   const { cli, worktree, at, head } = given;
@@ -332,8 +333,7 @@ export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; br
   if (stands !== head && (await fileAt(worktree, stands, given.routing)) !== (await fileAt(worktree, head, given.routing))) return { is: "moved" };
   const by = given.inTheWay();
   if (by !== null) return { is: "in-the-way", by };
-  const late = there === head ? null : await underLook(cli, given.inTheWay, (looks) => pushCommit(looks, remote, head, branch));
-  if (late !== null) return { is: "in-the-way", by: late };
+  if (there !== head) await pushCommit(cli, remote, head, branch);
   try {
     // The person can edit the body on GitHub while the push and its hooks run, so the body written is the one GitHub gives after it.
     const now = (await followedOn(cli, [branch], given.url)).listed.find(({ url }) => url === given.url);
