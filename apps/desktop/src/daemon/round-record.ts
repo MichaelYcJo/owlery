@@ -179,7 +179,7 @@ function skippedFindings(text: string, held: readonly number[]): { line: number;
   for (const [index, line] of lines.entries()) {
     if (shown[index] !== "") heading = null;
     else if (headingLevel(line) !== null) {
-      const number = headingLevel(line) === FINDING_LEVEL ? findingNumber(stripped(line)) : null;
+      const number = findingNumber(stripped(line));
       heading = number === null || held.includes(Number(number)) || !held.some((each) => each > Number(number)) ? null : { line: index + 1, number };
     } else if (heading !== null && OPENERS_READ.includes(line)) {
       skipped.push({ line: heading.line, why: `${stripped(lines[heading.line - 1] ?? "")} ${DASH} ${skippedSays(heading.number)}` });

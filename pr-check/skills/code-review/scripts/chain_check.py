@@ -911,8 +911,8 @@ def skipped_findings(reader, text, held):
         line = lines[index]
         if shown:
             heading = None
-        elif (level := reader.heading_level(line)) is not None:
-            number = finding_number(line.strip()) if level == FINDING_LEVEL else None
+        elif reader.heading_level(line) is not None:
+            number = finding_number(line.strip())
             goes_on = number is not None and any(each > number for each in held)
             heading = (index, number) if goes_on and number not in held else None
         elif heading is not None and line in RECORD_LINES.OPENERS:
