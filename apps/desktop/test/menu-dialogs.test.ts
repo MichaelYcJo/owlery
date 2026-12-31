@@ -349,6 +349,12 @@ describe("the menus in the built app", () => {
     expect([stored(), await reopened()]).toEqual([["release/*"], ""]);
     git(second.repo, "branch", "--quiet", "-D", "release/1.4");
     expect([await reopened(), await reopened()]).toEqual([idleMergesSay(["release/*"]), idleMergesSay(["release/*"])]);
+    // Another repository's settings hold nothing of that opening until their own plan arrives. The press and the read are one turn of the page, so no answer of the daemon stands between them.
+    await app.click(`${repository(1)} .repository-menu`);
+    await menuShown();
+    expect(await value<unknown[]>(`(() => { [...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Settings").click(); return [document.getElementById("settings-dialog").open, document.getElementById("settings-merges-idle").textContent]; })()`)).toEqual([true, ""]);
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
     // Another field is saved with no word of the pattern that stands idle.
     await openSettings();
     const name = await value<string>(`document.getElementById("settings-name").value`);
