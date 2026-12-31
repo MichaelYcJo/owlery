@@ -1,13 +1,15 @@
 // layer: process
 // The one place that starts `/bin/ps` (`src/daemon/process-list.ts`): what a
 // run gives where it answers, where macOS refuses the start as inside a
-// sandbox (#402), and where it does not end in its time; and what its readers
-// that need no daemon do then. A gate under a real sandbox stands in
+// sandbox (#402), and where it does not end in its time; and what the reading
+// of a run's leftovers, that of a process's children and that of an agent's
+// memory give then. A gate under a real sandbox stands in
 // `chain-command-gate-leftovers.test.ts`, the end of a cut stage in
 // `chain-handover-cut.test.ts`, that of a ready worktree's setup in
 // `ready-setup-run-pty.test.ts`, that of a held process in
-// `held-daemon-guards.test.ts` and the scratch folders in
-// `scratch-folders.test.ts`. No case signals a process but a stand-in it
+// `held-daemon-guards.test.ts`, the scratch folders in
+// `scratch-folders.test.ts`, and a heavy command's memory in
+// `heavy-run-memory.test.ts`. No case signals a process but a stand-in it
 // started, through its handle.
 import type { ChildProcess } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -15,9 +17,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { childrenOf } from "../src/daemon/daemon-children";
 import { readProcesses } from "../src/daemon/gate-leftovers";
-import { watchMemory } from "../src/daemon/heavy-runs";
 import { readMachine } from "../src/daemon/machine";
-import { PS_LATE, runPs } from "../src/daemon/process-list";
+import { PS_LATE, PS_LIMIT_MS, runPs } from "../src/daemon/process-list";
 import { ownPath } from "./own-repository";
 import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { runs } from "./repositories";
@@ -90,20 +91,12 @@ describe("a reader of the processes where macOS refuses `/bin/ps`", () => {
       expect(asked()).toBe(2);
       cleanups.pop()?.();
     }
-    expect(await childrenOf(process.pid)).not.toBeNull();
+    expect(await childrenOf(process.pid, PS_LIMIT_MS)).not.toBeNull();
   });
 
   it("measures no memory of an agent (S2)", async () => {
     expect([...(await readMachine({}).memoryOf([process.pid])).keys()]).toEqual([process.pid]);
     psStandsIn(cleanups, () => REFUSED);
     expect(await readMachine({}).memoryOf([process.pid])).toEqual(new Map());
-  });
-
-  it("leaves a command whose memory it reads alone, and says of it that none was read (S1)", async () => {
-    const asked = psStandsIn(cleanups, () => REFUSED);
-    const memory = watchMemory(process.pid);
-    // The first reading and the one that follows it.
-    await until(() => (asked() >= 2 ? true : undefined), "the second reading");
-    expect(memory.stop()).toBeNull();
   });
 });
