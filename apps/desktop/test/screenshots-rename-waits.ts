@@ -22,7 +22,7 @@ export function renameWaitsViews(pick: (id: number, label: string) => Promise<vo
     show: {
       "rename-waits": async () => {
         await pick(AT_REVIEW_ID, "Rename");
-        await app.until(`document.getElementById("rename-dialog").open && !document.getElementById("rename-branch").disabled`, "the rename dialog, with the choice of its branch");
+        await app.until(`document.getElementById("rename-dialog").open`, "the rename dialog");
         await app.evaluate(`document.getElementById("rename-title").select()`);
         await app.type("#rename-title", NAME);
         await app.until(`!document.getElementById("rename-branch").disabled && document.getElementById("rename-plan").textContent.endsWith("sort-the-history-by-its-day.")`, "the branch of the name typed");

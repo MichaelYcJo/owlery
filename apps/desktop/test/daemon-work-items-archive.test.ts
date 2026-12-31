@@ -12,7 +12,7 @@
 // Every daemon runs on the fake adapter, on a temporary repository, and no
 // case starts an agent. The other cases of the group "what a person sets on a
 // work item" stand in `daemon-work-items.test.ts`.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -286,7 +286,11 @@ describe("what a person sets on a work item", () => {
     standIn(join(made.repo, ".git", "hooks", "pre-commit"), `touch '${holds}'; while [ ! -e '${goes}' ] && [ -e "$0" ]; do sleep 0.02; done; exit "$(cat '${goes}')"`);
     c.send({ type: "commitStaged", requestId: 1, workItemId: workItem.id, message: "By hand" });
     await until(() => (existsSync(holds) ? true : undefined), "the person's commit, held by its hook");
-    return { ...stood, made, ends: (code: 0 | 1) => writeFileSync(goes, String(code)) };
+    return { ...stood, made, ends: (code: 0 | 1) => {
+      // Named into its place whole, so the hook reads no empty file.
+      writeFileSync(`${goes}.new`, String(code));
+      renameSync(`${goes}.new`, goes);
+    } };
   }
   const deletes = (requestId: number, id: number, stamp: string) => ({ type: "deleteWorkItem", requestId, id, stamp, force: true, running: NONE_RUNNING });
 

@@ -21,7 +21,7 @@ import { cleanups, client, commitsEnded, daemon, heldGit, logged, NONE_RUNNING, 
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
 import { commitFile, git } from "./repositories";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 const OLD = "owlery/first-name";
 const NEW = "owlery/second-name";
@@ -148,6 +148,9 @@ describe("a rename of a work item's branch while Owlery works in its worktree (#
     c.send(rename(1, workItem.id, "Second name") as Parameters<Client["send"]>[0]);
     await until(() => (held.waiting() ? true : undefined), "the rename's git, held");
     expect(await sentBehind(d, c, workItem.worktree, { type: "commitStaged", requestId: 2, workItemId: workItem.id, message: "By hand" })).toBe("waits");
+    // A wait that measures time on purpose: a commit that ran beside the rename is made within it.
+    await pause(500, "a commit beside the rename");
+    expect([subjects(made.repo, OLD), c.messages.some((m) => "requestId" in m && m.requestId === 2)]).toEqual([["chore: declare the routing"], false]);
     held.release();
     expect(await c.message("committed", (m) => m.requestId === 2)).toMatchObject({ workItemId: workItem.id });
     expect(c.messages.flatMap((m) => ("requestId" in m && [1, 2].includes(m.requestId as number) ? [[m.type, m.requestId]] : []))).toEqual([["done", 1], ["committed", 2]]);
