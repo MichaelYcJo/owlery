@@ -682,7 +682,8 @@ describe("a removal of the repository while a release of it opens (#2194, S5)", 
   it("pushes no branch where it came while the opening fetched what the branch is cut from", async () => {
     const folder = mkdtempSync(join(tmpdir(), "owlery-held-fetch-"));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    const held = heldGit(folder, 'case " $* " in *" fetch "*) true ;; *) false ;; esac');
+    // The daemon's git asks for no password, which tells it from the case's own.
+    const held = heldGit(folder, '[ "$GIT_TERMINAL_PROMPT" = 0 ] && [ "$1" = fetch ]');
     const { repo, remote, c } = await releasing();
     c.send(press(repo, 1));
     await c.until(() => (held.waiting() ? true : undefined));
