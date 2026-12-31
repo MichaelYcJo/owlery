@@ -6,7 +6,7 @@
 // itself. The cases of runs in processes of their own, one of them killed
 // while it waits, stand in `apps/desktop/test/suite-turn.test.ts`.
 import { createServer, type Server, type Socket } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLACES, READ_AGAIN_MS } from "../scripts/suite-line.mjs";
 import { ask, LINE_AGAIN_MS, LINE_WAIT_MS, UNASKED_MS } from "../scripts/suite-port.mjs";
 import { takeSlots, TURN_PORT } from "../scripts/suite-turn.mjs";
@@ -542,6 +542,74 @@ describe("the line of the runs that wait", () => {
     await ahead.close();
     expect((await taking).held).toBe(1);
     expect(said.run?.slice(2)).toEqual([expect.stringMatching(starts("run"))]);
+  });
+
+  /** Has the clock of the case's process stand an hour later from now on. */
+  const hourLater = (): void => {
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+    cleanups.push(() => void vi.restoreAllMocks());
+  };
+
+  it("counts the time it cannot ask a place anew once the runs that stood before it have left (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const unaskable = await occupy(port + 2, (socket) => socket.write(lineOf("unaskable", 1, port, 1)));
+    const nearest = await occupy(port + 3, (socket) => socket.write(lineOf("nearest", 2, port, 2)));
+    const { connect, tries } = connecting((at) => (at === port + 2 ? "EADDRNOTAVAIL" : undefined));
+    const taking = take("run", { connect, readAgainMs: 50 });
+    // It said that it cannot ask the one, and then that it waits behind the other.
+    await until(() => ((said.run?.length ?? 0) > 1 ? true : undefined));
+    // The nearest run leaves an hour after the one question to the other place.
+    hourLater();
+    const asked = tries(port + 2);
+    await nearest.close();
+    await until(() => (tries(port + 2) > asked + 3 || order.length > 0 ? true : undefined));
+    expect([asked, order]).toEqual([1, []]);
+    await unaskable.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("gives the holder of the turn, and of a slot, its whole time to answer after the run waited in the line again, where a question before that had no answer (#2223)", async () => {
+    for (const of of ["turn", "slot"]) {
+      const port = await freePorts(1);
+      const { take, said, order } = world(port, 1);
+      const at = of === "turn" ? port : port + 1;
+      let left = false;
+      let answered = 0;
+      const holder = await occupy(at, (socket) => {
+        setTimeout(() => {
+          answered++;
+          socket.write(lineOf("holder", 1));
+        }, 100);
+      });
+      // Where the slot is asked, a program that gives another line holds the turn, which the run goes past.
+      if (of === "slot") await occupy(port, (socket) => socket.write("hello\n"));
+      // A run that is suspended until the run was reset at the port once.
+      const sockets: Socket[] = [];
+      const earlier = await occupy(port + 2, (socket) => {
+        sockets.push(socket);
+        if (sockets.length > 1) socket.write(lineOf("earlier", 1, port));
+      });
+      const { connect } = connecting((asked) => {
+        if (asked !== at || left) return undefined;
+        if (sockets.length === 1) sockets[0]?.write(lineOf("earlier", 1, port));
+        return "ECONNRESET";
+      });
+      const taking = take("run", { connect, lineWaitMs: 1_500, ...NOT_AGAIN });
+      // It stands behind the earlier run, which leaves an hour later.
+      await waitsNow(said, "run");
+      hourLater();
+      left = true;
+      await earlier.close();
+      await until(() => (answered > 0 || order.length > 0 ? true : undefined));
+      // The case's own question comes after the run read that answer.
+      await lineOn(at);
+      expect([of, order]).toEqual([of, []]);
+      await holder.close();
+      expect([of, (await taking).held]).toEqual([of, 1]);
+      vi.restoreAllMocks();
+    }
   });
 
   it("waits for no place that nobody holds where it can ask none, nor for its own (#2223)", async () => {

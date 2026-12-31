@@ -26,7 +26,7 @@ import { availableParallelism } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { countsAtOnce, filesByLayer, LAYERS } from "./layers.mjs";
 import { joinLine, READ_AGAIN_MS } from "./suite-line.mjs";
-import { ask, bind, connectTo, holding, LINE_AGAIN_MS, LINE_WAIT_MS, listenOn, pause, RETRY_MS, UNASKED_MS, watch, within } from "./suite-port.mjs";
+import { ask, bind, connectTo, holding, LINE_AGAIN_MS, LINE_WAIT_MS, listenOn, pause, RETRY_MS, triesOf, UNASKED_MS, watch, within } from "./suite-port.mjs";
 
 /** The port of the machine's turn. It, the slots after it and the places of the line after those are under the range a system hands out for outgoing connections, so no client socket of a run holds one by chance. */
 export const TURN_PORT = 27474;
@@ -210,7 +210,8 @@ function behindSays(/** @type {readonly string[]} */ words, /** @type {readonly 
  * system has no port left for a connection, is one whose holder this run does
  * not know: it waits for it, says so once, and tries the port again every
  * `readAgainMs`. Once it could not ask that port for `unaskedMs`, it takes the
- * holder for one that gives no line. So an error that stays holds the run up
+ * holder for one that gives no line. A time in which it did not try the port,
+ * since other runs stood before it, does not count. So an error that stays holds the run up
  * no longer than that and one more `readAgainMs` for each such port, and the
  * ports it cannot ask at one time count together.
  *
@@ -225,19 +226,23 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   let waitedSince = /** @type {number | null} */ (null);
   /** Whether this run said which runs it waits behind. */
   let saidBehind = false;
-  /** Since when this run cannot ask a port, by the port, with the code of the last error. */
-  /** @type {Map<number, { since: number; code: string }>} */
+  /** The ports this run cannot ask, each with the code of the last error. */
+  /** @type {Map<number, string>} */
   const unasked = new Map();
+  // Two questions to such a port are one `readAgainMs` apart, and what a question takes.
+  const unaskedTries = triesOf(2 * readAgainMs + lineWaitMs);
   let saidUnasked = false;
   const asks = async (/** @type {number} */ at, /** @type {number} */ deadline) => {
     const answer = await ask(at, deadline, connect);
     if (answer.kind !== "unasked") unasked.delete(at);
+    // A connection that closes with no line can come from a program that ends each one so, and is no answer.
+    if (answer.kind !== "unasked" && (answer.kind !== "gone" || answer.refused)) unaskedTries.end(at);
     return answer;
   };
   /** Counts the held port `at` as one that could not be asked, and gives whether this run still waits for it. */
   const waitsUnasked = (/** @type {number} */ at, /** @type {string} */ code) => {
-    const since = unasked.get(at)?.since ?? Date.now();
-    unasked.set(at, { since, code });
+    unasked.set(at, code);
+    const since = unaskedTries.since(at);
     waitedSince ??= Date.now();
     if (!saidUnasked) say(unaskedSays(holder.words, at, code, readAgainMs, unaskedMs));
     saidUnasked = true;
@@ -313,8 +318,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   };
 
   // The turn.
-  /** When this run began to find the turn's port held with no holder's line, or null while the last connection gave one. */
-  let silentSince = /** @type {number | null} */ (null);
+  /** The tries of the turn's port and of each slot's that found it held with no holder's line. The next one follows after `RETRY_MS`, so a second between two is a break also on a machine at work. */
+  const silentTries = triesOf(1_000);
   let hasTurn = false;
   for (;;) {
     await place.first();
@@ -325,10 +330,9 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     }
     if (code !== "EADDRINUSE") return without(unboundSays(holder.words, String(port), code));
     if (turnHolder === null) {
-      silentSince ??= Date.now();
-      const answer = await asks(port, silentSince + lineWaitMs);
+      const answer = await asks(port, silentTries.since(port) + lineWaitMs);
       if (answer.kind === "unasked") {
-        silentSince = null;
+        silentTries.end(port);
         if (!waitsUnasked(port, answer.code)) break;
         await pause(readAgainMs);
         continue;
@@ -336,10 +340,11 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       if (answer.kind === "silent") answer.socket.destroy();
       if (answer.kind === "silent" || answer.kind === "foreign") break;
       if (answer.kind === "gone") {
+        silentTries.tried(port);
         await pause(RETRY_MS);
         continue;
       }
-      silentSince = null;
+      silentTries.end(port);
       if (!saidBehind) {
         saidBehind = true;
         waitedSince ??= Date.now();
@@ -353,9 +358,6 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   if (hasTurn) place.leave();
 
   // The slots.
-  /** When this run began to find each slot's port held with no holder's line. */
-  /** @type {Map<number, number>} */
-  const silent = new Map();
   /** @type {() => void} */
   let wake = () => {};
   /** Counts `slot` as one this run cannot have until its holder, which gave no line, gives one or lets the slot go. */
@@ -369,11 +371,12 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   };
   /** Asks who holds `slot`, and gives whether it is worth another try at once: nobody was there, as where a holder is ending. */
   const asksAt = async (/** @type {number} */ slot) => {
-    const since = silent.get(slot) ?? Date.now();
-    silent.set(slot, since);
-    const answer = await asks(slot, since + lineWaitMs);
-    if (answer.kind === "gone") return !unanswered.has(slot);
-    silent.delete(slot);
+    const answer = await asks(slot, silentTries.since(slot) + lineWaitMs);
+    if (answer.kind === "gone") {
+      silentTries.tried(slot);
+      return !unanswered.has(slot);
+    }
+    silentTries.end(slot);
     if (answer.kind === "foreign" || (answer.kind === "unasked" && !waitsUnasked(slot, answer.code))) unanswered.set(slot, null);
     if (answer.kind === "silent") cannotHave(slot, answer);
     if (answer.kind === "holder") {
@@ -402,9 +405,10 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
       const code = await bind(taken.server, slot, listen);
       if (code === null) {
         held.set(slot, taken.release);
-        silent.delete(slot);
+        silentTries.end(slot);
         unanswered.delete(slot);
         unasked.delete(slot);
+        unaskedTries.end(slot);
       } else if (code === "EADDRINUSE") unknown.push(slot);
       else return without(unboundSays(holder.words, String(slot), code));
     }
@@ -414,7 +418,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     const retry = (await Promise.all(unknown.map(asksAt))).includes(true);
     if (slots - unanswered.size < asked) {
       const slot = Math.min(...unanswered.keys());
-      const code = unasked.get(slot)?.code;
+      const code = unasked.get(slot);
       return without(code === undefined ? foreignSays(holder.words, slot) : neverAskedSays(holder.words, slot, code));
     }
     /** The holders of the slots this run waits for, by process id, in the order of their slots. */

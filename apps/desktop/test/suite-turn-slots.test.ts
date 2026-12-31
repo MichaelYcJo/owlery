@@ -513,6 +513,31 @@ describe("a run that waits", () => {
     expect(taken.held).toBe(1);
   });
 
+  it("ends its wait for a holder it cannot ask also where that holder resets a connection between two such errors (#2223)", async () => {
+    for (const of of ["turn", "slot"]) {
+      const port = await freePorts(1);
+      const said: string[] = [];
+      const at = of === "turn" ? port : port + 1;
+      await occupy(at);
+      const { connect, tries } = connecting((asked) => (asked === at && tries(at) % 2 === 0 ? "ECONNRESET" : "EADDRNOTAVAIL"));
+      const taken = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: (line) => said.push(line), connect, readAgainMs: 50, unaskedMs: 300 });
+      cleanups.push(taken.release);
+      const cannot = cannotAsk("run", at, "EADDRNOTAVAIL", 50, 300);
+      expect([taken.held, said]).toEqual(of === "turn" ? [1, [cannot, expect.stringMatching(starts("run"))]] : [0, [cannot, `run starts without the machine's slots: port ${at} is held, and who holds it could not be asked (EADDRNOTAVAIL).`]]);
+    }
+  });
+
+  it("goes past a program that takes each connection to the turn or a slot and closes it late with no line, after the time a holder has for its line (#2223)", async () => {
+    const start = async (of: "turn" | "slot"): Promise<number> => {
+      const port = await freePorts(1);
+      await occupy(of === "turn" ? port : port + 1, (socket) => setTimeout(() => socket.destroy(), 1_200));
+      const taken = await takeSlots({ port, slots: 1, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: () => {}, readAgainMs: 3_600_000 });
+      cleanups.push(taken.release);
+      return taken.held;
+    };
+    expect(await Promise.all([start("turn"), start("slot")])).toEqual([1, 0]);
+  });
+
   it("tries at once again where the connection to the holder of the turn or of a slot is reset, as one that is ending gives (#2223)", async () => {
     const port = await freePorts(1);
     const said: string[] = [];

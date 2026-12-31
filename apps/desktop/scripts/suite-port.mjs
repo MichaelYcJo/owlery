@@ -101,7 +101,7 @@ export async function isHeld(/** @type {number} */ port, /** @type {(server: imp
 
 /** @typedef {{ kind: "holder"; line: HolderLine; closed: Promise<void>; socket: import("node:net").Socket }} Held */
 /** @typedef {{ kind: "silent"; late: Promise<void>; socket: import("node:net").Socket }} Silent */
-/** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone" } | { kind: "unasked"; code: string }} Answer */
+/** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone"; refused: boolean } | { kind: "unasked"; code: string }} Answer */
 
 /** The errors of a connection that say nobody listens on the port, or that whoever did is ending. */
 const ABSENT = ["ECONNREFUSED", "ECONNRESET"];
@@ -120,7 +120,8 @@ export function connectTo(/** @type {number} */ port) {
  * among them, with a promise that settles once it gives one on the same
  * connection or the connection closes; or nobody, where the connection was
  * refused or closed with no line before then, as a holder's that is ending
- * does. Where the connection fails with another error, as where the system has
+ * does, with whether it was refused, which alone says that nobody listens
+ * there now. Where the connection fails with another error, as where the system has
  * no port left to connect from, the answer is "unasked" with the error's code
  * and says nothing about who holds the port. The caller closes the connection
  * of the first and the third. `connect` opens the connection, and a case gives
@@ -172,10 +173,37 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline, 
           return;
         }
         // A refused connection can close before the timer runs, so the time is read here as well.
-        end(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
+        end(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone", refused: failed === "ECONNREFUSED" });
       });
     },
   );
+}
+
+/**
+ * How long a run has tried each port with no answer, for a wait that is to
+ * end. `since` gives when the tries of a port began, and counts one more. A
+ * break of more than `breakMs` since the last one, in which the run waited for
+ * another run or was suspended itself, begins them anew: a time in which
+ * nobody asked says nothing about the port. `tried` says that a try ended just
+ * now, where its question took time, and `end` forgets the port.
+ */
+export function triesOf(/** @type {number} */ breakMs) {
+  /** @type {Map<number, { since: number; last: number }>} */
+  const times = new Map();
+  return {
+    since: (/** @type {number} */ port) => {
+      const now = Date.now();
+      const time = times.get(port);
+      const since = time === undefined || now - time.last > breakMs ? now : time.since;
+      times.set(port, { since, last: now });
+      return since;
+    },
+    tried: (/** @type {number} */ port) => {
+      const time = times.get(port);
+      if (time !== undefined) time.last = Date.now();
+    },
+    end: (/** @type {number} */ port) => void times.delete(port),
+  };
 }
 
 /** Settles once `woken` does or `ms` milliseconds have passed, and leaves no timer behind. */
