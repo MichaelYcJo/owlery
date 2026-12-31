@@ -20,6 +20,7 @@ import type { DestinationChoice, RouteName } from "../src/shared/protocol-route"
 import { clean, judges, noted, roles } from "./chain-roles";
 import { onOwlChain } from "./chain-delegated";
 import { heldGit, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
@@ -136,10 +137,7 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "rested")).says).toBe(reviewedSays(1));
     await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
-    const cleared = await c.until(() => {
-      const chain = c.workItem(a.id)?.chain;
-      return chain?.state === "rested" && chain.stages.length === 4 ? chain : undefined;
-    });
+    const cleared = await chainEnds(c, a.id, "rested", (chain) => chain.stages.length === 4);
     expect([cleared.says, stagesOf(cleared)]).toEqual(["Pull request #1 is open.", [["round", 1, "finished"], ["gate", 1, "finished"], ["inspection", 1, "finished"], ["pull-request", 1, "finished"]]]);
     expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
 

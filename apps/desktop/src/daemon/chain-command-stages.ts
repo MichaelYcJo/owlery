@@ -24,14 +24,14 @@ import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { WITHHELD_REPAIR } from "./chain/added-sentences";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays } from "./chain/says";
 import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
 import { type RoundBounds, roundBounds } from "./chain/part-bounds";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
-import { GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
@@ -45,6 +45,7 @@ import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { whyNoCommandOver } from "./loose-records";
+import { lastFailedWhy } from "./gate-stage";
 import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, modelFor, modelRecord, personalDefaults, stagesInForce } from "./stage-models";
@@ -590,7 +591,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
  * is given a folder of its own outside the worktree, made once its turn has
  * come (`gate-folder.ts#gateFolder`): the command is handed its file
- * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, and
+ * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, beside
+ * the work item's branch in `OWLERY_GATE_BRANCH`, and
  * the folder is removed with all it holds once the run ends, whatever ended
  * it. A folder that cannot be made is refused before the command starts,
  * with why. Each making of a folder begins the removal of the folders
@@ -634,8 +636,9 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * text the passing run left in its notes file, and below the paragraph of
  * the processes the passing run left (`gate-leftovers.ts#leftParagraph`). A
  * run that failed names what it left in a clause of its failure
- * (`gate-leftovers.ts#withLeftClause`), which the refusal carries. Before the
- * command starts it reads the command of every check of the module, and
+ * (`gate-leftovers.ts#withLeftClause`), which the refusal carries, and the
+ * refusal says where a command that failed ran, right behind how it ended
+ * (`gate-where.ts`). Before the command starts it reads the command of every check of the module, and
  * refuses where one is missing, naming the check and the key
  * (`stage-records.ts#gateOwed`). Where it runs the broad gate because the
  * base's `Test runner` did not read, it says why on the error output first
@@ -665,7 +668,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
   if (stops !== null) throw new Refusal(chainStoppedSays(stops));
   if (check === BROAD_GATE_CHECK.name && standing.testRunnerUnread !== null) context.say(runnerUnreadSays(standing.testRunnerUnread));
-  const first = await gateRun(context, at.worktree, place, standing, base, check, false);
+  const first = await gateRun(context, at, place, standing, base, check, false);
   let passed = first;
   let earlier: { says: string; left: string | null } | null = null;
   if (first.failure !== null) {
@@ -675,8 +678,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
     context.say(gateAgainSays(check, first.again.left));
     // What the first run left is said now too, since a second run that is refused or that a signal ends says nothing of the first.
     if (earlier.left !== null) context.say(earlier.left);
-    const second = await gateRun(context, at.worktree, place, standing, base, check, true);
-    if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure, first.again.left))}\n${second.output}`);
+    const second = await gateRun(context, at, place, standing, base, check, true);
+    if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, lastFailedWhy({ ...first, failure: first.failure }, { ...second, failure: second.failure }))}\n${second.output}`);
     passed = second;
   }
   try {
@@ -693,8 +696,9 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
 
 /**
  * One run of the check named `check` in its turn on the machine, alone where it is
- * the second: why it failed, with the clause of what it left, or null where
- * it passed, with what it printed, the text it left in its notes file and
+ * the second: why it failed, with where its command ran and the clause of what
+ * it left, or null where it passed, the same without where it ran, and those
+ * words alone (`gate-stage.ts#GateFailed`), with what it printed, the text it left in its notes file and
  * the processes it left once its command had ended, read, and ended where they
  * are shown to come from the run, before its folder is removed, and, where a
  * first run's command ended with a code or a signal while the daemon read the
@@ -705,7 +709,7 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
  * held, so its caller releases it once the record that names what it left is
  * committed or refused; the hold of a run that failed has ended.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: Again | null; left: Leftovers; release: () => void }> {
+async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here, "worktree" | "branch">, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; bare: string; where: string; output: string; notes: string | null; again: Again | null; left: Leftovers; release: () => void }> {
   // A check takes its turn under its `config` name, which the standing read at the head; `gateOwed` refuses a check the module does not name once the turn has come.
   const name = standing.checks.find((each) => each.name === check)?.command.config ?? BROAD_GATE_NAME;
   const turn = await inTurn(context, { folder: worktree, name, place: "gate", alone });
@@ -733,7 +737,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
     void removeLeftFolders(context.gateFolderParent, context.say);
-    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables } });
+    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables, [GATE_BRANCH_VARIABLE]: branch } });
     const ending = paneRunEnd(started, folder, context.say);
     held = context.signals?.hold(ending.atSignal);
     const memory = watchMemory(started.pid);
@@ -759,9 +763,9 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   }
   const signal = signalled();
   if (signal !== null) throw new Refusal(gateStoppedSays(check, signal));
-  const { failure, again } = outcome;
+  const { failure, where, again } = outcome;
   // A run that failed names what it left in its failure, which the refusal and the sentence of two failed runs carry.
-  return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left, release: () => held?.release() };
+  return { run, failure: failure === null ? null : withLeftClause(`${failure}${where}`, left), bare: withLeftClause(failure ?? "", left), where, output: end.output, notes: noted, again, left, release: () => held?.release() };
 }
 
 /** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), with the steps it leaves and with the `target:` line `owed`'s prompt gave, also where the base gained commits since (`stage-records.ts#answeredTarget`), and once it is committed tells the daemon that the worktree's stage ended. Where the verdict is `withheld`, what it prints holds under `repair`, beside the inspector's reason in `says`, how far the repair goes (`chain/added-sentences.ts#WITHHELD_REPAIR`). It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */

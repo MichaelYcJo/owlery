@@ -27,6 +27,7 @@ import { ceilingRefusesSays } from "../src/daemon/chain-command-stages";
 import { BUNDLE, commandOn, MODULE_M, type Owed } from "./chain-command-run";
 import { closeFinding, closesBlock, givenInspection, givenRound, inspectionRecord, memoOf, roundRecord, runSection } from "./chain-roles";
 import { TODAY } from "./chain-work-item";
+import { headSorts } from "./commit-ids";
 import { answer, cloned, commit, earlierPart, edited, head, laterPart, merged, NOTES, type Part, ROUND_OWED, round, roundPath } from "./merged-parts";
 import { cleanups, manyLines, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, merge } from "./pr-check-lapses";
@@ -92,50 +93,58 @@ describe("a later part of a work item merged in parts, through the chain command
     return { on, step, inspect };
   }
 
-  it("owes the round, the gate and the inspection the check asks for, to a cleared head, after a squash, with the earlier commits in the repository and without, and the round reads the later part's own changes alone (S1, S2, S8, S10, S11, #1824)", async () => {
-    for (const gone of [false, true]) {
-      const local = await squashed.copy(cleanups);
-      const made = gone ? elsewhere(local) : local;
-      const { repo } = made;
-      const { on, step, inspect } = await chain(made);
-      await step("gate");
-      const built = commit(repo, { y: manyLines(90) });
-      const shared = head(repo, "main");
-      const owed = await step("round");
-      expect(owed).toMatchObject({ round: 3, target: `${built}, fixes ${shared}..${built}` });
-      const prompt = read(owed.prompt);
-      expect(prompt).toContain("- `y`");
-      expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${shared}\`, which the base holds`);
-      expect(prompt).not.toContain(OTHERS);
-      const { heading, target } = givenRound(prompt);
-      await on.said(["round", on.answer("round-3.md", roundRecord(heading, target, [], ["round-2#1", "round-2#2"]))]);
-      await step("gate");
-      expect(await inspect(1)).not.toContain("An earlier part of this work item merged");
-      await step("cleared");
-    }
+  it.each([
+    ["with the earlier commits in the repository", false],
+    ["without them", true],
+  ])("owes the round, the gate and the inspection the check asks for, to a cleared head, after a squash, %s, and the round reads the later part's own changes alone (S1, S2, S8, S10, S11, #1824)", async (_how, gone) => {
+    const local = await squashed.copy(cleanups);
+    const made = gone ? elsewhere(local) : local;
+    const { repo } = made;
+    const { on, step, inspect } = await chain(made);
+    await step("gate");
+    const built = commit(repo, { y: manyLines(90) });
+    const shared = head(repo, "main");
+    const owed = await step("round");
+    expect(owed).toMatchObject({ round: 3, target: `${built}, fixes ${shared}..${built}` });
+    const prompt = read(owed.prompt);
+    expect(prompt).toContain("- `y`");
+    expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${shared}\`, which the base holds`);
+    expect(prompt).not.toContain(OTHERS);
+    const { heading, target } = givenRound(prompt);
+    await on.said(["round", on.answer("round-3.md", roundRecord(heading, target, [], ["round-2#1", "round-2#2"]))]);
+    await step("gate");
+    expect(await inspect(1)).not.toContain("An earlier part of this work item merged");
+    await step("cleared");
   });
 
-  it("owes no round for a later part small by count or of the records alone, whose inspection confirms the last round's fix in code, and an inspection again after another small commit, in a repository without the earlier commits (S9, S10, #1824)", async () => {
-    for (const files of [{ y: manyLines(10) }, { [NOTES]: manyLines(200) }] as Record<string, string>[]) {
-      const made = elsewhere(await squashed.copy(cleanups));
-      const { repo } = made;
-      const { step, inspect } = await chain(made);
-      commit(repo, files);
-      const small = head(repo);
-      await step("gate");
-      const prompt = await inspect(1);
-      expect(givenInspection(prompt).owed).toEqual(["round-2#2"]);
-      const readsFrom = `Read from \`${head(repo, "main")}\` in place of that record's target commit`;
-      expect(prompt).toContain(`which no round read: \`round-2#1\`. ${readsFrom}`);
-      expect(prompt.includes(`which no round read: \`${small}\`. ${readsFrom}`)).toBe("y" in files);
-      expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${head(repo, "main")}\`, which the base holds`);
-      await step("cleared");
-      if (!("y" in files)) continue;
-      commit(repo, { y: manyLines(12) });
-      await step("gate");
-      expect(givenInspection(await inspect(2)).owed).toEqual(["round-2#2"]);
-      await step("cleared");
-    }
+  /** A later part that commits `files`, in a repository without the earlier commits, whose chain owes the gate and then the inspection, and nothing after it: whether the inspection's prompt names that commit as one no round read, beside the last round's fix. */
+  async function unread(files: Record<string, string>) {
+    const made = elsewhere(await squashed.copy(cleanups));
+    const { repo } = made;
+    const { step, inspect } = await chain(made);
+    commit(repo, files);
+    const part = head(repo);
+    await step("gate");
+    const prompt = await inspect(1);
+    expect(givenInspection(prompt).owed).toEqual(["round-2#2"]);
+    const readsFrom = `Read from \`${head(repo, "main")}\` in place of that record's target commit`;
+    expect(prompt).toContain(`which no round read: \`round-2#1\`. ${readsFrom}`);
+    expect(prompt).toContain(`- An earlier part of this work item merged with the record of round 2, and the commits its closes name may stand on that part's branch alone: read each of its fixes in the tree. The commits after that round are the branch's own since \`${head(repo, "main")}\`, which the base holds`);
+    await step("cleared");
+    return { repo, step, inspect, named: prompt.includes(`which no round read: \`${part}\`. ${readsFrom}`) };
+  }
+
+  it("owes no round for a later part small by count, whose inspection confirms the last round's fix in code, and an inspection again after another small commit, in a repository without the earlier commits (S9, S10, #1824)", async () => {
+    const { repo, step, inspect, named } = await unread({ y: manyLines(10) });
+    expect(named).toBe(true);
+    commit(repo, { y: manyLines(12) });
+    await step("gate");
+    expect(givenInspection(await inspect(2)).owed).toEqual(["round-2#2"]);
+    await step("cleared");
+  });
+
+  it("owes no round for a later part of the records alone, whose inspection confirms the last round's fix in code, in a repository without the earlier commits (S9, S10, #1824)", async () => {
+    expect((await unread({ [NOTES]: manyLines(200) })).named).toBe(false);
   });
 
   it("owes each check of the module on a later part whose tree is the one the earlier part's checks passed on, since the head does not hold those runs' commit (S10, #1824)", async () => {
@@ -217,40 +226,41 @@ describe("a later part of a work item merged in parts, through the chain command
     await step("gate");
   });
 
-  it("reads the line comments, the failures and the closing memo from the commit the branch and its base last shared, whichever of two such commits holds the earlier part's records (H2, #1824)", async () => {
-    for (const two of [false, true]) {
-      const made = await unmerged.copy(cleanups);
-      const { repo } = made;
-      const at = head(repo);
-      const batch = batchRecordText({ workItem: "1-x", batch: 1, sent: TODAY, head: at, comments: [{ source: { kind: "branch" }, sides: { from: { commit: head(repo, "main") }, to: "worktree" }, path: "x", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "line 0" }], text: "Name the lines." }] });
-      commit(repo, {
-        [`${DIRECTORY}/trail/comments/batch-1.md`]: `${batch.trimEnd()}\n\n\`\`\`aicd\nverdict: fixed ${made.fixes[2] ?? ""}\n\`\`\`\n`,
-        [`${DIRECTORY}/trail/gate-failures/failure-1.md`]: withFailureClose(failureRecordText({ workItem: "1-x", number: 1, check: "broad gate", head: at, exit: 1 }), { verdict: "fixed", commit: made.fixes[2] ?? "", cases: ["a case"], answer: "Done." }),
-        [`${DIRECTORY}/gaps.md`]: memoOf({ answerer: "the person", closure: "The person ran it." }),
-      });
-      expect((await (await chain(made)).on.said(["owed"])).step).toBe("round");
-      const other = head(repo, "main");
-      merged(repo, "a squash");
-      const squash = head(repo, "main");
-      laterPart(repo);
-      if (two) {
-        // A branch cut before the merge, which the later part and then the base take, whose commit's id is the first of the two.
-        git(repo, "checkout", "--quiet", "-b", "side", other);
-        commit(repo, { "side.txt": "side\n" });
-        for (let tries = 1; head(repo) > squash; tries += 1) git(repo, "commit", "--quiet", "--amend", "-m", `feat: the side, try ${String(tries)}`);
-        git(repo, "checkout", "--quiet", "feature-2");
-        merge(repo, "side");
-        git(repo, "checkout", "--quiet", "main");
-        write(repo, "base.txt", "base\n");
-        merge(repo, "side");
-        git(repo, "checkout", "--quiet", "feature-2");
-        expect(git(repo, "merge-base", "--all", "HEAD", "main").trim().split("\n").sort()).toEqual([head(repo, "side"), squash]);
-      }
-      expect(await mergedRounds(repo, head(repo), head(repo, "main")).since(roundPath(2), made.targets[1] ?? "")).toBe(squash);
-      const { step, inspect } = await chain(elsewhere(made));
-      await step("gate");
-      expect(await inspect(1)).not.toContain(CLOSED_SINCE_LINE);
+  it.each([
+    ["the commit the branch and its base last shared", false],
+    ["the one of the two they last shared that holds the earlier part's records, though the other's id comes first", true],
+  ])("reads the line comments, the failures and the closing memo from %s (H2, #1824)", async (_from, two) => {
+    const made = await unmerged.copy(cleanups);
+    const { repo } = made;
+    const at = head(repo);
+    const batch = batchRecordText({ workItem: "1-x", batch: 1, sent: TODAY, head: at, comments: [{ source: { kind: "branch" }, sides: { from: { commit: head(repo, "main") }, to: "worktree" }, path: "x", side: "new", first: 1, last: 1, lines: [{ kind: "added", text: "line 0" }], text: "Name the lines." }] });
+    commit(repo, {
+      [`${DIRECTORY}/trail/comments/batch-1.md`]: `${batch.trimEnd()}\n\n\`\`\`aicd\nverdict: fixed ${made.fixes[2] ?? ""}\n\`\`\`\n`,
+      [`${DIRECTORY}/trail/gate-failures/failure-1.md`]: withFailureClose(failureRecordText({ workItem: "1-x", number: 1, check: "broad gate", head: at, exit: 1 }), { verdict: "fixed", commit: made.fixes[2] ?? "", cases: ["a case"], answer: "Done." }),
+      [`${DIRECTORY}/gaps.md`]: memoOf({ answerer: "the person", closure: "The person ran it." }),
+    });
+    expect((await (await chain(made)).on.said(["owed"])).step).toBe("round");
+    const other = head(repo, "main");
+    merged(repo, "a squash");
+    const squash = head(repo, "main");
+    laterPart(repo);
+    if (two) {
+      // A branch cut before the merge, which the later part and then the base take, whose commit's id is the first of the two.
+      git(repo, "checkout", "--quiet", "-b", "side", other);
+      commit(repo, { "side.txt": "side\n" });
+      headSorts(repo, "before", squash);
+      git(repo, "checkout", "--quiet", "feature-2");
+      merge(repo, "side");
+      git(repo, "checkout", "--quiet", "main");
+      write(repo, "base.txt", "base\n");
+      merge(repo, "side");
+      git(repo, "checkout", "--quiet", "feature-2");
+      expect(git(repo, "merge-base", "--all", "HEAD", "main").trim().split("\n").sort()).toEqual([head(repo, "side"), squash]);
     }
+    expect(await mergedRounds(repo, head(repo), head(repo, "main")).since(roundPath(2), made.targets[1] ?? "")).toBe(squash);
+    const { step, inspect } = await chain(elsewhere(made));
+    await step("gate");
+    expect(await inspect(1)).not.toContain(CLOSED_SINCE_LINE);
   });
 
   it("stops a later part's fix passes at the ceiling its own rounds reach, and names the ceiling by the round it falls on: after the rounds 1 to 4 of the part before it, `owed` hands the pass of each of the rounds 5 to 9 and `fix-pass` records it, and both stop at round 10 and past it (S15 and S16 of #2010)", async () => {

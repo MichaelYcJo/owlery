@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FAILURES_LINE, NOTES_ABOVE_LINE } from "../src/daemon/chain/prompts";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
+import { FAILED_IN_WORKTREE, ignoredSays, ranWhere } from "../src/daemon/gate-where";
 import { gateText } from "../src/daemon/inspection-records";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
 import { type CrafterWork, askBlock, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
@@ -44,7 +45,9 @@ const GATE = `[ -e fixed.txt ] && exit 0; [ -e "$OUT/passes" ] && exit 0; echo "
 const FAILURE = `${DIRECTORY}/trail/gate-failures/failure-1.md`;
 /** What the daemon keeps of a failed run of work item 1, under its run folder. */
 const KEPT = join("gate-output", "1-failure.json");
-const FAILED = "The broad gate failed: the command exited with code 3";
+/** The line of a run whose passes changed no file git ignores. */
+const NONE_CHANGED = ranWhere(ignoredSays({ folders: [], unread: [], read: true }, ""));
+const FAILED = `The broad gate failed: the command exited with code 3${FAILED_IN_WORKTREE}`;
 
 /** The number of the failure a pass's prompt names, or 0 for any other prompt. */
 const passOn = (prompt: string): number => Number(/^The fix pass of failure (\d+) of a check /u.exec(prompt)?.[1] ?? "0");
@@ -110,7 +113,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
     expect(kinds(chain)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(chain.stages[0]).toMatchObject({ kind: "gate", round: 1, state: "failed", failure: "the command exited with code 3", gate: { command: GATE_GIVEN, check: BROAD_GATE, exitCode: 3, output: true } });
+    expect(chain.stages[0]).toMatchObject({ kind: "gate", round: 1, state: "failed", failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, gate: { command: GATE_GIVEN, check: BROAD_GATE, exitCode: 3, output: true } });
     expect(chain.stages[1]).toMatchObject({ kind: "fix-pass", round: 1, state: "finished", gate: null });
 
     const commits = commitsAfterMain(a.worktree).slice(3);
@@ -126,7 +129,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(crafted[0]).toContain(`\`\`\`text\n FAIL  ${CASE}\n\`\`\``);
     expect(crafted[0]).toContain(`\`\`\`text\n${NOTES}\n\`\`\``);
     expect(git(a.worktree, "log", "-p", "main..HEAD")).not.toContain(NOTES);
-    expect(during).toEqual({ says: "The fix pass of failure 1 of the broad gate is running.", mode: 0o600, kept: { number: 1, check: BROAD_GATE, head: failedOn, output: ` FAIL  ${CASE}\n`, cut: false, notes: `${NOTES}\n` } });
+    expect(during).toEqual({ says: "The fix pass of failure 1 of the broad gate is running.", mode: 0o600, kept: { number: 1, check: BROAD_GATE, head: failedOn, output: ` FAIL  ${CASE}\n`, cut: false, notes: `${NOTES}\n`, ignored: "" } });
     // The run after the round dropped what the failed run left.
     expect(existsSync(join(on.runDir, KEPT))).toBe(false);
 
@@ -134,7 +137,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(proofed).toHaveLength(1);
     expect(proofed[0]).toContain(`- ${FAILURES_LINE} \`${FAILURE}\`. `);
     const reviewed = git(a.worktree, "log", "-1", "--format=%H", "--", `${DIRECTORY}/trail/rounds/round-2.md`).trim();
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateText(null, NAME, { head: reviewed, base: a.baseCommit ?? "" }));
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateText(null, NAME, { head: reviewed, base: a.baseCommit ?? "" }, null, null, null, NONE_CHANGED));
   });
 
   it("stops where the check fails alone again on a case the pass named, after the round that read the fix: no second record is written, the sentence names the check, the record and the case, and a start again at the same head runs the check and stops the same way (S3 of #147)", async () => {
@@ -183,7 +186,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect(await c.startChain(a.id)).toBe("done");
     expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     const passedAt = git(a.worktree, "log", "-1", "--format=%H", "--", FAILURE).trim();
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateText(null, NAME, { head: passedAt, base: a.baseCommit ?? "" }, rejectedNoteSays({ number: 1 })));
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateText(null, NAME, { head: passedAt, base: a.baseCommit ?? "" }, rejectedNoteSays({ number: 1 }), null, null, NONE_CHANGED));
     expect(inspected).toHaveLength(1);
     expect(inspected[0]).toContain(NOTES_ABOVE_LINE);
   });

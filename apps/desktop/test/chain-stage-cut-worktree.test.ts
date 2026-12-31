@@ -17,7 +17,7 @@ import { readDecisionRecord, withDecision, withReversal, withStepTaken } from ".
 import { clean, fixes, givenReversals, leavesBlock } from "./chain-roles";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, head, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
-import { CUTS, type Cut, DECISIONS, LEAVES, ROUND, STEP, cutStages, ended, keptAt, leaving, nothingWritten, readsHead, readsKept, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
+import { CUTS, type Cut, DECISIONS, ENV_MADE, LEAVES, ROUND, STEP, cutStages, ended, keptAt, leaving, nothingWritten, readsHead, readsKept, recorded, refusedCalls, rewrites, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -51,18 +51,19 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     ["none", nothingWritten],
     ["the pass's record alone", (worktree: string) => (git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS), rmSync(join(worktree, DIRECTORY, "trail", "refusals.md")))],
     ["each", () => undefined],
-  ])("holds the record, the step, the mark of an edited `.env` file, the row of a refused call and the reversal it took in once each, where %s of its writes was done (S2)", async (_which, then) => {
+  ])("holds the record, the step, the mark of an edited `.env` file, the row of a refused call and the reversal it took in once each, and once the line of the check that ran after it, which names that file, where %s of its writes was done (S2)", async (_which, then) => {
     const { worktree, next, from } = await cutAt(writesEnv, { before: reversedFirst, refusing: true, then });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     await ended(c);
     expect(started()).not.toContain("crafter");
     const { decisions } = recorded(worktree);
-    expect(decisions.map(({ kind, state }) => [kind, state])).toEqual([["default", { is: "applied", commit: from, message: "Start from the release." }], ["local", { is: "decided" }]]);
+    const [mark, line] = ENV_MADE;
+    expect(decisions.map(({ kind, decided, state }) => [kind, decided, state])).toEqual([["default", "Start from main.", { is: "applied", commit: from, message: "Start from the release." }], ["local", mark, { is: "decided" }], ["local", line, { is: "decided" }]]);
     expect(steps(worktree)).toEqual(STEP());
     expect(refusedCalls(worktree)).toBe(1);
     expect(readsHead(worktree, ROUND).match(/^verdict: fixed /gmu)).toHaveLength(1);
-    expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "applied" }, { id: 3 }]);
+    expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "applied" }, { id: 3, says: mark }, { id: 4, says: line }]);
     expect([under(worktree, writesEnv.subject).length, status(worktree)]).toEqual([1, []]);
   });
 

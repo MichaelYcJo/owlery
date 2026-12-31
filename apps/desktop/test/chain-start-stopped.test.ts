@@ -23,6 +23,7 @@ import { withBatchQuestion, withDecision, withNoBatch } from "../src/daemon/deci
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { heldWork } from "./held-work";
 import { branchOf, git, writeStore } from "./repositories";
@@ -254,10 +255,7 @@ describe("a work item's chain", () => {
       expect(await c.startChain(a.id)).toBe("done");
       // Each holds its batch and the batch holds no open question, so neither waits for the other, and each runs its round.
       for (const item of [a, b]) {
-        const ended = await c.until(() => {
-          const chain = c.workItem(item.id)?.chain;
-          return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
-        });
+        const ended = await chainEnds(c, item.id);
         expect(ended.stages.map(({ kind, round }) => [kind, round]), item.title).toContainEqual(["round", 1]);
       }
     });
@@ -391,10 +389,7 @@ describe("a work item's chain", () => {
     const BEFORE_BUILD = "\n```aicd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
     /** The chain of a work item once it no longer runs. */
     const endedOf = (c: Awaited<ReturnType<typeof client>>, id: number) =>
-      c.until(() => {
-        const chain = c.workItem(id)?.chain;
-        return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
-      });
+      chainEnds(c, id);
 
     it("writes before its round the batch of a work item of a request whose records owe no step that writes one, in a commit of its record alone, and rests with the hold's sentence while the other work item holds no batch, which then refuses each start of it; the other's start is not refused for it, and once the other holds its batch with no open question, the first starts with no word and runs round 1 (scenario 14; #55, Scope item 4)", async () => {
       const stood = await handedOver(roles(), [

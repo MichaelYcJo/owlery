@@ -71,7 +71,8 @@ describe("chooseBlock", () => {
     it(`skips the block of a port another program listens on at ${host}, and takes the next (S3)`, async () => {
       // A port the system gives this listen, so no server of this machine, a work item's under Owlery among them, and no other run of this file holds it.
       const port = ((await listening(0, host)).address() as AddressInfo).port;
-      const first = port - (port % BLOCK_SIZE);
+      // The block that ends at the last port there is holds the ports from 65530 up, whose own would run past it.
+      const first = Math.min(port - (port % BLOCK_SIZE), 65_535 - BLOCK_SIZE + 1);
       expect(await portRefused(port)).toBe(true);
       // The real probe reads the block that holds the port; the next block's ports are the machine's, and no fact of this case.
       const refused = (probed: number): Promise<boolean> => (probed < first + BLOCK_SIZE ? portRefused(probed) : Promise.resolve(false));

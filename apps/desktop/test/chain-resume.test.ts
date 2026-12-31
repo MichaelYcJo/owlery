@@ -22,6 +22,7 @@ import { noBudgets } from "../src/shared/budgets";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { clean, fixes, givenInspection, givenRound, type Roles, roles, roundRecord, runSection } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, commitAll, DIRECTORY, NOW, write } from "./chain-work-item";
 import { temporaryFolder } from "./claude-adapter-cases";
 import { BUNDLE } from "./daemon-role-sessions-cases";
@@ -310,7 +311,7 @@ describe("a verifying round and an inspection that go on from the stage before t
 
     written(login, "inspection-1", NOW + LAST_WRITE_MS + 1);
     await repair("# Changelog, again");
-    await c.until(() => (inspections().length === 3 && c.workItem(id)?.chain?.state === "rested" ? true : undefined));
+    await chainEnds(c, id, "rested", () => inspections().length === 3);
     expect(inspections()[2]!.resume).toBeUndefined();
     expect(inspections()[2]!.prompt).not.toContain(RESUMED_INSPECTION_LINE);
     const answer = await c.asked({ type: "readLedger", requestId: 900, workItemId: id });

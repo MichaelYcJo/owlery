@@ -1,4 +1,5 @@
-Closes #2207.
-Part of #314
+Closes #2028.
+Closes #314.
+
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

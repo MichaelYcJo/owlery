@@ -23,6 +23,7 @@ import type { FakeAdapter } from "../src/daemon/adapters/fake";
 import { CHAIN_STAGES_KEPT } from "../src/daemon/chain/store";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { dayOf, routingText } from "../src/daemon/chain/routing";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch } from "../src/daemon/routing-declaration";
 import { withAnswer, withQuestion } from "../src/daemon/decision-record-text";
@@ -104,7 +105,9 @@ describe("a work item's chain", () => {
 
     // The gate ran on the commit of round 2's record, and the verdict names that same commit: no inspection is written for another.
     expect(git(a.worktree, "rev-parse", "HEAD~2").trim()).toBe(second);
-    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateRecord(NAME, [[second, a.baseCommit ?? ""]]));
+    // Its line says that the fix pass, the one session that may write, changed no file git ignores.
+    const where = `${RAN_IN_WORKTREE} Owlery read the files git ignores before and after each stage whose session may write, and none was new, changed or gone.`;
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateRecord(NAME, [[second, a.baseCommit ?? ""]], where));
     // The inspector wrote the target and the verdict, and the daemon who built, who judged, the model and its version: the routing names the session, the fix pass's session is `fake-2`, and the inspector's is `fake-4`.
     const section = runSection({ heading: "## Run 1", target: `${second} against ${a.baseBranch ?? ""}@${git(a.worktree, "rev-parse", a.baseBranch ?? "").trim()}` });
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toBe(inspectionRecord(NAME, [withOwleryLines(section, "the session, fake-2", "fake-4")]));
