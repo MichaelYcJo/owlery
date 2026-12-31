@@ -306,7 +306,6 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     const from = turnHolder?.line;
     if (from === undefined || before === null || before.some((run) => mayAskAll(run, slots))) return false;
     const named = spareOf(from, port, slots);
-    if (named.length < asked) return false;
     line.since = Date.now();
     // The holder may have changed what it names since it gave its line, or let the turn go to a run that needs these slots.
     const stands = async (/** @type {number[]} */ taken) => {

@@ -73,9 +73,11 @@ export function spareSlots(/** @type {{ ports: readonly number[]; asked: number;
  * them in their order through `listen`, and gives how each is let go, by its
  * port. Where it gets fewer, or `stands` gives false of the ones it got, it
  * lets go what it bound and gives null, so a run that waits on holds none of
- * them.
+ * them. Where `named` holds fewer it binds none, since a slot held for a
+ * moment is not free to a run that comes in it.
  */
 export async function takeSpare(/** @type {{ named: readonly number[]; asked: number; line: HolderLine; listen: (server: import("node:net").Server, port: number) => void; stands?: (slots: number[]) => Promise<boolean> }} */ { named, asked, line, listen, stands = async () => true }) {
+  if (named.length < asked) return null;
   /** @type {Map<number, () => void>} */
   const taken = new Map();
   for (const slot of named) {
