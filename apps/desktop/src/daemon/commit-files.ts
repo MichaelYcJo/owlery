@@ -102,9 +102,7 @@ async function printed(folder: string, key: string, args: string[], keeps: (text
       keeps(said);
       return said;
     })
-    .finally(() => {
-      if (asked.get(key)?.answer === answer) asked.delete(key);
-    });
+    .finally(() => asked.delete(key));
   asked.set(key, { began, answer });
   return answer;
 }

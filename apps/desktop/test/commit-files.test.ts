@@ -319,6 +319,9 @@ describe("a folder that goes", () => {
     rmSync(linked, { recursive: true });
     renameSync(`${linked}.away`, linked);
     expect(await at()).toEqual(whole);
+    // The worktree's file that names its repository is written over in its place, and names none.
+    writeFileSync(join(linked, ".git"), "gitdir: /nonexistent/owlery-gitdir\n");
+    expect(await at()).toEqual([null, byGit(linked, commit).fileReadAt(PLAN), byGit(linked, commit).filesAt(ITEM)]);
   });
 });
 
