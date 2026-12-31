@@ -29,7 +29,7 @@ import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 /** The folder of the run folder that holds the reads, one folder for each work item. */
 export const IGNORED_FOLDER = "ignored-files";
 
-/** How long, in milliseconds, one read may take, git's list and the thread together, before it ends unread. On 2026-12-31 a read of 10,078 files took 0.3 to 0.4 s and added up to 17 MB while it ran, and one of 100,000 files 1.6 to 1.9 s and up to 40 MB, on a Mac at a load of 34 to 37, so the bound leaves a worktree of some hundred thousand files its read, and a stage waits for no longer. */
+/** How long, in milliseconds, one read may take, git's list and the thread together, before it ends unread. On 2026-12-31 a read of 10,078 files took 0.3 to 0.4 s, the first of a process 1 s, and added up to 27 MB while it ran, and one of 100,000 files 1.6 to 1.9 s and up to 40 MB, on a Mac at a load of 34 to 37, so the bound leaves a worktree of some hundred thousand files its read, and a stage waits for no longer. */
 export const READ_LIMIT_MS = 10_000;
 
 /** The number of the state's form. A build takes no state of another. */
