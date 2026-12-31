@@ -88,6 +88,18 @@ export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], st
   around(place, stood, parts.slice(0, at), parts.slice(at + 1));
 }
 
+/** Whether the press under way, or the last one, began on the card with a step's whole line. The presses of one double press are one press here. */
+let onCard = false;
+document.addEventListener("mousedown", ({ detail, target }) => {
+  if (detail < 2) onCard = target instanceof Element && target.closest(".path-whole") !== null;
+}, true);
+// The first press puts the card away, so the second one of a double press would act on a button the person had not seen yet.
+document.addEventListener("click", (event) => {
+  if (!onCard || event.detail < 2) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+
 /** Makes a strip, which the window holds from its load on. */
 export function pathStrip(): PathStrip {
   const element = document.createElement("div");

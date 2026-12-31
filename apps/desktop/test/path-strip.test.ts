@@ -280,9 +280,16 @@ describe("the path of a work item under its approval line, in the built app", ()
       expect(await sent("decisionsRead")).toEqual([]);
       // The press puts the line away, and the button that stood under it opens nothing.
       const { x, y } = covered[2]!;
-      for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      await value(FRAMES_PAST);
-      expect(await value(`[${card}.hidden, document.querySelectorAll("dialog[open]").length]`)).toEqual([true, 0]);
+      const press = async (clickCount: number): Promise<unknown> => {
+        for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+        await value(FRAMES_PAST);
+        return value(`[${card}.hidden, document.querySelectorAll("dialog[open]").length]`);
+      };
+      expect(await press(1)).toEqual([true, 0]);
+      // Nor does the second press of a double press, which the person made before they saw the button. A press of its own does.
+      expect(await press(2)).toEqual([true, 0]);
+      expect(await press(1)).toEqual([true, 1]);
+      await value(`document.querySelector("dialog[open]").close()`);
       await app.until(`(${act}, window.__late.sent.some(({ type }) => type === "decisionsRead"))`, "the read of the decision in sight again");
     } finally {
       await inFront(true);
