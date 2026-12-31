@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
+import { ReleaseLeft } from "../src/daemon/release-removal";
 import { PULLS_JQ, fetchTip, findReleasePullRequest, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease as tagReleaseIn, unreleasedOf } from "../src/daemon/release-close-github";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -21,7 +22,7 @@ afterEach(() => {
 });
 
 /** The release's tag where the person's git signs no tag. The cases of one that signs stand in `daemon-release-signature.test.ts`. */
-const tagRelease = (on: Parameters<typeof tagReleaseIn>[0], given: Omit<Parameters<typeof tagReleaseIn>[1], "signing">) => tagReleaseIn(on, { ...given, signing: (make) => make(null) });
+const tagRelease = (on: Parameters<typeof tagReleaseIn>[0], given: Omit<Parameters<typeof tagReleaseIn>[1], "signing" | "begins">, begins: Parameters<typeof tagReleaseIn>[1]["begins"] = () => () => undefined) => tagReleaseIn(on, { ...given, signing: (make) => make(null), begins });
 
 /** A line of `gh api --jq PULLS_JQ`: one pull request into the branch. */
 const line = (number: number, state: "open" | "closed", mergedAt: string | null, title = `work ${String(number)}`, body: string | null = `Closes #${String(number + 1)}`): string => JSON.stringify({ number, title, body, state, merged_at: mergedAt, repository: "owner/project" });
@@ -293,6 +294,26 @@ describe("the fetch and the tag", () => {
     expect(await tagRelease(w.git, { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: commit })).toEqual({ tagged: true });
     expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0^{commit}").trim()).toBe(commit);
     expect(git(w.remote, "for-each-ref", "--format=%(contents:subject)", "refs/tags/v0.8.0").trim()).toBe("the person's own message");
+  });
+
+  it("asks right before it makes the tag, or pushes one of the clone, whether that may begin, makes and pushes nothing where it may not, and ends what began once the push has ended, whatever it ended with (#2194)", async () => {
+    const w = world();
+    const given = { remote: "origin", defaultBranch: "main", version: "0.8.0", mergeCommit: w.merge() };
+    const tags = (): string[] => [w.repo, w.remote].map((folder) => git(folder, "tag", "--list").trim());
+    await expect(tagRelease(w.git, given, () => null)).rejects.toBeInstanceOf(ReleaseLeft);
+    expect(tags()).toEqual(["", ""]);
+    git(w.repo, "tag", "-a", "-m", "the person's own message", "v0.8.0", given.mergeCommit);
+    await expect(tagRelease(w.git, given, () => null)).rejects.toBeInstanceOf(ReleaseLeft);
+    expect(tags()).toEqual(["v0.8.0", ""]);
+    const seen: string[] = [];
+    const begins = () => (seen.push(`begins ${tags().join("/")}`), () => void seen.push(`ends ${tags().join("/")}`));
+    writeFileSync(join(w.remote, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await expect(tagRelease(w.git, given, begins)).rejects.toThrow("git push");
+    writeFileSync(join(w.remote, "hooks", "pre-receive"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    expect(await tagRelease(w.git, given, begins)).toEqual({ tagged: true });
+    // One the remote holds on the merge commit is taken with nothing begun.
+    expect(await tagRelease(w.git, given, begins)).toEqual({ tagged: true });
+    expect(seen).toEqual(["begins v0.8.0/", "ends v0.8.0/", "begins v0.8.0/", "ends v0.8.0/v0.8.0"]);
   });
 
   it("stops at a tag of the name on another commit, on the remote or in the clone, names both commits, and moves nothing (A11)", async () => {
