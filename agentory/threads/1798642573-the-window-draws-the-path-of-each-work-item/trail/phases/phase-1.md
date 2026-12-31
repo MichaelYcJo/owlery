@@ -479,9 +479,9 @@ Release/next at `e0c95e242` came in, with #2028 and #2206. #2028 has Owlery's ow
 |---|---|---|
 | It says where the check ran and nothing more, as where no stage wrote | "passed" | nothing |
 | It says that no file git ignores was new, changed or gone | "passed" | nothing |
-| It names files git ignores that changed | "passed" | "Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where." |
-| It names stages that were not read | "passed" | "Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them." |
-| It names both | "passed" | the sentences of the changed files, and "Owlery did not read those files around all of the work, so others may have changed." |
+| It names files git ignores that changed | "passed" | "Files that git ignores, such as installed packages and build output, changed while an agent worked, so the run may have used one that no review saw. Its record says where." |
+| It names stages that were not read | "passed" | "Owlery did not check the files that git ignores, such as installed packages and build output, before and after every stage that could change them, so some may have changed unseen." |
+| It names both | "passed" | the sentences of the changed files, and "Owlery did not check those files before and after every stage that could change them, so others may have changed unseen." |
 
 - `gate-where.ts#whereTold` reads the line from the constants its writer uses, so the two change together. One case holds the words as they are committed today: a change of a word on the writer's side turns it red, since a record committed before the change must still be read.
 - The note stays "passed", as `frame/plan.md` *Judgments of the run* rules, and a rerun or words in no form keep the notes they had. The whole line says each.

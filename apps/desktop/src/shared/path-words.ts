@@ -108,8 +108,8 @@ function sentBackSays(step: SentBackStep): Pick<StepWords, "note" | "whole"> {
 
 /** What the record of a run names of the files git ignores, a sentence or two, or none. The whole line alone says it: most work changes such files, by its own runs of the tests, and a note on most runs would tell nothing and hide the ones that do. */
 function ignoredSaid({ ignoredChanged, ignoredUnread }: TestsStep): string[] {
-  if (ignoredChanged) return ["Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where.", ...(ignoredUnread ? ["Owlery did not read those files around all of the work, so others may have changed."] : [])];
-  return ignoredUnread ? ["Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them."] : [];
+  if (ignoredChanged) return ["Files that git ignores, such as installed packages and build output, changed while an agent worked, so the run may have used one that no review saw. Its record says where.", ...(ignoredUnread ? ["Owlery did not check those files before and after every stage that could change them, so others may have changed unseen."] : [])];
+  return ignoredUnread ? ["Owlery did not check the files that git ignores, such as installed packages and build output, before and after every stage that could change them, so some may have changed unseen."] : [];
 }
 
 /** How a run of the tests is said. */
