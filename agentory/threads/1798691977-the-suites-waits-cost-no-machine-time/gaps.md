@@ -23,7 +23,7 @@ unverified: 3
 item: The whole suite and the typecheck over the tree, with the change to the line's module
 answerer: the broad run
 state: closed
-closure: ran `agentic gate` at `101e39d9aed0022f02a0a16c965a5f2a24c61105`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `101e39d9aed0022f02a0a16c965a5f2a24c61105`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
 ```
 
 Left of row 2, the test files whose waits or cases the fix pass of round 1 changed, themselves or through `cut-daemon-run.ts` and `stay-merges.ts`, one part a line:
