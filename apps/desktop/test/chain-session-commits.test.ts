@@ -19,6 +19,7 @@ import { readDecisionRecord, withDecision, withStep, withStepTaken } from "../sr
 import { RECORDS_GROUNDS } from "../src/daemon/session-record";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { type CrafterWork, REVIEW_ALONE, type Roles, builds, clean, closeFinding, commitFixPass, crafterRouting, fixes, framedForBuild, noted, phaseRecord, planOf, roles, roundRecord } from "./chain-roles";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, ROUND, cutStages, ended, keepsNoCommit, keptAt, readsHead, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
@@ -193,7 +194,7 @@ describe("a record that a build's own session committed (#2037)", () => {
     await c.until(() => (c.workItem(1)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
     await d.close();
     const later = await next();
-    const chain = await later.c.until(() => (later.c.workItem(1)?.chain?.atEnd === true ? later.c.workItem(1)!.chain! : undefined));
+    const chain = await chainEnds(later.c, 1, "rested", (chain) => chain.atEnd === true);
     expect([chain.state, stagesOf(chain), readsHead(worktree, ROUTING)]).toEqual(["rested", ["build 1 failed", "build 1 finished", "round 1 finished"], stood]);
     const says = recorded(worktree).decisions.filter(({ grounds }) => grounds === CUT_RECORDS_GROUNDS).map(({ decided }) => decided);
     expect(says).toEqual([expect.stringContaining("before the build of phase 1, which the daemon's end cut: `routing.md` changed in the worktree and in a commit of the stage; no role writes it at that stage; Owlery put it back")]);

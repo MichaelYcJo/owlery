@@ -25,6 +25,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { builds, clean, crafterRouting, fixes, framedFiles, framedForBuild, givenInspection, givenRound, judges, noted, planOf, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { branchOf, git } from "./repositories";
@@ -65,10 +66,7 @@ describe("the press of the control that starts the chain", () => {
   const stagesOf = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
   /** The work item's chain once it rests after a stage of the pull request. */
   const restedOpen = (c: Client, id: number): Promise<Chain> =>
-    c.until(() => {
-      const chain = c.workItem(id)?.chain;
-      return chain?.state === "rested" && chain.stages.some(({ kind }) => kind === "pull-request") ? chain : undefined;
-    });
+    chainEnds(c, id, "rested", (chain) => chain.stages.some(({ kind }) => kind === "pull-request"));
   /** The press of the work item, as a client sends it. */
   const press = (c: Client, requestId: number, workItemId: number) => c.asked({ type: "startInspection", requestId, workItemId });
 

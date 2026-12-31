@@ -26,6 +26,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { onOwlChain } from "./chain-delegated";
 import { clean, judgesRoute, noted, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { logged } from "./daemon-run";
 import { branchOf, git } from "./repositories";
@@ -368,7 +369,7 @@ describe("a judgment of the route the daemon's end cut before its part of the re
     const { c, id, worktree } = await cut("inspection", true, null);
     git(worktree, "commit", "--quiet", "-m", "chore: the person's commit", "--", ROUTING);
     expect(await c.startChain(id)).toBe("done");
-    expect(await c.until(() => (["rested", "parked"].includes(c.workItem(id)?.chain?.state ?? "") ? c.workItem(id)?.chain?.state : undefined))).toBe("rested");
+    await chainEnds(c, id, "rested");
     expect(subjects(worktree).slice(2)).toEqual(["chore: the person's commit", ...TO_THE_VERDICT.slice(1)]);
     expect(c.workItem(id)?.pullRequest?.number).toBe(1);
     expect(status(worktree)).toEqual([]);
