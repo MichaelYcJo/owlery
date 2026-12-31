@@ -94,7 +94,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     );
     // Stands for the login shell and for a Claude Code pane's shell. As a pane's shell it runs no `claude`: it notes the pane's command and the chain command's answer to the step owed in a file named by the pane's id, and prints a line to its terminal. Otherwise it names the CLI.
     const shell = standIn(
-      join(made.base, "shell"),
+      join(made.base, "zsh"),
       [
         `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then`,
         `  out='${made.base}/pane-'"$OWLERY_PANE_ID"`,

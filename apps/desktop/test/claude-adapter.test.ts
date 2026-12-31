@@ -269,7 +269,7 @@ describe("the Claude adapter's run", () => {
   it("asks the login shell with a pane's environment: none of what a package script or Electron gave the app, and no node_modules folder in PATH", async () => {
     const folder = temporaryFolder();
     // Stands for the login shell: records the environment it was started with, then names no CLI.
-    const shell = script(folder, "shell", `env | sort > '${folder}/shell-env'`);
+    const shell = script(folder, "shell", `env | sort > '${folder}/shell-env'; printf '\\n__owlery_cli=\\n'`);
     const env = {
       SHELL: shell,
       HOME: folder,
