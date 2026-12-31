@@ -121,10 +121,10 @@ const isShort = (run: Run | null | undefined): run is Run & { length: 3 } => run
  * line the opener of the one open there, or -1, and `longEnds` the end of each
  * that a longer run closes, by its opener's line, where Markdown leaves no
  * fence of the text open. A block that never closes is refused by itself, so
- * it holds none below it here. A fence ends at the first bare run below it that is as
- * long, a block's closer among them, and one in a list also at the first line
- * indented less than its item, so a closing line at the line's start opens a
- * fence of its own there.
+ * it holds none below it here. A fence ends at the first bare run below it
+ * that is as long, a block's closer among them, and one in a list also at the
+ * first line indented less than its item, so a closing line at the line's
+ * start opens a fence of its own there.
  */
 function markdownFences(lines: readonly string[], runs: readonly (Run | null)[], opensBlock: (index: number) => boolean): { openAt: number[]; longEnds: Map<number, number> } {
   const openAt: number[] = [];

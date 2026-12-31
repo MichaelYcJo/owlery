@@ -250,10 +250,10 @@ def _markdown_fences(lines, runs):
     `(open_at, long_ends)`: for each line the opener of the one open there, or
     None, and `{opener: closer}` of each that a longer run closes, where
     Markdown leaves no fence of the text open. A block that never closes is
-    refused by itself, so it holds none below it here. A fence ends at the first bare
-    run below it that is as long, a block's closer among them, and one in a
-    list also at the first line indented less than its item, so a closing line
-    at the line's start opens a fence of its own there."""
+    refused by itself, so it holds none below it here. A fence ends at the
+    first bare run below it that is as long, a block's closer among them, and
+    one in a list also at the first line indented less than its item, so a
+    closing line at the line's start opens a fence of its own there."""
     open_at, long_ends = [], {}
     # How far the text of each list item that is open is indented, and the
     # fence that is open with its own item's indent.
