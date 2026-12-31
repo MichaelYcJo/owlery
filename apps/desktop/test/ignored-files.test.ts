@@ -17,8 +17,8 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-/** A worktree that holds the files given, whose reads the case takes one after the other: each is compared with the one before it and gives what all comparisons so far came to. */
-function worktree(files: readonly string[], listed: string[]) {
+/** A worktree that holds the files given, whose reads the case takes one after the other: each is compared with the one before it and gives what all comparisons so far came to. `first` changes it before the first read. */
+function worktree(files: readonly string[], listed: string[], first: (top: string) => void = () => undefined) {
   const base = mkdtempSync(join(tmpdir(), "owlery-ignored-files-"));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const top = join(base, "worktree");
@@ -27,6 +27,7 @@ function worktree(files: readonly string[], listed: string[]) {
     writeFileSync(join(top, path), text);
   };
   for (const path of files) put(path);
+  first(top);
   let taken = 0;
   const read = (now = listed): ChangedFolder[] => {
     taken += 1;
@@ -49,14 +50,14 @@ describe("two reads of the files git ignores", () => {
   });
 
   it("count a file written again at its old size with its old modification time put back, and none that nothing wrote (S27 of #2028)", () => {
-    const on = worktree(["node_modules/dep/index.js", "node_modules/dep/other.js"], ["node_modules/"]);
-    const file = join(on.top, "node_modules/dep/index.js");
     // A whole second, so the time put back is the one that stood, to the last digit.
-    utimesSync(file, 1_700_000_000, 1_700_000_000);
-    on.read();
+    const puts = (top: string): void => utimesSync(join(top, "node_modules/dep/index.js"), 1_700_000_000, 1_700_000_000);
+    const on = worktree(["node_modules/dep/index.js", "node_modules/dep/other.js"], ["node_modules/"], puts);
+    const file = join(on.top, "node_modules/dep/index.js");
+    expect(on.read()).toEqual([]);
     const stood = statSync(file, { bigint: true });
     on.put("node_modules/dep/index.js", "it as stood\n");
-    utimesSync(file, 1_700_000_000, 1_700_000_000);
+    puts(on.top);
     const now = statSync(file, { bigint: true });
     expect([now.size, now.mtimeNs, now.ino]).toEqual([stood.size, stood.mtimeNs, stood.ino]);
     expect(on.read()).toEqual([{ folder: "node_modules/", counts: { ...none, changed: 1 }, paths: [["node_modules/dep/index.js", "changed"]] }]);
@@ -77,16 +78,18 @@ describe("two reads of the files git ignores", () => {
     expect(on.read(["cache/", ".env.local"])).toEqual([alone, { folder: "cache/", counts: { new: 4, changed: 1, gone: 1 }, paths: null }]);
   });
 
-  it("add up over the stages: a file made and then removed is named no more, one removed and made again reads as changed, and a folder that is gone whole counts each file it held", () => {
+  it("add up over the stages: a file made and then removed is named no more, one made and written again is new, one removed and made again reads as changed, and a folder that is gone whole counts each file it held", () => {
     const on = worktree(["cache/kept", "cache/back", "old/x/one", "old/x/two"], ["cache/", "old/"]);
     on.put("cache/made");
+    on.put("cache/grown");
     on.gone("cache/back");
     on.gone("old");
     const old = { folder: "old/", counts: { ...none, gone: 2 }, paths: [["old/x/one", "gone"], ["old/x/two", "gone"]] };
-    expect(on.read(["cache/"])).toEqual([{ folder: "cache/", counts: { new: 1, changed: 0, gone: 1 }, paths: [["cache/back", "gone"], ["cache/made", "new"]] }, old]);
+    expect(on.read(["cache/"])).toEqual([old, { folder: "cache/", counts: { new: 2, changed: 0, gone: 1 }, paths: [["cache/back", "gone"], ["cache/grown", "new"], ["cache/made", "new"]] }]);
     on.gone("cache/made");
+    on.put("cache/grown", "and more\n");
     on.put("cache/back");
-    expect(on.read(["cache/"])).toEqual([{ folder: "cache/", counts: { ...none, changed: 1 }, paths: [["cache/back", "changed"]] }, old]);
+    expect(on.read(["cache/"])).toEqual([{ folder: "cache/", counts: { new: 1, changed: 1, gone: 0 }, paths: [["cache/back", "changed"], ["cache/grown", "new"]] }, old]);
   });
 
   it("name no file that git ignores no more and that still stands, follow no link, and read past a folder that cannot be opened", () => {
