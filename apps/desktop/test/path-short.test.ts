@@ -3,7 +3,8 @@
 // `frame/design.md` H3): every step, and the short form of a path of more
 // than twelve, which keeps the plan, the newest steps, each inspection that
 // did not clear and each change of the plan, and joins what stands between
-// under a note that names the open questions and the failed runs in it.
+// under a note that names the open questions and the failed runs in it. Past
+// fourteen nodes the oldest become one, the kept ones among them.
 import { describe, expect, it } from "vitest";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import { type PathNode, everyNode, isLong, rangesOf, shortNodes } from "../src/shared/path-short";
