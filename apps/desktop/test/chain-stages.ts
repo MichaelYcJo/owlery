@@ -73,8 +73,9 @@ type Stepping = { id: number; chain?: Chain | null };
 
 /**
  * Waits until `find` gives a value, with the bound of a single wait counted
- * anew at each step that a chain of `items` takes, so a chain at work never
- * runs it out and one that stands still runs it out after its last step. A
+ * anew at each step that a chain of `items` takes, so a chain whose steps each
+ * come within it never runs it out, however many they are, and one that stands
+ * still runs it out after its last step. A
  * chain the items first show with a stage or at an end counts as a step too,
  * and a work item or a chain that goes does not. `what` words what the wait
  * waits for, given the ids of the work items whose chains took the last step,

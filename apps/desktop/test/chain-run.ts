@@ -84,7 +84,7 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
     workItem,
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms?: number) =>
       waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`, ms),
-    /** The work item's chain once it is in the state, as the newest lists carry it. A case that names no bound waits once for the end of a chain of any length: each step has the bound, and not the chain. */
+    /** The work item's chain once it is in the state, as the newest lists carry it. A case that names no bound can wait once for the end of a chain of several stages: each step has the bound, and the whole has the case's limit alone. */
     chain: (id: number, state: Chain["state"], ms?: number) =>
       waited(
         () => {
