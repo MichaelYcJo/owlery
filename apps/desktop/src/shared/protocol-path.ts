@@ -140,7 +140,10 @@ export interface SentBackStep extends OfRecord, Ended {
  * is how many test files it failed in, at first for a `rerun`, or null where
  * no record says. `answer` is how the record of a failed run was closed, or
  * null for a run no such record tells of. `notes` says that the record holds
- * words above the run that are in no form Owlery reads.
+ * words above the run that are in no form Owlery reads. `ignoredChanged`
+ * says that it names files git ignores that changed while an agent worked,
+ * which the run may have loaded and no review shows, and `ignoredUnread` that
+ * it names stages around which Owlery did not read those files.
  */
 export interface TestsStep extends OfRecord {
   kind: "tests";
@@ -151,6 +154,8 @@ export interface TestsStep extends OfRecord {
   failedIn: number | null;
   answer: "fixed" | "rejected" | "open" | null;
   notes: boolean;
+  ignoredChanged: boolean;
+  ignoredUnread: boolean;
   /** The commit it ran on, as its record names it, whole or shortened. One record holds every run, so a client finds the run's own line of the inspection sheet by it. No word of a step says it. */
   commit: string;
 }

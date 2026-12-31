@@ -8,6 +8,8 @@ import { AGAIN, NO_BASE, lineOf, loadOf, since } from "../../../scripts/gate-rec
 import { skippedLine } from "../../../scripts/gate-skipped.mjs";
 import { earlierLeftWords, type Leftovers, leftParagraph } from "../src/daemon/gate-leftovers";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
+import { RAN_IN_WORKTREE, ignoredSays, ranWhere } from "../src/daemon/gate-where";
+import type { IgnoredSaid } from "../src/daemon/ignored-reads";
 import { earlierRunSays } from "../src/daemon/chain/says";
 import { readGateLines } from "../src/daemon/gate-lines";
 import { readGate } from "../src/daemon/inspection-records";
@@ -29,7 +31,7 @@ function told(...parts: string[]) {
   const { runs: blocks, refusals } = readGate(text);
   expect(refusals).toEqual([]);
   const { runs, wordsBelow } = readGateLines(text, blocks);
-  return { runs: runs.map((run) => (run.block === null ? ["failed", commitNumber(run.commit), run.failedIn] : [run.block.check ?? "block", commitNumber(run.block.commit), run.failedIn, ...(run.rerun ? ["rerun"] : []), ...(run.notes ? ["notes"] : [])])), wordsBelow };
+  return { runs: runs.map((run) => (run.block === null ? ["failed", commitNumber(run.commit), run.failedIn] : [run.block.check ?? "block", commitNumber(run.block.commit), run.failedIn, ...(run.rerun ? ["rerun"] : []), ...(run.ignoredChanged ? ["changed"] : []), ...(run.ignoredUnread ? ["unread"] : []), ...(run.notes ? ["notes"] : [])])), wordsBelow };
 }
 const commitNumber = (name: string): number => parseInt(name.slice(0, 7), 16);
 
@@ -89,6 +91,42 @@ describe("the chain's sentence of an earlier run", () => {
     expect(told(earlier(1), block(1))).toEqual({ runs: [["block", 1, null, "rerun"]], wordsBelow: false });
     expect(told(earlier(1, "SIGKILL"), line(1), block(1)).runs).toEqual([["block", 1, null, "rerun"]]);
     expect(told(earlier(1), line(1, { failed: [A] }), again(1), block(1)).runs).toEqual([["block", 1, 1, "rerun"]]);
+  });
+});
+
+describe("the paragraph of where a check ran", () => {
+  const folder = { folder: "node_modules/", counts: { new: 0, changed: 1, gone: 0 }, paths: [["node_modules/dep/index.js", "changed"]] } satisfies IgnoredSaid["folders"][number];
+  const where = (said: Partial<IgnoredSaid> = {}): string => ranWhere(ignoredSays({ folders: [], unread: [], read: true, ...said }, "/work/1-x"));
+  const build = { folder: "dist/", counts: { new: 40, changed: 2, gone: 1 }, paths: null };
+
+  it("tells nothing of a run where no file git ignores changed and none was left unread, and whether either was where it names one", () => {
+    for (const line of [where({ read: false }), where()]) expect(told(line, block(1))).toEqual({ runs: [["block", 1, null]], wordsBelow: false });
+    for (const folders of [[folder], [folder, build], Array.from({ length: 12 }, () => build)]) {
+      expect(told(where({ folders }), block(1))).toEqual({ runs: [["block", 1, null, "changed"]], wordsBelow: false });
+      expect(told(where({ folders, unread: ["The build of phase 1"] }), block(1)).runs).toEqual([["block", 1, null, "changed", "unread"]]);
+    }
+    for (const unread of [["The build of phase 1"], Array.from({ length: 7 }, (_, at) => `The fix pass of round ${String(at + 1)}`)]) expect(told(where({ unread }), block(1)).runs).toEqual([["block", 1, null, "unread"]]);
+  });
+
+  it("is read in the words the committed records hold, whatever a later build writes", () => {
+    const ran = "This check ran in the work item's worktree, so any file it loaded at a path git ignores was loaded as it stood there, and no review is shown such a file.";
+    const changed = "While a stage whose session may write ran, files git ignores changed: in `node_modules/`, `node_modules/dep/index.js` changed; in `dist/`, 40 new, 2 changed and 1 gone. Owlery compared each file's times, size and number, not its text, so this does not say who wrote a file or whether its text differs.";
+    const unread = "Owlery did not read the files git ignores before and after the build of phase 1 and the fix pass of round 2, so what changed among them then is not known.";
+    const none = "Owlery read the files git ignores before and after each stage whose session may write, and none was new, changed or gone.";
+    const read = [ran, `${ran} ${none}`, `${ran} ${changed}`, `${ran} ${unread}`, `${ran} ${changed} ${unread}`].map((line) => told(line, block(1)).runs[0]?.slice(3));
+    expect(read).toEqual([[], [], ["changed"], ["unread"], ["changed", "unread"]]);
+  });
+
+  it("belongs to the block it stands above, of any check, beside what else is told of that run", () => {
+    expect(told(where({ folders: [folder] }), block(1, "check: lint"), where(), block(1)).runs).toEqual([["lint", 1, null, "changed"], ["block", 1, null]]);
+    expect(told(line(1, { failed: [A] }), again(1), "The run left words.", where({ folders: [folder] }), block(1)).runs).toEqual([["block", 1, 1, "rerun", "changed", "notes"]]);
+  });
+
+  it("is words where it is not whole, stands in a fence or goes on in no form, and is said to stand below the last block where it names something", () => {
+    const [changed, unread] = [where({ folders: [folder] }), where({ unread: ["The build of phase 1"] })];
+    const cut = [changed.slice(0, -1), unread.slice(0, -1), `${changed} And more.`, `${changed.slice(0, -1)} ${unread.slice(RAN_IN_WORKTREE.length + 1)}`, `${RAN_IN_WORKTREE} Files changed: \`a\`.`, changed.slice(RAN_IN_WORKTREE.length + 1), `\`\`\`\n${changed}\n\`\`\``];
+    for (const each of cut) expect(told(each, block(1)).runs).toEqual([["block", 1, null, "notes"]]);
+    expect([where(), changed, unread].map((each) => told(block(1), each).wordsBelow)).toEqual([false, true, true]);
   });
 });
 

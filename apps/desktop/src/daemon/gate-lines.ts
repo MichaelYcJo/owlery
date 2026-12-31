@@ -1,7 +1,7 @@
 // What a gate record says beside its blocks (`inspection-records.ts#readGate`):
 // the runs its lines tell of, for the path of a work item (`work-path.ts`).
 //
-// Four forms are read, each whole or not at all, and no word of them is
+// Five forms are read, each whole or not at all, and no word of them is
 // guessed at:
 //
 // - the line a repository's broad gate leaves of each of its runs, in the
@@ -13,7 +13,10 @@
 // - the two paragraphs the daemon's chain writes above a block beside that
 //   sentence, which tell of no run a block or a record of its own does not
 //   tell of: the processes a run left (`gate-leftovers.ts#leftParagraph`),
-//   and a failure whose pass rejected it (`gate-stage.ts#rejectedNoteSays`).
+//   and a failure whose pass rejected it (`gate-stage.ts#rejectedNoteSays`);
+// - the paragraph of where a check ran, which Owlery writes above the block of
+//   each run (`gate-where.ts#whereTold`): whether it names files git ignores
+//   that changed, and whether it names stages that were not read.
 //
 // Any other line a person can read is words in no form. It is said to be
 // there and never what it may mean: a sentence that says that nothing failed
@@ -22,6 +25,7 @@
 // side alone fails it.
 //
 // It reads no file and no git.
+import { whereTold } from "./gate-where";
 import type { Run } from "./inspection-records";
 import { gfmLines, walk } from "./markdown-walk";
 
@@ -35,10 +39,10 @@ interface ToldRun {
   goesOn: boolean;
 }
 
-/** A run of the record: of a block, with what the lines above it tell of the run, or of the lines alone, which is one that failed. `notes` says that words in no form stand above the block. */
-export type GateRun = { block: Run; rerun: boolean; failedIn: number | null; notes: boolean } | { block: null; commit: string; failedIn: number | null };
+/** A run of the record: of a block, with what the lines above it tell of the run, or of the lines alone, which is one that failed. `notes` says that words in no form stand above the block, `ignoredChanged` that the paragraph of where it ran names files git ignores that changed, and `ignoredUnread` that it names stages that were not read. */
+export type GateRun = { block: Run; rerun: boolean; failedIn: number | null; notes: boolean; ignoredChanged: boolean; ignoredUnread: boolean } | { block: null; commit: string; failedIn: number | null };
 
-/** What a gate record tells: its runs in the file's order, and whether words in no form stand below its last block. */
+/** What a gate record tells: its runs in the file's order, and whether words stand below its last block that are in no form, or that name something of a run no block records. */
 export interface GateTold {
   runs: GateRun[];
   wordsBelow: boolean;
@@ -102,6 +106,7 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
   /** The last run told since the last block of the broad gate, which stands in `runs` too. */
   let last: ToldRun | null = null;
   let words = false;
+  let ignored = { changed: false, unread: false };
   const rest = [...blocks];
   for (let at = 0; at < lines.length; at += 1) {
     const [block] = rest;
@@ -110,15 +115,21 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
       const own = last !== null && block.check === null && sameCommit(last.commit, block.commit) && (!last.failed || last.goesOn || block.failedAtBase !== null) ? last : null;
       if (own !== null) runs.splice(runs.indexOf(own), 1);
       const passed = block.failedAtBase === null;
-      runs.push({ block, rerun: passed && own?.reran === true, failedIn: passed ? (own?.failedIn ?? null) : pathsIn(block.failedAtBase ?? "").size, notes: words });
+      runs.push({ block, rerun: passed && own?.reran === true, failedIn: passed ? (own?.failedIn ?? null) : pathsIn(block.failedAtBase ?? "").size, notes: words, ignoredChanged: ignored.changed, ignoredUnread: ignored.unread });
       if (block.check === null) last = null;
       words = false;
+      ignored = { changed: false, unread: false };
       at = block.end - 1;
       continue;
     }
     const line = lines[at] ?? "";
     // The heading names the record.
     if (line.trim() === "" || (kinds[at] === "live" && line.startsWith("# "))) continue;
+    const where = kinds[at] === "live" ? whereTold(line) : null;
+    if (where !== null) {
+      ignored = { changed: ignored.changed || where.changed, unread: ignored.unread || where.unread };
+      continue;
+    }
     const told = kinds[at] === "live" ? toldIn(line) : null;
     if (told === null) {
       // What stands in a fence is no line the gate or the chain writes, and the fence itself is words.
@@ -132,5 +143,5 @@ export function readGateLines(text: string, blocks: readonly Run[]): GateTold {
       last = one;
     } else runs.push((last = run));
   }
-  return { runs: runs.flatMap((run): GateRun[] => ("block" in run ? [run] : run.failed ? [{ block: null, commit: run.commit, failedIn: run.failedIn }] : [])), wordsBelow: words };
+  return { runs: runs.flatMap((run): GateRun[] => ("block" in run ? [run] : run.failed ? [{ block: null, commit: run.commit, failedIn: run.failedIn }] : [])), wordsBelow: words || ignored.changed || ignored.unread };
 }

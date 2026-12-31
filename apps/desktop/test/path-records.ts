@@ -58,7 +58,7 @@ export const reviewOf = (number: number, at: string, findings: Record<number, st
 export const reviewStep = (number: number, more: Partial<ReviewStep> = {}): ReviewStep => ({ kind: "review", record: "x.md", number, must: 0, should: 0, fixed: 0, putOff: 0, putOffTo: [], rejected: 0, open: 0, problems: [], returns: [], cameBack: [], ...more });
 export const fixesStep = (number: number, fixed: number, more: Partial<FixesStep> = {}): FixesStep => ({ kind: "fixes", record: "x.md", answers: "review", number, fixed, problems: [], commits: [], cameBack: [], ...more });
 export const sentBackStep = (count: number, more: Partial<SentBackStep> = {}): SentBackStep => ({ kind: "sent-back", record: "x.md", from: "person", count, checks: 0, fixed: 0, putOff: 0, putOffTo: [], rejected: 0, open: count, ...more });
-export const testsStep = (more: Partial<TestsStep> = {}): TestsStep => ({ kind: "tests", record: "x.md", outcome: "passed", check: null, onBase: false, rerun: false, failedIn: null, answer: null, notes: false, commit: commit(1), ...more });
+export const testsStep = (more: Partial<TestsStep> = {}): TestsStep => ({ kind: "tests", record: "x.md", outcome: "passed", check: null, onBase: false, rerun: false, failedIn: null, answer: null, notes: false, ignoredChanged: false, ignoredUnread: false, commit: commit(1), ...more });
 
 /** An inspection with one run for each commit and verdict given. */
 export const inspectionsOf = (...runs: [at: string, verdict: string][]): Record<string, string> => ({ "inspection.md": inspectionRecord(NAME, runs.map(([at, verdict], run) => runSection({ heading: `## Run ${String(run + 1)}`, target: `${at} against main` }, verdict))) });

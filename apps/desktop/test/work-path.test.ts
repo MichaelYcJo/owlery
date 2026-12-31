@@ -10,6 +10,9 @@ import { type NewStageQuestion, withAnswer, withAnsweredQuestion, withBatchQuest
 import { batchRecordText } from "../src/daemon/comment-batch";
 import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
+import { RAN_IN_WORKTREE, ignoredSays, ranWhere, whereDecision } from "../src/daemon/gate-where";
+import { gateText } from "../src/daemon/inspection-records";
+import { RECORD_FILE } from "../src/daemon/decision-record";
 import { readPath } from "../src/daemon/work-path";
 import { everyNode } from "../src/shared/path-short";
 import { stepWords } from "../src/shared/path-words";
@@ -194,6 +197,16 @@ describe("the links of a problem", () => {
     // A record that names a review of the same number or a later one tells of no problem that came back.
     expect(shown(of("reopens: round-2#1", "reopens: round-2#1"))).toEqual(["Review 1: 3 problems", "Fixes: 2 fixed"]);
     expect(pathOf(back("reopens: round-2#1")).steps.map((step) => step.kind === "review" && step.cameBack)).toEqual([[], false, []]);
+  });
+});
+
+describe("a passed run of the tests", () => {
+  it("says what the paragraph of where it ran names, as Owlery's gate writes both, and the decision in its words gives no step", () => {
+    const line = ranWhere(ignoredSays({ folders: [{ folder: "dist/", counts: { new: 40, changed: 0, gone: 0 }, paths: null }], unread: ["The build of phase 1"], read: true }, `/work/${NAME}`));
+    const of = (where: string) => gateText(null, NAME, { head: commit(3), base: commit(999) }, null, null, null, where);
+    const path = pathOf({ [GATE]: of(line), [RECORD_FILE]: withDecision("", whereDecision(line, "owlery")!) });
+    expect(path.steps).toEqual([{ kind: "tests", record: GATE, outcome: "passed", check: null, onBase: false, rerun: false, failedIn: null, answer: null, notes: false, ignoredChanged: true, ignoredUnread: true, commit: commit(3) }]);
+    expect([path.unread, pathOf({ [GATE]: of(RAN_IN_WORKTREE) }).steps[0]]).toMatchObject([[], { notes: false, ignoredChanged: false, ignoredUnread: false }]);
   });
 });
 
