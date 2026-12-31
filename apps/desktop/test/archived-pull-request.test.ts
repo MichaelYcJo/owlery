@@ -102,11 +102,11 @@ describe("the reads of an archived work item's pull request that a resting chain
 
   it("store nothing of one still open, and of one that merged or was closed its state, its head, its checks and its merge commit, with each event of a failed check the read still lists as that run and none added, the comments' events as they stood, and how often a workflow ran again, asked once where it merged (M5, M9, H6 of #724)", async () => {
     const said = { kind: "review", id: 1, author: "lee", taken: "set aside" } as unknown as CommentEvent;
-    const before = storedAs("open", { failedChecks: [failedAt("build"), failedAt("types"), failedAt("again")], comments: [said], held: "Merging it on GitHub is left to you." });
+    const before = storedAs("open", { failedChecks: [failedAt("build"), failedAt("types"), failedAt("again")], comments: [said], held: "Merging it on GitHub is left to you.", attempts: [{ head: LATER, workflow: "check", count: 3 }] });
     // `build` still lists its run, `types` passed since, `again` failed in a later run, and `new` failed since.
     const rollup = [ran("build", "FAILURE"), ran("types", "SUCCESS"), ran("again", "FAILURE", 5), ran("new", "FAILURE")];
     const open = reading(before);
-    open.gh.answer("view", viewed("OPEN"));
+    open.gh.answer("view", viewed("OPEN", { statusCheckRollup: rollup }));
     expect([await open.reads.read(), open.item.pullRequest === before, open.on.settled, open.gh.runReads()]).toEqual([false, true, [], []]);
     for (const [state, as] of [["MERGED", "merged"], ["CLOSED", "closed"]] as const) {
       const { gh, item, on, reads } = reading(before);
@@ -115,7 +115,7 @@ describe("the reads of an archived work item's pull request that a resting chain
       expect(await reads.read()).toBe(true);
       expect(item.pullRequest, state).toMatchObject({ number: 1, state: as, head: AT, pushed: AT, checks: "failed", readAt: 7, failure: null, failedChecks: [failedAt("build")], comments: [said] });
       expect([item.pullRequest?.mergeCommit, item.pullRequest?.held, on.settled]).toEqual([state === "MERGED" ? MERGE : undefined, undefined, [["build"]]]);
-      expect([item.pullRequest?.attempts, gh.runReads().length]).toEqual(state === "MERGED" ? [[{ head: AT, workflow: "check", count: 2 }], 1] : [undefined, 0]);
+      expect([item.pullRequest?.attempts, gh.runReads().length]).toEqual(state === "MERGED" ? [[...before.attempts!, { head: AT, workflow: "check", count: 2 }], 1] : [before.attempts, 0]);
       expect([gh.commentReads(), gh.calls().filter(([group]) => group === "run")]).toEqual([[], []]);
     }
     // At another head no event of the head before stands.

@@ -352,9 +352,10 @@ describe("the press of Merge", () => {
     await p.c.until(() => (checks() === "pending" ? true : undefined));
   });
 
-  it("stores how often GitHub ran a workflow again, asked once more after the merge, as for a check that ran again while the press waited, and what it read before where GitHub gives nothing after (H6 of #724)", async () => {
+  it("stores how often GitHub ran a workflow again, asked once more after the merge, as for a check that ran again while the press waited, and what it read before where GitHub gives nothing after, beside the count of an earlier head (H6 of #724)", async () => {
+    const earlier = { head: "e".repeat(40), workflow: "check", count: 5 };
     for (const after of [ranTwice, { err: "HTTP 502: Bad Gateway", exit: 1 }]) {
-      const p = await pressing();
+      const p = await pressing(() => ({ attempts: [earlier] }));
       const attempts = () => p.c.workItem(p.a.id)?.pullRequest?.attempts;
       const thrice = { out: ranTwice.out!.replace('"run_attempt":2', '"run_attempt":3') };
       p.gh.answer("runs", after === ranTwice ? { out: ranTwice.out!.replace('"run_attempt":2', '"run_attempt":1') } : thrice);
@@ -367,7 +368,7 @@ describe("the press of Merge", () => {
       p.gh.release("merge");
       expect(await answer).toMatchObject({ type: "pullRequestMerged" });
       await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
-      expect([attempts(), p.gh.runReads().length - reads]).toEqual([[{ head: p.at, workflow: "check", count: after === ranTwice ? 2 : 3 }], 2]);
+      expect([attempts(), p.gh.runReads().length - reads]).toEqual([[earlier, { head: p.at, workflow: "check", count: after === ranTwice ? 2 : 3 }], 2]);
     }
   });
 
