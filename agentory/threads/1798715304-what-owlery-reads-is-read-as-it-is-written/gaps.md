@@ -23,9 +23,18 @@ An example is read as the record's own, with no word, where one slip leaves it o
 - the line that opens the example's fence stands behind four spaces, in 65
 - a fence above the example was opened or closed wrongly, as behind four spaces, with a word behind the closing line or with another length, so the line that opens the example's fence closes that one, in 21
 
-An example quoted in HTML is read as the record's own, `<pre>` and a `<details>` with no blank line among it, since HTML hides no block (#2237).
+An example between `<pre>` and `</pre>` is read as the record's own, with no word, where one slip keeps the line that opens it from being such a line: left out, misspelt, behind four spaces or behind a word. Markdown shows the example as a block there, and the lone `</pre>` below it refuses nothing. Of 29,601 generated texts with at most one slip, HTML and fences among them, 1,603 are read so, 1,544 of them for such a line, and the base read 8,257 so. An example in HTML of another kind, such as a `<details>`, is read as the record's own as before, and so is one behind a tag on a line that opens with another, such as `<details><pre>`.
 
-An inspection can still be accepted that a later section cannot be written below. That is one with an HTML comment left open, where the later section ends a comment, and one whose verdict stands right below a fence left open in a list, where the later section's first fence line would close that fence. The later section is then refused, once it was paid for, and the sentence names the line of `inspection.md` that holds the comment or the fence. A round's record is tried with a close under each finding as it is handed over, so it is refused there. The trial's answer holds no end of a comment, so a real one that does is still refused below a comment left open.
+A round's record is tried with a close under each finding as it is handed over, and is refused there where a close could not be read. The trial's answer holds no end of a comment, so a real one that does is still refused below a comment left open.
+
+An inspection's section can still say less than its writer meant, in four ways that give no word:
+
+- a run that a person comments out, heading and block, counts as it stands, since the inspection is cut at the run's heading wherever that heading stands
+- a verdict that a later line of prose takes back, or one written in inline code or behind `>`, changes nothing, since no reader takes a sentence for a verdict (#2006)
+- a newer section with no heading written with `##`, as one whose heading is underlined, is noticed only by a line that opens with `Verdict:` outside every quotation that holds a block
+- a section that quotes an example of a verdict can be taken with the example's verdict in place of its own, where one slip in its fences puts the example outside every quotation and the section's own verdict inside one: 2 of 21,792 generated sections were taken with another verdict than their own, and the base took 91 so
+
+A repository whose records stand in the earlier form, `seal/`, is told to mend a `guarantee.md` that holds a heading of the second level below its newest verdict before its records move, since no reader would take the moved inspection.
 
 An example whose fence stands behind four spaces or a tab with both its lines, and whose block stands at the line's start, is read as the record's own too, since Markdown sees no fence there and none is left open.
 
