@@ -1,4 +1,4 @@
-Closes #2061.
+Closes #2206.
 
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
