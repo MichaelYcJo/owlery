@@ -165,7 +165,8 @@ describe("a work item's chain", () => {
       for (const [file, says] of [
         ["alias claude='claude --api-key sk-SECRET'", "answers claude with an alias that Owlery cannot read as the path of one file, as `type claude` in a terminal shows"],
         ["set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3", "It ended with the exit code 3. Run `/bin/zsh -l -i -c 'echo ok'` in a terminal"],
-        ["", "claude was not found by the login shell (/bin/zsh)"],
+        // The Mac's own files put /usr/local/bin on a login shell's PATH, where a claude of the machine may stand.
+        ["export PATH=/usr/bin:/bin", "claude was not found by the login shell (/bin/zsh)"],
       ] as const) {
         writeFileSync(join(home, ".zshrc"), `${file}\n`);
         expect(await c.startChain(a.id)).toBe("done");
