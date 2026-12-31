@@ -134,12 +134,14 @@ describe("reading the login shell's answer for claude", () => {
     expect(read("nu", "/usr/bin/claude", "\n__owlery_alias=\n__owlery_functions=0\n")).toEqual(found);
   });
 
-  it("says of a shell that refused the line how it ended and which command shows why, with nothing the shell printed, and does not say that claude is missing (S6 of #2099)", () => {
+  it("says of a shell that refused the line how it ended, which command shows why and what to look for where that command prints ok, with nothing the shell printed, and does not say that claude is missing (S6 of #2099, S44 of #2236)", () => {
     const refused = (shell: string): string => `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
-    const then = "in a terminal: it should print ok. Where it does not, mend the error it shows, or take out the line of the shell's files that ends the shell, if only where no terminal is open, or that starts another shell, such as `exec fish`. To keep that other shell, make it your login shell: add its path to /etc/shells where it is not listed, then run `chsh -s` with that path";
+    /** What follows the command, with the way a shell gives to keep a line that asks for a variable of the terminal's. */
+    const then = (keep = ""): string => `in a terminal: it should print ok. Where it does not, mend the error it shows, or take out the line of the shell's files that ends the shell, if only where no terminal is open, or that starts another shell, such as \`exec fish\`. Where it prints ok all the same, look for such a line that asks for a variable your terminal sets, as \`[ -z "$TMUX" ] && exec tmux\` does, and take it out${keep}. To keep another shell that such a line starts, make that shell your login shell: add its path to /etc/shells where it is not listed, then run \`chsh -s\` with that path`;
     const ended = { code: 127, signal: null, unstarted: null };
-    expect(refusedSays("/s/fish", ended)).toBe(`${refused("/s/fish")}. It ended with the exit code 127. Run \`echo | /s/fish -l -i -c 'exec /bin/echo ok' | cat\` ${then}`);
-    expect(refusedSays("/s/zsh", { ...ended, code: 0 })).toBe(`${refused("/s/zsh")}. It ended with the exit code 0. Run \`echo | /s/zsh -l -i -c 'echo ok' | cat\` ${then}`);
+    expect(refusedSays("/s/fish", ended)).toBe(`${refused("/s/fish")}. It ended with the exit code 127. Run \`echo | /s/fish -l -i -c 'exec /bin/echo ok' | cat\` ${then()}`);
+    expect(refusedSays("/s/zsh", { ...ended, code: 0 })).toBe(`${refused("/s/zsh")}. It ended with the exit code 0. Run \`echo | /s/zsh -l -i -c 'echo ok' | cat\` ${then(', or have it ask for a command too, as `[ -z "$TMUX$ZSH_EXECUTION_STRING" ] && exec tmux` does')}`);
+    expect(refusedSays("/s/bash", ended)).toContain(then(', or have it ask for a command too, as `[ -z "$TMUX$BASH_EXECUTION_STRING" ] && exec tmux` does'));
     expect(refusedSays("/s/zsh", { ...ended, code: null, signal: "SIGSEGV" })).toContain(`${refused("/s/zsh")}. It was ended by SIGSEGV. Run`);
     // tcsh and csh take no -l beside another option.
     for (const kind of ["tcsh", "csh"]) expect(refusedSays(`/bin/${kind}`, ended)).toContain(`Run \`echo | /bin/bash -c 'exec -a -${kind} /bin/${kind} -i -c "exec /bin/echo ok"' | cat\` in a terminal`);

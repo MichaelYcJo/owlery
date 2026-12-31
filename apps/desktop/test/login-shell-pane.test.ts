@@ -1,15 +1,18 @@
 // layer: pty
-// A pane's line in a login shell that is no POSIX shell, under a real
-// pseudo-terminal (`src/daemon/login-shell.ts#inLoginShell`): the line of a
-// Claude Code pane and of a setup's pane (`src/daemon/hooks.ts`) in the Mac's
-// own tcsh and csh, and the command the lookup's sentence has a person type
-// (`tryLine`) in those two, zsh and bash. Each home is the case's own, so no
+// A pane's line in a login shell under a real pseudo-terminal
+// (`src/daemon/login-shell.ts#inLoginShell`): the line of a Claude Code pane
+// and of a setup's pane (`src/daemon/hooks.ts`) in the Mac's own tcsh and
+// csh, the command the lookup's sentence has a person type (`tryLine`) in
+// those two, zsh and bash, and in the last two a line of the shell's file that
+// opens tmux, with a stand-in for it. Each home is the case's own, so no
 // person's files are read. The line without a terminal, and in other shells, is
 // `login-shell.test.ts`'s.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { findClaude, refusedSays } from "../src/daemon/claude-in-shell";
 import { claudePaneCommand, setupPaneCommand } from "../src/daemon/hooks";
 import { tryLine } from "../src/daemon/login-shell";
 import { TerminalSession } from "../src/daemon/pty";
@@ -22,13 +25,22 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-/** A home whose `.login` names `<home>/bin` as the whole of the person's own `PATH` before the system's, with a `claude` there that writes its process and its words, one a line, whole, and waits until the case ends it. */
-function standing(kind: "tcsh" | "csh") {
+/** The file of its own each shell reads for a pane's line, and the line of it that sets `PATH`. */
+const FILES = {
+  tcsh: [".login", (path: string) => `setenv PATH "${path}"`],
+  csh: [".login", (path: string) => `setenv PATH "${path}"`],
+  zsh: [".zshrc", (path: string) => `export PATH="${path}"`],
+  bash: [".bash_profile", (path: string) => `export PATH="${path}"`],
+} as const;
+
+/** A home whose shell file names `<home>/bin` as the whole of the person's own `PATH` before the system's and then holds `line`, with a `claude` there that writes its process and its words, one a line, whole, and waits until the case ends it. */
+function standing(kind: keyof typeof FILES, line = "") {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "owlery-pane-shell-")));
   cleanups.push(() => removeFolder(home));
   const bin = join(home, "bin");
   mkdirSync(bin);
-  writeFileSync(join(home, ".login"), `setenv PATH "${bin}:/usr/bin:/bin"\n`);
+  const [file, sets] = FILES[kind];
+  writeFileSync(join(home, file), `${sets(`${bin}:/usr/bin:/bin`)}\n${line}\n`);
   const wrote = join(home, "wrote");
   const claude = (folder: string): string => standIn(join(folder, "claude"), `{ echo "$0 $$"; printf '[%s]\\n' "$@"; } > '${wrote}.partial'; mv '${wrote}.partial' '${wrote}'; exec sleep 600`);
   const env = { SHELL: `/bin/${kind}`, HOME: home, PATH: "/usr/bin:/bin" };
@@ -79,6 +91,28 @@ describe("a pane under a login shell that is no POSIX shell", () => {
         session.onData((data) => (printed += data));
         await until(() => (/^ended\r?$/m.test(printed) ? true : undefined), "the end of the command", { read: () => printed });
         expect(/^ok\r?$/m.test(printed), `${kind} ${lines}`).toBe(lines === "");
+      }
+    }
+  });
+});
+
+describe("a shell file that opens tmux", () => {
+  it("keeps the lookup and a pane from claude by the line the lookup's sentence names, while the sentence's command prints ok in a terminal that sets the variable, and with the line it has the person write in its place gives both claude, in zsh and in bash (S44 of #2236)", async () => {
+    for (const kind of ["zsh", "bash"] as const) {
+      const [line, kept, ...more] = refusedSays(`/bin/${kind}`, { code: 1, signal: null, unstarted: null }).match(/\[ [^`]*exec tmux(?=`)/g)!;
+      expect([line, more]).toEqual([`[ -z "$TMUX" ] && exec tmux`, []]);
+      for (const held of [line, kept!]) {
+        const at = standing(kind, held);
+        const cli = at.claude(at.bin);
+        // As tmux does, it refuses where no terminal is open.
+        standIn(join(at.bin, "tmux"), `[ -t 0 ] && [ -t 1 ] || { echo 'open terminal failed: not a terminal' >&2; exit 1; }\necho tmux > '${at.wrote}.partial'; mv '${at.wrote}.partial' '${at.wrote}'; exec sleep 600`);
+        expect(execFileSync("/bin/sh", ["-c", tryLine(`/bin/${kind}`)], { env: { ...at.env, TMUX: "/a/socket,1,0" }, encoding: "utf8", input: "", stdio: ["pipe", "pipe", "ignore"] }), held).toMatch(/^ok$/m);
+        const said = await findClaude(at.env, 30_000).then((found) => found.cli, (error: Error) => error.message);
+        const { pid, wrote } = await at.pane(claudePaneCommand(at.env, "/x/hooks.json"));
+        if (held === line) {
+          expect(said, held).toContain(`the login shell (/bin/${kind}) could not run what Owlery asked it to find claude with. It ended with the exit code 1. Run`);
+          expect(wrote, held).toBe("tmux\n");
+        } else expect([said, wrote], held).toEqual([cli, `${cli} ${String(pid)}\n[--settings]\n[/x/hooks.json]\n`]);
       }
     }
   });

@@ -73,7 +73,9 @@ export function inLoginShell(env: NodeJS.ProcessEnv, line: string, first = ""): 
  * runs a line as Owlery asks it: the shell reads the files `inLoginShell` has
  * it read, with no terminal on its input and its output, and is replaced by
  * another program where Owlery's line has it replaced. It prints `ok` where
- * the shell runs the line.
+ * the shell runs the line, and also where Owlery's shell does not run one for
+ * want of a variable the person's terminal sets, such as `TMUX`: the command
+ * runs with that terminal's environment.
  */
 export function tryLine(shell: string): string {
   const kind = kindOf(shell);
@@ -87,8 +89,10 @@ export interface ShellEnd {
   stdout: string;
   code: number | null;
   signal: NodeJS.Signals | null;
-  /** Whether the shell still ran at its limit and was ended. */
+  /** Whether the shell still ran at its limit and was signalled to end, or no shell was started since an earlier one still stands. */
   overdue: boolean;
+  /** Whether the shell, or the earlier one in whose place none was started, still ran after SIGKILL. */
+  standing: boolean;
   /** The system's error where no shell started, and null otherwise. */
   unstarted: string | null;
 }
@@ -99,6 +103,12 @@ export const SHELL_CHARS = 1_000_000;
 /** How long after SIGTERM the shell's group is sent SIGKILL, in milliseconds: an interactive zsh, bash, tcsh and csh ignore SIGTERM, and a git a shell file waits for has to clean up (`bounded-git.ts`). */
 const SHELL_GRACE_MS = 500;
 
+/** How long after SIGKILL the system has to tell the shell's end before the shell is given up, in milliseconds: the end of a zsh was told within 10 on the owner's Mac (run 2027-01-01), and a machine under load takes longer. */
+const SHELL_KILLED_MS = 2000;
+
+/** The shells given up while they still ran, each by its login shell's path, until the system tells its end. */
+const standing = new Set<{ shell: string }>();
+
 /**
  * Runs a start of the login shell with nothing on its input. The shell leads
  * a session and a group of its own, and at the limit that group is ended, so
@@ -108,8 +118,16 @@ const SHELL_GRACE_MS = 500;
  * that serves the person's terminals does, that an ended shell left behind,
  * or that outlives SIGTERM where the shell does not. What the shell prints
  * after its limit is not kept, since it then went on without what was ended.
+ *
+ * macOS can hold a process past SIGKILL while a disk or a network folder it
+ * reads does not answer. Such a shell is given up, so nothing waits for it, and
+ * until the system tells its end a further ask of the same login shell is
+ * answered at once and starts none, since it would leave one more process
+ * that nothing can end. An ask that began before then has a shell of its own.
  */
 export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ShellEnd> {
+  const shell = shellOf(env);
+  if ([...standing].some((one) => one.shell === shell)) return Promise.resolve({ stdout: "", code: null, signal: null, overdue: true, standing: true, unstarted: null });
   return new Promise((resolve) => {
     const child = spawn(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
     let stdout = "";
@@ -122,12 +140,15 @@ export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: n
       stdout += text;
       if (stdout.length > 2 * SHELL_CHARS) stdout = stdout.slice(-SHELL_CHARS);
     });
+    /** The shell's id while the shell runs, by what the system told of it. */
+    const running = (): number | undefined => (child.exitCode === null && child.signalCode === null ? child.pid : undefined);
     /** Signals the shell's group while the shell runs, and says whether it ran. */
     const signalled = (name: NodeJS.Signals): boolean => {
-      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return false;
+      const pid = running();
+      if (pid === undefined) return false;
       try {
         // The negative id names the group the shell leads, since it was started detached.
-        process.kill(-child.pid, name);
+        process.kill(-pid, name);
       } catch {
         // The group is gone already.
       }
@@ -141,12 +162,21 @@ export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: n
         kill = setTimeout(() => {
           signalled("SIGKILL");
           output?.destroy();
+          kill = setTimeout(givenUp, SHELL_KILLED_MS);
         }, SHELL_GRACE_MS);
     }, timeoutMs);
-    const end = (unstarted: string | null): void => {
+    const end = (unstarted: string | null, stands = false): void => {
       clearTimeout(limit);
       clearTimeout(kill);
-      resolve({ stdout, code: child.exitCode, signal: child.signalCode, overdue, unstarted });
+      resolve({ stdout, code: child.exitCode, signal: child.signalCode, overdue, standing: stands, unstarted });
+    };
+    /** Answers for a shell that outlived SIGKILL, and keeps that it stands until the system tells its end. */
+    const givenUp = (): void => {
+      if (running() === undefined) return;
+      const one = { shell };
+      standing.add(one);
+      child.once("exit", () => standing.delete(one));
+      end(null, true);
     };
     child.once("error", (error) => end(error.message));
     child.once("close", () => end(null));

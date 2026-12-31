@@ -5,13 +5,14 @@
 // No case reads the person's own shell files. What the lookup reads out of
 // each shell's answer, given as text, is `claude-in-shell-reads.test.ts`'s.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ClaudeInShell, findClaude, LOOKUP_SCRIPT, parseLookup } from "../src/daemon/claude-in-shell";
 import { CREDENTIAL_NAMES } from "../src/daemon/credential-places";
-import { tryLine } from "../src/daemon/login-shell";
+import { loginPath, ShellPath, tryLine } from "../src/daemon/login-shell";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
+import { until } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -128,7 +129,40 @@ describe("finding the user's CLI", () => {
 
   it("ends a shell that does not answer within the wait, also one that ignores the signal a program is asked to end with, as an interactive zsh does (S7 of #2099)", async () => {
     // A wait of the shell's own, so its end leaves no process behind. A lookup that waited for the shell would end only after those ten minutes, past the case's own bound.
-    expect(await says(homeOf("zsh", "zmodload zsh/zselect; zselect -t 60000").env, 1000)).toBe("the login shell (/bin/zsh) did not answer where claude is");
+    const { env } = homeOf("zsh", "zmodload zsh/zselect; zselect -t 60000");
+    let said = "";
+    // On a machine under load the system may tell the shell's end later than the lookup waits for it, so the lookup is asked again.
+    await until(async () => ((said = await says(env, 1000)) === "the login shell (/bin/zsh) did not answer where claude is" ? true : undefined), "the sentence of a shell that was ended", { read: () => said });
+  });
+
+  it("gives up a shell that no signal ends, starts no other of the same login shell while it stands, for claude or for the PATH, and finds claude once it has ended (S42 and S43 of #2236)", async () => {
+    const folder = temporaryFolder();
+    const cli = marking(join(folder, "claude"));
+    const shell = script(folder, "zsh", `echo $$ >> "$0.started"\n[ -e "$0.answers" ] || exec sleep 600\nprintf '\\n__owlery_cli=${cli}\\n__owlery_path=/login/bin\\n'`);
+    const env = { SHELL: shell, PATH: "/usr/bin:/bin" };
+    const started = (): number[] => (existsSync(`${shell}.started`) ? readFileSync(`${shell}.started`, "utf8").split("\n").filter(Boolean).map(Number) : []);
+    // A shell this process started stays its child until the system told its end, so no other process of that number is signalled.
+    const end = (): void => started().filter((pid) => spawnSync("/bin/ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim() === String(process.pid)).forEach((pid) => process.kill(pid, "SIGKILL"));
+    cleanups.push(end);
+    // The system holds a process past SIGKILL while a folder it reads does not answer. Here the signals reach nothing.
+    const signals = vi.spyOn(process, "kill").mockImplementation(() => true);
+    cleanups.push(() => signals.mockRestore());
+    const given = `the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Owlery asks again only once that shell has ended, as it does once the folder answers`;
+    expect(await says(env, 1000)).toBe(given);
+    // An ask that started a shell would wait past the case's own limit.
+    const never = 600_000;
+    expect(await says(env, never)).toBe(given);
+    const path = new ShellPath(env, never);
+    expect(await path.read()).toBeNull();
+    expect(path.noGhSays("read the pull request")).toContain("gave Owlery no PATH");
+    // Another login shell is asked as before.
+    expect(await loginPath({ ...env, SHELL: script(temporaryFolder(), "zsh", "echo __owlery_path=/other/bin") }, LOOKUP_MS)).toBe("/other/bin");
+    await until(() => (started().length > 0 ? true : undefined), "the start of the shell that was given up");
+    writeFileSync(`${shell}.answers`, "");
+    signals.mockRestore();
+    end();
+    expect(await until(async () => says(env).then((said) => (said === given ? undefined : said)), "an answer after the shell's end")).toBe(`found ${cli}`);
+    expect(started()).toHaveLength(2);
   });
 
   it("says that a shell could not run what Owlery asked, with its exit code, where it printed no marked line (S6 of #2099)", async () => {

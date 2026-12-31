@@ -158,12 +158,17 @@ export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInSh
   return { cli, path, configDir: markedLine(printed, "config") || null, names, aliased };
 }
 
-/** What a person reads of a shell that did not run what it was asked: how it ended, the command that shows them why, and what to do. What the shell printed as an error is never read (`login-shell.ts#askShell`), since a shell told to print each line it reads prints a key its files set, and a failed stage keeps the sentence. */
+/** The variable that holds the command a shell was given with `-c`, by the shell's kind. A line of the shell's files that asks for it beside a variable of the terminal's still acts in a terminal, and lets a shell run the command it was given: Owlery's lookup, a Claude Code pane's line and a setup's. */
+const COMMAND_GIVEN: Record<string, string> = { zsh: "$ZSH_EXECUTION_STRING", bash: "$BASH_EXECUTION_STRING" };
+
+/** What a person reads of a shell that did not run what it was asked: how it ended, the command that shows them why, and what to do, also where that command prints `ok` since the person's terminal hands it a variable Owlery has not (`login-shell.ts#tryLine`). What the shell printed as an error is never read (`login-shell.ts#askShell`), since a shell told to print each line it reads prints a key its files set, and a failed stage keeps the sentence. */
 export function refusedSays(shell: string, end: Pick<ShellEnd, "code" | "signal" | "unstarted">): string {
   const refused = `the login shell (${shell}) could not run what Owlery asked it to find claude with`;
   if (end.unstarted !== null) return `${refused}: ${end.unstarted}`;
   const ended = end.signal === null ? `ended with the exit code ${String(end.code)}` : `was ended by ${end.signal}`;
-  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal: it should print ok. Where it does not, mend the error it shows, or take out the line of the shell's files that ends the shell, if only where no terminal is open, or that starts another shell, such as \`exec fish\`. To keep that other shell, make it your login shell: add its path to /etc/shells where it is not listed, then run \`chsh -s\` with that path`;
+  const given = COMMAND_GIVEN[kindOf(shell)];
+  const kept = given === undefined ? "" : `, or have it ask for a command too, as \`[ -z "$TMUX${given}" ] && exec tmux\` does`;
+  return `${refused}. It ${ended}. Run \`${tryLine(shell)}\` in a terminal: it should print ok. Where it does not, mend the error it shows, or take out the line of the shell's files that ends the shell, if only where no terminal is open, or that starts another shell, such as \`exec fish\`. Where it prints ok all the same, look for such a line that asks for a variable your terminal sets, as \`[ -z "$TMUX" ] && exec tmux\` does, and take it out${kept}. To keep another shell that such a line starts, make that shell your login shell: add its path to /etc/shells where it is not listed, then run \`chsh -s\` with that path`;
 }
 
 /** Asks the person's login shell for `claude`, with a pane's environment, so a profile that refuses a package script's variables, as nvm does, still sets the `PATH` the session gets. It rejects with the sentence a person reads. */
@@ -173,6 +178,7 @@ export async function findClaude(env: NodeJS.ProcessEnv, timeoutMs: number): Pro
   // The exit code is the profile's last word, not the lookup's: what was printed decides.
   const answer = parseLookup(end.stdout, env);
   if (answer !== undefined && !("failure" in answer)) return answer;
+  if (end.standing) throw new Error(`the login shell (${shell}) did not answer where claude is and could not be ended. A file of that shell may read a disk or a network folder that does not answer. Owlery asks again only once that shell has ended, as it does once the folder answers`);
   if (end.overdue) throw new Error(`the login shell (${shell}) did not answer where claude is`);
   throw new Error(answer?.failure ?? refusedSays(shell, end));
 }
