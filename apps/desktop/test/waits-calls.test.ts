@@ -3,17 +3,21 @@
 // process: the wait for a state and the wait that measures time on purpose,
 // with the waits of the daemon's client (`daemon-run.ts`) on a server of the
 // case's own. A case that reads a bound moves `Date` alone, so the bound is
-// read without waiting it out. The run of fixture files under the
+// read without waiting it out, and one that reads a rest moves the process's
+// own clock and the timers with it. The run of fixture files under the
 // configuration's own projects stands in `apps/desktop/test/waits.test.ts`.
 // The record each call of a wait and each reading leaves in the process,
 // `recorded-times.ts`, is read here too; the reporter that joins the
 // records of a run stands in `apps/desktop/test/case-times.test.ts`.
+import { performance as ownClock } from "node:perf_hooks";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
+import type { ChainStage } from "../src/shared/protocol-chain";
 import { marks, runningCase } from "./case-mark";
+import { acrossSteps } from "./chain-stages";
 import { client as daemonClient } from "./daemon-run";
 import { recorded, recordReading, siteOf } from "./recorded-times";
-import { awaitedLines, pause, POLL_MS, STATE_MS, until, within } from "./waits";
+import { awaitedLines, pause, POLL_MS, REST_RATIO, STATE_MS, until, within } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterAll(() => {
@@ -76,6 +80,80 @@ describe("the wait for a state (A5)", () => {
     expect([await within(() => ((reads += 1) >= 3 ? "ready" : undefined)), reads]).toEqual(["ready", 3]);
     expect(await within(() => undefined, { ms: 100 })).toBeUndefined();
     expect(await boundOf(() => within(() => undefined), STATE_MS)).toEqual({ before: true, after: "passed" });
+  });
+});
+
+describe("the rest of a wait after a read that held the thread (issue #2221)", () => {
+  /** A read that holds the thread `held` ms and, where it is async, leaves it to others for `leaves` ms more. */
+  type Read = { held: number; leaves?: number };
+
+  /** The times at which `wait`'s find was read, on clocks and timers that only the reads and the rests move, and how and when the wait ended: the find holds the thread and leaves it as `read` says, and gives its value at the read `comes`, or never. */
+  async function readsOf({ held, leaves }: Read, comes: number, wait: (find: () => true | undefined | Promise<true | undefined>) => Promise<unknown>): Promise<{ at: number[]; ended: string }> {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: 0 });
+    const spied = vi.spyOn(ownClock, "now").mockImplementation(() => Date.now());
+    try {
+      const at: number[] = [];
+      const ended = wait(() => {
+        at.push(Date.now());
+        vi.setSystemTime(Date.now() + held);
+        const value = at.length >= comes || undefined;
+        return leaves === undefined ? value : new Promise((resolve) => setTimeout(() => resolve(value), leaves));
+      }).then(() => "passed", (error: Error) => error.message.split(" waiting")[0]).then((how) => `${String(how)} at ${String(Date.now())}`);
+      await vi.runAllTimersAsync();
+      return { at, ended: await ended };
+    } finally {
+      spied.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+
+  it("is `REST_RATIO` times as long as the read held the thread, where that is longer than the interval, and what an async read awaits does not count", async () => {
+    expect([REST_RATIO, POLL_MS]).toEqual([4, 20]);
+    const read = (of: Read, options: Parameters<typeof until>[2] = {}) => readsOf(of, 3, (find) => until(find, "the third read", options));
+    expect({
+      held: await read({ held: 50 }),
+      "held with a longer interval": await read({ held: 50 }, { poll: 300 }),
+      "held a quarter of the interval": await read({ held: 5 }),
+      awaited: await read({ held: 0, leaves: 500 }),
+      "held, then awaited": await read({ held: 50, leaves: 500 }),
+      "held by a read before the wait": await read({ held: 0 }, { heldMs: 50 }),
+      within: await readsOf({ held: 50 }, 3, (find) => within(find)),
+    }).toEqual({
+      held: { at: [0, 250, 500], ended: "passed at 550" },
+      "held with a longer interval": { at: [0, 350, 700], ended: "passed at 750" },
+      "held a quarter of the interval": { at: [0, 25, 50], ended: "passed at 55" },
+      awaited: { at: [0, 520, 1040], ended: "passed at 1540" },
+      "held, then awaited": { at: [0, 750, 1500], ended: "passed at 2050" },
+      "held by a read before the wait": { at: [200, 220, 240], ended: "passed at 240" },
+      within: { at: [0, 250, 500], ended: "passed at 550" },
+    });
+  });
+
+  it("ends at the bound, where the wait reads once more and takes a state that came by then, and fails where none did", async () => {
+    const bounded = (comes: number, options: Parameters<typeof until>[2]) => readsOf({ held: 100 }, comes, (find) => until(find, "a read", options));
+    expect(await bounded(Infinity, { ms: 900 })).toEqual({ at: [0, 500, 900], ended: "timed out after 900 ms at 1000" });
+    expect(await bounded(3, { ms: 900 })).toEqual({ at: [0, 500, 900], ended: "passed at 1000" });
+    expect(await bounded(Infinity, { ms: 300, heldMs: 100 })).toEqual({ at: [300], ended: "timed out after 300 ms at 400" });
+  });
+
+  it("is that long on the machine's clock after a read that blocks the thread, also where the read saw a step of a chain", async () => {
+    const waits: Record<string, (find: () => true | undefined, reads: () => number) => Promise<unknown>> = {
+      until: (find) => until(find, "the fourth read"),
+      within: (find) => within(find),
+      acrossSteps: (find, reads) => acrossSteps(find, { items: () => [{ id: 1, chain: { state: "running", says: "", since: 0, stages: Array.from({ length: reads() }, () => ({ kind: "round", state: "finished" }) as ChainStage) } }], what: () => "the fourth read", read: reads }),
+    };
+    for (const [which, wait] of Object.entries(waits)) {
+      const reads: { from: number; to: number }[] = [];
+      await wait(() => {
+        const from = ownClock.now();
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+        reads.push({ from, to: ownClock.now() });
+        return reads.length >= 4 || undefined;
+      }, () => reads.length);
+      expect(reads, which).toHaveLength(4);
+      // A timer may fire up to 1 ms before its time on this clock.
+      for (const [at, { from }] of reads.slice(1).entries()) expect(from - reads[at]!.to, `${which}, the rest after read ${String(at + 1)}`).toBeGreaterThanOrEqual(REST_RATIO * (reads[at]!.to - reads[at]!.from) - 1);
+    }
   });
 });
 

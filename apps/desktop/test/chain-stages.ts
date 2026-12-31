@@ -13,7 +13,7 @@ import type { Chain, ChainStageKind } from "../src/shared/protocol-chain";
 import type { BuiltApp } from "./built-app";
 import type { client } from "./chain-run";
 import type { RoleStandIn } from "./role-stand-in";
-import { until } from "./waits";
+import { holding, until } from "./waits";
 
 /** The page's expression of the state the view's list of the chain says of the check that ran last, or null where it holds none. */
 const GATE = `document.querySelector("#view-chain li.gate .state:not(.state-icon)")?.textContent`;
@@ -77,7 +77,9 @@ type Stepping = { id: number; chain?: Chain | null };
  * come within it never runs it out, however many they are, and one that stands
  * still runs it out after its last step. A
  * chain the items first show with a stage or at an end counts as a step too,
- * and a work item or a chain that goes does not. `what` words what the wait
+ * and a work item or a chain that goes does not. The read that sees a step has
+ * the rest any other has (`waits.ts#REST_RATIO`), so a `find` that reads git
+ * is not read twice at once there. `what` words what the wait
  * waits for, given the ids of the work items whose chains took the last step,
  * none before the first; its message names those words, and so does the one of
  * a case Vitest ends at its limit, which alone ends a wait under a chain that
@@ -86,15 +88,21 @@ type Stepping = { id: number; chain?: Chain | null };
 export async function acrossSteps<T>(find: () => T | undefined, { items, what, read }: { items: () => readonly Stepping[]; what: (stepped: readonly number[]) => string; read: () => unknown }): Promise<T> {
   const standing = (): Map<number, string> => new Map(items().flatMap(({ id, chain }) => (chain == null ? [] : [[id, standsAt(chain)] as const])));
   let stepped: number[] = [];
+  let heldMs: number | undefined;
   for (;;) {
     const before = standing();
-    const next = (): { value: T } | { stepped: number[] } | undefined => {
+    const looked = (): { value: T } | { stepped: number[] } | undefined => {
       const value = find();
       if (value !== undefined) return { value };
       const moved = [...standing()].filter(([id, at]) => at !== (before.get(id) ?? standsAt(null))).map(([id]) => id);
       return moved.length > 0 ? { stepped: moved } : undefined;
     };
-    const came = await until(next, what(stepped), { read });
+    const next = (): ReturnType<typeof looked> => {
+      const look = holding(looked);
+      heldMs = look.heldMs;
+      return look.given;
+    };
+    const came = await until(next, what(stepped), { read, heldMs });
     if ("value" in came) return came.value;
     stepped = came.stepped;
   }
