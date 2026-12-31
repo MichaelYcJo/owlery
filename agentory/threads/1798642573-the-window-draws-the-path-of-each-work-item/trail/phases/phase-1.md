@@ -470,3 +470,28 @@ Cases that drive another program:
 - `apps/desktop/test/daemon-work-path.test.ts` "is read in the repository's main checkout while": the removal of the folder stands on the first daemon's end, shown reached by `await stood.d.close()`; the `readPath` after it on the second daemon's `ready`, shown reached by `chainClient`; the second `readPath` on the branch's removal, shown reached by the git call, which returned
 - `apps/desktop/test/daemon-gone-reads.test.ts` "is refused and tells every client that the folder is gone": the new row sends `readPath` through the case's own acts and waits, `asked` for the answer and `until` for the lists
 - none in `apps/desktop/test/gate-lines.test.ts`, `apps/desktop/test/acts.test.ts`, `apps/desktop/test/work-path.test.ts`, `apps/desktop/test/path-plan.test.ts`, `apps/desktop/test/path-words.test.ts`, `apps/desktop/test/path-short.test.ts`, `apps/desktop/test/plan-parts.test.ts`, `apps/desktop/test/unruled-questions.test.ts`, `apps/desktop/test/answers.test.ts` and `apps/desktop/test/path-records.ts`: calls in the case's own process; `apps/desktop/test/work-path-reads.test.ts`: calls of the daemon's reads and of git, each awaited until it returned
+
+### The base taken in at `383f9d607`
+
+Release/next at `e0c95e242` came in, with #2028 and #2206. #2028 has Owlery's own gate write one paragraph above the block of each run that passed, the line of where the check ran, which read as "passed, with notes" on the path in each of its forms.
+
+| The line | The note of the run | Its whole line adds |
+|---|---|---|
+| It says where the check ran and nothing more, as where no stage wrote | "passed" | nothing |
+| It says that no file git ignores was new, changed or gone | "passed" | nothing |
+| It names files git ignores that changed | "passed, ignored files changed" | "Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where." |
+| It names stages that were not read | "passed, ignored files not read" | "Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them." |
+| It names both | "passed, ignored files changed" | the sentences of the changed files, and "Owlery did not read those files around all of the work, so others may have changed." |
+
+- `gate-where.ts#whereTold` reads the line from the constants its writer uses, so the two change together. One case holds the words as they are committed today: a change of a word on the writer's side turns it red, since a record committed before the change must still be read.
+- A run whose record says more than one thing has one note: a rerun first, then changed files, stages not read, and words in no form last. The whole line says each. Judged against S14 and S42 of `frame/design.md`, which give a note a few words and the whole line the rest.
+- A line of the form that is cut, stands in a fence or goes on with other words is words in no form, "passed, with notes".
+- The decision the line leaves in `decisions.md` is a local one of Owlery's, no question, and gives no step.
+
+The path of each of the 667 merged pull requests was composed again in a clone, with the code before the merge of the base and with the code after it. 425 name one work item with a directory at their head. Every path, every node and every short form is the same, and none refused. The runs of the tests are 694 passed, 120 passed on a rerun, 48 failed, 14 with no new failure and 4 passed with notes. No merged record holds #2028's line yet, since the plugin's gate wrote them all, so its forms are held by the cases and by the real chains of `apps/desktop/test/chain-ignored-files.test.ts`.
+
+Mutations, in a clone at `3f4862a66` and `17655c506`: 23 over `gate-where.ts`, `gate-lines.ts`, `work-path.ts` and `path-words.ts`. Two survived at first. One let any sentence before the one of the stages not read pass, which a new row of the case closes. The other dropped the joining of two such lines above one block, which no writer leaves, so the code went.
+
+Cases that drive another program:
+
+- `apps/desktop/test/chain-ignored-files.test.ts`, the three cases that read the path: each `readPath` stands on the gate's record committed, shown reached by the wait for the chain's rest, `rests` or `until`; the answer is read through `c.asked`, which waits for the message of its request
