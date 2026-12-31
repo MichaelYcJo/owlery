@@ -2,9 +2,9 @@
 // The archive that removes a work item's folder and its restore, where a
 // case reads a pane (`src/daemon/daemon-archive.ts`): the restore whose setup
 // pane runs and ends, a refused archive that leaves the work item's pane
-// running, two restores at once that start one setup pane, the pane that runs on while
-// an archive waits for what Owlery does in the worktree, and the block a
-// restore's setup pane is started with or without. Each case reads a pane's
+// running, two restores at once that start one setup pane, the pane that runs
+// on while an archive waits for what Owlery does in the worktree, and the
+// block a restore's setup pane is started with or without. Each case reads a pane's
 // output, its exit, its start or that it still runs, so it needs this layer;
 // the cases of the archive with no pane stand in `daemon-archive.test.ts`,
 // and the refusals the archive and the restore decide from what they read

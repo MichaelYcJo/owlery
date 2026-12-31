@@ -1,6 +1,7 @@
 // What the test files that hold the cases of the group "what a person sets
-// on a work item" share: the temporary repository each case takes, a pane
-// that prints nothing, a daemon with a work item on a branch of its own,
+// on a work item" share: the temporary repository each case takes, a hook
+// that holds a git there, a pane that prints nothing and one that outlives a
+// hangup, a daemon with a work item on a branch of its own,
 // and the requests a case waits on, whose ids come from one count so that
 // no two of them in one daemon take the same id. The group's cases stand in
 // `daemon-work-items.test.ts`, `daemon-work-items-archive.test.ts` and
