@@ -130,9 +130,9 @@ describe("finding the user's CLI", () => {
   it("ends a shell that does not answer within the wait, also one that ignores the signal a program is asked to end with, as an interactive zsh does (S7 of #2099)", async () => {
     // A wait of the shell's own, so its end leaves no process behind. A lookup that waited for the shell would end only after those ten minutes, past the case's own bound.
     const { env } = homeOf("zsh", "zmodload zsh/zselect; zselect -t 60000");
-    let said = "";
-    // On a machine under load the system may tell the shell's end later than the lookup waits for it, so the lookup is asked again.
-    await until(async () => ((said = await says(env, 1000)) === "the login shell (/bin/zsh) did not answer where claude is" ? true : undefined), "the sentence of a shell that was ended", { read: () => said });
+    // On a machine under load the system may tell the shell's end later than the lookup waits for it, so the lookup is then asked again.
+    const said = await until(async () => says(env, 1000).then((answer) => (answer.includes("could not be ended") ? undefined : answer)), "the sentence of a shell that was ended");
+    expect(said).toBe("the login shell (/bin/zsh) did not answer where claude is");
   });
 
   it("gives up a shell that no signal ends, starts no other of the same login shell while it stands, for claude or for the PATH, and finds claude once it has ended (S42 and S43 of #2236)", async () => {
