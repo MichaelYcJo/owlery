@@ -637,8 +637,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the processes the passing run left (`gate-leftovers.ts#leftParagraph`). A
  * run that failed names what it left in a clause of its failure
  * (`gate-leftovers.ts#withLeftClause`), which the refusal carries, and the
- * refusal opens with where a command that failed ran (`gate-where.ts`). Before the
- * command starts it reads the command of every check of the module, and
+ * refusal says where a command that failed ran, right behind how it ended
+ * (`gate-where.ts`). Before the command starts it reads the command of every check of the module, and
  * refuses where one is missing, naming the check and the key
  * (`stage-records.ts#gateOwed`). Where it runs the broad gate because the
  * base's `Test runner` did not read, it says why on the error output first

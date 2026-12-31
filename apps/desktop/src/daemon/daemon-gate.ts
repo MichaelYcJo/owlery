@@ -250,7 +250,7 @@ export class GateSubject {
    * (`gate-leftovers.ts#leftParagraph`, `gate-leftovers.ts#withLeftClause`).
    * Every passing run's record says directly above its run block that the
    * check ran in the work item's worktree, and the failure of a command that
-   * failed there opens with it (`gate-where.ts`).
+   * failed there says so right behind how it ended (`gate-where.ts`).
    * A run the daemon's close ended lists nothing. The run is held as running
    * while the processes are read and ended, those of earlier runs before a
    * second run among them, so a stop or the daemon's close that comes then
