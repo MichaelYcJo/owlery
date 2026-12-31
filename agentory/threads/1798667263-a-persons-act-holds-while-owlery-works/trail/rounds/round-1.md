@@ -41,6 +41,11 @@ it("says of one whose pull request was closed that it was, also where GitHub had
 // release says TOOK_SAYS, `hold-view` holds the next daemon's first read, and the removal gives the sentence of H1.
 ```
 
+```aicd
+verdict: fixed 475f1bcd1
+answer: `leftSays` reads the release's stored close. Where the last read found the pull request closed (`liftedBy` reads `release`), the answer says that it was closed without a merge and that the person reopens it, whatever was asked before. Where the stored sentence is one of a merge Owlery asked for (`merge-end.ts#askedBefore`), the answer is the one of an unknown merge, also in a daemon that started again. The paste-ready fix was not taken as it stood in one point: the same stored sentences can also be of a merge of the release's settle, so the answer no longer says that Owlery asked GitHub to merge the release, only that it does not know whether GitHub did. H1 of the frame, the changelog and the row of `gaps.md` *Not done* follow; the row's reason about `releases.json` is gone. Two breaks of the fix, `liftedBy` unread and `askedBefore` left out, each turned its cases red. What stays: a pull request closed during Owlery's own call of the merge reads as open until the next read of the close, two minutes later at most. Cases that drive another program: `apps/desktop/test/daemon-release-removal.test.ts` "says that it does not know whether GitHub merged the release": the press stands on the stored sentence, shown reached by the wait on the release's `says`; "says so too where the daemon started again since": the first daemon's close stands on the stored sentence, shown reached by the same wait; the press stands on the next daemon's first read of the pull request being held, shown reached by `w.held("view")`; the read of the calls stands on the read's end, shown reached by `readEnded`; "says that the pull request was closed where the person closed it": the press stands on the daemon having read it closed, shown reached by the wait on `liftedBy`; none in `apps/desktop/test/release-removal.test.ts`: units called in the case's process.
+```
+
 ### 2. The changelog and the rule say that Owlery writes nothing for a release after the removal, and a draft release is published after it
 
 ```aicd
@@ -70,6 +75,11 @@ The publish of a draft release that a person pressed before the removal is that 
 it starts no other write of its opening, its settle or its close
 ```
 
+```aicd
+verdict: fixed 8054cc1b2
+answer: The act stays and the sentences change, as the orchestrator chose. The rule now opens with what is held, that Owlery opens, settles, merges and tags no release of such a repository, and says that it does not hold the publish of a draft release the person pressed before; both editions, the statement in the frame's `## Rule changes`, the changelog and `protocol.ts` say the same. The words are "can still be carried out" and not "goes on", since a press whose turn comes only after the removal is refused (`daemon-publish-draft.ts#readRelease`). The heads of `release-removal.ts` and `daemon-repositories.ts#removeRepository` claimed the same and are corrected. The changelog's title and issue line named two issues that phase 1 does not deliver, and now name this one. The removal's answer does not name such a publish, since that takes a read of the presses under way and not a clause. The command of the evidence line prints only this record.
+```
+
 ### 3. The case of a signing program that hangs fails where the program starts two seconds late
 
 ```aicd
@@ -86,6 +96,11 @@ The merge that hangs, in the case before it, has 4 seconds for the same two step
 ```ts
     // The limit holds from before git starts, so it leaves the program and the press the time they take on a loaded machine.
     const run = await w.start({ commitLimitMs: 6000 });
+```
+
+```aicd
+verdict: fixed 086578a22
+answer: The limit is 6,000 ms, with the reason beside it. A copy of the case with `sleep 2` before the program's `touch` passed, together with the hanging merge and the two new cases of finding 1. The one other limit my cases set is the hanging merge's 4,000 ms, which each call of `gh` gets for itself, so a call 2 s late keeps the other 2; it stays. The three nits of the frame are set in 919e9df8d. Cases that drive another program: `apps/desktop/test/daemon-release-removal.test.ts` "is refused while the person's signing program holds the tag": the press stands on the program having started, shown reached by the wait on the file it writes, within a limit of 6 s from before git starts; the press again stands on the signature's end, shown reached by `removedAtLast`, which presses until it is carried out; the reads of the tag stand on that answer.
 ```
 
 ## Confirmations
