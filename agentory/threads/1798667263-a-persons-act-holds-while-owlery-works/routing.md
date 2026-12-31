@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2198-a-persons-act-holds-while-owlery-works |
+| Branch | fix/2218-owlery-merges-and-opens-only-after-a-look |
 
 Answered 2026-12-31 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
