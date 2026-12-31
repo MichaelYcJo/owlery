@@ -54,7 +54,8 @@ closure: ran `agentic gate` at `42da55be50370a14fe2f50c07e1e8b303848df14`: exit 
 unverified: 7
 item: Phase 6: the whole suite, the test files of the layers before the built app that read none of the changed paths among them
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `498c706c10ce17ee2b81988bdc50b9a7cded13a6`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -69,7 +70,8 @@ closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on S13, 
 unverified: 9
 item: Phase 7: the whole suite, the test files that read none of the changed paths among them
 answerer: the broad run: the broad gate, node scripts/gate.mjs
-state: open
+state: closed
+closure: ran `agentic gate` at `498c706c10ce17ee2b81988bdc50b9a7cded13a6`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
