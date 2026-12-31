@@ -165,6 +165,31 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     expect([on.creates(), on.pushed()]).toEqual([0, expect.arrayContaining([`${on.item.branch!} ${on.at}`])]);
   });
 
+  it.each([
+    { act: DELETE, how: "deleted", when: "after" },
+    { act: DELETE, how: "moved", when: "after" },
+    { act: DELETE, how: "moved", when: "before" },
+    { act: REMOVAL_DELETING, how: "deleted", when: "after" },
+  ])("refuses a delete that would lose an older commit the remote held at the press, which the person was not shown, once somebody else $how the branch there $when the push came and the clone knows it: $act.act (S25)", async ({ act, how, when }) => {
+    const on = await holding("the push");
+    on.older(on.item.branch!);
+    await on.starts();
+    const goes = heldChanges(on.d);
+    const { answer } = await pressedBehind(on.c, act, on.item.id);
+    const ref = `refs/heads/${on.item.branch!}`;
+    const elsewhere = (): void => {
+      git(on.remote, "update-ref", ...(how === "deleted" ? ["-d", ref] : [ref, git(on.made.repo, "rev-parse", "main").trim()]));
+      git(on.made.repo, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*");
+    };
+    if (when === "before") elsewhere();
+    on.release();
+    await until(() => (kinds(on.chain())?.[0]?.[1] === "working" ? undefined : true), "the end of the sending");
+    if (when === "after") elsewhere();
+    goes();
+    expect(await answer).toMatchObject({ type: "error", message: `${act === DELETE ? "" : "Cleared work: "}${LOSS_CHANGED_SAYS}` });
+    expect([existsSync(on.item.worktree), git(on.made.repo, "rev-parse", ref).trim()]).toEqual([true, on.at]);
+  });
+
   const change = (worktree: string): void => writeFileSync(join(worktree, "README.md"), "changed\n");
   it.each([
     { what: "a commit made", act: (worktree: string) => git(worktree, "commit", "--quiet", "--allow-empty", "-m", "Meanwhile") },

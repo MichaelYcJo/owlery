@@ -157,7 +157,12 @@ function cut<T>(entries: T[]): { listed: T[]; count: number } {
  *
  * `push` is a push of Owlery's whose landing the read leaves out, or null for
  * a read of what stands: the one remote-tracking branch it writes is read as
- * it stood before the push, and everything else as it stands now.
+ * it stood before the push, and everything else as it stands now. A commit is
+ * left out of a loss only where a ref that stays after the delete holds it, and
+ * the commit that branch stood at before is no ref. So where the delete would
+ * lose, as the refs stand now, a commit that this read leaves out, as once
+ * somebody else deleted or moved the branch on the remote and a fetch brought
+ * that, the read gives what stands.
  */
 export async function readLossToRemove(repo: string, branch: string | null, worktree: string, stored: StoredWork | null = null, copies: readonly string[] = [], baseCommit: string | null = null, push: BegunPush | null = null): Promise<LossRead> {
   const nothing = { branch: null, worktree: null, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, submodules: [], submoduleCount: 0, blocked: null };
@@ -175,8 +180,12 @@ export async function readLossToRemove(repo: string, branch: string | null, work
   const archived = stored === null || (await gitIn(repo, ["cat-file", "-e", `${stored.commit}^{commit}`])).failed ? null : stored.commit;
   const tips = [...new Set([tip, own?.head ?? null, archived].filter((commit): commit is string => commit !== null))];
   // Every commit is read, so the stamp differs for one the list leaves out. The names of the refs reach git as patterns under their kinds, and a branch's name holds none of a pattern's characters.
-  const remotes = push === null ? ["--remotes"] : [`--exclude=${push.remote}/${push.branch}`, "--remotes", ...(push.before === null ? [] : [push.before])];
-  const log = tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", ...remotes, "--tags", "--"], BRANCH_OUTPUT_BYTES);
+  const unheld = async (remotes: string[]): Promise<string> => (tips.length === 0 ? "" : await git(repo, ["log", "--format=%H%x1f%h%x1f%s", ...tips, "--not", ...(branch === null ? [] : [`--exclude=${branch}`]), "--branches", ...remotes, "--tags", "--"], BRANCH_OUTPUT_BYTES));
+  const before = push === null ? null : await unheld([`--exclude=${push.remote}/${push.branch}`, "--remotes", ...(push.before === null ? [] : [push.before])]);
+  // Read after the one without the push, so a branch of the remote that goes between the two is missed by neither.
+  const now = await unheld(["--remotes"]);
+  const named = new Set(before?.split("\n"));
+  const log = before !== null && now.split("\n").every((commit) => commit === "" || named.has(commit)) ? before : now;
   let status = "";
   let others = "";
   // A sentence for each folder git could not open, whose files it names in no list.
