@@ -372,10 +372,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
   /** Asks who holds `slot`, and gives whether it is worth another try at once: nobody was there, as where a holder is ending. */
   const asksAt = async (/** @type {number} */ slot) => {
     const answer = await asks(slot, silentTries.since(slot) + lineWaitMs);
-    if (answer.kind === "gone") {
-      silentTries.tried(slot);
-      return !unanswered.has(slot);
-    }
+    if (answer.kind === "gone") return !unanswered.has(slot);
     silentTries.end(slot);
     if (answer.kind === "foreign" || (answer.kind === "unasked" && !waitsUnasked(slot, answer.code))) unanswered.set(slot, null);
     if (answer.kind === "silent") cannotHave(slot, answer);
@@ -416,6 +413,8 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
     if (!hasTurn) letGo();
     // All at once, since each that gives no line takes the whole of `lineWaitMs`.
     const retry = (await Promise.all(unknown.map(asksAt))).includes(true);
+    // The next pass waited for the slowest answer of this one, which is no break in the tries of the other slots.
+    for (const slot of unknown) silentTries.tried(slot);
     if (slots - unanswered.size < asked) {
       const slot = Math.min(...unanswered.keys());
       const code = unasked.get(slot);

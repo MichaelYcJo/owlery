@@ -563,6 +563,15 @@ describe("a run that waits", () => {
     expect(await Promise.all([start("turn"), start("slot")])).toEqual([1, 0]);
   });
 
+  it("starts without its slots where one program resets each connection to a slot at once and another closes each to a slot late, however long the one waits for the other (#2223)", async () => {
+    const port = await freePorts(2);
+    await occupy(port + 1, (socket) => socket.destroy());
+    await occupy(port + 2, (socket) => setTimeout(() => socket.destroy(), 1_200));
+    const taken = await takeSlots({ port, slots: 2, asked: 1, holder: { pid: 1, folder: APP_DIR, words: ["run"] }, say: () => {}, readAgainMs: 3_600_000 });
+    cleanups.push(taken.release);
+    expect(taken.held).toBe(0);
+  });
+
   it("tries at once again where the connection to the holder of the turn or of a slot is reset, as one that is ending gives (#2223)", async () => {
     const port = await freePorts(1);
     const said: string[] = [];
