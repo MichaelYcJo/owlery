@@ -22,6 +22,7 @@ import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import { clean, judges, noted, roles } from "./chain-roles";
 import { delegated, onOwlChain, repoView, viewAt } from "./chain-delegated";
 import { PULL_REQUEST_URL, client, heldGit, isReviewsRead, stageWorld } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { signsThrough } from "./signing-program";
@@ -210,10 +211,7 @@ describe("the watch's merge of a pull request the person delegated", () => {
     expect([head(a.worktree), merges(stood.gh)]).toEqual([at, []]);
     committing.release();
     // The mark's commit carries the decision and the step too, which no inspector read, so the chain that rested at the end of its route runs it and the pull request stage, whose push carries the mark.
-    const again = await c.until(() => {
-      const chain = c.workItem(a.id)?.chain;
-      return chain?.state === "rested" && chain.stages.length > ran ? chain : undefined;
-    });
+    const again = await chainEnds(c, a.id, "rested", (chain) => chain.stages.length > ran);
     expect(again.stages.slice(ran).map(({ kind, state }) => [kind, state]).slice(-2)).toEqual([
       ["inspection", "finished"],
       ["pull-request", "finished"],

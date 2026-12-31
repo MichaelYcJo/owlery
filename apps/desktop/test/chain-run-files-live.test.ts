@@ -21,7 +21,7 @@ import { RUN_NAMES } from "../src/daemon/run-files";
 import { keepRunFiles, keptRunFiles } from "../src/daemon/run-files-kept";
 import { type CrafterWork, fixes, roles } from "./chain-roles";
 import { type Cleanups, write } from "./chain-work-item";
-import { CUTS, cutStages, ended, recorded, under } from "./cut-stages";
+import { CUTS, cutStages, ended, ownStartEnded, recorded, under } from "./cut-stages";
 import { client } from "./chain-run";
 import { git } from "./repositories";
 
@@ -179,7 +179,8 @@ describe("a file that another program runs, on the working stage that writes it 
     let sessions = 0;
     const next = await start({ roleAdapter: roles({ crafter: again }, { session: () => ({ id: `next-${String((sessions += 1))}`, model: "fake" }) }) });
     const n = await client(next, cleanups);
-    const stopped = await n.chain(1, "stopped");
+    const stopped = await ownStartEnded(n, 1);
+    expect(stopped.says).toMatch(/^The chain did not start again after the daemon's end\. /u);
     expect(stopped.stages.at(-1)).toMatchObject({ kind: "fix-pass", state: "failed", runFiles: [".vscode/tasks.json"] });
     expect(stopped.stages.at(-1)).not.toHaveProperty("session");
     git(worktree, "checkout", "--quiet", branch);

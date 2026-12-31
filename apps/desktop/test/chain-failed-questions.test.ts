@@ -20,6 +20,7 @@ import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { asksInRoundOne, askBlock, builds, clean, fixes, framedForBuild, noted, planOf, roles, type CrafterWork } from "./chain-roles";
 import { client, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
@@ -74,8 +75,8 @@ const alone = (worktree: string): string[][] => commitsAfterMain(worktree).filte
 type Client = Awaited<ReturnType<typeof client>>;
 /** The kinds of the stages the chain ran once it no longer runs, after the first `from` of them. */
 const next = async (c: Client, from: number): Promise<string[]> => {
-  await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > from ? true : undefined));
-  return (await ended(c)).stages.slice(from).map(({ kind, state }) => `${kind} ${state}`);
+  const chain = await chainEnds(c, 1, undefined, ({ stages }) => stages.length > from);
+  return chain.stages.slice(from).map(({ kind, state }) => `${kind} ${state}`);
 };
 
 describe("the questions of a stage that failed (#2009)", () => {

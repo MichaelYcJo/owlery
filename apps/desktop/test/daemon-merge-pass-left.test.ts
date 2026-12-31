@@ -22,6 +22,7 @@ import { whyNoGit } from "../src/daemon/planted-gitlinks-kept";
 import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE, TIP, baseMoved } from "./bring-up-world";
 import type { client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, resolves } from "./merge-pass-world";
 import { ready } from "./planted-repositories";
@@ -81,7 +82,7 @@ async function handsOverAfterReset(w: Awaited<ReturnType<typeof ended>>, c: Clie
   await c.until(() => (c.workItem(w.a.id)?.chain?.atEnd === true ? true : undefined));
   expect([w.crafted.length, mergeUnderWay(w.a.worktree)]).toEqual([1, false]);
   c.send({ type: "readLists", requestId: 3 });
-  await c.until(() => (c.workItem(w.a.id)?.chain?.stages.at(-1)?.kind === "pull-request" && c.workItem(w.a.id)?.chain?.state === "rested" ? true : undefined));
+  await chainEnds(c, w.a.id, "rested", (chain) => chain.stages.at(-1)?.kind === "pull-request");
   expect([w.crafted.length, git(w.a.worktree, "merge-base", "--is-ancestor", w.moved, "HEAD"), w.pushed()]).toEqual([2, "", head(w.a.worktree)]);
 }
 

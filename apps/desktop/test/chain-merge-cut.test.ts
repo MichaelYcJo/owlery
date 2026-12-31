@@ -18,6 +18,7 @@ import { MERGES_LINE } from "../src/daemon/chain/prompts";
 import { CUT_STAGE_SUBJECT, mergePassSubject } from "../src/daemon/chain/record-names";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { askBlock } from "./chain-roles";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, head, refuseOnce, status } from "./chain-work-item";
 import { LEAVES, ended, keptAt, readsHead, readsKept, under } from "./cut-stages";
 import { conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
@@ -115,7 +116,7 @@ describe("a merge record whose commit was cut or refused", () => {
     git(w.a.worktree, "checkout", "--quiet", "HEAD", "--", ".");
     git(w.a.worktree, "clean", "--quiet", "-f", "--", "meeting.txt");
     expect(await c.startChain(w.a.id)).toBe("done");
-    await c.until(() => (under(w.a.worktree, CUT_STAGE_SUBJECT).length === 1 && c.workItem(w.a.id)?.chain?.state !== "running" ? true : undefined));
+    await chainEnds(c, w.a.id, undefined, () => under(w.a.worktree, CUT_STAGE_SUBJECT).length === 1);
     const [said = ""] = under(w.a.worktree, CUT_STAGE_SUBJECT);
     const { decisions, steps, stageQuestions } = w.at(said);
     expect([decisions.map(({ decided }) => decided), steps.map(({ does, grounds }) => [does, grounds]), stageQuestions.map(({ asks }) => asks)]).toEqual([["The fix pass of round 1 runs again whole, since its first answer was not committed."], [["Publish the page.", "A publication leaves the machine. The fix pass of round 1 did not finish in the run that left this step, and a later run may leave the same act again in other words."]], ["Which greeting stands first?"]]);

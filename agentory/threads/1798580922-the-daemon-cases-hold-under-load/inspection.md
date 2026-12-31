@@ -6,6 +6,8 @@ The second pull request, phases 3 and 4, for #1670 and #1644, was inspected as a
 
 The third pull request, phase 5, for #2061, was inspected as a first run is. Its rows open with "Third part". They stood in a clone of `43246b4d9`, which only the gate's record and a row of `gaps.md` follow, in three turns of the launcher: a script wrote one break at a time, ran the named cases in `apps/desktop`, and put the file back. "At the base" is `0be7aa1e4`, whose test files stood beside the present ones as copies under another name. "Held commits" are the daemon's own commits kept under way for 2 s after git has moved the branch, by a hook that a `git` before the real one on the path gives them.
 
+The fourth pull request, phase 6, for #2206, was inspected as a first run is. Its rows open with "Fourth part". They stood in a clone of `18e2dd326`, and the row on the gate's stage in one of `8343209d2`, in two turns of the launcher, as the third part's did. "At the base" is `e89114ea0`, the base before the merge `9214f3677`. That merge leaves each line the work changes under `apps/desktop/test` as it stood, and records alone follow it.
+
 ## Claims re-run
 
 | Claim | Source | Command | Result |
@@ -39,6 +41,15 @@ The third pull request, phase 5, for #2061, was inspected as a first run is. Its
 | Third part. A daemon that counts its own commits as the branch's, one whose findings hold the merge, and one that stops no session at its close are each red | `trail/phases/phase-5.md` *4g*, *4h*, *4i* | The count of `since-merge.ts`, the mark of `decision-record-text.ts#mergeWords`, and the close of `daemon.ts`, one break each over the cases named for them | holds: red under all three |
 | Third part. Three breaks that stayed green are not lost by this change | the inspector's own breaks | The close not entering a session in the ledger itself, the limit's timer not cleared at the close, and a later word that does not ask what the last commit holds of the route (`routing-again.ts`) | holds: by reading, the run's end enters the session, and a second stop of a run is the first one's promise. The change altered nothing the cases of the three assert, but for one count of 0 stops taken before the close |
 | Third part. The two files the gate's first run failed in are not reached by this work | `trail/gate.md` at `43246b4d9`, the kept record of that run | `node apps/desktop/scripts/tests-reading.mjs` over every file the change touches under `apps` and `docs`, and the imports of both files | holds: neither `chain-run-files-live.test.ts` nor `port-claims.test.ts` is listed, neither loads a changed helper, and the change holds no file of `src`. The first was refused a start with "already running", and the second read other free ports of the machine than a moment before |
+| Fourth part. The three faults in how a git that hangs is ended fail a case again: git's limit three times as long, the end 3 s after the caller's signal, the close's wait six times as long | `frame/design.md` S12, `trail/phases/phase-6.md` | `bounded-git.ts` and `daemon.ts` with one break at a time, over `worktree-stands.test.ts` and `daemon-word.test.ts` with `-t "ends a commit whose\|ends the commit under way\|ends at its close a commit under way"` | holds: 6 pass with no break, then 1, 2 and 1 red: a wait of 5913 where the limit is 2000, no signal sent as the caller's fired, and a wait of 3000 in place of 500 |
+| Fourth part. The order of two choices of ports, and that a choice given no probe asks the machine, are each held by a case | S11, `port-claims.test.ts` | `port-claims.ts` with no wait for the choice before, then `worktree-ports.ts` with a default probe that refuses nothing | holds: the case P1 is red, then the one after it |
+| Fourth part. The four cases of a port another program listens on hold for a port from 65530 up | S15, `worktree-ports.test.ts` | The file now and at the base, its listen put on port 65533 | holds: 4 pass now. At the base the first is red on the port 65536, and the other three on the port the first left open |
+| Fourth part. The cases over a chain the last end cut wait for the daemon's own start of it | S10, `cut-stages.ts#ownStartEnded` | `daemon-chain-start.ts#resumeCut` held 2 s, then never called, over `chain-run-files-live`, `chain-stage-questions` and `daemon-merge-pass` | holds: held, 3 red at the base and none now. Never called, 6 red now, and those that take `chainEnds` name the step after which nothing came |
+| Fourth part. The ids are found in the case's own process, and the cases still turn on which commit git names first | S9, `commit-ids.ts` | `headSorts` with its order exchanged, `shared-state.ts#sharedState` and `merged-rounds.ts` each reading the first shared commit alone, over the files that call it | holds: 6 red, 12 red and 1 red |
+| Fourth part. The split cases of `merged-rounds.test.ts` still read an earlier part's target | `trail/phases/phase-6.md` | `merged-rounds.ts` `since` answering null for a commit the head does not hold | holds: 4 of 4 red, the two halves of one split among them |
+| Fourth part. A wait for each stage holds where one wait for the chain's end runs out | S14, `chain-stages.ts#chainPasses` | 5.5 s before each turn of a chain, over "has the orchestrator rule on a question" and "takes back, at the next daemon's start", now and at the base | holds: both red at the base after 30 s with the chain going on, both pass now |
+| Fourth part. A wait that runs out names the stage | S14, `chain-stages.ts` | The gate's stage held for good in one case of `daemon-merge-pass.test.ts` and one of `chain-judgments.test.ts` | holds: "stage 4, `gate`, begun" from `chainPasses`, and "what comes after stage 9, `round`, finished" from `chainEnds` |
+| Fourth part. Each mended wait held several stages, as the release note said at `18e2dd326` | `changelog.md:53` | The stages that pass during each `chainEnds` noted, over twelve of the changed files | did not hold there: 16 of the 87 cases have no wait over more than two stages, and two wait over single stages alone. `63debd6b7` rewrote the sentence, which holds now |
 
 ## The change against the issue
 
@@ -57,14 +68,23 @@ The third pull request, phase 5, for #2061, was inspected as a first run is. Its
 | The two known faults of the app stay visible | #2198, #2199, against each wait the change adds | holds: no wait stands at a rename while a commit stages, and none retries lists that go on naming a refused route |
 | `docs/testing.md` and `docs/testing.ko.md`, the rule on a commit that `git log` shows | `apps/desktop/test/daemon-run.ts#commitsEnded`, `apps/desktop/src/daemon/worktree-stands.ts#commitPaths` | holds, and the two say the same |
 | `changelog.md:33` to `:43`, the part this pull request adds | The test files at HEAD | holds. The first sentences of `:37`, `:39`, `:41` and `:42` spoke of every such test at `b6de37bcf`, and at `f666cb67e` they speak of more tests, those this work changed, each named below its sentence or among the changed files. The other sentences hold, the 8 and the 30 seconds among them |
+| #2206, *Done when* 1: what makes each of the three files fail is named by a run that forces it | `frame/grounding.md` F17 to F19, `trail/phases/phase-6.md`, with the runs above | holds: the search for an id with git, the first lists of a daemon that starts a cut chain again, and two readings of the machine's free ports. The failed run of `merged-rounds` kept no count of its tries, and the record says so |
+| #2206, *Done when* 2: each case stands on what it waits for and still fails where the app breaks what it is named for, with no longer limit alone | `merged-rounds.test.ts:251`, `chain-run-files-live.test.ts`, `port-claims.test.ts:27`, with the breaks above | holds: no limit changed |
+| #2206, *Done when* 3: the files with either shape are searched, and what was found is said | `frame/grounding.md` F20, `trail/phases/phase-6.md` | holds: two more cases read the first lists, and no other compares two readings of the ports |
+| #2206, the comment on the three lost faults | `worktree-stands.test.ts`, `daemon-word.test.ts:529`, `signals-sent.ts#waitedBefore` | holds: each fault is red, and no case reads the clock from above |
+| What the work leaves: one wait over three or more stages of a chain in the client's own `c.chain` | `gaps.md` *Not done*, #2221 | holds: the issue is open and names them |
+| The title's `test:` | `git diff f509047bf...8343209d2 --name-only` | holds: no path under `apps/desktop/src` |
+| The removals: the loop that amends a commit until its id sorts, and the two readings of the ports | `git grep` over `apps/desktop/test` | holds: neither stands |
+| The fix of round 9's finding and its four nits, which touched the records alone and no round read | `3b36ad524`, `18e2dd326`, against `trail/rounds/round-9.md` | holds: *Out* names only waits that *Scope* item 5f does not |
+| `docs/testing.md` and `docs/testing.ko.md`, on `ownStartEnded`, `chainPasses` and `chainEnds` | `cut-stages.ts`, `chain-stages.ts` | holds, and the two say the same, also after the merge of the base |
+| `changelog.md:45` to `:56`, the part on #2206 | The test files at HEAD, and the runs above | holds |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md` R3, the statements of what a removal's error names | `apps/desktop/test/built-app.ts:770` is one more, broken over two lines so the search missed it: the stop "fails where a file came into the folder during the removal, naming each path that did not stand before it". At HEAD the error also names a path that stood before and was written meanwhile. The work changed no line of that comment |
-| `trail/phases/phase-5.md:11`, that the bounds of the cases ended by SIGTERM stood for "no kill was waited for" | They stood for more. At the base those bounds also fail where a git's limit runs three times its length, where a git ends 3 s after its caller's signal, and where the daemon's close waits six times `COMMIT_CLOSE_WAIT_MS`. At HEAD every case passes under each of the three breaks: `worktree-stands.test.ts` and `daemon-word.test.ts` whole, with 20 further files of git's bounds for the first break and 12 for the other two. So `daemon-word.test.ts:511` no longer holds the "within the wait and the grace" of its own name. The app is right today. `gaps.md` *Not done* names it, and a *Done when* item of #2206 has each of the three faults fail a case again |
-| `trail/rounds/round-8.md` *Not judged*, that `origin/release/next` took #2205 in after the round's target | `0be7aa1e4`, which is #2205, is an ancestor of that target, `193667690` |
+| `gaps.md` *Not verified* row 8, that `agentic gate` ran at `63debd6b7` | `trail/gate.md` holds the run at `9214f3677`. `changelog.md` alone changed between the two, so the run covers both |
+| `apps/desktop/test/signals-sent.ts#waitedBefore`, no record | It reads the timer that ran out last before a signal, so a short timer of something else that runs out in between would hide a longer wait. None does in the cases that call it: each of the three faults is red |
 
 ```aicd
 target: 780e754e36a9b0d829bab9d7a37c0bc8fd8eece1 against 2be3e510097694919998ef542ad2549b9350a649
@@ -90,5 +110,10 @@ Verdict: withheld reason: four sentences of `changelog.md`, which the crafter wr
 
 ```aicd
 target: f666cb67e8063b4a34acb17c9263f4c77ec97f0c against 0be7aa1e45eb7b14dec0605b2bde0415a9f86f1f
+Verdict: cleared
+```
+
+```aicd
+target: 8343209d28f3aa78aa1610223c9c4a9a7f16466d against f509047bfe152574557495a938fe59ffcbddb939
 Verdict: cleared
 ```

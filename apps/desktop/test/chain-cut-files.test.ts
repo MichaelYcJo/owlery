@@ -19,6 +19,7 @@ import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { UNSIGNED_DECIDED } from "../src/daemon/role-signing";
 import { type CrafterWork, clean, closeFinding, commitFix, fixes, noted, proofs, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, TRAILER, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { CUTS, DECISIONS, ROUND, cutStages, ended, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
@@ -46,7 +47,7 @@ const ignores = (...paths: string[]) => (worktree: string): void => writeFileSyn
 /** The decisions of the kind `local` the head's record holds, each by what it decided, but for the line of a check, which names the same files again (`chain-ignored-files.test.ts`). */
 const decided = (worktree: string): string[] => (git(worktree, "ls-files", "--", DECISIONS).trim() === "" ? [] : recorded(worktree).decisions.filter(({ kind, decided: says }) => kind === "local" && !says.startsWith(RAN_IN_WORKTREE)).map(({ decided: says }) => says));
 /** Waits until the chain rests at the end of its route: the next daemon's first lists still say how the daemon before it ended. */
-const atEnd = (c: Awaited<ReturnType<typeof client>>) => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? true : undefined));
+const atEnd = (c: Awaited<ReturnType<typeof client>>) => chainEnds(c, 1, "rested", (chain) => chain.atEnd === true);
 const keptRead = (runDir: string): string => join(runDir, "run-files", "1.json");
 
 /** A chain whose fix pass wrote the files given, did `then` and named `.vscode/tasks.json` in a call, and was cut by the daemon's end, with no daemon running. */

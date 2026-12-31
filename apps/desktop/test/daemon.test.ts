@@ -14,6 +14,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { type ServerMessage } from "../src/shared/protocol";
 import { runsNothing } from "../src/main/daemon-client";
+import { chainEnds } from "./chain-stages";
 import { temporaryRepository } from "./repositories";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, client as chainClient, stageWorld, standing } from "./chain-run";
@@ -255,7 +256,7 @@ describe("idle exit", () => {
     expect([gating.workItems[0]?.chain?.state, gating.headless.filter((session) => session.state === "working" || session.state === "queued")]).toEqual(["running", []]);
     expect(runsNothing(gating)).toBe(false);
     writeFileSync(ends, "");
-    await stood.c.until(() => (stood.c.workItem(1)?.chain?.state === "rested" ? true : undefined));
+    await chainEnds(stood.c, 1, "rested");
     expect(runsNothing(await (await chainClient(stood.url, cleanups)).message("ready"))).toBe(true);
   });
 });
