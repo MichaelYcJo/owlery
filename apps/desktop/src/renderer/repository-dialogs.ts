@@ -7,8 +7,8 @@
 // take the answer to their plan through the window's hold (./press), so a
 // press in them acts on what the person saw under it. They stay open at a
 // "Save" that was carried out and of which the daemon says something, as of a
-// line of the person's that does nothing now, so the person corrects it there
-// or closes them, and at one the person changed a field after, so the next
+// line or a pattern of the person's that does nothing now, so the person
+// corrects it there or closes them, and at one the person changed a field after, so the next
 // press saves that too.
 import type { Repository } from "../shared/protocol-repository";
 import { byId, held, request, send } from "./shared";
@@ -17,11 +17,11 @@ import { accountChoices, offersAccounts } from "./view/accounts";
 import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
 import { keepReadyField, readyRow } from "./view/ready-worktree";
-import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
+import { idleMergesHint, mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
 import { OWN_COMMAND_SAYS, OWN_PATTERNS_SAYS, ownField, ownFields, type OwnFields, ownSays, repositoryPatterns } from "./view/repository-setup";
 import { approvalField, type CommandMark, type CommandRow, commandRow } from "./view/setup-approval";
 import { shownText } from "./view/shown-command";
-import { type Asking, repositoryOf, opened, ask, dialogOpen, showAnswer } from "./dialog";
+import { type Asking, repositoryOf, opened, ask, dialogOpen, showAnswer, waiting } from "./dialog";
 import type { DrawHold } from "./press";
 
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
@@ -135,6 +135,12 @@ function showOwnSays(): void {
   byId("settings-own-patterns-says").textContent = ownSays(OWN_PATTERNS_SAYS, settingsOwnPatterns.value);
 }
 
+/** Draws the stored patterns of the branches the person merges that match no branch now, by the plan the settings dialog holds, and none from a "Save" on: the answer to it then stands in the dialog, and where it names patterns, the same words would stand twice. */
+function showIdleMerges(): void {
+  const answering = waiting(SETTINGS) || SETTINGS.error.textContent !== "";
+  byId("settings-merges-idle").textContent = answering ? "" : idleMergesHint(settingsPlan);
+}
+
 /** Draws again what the settings dialog shows of the ready worktree and of the setup command's approval, where the dialog is open, once the daemon's lists arrive. */
 export function redrawSettingsReady(): void {
   if (!settingsDialog.open) return;
@@ -142,7 +148,7 @@ export function redrawSettingsReady(): void {
   showSettingsCommand();
 }
 
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, the box that settles its releases, the part that shows the repository's setup command and approves it, and the fields of the person's own setup, as the daemon's list holds them. */
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them and those of the patterns that match no branch it lists, the row that keeps a worktree ready, which shows the command the same plan reads, the box that settles its releases, the part that shows the repository's setup command and approves it, and the fields of the person's own setup, as the daemon's list holds them. */
 export function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -165,6 +171,7 @@ export function openSettings(repositoryId: number): void {
   settingsAccountMenu.value = String(repository.accountId ?? "");
   settingsMerges.value = mergesText(repository);
   settingsMergesHint.textContent = mergesHint(null);
+  showIdleMerges();
   showSettingsReady(true);
   showSettingsCommand();
   showOwnSays();
@@ -197,6 +204,7 @@ export function takeSettingsPlan(requestId: number, plan: PlanAnswered): boolean
       if (said === "") showAnswer(SETTINGS, plan.error);
       else showAnswer(SETTINGS, `${said}\n${plan.error}`, classList.contains("carried-out"));
     }
+    showIdleMerges();
     showSettingsReady(false);
     showSettingsCommand();
   });
@@ -222,6 +230,7 @@ function saveSettings(): void {
       approving = typeof fields.setupApproved === "string" ? requestId : undefined;
       return { type: "setRepository", requestId, id: repository.id, ...fields };
     });
+    showIdleMerges();
   }
 }
 

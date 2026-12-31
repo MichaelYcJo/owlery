@@ -4,6 +4,7 @@
 // releases, and the rename dialog's choice of a work item's branch. Like
 // every module of this folder, it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
+import { idleMergePatterns, idleMergesSay } from "../../shared/idle-merge-patterns";
 import { DEFAULT_BRANCH_PATTERN } from "../../shared/protocol-route";
 import { type PlanAnswered } from "./plan";
 
@@ -82,6 +83,11 @@ export function mergesText(repository: Pick<Repository, "personMerges">): string
 /** What the settings dialog says under the field of the branches the person merges: that Owlery merges no work item's pull request into the default branch, whatever the patterns hold, nor into a branch they match (`shared/protocol-route.ts#mergesInto`), naming the default branch the plan gave where it gave one; that into them it merges only a release's pull request and its settle's, where the person gave Owlery the release's merge (`daemon/release-merge.ts#delegatedMerge`, #1107); how a pattern is written; and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol-route.ts#unreadPattern`). */
 export function mergesHint(defaultBranch: string | null): string {
   return `Owlery merges no work item's pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Into them it merges only a release's pull request and the pull request of its settle, where you gave Owlery the release's merge in "Open a release…". Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
+}
+
+/** What the settings dialog says under that hint of the patterns the repository holds that match no branch of the clone now (`shared/idle-merge-patterns.ts`), by the plan it asked for as it opened, which holds the patterns, the branches and the default branch of one reading; nothing until the daemon has answered, where it refused, and where each pattern matches a branch. */
+export function idleMergesHint(plan: PlanAnswered | null): string {
+  return plan === null || "error" in plan ? "" : (idleMergesSay(idleMergePatterns(plan.personMerges, plan)) ?? "");
 }
 
 /** What the settings dialog says under the box "Settle a release once its work has merged" (H1 of #239, A14 of #1633): that the settle's one commit removes the released work records Owlery does not keep and moves each version file the key `Version files` names to the release's number (#1698's `frame/design.md` H4, *Scope* item 8); that the person merges the settle's pull request, or Owlery where the person gave Owlery the release's merge in "Open a release…" (#1107, `daemon/daemon-release-settle.ts#mergeSettle`); that where a released work item holds a design and the repository has policy documents, or holds a closing memo that keeps its directory, an agent's session first writes the rule changes and decides the open rows (`daemon/release-settle-judgment.ts#judgmentOwed`), spends the person's usage, and leaves the pull request to the person's merge where it changed a policy document or a memo (`daemon/release-settle.ts#settleStep`, `settleSays.judged`), a session that changed neither leaving the settle to the removal alone (A11 of #1633); and that where Owlery keeps every released work record, no closing memo reads `old form` or `no block` and the version files owe no move and no refusal (`daemon/release-settle.ts#versionSettles`), no settle is read, so no session runs and no pull request opens (`daemon/release-settle-judgment.ts#judgmentRead`, *Scope* *Out* of #1633). */

@@ -36,7 +36,7 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, ownNone, ownSettings, readySettings } from "./screenshots-ready";
+import { idleMergeSettings, keepNoneReady, noMerges, ownNone, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { DaemonView } from "./screenshots-daemon";
 import type { FilterView } from "./screenshots-filter";
@@ -604,6 +604,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
   },
   settings: () => readySettings(show.inbox, openSettings),
   "settings-setup": () => ownSettings(show.inbox, openSettings),
+  "settings-merges": () => idleMergeSettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -879,6 +880,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "settings-setup": async () => {
     await leave.settings?.();
     await ownNone();
+  },
+  "settings-merges": async () => {
+    await leave.settings?.();
+    await noMerges();
   },
   accounts: async () => {
     await app.click("#accounts-close");
