@@ -41,6 +41,11 @@ Issue #2223.
 [… 681e6fadb, from "Runs of the desktop app's suite that share a machine" to its end]
 ```
 
+```aicd
+verdict: fixed 4bef7b364
+answer: Both texts stand under one title, as the finding gives them, and the memo holds the two closed rows of the first part again, with this part's as the third.
+```
+
 ## Confirmations
 
 What matched: beside the base only this part's own change stands. `git diff de02328f0 681e6fadb` names 16 files. In 13 of them, the three scripts, the three test files and both editions of `docs/testing.md` among them, the added and removed lines are those of `git diff 786e80b0d 47665fd7f`. The other three are `changelog.md`, `gaps.md` and `frame/plan.md`.
