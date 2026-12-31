@@ -3,7 +3,9 @@
 // that measures time on purpose, with the bound for a state, the polls'
 // interval and the case limit of every layer. A wait on a state ends when
 // the state comes, so a slow run waits longer and a fast run no longer than
-// it needs (`docs/testing.md` *Waits*). The bound is one for every layer: on
+// it needs (`docs/testing.md` *Waits*). It rests after each read by how long
+// the read held the thread, which a daemon the case starts in its own process
+// runs on too (`REST_RATIO`). The bound is one for every layer: on
 // the hosted runner a file takes about twice the owner's Mac's time, and
 // before issue #977 the daemon's client gave up after 5 s and the chain's
 // after 20 s, so a wait could give up with time left to its case (#627,
@@ -28,23 +30,35 @@ import { STATE_MS } from "../scripts/state-bound.mjs";
 
 export { CASE_LIMIT_RATIO, CASE_MS, STATE_MS } from "../scripts/state-bound.mjs";
 
-/** How long a wait for a state lets pass between two reads of a state the case's own process holds, in milliseconds. */
+/** The least time a wait for a state lets pass between two reads of a state the case's own process holds, in milliseconds. */
 export const POLL_MS = 20;
 
 /** How long a wait for a state lets pass between two reads of the built app's page, in milliseconds: each read is a call to another process, whose main thread a slowed run slows six times. */
 export const PAGE_POLL_MS = 100;
 
-/** How a wait for a state waits: its bound where it is longer than `STATE_MS`, its interval, what it read last for its message, and the message itself where the caller words it. */
+/** How many times as long as a read held the thread a wait rests after it, where that is longer than its interval. A read that starts a git and waits for it keeps the thread from a daemon the case runs in its own process for that long, so a wait that read again after 20 ms slowed what it waited for; at 4 its reads take about a fifth of the thread at most (#2221). */
+export const REST_RATIO = 4;
+
+/** How a wait for a state waits: its bound where it is longer than `STATE_MS`, its interval, what it read last for its message, the message itself where the caller words it, and what a read right before it held. */
 export type Wait<T> = {
   /** The bound, in milliseconds; `STATE_MS` where none is given. */
   ms?: number;
-  /** The time between two reads, in milliseconds; `POLL_MS` where none is given. */
+  /** The least time between two reads, in milliseconds; `POLL_MS` where none is given. */
   poll?: number;
   /** What the message names as the last value read, where the find's own value, which stays undefined until the state comes, says nothing. */
   read?: () => unknown;
   /** The whole message of a wait that ran out, where the caller words it, given the find's last value. */
   fails?: (last: T | undefined) => string | Promise<string>;
+  /** How long a read the caller made right before the call held the thread (`holding`), in milliseconds. The wait then rests for that read before its first own, so a caller that waits again and again for one state rests between two waits too. */
+  heldMs?: number | undefined;
 };
+
+/** What `read` gives, and for how many milliseconds of the process's own clock it held the thread: until it gave its value, or its promise where it is async, since what it awaits leaves the thread to others. */
+export function holding<T>(read: () => T): { given: T; heldMs: number } {
+  const from = performance.now();
+  const given = read();
+  return { given, heldMs: performance.now() - from };
+}
 
 /**
  * The last value `read` gives, as a message names it: its JSON, cut to its
@@ -65,7 +79,9 @@ function shown(read: () => unknown): string {
 
 /**
  * Waits until `find` gives a value other than undefined, and gives it. It
- * reads `find` at once and then every `poll`, and where the value has not
+ * reads `find` at once and then again after each rest. A rest is `poll`, or,
+ * where that is longer, `REST_RATIO` times as long as the last read held the
+ * thread, and that longer rest ends at the bound at the latest. Where the value has not
  * come within `ms` it fails with a message that names `what` it waited for
  * and the last value it read: `read`'s where the caller gives one, and
  * otherwise `find`'s. Where the case whose body made the call has ended, at
@@ -74,7 +90,7 @@ function shown(read: () => unknown): string {
  */
 export async function until<T>(find: () => T | undefined | Promise<T | undefined>, what: string, options: Wait<T> = {}): Promise<T> {
   const { ms = STATE_MS, poll = POLL_MS, read, fails } = options;
-  const found = await polled(find, { kind: "until", site: siteOf(new Error()), boundMs: options.ms ?? null, what, read }, ms, poll);
+  const found = await polled(find, { kind: "until", site: siteOf(new Error()), boundMs: options.ms ?? null, what, read, heldMs: options.heldMs }, ms, poll);
   if (found.came) return found.value;
   throw new Error(fails === undefined ? `timed out after ${ms} ms waiting for ${what}; the last value read was ${shown(() => (read === undefined ? found.value : read()))}` : await fails(found.value));
 }
@@ -90,8 +106,8 @@ export async function within<T>(find: () => T | undefined | Promise<T | undefine
   return (await polled(find, { kind: "within", site: siteOf(new Error()), boundMs: options.ms ?? null, what: null }, ms, poll)).value;
 }
 
-/** A call of a wait, as its record and its case's mark name it: its kind, its site, the bound it named or null for `STATE_MS`, what it waits for where it names it, and what its message names as the last value read. */
-type Call<T> = { kind: AwaitedWait["kind"]; site: string; boundMs: number | null; what: string | null; read?: (() => unknown) | undefined };
+/** A call of a wait, as its record and its case's mark name it: its kind, its site, the bound it named or null for `STATE_MS`, what it waits for where it names it, what its message names as the last value read, and how long a read right before it held the thread. */
+type Call<T> = { kind: AwaitedWait["kind"]; site: string; boundMs: number | null; what: string | null; read?: (() => unknown) | undefined; heldMs?: number | undefined };
 
 /**
  * The loop of `until` and `within`: the find's value once it gives one, or
@@ -109,21 +125,29 @@ async function polled<T>(find: () => T | undefined | Promise<T | undefined>, cal
   const awaited: AwaitedWait = { kind: call.kind, site: call.site, what: call.what, since, last: () => call.read?.() };
   made?.awaiting.add(awaited);
   const deadline = began + ms;
+  // A rest longer than the interval ends at the bound, so the read there is still taken and the wait fails no later than one read past it.
+  const rested = (heldMs: number, now: number): Promise<void> => {
+    const rest = Math.ceil(heldMs * REST_RATIO);
+    return new Promise((resolve) => setTimeout(resolve, rest > poll ? Math.min(rest, deadline - now) : poll));
+  };
   try {
+    if (call.heldMs !== undefined) await rested(call.heldMs, began);
     for (;;) {
       if (made?.ended === true) return new Promise(() => undefined);
-      const last = await find();
+      const { given, heldMs } = holding(find);
+      const last = await given;
       if (last !== undefined) {
         recorded.came(Math.round(performance.now() - since));
         made?.awaiting.delete(awaited);
         return { came: true, value: last };
       }
-      if (Date.now() >= deadline) {
+      const now = Date.now();
+      if (now >= deadline) {
         recorded.ranOut();
         made?.awaiting.delete(awaited);
         return { came: false, value: last };
       }
-      await new Promise((resolve) => setTimeout(resolve, poll));
+      await rested(heldMs, now);
     }
   } catch (error) {
     recorded.threw();

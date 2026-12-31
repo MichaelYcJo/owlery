@@ -437,7 +437,7 @@ describe("a judgment whose commit waits its turn while the person writes a word 
       await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
     };
     expect(await c.startChain(id)).toBe("done");
-    await until(() => blocks(worktree) === 2 || undefined, "the judgment's decision and step");
+    await c.until(() => blocks(worktree) === 2 || undefined);
     expect(await c.asked({ ...word, requestId: 91, workItemId: id })).toMatchObject({ type: "done" });
     expect(c.messages.some((message) => "requestId" in message && message.requestId === 90)).toBe(false);
     writeFileSync(released, "");

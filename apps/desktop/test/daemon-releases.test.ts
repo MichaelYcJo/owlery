@@ -228,10 +228,10 @@ describe("a release opened from a milestone's issues", () => {
     expect(routingSays(release, 8)).toContain(versionMoveSays("0.8.0"));
     expect(routingOf(7)).not.toContain(versionMoveSays("0.8.0"));
     // Each work item's chain reaches its frame stage, whose prompt names the version's move in the work item of issue 8 alone.
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 2 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     const line = `- The version: ${versionMoveSays("0.8.0")}`;
     const ofIssue = (number: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number)?.worktree === options.cwd);
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
@@ -264,10 +264,10 @@ describe("a release opened from a milestone's issues", () => {
       [8, NOW - DAY],
       [8, NOW],
     ]);
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 3 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     const promptOf = (number: number, createdAt: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number && item.createdAt === createdAt)?.worktree === options.cwd)?.prompt;
     expect(promptOf(8, NOW)).toContain(`- The version: ${versionMoveSays("0.8.0")}`);
     expect(promptOf(8, NOW)).toContain("This work item is one of release 0.8.0's");
@@ -301,10 +301,10 @@ describe("a release opened from a milestone's issues", () => {
     // The release keeps the description the milestone held before the opening's paragraph, and each framer is handed it quoted in the paragraph of the release's order.
     const release = lists.releases?.[0] as Release;
     expect(release.milestone?.description).toBe("Goals of the release.");
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 2 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     for (const options of framers) expect(options.prompt).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
     expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
   });

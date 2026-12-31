@@ -5,7 +5,7 @@
 // functions with values and reads the lines they give; none starts a daemon.
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { endedLine, recordErrors, stopLine, stopRecord } from "../src/daemon/stop-record";
+import { endedLine, recordErrors, stoppedSince, stopLine, stopRecord } from "../src/daemon/stop-record";
 
 describe("the daemon's log of how a daemon ended", () => {
   const AT = new Date(Date.UTC(2026, 10, 26, 9, 30));
@@ -14,6 +14,13 @@ describe("the daemon's log of how a daemon ended", () => {
     expect(stopLine(4242, AT, "idle", { panesAlive: 0, agentsWorking: 0 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: idle, panes alive 0, agents working 0");
     expect(stopLine(4242, AT, "signal SIGTERM", { panesAlive: 3, agentsWorking: 2 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: signal SIGTERM, panes alive 3, agents working 2");
     expect(stopLine(4242, AT, "wait limit", { panesAlive: 0, agentsWorking: 0 })).toBe("owlery daemon 4242 stopped at 2026-11-26T09:30:00.000Z: wait limit, panes alive 0, agents working 0");
+  });
+
+  it("finds a stop's line of a process in a log by its id and from a time on, and no line of a start, of another process or from before", () => {
+    const log = `not a line of a stop\n${stopLine(4242, AT, "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n${endedLine(4100, AT, 4243)}\n`;
+    const at = AT.getTime();
+    expect([stoppedSince(log, 4242, at), stoppedSince(log, 4242, at - 0.5), stoppedSince(log, 4242, at + 0.5)]).toEqual([true, true, true]);
+    expect([stoppedSince(log, 4242, at + 1), stoppedSince(log, 424, at), stoppedSince(log, 4100, at), stoppedSince("", 4242, at)]).toEqual([false, false, false, false]);
   });
 
   it("gives the line of a start on the daemon.json of a daemon that ended without stopping, with both process ids and the time", () => {

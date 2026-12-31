@@ -251,6 +251,28 @@ export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; b
   };
 }
 
+/** The words of the same dialog once the daemon did not hear the end: what does not answer, with its process id and what can hold it, what an end by force loses and what it can leave running, what a person has who presses Cancel instead, and the button that ends it by force. */
+export function daemonSilent(chosen: DaemonEnd, pid: number): { head: string; says: string; loses: string; button: string } {
+  return {
+    head: "Owlery's background process does not answer",
+    says: `Owlery asked its background process, process ${String(pid)}, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too, and Owlery starts a new one.`,
+    loses: "You can also end the process now, by force. That cuts the running sessions, though on a Mac too busy to list its programs an agent can go on working unseen. It also cuts whatever Owlery is in the middle of, such as making a work item, and loses any unsaved edit the process did not take. Every other work item, its folder and its branch stay as they are.",
+    button: chosen === "restart" ? "End It and Restart" : "End It and Quit",
+  };
+}
+
+/** What the same dialog says from a press of its button until the answer, which can take seconds: that Owlery waits for the process to stop, or, after a press that ends it by force, to be gone, that a person who closes the dialog does not take the press back, and where a process that does not answer is told then. */
+export function daemonWaits(forced: boolean): string {
+  const waits = forced ? "Owlery is ending its background process and waits until it is gone." : "Owlery is asking its background process to stop and waits for it.";
+  return `${waits} Closing this dialog does not take that back. Where the process does not answer, Owlery then says so in the status line.`;
+}
+
+/** What the status line says where the daemon did not hear the end and the person closed the dialog that asked for it, or opened it again since: the process, what did not come of the press, and the entry that offers the end by force. */
+export function silentBehindDialog(chosen: DaemonEnd, pid: number): string {
+  const [not, entry] = chosen === "restart" ? ["restart it", "Restart Daemon…"] : ["quit", "Quit Owlery Completely…"];
+  return `Owlery's background process, process ${String(pid)}, does not answer, so Owlery did not ${not}. Choose "${entry}" again to end the process.`;
+}
+
 /**
  * Every session the window holds that runs or waits for the machine, as the
  * dialog that asks before the daemon ends names it: each live pane, then

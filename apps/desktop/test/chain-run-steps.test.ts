@@ -1,7 +1,8 @@
 // layer: logic
 // How a wait over a chain of any length counts its bound (issue #2221): each
-// wait of `chain-run.ts`'s client whose caller names no bound, and
-// `chain-stages.ts#chainEnds`, count `state-bound.mjs#STATE_MS` anew at each
+// wait of the clients of `chain-run.ts` and `daemon-run.ts` whose caller names
+// no bound, and `chainEnds` and `untilStored` of `chain-stages.ts`, count
+// `state-bound.mjs#STATE_MS` anew at each
 // step a chain of the lists takes, name the last step where the bound runs
 // out, and take no step from what is none. The client talks to a server in
 // this process that sends the lists the case gives it, so the case holds each
@@ -10,14 +11,18 @@
 // the step with it (`case-mark.ts`), which is what a case Vitest ends at its
 // limit prints. The bounds with no chain in the lists are
 // `chain-run-bounds.test.ts`'s.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { Daemon } from "../src/daemon/daemon";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { runningCase } from "./case-mark";
 import { client } from "./chain-run";
-import { chainEnds } from "./chain-stages";
+import { chainEnds, untilStored } from "./chain-stages";
 import type { Cleanups } from "./chain-work-item";
+import { client as daemonClient } from "./daemon-run";
 import { STATE_MS, awaitedLines, pause, until } from "./waits";
 
 const cleanups: Cleanups = [];
@@ -33,21 +38,32 @@ const SEEN_MS = 300;
 /** A chain in `state` whose stages are `stages`, each a kind and its state. */
 const chainOf = (state: Chain["state"], ...stages: [ChainStage["kind"], ChainStage["state"]][]): Chain => ({ state, says: "", since: 0, stages: stages.map(([kind, at]) => ({ kind, state: at }) as ChainStage) });
 
-/** A client whose lists hold what the case last gave `tells`, by the ids of the work items, with a daemon whose start of a chain does nothing. */
+/** A client whose lists hold what the case last gave `tells`, by the ids of the work items, with a daemon whose start of a chain does nothing, and beside it `plain`, the client of `daemon-run.ts` told the same, and `stores`, a daemon whose store holds the same and the run folder of one whose stored file does. */
 async function listing() {
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const joined = new Promise<WebSocket>((resolve) => server.once("connection", resolve));
+  const sockets: WebSocket[] = [];
+  server.on("connection", (socket) => sockets.push(socket));
+  let workItems: { id: number; chain: Chain | null }[] = [];
+  const d = { startChain: async () => undefined, parts: { store: { workItems: () => workItems.map((item) => ({ item })) } } } as unknown as Daemon;
+  const folder = mkdtempSync(join(tmpdir(), "owlery-chain-steps-"));
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, "repositories.json"), JSON.stringify({ repositories: [] }));
   const { port } = server.address() as { port: number };
-  const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d: { startChain: async () => undefined } as unknown as Daemon }, cleanups);
-  const socket = await joined;
+  const url = `ws://127.0.0.1:${String(port)}`;
+  const c = await client({ url, d }, cleanups);
+  const plain = await daemonClient(url, null);
+  cleanups.push(() => plain.socket.close());
+  await until(() => sockets.length === 2 || undefined, "both clients at the server");
   const tells = async (chains: Record<number, Chain | null>): Promise<void> => {
     const held = c.messages.length;
-    socket.send(JSON.stringify({ type: "inbox", workItems: Object.entries(chains).map(([id, chain]) => ({ id: Number(id), chain })), archived: [] }));
-    await until(() => c.messages.length > held || undefined, "the lists at the client");
+    workItems = Object.entries(chains).map(([id, chain]) => ({ id: Number(id), chain }));
+    writeFileSync(join(folder, "repositories.json"), JSON.stringify({ repositories: [{ workItems }] }));
+    for (const socket of sockets) socket.send(JSON.stringify({ type: "inbox", workItems, archived: [] }));
+    await until(() => Math.min(c.messages.length, plain.messages.length) > held || undefined, "the lists at both clients");
   };
-  return { c, tells };
+  return { c, plain, stores: [d, folder] as const, tells };
 }
 
 /** Moves the clock on by `ms`. */
@@ -98,12 +114,13 @@ const neverComes = (c: Awaited<ReturnType<typeof client>>, ms?: number): { waits
   words: ["work item 1's chain rested", "`() => undefined`", "a message `ready` that `() => true` takes", "the answer to the request 1, a `stopGate`", "the lists the start sent, with work item 9's chain running"],
 });
 
-describe("a wait of the chain client that names no bound, and `chainEnds`", () => {
+describe("a wait of a client that names no bound, `chainEnds` and `untilStored`", () => {
   it("wait for the end of a chain whose steps each come within the bound and which takes longer in all, and `chainEnds` fails where the chain ends in another state than the one it was given", async () => {
-    const { c, tells } = await listing();
+    const { c, plain, stores, tells } = await listing();
     await tells({ 1: chainOf("running") });
     const began = Date.now();
-    const waits = [c.chain(1, "rested"), c.until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined)), chainEnds(c, 1, "rested"), chainEnds(c, 1, "stopped")];
+    const rests = (): true | undefined => (c.workItem(1)?.chain?.state === "rested" ? true : undefined);
+    const waits = [c.chain(1, "rested"), c.until(rests), plain.until(rests), ...stores.map((store) => untilStored(store, rests, "the rest")), chainEnds(c, 1, "rested"), chainEnds(c, 1, "stopped")];
     const ends = await endsOf(waits);
     const steps: [Chain, string][] = [
       [chainOf("running", ["round", "working"]), "stage 1, `round`, working"],
@@ -119,22 +136,27 @@ describe("a wait of the chain client that names no bound, and `chainEnds`", () =
     passes(STATE_MS - 1);
     await tells({ 1: chainOf("rested", ["round", "finished"], ["gate", "finished"]) });
     await Promise.allSettled(waits);
-    expect([ends, Date.now() - began]).toEqual([["passed", "passed", "passed", "work item 1's chain ended rested and not stopped, after stage 2, `gate`, finished, with the chain rested: "], (steps.length + 1) * (STATE_MS - 1)]);
+    expect([ends, Date.now() - began]).toEqual([["passed", "passed", "passed", "passed", "passed", "passed", "work item 1's chain ended rested and not stopped, after stage 2, `gate`, finished, with the chain rested: "], (steps.length + 1) * (STATE_MS - 1)]);
   });
 
   it.each([
     ["stands still with a stage at work", chainOf("running", ["round", "working"]), "stage 1, `round`, working"],
     ["stopped, a state no wait waits for", chainOf("stopped", ["round", "failed"]), "stage 1, `round`, failed, with the chain stopped"],
   ])("fail once the bound has passed since the last step, and name it, where the chain %s, and a case ended before then names both", async (_which, chain, step) => {
-    const { c, tells } = await listing();
+    const { c, plain, stores, tells } = await listing();
     await tells({ 1: chainOf("running") });
     const { waits, words } = neverComes(c);
+    waits.push(plain.until(() => undefined), plain.message("ready"), ...stores.map((store) => untilStored(store, () => undefined, "the daemon's exit")));
+    words.push("`() => undefined`", "a message `ready` that `() => true` takes", ...stores.map(() => "the daemon's exit"));
     waits.push(chainEnds(c, 1, undefined, () => false));
     const ends = await endsOf(waits);
     passes(STATE_MS - 1);
     await tells({ 1: chain });
     await counted(waits.length, step, ends);
-    expect(awaitedLines([...runningCase()!.awaiting], performance.now())).toContain(`, waiting for work item 1's chain rested, after the last step of work item 1's chain, ${step}, for `);
+    const pending = awaitedLines([...runningCase()!.awaiting], performance.now());
+    expect(pending).toContain(`, waiting for work item 1's chain rested, after the last step of work item 1's chain, ${step}, for `);
+    // Each wait names the lists or the chain it read last, and not the find's own value, which stays undefined until the state comes.
+    expect(pending).not.toContain("the last value read was undefined");
     expect(await around(STATE_MS, ends)).toEqual({
       before: waits.map(() => undefined),
       after: [...words.map((what) => `${what}, after the last step of work item 1's chain, ${step}`), `work item 1's chain: what comes after ${step}`].map((what) => `timed out after 30000 ms waiting for ${what}`),
