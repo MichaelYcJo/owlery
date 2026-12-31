@@ -132,7 +132,7 @@ settled: red: the cases failed against the mutation (exit 1) (36.5s)
 press2: red: the cases failed against the mutation (exit 1) (153.4s)
 ```
 
-**The waits hold on a slow machine.** With 2 seconds of sleep put before each held git, each held call of `gh`, the remote's hook and the pane's program note themselves, and after each is let go, in `chain-run.ts`, `watch-merge-cases.ts`, `daemon-open-taken-away.test.ts` and `daemon-merge-taken-away-pane.test.ts`, all 33 cases of the three new daemon files and `chain-act-refused.test.ts` exited 0. The sleeps were taken out again.
+**The waits hold on a slow machine.** With 2 seconds of sleep put before each held git, each held call of `gh`, the remote's hook and the pane's program note themselves, and after each is let go, in `chain-run.ts`, `daemon-open-taken-away.test.ts` and `daemon-merge-taken-away-pane.test.ts`, and after the last read before the merge is let go in `watch-merge-cases.ts`, whose held merge had no sleep, all 33 cases of the three new daemon files and `chain-act-refused.test.ts` exited 0. The sleeps were taken out again.
 
 **On the real path.** Each daemon case above starts a daemon on real git with a bare remote on the disk, and the cases of an opening read that remote's branches and the log of the calls of `gh`. GitHub itself is met later, as `gaps.md` says.
 
