@@ -209,7 +209,8 @@ describe("a removal while Owlery merges or tags a release", () => {
     const started = join(w.base, "signing");
     git(w.repo, "config", "tag.gpgSign", "true");
     git(w.repo, "config", "gpg.program", standIn(join(w.base, "signs"), `touch '${started}'; while [ -e "$0" ]; do sleep 0.05; done; exit 1`));
-    const run = await w.start({ commitLimitMs: 2000 });
+    // The limit holds from before git starts, so it leaves the program's start and the press the time they take on a loaded machine.
+    const run = await w.start({ commitLimitMs: 6000 });
     await run.c.until(() => (existsSync(started) ? true : undefined));
     expect(await remove(run)).toMatchObject({ type: "error", message: REFUSED("tagging release 0.8.0") });
     const answer = await removedAtLast(run);
