@@ -184,7 +184,7 @@ function behindSays(/** @type {readonly string[]} */ words, /** @type {readonly 
 
 /** The sentence a run says that starts on `asked` slots which the holder of the turn, whose line is `turn`, does not need. */
 function spareSays(/** @type {readonly string[]} */ words, /** @type {number} */ asked, /** @type {number} */ slots, /** @type {HolderLine} */ turn) {
-  return `${whatOf(words)} takes ${asked} of the machine's ${slots} slots, which ${whatOf(turn.words)} in ${turn.folder} does not need while it waits for its own.`;
+  return `${whatOf(words)} takes ${asked} of the machine's ${slots} slots that ${whatOf(turn.words)} in ${turn.folder} does not need while it waits for its own.`;
 }
 
 /**

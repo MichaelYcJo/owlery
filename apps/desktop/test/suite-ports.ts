@@ -163,7 +163,7 @@ export const waitsForSlots = (what: string, asked: number, holder: string, count
 export const cannotAsk = (what: string, port: number, code: string, againMs: number, unaskedMs: number): string => `${what} cannot ask who holds port ${port}, one of the machine's turn, slots and line (${code}): this machine's ports for connections may be used up. It asks again every ${againMs / 1000} s, and takes the holder of a port it could not ask for ${unaskedMs / 1000} s for a suspended run.`;
 
 /** The sentence a run of `what` says that starts on `asked` of `slots` slots which the run of `holder`, which holds the turn, does not need. */
-export const takesSpare = (what: string, asked: number, holder: string, slots = CORES): string => `${what} takes ${asked} of the machine's ${slots} slots, which ${holder} in ${APP_DIR} does not need while it waits for its own.`;
+export const takesSpare = (what: string, asked: number, holder: string, slots = CORES): string => `${what} takes ${asked} of the machine's ${slots} slots that ${holder} in ${APP_DIR} does not need while it waits for its own.`;
 
 /** The sentence a run of `what` says when it starts after a wait. */
 export const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");

@@ -33,11 +33,13 @@ export function mayAskAll(/** @type {HolderLine} */ line, /** @type {number} */ 
  * whoever holds a slot, and `silent` are the ones whose holder gave no line. A
  * slot that is none of these has a holder nobody knows.
  *
- * It keeps first the slots of the runs without whose end it cannot start, the
- * ones that hold the most first, since it waits for those in any case. Then it
- * keeps the slots of the runs that hold the fewest, the one that began first
- * before the others, then free ones, and a slot whose holder gave no line only
- * where the others are too few.
+ * It keeps first the slots of the runs without whose end it cannot start,
+ * since it waits for those in any case. Then it keeps the slots of the runs
+ * that hold the fewest, which are the runs of few files, the one that began
+ * first before the others, so it does not wait for a wide run it can do
+ * without. Then it keeps free ones, which a later run can start on at once
+ * where it names them, and a slot whose holder gave no line only where the
+ * others are too few.
  *
  * A run that asks one slot names none. It keeps no free slot from anybody
  * while it waits, and takes the first that frees, so a run that took that one
@@ -59,7 +61,7 @@ export function spareSlots(/** @type {{ ports: readonly number[]; asked: number;
   /** Whether the other slots are too few without this run's. */
   const needed = (/** @type {{ slots: number[] }} */ run) => usable.length - run.slots.length < asked;
   const all = [...runs.values()];
-  const waitedFor = all.filter(needed).sort((one, other) => other.slots.length - one.slots.length);
+  const waitedFor = all.filter(needed);
   const others = all.filter((run) => !needed(run)).sort((one, other) => one.slots.length - other.slots.length || (one.since < other.since ? -1 : one.since > other.since ? 1 : 0));
   const [free, rest] = [usable.filter((slot) => mine.has(slot)), usable.filter((slot) => !mine.has(slot))];
   const kept = new Set([...[...waitedFor, ...others].flatMap((run) => run.slots), ...free, ...silent].slice(0, asked));

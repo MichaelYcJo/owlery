@@ -84,6 +84,7 @@ describe("the slots a run with the turn does not need", () => {
       ["small runs alone, some slots free", 7, "abcd......", [8, 9, 10]],
       ["small runs alone, the first keep theirs", 7, "jihgfedcba", [1, 2, 3]],
       ["a holder gives no line", 7, "!aaaaaaa..", [9, 10, 1]],
+      ["a holder gives no line, and free slots make up what it asks", 7, "!aaaa.....", [9, 10, 1]],
       ["the holder without which it could start, were it not for the one that gives no line", 7, "!aaabcdefg", [9, 10, 1]],
       ["the others are too few without the one that gives no line", 7, "!!!!aaaaaa", [2, 3, 4]],
       ["no holder is known", 7, "???????...", [8, 9, 10]],
