@@ -359,6 +359,9 @@ export function planOf(statuses: readonly string[]): string {
 /** The review alone, which ends at the branch: round 1 follows a build, and no gate or inspection runs. */
 export const REVIEW_ALONE: RouteAnswer = { route: "review", destination: "stop", answered: TODAY };
 
+/** The whole Owl Chain, which ends at the branch: the inspector's verdict is its last stage, and no pull request opens. */
+export const WHOLE_TO_BRANCH: RouteAnswer = { route: "whole", destination: "stop", answered: TODAY };
+
 /** The routing of the route given with `Implementation` `crafter`, as a handover to the daemon's chain writes it. */
 export function crafterRouting(branch: string, answer: RouteAnswer = REVIEW_ALONE): string {
   return routingText(NAME, branch, TODAY, null, answer).replace("| Implementation | the session |", "| Implementation | crafter |");
