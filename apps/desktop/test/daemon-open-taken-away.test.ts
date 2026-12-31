@@ -63,11 +63,13 @@ async function holding(step: Step) {
     waits: () => until(() => (reached() ? true : undefined), `the sending at its step ${step}`),
     release: () => (ignored !== null ? ignored.release() : step === "the push" ? writeFileSync(released, "") : gh.release(kind)),
     chain: (): Chain | null | undefined => c.workItem(item.id)?.chain,
-    /** Starts the chain, whose one stage sends the head, and waits until that stage stands at the step. */
-    async starts(): Promise<void> {
+    /** Starts the chain, whose one stage sends the head, waits until that stage stands at the step, and gives how long that took, in milliseconds. */
+    async starts(): Promise<number> {
+      const from = performance.now();
       expect(await c.startChain(item.id)).toBe("done");
       await this.waits();
       await until(() => (kinds(this.chain())?.at(-1)?.[0] === "pull-request" ? true : undefined), "the lists with the stage");
+      return performance.now() - from;
     },
     /** Waits until the chain runs no more. */
     ended: () => until(() => (stood.d["chains"].has(item.id) ? undefined : true), "the chain's end"),
@@ -125,16 +127,16 @@ describe("the chain's stage beside an act that takes the work item away", () => 
 
   it("waits for the answer of a delete, and opens the pull request once that delete is refused on a ground of its own, with one stage that finished (S26)", async () => {
     const on = await holding("before the opening");
-    await on.starts();
+    const turn = await on.starts();
     const goes = heldChanges(on.d);
     const read = await DELETE.message(on.c, on.item.id);
     const { answer } = await pressedBehind(on.c, { ...DELETE, message: () => Promise.resolve({ ...read, stamp: "another loss" }) }, on.item.id);
     on.release();
     await until(() => (kinds(on.chain())?.length === 0 ? true : undefined), "the stage taken off the chain");
-    // A chain that did not wait for the act's answer would try its stage again and again in this time.
+    // A chain that did not wait for the act's answer would come to its stage again in the time its first turn took to come there.
     const tried = (): number => on.c.messages.filter((m) => m.type === "inbox" && kinds(m.workItems[0]?.chain)?.length === 1).length;
     const before = tried();
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 2 * turn));
     expect([tried() - before, on.creates(), on.chain()?.state]).toEqual([0, 0, "running"]);
     goes();
     expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
