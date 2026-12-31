@@ -76,8 +76,8 @@ export function spareSlots(/** @type {{ ports: readonly number[]; asked: number;
 export async function takeSpare(/** @type {{ named: readonly number[]; asked: number; line: HolderLine; listen: (server: import("node:net").Server, port: number) => void; stands?: (slots: number[]) => Promise<boolean> }} */ { named, asked, line, listen, stands = async () => true }) {
   /** @type {Map<number, () => void>} */
   const taken = new Map();
-  for (const [at, slot] of named.entries()) {
-    if (taken.size === asked || taken.size + named.length - at < asked) break;
+  for (const slot of named) {
+    if (taken.size === asked) break;
     const holder = holding(line);
     if ((await bind(holder.server, slot, listen)) === null) taken.set(slot, holder.release);
   }

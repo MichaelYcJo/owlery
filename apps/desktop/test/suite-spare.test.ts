@@ -278,6 +278,32 @@ describe("a run that waits behind one that does not need every slot", () => {
     expect([said.small, places.map((place) => place.connections())]).toEqual([[takesSpare("small", 1, "wide", SLOTS)], [1, 1]]);
   });
 
+  it("asks each run that comes to the turn while it stands in the line, once every reading, and starts on the spare slots of the first answer that names enough, with one question more (H2 of #2223)", async () => {
+    // It stands in the line, or finds every place of it held.
+    for (const places of [undefined, 1]) {
+      const port = await freePorts(SLOTS);
+      const { take, said, order } = world(port);
+      const first = await occupy(port, (socket) => socket.write(lineOf("first")));
+      const ahead = await occupy(port + SLOTS + 1, (socket) => socket.write(lineOf("ahead", { turn: port, asked: 1 })));
+      const [small, all] = [take("small", 1, { readAgainMs: 50, places }), places === undefined ? take("all", SLOTS, { readAgainMs: 50, listen: (server, at) => void server.listen({ port: at === port + SLOTS + 2 ? at + 5 : at, host: "127.0.0.1", exclusive: true }) }) : undefined];
+      await saysNow(said, "small");
+      if (all !== undefined) await saysNow(said, "all");
+      await first.close();
+      const next = await occupy(port, (socket) => socket.write(lineOf("next", { spare: [port + 4] })));
+      expect([places, (await small).held, said.small?.[1]]).toEqual([places, 1, takesSpare("small", 1, "next", SLOTS)]);
+      // A run that asks every slot asks no holder of the turn that comes later, since it can take no spare slot.
+      const asked = ahead.connections();
+      if (all !== undefined) await until(() => (ahead.connections() > asked + 3 ? true : undefined));
+      expect([places, next.connections(), order]).toEqual([places, 2, ["small"]]);
+      await next.close();
+      await ahead.close();
+      if (all === undefined) continue;
+      order.length = 0;
+      (await small).release();
+      await all;
+    }
+  });
+
   it("leaves no connection open and asks nobody again once it started so (H2 of #2223)", async () => {
     const port = await freePorts(SLOTS);
     const { take } = world(port);
@@ -333,16 +359,16 @@ describe("a run with the turn that others go past", () => {
     await saysNow(said, "wide", 5);
     expect(await lineOn(port)).toMatchObject({ spare: [port + 8, port + 9, port + 10] });
     await free(port + 8, port + 9, port + 10);
-    // It keeps two free slots and lacks five. With the third spare one taken, two that end leave it one short.
+    // It keeps two free slots and lacks five. With one spare slot taken, two that end leave it one short.
     const other = await occupy(port + 10, (socket) => socket.write(lineOf("other")));
     end("one");
     end("two");
     await until(async () => ((await holdersOf(port)).filter((pid) => pid === 106).length === 4 ? true : undefined));
     await free(port + 8, port + 9);
-    end("three");
-    expect((await wide).held).toBe(7);
-    expect(await holdersOf(port)).toEqual([106, 106, 106, 104, 105, 106, 106, 106, 106, 4242]);
+    // No slot it kept frees after that, so it finds the spare one by trying again.
     await other.close();
+    expect((await wide).held).toBe(7);
+    expect(await holdersOf(port)).toEqual([106, 106, 103, 104, 105, 106, 106, 106, 106, 106]);
   });
 
   it("names one spare slot less where the holder of one it kept is suspended, waits for either, and names the kept one never (S12 of #2223)", async () => {
@@ -358,6 +384,9 @@ describe("a run with the turn that others go past", () => {
     suspended = true;
     await until(async () => (((await lineOn(port)) as { spare: number[] }).spare.length === 2 ? true : undefined));
     expect(await lineOn(port)).toMatchObject({ spare: [port + 9, port + 10] });
+    // It asked the holders of the spare slots once, before it named them.
+    await until(() => ((later[0]?.connections() ?? 0) > 3 ? true : undefined));
+    expect(later.slice(1).map((holder) => holder.connections())).toEqual([1, 1]);
     for (const holder of wideHolder) await holder.close();
     // It holds those six. The slot of the suspended run answers no question of the case.
     await until(async () => (await Promise.all([2, 3, 4, 5, 6, 7].map((at) => lineOn(port + at).then((line) => (line as { pid: number }).pid === 101, () => false)))).every(Boolean) ? true : undefined);
@@ -366,6 +395,24 @@ describe("a run with the turn that others go past", () => {
     expect((await wide).held).toBe(7);
     expect((await holdersOf(port)).slice(7)).toEqual([8, 9, 10]);
     for (const holder of later) await holder.close();
+  });
+
+  it("waits for a slot it named where it names none any more, and takes it as it frees (S12 of #2223)", async () => {
+    const port = await freePorts(SLOTS);
+    const { take, said } = world(port);
+    let suspended = false;
+    await occupy(port + 1, (socket) => (suspended ? undefined : socket.write(lineOf("suspended", { pid: 1 }))));
+    const kept = await occupy(port + 2, (socket) => socket.write(lineOf("kept", { pid: 2 })));
+    const wide = take("wide", 9, { readAgainMs: 50, lineAgainMs: 300 });
+    await saysNow(said, "wide", 2);
+    expect(await lineOn(port)).toMatchObject({ spare: [port + 10] });
+    const later = await occupy(port + 10, (socket) => socket.write(lineOf("later", { pid: 3 })));
+    suspended = true;
+    await until(async () => (((await lineOn(port)) as { spare: number[] }).spare.length === 0 ? true : undefined));
+    await saysNow(said, "wide", 3);
+    await kept.close();
+    await later.close();
+    expect((await wide).held).toBe(9);
   });
 
   it("is held up by no suspended run whose slot it does not wait for (S12 of #2223)", async () => {
