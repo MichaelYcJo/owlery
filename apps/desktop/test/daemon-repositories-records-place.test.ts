@@ -275,8 +275,8 @@ describe("the records place of a repository", () => {
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
     expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true }, null]);
-    // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`, through `commit-files.ts`).
-    const said = spawnSync("git", ["ls-tree", "-r", "-t", "-z", head, "--", "agentory/"], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
+    // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
+    const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: ${said}` }]);
   });

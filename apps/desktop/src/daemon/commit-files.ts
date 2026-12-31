@@ -16,13 +16,15 @@
 // What is kept belongs to the folder a caller named and to the `.git` that
 // stood there, so a folder made again at a path is asked anew, and one that is
 // gone fails in git's words. An answer is kept only of a git that ended by
-// itself and printed what it was asked: a failed one, one ended at its limit
-// and one the daemon's close ended are given to those that waited for them,
-// and the next reader asks git again. Nothing is written to disk.
+// itself and printed what it was asked. Where such a git fails by itself, as
+// the list does where the repository lost a folder of another work item, each
+// reader that waited runs the call it gives, whose answer is not kept. The end
+// of a git ended at its limit or by the daemon's close is given to those that
+// waited, and the next reader asks git again. Nothing is written to disk.
 //
 // One name can still give another content under one id: a commit a person
-// replaces with `git replace` after its first read is read as it was until the
-// daemon starts again.
+// replaces with `git replace` after its first read is read as it was for as
+// long as that read is kept, at the latest until the daemon starts again.
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
@@ -85,13 +87,13 @@ export class KeptTexts {
 
 const kept = new KeptTexts(KEPT_BYTES);
 /** The gits under way, by the key their answer is kept under, each with when it started. */
-const asked = new Map<string, { began: number; answer: Promise<string> }>();
+const asked = new Map<string, { began: number; answer: Promise<string | null> }>();
 
 /** What is kept of a commit whose list is not: one longer than the whole bound, one of a name that was no whole id after all, or one that holds nothing. Its readers ask git. No list of git's holds it. */
 const UNLISTED = "unlisted";
 
-/** What git prints for the arguments in the folder, from memory where it is kept under `key`, and from the git another reader started within `JOIN_MS`. `keeps` gives what is kept of what git printed. It throws git's words where git failed, to each that waited, and keeps nothing then. */
-async function printed(folder: string, key: string, args: string[], keeps: (text: string) => void): Promise<string> {
+/** What git prints for the arguments in the folder, from memory where it is kept under `key`, and from the git another reader started within `JOIN_MS`; or null where that git failed by itself, and each reader that waited is to ask git its own way. `keeps` gives what is kept of what git printed, which is nothing of a git that failed or was ended. It throws the words of a git ended at its limit or by the daemon's close to each that waited, since a second git would take the reader's time twice. */
+async function printed(folder: string, key: string, args: string[], keeps: (text: string) => void): Promise<string | null> {
   const text = kept.get(key);
   if (text !== undefined) return text;
   const under = asked.get(key);
@@ -101,6 +103,10 @@ async function printed(folder: string, key: string, args: string[], keeps: (text
     .then((said) => {
       keeps(said);
       return said;
+    })
+    .catch((error: Error) => {
+      if ((error.cause as { ended?: true } | undefined)?.ended === true) throw error;
+      return null;
     })
     .finally(() => asked.delete(key));
   asked.set(key, { began, answer });
@@ -127,7 +133,7 @@ const WHOLE_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 /** Whether git reads the path as it is spelt, in a commit and in its list: no part of it is empty, `.` or `..`, it holds no character that stands for bytes git's print gave no text for, nor one of a pattern, by which `git show` takes a path the commit does not hold for a pathspec, and git, which composes its arguments on macOS, takes it as given. */
 const plain = (path: string): boolean => path.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !/[\0\uFFFD*?[\\]/u.test(path) && path === path.normalize("NFC");
 
-/** What a commit holds under the root, as `git ls-tree -r -t -z` prints it, with what its texts are kept under; or null where the reader asks git itself. It throws git's words where git cannot list it. */
+/** What a commit holds under the root, as `git ls-tree -r -t -z` prints it, with what its texts are kept under; or null where the reader asks git itself. It throws git's words where that git was ended. */
 async function listOf(folder: string, commit: string): Promise<{ list: string; place: string } | null> {
   if (!WHOLE_ID.test(commit)) return null;
   const there = await gitThere(folder);
@@ -139,7 +145,7 @@ async function listOf(folder: string, commit: string): Promise<{ list: string; p
     const own = /^[0-7]{6} [a-z]+ ([0-9a-f]+)\t/u.exec(said)?.[1]?.length === commit.length;
     if (!own || !kept.keep(key, said)) kept.keep(key, UNLISTED);
   });
-  return list === UNLISTED ? null : { list, place };
+  return list === null || list === UNLISTED ? null : { list, place };
 }
 
 /** Where a list names the path, with what stands there, `blob`, `tree` or `commit`, and its object's id, or null where it does not. */
@@ -160,8 +166,9 @@ export async function textAt(folder: string, commit: string, path: string, ask: 
   const entry = entryOf(listed.list, path);
   if (entry === null) return null;
   if (entry.type !== "blob") return ask();
-  const key = `${listed.place}${entry.id}`;
-  return printed(folder, key, ["cat-file", "blob", entry.id], (said) => void kept.keep(key, said));
+  // Apart from the key a list is kept under, so the id of a file, named as a commit, is asked of git, which refuses it.
+  const key = `${listed.place}blob\0${entry.id}`;
+  return (await printed(folder, key, ["cat-file", "blob", entry.id], (said) => void kept.keep(key, said))) ?? ask();
 }
 
 /** What a commit holds directly in a folder `inside` and at each path of `beside`, each by its path from the worktree's top, once, in git's order; or what `ask` gives, where git is to be asked itself. It throws git's words where git fails. */

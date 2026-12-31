@@ -477,12 +477,12 @@ describe("what a work item's records say of its chain", () => {
     const refusal = join(made.base, "refuses");
     writeFileSync(refusal, "");
     mkdirSync(join(made.base, "refusing-bin"));
-    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && [ "$1 $2 $3" = "ls-tree -r -t" ]; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
+    standIn(join(made.base, "refusing-bin", "git"), `if [ -e '${refusal}' ] && case "$*" in "ls-tree -r -t "*|"ls-tree "*"/frame/design.md") true ;; *) false ;; esac; then echo "fatal: the case's git refuses" >&2; exit 128; fi\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${join(made.base, "refusing-bin")}:${path}`;
     cleanups.push(() => {
       process.env.PATH = path;
     });
-    // The daemon has listed the head's records already where they are kept, so git refuses the list of a head it has not read.
+    // The daemon has listed the head's records already where they are kept, so git refuses the list of a head it has not read, and the read of the frame alone that follows a refused list.
     git(a.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
     const directory = withDirectory(a);
     put(directory, "frame/design.md", "# Design\n");
