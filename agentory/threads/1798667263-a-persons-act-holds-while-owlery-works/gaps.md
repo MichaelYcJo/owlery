@@ -34,7 +34,8 @@ state: open
 unverified: 5
 item: S12, S13 and S17 with an agent: a Claude Code session in a pane reads the skill and the command's output once, goes on at the changed route, hands no review that was taken out and tries no pull request at the branch. The steps are in trail/phases/phase-3.md, On the real path; the bound is 30 minutes
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md, Orchestrator: the runs on the real path
-state: open
+state: closed
+closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `38fdcab8d`: over a probe kept outside the repository, on 2026-12-31, two whole runs of 4 minutes each within their bound of 30, with Claude Code in a pane of the built app and the route changed by "Route…" while round 1's reviewer worked. In both, the window said that the change waited and for what; the session's next `owed` committed it one second after round 1's record, with the session at work, and the sentence went; the session ran the gate and the inspection, handed no second review, tried no push and no pull request, and said that the work stays on the branch. Seen otherwise: `routeChanged` asks that the person be told the new route before the next step, and both sessions said it only after the gate
 ```
 
 ## Not done
