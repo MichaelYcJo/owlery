@@ -61,6 +61,7 @@ import { gfmLines } from "./markdown-walk";
 import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
+import { PATH_CLOSE, PATH_OPEN, withPathBelow } from "./path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
@@ -107,8 +108,8 @@ export const BACK_OPEN = "<!-- owlery:back -->";
 /** The line that closes the body's section of the inspection sheet. */
 export const BACK_CLOSE = "<!-- /owlery:back -->";
 
-/** Every marker line Owlery writes into a body, the two of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) among them. */
-const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE];
+/** Every marker line Owlery writes into a body, those of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) and of the path (`path-section.ts#PATH_OPEN`) among them. */
+const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE, PATH_OPEN, PATH_CLOSE];
 
 /**
  * Which marker a line is, or null: a line is a marker line where it is one
@@ -635,6 +636,8 @@ export interface BodyRecords {
   shots: string | null;
   /** The check that the base the chain reads the branch against names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
   testRunner: string | null;
+  /** The section of the work item's path (`path-section.ts#pathSection`), or null where there is none to draw. The composer sets it over what `bodyRecords` reads, since the path is read against the base too. */
+  path: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -669,6 +672,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
+    path: null,
   };
 }
 
@@ -783,10 +787,12 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
- * gate and each decision made without asking. The changelog and each decision
+ * gate and each decision made without asking, and last the section of the
+ * work item's path. The changelog and each decision
  * are quieted (`quiet-text.ts#quietText`), and the length counted is that of
  * the quieted text. Where the body would pass
- * `limit` UTF-16 code units, the parts below the section of the links are
+ * `limit` UTF-16 code units, the path's section is left out first, and no
+ * other part gives way for it. Then the parts below the section of the links are
  * replaced, the last first, by a line under the part's heading that names
  * its record, and then each round's list of findings gives way, the last
  * round first, until the body fits. The back's table of the stages and its
@@ -813,6 +819,8 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   let given = 0;
   const first = readFirstSection(records);
   const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const whole = withPathBelow(body(), records.path, limit);
+  if (whole.length <= limit) return whole;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -828,6 +836,7 @@ interface Section {
 const INSPECTION: Section = { open: SECTION_OPEN, close: SECTION_CLOSE, named: "inspection section" };
 const BACK: Section = { open: BACK_OPEN, close: BACK_CLOSE, named: "section of the inspection sheet" };
 const SHOTS: Section = { open: SHOTS_OPEN, close: SHOTS_CLOSE, named: "section of the screenshots' links" };
+const PATH: Section = { open: PATH_OPEN, close: PATH_CLOSE, named: "section of the work item's path" };
 
 /**
  * A body with one of its sections replaced: the lines from the section's
@@ -919,6 +928,22 @@ export function withBackSection(body: string, back: Back, directory: string, lim
  */
 export function withShotsSection(body: string, section: string | null): string {
   return withSection(body, section, SHOTS, [BACK_CLOSE, SECTION_CLOSE]);
+}
+
+/**
+ * An open pull request's body with each of Owlery's sections replaced by the
+ * records', where it stands (`withSection`), and every other line as it was.
+ * The path's section goes below the others where the body holds none, and is
+ * taken out where the records give none. Where the body would pass `limit`
+ * UTF-16 code units, the path's section is left out before the back's lists
+ * of findings give way (`withBackSection`). The links go in before the back,
+ * so those lists give way with the links counted.
+ */
+export function withSections(body: string, records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
+  const composed = (from: string, most: number): string => withBackSection(withShotsSection(withInspectionSection(from, inspectionSection(records)), records.shots), back, records.directory, most, closings);
+  const withPath = (from: string, path: string | null): string => withSection(from, path, PATH, [SHOTS_CLOSE, BACK_CLOSE, SECTION_CLOSE]);
+  const whole = withPath(composed(body, Infinity), records.path);
+  return whole.length <= limit ? whole : composed(withPath(body, null), limit);
 }
 
 // ---------------------------------------------------------------------------

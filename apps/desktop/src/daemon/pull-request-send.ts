@@ -16,6 +16,7 @@ import { type Back, composeBack } from "../shared/inspection-sheet";
 import type { HeavyRead } from "../shared/protocol-decisions";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROOT } from "../shared/protocol-repository";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
 import { ignoredSentSays } from "./chain/says";
 import { branchClosings } from "./closing-commits";
@@ -23,9 +24,10 @@ import { fileAt, holdsCommit } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
-import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, remoteBranchHead, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
+import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, remoteBranchHead, viewPullRequest, withSections, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
+import { pathSectionAt } from "./path-section";
 import type { Earlier } from "./pull-request-find";
 import { pushName } from "./push-name";
 import { routeRows } from "./routing-declaration";
@@ -87,13 +89,15 @@ export interface Sent {
  * heavy decision the merge the person gave Owlery waits for, and is null
  * where they gave it none (`daemon-pull-request.ts#PullRequestSubject.unreadOf`).
  * The body says so of a decision only where the routing at the head leaves
- * the merge to Owlery too, as the watch reads it before it merges.
+ * the merge to Owlery too, as the watch reads it before it merges. The
+ * section of the path is read at the head against `base`, the work item's
+ * base branch and base commit, as the window's strip reads it.
  */
-export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null): Promise<Extract<SendBody, { under: "cleared" }>> {
+export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null, base: Pick<WorkItem, "baseBranch" | "baseCommit">): Promise<Extract<SendBody, { under: "cleared" }>> {
   const read = await bodyRecords(worktree, head, relative(worktree, directory));
   const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
   const waits = ({ id, decided, heavy }: BodyRecords["heavy"][number]): boolean => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy });
-  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner };
+  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
   return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
 }
 
@@ -161,7 +165,7 @@ async function stillHeld(worktree: string, branch: string, commit: string): Prom
  * (`github.ts#pushTarget`), with the body
  * written and nothing asked of GitHub between it and `gh pr create`. Where it keeps one, it ties it: for a cleared head it
  * replaces that body's inspection section, its section of the screenshots'
- * links and its back's section and sends it with `gh pr edit`; for a hotfix
+ * links, its back's section and its path's section and sends it with `gh pr edit`; for a hotfix
  * branch it changes no body. Every body it writes names the commits of the
  * branch whose message closes an issue (`closing-commits.ts#branchClosings`). Every body of a cleared head it sends has its
  * screenshots' links counted first (`shot-links.ts#refuseUnlinked`). It
@@ -209,8 +213,8 @@ export async function sendHead(sending: Sending): Promise<Sent> {
 
 /**
  * An open pull request's body with its inspection section, its section of the
- * screenshots' links and its back's section replaced by those of a cleared
- * head's body, the back's naming the commits after `from` whose message closes
+ * screenshots' links, its back's section and its path's section replaced by
+ * those of a cleared head's body, the back's naming the commits after `from` whose message closes
  * an issue (`closing-commits.ts#branchClosings`), its links counted
  * (`shot-links.ts#refuseUnlinked`). Every other line stays as the person wrote
  * it. It throws, with the second half of a sentence, where the body holds the
@@ -222,8 +226,7 @@ async function replacedBody(worktree: string, from: string, head: string, open: 
   const closings = await branchClosings(worktree, from, head);
   let text: string;
   try {
-    // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
-    text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory, BODY_LIMIT, closings);
+    text = withSections(open.body, body.records, body.back, BODY_LIMIT, closings);
   } catch (error) {
     throw Object.assign(new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`)), { heldForPerson: true as const });
   }
