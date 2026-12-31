@@ -22,7 +22,7 @@ In both, every run held its slot and they started in the order they came. The ba
 
 **The build reuses `suite-port.mjs#watch`**, which the holders of the turn and of the slots are already watched by. It asks one holder again every 10 s, hears at once that it left, and gives the answer of one that is silent. It now takes the time of the first question. A question to the nearest run that fails no longer counts as that run having left, because the connection to it still stands.
 
-**A port that cannot be asked was taken into this phase by the orchestrator, after the phase's first hand-back.** The frame does not hold it: `frame/design.md` *Scope* has no item for it and *Rule changes* no row for the sentences the build wrote into `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*. `suite-port.mjs#ask` gave "nobody there" for every connection that failed. It now gives that for `ECONNREFUSED`, for `ECONNRESET` and for a connection closed with no line, and "unasked" with the code for any other error. What each caller makes of "unasked":
+**A port that cannot be asked was taken into this phase by the orchestrator, after the phase's first hand-back.** The frame did not hold it then, and holds it since `a1aca87d8` as *Scope* item 8: `frame/design.md` *Scope* had no item for it and *Rule changes* no row for the sentences the build wrote into `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*. `suite-port.mjs#ask` gave "nobody there" for every connection that failed. It now gives that for `ECONNREFUSED`, for `ECONNRESET` and for a connection closed with no line, and "unasked" with the code for any other error. What each caller makes of "unasked":
 
 | Caller | What it takes the port for | What ends it |
 |---|---|---|
@@ -35,7 +35,7 @@ In both, every run held its slot and they started in the order they came. The ba
 
 **A reset connection counts as nobody.** A run that is ending gives one. The turn and the slots are tried again after 20 ms, and bounded by the 2 s a holder has to give its line, as before.
 
-**The bound is 2 minutes**, `UNASKED_MS`, counted for each port from the first question that failed and anew once the port answers. macOS keeps the port of a closed connection for 30 s, so a shortage has four times that to pass. Where the error stays, the line, the turn and the slots can each take the 2 minutes and one more reading.
+**The bound is 2 minutes**, `UNASKED_MS`, counted for each port from the first question that failed, and anew once the port answers or the run's questions break off. macOS keeps the port of a closed connection for 30 s, so a shortage has four times that to pass. Where the error stays, the line, the turn and the slots can each take the 2 minutes and one more reading.
 
 **A reading leaves out the run's own place**, which it asked too. That is one connection less for each reading, and a run that can ask nothing does not take its own place for another's.
 
