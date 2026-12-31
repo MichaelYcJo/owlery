@@ -41,3 +41,18 @@ Issues #1614, #1636 and #512 are about the same tests.
 - **A test whose app has ended fails at once and names what it asked the window for.** It used to wait for that answer until its own time ran out, and then named nothing.
 - **A slow creation in the tests of the "New work item" form fails its own test and no other.** Each test that creates a work item takes a repository of its own and says whether the worktree or the view did not come. The answer to a failed test's creation goes to a page that is gone.
 - **Two more tests that a list keeps your place compare where its text stands:** the lists of the sidebar and the inbox as they are drawn again, and the list under the field "Issue".
+
+## Your pointer no longer reaches a window that a test or an agent opens
+
+Issues #2060 and #1681. Owlery as you start it is unchanged, and so is the place of its window. This is about the Owlery that a test or an agent starts in the background on the Mac you work at. Its window used to stand on your display, where you did not see it and your clicks went through it. Your pointer still reached it, and a test could fail by where your mouse happened to be.
+
+- **The window of such a start now stands past every display.** No display shows it, and your pointer does not get there.
+- **If you plug in a display or change one, the window goes past the displays again.** Until it has, you still do not see it, and your clicks still go through it.
+- **The tests that open the menu of a field have the page draw that menu.** macOS opens none for a window past the displays. So no test shows that macOS's own menu opens. A person sees that in the app.
+
+## For whoever works on this repository: a test run says that your Mac's screen is locked
+
+Issue #496, and one failure that issue #879's runs on GitHub met. Nothing changes in the app.
+
+- **A run that holds tests of the window says so in one line where the screen is locked, before its tests start, and goes on.** While the screen is locked, macOS opens no menu, so a test of the window can fail although the app is right, and the failure does not say why. The line speaks of the screen in use, and not of a second person's locked session behind it. A screen you lock later is not named. No run on a locked Mac has shown yet that every test of the window passes there.
+- **A test of the Changes tab counts only what it asks about.** While a work item's folder is gone, the tab says so in place of a file's lines, and does not ask for them again until the folder is back. The test could take the first reading of another file, one that had just come near the screen, for such a second ask, and fail, as it did once on GitHub.
