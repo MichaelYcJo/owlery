@@ -162,8 +162,12 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
+      # The app's types need about 2.5 GB, and Node takes 2 GB by itself on this
+      # runner of 7 GB (issue #2231).
       - name: typecheck
         if: matrix.shard == 1
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm --filter @owlery/desktop run typecheck
 
       - name: the layers before the built app, shard ${{ matrix.shard }} of 4
@@ -297,8 +301,10 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
+      # As in `unit`, the typecheck needs more memory than Node takes by itself.
       - name: the typecheck and the test files that read the change
         env:
+          NODE_OPTIONS: --max-old-space-size=4096
           BASE: ${{ github.base_ref }}
         run: node scripts/gate.mjs --reading --base "origin/$BASE"
 
