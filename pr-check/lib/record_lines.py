@@ -125,7 +125,7 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # What a record's lines hold, each line by its 0-based index. `blocks` holds
 # `(first, last)`, the opener and the closer of each block that is the
 # record's own, in order; `refusals` `(index, why)` of each opener refused for
-# where it stands; `notices` each fence whose word is an opener's and whose
+# where it stands, or of the one fence refused because it never closes; `notices` each fence whose word is an opener's and whose
 # line is no opener; `quotations` `(first, last)`, the fence of each quotation
 # that holds an opener; and `shown` the lines with every quotation and every
 # closed fence of prose blanked, where a reader looks for headings. A block's

@@ -78,7 +78,7 @@ export interface Block {
   fields: Map<string, Field[]>;
 }
 
-/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, and `unplaced` says whether the block was refused for where it stands (`record-lines.ts`), its lines unread. */
+/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, and `unplaced` says whether the block was refused for where it stands (`record-lines.ts`), its lines unread, or the refusal names a fence that never closes, whose line `block` is then. */
 export interface Refusal {
   line: number;
   why: string;

@@ -27,7 +27,8 @@ notice, each refusal and notice at its 1-based line:
             is not returned. And a block `lib/record_lines.py` refuses for
             where it stands, at its opener, whose line `unplaced` holds
             too: it may be a quotation, it never closes, or something
-            stands before its opener
+            stands before its opener. So does the line of a fence that
+            never closes, where nothing else is refused for its place
   named     a fence outside every quotation whose info string's first word,
             case folded, is `iadd` or `aicd`, and whose line is neither
             opener exactly: no block, and its lines are no fields. A notice changes

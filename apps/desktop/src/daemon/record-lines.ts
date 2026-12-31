@@ -60,7 +60,7 @@ export interface PlacedBlock {
 export interface RecordLines {
   /** Each block that is the record's own, in the file's order. */
   blocks: PlacedBlock[];
-  /** Each opener refused for where it stands, by its 0-based line, in no order. */
+  /** Each opener refused for where it stands, or the one fence refused because it never closes, by its 0-based line, in no order. */
   refusals: { index: number; why: string }[];
   /** The 0-based line of each fence whose word is an opener's and whose line is no opener. */
   notices: number[];
