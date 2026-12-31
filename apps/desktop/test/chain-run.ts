@@ -34,7 +34,8 @@ import { removeFolder } from "./remove-folder";
 import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { described, STATE_MS, until } from "./waits";
+import { acrossSteps, standsAt } from "./chain-stages";
+import { described, until } from "./waits";
 
 /** The token the cases' daemons take. */
 export const TOKEN = "t".repeat(64);
@@ -51,28 +52,40 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
   });
   socket.send(JSON.stringify({ type: "hello", token: TOKEN, ...(isWindow ? {} : { window: false }) }));
   cleanups.push(() => socket.close());
-  // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
-  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages.filter((m) => m.type !== "headless") });
-  /** The work item as the newest `inbox` or `ready` lists it. */
-  const workItem = (id: number): WorkItem | undefined => {
+  /** The work items the newest `inbox` or `ready` lists, and none before the first of them. */
+  const listed = (): WorkItem[] => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index];
-      if (message?.type === "inbox" || message?.type === "ready") return [...message.workItems, ...message.archived].find((item) => item.id === id);
+      if (message?.type === "inbox" || message?.type === "ready") return [...message.workItems, ...message.archived];
     }
-    return undefined;
+    return [];
   };
-  // Each wait below takes the bound its caller names, `state-bound.mjs#STATE_MS` where it names none, in every layer (issue #977).
+  /** The work item as the newest `inbox` or `ready` lists it. */
+  const workItem = (id: number): WorkItem | undefined => listed().find((item) => item.id === id);
+  /** What a wait waits for, with the last step of each chain of `ids`, after which it waits. */
+  const afterSteps = (what: string, ids: readonly number[]): string => (ids.length === 0 ? what : `${what}, after the last step of ${ids.map((id) => `work item ${String(id)}'s chain, ${standsAt(workItem(id)?.chain)}`).join(", and of ")}`);
+  // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
+  // A wait whose caller names a bound has that bound for the whole of it. One whose caller names none has `state-bound.mjs#STATE_MS`, in every layer
+  // (issue #977), and counts it anew at each step of a chain the lists hold (`chain-stages.ts#acrossSteps`, #2221): of any chain, since a find names no
+  // work item and a second chain's stages take the machine from the first. Its message then names the chain that stepped last, and a wait for the chain
+  // of the work item `of` names that chain's last step from the start.
+  const waited = <T>(find: () => T | undefined, what: string, ms: number | undefined, of?: number): Promise<T> => {
+    const read = (): unknown => messages.filter((m) => m.type !== "headless");
+    if (ms !== undefined) return until(find, what, { ms, read });
+    const own = (): number[] => (of === undefined || workItem(of)?.chain == null ? [] : [of]);
+    return acrossSteps(find, { items: listed, what: (stepped) => afterSteps(what, [...new Set([...own(), ...stepped])]), read });
+  };
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     /** Waits until the find gives something, and names the find's source where it never does. */
-    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
+    until: <T>(find: () => T | undefined, ms?: number): Promise<T> => waited(find, described(find), ms),
     workItem,
-    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms = STATE_MS) =>
+    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms?: number) =>
       waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`, ms),
-    /** The work item's chain once it is in the state, as the newest lists carry it. */
-    chain: (id: number, state: Chain["state"], ms = STATE_MS) =>
+    /** The work item's chain once it is in the state, as the newest lists carry it. A case that names no bound waits once for the end of a chain of any length: each step has the bound, and not the chain. */
+    chain: (id: number, state: Chain["state"], ms?: number) =>
       waited(
         () => {
           const chain = workItem(id)?.chain;
@@ -80,14 +93,15 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
         },
         `work item ${id}'s chain ${state}`,
         ms,
+        id,
       ),
     /** The first message that answers a request: the one the daemon sends with the request's id. */
-    asked: async (message: Extract<ClientMessage, { requestId: number }>, ms = STATE_MS): Promise<Extract<ServerMessage, { requestId: number }>> => {
+    asked: async (message: Extract<ClientMessage, { requestId: number }>, ms?: number): Promise<Extract<ServerMessage, { requestId: number }>> => {
       socket.send(JSON.stringify(message));
       return waited(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId), `the answer to the request ${message.requestId}, a \`${message.type}\``, ms);
     },
     /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the control that starts the chain, `startInspection`, and the press of "Retry pull request", `startPullRequestStage`, start only a chain the work item offers (`shared/new-inspection.ts`, `shared/pull-request-retry.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
-    startChain: async (id: number, ms = STATE_MS): Promise<string> => {
+    startChain: async (id: number, ms?: number): Promise<string> => {
       if (d === undefined) throw new Error("this client was given no daemon to start a chain at");
       const from = messages.length;
       try {

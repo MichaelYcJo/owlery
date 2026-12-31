@@ -99,11 +99,11 @@ describe("a stage whose commit is refused", () => {
 
     expect(await c.startChain(1)).toBe("done");
     // The second refusal runs the round again in the same start, whose own commit the signer refuses too.
-    await until(() => (started().length === 1 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined), "the round that ran again");
+    await c.until(() => (started().length === 1 && c.workItem(1)?.chain?.state === "stopped" ? true : undefined));
     expect(started()).toEqual(["proofer"]);
     mended();
     expect(await c.startChain(1)).toBe("done");
-    await until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined), "the chain's end");
+    await c.chain(1, "rested");
     expect(started()).toEqual(["proofer", ...cut.then]);
     expect(steps(worktree)).toEqual(STEP());
     // The first run's step stands in the take-back's commit, so the round's own, which leaves the same act, changes no line of that record.

@@ -1,0 +1,178 @@
+// layer: logic
+// How a wait over a chain of any length counts its bound (issue #2221): each
+// wait of `chain-run.ts`'s client whose caller names no bound, and
+// `chain-stages.ts#chainEnds`, count `state-bound.mjs#STATE_MS` anew at each
+// step a chain of the lists takes, name the last step where the bound runs
+// out, and take no step from what is none. The client talks to a server in
+// this process that sends the lists the case gives it, so the case holds each
+// step. The cases move `Date` alone, so a bound is read without waiting it
+// out, and start no process. A wait has read a step once its case's mark names
+// the step with it (`case-mark.ts`), which is what a case Vitest ends at its
+// limit prints. The bounds with no chain in the lists are
+// `chain-run-bounds.test.ts`'s.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type WebSocket, WebSocketServer } from "ws";
+import type { Daemon } from "../src/daemon/daemon";
+import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { runningCase } from "./case-mark";
+import { client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
+import type { Cleanups } from "./chain-work-item";
+import { STATE_MS, awaitedLines, pause, until } from "./waits";
+
+const cleanups: Cleanups = [];
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** Real time in which a wait reads its state many times over. */
+const SEEN_MS = 300;
+
+/** A chain in `state` whose stages are `stages`, each a kind and its state. */
+const chainOf = (state: Chain["state"], ...stages: [ChainStage["kind"], ChainStage["state"]][]): Chain => ({ state, says: "", since: 0, stages: stages.map(([kind, at]) => ({ kind, state: at }) as ChainStage) });
+
+/** A client whose lists hold what the case last gave `tells`, by the ids of the work items, with a daemon whose start of a chain does nothing. */
+async function listing() {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const joined = new Promise<WebSocket>((resolve) => server.once("connection", resolve));
+  const { port } = server.address() as { port: number };
+  const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d: { startChain: async () => undefined } as unknown as Daemon }, cleanups);
+  const socket = await joined;
+  const tells = async (chains: Record<number, Chain | null>): Promise<void> => {
+    const held = c.messages.length;
+    socket.send(JSON.stringify({ type: "inbox", workItems: Object.entries(chains).map(([id, chain]) => ({ id: Number(id), chain })), archived: [] }));
+    await until(() => c.messages.length > held || undefined, "the lists at the client");
+  };
+  return { c, tells };
+}
+
+/** Moves the clock on by `ms`. */
+const passes = (ms: number): void => void vi.setSystemTime(Date.now() + ms);
+
+/** The waits as they end, each as its message up to the last value read, or as `passed`, and undefined while it waits, once each has read its clock: a start of a chain awaits the daemon's before it waits. */
+async function endsOf(waits: readonly Promise<unknown>[]): Promise<(string | undefined)[]> {
+  const ends: (string | undefined)[] = waits.map(() => undefined);
+  waits.forEach((wait, at) => wait.then(() => (ends[at] = "passed"), (error: Error) => (ends[at] = error.message.split(";")[0])));
+  await until(() => runningCase()!.awaiting.size > waits.length || undefined, "each wait on the case's mark, beside this one");
+  return ends;
+}
+
+/** Waits until `count` pending waits of the case name `step`, or one of `ends` ended before it did. */
+async function counted(count: number, step: string, ends: readonly (string | undefined)[]): Promise<void> {
+  const names = (): number => [...runningCase()!.awaiting].filter(({ what }) => what?.includes(step)).length;
+  await until(() => names() === count || ends.some((end) => end !== undefined) || undefined, "each wait counting from the newest step");
+  expect(ends.filter((end) => end !== undefined)).toEqual([]);
+}
+
+/** How the waits had ended 1 ms short of `ms` from now, after many reads of their state, and how they end 1 ms past it, with undefined for one that still waits after `STATE_MS` of real time. */
+async function around(ms: number, ends: readonly (string | undefined)[]): Promise<{ before: (string | undefined)[]; after: (string | undefined)[] }> {
+  passes(ms - 1);
+  // A wait that measures time on purpose: the waits under test read their clock and the lists many times in this span, and its fact is that none ends in it.
+  await pause(SEEN_MS, "many reads of the clock and the lists 1 ms short of the bound");
+  const before = [...ends];
+  passes(2);
+  const from = performance.now();
+  await until(() => ends.every((end) => end !== undefined) || performance.now() - from > STATE_MS || undefined, "each wait's end");
+  return { before, after: [...ends] };
+}
+
+/** Each wait of the client that names no bound, and `chainEnds`, for what the lists never bring, with the words each waits in. */
+const neverComes = (c: Awaited<ReturnType<typeof client>>, ms?: number): { waits: Promise<unknown>[]; words: string[] } => ({
+  waits: [
+    c.chain(1, "rested", ms),
+    c.until(() => undefined, ms),
+    c.message("ready", () => true, ms),
+    c.asked({ type: "stopGate", requestId: 1, workItemId: 1 }, ms),
+    c.startChain(9, ms),
+  ],
+  words: ["work item 1's chain rested", "`() => undefined`", "a message `ready` that `() => true` takes", "the answer to the request 1, a `stopGate`", "the lists the start sent, with work item 9's chain running"],
+});
+
+describe("a wait of the chain client that names no bound, and `chainEnds`", () => {
+  it("wait for the end of a chain whose steps each come within the bound and which takes longer in all", async () => {
+    const { c, tells } = await listing();
+    await tells({ 1: chainOf("running") });
+    const began = Date.now();
+    const waits = [c.chain(1, "rested"), c.until(() => (c.workItem(1)?.chain?.state === "rested" ? true : undefined)), chainEnds(c, 1, "rested")];
+    const ends = await endsOf(waits);
+    const steps: [Chain, string][] = [
+      [chainOf("running", ["round", "working"]), "stage 1, `round`, working"],
+      [chainOf("running", ["round", "finished"]), "stage 1, `round`, finished"],
+      [chainOf("running", ["round", "finished"], ["gate", "working"]), "stage 2, `gate`, working"],
+      [chainOf("running", ["round", "finished"], ["gate", "finished"]), "stage 2, `gate`, finished"],
+    ];
+    for (const [chain, step] of steps) {
+      passes(STATE_MS - 1);
+      await tells({ 1: chain });
+      await counted(waits.length, step, ends);
+    }
+    passes(STATE_MS - 1);
+    await tells({ 1: chainOf("rested", ["round", "finished"], ["gate", "finished"]) });
+    await Promise.all(waits);
+    expect([ends, Date.now() - began]).toEqual([["passed", "passed", "passed"], (steps.length + 1) * (STATE_MS - 1)]);
+  });
+
+  it.each([
+    ["stands still with a stage at work", chainOf("running", ["round", "working"]), "stage 1, `round`, working"],
+    ["stopped, a state no wait waits for", chainOf("stopped", ["round", "failed"]), "stage 1, `round`, failed, with the chain stopped"],
+  ])("fail once the bound has passed since the last step, and name it, where the chain %s, and a case ended before then names both", async (_which, chain, step) => {
+    const { c, tells } = await listing();
+    await tells({ 1: chainOf("running") });
+    const { waits, words } = neverComes(c);
+    waits.push(chainEnds(c, 1, undefined, () => false));
+    const ends = await endsOf(waits);
+    passes(STATE_MS - 1);
+    await tells({ 1: chain });
+    await counted(waits.length, step, ends);
+    expect(awaitedLines([...runningCase()!.awaiting], performance.now())).toContain(`, waiting for work item 1's chain rested, after the last step of work item 1's chain, ${step}, for `);
+    expect(await around(STATE_MS, ends)).toEqual({
+      before: waits.map(() => undefined),
+      after: [...words.map((what) => `${what}, after the last step of work item 1's chain, ${step}`), `work item 1's chain: what comes after ${step}`].map((what) => `timed out after 30000 ms waiting for ${what}`),
+    });
+  });
+
+  it("count the bound from the step of another work item's chain too, and name both chains where the case waits for one", async () => {
+    const { c, tells } = await listing();
+    const own = chainOf("running", ["round", "working"]);
+    await tells({ 1: own, 2: chainOf("running") });
+    const waits = [c.chain(1, "rested"), c.until(() => undefined)];
+    const ends = await endsOf(waits);
+    passes(STATE_MS - 1);
+    await tells({ 1: own, 2: chainOf("running", ["gate", "working"]) });
+    await counted(waits.length, "stage 1, `gate`, working", ends);
+    expect(await around(STATE_MS, ends)).toEqual({
+      before: [undefined, undefined],
+      after: ["timed out after 30000 ms waiting for work item 1's chain rested, after the last step of work item 1's chain, stage 1, `round`, working, and of work item 2's chain, stage 1, `gate`, working", "timed out after 30000 ms waiting for `() => undefined`, after the last step of work item 2's chain, stage 1, `gate`, working"],
+    });
+  });
+
+  it("take no step from new words of a chain, from one that has begun no stage, or from a work item that comes with no chain or goes", async () => {
+    const { c, tells } = await listing();
+    const own = chainOf("running", ["round", "working"]);
+    await tells({ 1: own, 2: chainOf("running", ["gate", "working"]) });
+    const waits = [c.chain(1, "rested"), c.until(() => undefined)];
+    const ends = await endsOf(waits);
+    passes(1_000);
+    await tells({ 1: { ...own, says: "Review round 1 runs." }, 3: null, 4: chainOf("running") });
+    expect(await around(STATE_MS - 1_000, ends)).toEqual({
+      before: [undefined, undefined],
+      after: ["timed out after 30000 ms waiting for work item 1's chain rested, after the last step of work item 1's chain, stage 1, `round`, working", "timed out after 30000 ms waiting for `() => undefined`"],
+    });
+  });
+});
+
+describe("a wait of the chain client whose caller names a bound", () => {
+  it("holds that bound for the whole wait, whatever steps a chain takes, also where it is the one a wait takes by itself", async () => {
+    const { c, tells } = await listing();
+    await tells({ 1: chainOf("running") });
+    const { waits, words } = neverComes(c, STATE_MS);
+    const ends = await endsOf(waits);
+    passes(1_000);
+    await tells({ 1: chainOf("running", ["round", "working"]) });
+    expect(await around(STATE_MS - 1_000, ends)).toEqual({ before: waits.map(() => undefined), after: words.map((what) => `timed out after 30000 ms waiting for ${what}`) });
+  });
+});

@@ -1,11 +1,14 @@
-// The waits of a case on a chain, one for each stage the chain passes: of a
-// built-app case on a chain it started, for the cases of the way back, and of
-// a client of a daemon on a chain that daemon starts. One wait over the whole chain
-// has one bound for a gate, a session and the reads between, so on a slow
-// machine it runs out with every stage at work, and its message names none
-// (#1614). Each wait here has the bound of a single wait and names its stage,
-// and each reads what stays once its stage has passed, so a chain faster than
-// the page or the lists are read passes it too.
+// The waits of a case on a chain, one for each stage or step the chain
+// passes: of a built-app case on a chain it started, for the cases of the way
+// back, and of a client of a daemon on a chain that daemon starts. One bound
+// over the whole chain holds for a gate, a session and the reads between, so
+// on a slow machine it runs out with every stage at work, and its message
+// names none (#1614). A wait here that names its stages has the bound of a
+// single wait for each, and reads what stays once its stage has passed, so a
+// chain faster than the page or the lists are read passes it too. A wait that
+// names none counts that bound anew at each step a chain takes
+// (`acrossSteps`), which `chainEnds` and each wait of `chain-run.ts`'s client
+// that names no bound go through (#2221). `standsAt` says what a step is.
 import type { Chain, ChainStageKind } from "../src/shared/protocol-chain";
 import type { BuiltApp } from "./built-app";
 import type { client } from "./chain-run";
@@ -53,6 +56,50 @@ export async function chainStopsAtInspector(app: BuiltApp): Promise<void> {
 }
 
 /**
+ * Where a chain stands, in the words a wait's message names it with, and the
+ * one statement of a step: a chain took a step where it stands elsewhere than
+ * it stood, at the begin or the end of a stage or in another state. What the
+ * chain says meanwhile is no step, and neither is the start of a chain that
+ * has begun no stage.
+ */
+export function standsAt(chain: Chain | null | undefined): string {
+  const last = chain?.stages.at(-1);
+  const at = last === undefined ? "its start" : `stage ${String(chain?.stages.length)}, \`${last.kind}\`, ${last.state}`;
+  return chain == null || chain.state === "running" ? at : `${at}, with the chain ${chain.state}`;
+}
+
+/** A work item as a wait over the steps of its chain reads it. */
+type Stepping = { id: number; chain?: Chain | null };
+
+/**
+ * Waits until `find` gives a value, with the bound of a single wait counted
+ * anew at each step that a chain of `items` takes, so a chain at work never
+ * runs it out and one that stands still runs it out after its last step. A
+ * chain the items first show with a stage or at an end counts as a step too,
+ * and a work item or a chain that goes does not. `what` words what the wait
+ * waits for, given the ids of the work items whose chains took the last step,
+ * none before the first; its message names those words, and so does the one of
+ * a case Vitest ends at its limit, which alone ends a wait under a chain that
+ * takes steps for ever.
+ */
+export async function acrossSteps<T>(find: () => T | undefined, { items, what, read }: { items: () => readonly Stepping[]; what: (stepped: readonly number[]) => string; read: () => unknown }): Promise<T> {
+  const standing = (): Map<number, string> => new Map(items().flatMap(({ id, chain }) => (chain == null ? [] : [[id, standsAt(chain)] as const])));
+  let stepped: number[] = [];
+  for (;;) {
+    const before = standing();
+    const next = (): { value: T } | { stepped: number[] } | undefined => {
+      const value = find();
+      if (value !== undefined) return { value };
+      const moved = [...standing()].filter(([id, at]) => at !== (before.get(id) ?? standsAt(null))).map(([id]) => id);
+      return moved.length > 0 ? { stepped: moved } : undefined;
+    };
+    const came = await until(next, what(stepped), { read });
+    if ("value" in came) return came.value;
+    stepped = came.stepped;
+  }
+}
+
+/**
  * Waits, at a client of a daemon, for a chain that daemon starts to pass
  * `kinds`, the stages it runs from its first on in their order, and then for
  * its rest, and gives the chain at rest. The chain's start is a wait of its
@@ -88,21 +135,12 @@ export async function chainPasses(c: Awaited<ReturnType<typeof client>>, id: num
  * item, such as the store of a daemon the case gives no client.
  */
 export async function chainEnds(c: { workItem: (id: number) => { chain?: Chain | null } | undefined }, id: number, state?: Exclude<Chain["state"], "running">, reached: (chain: Chain) => boolean = () => true): Promise<Chain> {
-  const step = (chain: Chain | null | undefined): string => {
-    const last = chain?.stages.at(-1);
-    const at = last === undefined ? "its start" : `stage ${String(chain?.stages.length)}, \`${last.kind}\`, ${last.state}`;
-    return chain == null || chain.state === "running" ? at : `${at}, with the chain ${chain.state}`;
+  const now = (): Chain | null | undefined => c.workItem(id)?.chain;
+  const ended = (): Chain | undefined => {
+    const chain = now();
+    return chain != null && chain.state !== "running" && reached(chain) ? chain : undefined;
   };
-  const ends = (chain: Chain): boolean => chain.state !== "running" && reached(chain);
-  for (;;) {
-    const seen = step(c.workItem(id)?.chain);
-    const next = (): Chain | undefined => {
-      const chain = c.workItem(id)?.chain;
-      return chain != null && (ends(chain) || step(chain) !== seen) ? chain : undefined;
-    };
-    const chain = await until(next, `work item ${String(id)}'s chain: what comes after ${seen}`, { read: () => c.workItem(id)?.chain });
-    if (!ends(chain)) continue;
-    if (state !== undefined && chain.state !== state) throw new Error(`work item ${String(id)}'s chain ended ${chain.state} and not ${state}, after ${step(chain)}: ${chain.says}`);
-    return chain;
-  }
+  const chain = await acrossSteps(ended, { items: () => [{ id, chain: now() ?? null }], what: () => `work item ${String(id)}'s chain: what comes after ${standsAt(now())}`, read: now });
+  if (state !== undefined && chain.state !== state) throw new Error(`work item ${String(id)}'s chain ended ${chain.state} and not ${state}, after ${standsAt(chain)}: ${chain.says}`);
+  return chain;
 }
