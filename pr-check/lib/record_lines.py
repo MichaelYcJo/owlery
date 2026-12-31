@@ -148,10 +148,14 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # `(first, last)`, the opener and the closer of each block that is the
 # record's own, in order; `refusals` `(index, why)` of each opener refused for
 # where it stands, or of the one fence or HTML refused because it never closes;
-# `notices` each fence whose word is an opener's and whose line is no opener; `quotations` `(first, last)`, the fence of each quotation
-# that holds an opener; and `shown` the lines with every quotation and every
-# closed fence of prose blanked, where a reader looks for headings. A block's
-# own lines stay in `shown`: none of them that reads as a field is a heading.
+# `notices` each fence whose word is an opener's and whose line is no opener;
+# `quotations` `(first, last)`, the fence of each quotation that holds an opener;
+# `shown` the lines with every quotation and every closed fence of prose blanked,
+# where a reader looks for headings; `closed` `(first, last)` of each fence
+# blanked so; and `comments` `(first, last)` of each comment that opens at a
+# line's start outside every fence, the last the count of lines where none ends
+# it. A block's own lines stay in `shown`: none of them that reads as a field is a
+# heading.
 RecordLines = collections.namedtuple(
     "RecordLines", "blocks refusals notices quotations shown closed comments"
 )

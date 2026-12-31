@@ -300,8 +300,8 @@ stands, say what was asked.
    Owlery takes the section from your answer's first line that opens
    with `## Run ` to the end of your answer, so no other line opens that
    way before it. The inspection is cut at each line that is `## Run <N>`
-   alone, so quote such a line behind `>`, and in no fence and no comment. Below the verdict's
-   block stands no heading of the second level and no line that opens with
+   alone, so quote such a line behind `>`, and in no fence and no comment.
+   Below the verdict's block stands no heading of the second level and no line that opens with
    `Verdict:`, since either reads as a newer section whose verdict cannot be
    read. Where that heading is not
    your run's, where the reader refuses a line, where a second line of the
