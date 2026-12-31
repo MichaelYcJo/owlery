@@ -41,7 +41,7 @@ flowchart TD
     left -->|"It is open, with no pull request into the main branch"| branch
     left -->|"Its pull request is open"| open
     left -->|"Its pull request was closed without a merge"| shut
-    left -->|"GitHub was asked to merge it, with no answer read that it did"| unknown
+    left -->|"Owlery does not know whether GitHub merged it, or still will"| unknown
     left -->|"It is merged, and its tag is not read yet"| merged
     unknown --> look
     look -->|"The pull request is merged"| tag
