@@ -209,6 +209,9 @@ describe("a rename of a work item's branch while Owlery works in its worktree (#
     expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
     c.send(rename(3, workItem.id, "Named last", false) as Parameters<Client["send"]>[0]);
     c.send({ type: "removeRepository", requestId: 4, id: workItem.repoId, workItems: [workItem.id], running: NONE_RUNNING });
+    // A wait that measures time on purpose: an act that ran beside the commit is answered within it.
+    await pause(500, "an act beside the commit");
+    expect(c.messages.filter((m) => "requestId" in m && [2, 3, 4].includes(m.requestId as number))).toEqual([]);
     release();
     await c.message("done", (m) => m.requestId === 4);
     expect(c.messages.flatMap((m) => (m.type === "done" && [2, 3, 4].includes(m.requestId) ? [m.requestId] : []))).toEqual([2, 3, 4]);
