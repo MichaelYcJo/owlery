@@ -130,7 +130,7 @@ describe("the run of a ready worktree's setup, under a pseudo-terminal", () => {
     children.push(await numberIn(out, "job.pid"), await numberIn(out, "child.pid"));
     expect(await run).toMatchObject({ state: "failed", failure: boundSays(3_000) });
     expect(stands(shell)).toBe(false);
-    expect(said.mock.calls.flat()).toContain(`the processes a ready worktree's setup had started were not read, so Owlery ends its shell, process ${String(shell)}, and what stands in the shell's own group alone: spawn EPERM`);
+    expect(said.mock.calls.flat()).toContain(`\`/bin/ps\` did not list what a ready worktree's setup had started, so Owlery ends its shell, process ${String(shell)}, with the shell's own group alone, and the rest can still run: spawn EPERM`);
   });
 
   it("is ended by the daemon's close where a repository keeps a worktree ready whose setup runs, and the close settles once its command has ended and its turn's line is written", async () => {

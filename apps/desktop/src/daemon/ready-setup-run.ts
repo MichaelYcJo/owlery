@@ -12,7 +12,7 @@
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { watchMemory } from "./heavy-runs";
 import { withoutPaneVariables } from "./hooks";
-import { runPs } from "./process-list";
+import { runPs, wholeList } from "./process-list";
 import { TerminalSession } from "./pty";
 import type { TurnGiver } from "./turn-socket";
 import { portsEnv } from "./worktree-ports";
@@ -94,9 +94,10 @@ export function groupsOf(listed: string, pid: number): number[] {
 
 /** Ends with SIGKILL each group `groupsOf` names for the shell `pid`, the shell's own first, so it starts no job after the read. A group already gone is passed over. Where the processes were not read, the shell's own group alone is ended, and the log says so. */
 async function endGroups(pid: number): Promise<void> {
-  const { error, printed } = await runPs(["-axo", "pid=,ppid=,pgid="]);
-  if (error !== null) console.error(`the processes a ready worktree's setup had started were not read, so Owlery ends its shell, process ${String(pid)}, and what stands in the shell's own group alone: ${error.message}`);
-  for (const group of groupsOf(error === null ? printed : "", pid)) {
+  const run = await runPs(["-axo", "pid=,ppid=,pgid="]);
+  const listed = wholeList(run);
+  if (listed === null) console.error(`\`/bin/ps\` did not list what a ready worktree's setup had started, so Owlery ends its shell, process ${String(pid)}, with the shell's own group alone, and the rest can still run: ${run.error?.message ?? "the list was not whole"}`);
+  for (const group of groupsOf(listed ?? "", pid)) {
     try {
       // The negative id names the group.
       process.kill(-group, "SIGKILL");

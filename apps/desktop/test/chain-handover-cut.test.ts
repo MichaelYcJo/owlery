@@ -468,7 +468,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const c = await restart(stood, handed());
     const chain = await c.chain(id, "rested");
     expect([groupRuns(working.pid ?? 0), kinds(chain), chain.atEnd]).toEqual([true, ["frame", "build", "build", "gate", "inspection"], true]);
-    expect(said.mock.calls.flat()).toContain(`process ${String(working.pid)} of a stage that the daemon's end cut was not read, so Owlery ended nothing of that stage, and it can still run: spawn EPERM`);
+    expect(said.mock.calls.flat()).toContain(`\`/bin/ps\` did not read process ${String(working.pid)} of a stage that the daemon's end cut, so Owlery ended nothing of that stage, and it can still run: spawn EPERM`);
   });
 
   it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {

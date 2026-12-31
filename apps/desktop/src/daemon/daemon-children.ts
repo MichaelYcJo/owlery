@@ -6,7 +6,7 @@
 // a worktree or makes one is left to end by itself, since one cut in the
 // middle leaves a folder that no git command removes. A making counts
 // whole, since nothing here tells one that takes back what it wrote.
-import { runPs } from "./process-list";
+import { runPs, wholeList } from "./process-list";
 import { commandAt } from "./submodule-pointers";
 
 /** How long, in milliseconds, `/bin/ps` may take to give the list. */
@@ -24,11 +24,11 @@ export interface DaemonChild {
   deletes: boolean;
 }
 
-/** What one run of `/bin/ps` printed, whose first column is the id, and its own id, or null where it gave no whole list. A list of every process holds the run's own, so one without it says nothing of what runs. */
-async function ps(columns: string, limitMs: number): Promise<{ own: number; lines: string[] } | null> {
-  const { own, printed, error } = await runPs(["-axww", "-o", columns], { limitMs });
-  const lines = printed.split("\n");
-  return error === null && own !== undefined && lines.some((line) => Number.parseInt(line, 10) === own) ? { own, lines } : null;
+/** What one run of `/bin/ps` printed and its own id, or null where it gave no whole list in the time. */
+async function ps(columns: string, limitMs: number): Promise<{ own: number | undefined; lines: string[] } | null> {
+  const run = await runPs(["-axww", "-o", columns], { limitMs });
+  const listed = wholeList(run);
+  return listed === null ? null : { own: run.own, lines: listed.split("\n") };
 }
 
 /** The shells a `git` that is a script runs in, by the names the system keeps. */

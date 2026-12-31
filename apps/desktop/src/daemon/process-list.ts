@@ -28,6 +28,11 @@ export interface PsRun {
   error: PsFailure | null;
 }
 
+/** What a run that lists every process, the id first on each line, printed, or null where that is no whole list. A whole list holds the line of the run's own process, so an empty one is none. */
+export function wholeList({ own, printed, error }: PsRun): string | null {
+  return error === null && own !== undefined && printed.split("\n").some((line) => Number.parseInt(line, 10) === own) ? printed : null;
+}
+
 /** Runs `/bin/ps` with `args`, in this process's environment where none is given. It never rejects, and it settles at the limit also where the system does not end the program. */
 export function runPs(args: readonly string[], { limitMs = PS_LIMIT_MS, env }: { limitMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<PsRun> {
   return new Promise((resolve) => {

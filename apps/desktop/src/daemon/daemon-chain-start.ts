@@ -750,7 +750,7 @@ export class ChainStartSubject {
     const { error, printed } = await runPs(["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } });
     // ps exits with 1 and prints nothing for a process that does not run; any other end is a start it could not read.
     const none = error?.code === 1 && printed.trim() === "";
-    if (error !== null && !none) console.error(`process ${String(pid)} of a stage that the daemon's end cut was not read, so Owlery ended nothing of that stage, and it can still run: ${error.message}`);
+    if (!none && printed.trim() === "") console.error(`\`/bin/ps\` did not read process ${String(pid)} of a stage that the daemon's end cut, so Owlery ended nothing of that stage, and it can still run: ${error?.message ?? "it printed nothing"}`);
     if (!cutStageRuns(none ? null : printed, startedAt)) return false;
     const signal = (name: NodeJS.Signals): void => {
       try {
