@@ -58,13 +58,14 @@ describe("the pass on a failure of a check", () => {
       `- The check: \`broad gate\`, which failed alone on \`${HEAD}\`, its command exiting with code 1`,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "The check's command exited by itself with that code, with the machine not over its load or in a run alone, so the failure is the tree's at that commit. What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.",
+      "The check's command exited by itself with that code, with the machine not over its load or in a run alone, so neither the load nor a stop is why. It ran in the work item's worktree, on that commit and with the files there that git ignores, such as an installed package or a build's output. No commit holds such a file and no diff shows it, so where nothing in the tree explains the failure, read whether one of them does before you change the tree. What the run printed and the notes it left follow this prompt. Neither stands in any commit, and either can hold a secret of the person's environment: write no more of them into a file you commit than a case's name.",
     ]);
     expect(lines[8]).toBe(
       `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     );
     expect(lines.slice(9, 16)).toEqual(["", `${F}aicd`, "verdict: <`fixed <commit>` or `rejected`>", "case: <a failing case, as the run printed it>", "answer: <what the pass did, or why it made no change, on one line>", F, ""]);
     expect(lines[16]).toContain("Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person");
+    expect(lines[16]).toContain("why no change of the work answers the failure, such as a case that fails at the base too, or a file git ignores that is the cause and that no commit can mend, which the line then names: the check then runs again");
     expect(lines[16]).toContain("Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.");
     expect(lines.slice(17, 20)).toEqual(["", "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.", ""]);
     expect(lines.slice(20)).toEqual([addedSentencesLine(null), "", `Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`, "- `Check inputs` of `agentory/config.json` names the input of no heavy command.", "", "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.", "", "`agentory/config.json` names no command under `Fast checks`.", ""]);
@@ -83,6 +84,9 @@ describe("the pass on a failure of a check", () => {
     );
     expect(shown).toContain(`\nThese paths held a change no commit holds before this stage began. An earlier stage may have left them, and so may the person, and no party has read them. Read each. Keep the change where it belongs to this stage's work, and undo it where it is plainly an earlier stage's draft you do not keep. Leave any other as it stands: undo no change and delete no file you cannot tell is an earlier stage's, and name each you left in your final message. Owlery commits no record of this stage while one outside the work item's directory is left, and the chain then stops on it for the person.\n- \`src/greet.ts\`\n\n${addedSentencesLine(null)}\n\nHeavy runs since`);
     expect(failurePrompt(given).shown).not.toMatch(/last pass stopped|wrote it back/u);
+    // What Owlery's reads of the files git ignores came to stands where the prompt says that one of them can be why.
+    const ignored = "While a stage whose session may write ran, files git ignores changed: in `node_modules/`, `node_modules/dep/index.js` changed.";
+    expect(failurePrompt({ ...given, ran: { ...given.ran, ignored } }).shown).toContain(` read whether one of them does before you change the tree. ${ignored} What the run printed and the notes it left follow this prompt.`);
   });
 
   it("takes a `fixed` close whose cases what the run printed or its notes hold as written, in the answer's order with its answer, and a `rejected` close with its answer (S6 of #147)", () => {
@@ -117,6 +121,7 @@ describe("the pass on a failure of a check", () => {
     const kept = { ...failure, output: "FAIL greets", cut: true, notes: null };
     expect(keptRunOf(kept, failure)).toEqual({ output: "FAIL greets", cut: true, notes: null });
     expect(keptRunOf({ ...kept, notes: "The gate failed." }, failure)).toEqual({ output: "FAIL greets", cut: true, notes: "The gate failed." });
+    expect(keptRunOf({ ...kept, ignored: "None changed." }, failure)?.ignored).toBe("None changed.");
     for (const other of [{ number: 1 }, { check: "lint" }, { head: "b".repeat(40) }, { output: undefined }, { output: 3 }, { cut: "no" }, { notes: undefined }, { notes: 4 }]) expect(keptRunOf({ ...kept, ...other }, failure), JSON.stringify(other)).toBeNull();
     for (const none of [undefined, null, "kept", 2]) expect(keptRunOf(none, failure), String(none)).toBeNull();
   });

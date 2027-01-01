@@ -20,6 +20,7 @@ import type { BudgetsSubject } from "./daemon-budgets";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
 import type { HeavyReads } from "./heavy-reads";
+import type { IgnoredReads } from "./ignored-reads";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -51,6 +52,7 @@ import type { ArchiveSubject } from "./daemon-archive";
 import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseRemovals } from "./release-removal";
 import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
@@ -173,6 +175,8 @@ export interface DaemonParts {
   creation: CreationSubject;
   /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
   releases: ReleasesSubject;
+  /** Which release writes are under way and which repositories are being removed, which exclude each other. */
+  releaseRemovals: ReleaseRemovals;
   /** The follow of each open release's milestone: when the daemon reads its issues through the person's `gh` while a client is connected, and what it holds of what it read. */
   releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
@@ -212,6 +216,8 @@ export interface DaemonParts {
   openPullRequest: OpenPullRequestSubject;
   /** The chain's stage: one stage of a chain as a headless session of its role, the commit of its records, and where they are written. */
   chainStage: ChainStageSubject;
+  /** The reads of the files git ignores around each stage whose session may write (`ignored-reads.ts`), which the record of a check names. */
+  ignored: IgnoredReads;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
   /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */

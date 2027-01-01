@@ -134,6 +134,8 @@ async function main(): Promise<void> {
     // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
     // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
+    // The files git ignores in a worktree are read in a thread of their own, so no window waits on it.
+    ...(beside === undefined ? {} : { ignoredFilesScript: join(beside, "ignored-files.js") }),
     // Each repository's draft releases, and the runs at its tags, are read through the person's `gh` while a window is connected, for the inbox's group of them.
     draftReleases: true,
     // Each repository's kept records of the suite's failed runs are read while a window is connected, for the inbox's group of the cases that fail on this machine.

@@ -73,8 +73,27 @@ describe("the section of the path", () => {
 
   it("names the default at a question nobody answered, cut as an answer is, wherever its node stands, and none at one that was answered", () => {
     const unanswered = question("Keep it?", null, "Keep it");
-    expect(drawn(path([unanswered, question("Ship it?", "Yes", "No")], { unplaced: [unanswered] }))).toEqual(['s1{{"Keep it? (no answer, default “Keep it”)"}}', 's1 --> s2{{"Ship it? (Yes)"}}', 's2 ~~~ s3[["Order unknown: 1 step<br>· Keep it? (no answer, default “Keep it”)"]]']);
+    expect(drawn(path([unanswered, question("Ship it?", "Yes", "No")], { unplaced: [unanswered] }))).toEqual(['s1{{"Keep it? (no answer, default “Keep it”)"}}', 's1 --> s2{{"Ship it? (Yes)"}}', 's2 ~~~ s3[["Order unknown: 1 step, 1 question with no answer<br>· Keep it? (no answer, default “Keep it”)"]]']);
     expect(drawn(path([question("Why?", null, "because ".repeat(40))]))).toEqual([`s1{{"Why? (no answer, default “${"because ".repeat(5).trim()}…”)"}}`]);
+  });
+
+  it("counts in the note of each group the runs that failed, and the questions nobody answered as ones with no answer, and never as open, which a reader takes for work that waits", () => {
+    const [unanswered, failed] = [question("Keep it?", null), testsStep({ outcome: "failed" })];
+    expect(drawn(path([phase(3)], { earlier: [phase(1), unanswered, failed], unplaced: [unanswered, unanswered] }))).toEqual([
+      's1[["Earlier part: merged, 1 question with no answer, 1 run failed<br>· Phase 1<br>· Keep it? (no answer)<br>· Tests: failed"]]',
+      's1 --> s2["Phase 3"]',
+      's2 ~~~ s3[["Order unknown: 2 steps, 2 questions with no answer<br>· Keep it? (no answer)<br>· Keep it? (no answer)"]]',
+    ]);
+    const ended = Array.from({ length: 7 }, (_, at) => [phase(at + 9), review(at + 1), inspection("withheld")]).flat();
+    const older = [plan(15), unanswered, ...Array.from({ length: 8 }, (_, at) => phase(at + 1)), inspection("withheld"), failed, unanswered];
+    // Past 60 steps, in the short form: a group of phases, one that takes its words from its last step, and the oldest steps.
+    expect(drawn(path([...older, ...Array.from({ length: 50 }, (_, at) => review(at + 1))])).slice(1, 4)).toEqual(['s1 --> s2[["Phases 1–8: 1 question with no answer"]]', 's2 --> s3(["Inspection: withheld"])', 's3 --> s4[["Reviews 1–44: 44 problems, 1 question with no answer, 1 run failed"]]']);
+    expect(drawn(path([...older, { kind: "plan-changed", record, round: 1 }, ...Array.from({ length: 50 }, (_, at) => review(at + 1))]))[3]).toBe('s3 --> s4[["Keep it?: 1 question with no answer, 1 run failed"]]');
+    expect(drawn(path([...older, ...ended], { earlier: Array.from({ length: 40 }, (_, at) => phase(at + 1)) })).find((line) => line.includes("Earlier steps"))).toMatch(/Earlier steps: [0-9]+ steps, 2 questions with no answer, 1 run failed"/u);
+  });
+
+  it("draws a run whose record names ignored files that changed, or stages nobody checked them around, as the window's short words have it: passed", () => {
+    expect(drawn(path([testsStep({ ignoredChanged: true, ignoredUnread: true })]))).toEqual(['s1["Tests: passed"]']);
   });
 
   it("gives the steps of no known order no line, and says no last inspection where the order of one is not known", () => {

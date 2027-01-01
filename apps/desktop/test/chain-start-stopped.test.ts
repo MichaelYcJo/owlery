@@ -21,8 +21,9 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { routingText } from "../src/daemon/chain/routing";
 import { withBatchQuestion, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
-import { builds, planOf, clean, judges, roles } from "./chain-roles";
+import { REVIEW_ALONE, builds, planOf, clean, judges, roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { heldWork } from "./held-work";
 import { branchOf, git, writeStore } from "./repositories";
@@ -38,8 +39,8 @@ describe("a work item's chain", () => {
   describe("a stage that fails or is stopped", () => {
     /** The work item `Stopped here`, built once for the group. */
     const stoppedWork = world(() => stageWorld("built", ["Stopped here"]));
-    /** The work items `Stopped here` and `Goes on`, built once for the group. */
-    const besideWork = world(() => stageWorld("built", ["Stopped here", "Goes on"]));
+    /** The work items `Stopped here` and `Goes on` under the review alone, so a chain that goes on ends with its rounds, built once for the group. */
+    const besideWork = world(() => stageWorld("built", ["Stopped here", "Goes on"], { route: REVIEW_ALONE }));
     /** Two work items whose chains run side by side: the first one's round 1 goes as `first` has it, and the second one's chain is the plain one. */
     const beside = async (options: Parameters<typeof standing>[2]) => {
       const stood = await standing(cleanups, ["Stopped here", "Goes on"], { ...options, world: besideWork });
@@ -54,7 +55,7 @@ describe("a work item's chain", () => {
       expect(status(worktree)).toEqual([]);
     };
 
-    it("stops its one chain where a round's session fails: the chain says that round 1 failed and why, no record is written, the other work item's chain is cleared, and a later start runs round 1 again", async () => {
+    it("stops its one chain where a round's session fails: the chain says that round 1 failed and why, no record is written, the other work item's chain runs to its end, and a later start runs round 1 again", async () => {
       let failing = true;
       const inner = roles();
       const failed = fakeAdapter({ fail: "result" });
@@ -64,12 +65,12 @@ describe("a work item's chain", () => {
       const stopped = await c.chain(a.id, "stopped");
       expect(stopped).toEqual({ state: "stopped", says: "Review round 1 failed: the fake adapter was told to fail.", since: NOW, stages: [{ kind: "round", round: 1, state: "failed", failure: "the fake adapter was told to fail", startedAt: NOW, endedAt: NOW, headlessId: stopped.stages[0]?.headlessId, refusals: 0, gate: null }] });
       noRecord(a.worktree, "stopped-here");
-      expect((await c.chain(b.id, "rested")).stages.map(({ state }) => state)).toEqual(["finished", "finished", "finished", "finished", "finished", "finished"]);
+      expect((await c.chain(b.id, "rested")).stages.map(({ state }) => state)).toEqual(["finished", "finished", "finished"]);
       failing = false;
       expect(await c.startChain(a.id)).toBe("done");
       const again = await c.chain(a.id, "rested");
       // The stages of the first start stay, and the chain went on from the records: round 1 again.
-      expect(again.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "failed"], ["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"], ["gate", 2, "finished"], ["inspection", 2, "finished"], ["pull-request", 2, "finished"]]);
+      expect(again.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "failed"], ["round", 1, "finished"], ["fix-pass", 1, "finished"], ["round", 2, "finished"]]);
     });
 
     it("stops its one chain where a client stops a round's session: the chain names the round and what stopped it, no record is written, and the other work item's chain runs to its end", async () => {
@@ -123,8 +124,8 @@ describe("a work item's chain", () => {
   });
 
   describe("a start that is refused", () => {
-    /** The work item `Alone`, built once for the group. */
-    const aloneWork = world(() => stageWorld("built", ["Alone"]));
+    /** The work item `Alone` under the review alone, so a chain whose start is taken ends with its rounds, built once for the group. */
+    const aloneWork = world(() => stageWorld("built", ["Alone"], { route: REVIEW_ALONE }));
     /** The work item `Rootless`, in a repository with no records root, built once for the group. */
     const rootlessWork = world(() => stageWorld("built", ["Rootless"], { root: false }));
     /** The work items `Framed first` and `Still framing`, built once for the group. */
@@ -169,8 +170,6 @@ describe("a work item's chain", () => {
       await refusedWith(stood, a.id, "The worktree holds a change no commit holds, at feature.txt. A round reads a committed tree: commit the change or remove it first.", stands(a.worktree));
       git(a.worktree, "checkout", "--quiet", "--", "feature.txt");
       // Inside the work item's directory a file no commit holds refuses nothing.
-      write(a.worktree, "agentory/threads/1795388700-alone/routing.md", routingText("1795388700-alone", branchOf(a), TODAY));
-      commitAll(a.worktree, "chore: declare the routing by hand");
       write(a.worktree, "agentory/threads/1795388700-alone/notes.md", "notes\n");
       expect(await stood.c.startChain(a.id)).toBe("done");
       await stood.c.chain(a.id, "rested");
@@ -214,8 +213,6 @@ describe("a work item's chain", () => {
       const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles() });
       const b = stood.workItems[0]!;
       const directory = "agentory/threads/1795388700-alone";
-      write(b.worktree, `${directory}/routing.md`, routingText("1795388700-alone", branchOf(b), TODAY));
-      commitAll(b.worktree, "chore: declare the routing by hand");
       // A record that stands and cannot be read refuses the start with the reader's own reason.
       symlinkSync(join(b.worktree, "feature.txt"), join(b.worktree, directory, "decisions.md"));
       await refusedWith(stood, b.id, /decisions\.md is a link, and Owlery reads it only as a file of its own/u, stands(b.worktree));
@@ -254,10 +251,7 @@ describe("a work item's chain", () => {
       expect(await c.startChain(a.id)).toBe("done");
       // Each holds its batch and the batch holds no open question, so neither waits for the other, and each runs its round.
       for (const item of [a, b]) {
-        const ended = await c.until(() => {
-          const chain = c.workItem(item.id)?.chain;
-          return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
-        });
+        const ended = await chainEnds(c, item.id);
         expect(ended.stages.map(({ kind, round }) => [kind, round]), item.title).toContainEqual(["round", 1]);
       }
     });
@@ -282,7 +276,8 @@ describe("a work item's chain", () => {
       return { ...stood, c, names };
     };
     const NONE = withNoBatch("", "The person chose the route in the form, and the route runs no design stage.");
-    const plain = (name: string, branch: string): string => routingText(name, branch, TODAY);
+    /** The routing of the review alone, so a chain it holds ends with its rounds. */
+    const plain = (name: string, branch: string): string => routingText(name, branch, TODAY, null, REVIEW_ALONE);
 
     it("refuses a work item that holds its batch while another of its request holds none yet, with the third sentence, and runs the other's judgment of its route meanwhile, whose commit writes its route question, as it does while the first holds an open question of its batch (scenario 14), and after it the question of the model the judgment recommends from the stages' models the daemon gave it (#129, scenario 12)", async () => {
       let asked = "";
@@ -391,10 +386,7 @@ describe("a work item's chain", () => {
     const BEFORE_BUILD = "\n```aicd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
     /** The chain of a work item once it no longer runs. */
     const endedOf = (c: Awaited<ReturnType<typeof client>>, id: number) =>
-      c.until(() => {
-        const chain = c.workItem(id)?.chain;
-        return chain !== null && chain !== undefined && chain.state !== "running" ? chain : undefined;
-      });
+      chainEnds(c, id);
 
     it("writes before its round the batch of a work item of a request whose records owe no step that writes one, in a commit of its record alone, and rests with the hold's sentence while the other work item holds no batch, which then refuses each start of it; the other's start is not refused for it, and once the other holds its batch with no open question, the first starts with no word and runs round 1 (scenario 14; #55, Scope item 4)", async () => {
       const stood = await handedOver(roles(), [
@@ -423,8 +415,6 @@ describe("a work item's chain", () => {
     it("writes before its round the batch of a work item that holds none and owes a round where its request holds no other work item, and runs round 1, since nothing of the request waits on it", async () => {
       const stood = await standing(cleanups, ["Alone"], { world: aloneWork, roleAdapter: roles() });
       const a = stood.workItems[0]!;
-      write(a.worktree, "agentory/threads/1795388700-alone/routing.md", plain("1795388700-alone", branchOf(a)));
-      commitAll(a.worktree, "chore: declare the routing by hand");
       await stood.d.close();
       writeStore(stood.runDir, stood.made.repo, stood.workItems.map(({ id, title, createdAt, worktree, baseCommit, baseBranch, branch }) => ({ id, title, createdAt, worktree, baseCommit, baseBranch, branch, ownsBranch: true, request: 1 })));
       const c = await client(await stood.start(), cleanups);

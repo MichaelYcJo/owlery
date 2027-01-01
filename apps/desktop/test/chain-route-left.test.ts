@@ -186,14 +186,14 @@ describe("a judgment of the route left in the worktree, while another act holds 
     refuseOnce(worktree, ROUTE_SUBJECT);
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "stopped")).says).toContain("error: the signer refuses");
-    // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of the issue's record, the last before the commit asks for the turn.
-    const reading = heldGit(cleanups, made.base, 'case "$*" in "show "*issue.md) true ;; *) false ;; esac');
+    // The chain's start takes the turn itself, so the person's push takes it once the chain runs: the chain waits meanwhile at its read of where the worktree's git directory stands, which holds the judgment left there, the last it asks git for before the commit asks for the turn.
+    const reading = heldGit(cleanups, made.base, '[ "$*" = "rev-parse --path-format=absolute --git-dir" ]');
     const [arrived, released] = [join(made.base, "push-arrived"), join(made.base, "push-released")];
     standIn(join(git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "hooks").trim(), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
     cleanups.push(() => writeFileSync(released, ""));
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
-    await until(() => reading.waiting() || undefined, "the chain's read of the issue's record");
+    await until(() => reading.waiting() || undefined, "the chain's read of the judgment left in the worktree");
     c.send({ type: "pushWorkItem", requestId: 90, workItemId: id });
     await until(() => existsSync(arrived) || undefined, "the push that holds the worktree's turn");
     reading.release();

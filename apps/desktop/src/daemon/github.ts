@@ -145,6 +145,8 @@ export interface GitHubCli {
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
+  /** What the writes of a release's close and opening have asked right before their process starts (`release-removal.ts`), by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
+  starts?: () => void;
 }
 
 /** How a process ended: its code, the signal that ended it, why it did not start, what it printed on each stream, and whether its time limit ended it. */
@@ -162,7 +164,9 @@ export interface Ended {
  * ends its process group where it passes `limitMs` or `ended` fires: SIGTERM
  * first, and SIGKILL `GATE_KILL_AFTER_MS` later. A command whose turn comes
  * after `ended` fired is not started, and its end says so in `error`. It
- * never rejects. The calls of `gh issue` run through it too (`issues.ts`, `issue-opening.ts`), and
+ * rejects only where `starts` throws, which it asks with nothing awaited
+ * between that and the process's start, so what the caller decides by cannot
+ * change in between. The calls of `gh issue` run through it too (`issues.ts`, `issue-opening.ts`), and
  * so do the calls of the dialog of a repository's shared workflows and of a
  * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
  * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
@@ -177,7 +181,7 @@ export interface Ended {
  * its own, and is given what a git there is. Where the configuration cannot be
  * read it is given as a command that failed with git's words.
  */
-export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
+export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; starts?: () => void; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
   const began = Date.now();
   let env: NodeJS.ProcessEnv = options.env;
   if (options.ended?.aborted !== true) {
@@ -191,6 +195,7 @@ export async function runProcess(command: string, args: readonly string[], optio
       if (error.by === null) return { ...unread, code: error.code, err: said };
     }
   }
+  if (options.ended?.aborted !== true) options.starts?.();
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
@@ -399,8 +404,8 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
  * hooks, `cli.ended` ending it as it ends a call of `gh`. It writes no
  * upstream and no local branch. It throws as `pushBranch` states.
  */
-export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, commit: string, as: string): Promise<void> {
-  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { hooks: "kept", cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended" | "starts">, remote: string, commit: string, as: string): Promise<void> {
+  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { hooks: "kept", cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended, starts: cli.starts });
   const why = whyFailed(`git push to ${remote}`, ended, cli.limitMs);
   if (why !== null) {
     const said = gfmLines(ended.err).filter((line) => !/^To /u.test(line.trim()));
@@ -452,7 +457,7 @@ export async function writeUpstream(run: Pick<GitHubCli, "cwd" | "env" | "limitM
 /** Runs `gh <group> <call>` with the arguments, and with `input` on its standard input where one is given, and gives what it printed, its end where `keepEnd` is true (`runProcess`). It throws, with the second half of a sentence, where the call did not end well. */
 export async function ghCall(cli: GitHubCli, group: "pr" | "repo" | "api" | "run", call: string, args: readonly string[], keepEnd = false, input?: string): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, keepEnd, ...(input === undefined ? {} : { input }) });
+  const ended = await runProcess(command, [...first, group, call, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, starts: cli.starts, keepEnd, ...(input === undefined ? {} : { input }) });
   const why = whyFailed(`gh ${group} ${call}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
   return ended.out;

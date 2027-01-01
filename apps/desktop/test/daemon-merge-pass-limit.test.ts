@@ -23,6 +23,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { BASE, TIP } from "./bring-up-world";
 import type { CrafterWork } from "./chain-roles";
 import type { client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { type ConflictingWork, MEETING, RESETS, conflictingWork, handedCleared, machine, mergeUnderWay, mergesPrompt, nearLimit, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
@@ -45,17 +46,9 @@ type Client = Awaited<ReturnType<typeof client>>;
 /** Whether a chain rests on the usage limit. */
 const waited = (chain: Chain | null | undefined): boolean => chain?.state === "rested" && chain.waits === "usage";
 /** The chain once it rests on the usage limit with `stages` stages. */
-const restsOnLimit = (c: Client, id: number, stages = 0): Promise<Chain> =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain && waited(chain) && chain.stages.length === stages ? chain : undefined;
-  });
+const restsOnLimit = (c: Client, id: number, stages = 0): Promise<Chain> => chainEnds(c, id, "rested", (chain) => waited(chain) && chain.stages.length === stages);
 /** The chain once it rests at the end of its route with `stages` stages. */
-const restsAtEnd = (c: Client, id: number, stages = 0): Promise<Chain> =>
-  c.until(() => {
-    const chain = c.workItem(id)?.chain;
-    return chain?.state === "rested" && chain.atEnd === true && chain.stages.length === stages ? chain : undefined;
-  });
+const restsAtEnd = (c: Client, id: number, stages = 0): Promise<Chain> => chainEnds(c, id, "rested", (chain) => chain.atEnd === true && chain.stages.length === stages);
 /** Asks the watch for a read, and waits until the pull request carries `held`. */
 const reads = async (c: Client, id: number, requestId: number, held: string): Promise<void> => {
   c.send({ type: "readLists", requestId });
@@ -69,6 +62,50 @@ const runs = (c: Client, id: number): number => {
 /** The kinds of the stages that a merge handed over and made runs to its end. */
 const MADE = ["fix-pass finished", "round finished", "gate finished", "inspection finished", "pull-request finished"];
 const staged = (chain: Chain): string[] => chain.stages.map(({ kind, state }) => `${kind} ${state}`);
+
+/** Whether the prompt of a merge's pass names the file an ended pass left, as one left before the merge. */
+const namesLeft = (prompt: string): boolean => mergesPrompt(prompt) && prompt.includes(`stops on it for the person.\n- \`${MEETING}\`\n`);
+
+/**
+ * The conflicting work item with a crafter whose first `limits` passes on the
+ * merge each leave a draft of `MEETING` and are ended by the limit, two hours
+ * before it resets, and whose next pass makes the merge; where `round` says,
+ * the limit ends each round too. `ends` waits for the chain to rest on the limit
+ * that ended the pass numbered `ended`, compares what stands during the rest,
+ * lets the reset pass, and has the watch read once the chain has started again
+ * and rests at the end of its route.
+ */
+async function limited(limits: number, round = false) {
+  let clock = NOW;
+  let left = limits;
+  const w = await conflicting(
+    (cwd, prompt) => {
+      if (!mergesPrompt(prompt)) return undefined;
+      if (left === 0) return resolves(cwd);
+      writeFileSync(join(cwd, MEETING), "A draft.\n");
+      return undefined;
+    },
+    {
+      daemon: { machine, now: () => clock },
+      fake: {
+        limitEnd: (prompt, role) =>
+          (mergesPrompt(prompt) && left-- > 0) || (round && role?.role === "proofer") ? { status: "reached", used: 1, resetsAt: clock + 2 * 3_600_000, window: "five_hour" } : null,
+      },
+    },
+  );
+  const ends = async (c: Client, ended: number): Promise<void> => {
+    const rested = await restsOnLimit(c, w.a.id, ended);
+    expect([staged(rested), rested.resumesAt]).toEqual([Array<string>(ended).fill("fix-pass failed"), clock + 2 * 3_600_000]);
+    await reads(c, w.a.id, ended * 10, WAITS);
+    expect([w.crafted.length, mergeUnderWay(w.a.worktree), head(w.a.worktree), status(w.a.worktree)]).toEqual([ended, false, w.at, [`?? ${MEETING}`]]);
+    // The clock passes the reset, and a change of the share has the daemon read the hold again before its timer would.
+    clock += 3 * 3_600_000;
+    expect(await c.asked({ type: "setCaps", requestId: ended * 10 + 1, usageHold: 90 - ended })).toMatchObject({ type: "done" });
+    await restsAtEnd(c, w.a.id, ended);
+    c.send({ type: "readLists", requestId: ended * 10 + 2 });
+  };
+  return { w, ends };
+}
 
 describe("a merge of the base whose pass a usage limit held or ended (#1738)", () => {
   it("goes back to the crafter with no act of the person at the first read after the hold goes, at the same head and commit, also where the watch made no read during the rest, and runs to the pushed merge (A2, A3)", async () => {
@@ -106,35 +143,23 @@ describe("a merge of the base whose pass a usage limit held or ended (#1738)", (
     expect(staged(await restsAtEnd(c, w.a.id, MADE.length))).toEqual(MADE);
   });
 
-  it("goes back at the reset after each limit that ended the pass, with the file the ended pass left named to the next, and is made with that file committed (A1, A2, A8, A9)", async () => {
-    let clock = NOW;
-    let limits = 2;
-    const w = await conflicting(
-      (cwd, prompt) => {
-        if (!mergesPrompt(prompt)) return undefined;
-        if (limits > 0) {
-          writeFileSync(join(cwd, MEETING), "A draft.\n");
-          return undefined;
-        }
-        return resolves(cwd);
-      },
-      { daemon: { machine, now: () => clock }, fake: { limitEnd: (prompt) => (mergesPrompt(prompt) && limits-- > 0 ? { status: "reached", used: 1, resetsAt: clock + 2 * 3_600_000, window: "five_hour" } : null) } },
-    );
+  it("goes back at the reset after the limit that ended the pass, with the file the ended pass left named to the next, and is made and pushed with that file committed (A1, A2, A8)", async () => {
+    const { w, ends } = await limited(1);
     const c = await w.start();
-    for (const ended of [1, 2]) {
-      const rested = await restsOnLimit(c, w.a.id, ended);
-      expect([staged(rested), rested.resumesAt]).toEqual([Array<string>(ended).fill("fix-pass failed"), clock + 2 * 3_600_000]);
-      await reads(c, w.a.id, ended * 10, WAITS);
-      expect([w.crafted.length, mergeUnderWay(w.a.worktree), head(w.a.worktree), status(w.a.worktree)]).toEqual([ended, false, w.at, [`?? ${MEETING}`]]);
-      // The clock passes the reset, and a change of the share has the daemon read the hold again before its timer would.
-      clock += 3 * 3_600_000;
-      expect(await c.asked({ type: "setCaps", requestId: ended * 10 + 1, usageHold: 90 - ended })).toMatchObject({ type: "done" });
-      await restsAtEnd(c, w.a.id, ended);
-      c.send({ type: "readLists", requestId: ended * 10 + 2 });
-    }
-    expect(staged(await restsAtEnd(c, w.a.id, 2 + MADE.length))).toEqual(["fix-pass failed", "fix-pass failed", ...MADE]);
-    expect(w.crafted.map((prompt) => [mergesPrompt(prompt), prompt.includes(`stops on it for the person.\n- \`${MEETING}\`\n`)])).toEqual([[true, false], [true, true], [true, true]]);
+    await ends(c, 1);
+    expect(staged(await restsAtEnd(c, w.a.id, 1 + MADE.length))).toEqual(["fix-pass failed", ...MADE]);
+    expect(w.crafted.map(namesLeft)).toEqual([false, true]);
     expect([git(w.a.worktree, "show", `HEAD:${MEETING}`), status(w.a.worktree), w.pushed()]).toEqual(["Both greetings stand.\n", [], head(w.a.worktree)]);
+  });
+
+  it("goes back at the reset after a second limit too, with the file still named, and is made with that file committed (A1, A2, A8, A9)", async () => {
+    // The round after the pass that makes the merge reaches the limit itself, so the chain rests there, short of the stages the case above runs to their end.
+    const { w, ends } = await limited(2, true);
+    const c = await w.start();
+    for (const ended of [1, 2]) await ends(c, ended);
+    expect(staged(await restsOnLimit(c, w.a.id, 4))).toEqual(["fix-pass failed", "fix-pass failed", "fix-pass finished", "round failed"]);
+    expect(w.crafted.map(namesLeft)).toEqual([false, true, true]);
+    expect([git(w.a.worktree, "show", `HEAD:${MEETING}`), status(w.a.worktree)]).toEqual(["Both greetings stand.\n", []]);
   });
 
   it("stops the chain where the limit that ended the pass names no reset time, and at the next read at the same head and commit starts nothing and carries the conflict's sentence (A7)", async () => {

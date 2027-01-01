@@ -22,6 +22,7 @@ import { withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import { roles } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { NONE_RUNNING } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -186,8 +187,8 @@ describe("a request with a work item whose folder a person removed by hand", () 
     expect(await c.startChain(s.a.id)).toBe(HELD);
     s.putBack();
     await s.ranRound(c);
-    const ended = await c.until(() => (c.workItem(s.a.id)?.chain?.state === "running" ? undefined : c.workItem(s.a.id)?.chain));
-    expect(ended?.stages.filter(({ kind, round }) => kind === "round" && round === 1)).toHaveLength(1);
+    const ended = await chainEnds(c, s.a.id);
+    expect(ended.stages.filter(({ kind, round }) => kind === "round" && round === 1)).toHaveLength(1);
   });
 
   it.each([

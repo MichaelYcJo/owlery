@@ -6,7 +6,7 @@
 //
 // A mail and `gh` show the source itself. So a step is one line of it, in the
 // order of the path, with its words as the window says them, but for a question
-// nobody answered (`stepText`).
+// nobody answered (`stepText`, `nodeText`).
 //
 // A question and an answer are a person's or a model's own words, and any text
 // of a record may hold what the drawing's language, Markdown or HTML reads.
@@ -15,7 +15,7 @@
 // GitHub reads no reference. A merge by squash can take the whole body into a
 // commit's message, where no fence counts, so no `#` stands before a number,
 // no `@` before a name and no address whole.
-import { everyNode, type PathNode, shortNodes } from "../shared/path-short";
+import { everyNode, noteOf, type PathNode, shortNodes } from "../shared/path-short";
 import { counted, shortened, stepWords } from "../shared/path-words";
 import type { PathReturn, PathStep, WorkPath } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -77,7 +77,7 @@ function answerOf({ steps, group }: PathNode): string | null {
   return group === null && step?.kind === "question" && step.answer !== null ? drawnText(shortened(step.answer, ANSWER_DRAWN)) : null;
 }
 
-/** The node as the drawing's language writes it. A question, an inspection and a group each have a shape of their own, and the words say all of it too. A part that merged and the steps of no known order list their steps where `lists` says so, one under the other. */
+/** The node as the drawing's language writes it. A question, an inspection and a group each have a shape of their own, and the words say all of it too. A part that merged and the steps of no known order list their steps where `lists` says so, one under the other. The note of a group counts the questions nobody answered as questions with no answer and never as open, which reads in a body as work that waits. */
 function nodeText(node: PathNode, id: string, answered: boolean, lists: boolean): string {
   const [step] = node.steps;
   if (node.group === null && step !== undefined) {
@@ -86,7 +86,8 @@ function nodeText(node: PathNode, id: string, answered: boolean, lists: boolean)
     return step.kind === "inspection" ? `${id}(["${text}"])` : `${id}["${text}"]`;
   }
   const inside = lists ? node.steps.map((each) => stepText(each, false)) : [];
-  return `${id}[["${[drawnText(node.note === null ? node.keyword : `${node.keyword}: ${node.note}`), ...inside.map((each) => `· ${each}`)].join("<br>")}"]]`;
+  const note = noteOf(node.own ?? null, node.steps, "with no answer");
+  return `${id}[["${[drawnText(note === null ? node.keyword : `${node.keyword}: ${note}`), ...inside.map((each) => `· ${each}`)].join("<br>")}"]]`;
 }
 
 /** What a link back is labelled with, or null for one the words say nothing of: one of a kind this build does not know, and a shared place where another link of the problem names that review. */

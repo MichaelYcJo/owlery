@@ -1,8 +1,9 @@
 // The path of a work item: each step its committed records give, in the order
 // the work took. The daemon composes it at each ask (`daemon/work-path.ts`)
-// and stores none of it. The strip under the approval line, the pull request's
-// body and a release's board draw this one reading, through the words of
-// `path-words.ts` and the short form of `path-short.ts`.
+// and stores none of it. Whatever shows the path draws this one reading,
+// through the words of `path-words.ts` and the short form of
+// `path-short.ts`: the strip under the approval line, in a work item's view
+// and in the previews of the lists, and the drawing in a pull request's body.
 //
 // A step holds what its record says and no word of its own: the words stand in
 // `path-words.ts`. A client reads past a kind it does not know, which a daemon
@@ -140,7 +141,10 @@ export interface SentBackStep extends OfRecord, Ended {
  * is how many test files it failed in, at first for a `rerun`, or null where
  * no record says. `answer` is how the record of a failed run was closed, or
  * null for a run no such record tells of. `notes` says that the record holds
- * words above the run that are in no form Owlery reads.
+ * words above the run that are in no form Owlery reads. `ignoredChanged`
+ * says that it names files git ignores that changed while an agent worked,
+ * which the run may have loaded and no review shows, and `ignoredUnread` that
+ * it names stages around which Owlery did not read those files.
  */
 export interface TestsStep extends OfRecord {
   kind: "tests";
@@ -151,6 +155,8 @@ export interface TestsStep extends OfRecord {
   failedIn: number | null;
   answer: "fixed" | "rejected" | "open" | null;
   notes: boolean;
+  ignoredChanged: boolean;
+  ignoredUnread: boolean;
   /** The commit it ran on, as its record names it, whole or shortened. One record holds every run, so a client finds the run's own line of the inspection sheet by it. No word of a step says it. */
   commit: string;
 }

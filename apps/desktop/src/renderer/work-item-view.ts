@@ -66,7 +66,7 @@ const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
 /** The strip of the path of the view on screen. */
-const path = pathStrip();
+const path = pathStrip(keepInSight);
 /** The work items whose list of kept findings the person opened in this window. */
 const keptOpened = new Set<number>();
 const stripWorktree = byId("strip-worktree");
@@ -216,7 +216,7 @@ export function showView(): void {
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
   const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
-  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, holding: keepInSight });
+  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null });
   keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;

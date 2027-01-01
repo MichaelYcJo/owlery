@@ -240,7 +240,7 @@ function failureSteps(record: string, number: number, text: string): Placed[] | 
   const { failure, close, refusals } = readFailureRecord(text);
   if (failure === null || refusals.length > 0) return null;
   const check = failure.check === BROAD_GATE_CHECK.name ? null : failure.check;
-  const step: TestsStep = { kind: "tests", record, outcome: "failed", check, onBase: false, rerun: false, failedIn: null, answer: close?.verdict ?? "open", notes: false, commit: failure.head };
+  const step: TestsStep = { kind: "tests", record, outcome: "failed", check, onBase: false, rerun: false, failedIn: null, answer: close?.verdict ?? "open", notes: false, ignoredChanged: false, ignoredUnread: false, commit: failure.head };
   const run: Placed = { step, name: `failure ${String(number)}`, commits: [failure.head], rank: RANK.tests, number: beforeRuns(number), same: `failure ${String(number)} ${failure.head}` };
   return [run, ...(close?.verdict === "fixed" ? [fixesOf(run, "tests", number, close.cases.map(unmarked), [close.commit])] : [])];
 }
@@ -263,7 +263,7 @@ function gateSteps(text: string, failures: readonly Placed[]): { steps: Placed[]
     }
     const [check, base] = [block?.check ?? null, block?.failedAtBase ?? null];
     const failed = block === null || base !== null;
-    const step: TestsStep = { kind: "tests", record: GATE_PATH, outcome: failed ? "failed" : "passed", check, onBase: base !== null, rerun: block !== null && run.rerun, failedIn, answer: null, notes: block !== null && run.notes, commit };
+    const step: TestsStep = { kind: "tests", record: GATE_PATH, outcome: failed ? "failed" : "passed", check, onBase: base !== null, rerun: block !== null && run.rerun, failedIn, answer: null, notes: block !== null && run.notes, ignoredChanged: block !== null && run.ignoredChanged, ignoredUnread: block !== null && run.ignoredUnread, commit };
     return [{ step, name: `run ${String(at)}`, commits: [commit], rank: RANK.tests, number: at, same: `run ${commit} ${check ?? ""} ${base ?? ""}${block === null ? "failed" : ""}` }];
   });
   return { steps, wordsBelow };

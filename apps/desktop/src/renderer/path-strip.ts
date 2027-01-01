@@ -14,12 +14,15 @@
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer comes. Where the lists name no head, as for an archived work item,
-// nothing tells that the branch moved or went, so a path that was kept is
-// asked for again as the person comes back.
+// answer brings the same path. An answer that brings the strip in or makes
+// it longer is drawn with its column held (./column-place). Where the lists
+// name no head, as for an archived work item, nothing tells that the branch
+// moved or went, so a path that was kept is asked for again as the person
+// comes back.
 import type { ServerMessage } from "../shared/protocol";
 import type { PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { columnOpened } from "./column-place";
 import { keepKeyboard } from "./keyboard";
 import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
@@ -31,8 +34,6 @@ export type StepPress = (step: PathStep, keyword: string, address: string) => vo
 /** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
 export interface InView {
   press: StepPress | null;
-  /** Makes the change of the strip that an answer brings, with the view held where the person reads it. */
-  holding: (change: () => void) => void;
 }
 
 export interface PathStrip {
@@ -100,8 +101,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. */
-export function pathStrip(): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it, and is told whether the answer is the one the opening of the work item waited for. */
+export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -110,6 +111,8 @@ export function pathStrip(): PathStrip {
   let choice = FEWEST;
   /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
+  /** Whether an answer that the opening of the work item shown waits for is still to come. */
+  let opening = false;
   /** The last answer for the work item shown. */
   let held: Held | null = null;
   /** What the strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
@@ -264,6 +267,7 @@ export function pathStrip(): PathStrip {
   takers.push((requestId, read) => {
     if (asked?.requestId !== requestId) return false;
     const { workItemId, key, hold } = asked;
+    const first = opening;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
     if (workItem?.id === workItemId) {
@@ -271,8 +275,9 @@ export function pathStrip(): PathStrip {
       keep();
     }
     ask();
-    if (view === null) draw();
-    else view.holding(draw);
+    // With no read under way the opening waits for nothing more, also where the answer was another work item's and this one's path is the newest already.
+    if (asked === null) opening = false;
+    holding(element, first, draw);
     return true;
   });
 
@@ -287,8 +292,10 @@ export function pathStrip(): PathStrip {
         // No list gives an empty key, so the kept path stands and `ask` reads it again.
         if (held !== null && shown.branchHead === undefined) held = { ...held, key: "" };
         keep();
+        columnOpened();
       }
       ask();
+      if (another) opening = asked !== null;
       draw();
     },
     drop() {

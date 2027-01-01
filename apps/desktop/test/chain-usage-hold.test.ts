@@ -20,6 +20,7 @@ import { timeWords } from "../src/shared/protocol-accounts";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { askBlock, clean, noted, roles } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, status } from "./chain-work-item";
 import { directoryOf } from "./merge-pass-world";
 import { git } from "./repositories";
@@ -75,8 +76,8 @@ describe("a chain near its account's usage limit", () => {
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
     expect(git(worktree, "show", `HEAD:${directoryOf(worktree)}/decisions.md`)).toContain("asks: Does the greeting end with a full stop?");
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
-    const ended = await c.until(() => (c.workItem(id)?.chain?.atEnd ? c.workItem(id)?.chain : undefined));
-    expect(ended?.stages.slice(0, 3).map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["ruling", "finished"], ["gate", "finished"]]);
+    const ended = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
+    expect(ended.stages.slice(0, 3).map(({ kind, state }) => [kind, state])).toEqual([["round", "finished"], ["ruling", "finished"], ["gate", "finished"]]);
     expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator", "inspector"]);
   });
 

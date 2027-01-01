@@ -490,10 +490,12 @@ export class BuiltApp {
    * shell reads the folder that shell names. The daemon reads `SUITE_MACHINE`
    * as the machine, through `OWLERY_MACHINE`, unless `env` names another. The app starts in the background, with
    * `OWLERY_BACKGROUND` set to `1`, so its window takes neither the system's
-   * focus nor the person's keyboard, lets the person's pointer through and
-   * draws nothing on the screen: the cases' pointer is the debugging port's
-   * alone, and the page draws its frames for the cases. A caller that opens the app for a person
-   * to type in passes `keepBackground`, and the variable stays as the
+   * focus nor the person's keyboard and stands past every display, where the
+   * person's pointer does not reach it and no screen shows it: the cases'
+   * pointer is the debugging port's alone, and the page draws its frames for
+   * the cases (src/main/background.ts). macOS opens no menu of a field there,
+   * so a case that opens one has the page draw it (`menu-in-page.ts`). A
+   * caller that opens the app for a person to type in passes `keepBackground`, and the variable stays as the
    * caller's own environment has it. A caller that reads what the main
    * process holds, such as the menu Electron built, passes `inspectMain`,
    * and the app starts with the main process's inspector open on a port of

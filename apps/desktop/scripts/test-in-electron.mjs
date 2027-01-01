@@ -19,7 +19,9 @@
 // takes the machine's slots for the files of
 // the layers `process`, `daemon`, `pty` and `app` it runs at once after that
 // and before vitest starts (`suite-turn.mjs`), and gives vitest the time it
-// waited for them, which the reporter records (`test-times.mjs`). It names the
+// waited for them, which the reporter records (`test-times.mjs`). Where such a
+// run holds a file of the layer `app` and the Mac's screen is locked then, it
+// says so in one line and goes on (`screen-lock.mjs`). It names the
 // run to the reporter `test-failures.mjs`, which keeps a run's failures in the
 // clone's shared git folder (`kept-failures.mjs`), and a launcher that holds
 // the mark of a held turn names none. A run whose `OWLERY_TEST_AT_ONCE` names
@@ -44,10 +46,11 @@ import { electronProblem } from "./installed-electron.mjs";
 import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { ALL, launcherWords } from "./launcher-words.mjs";
 import { atOnceProblem } from "./layers.mjs";
+import { LOCKED_SAYS, screenLocked } from "./screen-lock.mjs";
 import { endKilledRuns, endRunProcesses } from "./suite-ends.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
-import { measuresAlone, SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
+import { holdsBuiltApp, measuresAlone, SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
 const GIT_CONFIG = "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
@@ -266,6 +269,8 @@ async function main() {
     const turn = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say });
     release = turn.release;
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
+    // Read once the wait for the slots is over, since the state at the cases' start is the one they meet. A run that asked for no slots, such as one a case starts, asks nothing: the run it is part of has said it.
+    if (turn.asked && (await screenLocked({ env: process.env })) && holdsBuiltApp({ read, root, folder: process.cwd() })) say(LOCKED_SAYS);
     // The slots a killed launcher held are free, so nothing but this keeps the run from starting beside what that one's run left. A run that takes no slot, such as one a case starts, leaves that to one that does, and with it the folder of each run whose vitest was started.
     const kept = turn.asked ? await endKilledRuns({ say }) : null;
     // They go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it, and neither does one whose run measures, since a removal would run beside what is measured.

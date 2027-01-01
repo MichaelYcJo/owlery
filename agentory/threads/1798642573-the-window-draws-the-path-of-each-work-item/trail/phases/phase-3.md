@@ -14,8 +14,9 @@
 
 - **What counts toward 60 steps** (H4). The route is left out, as `path-short.ts` leaves it out, and the steps of a merged part and of no known order are counted one by one, since each has a line in the drawing.
 - **A drawing GitHub would refuse.** The viewer GitHub served on 2026-12-31 draws no source past 50,000 characters or 500 lines between nodes. A path of 60 steps or fewer that passes either is drawn in its short form, and one that passes them there too gives no section.
-- **The two groups.** Drawn whole, "Earlier part" and "Order unknown" are one node each, with their steps listed inside. "Order unknown" stands last and has no visible line to it, since a line would claim an order.
-- **A question whose answer has no line to stand on**, since no known step follows it, holds the answer in its own node. A question without an answer says "no answer yet".
+- **The two groups.** Drawn whole, "Earlier part" and "Order unknown" are one node each, with their steps listed inside. "Order unknown" stands last and has no visible line to it, since a line would claim an order. A group's note counts the questions nobody answered as "1 question with no answer". The window's says "1 question open", which a reader of a body takes for work that waits, as rounds 6 and 7 judged of "yet".
+- **A run whose record names files git ignores that changed** is drawn as "passed", as H2 has the note. The body tells of such files where the work left its decision on them, in the part of the decisions made without asking.
+- **A question whose answer has no line to stand on**, since no known step follows it, holds the answer in its own node. A question without an answer says "no answer", and names the default where the path holds one, as rounds 6 and 7 had it.
 - **Lengths.** A question is cut at 80 characters and an answer at 40, as in the strip. The two numbers stand in the module again: the strip's are the renderer's own, and moving them is a change of the window.
 - **A change of the plan** goes back to the plan by a dotted line without words, since the node says what happened.
 - **Records that gave no step.** One sentence under the drawing says how many, and no name, since a file's name is a text of someone's own.
@@ -75,7 +76,7 @@ Cases that drive another program:
 
 - `apps/desktop/test/chain-pull-request.test.ts` "writes the back of the inspection below the inspection section": the read of the body and of the path stands on the chain's end, shown reached by `c.chain(a.id, "rested")`
 - `apps/desktop/test/chain-pull-request.test.ts` "updates the open pull request of a branch cleared again": the read of the body and of the path stands on the chain's end after the edited body, shown reached by `again(c, a.id, "rested")`
-- `apps/desktop/test/chain-command-stages.test.ts` "writes the pull request body's inspection section, the back's section and the path's section": the read of the file stands on the command's end, shown reached by `on.said(["body"])`, which waits for it
+- `apps/desktop/test/chain-command-stages.test.ts` "writes the pull request body's inspection section and the back's section into the run folder": the read of the file stands on the command's end, shown reached by `on.said(["body"])`, which waits for it
 - `apps/desktop/test/shot-links.test.ts` "writes the section of the screenshots' links after the two others": the read of the file stands on the command's end, shown reached by `on.said(["body"])`
 - `apps/desktop/test/shot-links-stage.test.ts` "opens the pull request with a body that links each screenshot": the read of the rewritten body stands on the chain's end, shown reached by `c.chain(a.id, "rested")`
 - none in `apps/desktop/test/path-section.test.ts` and `apps/desktop/test/pull-request-sections.test.ts`: calls and texts in the case's own process; `apps/desktop/test/work-path-reads.test.ts`, `apps/desktop/test/pull-request-send-head.test.ts` and `apps/desktop/test/pull-request.test.ts`: gits and a stand-in for `gh` the case starts and waits for

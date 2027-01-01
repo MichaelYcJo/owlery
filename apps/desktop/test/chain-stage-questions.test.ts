@@ -22,11 +22,12 @@ import { type AskingStage, readDecisionRecord, withDecision, withStageQuestion, 
 import { BASE } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
-import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
+import { REVIEW_ALONE, type Roles, WHOLE_TO_BRANCH, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { killedAt } from "./cut-daemon-run";
-import { CUTS, type Cut, cutStages, ended, under } from "./cut-stages";
+import { CUTS, type Cut, cutStages, ended, ownStartEnded, under } from "./cut-stages";
 import { TITLES, conflictingWork, directoryOf, handedCleared, mergesPrompt, resolves } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -36,12 +37,14 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` with its round 1 closed and its broad gate owed, built once for the file. */
-const settledWork = world(() => stageWorld("settled"));
-/** The work item `Cleared work`, cleared by its inspection, built once for the file. */
-const clearedWork = world(() => stageWorld("cleared"));
-/** The runs of a chain up to the commit of a stage that asks. */
-const { builtWork, upTo } = cutStages(cleanups);
+/** The work item `Cleared work` with its round 1 closed under the review alone, so its chain owes nothing but a ruling, built once for the file. */
+const settledWork = world(() => stageWorld("settled", undefined, { route: REVIEW_ALONE }));
+/** That work item under the whole chain up to the branch, whose broad gate is owed after the ruling. */
+const gateOwed = world(() => stageWorld("settled", undefined, { route: WHOLE_TO_BRANCH }));
+/** The work item `Cleared work`, cleared by its inspection, where its route ends, built once for the file. */
+const clearedWork = world(() => stageWorld("cleared", undefined, { route: WHOLE_TO_BRANCH }));
+/** The runs of a chain up to the commit of a stage that asks: under the review alone, and for the pass on a failed check under a route that owes the check. */
+const { builtWork, upTo } = cutStages(cleanups, ["settled"], { built: REVIEW_ALONE, settled: WHOLE_TO_BRANCH });
 /** The work item `Merged work`, cleared, whose merge the person gave to Owlery. */
 const handedWork = world(handedCleared);
 
@@ -71,11 +74,11 @@ const ruled = (worktree: string): string[] => {
 /** How many commits stand under the ruling's subject. */
 const rulings = (worktree: string): number => commitsAfterMain(worktree).filter(({ subject }) => subject === SUBJECT).length;
 
-/** The work item `Cleared work`, whose head holds the questions given, with a daemon whose sessions act as the roles given: `held` is asked before each session of the orchestrator works, and one it answers true for never ends by itself. */
-async function asked(questions: [asks: string, at: AskingStage][], given: { orchestrator?: Roles["orchestrator"]; held?: () => boolean } = {}) {
+/** The work item `Cleared work`, whose head holds the questions given, with a daemon whose sessions act as the roles given, on `settledWork` where `world` names no other: `held` is asked before each session of the orchestrator works, and one it answers true for never ends by itself. */
+async function asked(questions: [asks: string, at: AskingStage][], given: { orchestrator?: Roles["orchestrator"]; held?: () => boolean; world?: typeof settledWork } = {}) {
   const adapter = () => noted(roles({ proofer: clean, ...(given.orchestrator === undefined ? {} : { orchestrator: given.orchestrator }) }, { work: (_cwd, _prompt, role) => (role?.role === "orchestrator" && given.held?.() ? new Promise<void>(() => {}) : undefined) }));
   const first = adapter();
-  const stood = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: first.adapter });
+  const stood = await standing(cleanups, ["Cleared work"], { world: given.world ?? settledWork, roleAdapter: first.adapter });
   const { id, worktree } = stood.workItems[0]!;
   asks(worktree, ...questions);
   const next = async () => {
@@ -119,10 +122,7 @@ describe("the questions a stage's answer asks", () => {
   it.each(ASKING)("stand in the commit of its record, in the answer's order, and get their ruling next, for the stage $cut.is (Q1)", async ({ cut, by, at, first }) => {
     const { c, worktree, starts } = await upTo(cut);
     await starts();
-    const chain = await c.until(() => {
-      const now = c.workItem(1)?.chain;
-      return now && now.state !== "running" && now.stages.some(({ kind }) => kind === "ruling") ? now : undefined;
-    });
+    const chain = await chainEnds(c, 1, undefined, (now) => now.stages.some(({ kind }) => kind === "ruling"));
     const [commit = "", ...more] = under(worktree, cut.subject);
     expect([more, questionsAt(worktree, commit)]).toEqual([[], [[first, STORE, by, at.stage, at.number], [first + 1, FLAG, by, at.stage, at.number]]]);
     expect(recordAt(worktree, commit).stageQuestions[1]).toMatchObject({ grounds: "A comment names it.", options: [{ label: "yes", implies: "It stays." }, { label: "no", implies: "" }], default: "yes" });
@@ -178,10 +178,7 @@ describe("the questions a stage's answer asks", () => {
     const says = `The build of phase 1 failed: it left no phase record and asked again what has its ruling already: "${STORE}". The rulings stand in ${directoryOf(worktree)}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch.`;
     const stopped = async (stages: number) => {
       expect(await c.startChain(id)).toBe("done");
-      const chain = await c.until(() => {
-        const now = c.workItem(id)?.chain;
-        return now && now.state !== "running" && now.stages.length >= stages ? now : undefined;
-      });
+      const chain = await chainEnds(c, id, undefined, (now) => now.stages.length >= stages);
       return [chain.says, stagesOf(chain).slice(-3).map(([kind, , state]) => `${String(kind)} ${String(state)}`)];
     };
     expect(await stopped(3)).toEqual([says, ["build finished", "ruling finished", "build failed"]]);
@@ -249,7 +246,7 @@ describe("the questions a stage's answer asks", () => {
     const { adapter, started } = noted(roles(asksInRoundOne()));
     const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
     const chain = await c.chain(1, "rested");
-    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator"]);
     expect(stagesOf(chain).slice(0, 2)).toEqual([["round", 1, "finished"], ["ruling", 1, "finished"]]);
     expect([under(worktree, subject).length, questionsAt(worktree).length, ruled(worktree), rulings(worktree)]).toEqual([1, 1, ["On question 1: "], 1]);
   });
@@ -281,7 +278,7 @@ describe("the questions a stage's answer asks", () => {
     writeFileSync(file, JSON.stringify(store));
     const { adapter: another, started } = adapter();
     const c = await client(await start({ roleAdapter: another }), cleanups);
-    const held = await c.until(() => (c.workItem(id)?.chain?.state === "running" ? undefined : (c.workItem(id)?.chain ?? undefined)));
+    const held = await ownStartEnded(c, id);
     expect([held.state, held.waits, stagesOf(held)], held.says).toEqual(["rested", "usage", [["build", 1, "finished"]]]);
     expect(await c.asked({ type: "startPastHold", requestId: 1, workItemId: id })).toEqual({ type: "done", requestId: 1 });
     const chain = await c.until(() => (c.workItem(id)?.chain?.stages.some(({ kind, state }) => kind === "round" && state === "finished") ? (c.workItem(id)?.chain ?? undefined) : undefined));
@@ -324,6 +321,7 @@ describe("the questions a stage's answer asks", () => {
 describe("the ruling a head owes on a stage's question", () => {
   it("is asked for on the questions of the stage that asked the first of them, then on the next stage's, and on none that has its ruling, each listed and committed as a ruling after the round, before the gate the chain then owes, with the question's id at the opening of each decision's and step's grounds (Q3)", async () => {
     const { c, id, worktree, prompts } = await asked([[STORE, ROUND_1], [TITLE, FIX_PASS_1], [FLAG, ROUND_1], ["Is the word settled?", ROUND_1]], {
+      world: gateOwed,
       orchestrator: (prompt) => (givenQuestions(prompt) === 2 ? `${rulingBlock(1, "chosen", "The draft store.", "It is the easiest to undo.")}\n${rulingBlock(2, "step", null, "The flag is a service's.", { does: "Read the flag's page.", how: "Open the service's console." })}` : judges(prompt)),
     });
     const file = join(worktree, directoryOf(worktree), "decisions.md");
