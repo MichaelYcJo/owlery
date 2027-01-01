@@ -31,7 +31,7 @@ const PATHS_NAMED = 3;
 /** The most characters a sentence holds of what a hook printed, the last ones, where a check says what failed. */
 const HOOK_SAID = 500;
 
-/** What a push for a pull request asks of the daemon right before it starts, what no review read of the worktree, and what it tells it once the commit stands on the remote: that commit, and the sentence on the hook where it ran outside the worktree, or null. */
+/** What a push for a pull request asks of the daemon right before it starts, what no review read of the worktree, and what it tells it once the commit stands on the remote: that commit, and what `pushFrom` says of the hook, or null. */
 export interface PushHooks {
   unread: () => Promise<UnreadWork>;
   pushed: (commit: string, says: string | null) => void;

@@ -17,7 +17,7 @@ const FILE = "repositories.json";
 /** The list a build before the repositories kept, of work items alone. It is read where `FILE` does not exist, and never written. */
 const OLD_FILE = "work-items.json";
 
-/** A push whose hook ran outside the work item's worktree: the commit it sent, and the sentence that says where the hook ran and why (`pull-request-push.ts#pushFrom`). */
+/** A push that started outside the work item's worktree, over a hook: the commit it sent, and what it says of the hook (`pull-request-push.ts#pushFrom`). */
 export interface HookRan {
   commit: string;
   says: string;
@@ -662,7 +662,7 @@ export class RepositoryStore {
     this.write();
   }
 
-  /** Keeps what the last push for the work item's pull request says of a hook that ran outside the worktree, or takes off what an earlier push said where `ran` is null, and writes the store where it is another than before. */
+  /** Keeps what the last push for the work item's pull request says of a hook where the push started outside the worktree, or takes off what an earlier push said where `ran` is null, and writes the store where it is another than before. */
   hookRan(id: number, ran: HookRan | null): void {
     const item = this.workItem(id)?.item;
     if (item === undefined || (item.hookRan?.commit === ran?.commit && item.hookRan?.says === ran?.says)) return;
