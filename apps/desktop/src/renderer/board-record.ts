@@ -50,7 +50,6 @@ function read(node: StripNode): void {
   Object.assign(open, { at: node, requestId, text: null, cut: false, refusal: null });
   send({ type: "readRecordFile", requestId, workItemId: open.workItemId, path: pathOf(node) });
   draw();
-  body.scrollTop = 0;
 }
 
 /** Opens what a node of an archived work item's lane stands for: the record of its step, or the steps of a group. `from` is the address of the node on the board. */
@@ -59,9 +58,9 @@ export function openRecords(workItem: { id: number; title: string }, node: Strip
   const group = node.group?.inside ?? [];
   open = { workItemId: workItem.id, from, group, at: group[0] ?? node, requestId: null, text: null, cut: false, refusal: null };
   head.textContent = `${node.keyword}: ${workItem.title}`;
-  // Steps whose order is not known are joined by no line, as in the strip.
-  steps.classList.toggle("unordered", node.group?.ordered === false);
   dialog.showModal();
+  // Chromium gives a dialog and a list shown again the scroll they had.
+  for (const box of [dialog, steps]) box.scrollTop = 0;
   read(open.at);
 }
 
@@ -74,7 +73,6 @@ export function takeBoardRecord(requestId: number, answer: { text: string; cut: 
   return true;
 }
 
-byId("step-dialog-close").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => {
   const from = open?.from;
   open = null;

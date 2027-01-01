@@ -1129,17 +1129,17 @@
       #without-changed:empty { display: none; }
       #settings-dialog { height: 920px; scrollbar-gutter: stable; }
       #records-dialog { height: 680px; scrollbar-gutter: stable; }
-      /* The record of a step of an archived work item, over the board: under the heading a group's steps, and under them the record, which scrolls in its own box, so the steps and the foot stay where they are. */
-      #step-dialog { width: min(720px, 92vw); height: 680px; }
-      #step-dialog[open] { display: flex; flex-direction: column; }
-      #step-dialog-steps { flex: none; max-height: 30%; margin-bottom: var(--space-5); overflow-y: auto; }
-      #step-dialog-steps[hidden] { display: none; }
+      /* The record of a step of an archived work item, over the board: under the heading a group's steps, one a row, and under them the record. */
+      #step-dialog { width: min(720px, 92vw); height: 680px; scrollbar-gutter: stable; }
+      #step-dialog-steps { margin-top: 0; padding: 0; list-style: none; }
+      #step-dialog-steps > .path-node { display: block; min-height: 0; padding-left: 0; }
+      #step-dialog-steps > .path-node::before { content: none; }
       #step-dialog-steps [aria-current="true"] { background: var(--selected); }
-      #step-dialog-record { flex: 1; min-height: 0; margin-bottom: var(--space-5); overflow-y: auto; font-size: var(--size-second); color: var(--ink-muted); }
-      #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
-      #settings-form > .row.end, #records-form > .row.end { margin-top: auto; }
-      /* With a height of their own these two scroll in a window of the app's own size too, where their content is longer, and what scrolls behind the foot would show in the one point the foot leaves open for the card's edge under it. A strip of the dialog's own ground closes it, with the card's edge drawn over it again. */
-      #settings-form > .row.end::after, #records-form > .row.end::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 1px; background: var(--ground-raised); box-shadow: var(--card-edge); }
+      #step-dialog-record { margin-bottom: var(--space-5); font-size: var(--size-second); color: var(--ink-muted); }
+      #settings-form, #records-form, #step-form { display: flex; flex-direction: column; min-height: 100%; }
+      #settings-form > .row.end, #records-form > .row.end, #step-form > .row.end { margin-top: auto; }
+      /* With a height of their own these scroll in a window of the app's own size too, where their content is longer, and what scrolls behind the foot would show in the one point the foot leaves open for the card's edge under it. A strip of the dialog's own ground closes it, with the card's edge drawn over it again. */
+      #settings-form > .row.end::after, #records-form > .row.end::after, #step-form > .row.end::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 1px; background: var(--ground-raised); box-shadow: var(--card-edge); }
       /* The words of the records dialog's two buttons change with the plan. Each keeps the width of the words its `data-room` holds, laid out unseen under its own, and the main one keeps its room where a plan has nothing to commit and it is not drawn. */
       #records-form > .row.end > button { flex-direction: column; justify-content: center; gap: 0; }
       #records-form > .row.end > button::after { content: attr(data-room); height: 0; visibility: hidden; }
@@ -2061,12 +2061,14 @@
     </dialog>
     <!-- The record of a step of an archived work item, which the board opens (./board-record.ts). -->
     <dialog id="step-dialog" aria-labelledby="step-dialog-head">
-      <h2 id="step-dialog-head" class="head"></h2>
-      <ol id="step-dialog-steps" class="path-nodes" aria-label="The steps of this group"></ol>
-      <div id="step-dialog-record"></div>
-      <div class="row end">
-        <button type="button" id="step-dialog-close" class="quiet">Close</button>
-      </div>
+      <form id="step-form" method="dialog">
+        <h2 id="step-dialog-head" class="head"></h2>
+        <ol id="step-dialog-steps" class="named" aria-label="The steps of this group"></ol>
+        <div id="step-dialog-record"></div>
+        <div class="row end">
+          <button type="submit" id="step-dialog-close" class="quiet">Close</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="sessions-dialog">
       <form id="sessions-form">
