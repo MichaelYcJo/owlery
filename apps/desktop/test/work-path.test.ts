@@ -415,6 +415,7 @@ describe("the newest fixes nobody read (S20)", () => {
     const failed = failureAt(commit(2), { verdict: "fixed", commit: commit(3), cases: ["a"], answer: null });
     it.each([
       ["names it where the base's record of its review closes no problem by it, so the part did not hold it", { ...fixed, ...cleared }, cleared, of("review")],
+      ["names it where the base's record closes the problem by another commit, so the part did not hold it", { ...fixed, ...cleared }, { ...cleared, ...reviewOf(1, commit(1), { 1: `fixed ${commit(901)}` }) }, of("review")],
       ["names it after the part's reviews, which are of a lower number", { ...reviewOf(2, commit(1), { 1: `fixed ${commit(4)}` }), ...reviewOf(1, commit(900)) }, reviewOf(1, commit(900)), of("review", 2)],
       ["names none where the part holds a review of a higher number, which stands after it", { ...fixed, ...reviewOf(2, commit(900)) }, reviewOf(2, commit(900)), null],
       ["names none where the part held it and was cleared", { ...fixed, ...cleared }, { ...fixed, ...cleared }, null],
