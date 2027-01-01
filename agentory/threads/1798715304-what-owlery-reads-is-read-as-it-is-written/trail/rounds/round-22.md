@@ -157,6 +157,12 @@ With it 125,244 of the 134,134 are refused, and nothing the target refuses reads
 
 For S46, in place of the sentence that opens "Where Markdown shows the run": "Where the page shows the run, since the comment opens behind words, or ends above it, the run counts." For `gaps.md`, in place of "where the comment opens behind words, in a list or behind `>`": "where the comment opens behind words".
 
+```aicd
+verdict: fixed d53d64c593c6e79ace63be239a8a89b5cd64302b
+answer: The patch's list of openers is taken, and for each of them no line below its own ends the comment, as the orchestrator asked. So a run's heading or a verdict's block anywhere below it in the file is refused, whatever arrow stands between, and the sentence says to end the comment on its own line. The cause is wider than the openers: Markdown hands such HTML on as it is written and closes it above the end, so the page never ends the comment. The places where that happens were listed against the page as `commonmark` renders it, and the same rule holds for a comment in a tag's HTML that is open at the blank line, in an item of a list with a line indented less above its end, behind the end of a comment that opens above, and behind or inside `<pre>`. `apps/desktop/src/daemon/record-lines.ts` and its Python twin mark such a comment `lone`, and the writer ends each on its line. Of the round's 580,608 texts, the 134,134 that the page hides and 7a373eef2 clears are all refused, and none with an opener of the finding's table reads as cleared, whether the page shows it or not. Of 200,000 texts with more openers, more HTML above them and more arrows, none that the page hides reads as cleared. 120,000 texts read alike in both languages, and the history as before. Two kinds of HTML are left, which `gaps.md` names, and both were read so at 7a373eef2. Cases: a row for each opener of the table and each place above, most with an arrow in prose between the opener and the run, and rows of comments that do end and hide nothing. Mutants: each that survived its first run got a row or went with a condition no text needs, but for the one equal in each language, the guard that reads a tag's HTML once. Cases that drive another program: none in `apps/desktop/test/inspection-runs.test.ts`: the check's reader, run to its end before the case reads
+location: `apps/desktop/src/daemon/inspection-runs.ts`, `pr-check/lib/inspection_runs.py`, `apps/desktop/src/daemon/record-lines.ts`, `pr-check/lib/record_lines.py`, `apps/desktop/test/inspection-runs.test.ts`, `docs/aicd.md`, `docs/aicd.ko.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md`
+```
+
 ### 2. A section that quotes an earlier run in a bare fence of four, or of tildes, is still told first that the fence never closes
 
 ```aicd
@@ -214,6 +220,12 @@ The cases quote with `md` after the backticks. A fence with no word that never c
 ```
 
 Both texts then give the one sentence, and run 3's `withheld` reads. Over 120,000 generated texts it refuses the same ones and gives the same verdicts, in both languages. The fix owes the two rows with no word on the fence.
+
+```aicd
+verdict: fixed d53d64c593c6e79ace63be239a8a89b5cd64302b
+answer: The patch is taken, in fewer conditions: a part is read without the lines of a fence that closes below it, so the one sentence given is the one at the quoted heading, and the verdict above the quotation reads. Rows for a fence of four backticks with no word, in a section that withholds, and for `~~~`. The first is red at 7a373eef2 with the false sentence first. Cases that drive another program: none in `apps/desktop/test/inspection-runs.test.ts`: the check's reader, run to its end before the case reads
+location: `apps/desktop/src/daemon/inspection-runs.ts`, `pr-check/lib/inspection_runs.py`, `apps/desktop/test/inspection-runs.test.ts`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`
+```
 
 ## Confirmations
 
