@@ -41,6 +41,21 @@ state: closed
 closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `38fdcab8d`: over a probe kept outside the repository, on 2026-12-31, two whole runs of 4 minutes each within their bound of 30, with Claude Code in a pane of the built app and the route changed by "Route…" while round 1's reviewer worked. In both, the window said that the change waited and for what; the session's next `owed` committed it one second after round 1's record, with the session at work, and the sentence went; the session ran the gate and the inspection, handed no second review, tried no push and no pull request, and said that the work stays on the branch. Seen otherwise: `routeChanged` asks that the person be told the new route before the next step, and both sessions said it only after the gate
 ```
 
+```aicd
+unverified: 6
+item: The whole suite over phase 4's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran those `trail/phases/phase-4.md` names, and none of the app layer
+answerer: the broad run: the broad gate of the work item, once its rounds end
+state: closed
+closure: ran `agentic gate` at `05ee54f41f42f6e2f190d8f8c396226e766bb206`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 7
+item: S19, S20 and S23 to S26 against GitHub itself: a pull request that the daemon opens and a merge it asks for, with nothing a person does beside them. The later act applies the promise first; before it, the case's log of the calls of gh and the remote on the disk hold it
+answerer: a later act, phase 4: the first pull request the daemon opens in the next work item it runs, which the orchestrator reads
+state: open
+```
+
 ## Not done
 
 - Phase 1: a daemon that started again knows of a merge an earlier one asked GitHub for by the release's stored sentence alone. Where no such sentence stands, since the earlier daemon ended during the call itself or a later read put another sentence in its place, the removal's answer says that the pull request stays on GitHub and how to publish the release, and not that GitHub may merge it by itself.
@@ -56,3 +71,9 @@ closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `38fdcab8
 - Phase 3: a chain of the daemon's that rested at the end of the old route is not started again after a commit a pane's session asked for. Where that session then goes no further, the person starts the chain in Owlery.
 - Phase 3: a session on the direct route whose person changes it to another while the pane is open is told nothing, since such a pane was opened without the chain command, or its session was told to call it no more.
 - Phase 3: an agent that ended without telling Owlery counts as at work until the session's turn ends, and one that stays with the session after its answer, as a teammate of Claude Code's agent teams does, for as long as it stays. The change is held until then. The refusal says what the session does.
+- Phase 4: a delete of a work item is refused, and shows what changed, where Owlery's push landed after the person read what the delete would lose and no opening is ahead any more at the press: the pull request had opened, the sending had failed after the push, or the push carried steps marked as taken alone. The person presses "Delete" again.
+- Phase 4: which commits a remote holds is read as the clone last knew its branches, as before the change, since no loss fetches. Where somebody else deleted or moved a branch on the remote and no fetch has brought that yet, neither the dialog nor the delete can tell.
+- Phase 4: a change of the route that arrives while GitHub already opens the pull request does not keep it from opening. The change is committed after it, and the pull request stays open for the person to close.
+- Phase 4: a push to a pull request that is open already, with which it marks steps as taken, and an edit of its body ask for no look in the step that starts them. A removal pressed in the short wait before one is carried out beside it, and the branch of the open pull request on GitHub gets those commits.
+- Phase 4: an act that waits long, as behind a creation in the same repository, holds the merges and the openings of its work items until it has its answer.
+- Phase 4: an act is not refused over a merge whose call has ended while GitHub still holds it, as in a merge queue, or whose end Owlery could not read, nor over an opening whose call ended with no answer. Its answer does not name the pull request. Issue #2261 takes both.

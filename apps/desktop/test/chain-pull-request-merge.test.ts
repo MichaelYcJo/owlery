@@ -26,6 +26,7 @@ import { chainEnds } from "./chain-stages";
 import { type Cleanups, TODAY, commitAll, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { signsThrough } from "./signing-program";
+import { ARCHIVE, answerTo } from "./taken-away";
 import { world } from "./worlds";
 import { pause, until } from "./waits";
 
@@ -88,6 +89,8 @@ describe("the watch's merge of a pull request the person delegated", () => {
     // A pull request that merged leaves no step of the route to run, so the work item's view changes none (#393 scenario 32).
     onOwlChain(stood.made.repo);
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
+    // The adoption that merged holds the work item no longer (#2218, S24).
+    expect(await answerTo(late, await ARCHIVE.message(late, a.id))).toEqual({ type: "done", requestId: expect.any(Number) as number });
   });
 
   it("merges nothing of the pull request a pane's session opened where the rewrite of its body is refused, stores it with no commit sent, and holds the merge with the sentence that the body does not carry the inspection, asking GitHub for none of the merge's reads (#1463, H2)", async () => {

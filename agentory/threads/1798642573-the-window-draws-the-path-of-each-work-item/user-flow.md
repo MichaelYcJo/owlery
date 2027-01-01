@@ -39,11 +39,11 @@ flowchart TD
     needs["#quot;Needs you#quot; with the question, or with what else waits for you"]
     act["You answer or do what it names. A press on the node opens GitHub only where the pull request waits for you"]
     waits["#quot;Waits for#quot; the work this one is built after"]
-    known{"Does Owlery hold one work item for it?"}
+    known{"Do the lists hold one work item for it?"}
     title["It stands there by its title. You press it, and its view opens"]
     number["The number of its issue stands there, and it is no button"]
     others["#quot;Usage limit#quot; with when the work goes on, or #quot;Waits for#quot; the rest of its request. It goes on by itself, or once the questions of its request are answered"]
-    stopped["#quot;Stopped#quot; with where it stopped. You start the chain again with the button at the foot of the view, where one stands"]
+    stopped["#quot;Stopped#quot;, with the stage that failed, by you or at the usage limit where one of these stopped it. You start the chain again with the button at the foot of the view, where one stands"]
     request["The pull request, how often GitHub ran the same run of a workflow there, its checks, and what holds the merge"]
     github["You press one of them, and the pull request opens on GitHub"]
     merged["#quot;Merged#quot;"]

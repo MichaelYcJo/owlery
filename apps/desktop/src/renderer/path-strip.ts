@@ -9,13 +9,14 @@
 // shows. One read of a strip is under way at a time, so a person who runs
 // through a list with the keyboard asks for the path they stop at and for no
 // other between. The element is made once and stays in the page while the
-// parts around it are drawn anew (`drawAround`), and what stands in it
+// parts around it are drawn anew (`PathStrip.show`), and what stands in it
 // changes only where what it says does, so the keyboard and the words under
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer brings the same path. An answer that brings the strip in or makes
-// it longer is drawn with its column held (./column-place). Where the lists
+// answer brings the same path. What an answer or a list changes of the strip
+// and of the approval line over it, while one work item stands on the screen,
+// is drawn with its column held (./column-place). Where the lists
 // name no head, as for an archived work item, nothing tells that the branch
 // moved or went, so a path that was kept is asked for again as the person
 // comes back.
@@ -46,12 +47,18 @@ export interface InView {
 
 export interface PathStrip {
   element: HTMLElement;
-  /** Shows the path of a work item, and asks for it where it is not the one held. */
-  show: (workItem: WorkItem, view?: InView) => void;
+  /**
+   * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
+   * last in the section of its approval line, and asks for the path where it is
+   * not the one held. `partsOf` makes the parts by the phases of the plan that
+   * the strip holds. Where the strip stands in `place` already, it and that
+   * section stay, and only what is around it is put anew. Parts with no
+   * approval line hold no strip. The keyboard goes back to its control
+   * (./keyboard).
+   */
+  show: (workItem: WorkItem, place: HTMLElement, partsOf: (phases: readonly PathPhase[] | null) => readonly HTMLElement[], view?: InView) => void;
   /** Draws no work item, as when a view is left. The strip draws the path again as it stood where the person comes back. */
   drop: () => void;
-  /** The phases of the plan of the work item shown, by the path the strip draws, or null while it holds none. */
-  phases: () => readonly PathPhase[] | null;
 }
 
 /** The nodes, or null while nothing is known of the path. */
@@ -84,39 +91,17 @@ function keyboardLeaves(place: HTMLElement, strip: HTMLElement): void {
 
 /**
  * Draws the approval line over the strip anew, as `approval` holds it
- * (./shared, `approvalSection`), and nothing else of the page. An answer
- * that brings the phases of the plan grows the strip too, and the column
+ * (./shared, `approvalSection`), and nothing else of the page. The column
  * holds the place of what the person reads by an element that stays
  * (./column-place), so the parts under the line are not put anew with it.
  */
-export function drawApproval(approval: HTMLElement | null, strip: HTMLElement): void {
+function drawApproval(approval: HTMLElement | null, strip: HTMLElement): void {
   const stood = strip.parentElement;
   if (approval === null || stood === null) return;
   keepKeyboard(stood, () => {
     keyboardLeaves(stood, strip);
     around(stood, strip, [...approval.children] as HTMLElement[], []);
   });
-}
-
-/**
- * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
- * last in the section of its approval line. Where the strip stands in the
- * page already, it and that section stay, and only what is around it is put
- * anew. Parts with no approval line hold no strip. A caller whose parts
- * hold controls gives the keyboard back (./keyboard, `keepKeyboard`).
- */
-export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], strip: HTMLElement): void {
-  const approval = parts.find((each) => each.classList.contains("approval"));
-  const stood = strip.parentElement;
-  if (approval === undefined || stood === null || stood.parentElement !== place) {
-    approval?.append(strip);
-    place.replaceChildren(...parts);
-    return;
-  }
-  keyboardLeaves(place, strip);
-  const at = parts.indexOf(approval);
-  around(stood, strip, [...approval.children] as HTMLElement[], []);
-  around(place, stood, parts.slice(0, at), parts.slice(at + 1));
 }
 
 /** Whether the press under way, or the last one, began on the card with a step's whole line. The presses of one double press are one press here. */
@@ -131,8 +116,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it, and is told whether the answer is the one the opening of the work item waited for. `counted` draws the approval line over the strip anew (`drawApproval`), as a part of that change, and is called where the answer changed the phases of the plan, which that line counts. */
-export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void, counted: () => void): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes a change of the strip and of the approval line over it that an answer or a list brings, with its column held where the person reads it, and is told whether the answer the opening of the work item waits for is still to come or is the one that came. `counted` gives the section of the approval line (./shared, `approvalSection`) by the phases of the plan, which that line counts, or null where it is not drawn. */
+export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void, counted: (phases: readonly PathPhase[] | null) => HTMLElement | null): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -310,15 +295,14 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     if (asked === null) opening = false;
     holding(element, first, () => {
       draw();
-      if (JSON.stringify(phases()) !== before) counted();
+      if (JSON.stringify(phases()) !== before) drawApproval(counted(phases()), element);
     });
     return true;
   });
 
   return {
     element,
-    phases,
-    show(shown, inView) {
+    show(shown, place, partsOf, inView) {
       const another = workItem?.id !== shown.id;
       workItem = shown;
       view = inView ?? null;
@@ -331,7 +315,27 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
       }
       ask();
       if (another) opening = asked !== null;
-      draw();
+      const parts = partsOf(phases());
+      const approval = parts.find((each) => each.classList.contains("approval"));
+      const stood = element.parentElement;
+      keepKeyboard(place, () => {
+        if (approval === undefined || stood === null || stood.parentElement !== place) {
+          draw();
+          approval?.append(element);
+          place.replaceChildren(...parts);
+          return;
+        }
+        const at = parts.indexOf(approval);
+        const change = (): void => {
+          draw();
+          drawApproval(approval, element);
+        };
+        // A list changes what happens now, and what the approval line says, while the person reads. The place of what they read is measured before the parts around the section are put anew.
+        if (another) change();
+        else holding(element, opening, change);
+        keyboardLeaves(place, element);
+        around(place, stood, parts.slice(0, at), parts.slice(at + 1));
+      });
     },
     drop() {
       workItem = null;

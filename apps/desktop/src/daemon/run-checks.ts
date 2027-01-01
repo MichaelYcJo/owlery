@@ -9,8 +9,9 @@
 // base's turn and the daemon's stay read that list. Owlery's merges read
 // GitHub's own list and judge the runs themselves (`merge-runs.ts#runsForMerge`).
 // The same answers say how often GitHub ran a workflow again, which each of
-// those reads gives with the pull request (`frame/design.md` H6 of #724), and
-// for that alone a read that finds a pull request merged asks once more.
+// those reads gives with the pull request (`frame/design.md` H6 of #724). For
+// that alone a read asks once more where it finds the pull request merged, and
+// where a check GitHub lists failed and none runs.
 import type { PullRequest, PullRequestCheck, WorkflowAttempts } from "../shared/protocol-github";
 import type { GhRead } from "./check-output";
 import { type GitHubCli, ghCall } from "./github";
@@ -71,7 +72,7 @@ export class RunsKept {
   }
 }
 
-/** The workflow runs of one read of a pull request. They are asked for once at a head, where they are owed, a kept one failed or the read finds the pull request merged, and again for a merge, whose answer then stands for all of these. */
+/** The workflow runs of one read of a pull request. They are asked for once at a head, where they are owed, a listed check failed and none runs, a kept one failed or the read finds the pull request merged, and again for a merge, whose answer then stands for all of these. */
 export class RunChecks {
   private last: { head: string; checks: readonly PullRequestCheck[] | null; attempts: readonly WorkflowAttempts[] } | undefined;
 
@@ -102,9 +103,8 @@ export class RunChecks {
   /**
    * A pull request a read found merged, with how often the workflows ran again
    * at its head. One may have run again since the last read, so they are asked
-   * for here where this read has not asked yet, as
-   * it has where it made the merge itself. Where the call fails the read gives
-   * no count. Any other pull request is given back as it is, with nothing asked.
+   * for here where this read has not asked yet, as it has where it made the
+   * merge itself. Where the call fails the read gives no count. Any other pull request is given back as it is, with nothing asked.
    */
   async atMerge<P extends Listed>(read: P): Promise<Counted<P>> {
     if (read.state !== "merged") return read;
@@ -116,17 +116,19 @@ export class RunChecks {
    * The pull request with the runs of its head among its checks, and with how
    * often the workflows ran again there where GitHub gave the runs. Its checks
    * stay as they are where no run counts and where the runs are not owed. Those
-   * are asked for only of one found merged (`atMerge`), and where the last
-   * answer kept of that head holds a run that failed, and what is kept is then
-   * the new answer. Where the call failed or its answer did not read, the runs
-   * GitHub last gave of that head stand (`RunsKept`), or its list alone where
-   * it gave none, and the next read asks again.
+   * are asked for only of one found merged (`atMerge`), where a listed check
+   * failed and none runs, and where the last answer kept of that head holds a
+   * run that failed, and what is kept is then the new answer. Where the call
+   * failed or its answer did not read, the runs GitHub last gave of that head
+   * stand (`RunsKept`), or its list alone where it gave none, and the next read
+   * asks again.
    */
   async among<P extends Listed>(read: P): Promise<AmongRuns<P>> {
     if (read.state === "merged") return { read: await this.atMerge(read), ofRuns: [] };
     if (!owed(read)) {
-      // A run that failed by the last answer may have passed since, run again, which no list of checks says.
-      if (read.state === "open" && this.last?.head !== read.head && this.kept.at(this.workItemId, read.head)?.some(({ state }) => state === "failed") === true) await this.asked(read.head);
+      // A run that failed by the last answer may have passed since, run again, which no list of checks says. Where no check listed runs, one failed, and the runs say how often GitHub ran it.
+      const rests = !read.list.some(({ state }) => state === "pending");
+      if (read.state === "open" && this.last?.head !== read.head && (rests || this.kept.at(this.workItemId, read.head)?.some(({ state }) => state === "failed") === true)) await this.asked(read.head);
       return { read: this.counted(read), ofRuns: [] };
     }
     if (this.last?.head !== read.head) await this.asked(read.head);
