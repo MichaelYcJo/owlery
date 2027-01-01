@@ -1,6 +1,6 @@
 // The fake roles in the built app: a stand-in for the user's Claude Code CLI
 // that the daemon of a built app starts for a role session, and that answers
-// the sessions it starts in one worktree as `chain-roles.ts#roles` answers
+// the sessions it starts in the worktrees named as `chain-roles.ts#roles` answers
 // them with its defaults, through the case. The built app runs the Claude
 // adapter, so the stand-in speaks the CLI's stream-json: it reads the
 // handshake and the prompt's line, leaves the prompt's line in a file of its
@@ -11,7 +11,9 @@
 // inspector's section that clears and confirms what it owes, and an
 // orchestrator's judgment as `chain-roles.ts#judges` gives it. It also
 // answers the look the adapter takes at it before a session of a linked
-// worktree (`claude-look-cases.ts#ANSWERS_A_LOOK`). Every other
+// worktree (`claude-look-cases.ts#ANSWERS_A_LOOK`). A case that reads what
+// stands while a session works keeps the answers back (`hold`), and one that
+// ends the daemon under a session has every later one fail (`refuse`). Every other
 // call fails, as the plain stand-in of a built-app case does: a session in
 // another folder, a refresh of an account's usage, which names no agent, and
 // a session the case has not answered in a minute.
@@ -25,6 +27,10 @@ import { standIn } from "./stand-ins";
 export interface RoleStandIn {
   cli: string;
   prompts: string[];
+  /** Keeps back the answer of each session that asks from now on, or answers each that waits. */
+  hold: (keeps: boolean) => void;
+  /** Has each session that starts from now on fail before it reads its prompt. */
+  refuse: () => void;
   stop: () => void;
 }
 
@@ -37,19 +43,23 @@ function answerOf(prompt: string): string {
   return judges(prompt);
 }
 
-/** Makes the stand-in in `folder`, answering the sessions started in `worktree`, and starts reading its prompts. */
-export function roleStandIn(folder: string, worktree: string): RoleStandIn {
+/** The line a session ends with, holding the answer of the fake role its prompt is for. */
+const resultOf = (prompt: string): string => `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: answerOf(prompt) })}\n`;
+
+/** Makes the stand-in in `folder`, answering the sessions started in each of `worktrees`, and starts reading its prompts. */
+export function roleStandIn(folder: string, ...worktrees: string[]): RoleStandIn {
   const asks = join(folder, "asks");
   mkdirSync(asks, { recursive: true });
   const cli = standIn(
     join(folder, "cli"),
     [
       `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
-      `[ "$(pwd -P)" = '${realpathSync(worktree)}' ] || exit 1`,
+      `case "$(pwd -P)" in ${worktrees.map((each) => `'${realpathSync(each)}'`).join("|")}) ;; *) exit 1 ;; esac`,
       `agent=""; previous=""`,
       `for each in "$@"; do [ "$previous" = "--agent" ] && agent="$each"; previous="$each"; done`,
       ANSWERS_A_LOOK,
       `[ -n "$agent" ] || exit 1`,
+      `[ ! -f '${asks}/refuse' ] || exit 1`,
       `asked='${asks}'/$$`,
       `IFS= read -r handshake`,
       `IFS= read -r prompt`,
@@ -63,6 +73,13 @@ export function roleStandIn(folder: string, worktree: string): RoleStandIn {
   );
   const prompts: string[] = [];
   const answered = new Set<string>();
+  /** The prompts whose answers are kept back, each by the file its answer goes to. */
+  const kept = new Map<string, string>();
+  let holds = false;
+  const give = (file: string, said: string): void => {
+    writeFileSync(`${file}.tmp`, said);
+    renameSync(`${file}.tmp`, file);
+  };
   const reading = setInterval(() => {
     for (const name of readdirSync(asks)) {
       if (!name.endsWith(".prompt") || answered.has(name)) continue;
@@ -71,9 +88,15 @@ export function roleStandIn(folder: string, worktree: string): RoleStandIn {
       const prompt = line.message.content.map(({ text }) => text).join("");
       prompts.push(prompt);
       const answer = join(asks, name.replace(/\.prompt$/u, ".answer"));
-      writeFileSync(`${answer}.tmp`, `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: answerOf(prompt) })}\n`);
-      renameSync(`${answer}.tmp`, answer);
+      if (holds) kept.set(answer, prompt);
+      else give(answer, resultOf(prompt));
     }
   }, 100);
-  return { cli, prompts, stop: () => clearInterval(reading) };
+  const hold = (keeps: boolean): void => {
+    holds = keeps;
+    if (keeps) return;
+    for (const [file, prompt] of kept) give(file, resultOf(prompt));
+    kept.clear();
+  };
+  return { cli, prompts, hold, refuse: () => writeFileSync(join(asks, "refuse"), ""), stop: () => clearInterval(reading) };
 }

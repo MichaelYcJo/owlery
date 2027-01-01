@@ -1,6 +1,6 @@
 # User flow: 1798642573-the-window-draws-the-path-of-each-work-item
 
-What happens now, the runs of a check and the lanes of a milestone come in later parts of this work.
+The lanes of a milestone come in a later part of this work.
 
 ```mermaid
 flowchart TD
@@ -32,8 +32,23 @@ flowchart TD
     top["The record opens at the top of the sheet, as for a question. #quot;Hide the record#quot; takes you back to the step"]
     refused["The sheet comes in front and says why it cannot read the records"]
     text["You read the record's text, or its first part where it is very long, or why it cannot be read"]
-    archived["The work item is archived. Its path stands while its branch does"]
-    moves["The work goes on. The path is read again once the branch has a new commit. Until the answer comes it stands as it was, and you can press it"]
+    ends{"What does the path end in now?"}
+    last["Its last step. Nothing stands after it"]
+    unread["#quot;Fixes not read yet#quot; or #quot;Inspection lapsed#quot;, beside whatever else happens now"]
+    works["The stage at work, such as #quot;Building phase 2#quot;, also while it waits for the machine"]
+    needs["#quot;Needs you#quot; with the question, or with what else waits for you"]
+    act["You answer or do what it names. A press on the node opens GitHub only where the pull request waits for you"]
+    waits["#quot;Waits for#quot; the work this one is built after"]
+    known{"Do the lists hold one work item for it?"}
+    title["It stands there by its title. You press it, and its view opens"]
+    number["The number of its issue stands there, and it is no button"]
+    others["#quot;Usage limit#quot; with when the work goes on, or #quot;Waits for#quot; the rest of its request. It goes on by itself, or once the questions of its request are answered"]
+    stopped["#quot;Stopped#quot;, with the stage that failed, by you or at the usage limit where one of these stopped it. You start the chain again with the button at the foot of the view, where one stands"]
+    request["The pull request, how often GitHub ran the same run of a workflow there, its checks, and what holds the merge"]
+    github["You press one of them, and the pull request opens on GitHub"]
+    merged["#quot;Merged#quot;"]
+    archived["The work item is archived. Its path stands while its branch does, and of what happens now the pull request alone"]
+    moves["The work goes on. What happens now changes with the work item's line, and the path is read again once the branch has a new commit. Until the answer comes its steps stand as they were, and you can press them"]
 
     where -->|"a list"| preview --> whole
     where -->|"you open it"| view --> before
@@ -63,8 +78,19 @@ flowchart TD
     line -->|"yes"| sheet --> text
     line -->|"no"| top --> text
     line -->|"the sheet has no records to show"| refused
-    every --> moves
-    short --> moves
+    every --> ends
+    short --> ends
+    ends -->|"nothing of these"| last
+    ends -->|"a lapsed inspection, or fixes not read yet"| unread --> moves
+    ends -->|"an agent or a run of the tests"| works --> moves
+    ends -->|"you"| needs --> act --> moves
+    ends -->|"other work"| waits --> known
+    known -->|"yes"| title --> moves
+    known -->|"no, or more than one"| number --> moves
+    ends -->|"time, or its request"| others --> moves
+    ends -->|"a chain that stopped"| stopped --> moves
+    ends -->|"a pull request"| request --> github --> moves
+    request -->|"it merges"| merged -->|"you archive it"| archived
     moves --> reads
     moves -->|"you archive it"| archived
 ```

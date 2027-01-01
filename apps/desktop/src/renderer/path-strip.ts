@@ -5,28 +5,34 @@
 //
 // The path is read again as the work goes on. A list that names another head
 // asks for it anew (./view/path, `pathKey`), and until the answer comes the
-// strip stands as it was drawn and a press on a node opens the step it
+// steps stand as they were drawn and a press on one opens the step it
 // shows. One read of a strip is under way at a time, so a person who runs
 // through a list with the keyboard asks for the path they stop at and for no
 // other between. The element is made once and stays in the page while the
-// parts around it are drawn anew (`drawAround`), and what stands in it
+// parts around it are drawn anew (`PathStrip.show`), and what stands in it
 // changes only where what it says does, so the keyboard and the words under
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer brings the same path. An answer that brings the strip in or makes
-// it longer is drawn with its column held (./column-place). Where the lists
+// answer brings the same path. What an answer or a list changes of the strip
+// and of the approval line over it, while one work item stands on the screen,
+// is drawn with its column held (./column-place). Where the lists
 // name no head, as for an archived work item, nothing tells that the branch
 // moved or went, so a path that was kept is asked for again as the person
 // comes back.
+//
+// What stands after the last step, who has the work now and what it waits for,
+// is read at each drawing from the lists and from the path the strip holds
+// (../shared/path-live) and asks the daemon for nothing, so it changes with
+// each list while the path stays.
 import type { ServerMessage } from "../shared/protocol";
-import type { PathStep } from "../shared/protocol-path";
+import type { PathPhase, PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { columnOpened } from "./column-place";
 import { keepKeyboard } from "./keyboard";
-import { asksAgain, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
+import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
-import { asksPath, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
+import { asksPath, besideOf, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
 
 /** What a press on a step hands on: the step, the words of its node, and the address of the node, which the keyboard comes back to. */
 export type StepPress = (step: PathStep, keyword: string, address: string) => void;
@@ -34,12 +40,22 @@ export type StepPress = (step: PathStep, keyword: string, address: string) => vo
 /** How a strip is drawn in a view: what a press on a step does, or null where the view has no inspection sheet to open. A preview gives none, and its nodes are marks. */
 export interface InView {
   press: StepPress | null;
+  /** Opens the view of another work item, which this one waits for. */
+  open: (workItemId: number) => void;
 }
 
 export interface PathStrip {
   element: HTMLElement;
-  /** Shows the path of a work item, and asks for it where it is not the one held. */
-  show: (workItem: WorkItem, view?: InView) => void;
+  /**
+   * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
+   * last in the section of its approval line, and asks for the path where it is
+   * not the one held. `partsOf` makes the parts by the phases of the plan that
+   * the strip holds. Where the strip stands in `place` already, it and that
+   * section stay, and only what is around it is put anew. Parts with no
+   * approval line hold no strip. The keyboard goes back to its control
+   * (./keyboard).
+   */
+  show: (workItem: WorkItem, place: HTMLElement, partsOf: (phases: readonly PathPhase[] | null) => readonly HTMLElement[], view?: InView) => void;
   /** Draws no work item, as when a view is left. The strip draws the path again as it stood where the person comes back. */
   drop: () => void;
 }
@@ -66,27 +82,25 @@ function around(holder: HTMLElement, stays: HTMLElement, before: readonly HTMLEl
   stays.after(...after);
 }
 
-/**
- * Draws a work item's parts (./shared, `detail`) in `place`, with the strip
- * last in the section of its approval line. Where the strip stands in the
- * page already, it and that section stay, and only what is around it is put
- * anew. Parts with no approval line hold no strip. A caller whose parts
- * hold controls gives the keyboard back (./keyboard, `keepKeyboard`).
- */
-export function drawAround(place: HTMLElement, parts: readonly HTMLElement[], strip: HTMLElement): void {
-  const approval = parts.find((each) => each.classList.contains("approval"));
-  const stood = strip.parentElement;
-  if (approval === undefined || stood === null || stood.parentElement !== place) {
-    approval?.append(strip);
-    place.replaceChildren(...parts);
-    return;
-  }
-  // The engine lays the page out as the element with the keyboard leaves it, and would then hold the column's place in a page with half its parts. So the keyboard leaves first.
+/** Takes the keyboard off an element of `place` that a drawing puts anew. The engine lays the page out as the element with the keyboard leaves it, and would then hold the column's place in a page with half its parts. So the keyboard leaves first. */
+function keyboardLeaves(place: HTMLElement, strip: HTMLElement): void {
   const on = document.activeElement;
   if (on instanceof HTMLElement && place.contains(on) && !strip.contains(on)) on.blur();
-  const at = parts.indexOf(approval);
-  around(stood, strip, [...approval.children] as HTMLElement[], []);
-  around(place, stood, parts.slice(0, at), parts.slice(at + 1));
+}
+
+/**
+ * Draws the approval line over the strip anew, as `approval` holds it
+ * (./shared, `approvalSection`), and nothing else of the page. The column
+ * holds the place of what the person reads by an element that stays
+ * (./column-place), so the parts under the line are not put anew with it.
+ */
+function drawApproval(approval: HTMLElement | null, strip: HTMLElement): void {
+  const stood = strip.parentElement;
+  if (approval === null || stood === null) return;
+  keepKeyboard(stood, () => {
+    keyboardLeaves(stood, strip);
+    around(stood, strip, [...approval.children] as HTMLElement[], []);
+  });
 }
 
 /** Whether the press under way, or the last one, began on the card with a step's whole line. The presses of one double press are one press here. */
@@ -101,8 +115,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it, and is told whether the answer is the one the opening of the work item waited for. */
-export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes a change of the strip and of the approval line over it that an answer or a list brings, with its column held where the person reads it, and is told whether the answer the opening of the work item waits for is still to come or is the one that came. `counted` gives the section of the approval line (./shared, `approvalSection`) by the phases of the plan, which that line counts, or null where it is not drawn. */
+export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void, counted: (phases: readonly PathPhase[] | null) => HTMLElement | null): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -151,6 +165,12 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
   element.addEventListener("focusout", () => (whole.hidden = true));
 
   function pressed(node: StripNode): void {
+    if (node.to !== null) {
+      // The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      if ("url" in node.to) void window.owlery.openLink(node.to.url);
+      else view?.open(node.to.workItemId);
+      return;
+    }
     if (node.group === null) {
       const [step] = node.steps;
       if (step !== undefined) view?.press?.(step, node.keyword, addressOf(node));
@@ -163,13 +183,14 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     draw();
   }
 
-  /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record and a group its steps, in a view alone. */
+  /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record, a group its steps, and a node of what happens now the place it leads to, in a view alone. */
   function nodeElement(node: StripNode): HTMLElement {
-    const presses = view !== null && (node.group !== null || view.press !== null);
+    const presses = view !== null && (node.group !== null || node.to !== null || (node.steps.length > 0 && view.press !== null));
     const face = document.createElement(presses ? "button" : "span");
     const says = part("path-says", "");
     says.append(part("keyword", node.keyword), ...(node.note === null ? [] : [" ", part("note", node.note)]), ...(node.answer === null ? [] : [" ", part("answer", node.answer)]));
-    face.append(iconOf(node.mark, null), says);
+    // A lapsed inspection draws the mark of a wait for the person, as the line of a work item does.
+    face.append(iconOf(node.mark === "lapsed" ? "waiting" : node.mark, null), says);
     face.setAttribute("aria-label", node.whole);
     face.title = node.whole;
     const address = addressOf(node);
@@ -224,9 +245,13 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     return made;
   }
 
-  /** Draws what is known of the path, where that says something else than what stands. */
+  function phases(): readonly PathPhase[] | null {
+    return held?.read && "path" in held.read ? (held.read.path?.phases ?? null) : null;
+  }
+
+  /** Draws what is known of the path and what happens now, where that says something else than what stands. */
   function draw(): void {
-    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice);
+    const shown = workItem === null || held === null || held.read === null ? null : pathShown(workItem, held.read, choice, besideOf(workItem, lists, Date.now()));
     const now = shown === null ? "" : JSON.stringify([workItem?.id, shown, view !== null, view?.press != null]);
     if (now === drawn) return;
     drawn = now;
@@ -270,6 +295,7 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     const first = opening;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
+    const before = JSON.stringify(phases());
     if (workItem?.id === workItemId) {
       held = { key, hold, read };
       keep();
@@ -277,13 +303,16 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
     ask();
     // With no read under way the opening waits for nothing more, also where the answer was another work item's and this one's path is the newest already.
     if (asked === null) opening = false;
-    holding(element, first, draw);
+    holding(element, first, () => {
+      draw();
+      if (JSON.stringify(phases()) !== before) drawApproval(counted(phases()), element);
+    });
     return true;
   });
 
   return {
     element,
-    show(shown, inView) {
+    show(shown, place, partsOf, inView) {
       const another = workItem?.id !== shown.id;
       workItem = shown;
       view = inView ?? null;
@@ -296,7 +325,27 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
       }
       ask();
       if (another) opening = asked !== null;
-      draw();
+      const parts = partsOf(phases());
+      const approval = parts.find((each) => each.classList.contains("approval"));
+      const stood = element.parentElement;
+      keepKeyboard(place, () => {
+        if (approval === undefined || stood === null || stood.parentElement !== place) {
+          draw();
+          approval?.append(element);
+          place.replaceChildren(...parts);
+          return;
+        }
+        const at = parts.indexOf(approval);
+        const change = (): void => {
+          draw();
+          drawApproval(approval, element);
+        };
+        // A list changes what happens now, and what the approval line says, while the person reads. The place of what they read is measured before the parts around the section are put anew.
+        if (another) change();
+        else holding(element, opening, change);
+        keyboardLeaves(place, element);
+        around(place, stood, parts.slice(0, at), parts.slice(at + 1));
+      });
     },
     drop() {
       workItem = null;

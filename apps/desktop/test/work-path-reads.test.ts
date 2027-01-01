@@ -115,6 +115,26 @@ describe("the path of a work item as git holds it", () => {
     expect(gits.filter((args) => !args.includes("config"))).toHaveLength(6);
   });
 
+  it("says nothing of fixes the part that merged held, on a branch cut before that part was cleared, and names those made on the branch since, by six gits still (S20)", async () => {
+    const { repo, read } = await given();
+    git(repo, "checkout", "--quiet", "main");
+    git(repo, "merge", "--quiet", "--squash", BRANCH);
+    git(repo, "commit", "--quiet", "-m", "feat: the first part");
+    // The branch of the next part stands at the record of the first review, whose fixes it holds, and takes the base in.
+    git(repo, "checkout", "--quiet", "-B", BRANCH, `${BRANCH}~2`);
+    git(repo, "merge", "--quiet", "--no-edit", "main");
+    let path: WorkPath | null = null;
+    const gits = await traced(async () => {
+      path = await read();
+    });
+    expect([shown(path!.steps), shown(path!.earlier), path!.unverified]).toEqual([PART_ONE.slice(0, 5), PART_ONE.slice(5), null]);
+    expect(gits.filter((args) => !args.includes("config"))).toHaveLength(6);
+
+    const at = head(repo);
+    record(repo, reviewOf(2, at, { 1: `fixed ${code(repo, "two, fixed")}` }));
+    expect((await read())!.unverified).toEqual({ answers: "review", number: 2 });
+  });
+
   describe("where the clone's own base does not hold the merge", () => {
     const MERGED = PART_ONE.filter((step) => !/^(?:Plan|Fixes)/u.test(step));
     /** A first part that merged by a squash on the remote, with the local base left at the commit the work was made from and the remote's branch, under the name given, at the merge. */

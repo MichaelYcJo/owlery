@@ -1,5 +1,5 @@
-Closes #724.
+Part of #1005.
 
-This part holds phase 3: a pull request's body carries the path as a drawing.
+This part holds phases 4 and 5: after the last step the path says what happens now, such as the stage at work, what the work waits for or the pull request and its checks, with how often a check ran where Owlery read that, and the crafter's place counts the phases of the plan.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

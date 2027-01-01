@@ -223,6 +223,9 @@ export interface GhStandIn {
   waits: (call: number) => boolean;
 }
 
+/** What the stand-in for `gh` answers of a commit's workflow runs where a case has GitHub have run the workflow `check` there twice (`GhStandIn.answer`, kind `runs`). */
+export const ranTwice: GhAnswer = { out: JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status: "completed", conclusion: "success", run_attempt: 2, run_started_at: "2026-12-31T10:00:00Z" }] }) };
+
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
 export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
 

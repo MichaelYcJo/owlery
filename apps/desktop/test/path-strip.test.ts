@@ -68,9 +68,11 @@ describe("the path of a work item under its approval line, in the built app", ()
     return `[data-case="${mark}"]`;
   };
   const SHORT_FORM = ["Plan 4 phases", "Phases 1–4", "Reviews 1–2 2 problems", "Inspection withheld", "Review 3 1 problem", "Fixes 1 fixed", "Review 4 no problem", "Tests passed", "Inspection cleared"];
+  /** What happens now once a review was recorded after the inspection, which the lists say with the new head. */
+  const LAPSED = "Inspection lapsed";
   /** The short form once a fifth review was recorded, and once a sixth was. */
-  const MOVED_ONCE = [...SHORT_FORM, "Review 5 no problem"];
-  const MOVED = [...MOVED_ONCE, "Review 6 no problem"];
+  const MOVED_ONCE = [...SHORT_FORM, "Review 5 no problem", LAPSED];
+  const MOVED = [...SHORT_FORM, "Review 5 no problem", "Review 6 no problem", LAPSED];
   const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
 
   /** Leaves the view on screen for the summary, which previews no work item, and waits for the last read of a path, so none is on its way beside the one a case keeps back. */
@@ -114,6 +116,16 @@ describe("the path of a work item under its approval line, in the built app", ()
   const titleBack = async (): Promise<void> => {
     await value(`window.__late.hand(window.__late.stands)`);
     await app.until(viewOf(LONG.title), "the work item's own title again");
+  };
+
+  /** Hands the page the lists it has with a stage of the daemon's chain in a work item, at work or failed, or with none, and waits until the strip under `holder` ends so. */
+  const stageIs = async ({ id }: { id: number }, state: "working" | "failed" | null, holder = "#view-detail"): Promise<void> => {
+    const stage = { kind: "build", round: 1, state, failure: state === "failed" ? "the session ended with no commit" : null, startedAt: 1, endedAt: state === "failed" ? 2 : null, headlessId: null, refusals: 0, gate: null };
+    const chain = state === null ? null : { state: state === "failed" ? "stopped" : "running", says: "", since: 1, stages: [stage] };
+    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(id)} ? { ...each, chain: ${JSON.stringify(chain)} } : each)) }))(JSON.parse(window.__late.lists))))`);
+    const last = `document.querySelector("${holder} .path-strip > .path-nodes > .path-node:last-child .keyword")?.textContent`;
+    await app.until(state === null ? `!/^(Building|Stopped)/.test(${last} ?? "")` : `${last}?.startsWith("${state === "failed" ? "Stopped" : "Building"}")`, `the path that ends with a stage ${String(state)}`);
+    await value(FRAMES_PAST);
   };
 
   /** Moves the head of the short path's branch, by a commit that changes no record where `by` gives none, and waits until the lists name it: a strip that knows the path asks for it again. */
@@ -290,6 +302,40 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
   });
 
+  it("leaves a heavy decision nobody read whole in sight as a list changes what happens now, or brings it there at the next opening where the person points at what would move", async () => {
+    // Behind another window nothing is read, so the decision stays unread.
+    await inFront(false);
+    try {
+      await openView(HEAVY);
+      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
+      await quiet("readPath");
+      const column = `document.getElementById("view-scroll")`;
+      const whole = `(() => { const [box, first, last] = [${column}, document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy")].map((each) => each.getBoundingClientRect()); return first.top >= box.top && last.bottom <= box.bottom; })()`;
+      const line = `(({ x, y }) => ({ x: x + 4, y: y + 4 }))(document.querySelector("#view-detail .approval h3").getBoundingClientRect())`;
+      // The column ends a little under the decision, at the top of what it scrolls: by more than its foot takes of it as the stage fails, and by less than the section of the approval line grows.
+      const over = await value<number>(`(() => { ${column}.scrollTop = 0; return ${column}.getBoundingClientRect().bottom - document.querySelector("#view-detail [data-heavy] .heavy").getBoundingClientRect().bottom - 24; })()`);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.round((await value<number>("innerHeight")) - over), deviceScaleFactor: 0, mobile: false });
+      for (const points of [false, true]) {
+        await value(`${column}.scrollTop = 0`);
+        const rests = await value<{ x: number; y: number }>(line);
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(points ? rests : { x: 1, y: 1 }) });
+        await value(FRAMES_PAST);
+        expect(await value(whole), `the pointer on the line: ${String(points)}`).toBe(true);
+        await stageIs(HEAVY, "failed");
+        expect([await value(whole), points ? await value(line) : rests], `the pointer on the line: ${String(points)}`).toEqual([!points, rests]);
+        if (!points) await stageIs(HEAVY, null);
+      }
+      await openView(HEAVY);
+      await value(FRAMES_PAST);
+      expect(await value(whole)).toBe(true);
+    } finally {
+      await value(`window.__late.hand(window.__late.lists)`);
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+      await inFront(true);
+    }
+    await leaveView();
+  });
+
   it("shows no word that the whole line of a step lies over, so a heavy decision under it is not read, and a press there reaches nothing under it (S13)", async () => {
     await inFront(false);
     try {
@@ -406,13 +452,15 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(boxes)).toBe(before);
   });
 
-  it("stands as it was until the path of a moved branch comes, and a press meanwhile opens the step it shows (S10)", async () => {
+  it("keeps its steps as they were until the path of a moved branch comes, and a press meanwhile opens the step it shows (S10)", async () => {
     await openLong();
     await keep("path");
     await countAnew();
     scene(LONG).review(5);
     await keptBack(1);
-    await app.until(nodesAre(SHORT_FORM), "the strip as it was");
+    // The steps stand as they were, and what happens now is already of the head the branch is at.
+    await app.until(nodesAre([...SHORT_FORM, LAPSED]), "the strip as it was, with what happens now");
+    expect(await value(`getComputedStyle([...document.querySelectorAll("${NODES}")].at(-1).querySelector(".line")).d !== "none"`), "the mark of a lapsed inspection").toBe(true);
     await app.click(await node("Review 3 1 problem"));
     await app.until(`document.querySelector("#back .stage .record-text")`, "the record of the third review");
     expect(await value(`document.querySelector("#back .record-text").textContent`)).toBe(scene(LONG).text("trail/rounds/round-3.md"));
@@ -440,7 +488,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     await letGo();
     await app.click(await node("Review 3 1 problem"));
     for (const number of [7, 8]) scene(LONG).review(number);
-    await app.until(`[...document.querySelectorAll("${NODES}")].at(-1).textContent === "Review 8 no problem"`, "the eighth review");
+    await app.until(`[...document.querySelectorAll("${NODES}")].at(-2).textContent === "Review 8 no problem"`, "the eighth review");
     expect(await value(KEYBOARD)).toBe("Reviews 3–4 1 problem");
   });
 
@@ -455,9 +503,17 @@ describe("the path of a work item under its approval line, in the built app", ()
     await keptBack(1);
     await refuse("path", "git failed: no such object");
     await app.until(`document.querySelector("${STRIP} .path-instead")?.textContent === "git failed: no such object"`, "the refusal");
-    await letGo();
     await openView(SHORT);
+    await keptBack(1);
+    // The answer brings the phases of the plan, so the crafter's place is drawn anew, and the keyboard on it stays there.
+    const crafter = `document.querySelector('#view-detail .approval [data-keyboard="stages ${String(SHORT.id)} crafter"]')`;
+    await value(`${crafter}.focus()`);
+    expect(await value(`${crafter}.querySelector(".note").textContent`)).not.toBe("1 phase");
+    await hand("path");
     await app.until(nodesAre(["Plan 1 phase", "Show the total? no answer yet", "Phase 1"]), "the path after it");
+    await app.until(`${crafter}.querySelector(".note").textContent === "1 phase"`, "the phases counted");
+    expect(await value(`document.activeElement === ${crafter}`)).toBe(true);
+    await letGo();
   });
 
   it("draws the path of an archived work item in its preview while the branch stands and says that no record is left once it is gone, and draws nothing for a work item that has no record yet (S8)", async () => {
@@ -608,6 +664,87 @@ describe("the path of a work item under its approval line, in the built app", ()
     }
   });
 
+  it("stays with what the person reads under it where that was, as a list changes what happens now and what the approval line says, in a view and in a list's preview", async () => {
+    await leaveView();
+    try {
+      // The preview keeps the path of what it shows, and a later case opens the short one there for the first time.
+      for (const [preview, shown] of [[false, SHORT], [true, HEAVY]] as const) {
+        const [column, holder] = preview ? ["#inbox-preview .preview-body", "#inbox-preview-detail"] : ["#view-scroll", "#view-detail"];
+        await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: preview ? 340 : 760, deviceScaleFactor: 0, mobile: false });
+        if (preview) {
+          await app.click("#nav-inbox");
+          await value(`document.querySelector('#inbox-lines button[data-work-item="${String(shown.id)}"]').focus({ preventScroll: true })`);
+          await app.until(`document.getElementById("inbox-preview-title").textContent === ${JSON.stringify(shown.title)}`, "the preview");
+        } else await openView(shown);
+        await app.until(`document.querySelectorAll("${holder} .path-node").length >= 2`, "the steps");
+        await quiet("readPath");
+        const under = `document.querySelector("${holder} > .approval").nextElementSibling`;
+        for (const by of ["the pointer", "the keyboard", "nothing"]) {
+          const told = `a preview: ${String(preview)}, ${by}`;
+          // The preview holds no control under its strip.
+          if (preview && by === "the keyboard") continue;
+          await value(`document.activeElement?.blur()`);
+          await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+          await value(`document.querySelector("${column}").scrollTop = ${by === "nothing" ? "20" : "0"}`);
+          await value(FRAMES_PAST);
+          if (by === "the pointer") await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await value<{ x: number; y: number }>(`(({ x, y }) => ({ x: x + 12, y: y + 8 }))(${under}.getBoundingClientRect())`)) });
+          if (by === "the keyboard") await value(`document.querySelector("${holder} > .approval ~ * button").focus({ preventScroll: true })`);
+          await value(FRAMES_PAST);
+          const stood = await value<number>(`${under}.getBoundingClientRect().top`);
+          const heights: number[] = [];
+          for (const state of ["working", "failed", null] as const) {
+            await stageIs(shown, state, holder);
+            heights.push(await value<number>(`document.querySelector("${holder} > .approval").getBoundingClientRect().height`));
+            expect(Math.abs((await value<number>(`${under}.getBoundingClientRect().top`)) - stood), `${told}, a stage ${String(state)}`).toBeLessThan(1);
+          }
+          // The line of the failure makes the section the longest, and it goes again. In a view the stage at work took a row of the strip before.
+          expect([heights[1]! > heights[0]!, preview || heights[0]! > heights[2]!], told).toEqual([true, true]);
+        }
+      }
+    } finally {
+      await value(`window.__late.hand(window.__late.lists)`);
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+    await leaveView();
+  });
+
+  it("holds the place of the approval line that the person points at or has the keyboard on, in a scrolled column, where the answer has that line count its phases", async () => {
+    const crafter = `document.querySelector('#view-detail .approval [data-keyboard="stages ${String(SHORT.id)} crafter"]')`;
+    const note = `${crafter}?.querySelector(".note").textContent`;
+    const stands = `[${crafter}.getBoundingClientRect().top, document.getElementById("view-scroll").scrollTop]`;
+    try {
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 760, deviceScaleFactor: 0, mobile: false });
+      for (const by of ["the pointer", "the keyboard"]) {
+        // No strip keeps a refusal, so the next opening asks for the path again and the place counts commits until then.
+        await leaveView();
+        await moveShort();
+        await keep("path");
+        await openView(SHORT);
+        await answerKept("readPath");
+        await refuse("path", "The records did not read.");
+        await app.until(`document.querySelector("${STRIP} .path-instead") !== null && ${note} !== "1 phase"`, "the refusal, with no phase counted");
+        await openView(SHORT);
+        await answerKept("readPath");
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        await value(`document.getElementById("view-scroll").scrollTop = 20`);
+        await value(FRAMES_PAST);
+        if (by === "the keyboard") await value(`${crafter}.focus({ preventScroll: true })`);
+        else await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await value<{ x: number; y: number }>(`(({ x, y }) => ({ x: x + 8, y: y + 8 }))(${crafter}.getBoundingClientRect())`)) });
+        await value(FRAMES_PAST);
+        const before = await value<[number, number]>(stands);
+        expect([before[1], before[0] < (await value<number>(`document.getElementById("view-scroll").getBoundingClientRect().bottom`))], by).toEqual([20, true]);
+        await hand("path");
+        await app.until(`${note} === "1 phase"`, "the phases counted");
+        await value(FRAMES_PAST);
+        expect(await value(stands), by).toEqual(before);
+      }
+      // A view left open asks for its path as the branch moves next.
+      await leaveView();
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+  });
+
   it("leaves the column where it stood as one work item after the other is opened, in a view and in a list's preview, with the pointer lying in it by chance too", async () => {
     const PREVIEW = "#inbox-preview .preview-body";
     /** Opens a work item with no act of the pointer or of the wheel. */
@@ -650,6 +787,26 @@ describe("the path of a work item under its approval line, in the built app", ()
         await rest(at.x, at.y);
         expect(await openings(preview), `a preview: ${String(preview)}, the pointer in it`).toEqual(still);
       }
+      // Nor does a work item whose path the strip kept take the place from the one before it.
+      await letGo();
+      await rest(1, 1);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 820, deviceScaleFactor: 0, mobile: false });
+      const [column, next] = [`document.getElementById("view-scroll")`, `document.querySelector("#view-detail > .approval").nextElementSibling.getBoundingClientRect().top`];
+      const tops: number[] = [];
+      for (const each of [KOREAN, SHORT]) {
+        await openView(each);
+        await app.until(`document.querySelector("${NODES}")`, "the strip");
+        await quiet("readPath");
+        await value(`${column}.scrollTop = 10`);
+        tops.push(await value<number>(next));
+      }
+      for (const [at, each] of [KOREAN, SHORT].entries()) {
+        await open(each, false);
+        await value(FRAMES_PAST);
+        expect(await value(`[${column}.scrollTop, ${next}]`), each.title).toEqual([10, tops[at]]);
+      }
+      // What follows the strip stands in sight in both, and lower in one than in the other.
+      expect([Math.max(...tops) < (await value<number>(`${column}.getBoundingClientRect().bottom`)), tops[0] === tops[1]], tops.join(", ")).toEqual([true, false]);
       // A path the strip kept stands with the view, and the answer that makes it longer is the opening's too.
       await letGo();
       await rest(1, 1);
@@ -663,6 +820,12 @@ describe("the path of a work item under its approval line, in the built app", ()
       await answerKept("readPath");
       await value(`document.getElementById("view-scroll").scrollTop = 10`);
       await value(FRAMES_PAST);
+      // Nor does a list that comes before that answer.
+      const section = `document.querySelector("#view-detail > .approval").getBoundingClientRect().height`;
+      const low = await value<number>(section);
+      await stageIs(SHORT, "failed");
+      expect([(await value<number>(section)) > low, await value(`document.getElementById("view-scroll").scrollTop`)]).toEqual([true, 10]);
+      await stageIs(SHORT, null);
       const height = `document.querySelector("${STRIP}").getBoundingClientRect().height`;
       const before = await value<number>(height);
       await hand("path");
@@ -736,7 +899,7 @@ describe("the path of a work item under its approval line, in the built app", ()
       for (const each of [LONG, KOREAN]) {
         await openView(each);
         await app.until(`document.querySelector("${NODES}")`, `the strip of ${each.title}`);
-        if (each === LONG) await showEvery(20);
+        if (each === LONG) await showEvery(21);
         for (const width of [1440, 900, 720]) {
           await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: width === 720 ? 2 : 1, mobile: false });
           for (const theme of THEMES) {
