@@ -902,8 +902,9 @@
       #board-field { position: relative; }
       #board-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--ink-muted); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
       #board-arrows .merge.line { stroke-dasharray: 3 3; stroke-linecap: butt; }
-      /* How many work items wait for a lane's work stands at its end, and where that work stopped it has the mark's colour of a wait for the person, on its words. */
-      .lane :is(.lane-waited, .lane-orders) { flex: none; padding-right: var(--space-2); white-space: nowrap; color: var(--ink-muted); user-select: text; }
+      /* How many orders of its plan were not read and how many work items wait for its work stand at a lane's end, each a stop of Tab. The count has the mark's colour of a wait for the person, on its words, where the work stopped. */
+      .lane .lane-note { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-control); white-space: nowrap; color: var(--ink-muted); user-select: text; }
+      .lane .lane-note:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
       .lane .lane-waited.stopped { font-weight: 500; color: var(--state-waiting); }
       /* A lane's steps stand in one line that scrolls sideways, with a thin line at the end where more of them stand. The box counts its scroll from its right edge, so a lane at its end is at its end at any width (./board-scroll.ts). */
       .lane-steps { direction: rtl; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; border: solid transparent; border-width: 0 1px; scrollbar-width: none; font-size: var(--size-second); }

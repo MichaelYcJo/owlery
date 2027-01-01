@@ -85,20 +85,19 @@ interface Drawn {
 const lanes = new Map<string, Drawn>();
 let drawing = false;
 
-/** The whole line of the node with the keyboard, over what follows it. It takes the class of the strip's card, by which a double press on it acts on nothing under it (./path-strip). */
+/** The whole line of the node, or of the words at a lane's end, with the keyboard, over what follows it. It takes the class of the strip's card, by which a double press on it acts on nothing under it (./path-strip). */
 const whole = part("path-whole", "");
 whole.setAttribute("aria-hidden", "true");
 whole.hidden = true;
 content.append(whole);
 
-/** Shows the whole line of the node with the keyboard's ring, or hides the card where no node has it. */
+/** Shows the whole line of what has the keyboard's ring in a lane's steps, which is its name to a screen reader, or hides the card where nothing there has it. */
 function showWhole(): void {
-  const on = document.activeElement?.closest<HTMLElement>(".path-node > :is(.press, .face)") ?? null;
-  const address = on !== null && list.contains(on) && on.matches(":focus-visible") ? on.dataset.keyboard : undefined;
-  const node = address === undefined ? undefined : [...lanes.values()].map(({ nodes }) => nodes.get(address)).find((each) => each !== undefined);
-  whole.hidden = node === undefined;
-  if (on === null || node === undefined) return;
-  whole.textContent = node.whole;
+  const on = document.activeElement?.closest<HTMLElement>(".path-node > .press, .lane-note") ?? null;
+  const says = on !== null && list.contains(on) && on.matches(":focus-visible") ? on.getAttribute("aria-label") : null;
+  whole.hidden = says === null;
+  if (on === null || says === null) return;
+  whole.textContent = says;
   whole.style.top = `${String(on.getBoundingClientRect().bottom - content.getBoundingClientRect().top)}px`;
   if (!drawing) whole.scrollIntoView({ block: "nearest" });
 }
@@ -113,7 +112,7 @@ function press(node: LaneNode, address: string): void {
   }
   if ("records" in opens) {
     const archived = held.archived.find(({ id }) => id === opens.records);
-    if (archived !== undefined) openRecords(archived, node, address);
+    if (archived !== undefined) openRecords(archived, node, () => backTo(`work ${String(archived.id)}`, address, node));
     return;
   }
   const workItem = held.workItems.find(({ id }) => id === opens.view);
@@ -153,9 +152,11 @@ function headOf(lane: Lane): HTMLElement[] {
   return [mark, words];
 }
 
-/** What a lane says after its steps, with its whole sentence. */
-function noteOf(className: string, { says, whole: all }: { says: string; whole: string }): HTMLElement {
-  const note = part(className, says);
+/** What a lane says after its steps, with its whole sentence, which a person who uses the keyboard reads in the card: Tab stops there, and the arrows, which go between controls, do not. */
+function noteOf(className: string, address: string, { says, whole: all }: { says: string; whole: string }): HTMLElement {
+  const note = part(`lane-note ${className}`, says);
+  note.tabIndex = 0;
+  note.dataset.keyboard = address;
   note.title = all;
   note.setAttribute("role", "note");
   note.setAttribute("aria-label", all);
@@ -189,8 +190,8 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
     unread.title = lane.unread.paths.join("\n");
     made.push(unread);
   }
-  if (lane.kind === "work" && lane.ordersNotRead !== null) made.push(noteOf("lane-orders", lane.ordersNotRead));
-  if (lane.kind !== "release" && lane.waited !== null) made.push(noteOf(`lane-waited${lane.waited.stopped ? " stopped" : ""}`, lane.waited));
+  if (lane.kind === "work" && lane.ordersNotRead !== null) made.push(noteOf("lane-orders", `board-orders ${lane.key}`, lane.ordersNotRead));
+  if (lane.kind !== "release" && lane.waited !== null) made.push(noteOf(`lane-waited${lane.waited.stopped ? " stopped" : ""}`, `board-waited ${lane.key}`, lane.waited));
   return made;
 }
 
@@ -217,16 +218,22 @@ function stepStays(drawn: Drawn, now: Map<string, LaneNode>): Stays | null {
   if (!(at instanceof HTMLElement)) return null;
   const address = at.dataset.keyboard ?? "";
   const was = drawn.nodes.get(address);
-  const again = (): Element | null => {
-    const faces = facesOf(drawn);
-    return faces.find((face) => face.dataset.keyboard === address) ?? faces.find((face) => face.dataset.keyboard === groupOf(was, now)) ?? null;
-  };
-  return { element: at, again };
+  return { element: at, again: () => faceOf(drawn, address, was, now) };
 }
 
-/** The address of the group that holds the step now, or null where none does. */
-function groupOf(was: LaneNode | undefined, now: Map<string, LaneNode>): string | null {
-  return [...now].find(([, { group }]) => was !== undefined && group?.inside.some(({ id }) => id === was.id))?.[0] ?? null;
+/** What stands in a lane for the node `was`, which had the address given: the node itself, or the group that took it in, or null. A group went into another with its first step. */
+function faceOf(drawn: Drawn, address: string, was: LaneNode | undefined, now: Map<string, LaneNode>): HTMLElement | null {
+  const first = was?.group?.inside[0] ?? was;
+  const group = [...now].find(([, { group: each }]) => first !== undefined && each?.inside.some(({ id }) => id === first.id))?.[0];
+  const faces = facesOf(drawn);
+  return faces.find((face) => face.dataset.keyboard === address) ?? faces.find((face) => face.dataset.keyboard === group) ?? null;
+}
+
+/** Gives the keyboard back to a lane once the record of its node `was` is closed: to what stands for the node now, or else to the lane's first control, or to the menu where the lane holds none or went. */
+function backTo(key: string, address: string, was: LaneNode): void {
+  const drawn = lanes.get(key);
+  const to = drawn === undefined ? null : (faceOf(drawn, address, was, drawn.nodes) ?? drawn.element.querySelector("button"));
+  (to ?? menu).focus({ preventScroll: true });
 }
 
 /** Makes the element of a lane, with nothing in it. */
@@ -250,8 +257,8 @@ function drawLane(drawn: Drawn, lane: Lane): void {
   drawn.saidSteps = steps;
   const nodes = new Map<string, LaneNode>();
   const made = stepsOf(lane, nodes);
-  const on = document.activeElement instanceof HTMLElement ? drawn.nodes.get(document.activeElement.dataset.keyboard ?? "") : undefined;
-  const taken = (): HTMLElement | null => facesOf(drawn).find((face) => face.dataset.keyboard === groupOf(on, nodes)) ?? drawn.head.querySelector("button");
+  const address = document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.keyboard ?? "") : "";
+  const taken = (): HTMLElement | null => faceOf(drawn, address, drawn.nodes.get(address), nodes) ?? drawn.element.querySelector("button");
   drawn.scroll.change(() => keepKeyboard(drawn.steps, () => drawn.inside.replaceChildren(...made), taken), stepStays(drawn, nodes));
   drawn.nodes = nodes;
   drawn.under.textContent = lane.kind === "release" ? (lane.says ?? "") : "";
@@ -553,18 +560,20 @@ function pick(): void {
   scroll.back(0);
 }
 
-/** Moves the keyboard over the lanes: up and down to the next lane's first control, and along a lane to the next. Tab goes through every control, as anywhere. */
+/** Moves the keyboard over the lanes: up and down to the next lane's first control, and along a lane to the next. Tab goes through every control, as anywhere, and through the words at a lane's end, from which the arrow back leads to the lane's last control. */
 function onKey(event: KeyboardEvent): void {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   const on = event.target instanceof HTMLElement ? event.target : null;
   const lane = on?.closest<HTMLElement>(".lane");
   if (on === null || lane == null) return;
   const controls = (of: Element): HTMLElement[] => [...of.querySelectorAll<HTMLElement>("button")];
+  const along = controls(lane);
+  const at = on.matches(".lane-note") ? along.length : along.indexOf(on);
   const next = {
     ArrowDown: () => [...list.children].slice([...list.children].indexOf(lane) + 1).flatMap((each) => controls(each).slice(0, 1))[0],
     ArrowUp: () => [...list.children].slice(0, [...list.children].indexOf(lane)).flatMap((each) => controls(each).slice(0, 1)).at(-1),
-    ArrowRight: () => controls(lane)[controls(lane).indexOf(on) + 1],
-    ArrowLeft: () => controls(lane)[controls(lane).indexOf(on) - 1],
+    ArrowRight: () => along[at + 1],
+    ArrowLeft: () => along[at - 1],
   }[event.key];
   const to = next?.();
   // Where no control follows, the key is the page's, which scrolls the lane or the board, so a lane with no control is read to its first step too.

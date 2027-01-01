@@ -16,8 +16,8 @@ const head = byId("step-dialog-head");
 const steps = byId("step-dialog-steps");
 const body = byId("step-dialog-record");
 
-/** What the dialog shows: the work item, the group's steps, or none for a step pressed alone, and the step whose record stands under them, with its request and its text or refusal, or neither while the answer is awaited. `from` is the address of the node that opened it. */
-let open: { workItemId: number; from: string; group: readonly StripNode[]; at: StripNode; requestId: number | null; text: string | null; cut: boolean; refusal: string | null } | null = null;
+/** What the dialog shows: the work item, the group's steps, or none for a step pressed alone, and the step whose record stands under them, with its request and its text or refusal, or neither while the answer is awaited. `back` gives the keyboard back to the board. */
+let open: { workItemId: number; back: () => void; group: readonly StripNode[]; at: StripNode; requestId: number | null; text: string | null; cut: boolean; refusal: string | null } | null = null;
 
 /** The asks whose answers are still to come, so one the dialog waits for no more is let go and said nowhere else. */
 const asked = new Set<number>();
@@ -52,11 +52,11 @@ function read(node: StripNode): void {
   draw();
 }
 
-/** Opens what a node of an archived work item's lane stands for: the record of its step, or the steps of a group. `from` is the address of the node on the board. */
-export function openRecords(workItem: { id: number; title: string }, node: StripNode, from: string): void {
+/** Opens what a node of an archived work item's lane stands for: the record of its step, or the steps of a group. `back` gives the keyboard back to the board once the dialog is closed. */
+export function openRecords(workItem: { id: number; title: string }, node: StripNode, back: () => void): void {
   if (dialogOpen()) return;
   const group = node.group?.inside ?? [];
-  open = { workItemId: workItem.id, from, group, at: group[0] ?? node, requestId: null, text: null, cut: false, refusal: null };
+  open = { workItemId: workItem.id, back, group, at: group[0] ?? node, requestId: null, text: null, cut: false, refusal: null };
   head.textContent = `${node.keyword}: ${workItem.title}`;
   dialog.showModal();
   // Chromium gives a dialog and a list shown again the scroll they had.
@@ -74,8 +74,8 @@ export function takeBoardRecord(requestId: number, answer: { text: string; cut: 
 }
 
 dialog.addEventListener("close", () => {
-  const from = open?.from;
+  const back = open?.back;
   open = null;
   // The lane may have been drawn anew under the dialog, which took the node the browser would go back to.
-  if (from !== undefined) document.querySelector<HTMLElement>(`[data-keyboard="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+  back?.();
 });

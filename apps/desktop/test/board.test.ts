@@ -403,6 +403,12 @@ describe("the board of a milestone, in the built app", () => {
         await value(FRAMES_PAST);
         expect([await value(atEnd), each], widths.join(", then ") || "the window's width").toEqual([true, widths.map(() => true)]);
       }
+      // A window so wide that the lane shows every step has no line at either end, and the window of before has the one at the start again. No scroll tells of either.
+      for (const [width, more] of [[4000, false], [1230, true]] as const) {
+        await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 0, mobile: false });
+        await value(FRAMES_PAST);
+        expect([await edges(), await value(`${LONG_STEPS}.scrollWidth > ${LONG_STEPS}.clientWidth`)], `the window ${String(width)} wide`).toEqual([[more, false], more]);
+      }
       await nextReview();
       expect(await value(atEnd), "a step later").toBe(true);
     });
@@ -674,16 +680,52 @@ describe("the board of a milestone, in the built app", () => {
     expect(await value(`document.querySelectorAll("#board-arrows > *").length`)).toBe(0);
   });
 
+  it("shows the whole sentence of the words at a lane's end to the keyboard, which Tab reaches and the arrows do not", async () => {
+    await openWaits();
+    const note = (id: number, of: string): string => `document.querySelector('${lane(`work ${String(id)}`)} .lane-${of}')`;
+    const wait = step(lane(`work ${String(NEXT.id)}`), `Waits for “${FIRST.title}”`);
+    /** What has the keyboard, whether the card stands under it, and what the card says. */
+    const reads = (on: string): Promise<unknown> => value(`((card, at) => [at === ${on}, !card.hidden && card.getBoundingClientRect().top >= at.getBoundingClientRect().bottom - 1, card.hidden ? null : card.textContent])(document.querySelector("#board-content > .path-whole"), document.activeElement)`);
+    const by = async (...keys: KeyStroke[]): Promise<void> => {
+      for (const each of keys) await app.key(":focus", each);
+    };
+    await value(`document.querySelector('${lane(`work ${String(NEXT.id)}`)} .lane-title').focus()`);
+    await by(KEYS.ArrowRight, KEYS.ArrowRight, KEYS.ArrowRight);
+    const planned = `The plan has this work built after “${FIRST.title}” (#61).`;
+    expect(await reads(wait), "the arrow past the last step").toEqual([true, true, planned]);
+    await by(KEYS.Tab);
+    expect(await reads(note(NEXT.id, "waited"))).toEqual([true, true, `“${LAST.title}” waits for this work.`]);
+    expect(await value(`getComputedStyle(${note(NEXT.id, "waited")}).outlineStyle`)).toBe("solid");
+    await by(KEYS.ArrowRight);
+    expect(await value(`document.activeElement === ${note(NEXT.id, "waited")}`), "the arrow past the lane's end").toBe(true);
+    await by(KEYS.ArrowLeft);
+    expect(await reads(wait), "the arrow back").toEqual([true, true, planned]);
+    await by(KEYS.Tab, KEYS.ArrowDown, KEYS.ArrowRight, KEYS.ArrowRight, KEYS.Tab);
+    expect(await reads(note(LAST.id, "orders"))).toEqual([true, true, expect.stringMatching(/^The plan states 1 merge order in a form Owlery does not read, .* under “Overlap with the release”\.$/u)]);
+
+    // The words keep the keyboard as they change, and the lane takes it once they go.
+    await by(KEYS.ArrowUp, KEYS.ArrowUp, KEYS.ArrowRight, KEYS.Tab);
+    await keep("inbox");
+    const firstIs = (more: object): Promise<unknown> => handLists(`{ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(FIRST.id)} ? { ...each, ...${JSON.stringify(more)} } : each)) }`);
+    await firstIs({ chain: { state: "stopped", says: "The chain stopped.", stages: [], since: 0 } });
+    await app.until(`${waited(FIRST.id)}?.textContent === "2 wait for it"`, "the count of the work behind the one that stopped");
+    expect(await reads(note(FIRST.id, "waited"))).toEqual([true, true, `This work stopped. “${NEXT.title}” and “${LAST.title}” wait for this work, directly or through others.`]);
+    await firstIs({ pullRequest: { ...PULL, state: "merged" } });
+    await app.until(`${waited(FIRST.id)} === null`, "no count once the work merged");
+    expect(await value("document.activeElement.textContent")).toBe(FIRST.title);
+    await listsBack();
+  });
+
   const RECORD = `document.querySelector("#step-dialog[open] .record-text")`;
+  const old = lane(`work ${String(OLD.id)}`);
+  const pressOld = async (words: string): Promise<void> => {
+    // The lane stands at its end, and a step pressed can be one of its first.
+    await value(`${step(old, words)}.scrollIntoView({ inline: "nearest" })`);
+    await value(FRAMES_PAST);
+    await app.click(await marked(old, words));
+  };
   it("opens the record of a step of an archived work item in a dialog over the board, a group as its steps with the first one's record, and goes back to the step pressed (S26)", async () => {
     await openWaits();
-    const old = lane(`work ${String(OLD.id)}`);
-    // The lane stands at its end, and these steps are its first.
-    const pressOld = async (words: string): Promise<void> => {
-      await value(`${step(old, words)}.scrollIntoView({ inline: "nearest" })`);
-      await value(FRAMES_PAST);
-      await app.click(await marked(old, words));
-    };
     await pressOld("Plan 4 phases");
     await app.until(`${RECORD}?.textContent.startsWith("# Implementation Plan")`, "the text of the plan");
     expect(await value(`[document.getElementById("step-dialog-head").textContent, document.querySelector("#step-dialog .record-path").textContent, document.getElementById("step-dialog-steps").checkVisibility(), document.getElementById("board-screen").hidden]`)).toEqual([`Plan: ${OLD.title}`, "frame/plan.md", false, false]);
@@ -717,6 +759,62 @@ describe("the board of a milestone, in the built app", () => {
     await refuse("recordFile", "The branch is gone.");
     await value(FRAMES_PAST);
     expect(await value(`document.getElementById("status").textContent`)).not.toContain("The branch is gone");
+  });
+
+  it("gives the keyboard, once the record is closed, to the group the step went into meanwhile, or to what the lane still holds, or to the menu", async () => {
+    await openWaits();
+    /** Has the lists say of the archived work item what is given, with another head of its branch each time, so the board asks for its path again, and waits for the answer, which it keeps back. */
+    let heads = 0;
+    const movedOn = async (more: object = {}): Promise<void> => {
+      heads += 1;
+      await keep("inbox", "path");
+      await countAnew();
+      await handLists(`{ ...lists, archived: lists.archived.map((each) => (each.id === ${String(OLD.id)} ? { ...each, ...${JSON.stringify({ branchHead: String(heads).repeat(40), ...more })} } : each)) }`);
+      await answerKept("readBoardPath");
+    };
+    const closed = async (on: string): Promise<void> => {
+      await app.click("#step-dialog-close");
+      await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
+      // The page tells the dialog of its close a task later, which two frames see done.
+      await value(FRAMES_PAST);
+      expect(await value(`document.activeElement.id || document.activeElement.textContent`)).toMatch(new RegExp(`^${on}`, "u"));
+    };
+    // Twelve more inspections that withheld leave no room for the older steps, which become one group: a step alone among them, and a group.
+    for (const words of ["Inspection withheld", "Reviews 1–2 2 problems"]) {
+      await pressOld(words);
+      await app.until(RECORD, "the record");
+      await movedOn();
+      await value(`window.__late.hand(JSON.stringify(((message) => { const withheld = message.path.steps.find(({ outcome }) => outcome === "withheld"); return { ...message, path: { ...message.path, steps: [...message.path.steps, ...Array.from({ length: 12 }, () => withheld)] } }; })(JSON.parse(window.__late.take("path")))))`);
+      await app.until(`[...document.querySelectorAll('${old} .path-says')].some((each) => each.textContent.startsWith("Earlier steps"))`, "the group of the older steps");
+      await closed("Earlier steps");
+      await movedOn();
+      await letGo();
+      await app.until(step(old, words), "the steps in the lane again");
+    }
+
+    // The path is gone under the dialog: the lane holds its pull request alone, and then nothing.
+    for (const [more, on] of [[{ pullRequest: { ...PULL, state: "merged" } }, "Merged"], [{}, "board-milestone"]] as const) {
+      await pressOld("Plan 4 phases");
+      await app.until(RECORD, "the record");
+      await movedOn(more);
+      await refuse("path", "The branch is gone.");
+      await app.until(`document.querySelector('${old} .lane-says')?.textContent === "The branch is gone."`, "the refusal in the lane");
+      await closed(on);
+      await movedOn();
+      await letGo();
+      await app.until(step(old, "Plan 4 phases"), "the steps in the lane again");
+    }
+
+    // With no dialog open, a node that goes from a lane whose title is words leaves the keyboard to the lane's first step.
+    const pulled = (more: object): Promise<unknown> => handLists(`{ ...lists, archived: lists.archived.map((each) => (each.id === ${String(OLD.id)} ? { ...each, branchHead: ${JSON.stringify(String(heads).repeat(40))}, ...${JSON.stringify(more)} } : each)) }`);
+    await keep("inbox");
+    await pulled({ pullRequest: { ...PULL, state: "merged" } });
+    await app.until(step(old, "Merged"), "the merge in the lane");
+    await value(`${step(old, "Merged")}.focus()`);
+    await pulled({});
+    await app.until(`!${step(old, "Merged")}`, "the lane without the merge");
+    expect(await value("document.activeElement.textContent")).toBe("Plan 4 phases");
+    await listsBack();
   });
 
   it("asks for the milestones of a repository that is hidden and shown again while the board is in front, and says where to show one while all are hidden", async () => {
