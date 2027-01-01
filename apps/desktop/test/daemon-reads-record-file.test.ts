@@ -66,7 +66,7 @@ describe("headless sessions", () => {
       await closing;
       // A wait that measures time on purpose: a git the read started after the close would have run within it.
       await pause(400, "no git after the close");
-      expect(noted.noted().filter((line) => line.startsWith("cat-file blob"))).toEqual([]);
+      expect(noted.noted().filter((line) => line.startsWith("cat-file blob") || line.startsWith("ls-tree -r -t"))).toEqual([]);
     });
   });
 });

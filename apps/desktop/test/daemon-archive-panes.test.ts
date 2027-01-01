@@ -95,7 +95,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
 });
 
 describe("the archive that removes the folder, while Owlery works there", () => {
-  it("lets a pane run on while the archive waits for the person's push under way, and refuses the archive where a file came to stand there meanwhile (#2198, round 3 finding 1)", async () => {
+  it("lets a pane run on while the archive waits for the person's push under way, and refuses the archive where a file came to stand there meanwhile (#2198, round 5 finding 1)", async () => {
     const made = repositoryWithSetup();
     const { daemon: d, c, url, workItem, session } = await withWorkItem(made);
     git(made.repo, "init", "--quiet", "--bare", join(made.base, "remote.git"));

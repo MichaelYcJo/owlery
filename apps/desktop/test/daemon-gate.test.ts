@@ -51,9 +51,9 @@ describe("the broad gate as the daemon runs it", () => {
     const answer = await c.asked({ type: "readGateOutput", requestId, workItemId: id });
     return answer.type === "gateOutput" ? answer.text : answer.type === "error" ? `error: ${answer.message}` : answer.type;
   }
-  /** Waits until a file stands. */
-  async function stands(file: string): Promise<void> {
-    await until(() => (existsSync(file) ? true : undefined), `${file} standing`);
+  /** Waits until a file stands, whatever steps the chains of the client's lists take until then. */
+  async function stands(c: Client, file: string): Promise<void> {
+    await c.until(() => (existsSync(file) ? true : undefined));
   }
   /** Has the daemon's own process name the stand-in as the person's shell until the case ends. */
   function asShell(path: string): void {
@@ -110,7 +110,7 @@ describe("the broad gate as the daemon runs it", () => {
     asShell(slow(closing));
     const closed = await standing(cleanups, ["Cleared work"], { gate: `echo ran >> '${closing}/ran'`, gateEnv: undefined, roleAdapter: roles({ proofer: clean }) });
     expect(await closed.c.startChain(closed.workItems[0]!.id)).toBe("done");
-    await stands(join(closing, "asked"));
+    await stands(closed.c, join(closing, "asked"));
     await closed.d.close();
     expect(existsSync(join(closing, "ran"))).toBe(false);
 
@@ -119,7 +119,7 @@ describe("the broad gate as the daemon runs it", () => {
     const archived = await standing(cleanups, ["Cleared work"], { gate: `echo ran >> '${archiving}/ran'`, gateEnv: undefined, roleAdapter: roles({ proofer: clean }) });
     const a = archived.workItems[0]!;
     expect(await archived.c.startChain(a.id)).toBe("done");
-    await stands(join(archiving, "asked"));
+    await stands(archived.c, join(archiving, "asked"));
     expect((await archived.c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
     const chain = await archived.c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);

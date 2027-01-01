@@ -51,7 +51,7 @@ describe("the words of a dialog that waits", () => {
     });
   });
 
-  it("say of a refusal that finds the dialog closed which act it is of and what that was asked of, before the refusal's own words (#2198, round 3)", () => {
+  it("say of a refusal that finds the dialog closed which act it is of and what that was asked of, before the refusal's own words (#2198, round 5)", () => {
     const refused = Object.values(WAITING_ACTS).map((act) => dialogWait({ textContent: "" }, act).refused("Night watch", "Read it again."));
     expect(refused).toEqual(["rename", "archive", "delete", "removal"].map((act) => `The ${act} of "Night watch": Read it again.`));
   });

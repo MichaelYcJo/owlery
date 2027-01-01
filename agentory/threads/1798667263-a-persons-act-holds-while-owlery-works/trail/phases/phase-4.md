@@ -23,7 +23,7 @@
 **Departures from the frame:**
 
 - S19 and S20 name `chain-pull-request.test.ts` and `daemon-open-pull-request.test.ts`. The cases stand in `daemon-open-taken-away.test.ts`, one file for the stage and the press, since each case of either holds the same four steps of one sending.
-- `chain-act-refused.test.ts` (phase 2, round 4) held that a chain opens its pull request while an act that will be refused still reads. The new rule says otherwise: the chain now runs up to the pull request, waits for the act's answer and opens it then. The case holds that.
+- `chain-act-refused.test.ts` (phase 2, round 6) held that a chain opens its pull request while an act that will be refused still reads. The new rule says otherwise: the chain now runs up to the pull request, waits for the act's answer and opens it then. The case holds that.
 - `merge-holds.ts#unnamedBase` moved there from `daemon-pull-request.ts`, which stood at the bound of 1,000 lines.
 
 **Gaps of the frame filled, for the round to read:** the frame held nothing of #2218. *Scope* item 10, S23 to S26, the seventh row of `## Rule changes` and the row of *Judgments of the run* were written before the build, as the spawn asked.

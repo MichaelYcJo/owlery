@@ -5,7 +5,8 @@
 // nothing, so each wait runs to its bound, and its message names what it
 // waited for. The cases move `Date` alone, so the bound is read without
 // waiting it out, and start no process; the wait of `standing`, which starts a
-// daemon, is `chain-run.test.ts`'s.
+// daemon, is `chain-run.test.ts`'s, and the bound where the lists hold a chain
+// that takes steps is `chain-run-steps.test.ts`'s.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import type { Daemon } from "../src/daemon/daemon";

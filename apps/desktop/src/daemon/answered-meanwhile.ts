@@ -13,7 +13,7 @@
 /** What was answered: that the work item is archived, or that it is restored. */
 export type Answered = "archived" | "restored";
 
-/** The archives and the restores that wait for nothing, as the daemon answered them. */
+/** The archives that keep the folder, and the restores of such a one, as the daemon answered them. */
 export class AnsweredMeanwhile {
   private count = 0;
   private readonly last = new Map<number, { at: number; what: Answered }>();

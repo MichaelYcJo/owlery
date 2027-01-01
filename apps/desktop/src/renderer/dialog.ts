@@ -52,7 +52,7 @@ export function opened(of: Asking): boolean {
   return true;
 }
 
-/** Sends a dialog's request. One request per answer: the dialog's button stays off until the daemon answers, which can take minutes for an act that waits for what Owlery has under way, and a dialog of such an act says so once the answer is late (`Asking.waits`) and gives the name `on` of what it is asked of, for a refusal that finds the dialog closed (`refusedOnceClosed`). */
+/** Sends a dialog's request. One request per answer: the dialog's button stays off until the daemon answers or the dialog opens anew. An answer can take minutes for an act that waits for what Owlery has under way, and a dialog of such an act says so once the answer is late (`Asking.waits`) and gives the name `on` of what it is asked of, for a refusal that finds the dialog closed (`refusedOnceClosed`). */
 export function ask(of: Asking, message: (requestId: number) => ClientMessage, on = ""): void {
   const requestId = request();
   forget(of.dialog);

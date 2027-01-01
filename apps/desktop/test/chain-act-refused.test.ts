@@ -37,7 +37,7 @@ const ACTS = [
   { act: "removal of the repository that deletes its work items", message: (id: number, loss: string) => ({ type: "removeRepository", id: 1, workItems: [id], running: NONE_RUNNING, delete: { stamps: { [id]: loss }, force: true } }), refused: `Cleared work: ${LOSS_CHANGED_SAYS}` },
 ];
 
-it.each(ACTS)("goes on to the end of its route where an act that takes the work item away waited for the chain's commit and is refused for it, however long that act then reads: $act (#2198, round 4)", async ({ message, refused }) => {
+it.each(ACTS)("goes on to the end of its route where an act that takes the work item away waited for the chain's commit and is refused for it, however long that act then reads: $act (#2198, round 6)", async ({ message, refused }) => {
   const { d, c, workItems, made, gh, remote } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });
   const item = workItems[0]!;
   const commit = heldGit(cleanups, made.base, '[ "$1" = commit ]');

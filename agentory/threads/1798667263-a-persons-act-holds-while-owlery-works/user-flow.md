@@ -52,15 +52,15 @@ flowchart TD
     later["Owlery renames nothing and says that the chain runs"]
     writes{"Is it a delete or an archive, and is Owlery merging or opening the work item's pull request at that moment?"}
     begun["Owlery refuses the act at once, changes nothing, and says what it is doing and what to press afterwards"]
-    busy{"Is Owlery doing something in its folder, such as your commit or your push, or changing something else in the repository?"}
-    says["The act waits for that. After one second the dialog says so, and that the act then follows. Its button takes no second press"]
+    busy{"Is Owlery doing something in its folder that the act waits for, such as your commit or your push, or changing something else in the repository?"}
+    says["The act waits for that. After one second the dialog says so, and that the act then follows. While it stays open, its button takes no second press"]
     close{"Do you close the dialog?"}
     follows["The act still follows. A refusal stands in the status line, with the act and the name of the work item"]
     stands["The dialog waits on"]
     ended["What it waited for ends, at the latest at its time limit: five minutes for a commit or a push, ten for another git command"]
     still{"Does what Owlery then reads again still allow the act, as where the commit it waited for is one you had read of?"}
     done["The work item is renamed, deleted or archived, and an open dialog closes. Where Owlery had begun to push the branch for a pull request you now delete or archive, it opens none, and the status line names the branch that can stand on GitHub"]
-    not["Nothing is renamed or removed, and the sessions of the work item run on, unless something new began in its folder just as Owlery ended them. The dialog says why, or the status line where you closed it"]
+    not["Nothing is renamed or removed, and the sessions of the work item run on, unless Owlery had ended them by then. The dialog says why, or the status line where you closed it"]
     again["You press again, after you read what the dialog now shows"]
 
     act --> chain
