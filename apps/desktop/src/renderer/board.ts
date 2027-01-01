@@ -138,7 +138,11 @@ function headOf(lane: Lane): HTMLElement[] {
 /** What the scrolled part of a lane holds: the sentence in place of its steps, its steps, and how many records did not read. */
 function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
   const made: HTMLElement[] = [];
-  if (lane.kind !== "release" && lane.says !== null) made.push(part("lane-says", lane.says));
+  if (lane.kind !== "release" && lane.says !== null) {
+    const says = part("lane-says", lane.says);
+    says.title = lane.says;
+    made.push(says);
+  }
   if (lane.kind === "issue") return made;
   if (lane.nodes.length > 0) {
     const steps = document.createElement("ol");

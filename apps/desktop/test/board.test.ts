@@ -288,6 +288,9 @@ describe("the board of a milestone, in the built app", () => {
       ["Goal: the export", "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are."],
     ]);
     expect(await asked()).toEqual([4]);
+    // The sentence stands beside the milestone's title, where the steps of a release Owlery opened stand.
+    const middle = (of: string): string => `(({ top, bottom }) => (top + bottom) / 2)(document.querySelector('${lane("release")} ${of}').getBoundingClientRect())`;
+    expect(await value(`Math.abs(${middle(".lane-head")} - ${middle(".lane-under")}) < 2`)).toBe(true);
     await pick(33);
   });
 
@@ -316,6 +319,7 @@ describe("the board of a milestone, in the built app", () => {
       await nextReview();
       expect(await value(atEnd), "nobody in the lane").toBe(true);
 
+      expect(await value(`getComputedStyle(${step(LONG_LANE, "Inspection lapsed")}.querySelector(".line")).d !== "none"`), "the mark of a lapsed inspection").toBe(true);
       const tests = step(LONG_LANE, "Tests passed");
       await pointAt(tests);
       const pointed = await leftOf(tests);
