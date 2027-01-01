@@ -122,6 +122,10 @@
       .state.no-agent { --state: var(--state-no-agent); --part-line: var(--shape-no-agent); --part-fill: var(--shape-no-agent-fill); }
       .state.failed { --state: var(--state-failed); --part-line: var(--shape-failed); --part-fill: var(--shape-failed-fill); --part-fill-colour: var(--state-failed-fill); }
       .state.skipped { --state: var(--state-no-agent); --part-line: var(--shape-skipped); --part-fill: var(--shape-skipped-fill); }
+      /* The three marks of a work item's path that are no state's: a question, a return to what stands before it, and a group of steps. A question nobody answered takes the colour of a wait, below. */
+      .state.question { --state: var(--state-finished); --part-line: var(--shape-question); --part-fill: var(--shape-question-fill); }
+      .state.return { --state: var(--state-finished); --part-line: var(--shape-return); --part-fill: var(--shape-return-fill); }
+      .state.stack { --state: var(--state-finished); --part-line: var(--shape-stack); --part-fill: var(--shape-stack-fill); }
       .state { color: var(--state, inherit); }
       /* A state's icon. Each part takes its shape from its own state, and a part the state does not name draws nothing. */
       .state-icon { flex: none; display: block; width: var(--icon); height: var(--icon); --part-line: none; --part-fill: none; --part-track: none; --part-turn: none; --part-fill-colour: currentColor; }
@@ -186,6 +190,31 @@
       .place > .press[aria-current]:active { background: var(--pressed); }
       .approval .under { padding-top: var(--space-3); font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .approval .under.failed { color: var(--state-failed); }
+      /* The path of the work item, under the four places: each step a mark, a keyword and a short note, joined by a line to the next. The steps wrap in the section's width, and a step wider than that wraps its own words, to four lines at most. A joint stands before each step, and the one before a row's first step is outside the list's edge, which cuts it, so no row opens or ends with a joint. */
+      .path-strip { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding-top: var(--space-4); font-size: var(--size-second); }
+      .path-nodes { display: flex; flex-wrap: wrap; align-self: stretch; margin: 0 0 0 calc(-1 * var(--space-6)); padding: 0; clip-path: inset(0 0 0 var(--space-6)); list-style: none; }
+      .path-node { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; padding-left: var(--space-6); }
+      .path-node::before { content: ""; position: absolute; top: calc(var(--control-height) / 2); left: var(--space-1); width: var(--space-5); height: 1px; background: var(--rule); }
+      .path-node > :is(.press, .face) { display: flex; align-items: flex-start; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: 100%; min-height: var(--control-height); padding: var(--space-3) var(--space-2); border-radius: var(--radius-control); line-height: var(--icon); text-align: start; }
+      .path-node > .press:hover { background: var(--hover); transition: background-color var(--motion); }
+      .path-node > .press:active { background: var(--pressed); }
+      .path-node .path-says { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+      .path-node .keyword { font-weight: 500; color: var(--ink); }
+      .path-node .note { color: var(--ink-muted); }
+      /* A question's answer stands on the joint after it, between two short lines. */
+      .path-node .answer { color: var(--ink-strong); }
+      .path-node .answer::before { content: ""; display: inline-block; vertical-align: middle; width: var(--space-4); height: 1px; margin-right: var(--space-2); background: var(--rule); }
+      .path-node.failed .note { color: var(--state-failed); }
+      .path-node.unanswered .state-icon, .path-node.unanswered .note, .path-node.waiting .note { color: var(--state-waiting); }
+      /* An open group takes a row of its own, with its steps in a list under it. Steps whose order is not known are joined by nothing. */
+      .path-node.open { flex: 0 0 100%; }
+      .path-node.open > .path-nodes { margin-left: var(--space-2); }
+      .path-nodes.unordered > .path-node::before { content: none; }
+      .path-instead { color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      .path-unread { color: var(--state-failed); overflow-wrap: anywhere; }
+      .path-strip .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      /* The whole line of the step the keyboard stands on, over what follows, so nothing moves. It takes the pointer, since what a pointer reaches through it would count as shown to the person (decisions-in-sight.ts), and a press would land on a button nobody sees. */
+      .path-whole { position: absolute; z-index: 2; left: 0; right: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); color: var(--ink); overflow-wrap: anywhere; }
       /* The questions an agent asks in its pane, in place of its words: each question in the face of what an agent says, its choices under it as a numbered list in the agent's order, each choice's label in the strong ink and what it leads to in the muted one, and under a question that takes more than one choice the words that say so. No choice is a button and the card holds no field. Each text is plain, with its line breaks kept. */
       .detail .says .asked { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
       .detail .says .asks { font-family: var(--font-said); font-size: var(--size-said); font-weight: var(--weight-said); line-height: 1.35; letter-spacing: var(--tracking-title); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -588,6 +617,12 @@
       /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
       #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
       #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
+      /* The record of a step of the path that stands at no line of the sheet, above everything else: the step's name with "Hide the record" at the row's end, the record's path and its text, as a stage's record stands under its line. */
+      #back .step-record { margin-bottom: var(--space-8); padding-bottom: var(--space-5); border-bottom: 1px solid var(--rule); font-size: var(--size-second); color: var(--ink-muted); }
+      #back .step-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-3); }
+      #back .step-head .caption { min-width: 0; font-size: var(--size-head); font-weight: 600; color: var(--ink-strong); overflow-wrap: anywhere; }
+      #back .step-record .record-text, #step-dialog .record-text { display: block; margin-top: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      #back .step-record .record-refused, #step-dialog .record-refused { color: var(--state-failed); }
       #back .stage .time .whole { white-space: nowrap; }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }
@@ -842,6 +877,55 @@
       #questions-screen .work-item-title .issue { margin-left: var(--space-3); font-family: var(--font-fact); color: var(--ink-faint); }
       #questions-screen .foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-4); }
       #questions-screen .foot .refusal { flex: 1 0 100%; }
+      /* The board: its head with the menu of milestones, then one lane for each work item, which scrolls in itself. A lane is a line of one height, its title at the left and its steps after it, so a lane that is read moves none under it. */
+      #board-screen { display: flex; flex-direction: column; min-width: 0; }
+      #board-head { flex: none; display: flex; align-items: center; gap: var(--space-5); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) var(--space-7); border-bottom: 1px solid var(--rule); }
+      #board-head select { flex: 0 1 auto; min-width: 0; max-width: 50%; height: var(--control-height); font-size: var(--size-second); }
+      #board-head .hint { margin-left: auto; white-space: nowrap; color: var(--ink-muted); }
+      #board-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+      #board-content { position: relative; }
+      #board-notes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-6) var(--space-7); color: var(--ink-muted); }
+      #board-notes:empty { display: none; }
+      .board-note { overflow-wrap: anywhere; user-select: text; }
+      #board-lanes { margin: 0; padding: var(--space-3) var(--space-7) var(--space-8); list-style: none; }
+      .lane { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr); align-items: center; column-gap: var(--space-6); min-height: var(--line-height); padding-left: var(--space-9); border-bottom: 1px solid var(--rule); }
+      .lane:last-child { border-bottom: 0; }
+      .lane-head { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+      .lane-no-mark { flex: none; width: var(--icon); }
+      .lane-words { display: flex; flex-direction: column; min-width: 0; }
+      .lane-title { overflow: hidden; max-width: 100%; padding: 0 var(--space-2); border-radius: var(--radius-control); color: var(--ink-strong); font-weight: 500; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+      button.lane-title:hover { background: var(--hover); transition: background-color var(--motion); }
+      button.lane-title:active { background: var(--pressed); }
+      .lane-facts .issue { display: inline; font-family: var(--font-fact); }
+      .lane-facts { overflow: hidden; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
+      /* The arrows of the waits stand in the room at the left of the lanes: a build's wait in a whole line, and a merge's in a broken one. */
+      #board-field { position: relative; }
+      #board-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--ink-muted); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+      #board-arrows .merge.line { stroke-dasharray: 3 3; stroke-linecap: butt; }
+      /* How many orders of its plan were not read and how many work items wait for its work stand at a lane's end, each a stop of Tab. The count has the mark's colour of a wait for the person, on its words, where the work stopped. */
+      .lane .lane-note { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-control); white-space: nowrap; color: var(--ink-muted); user-select: text; }
+      .lane .lane-note:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      .lane .lane-waited.stopped { font-weight: 500; color: var(--state-waiting); }
+      /* A lane's steps stand in one line that scrolls sideways, with a thin line at the end where more of them stand. The box counts its scroll from its right edge, so a lane at its end is at its end at any width (./board-scroll.ts). */
+      .lane-steps { direction: rtl; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; border: solid transparent; border-width: 0 1px; scrollbar-width: none; font-size: var(--size-second); }
+      .lane-steps.more-before { border-left-color: var(--ink-faint); }
+      .lane-steps.more-after { border-right-color: var(--ink-faint); }
+      .lane-inside { direction: ltr; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: max-content; margin-right: auto; }
+      /* A lane is one row, so its first step has no line before it and hangs nothing over the lane's start, which would count as more steps there. */
+      .lane .path-nodes { flex: none; flex-wrap: nowrap; margin-left: 0; clip-path: none; }
+      .lane .path-node { flex: none; max-width: none; }
+      .lane .path-node:first-child { padding-left: 0; }
+      .lane .path-node:first-child::before { content: none; }
+      .lane .path-says { display: block; max-width: 280px; text-overflow: ellipsis; white-space: nowrap; }
+      .lane .path-unread { flex: none; white-space: nowrap; }
+      /* A sentence in place of the steps keeps the lane's height: it wraps to two lines at most, and stands whole in its tooltip. Beside what happens now it stands in one line and scrolls with it. */
+      .lane-says { flex: none; color: var(--ink-muted); white-space: nowrap; user-select: text; }
+      .lane-inside:not(:has(> .path-nodes)) { width: auto; }
+      .lane-inside:not(:has(> .path-nodes)) > .lane-says { flex: 0 1 auto; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; white-space: normal; }
+      /* What the close of a release waits for stands whole under the release's steps, and in their place where the lane holds none. */
+      .lane-steps:has(> .lane-inside:empty) { display: none; }
+      .lane-under { grid-column: 2; padding: var(--space-4) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      .lane-under[hidden] { display: none; }
       #view-inspection { flex: none; display: flex; align-items: center; gap: 14px; padding: var(--space-5) var(--space-6); border-top: 1px solid var(--rule); }
       #view-inspection .words { display: flex; flex-direction: column; gap: var(--space-1); }
       #view-inspection .note { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
@@ -986,11 +1070,22 @@
       #settings-ready-command:empty + .field-hint { margin-top: calc(-1 * var(--space-3)); }
       #settings-ready-command + .field-hint { margin-top: 0; }
       #rename-plan { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-faint); overflow-wrap: anywhere; }
-      #rename-error, dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
       /* What the daemon said of a Save it carried out, in the refusal's place: the colour of what waits on the person, and each line of the person's patterns on a line of its own, its spaces as they wrote them. */
       dialog .refusal.carried-out { color: var(--state-waiting); white-space: pre-wrap; user-select: text; }
       /* What a dialog says before it asks, and the things it names: each on a line, a long one cut at the dialog's edge. */
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
+      /* In the foot, over the buttons, one place for what a dialog says while its act waits (./dialog-wait.ts) and for its refusal, so both stand in sight at any scroll of a dialog taller than the window. A longer refusal makes the place taller, and scrolls inside it past its greatest height, which cuts a line in half, so more is seen to follow. */
+      dialog .row.end:has(.ends) { flex-wrap: wrap; }
+      dialog .ends { flex: 0 0 100%; max-height: 7.7em; overflow-y: auto; }
+      dialog .ends > * { min-height: 0; margin-bottom: 0; line-height: 1.4; }
+      dialog .ends:has(> :not(:empty)) { min-height: 4.2em; }
+      /* While the place holds no words, the room of the wait's words stands over the foot (`.ends-room`) and not in it, so the buttons stay where they are as those come, and what scrolls behind the foot shows down to the buttons. That room is the place's least height and the row's gap, which is the foot's padding then. */
+      dialog .ends-room { height: calc(4.2em + var(--space-4)); }
+      dialog .ends-room:has(+ .row.end > .ends > :not(:empty)) { display: none; }
+      dialog .ends-room:not(:has(+ .row.end > .ends > :not(:empty))) + .row.end:last-child { padding-top: 0; }
+      /* A field the focus reaches comes to stand over the place as tall as it is then: `--ends`, its least height until ./dialog.ts#roomOfEnds sets the height it has on the dialog itself. */
+      dialog:has(.ends > :not(:empty)) { --ends: 4.2em; scroll-padding-bottom: calc(var(--ends) + 2 * var(--space-4) + var(--control-height) + var(--space-7)); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
       #delete-says { font-size: var(--size-text); color: var(--ink); }
       /* So are the archive dialog's and the restore dialog's: what the archive does for the choice that holds, and the folder the worktree comes back to, in the fixed-width face, or why the restore cannot run. */
@@ -1038,10 +1133,17 @@
       #without-changed:empty { display: none; }
       #settings-dialog { height: 920px; scrollbar-gutter: stable; }
       #records-dialog { height: 680px; scrollbar-gutter: stable; }
-      #settings-form, #records-form { display: flex; flex-direction: column; min-height: 100%; }
-      #settings-form > .row.end, #records-form > .row.end { margin-top: auto; }
-      /* With a height of their own these two scroll in a window of the app's own size too, where their content is longer, and what scrolls behind the foot would show in the one point the foot leaves open for the card's edge under it. A strip of the dialog's own ground closes it, with the card's edge drawn over it again. */
-      #settings-form > .row.end::after, #records-form > .row.end::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 1px; background: var(--ground-raised); box-shadow: var(--card-edge); }
+      /* The record of a step of an archived work item, over the board: under the heading a group's steps, one a row, and under them the record. */
+      #step-dialog { width: min(720px, 92vw); height: 680px; scrollbar-gutter: stable; }
+      #step-dialog-steps { margin-top: 0; padding: 0; list-style: none; }
+      #step-dialog-steps > .path-node { display: block; min-height: 0; padding-left: 0; }
+      #step-dialog-steps > .path-node::before { content: none; }
+      #step-dialog-steps [aria-current="true"] { background: var(--selected); }
+      #step-dialog-record { margin-bottom: var(--space-5); font-size: var(--size-second); color: var(--ink-muted); }
+      #settings-form, #records-form, #step-form { display: flex; flex-direction: column; min-height: 100%; }
+      #settings-form > .row.end, #records-form > .row.end, #step-form > .row.end { margin-top: auto; }
+      /* With a height of their own these scroll in a window of the app's own size too, where their content is longer, and what scrolls behind the foot would show in the one point the foot leaves open for the card's edge under it. A strip of the dialog's own ground closes it, with the card's edge drawn over it again. */
+      #settings-form > .row.end::after, #records-form > .row.end::after, #step-form > .row.end::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: 1px; background: var(--ground-raised); box-shadow: var(--card-edge); }
       /* The words of the records dialog's two buttons change with the plan. Each keeps the width of the words its `data-room` holds, laid out unseen under its own, and the main one keeps its room where a plan has nothing to commit and it is not drawn. */
       #records-form > .row.end > button { flex-direction: column; justify-content: center; gap: 0; }
       #records-form > .row.end > button::after { content: attr(data-room); height: 0; visibility: hidden; }
@@ -1311,6 +1413,9 @@
           <button id="nav-questions" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2v.3" /><path d="M8 11.2v.3" /></svg><span class="word">Questions</span><span id="nav-questions-count" class="count"></span></button>
         </li>
         <li>
+          <button id="nav-board" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h6M2.5 8h11M2.5 12h8" /><path d="M8.5 2.8v2.4M13.5 6.8v2.4M10.5 10.8v2.4" /></svg><span class="word">Board</span></button>
+        </li>
+        <li>
           <button id="nav-summary" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" /></svg><span class="word">Summary</span><span id="nav-summary-count" class="count"></span></button>
         </li>
         <li>
@@ -1389,6 +1494,23 @@
       <div id="questions-requests"></div>
       <div id="questions-empty" hidden>
         <button id="questions-inbox" class="primary" type="button">Go to the inbox</button>
+      </div>
+    </main>
+    <!-- The board: the work items of a milestone, one lane each, and the release's own steps last (./board.ts). -->
+    <main id="board-screen" class="screen" hidden>
+      <div id="board-head">
+        <h1 class="head">Board</h1>
+        <select id="board-milestone" class="filter" aria-label="The milestone whose work items the board shows"></select>
+        <p id="board-count" class="hint"></p>
+      </div>
+      <div id="board-scroll">
+        <div id="board-content">
+          <div id="board-notes"></div>
+          <div id="board-field">
+            <svg id="board-arrows" aria-hidden="true"></svg>
+            <ul id="board-lanes" aria-label="The work items of the milestone, one line each"></ul>
+          </div>
+        </div>
       </div>
     </main>
     <!-- The inbox screen, the history screen and the screen of a repository's archived work items are each a copy of the list screen below, whose parts take the screen's name before their own as their ids. -->
@@ -1656,8 +1778,12 @@
         </label>
         <label class="check"><input type="checkbox" id="rename-branch" disabled />Rename the branch too</label>
         <p id="rename-plan" aria-live="polite"></p>
-        <p id="rename-error" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="rename-waits" class="says" aria-live="polite"></p>
+            <p id="rename-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="rename-cancel" class="quiet">Cancel</button>
           <button type="submit" id="rename-submit" class="primary">Rename</button>
         </div>
@@ -1939,6 +2065,17 @@
         <button type="button" id="hidden-close" class="quiet">Done</button>
       </div>
     </dialog>
+    <!-- The record of a step of an archived work item, which the board opens (./board-record.ts). -->
+    <dialog id="step-dialog" aria-labelledby="step-dialog-head">
+      <form id="step-form" method="dialog">
+        <h2 id="step-dialog-head" class="head"></h2>
+        <ol id="step-dialog-steps" class="named" aria-label="The steps of this group"></ol>
+        <div id="step-dialog-record"></div>
+        <div class="row end">
+          <button type="submit" id="step-dialog-close" class="quiet">Close</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="sessions-dialog">
       <form id="sessions-form">
         <h2 id="sessions-head" class="head"></h2>
@@ -1955,8 +2092,12 @@
           <label class="check"><input type="radio" name="archive-choice" id="archive-keep" />Keep the folder</label>
         </div>
         <div id="sessions-list" hidden></div>
-        <p id="sessions-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="sessions-waits" class="says" aria-live="polite"></p>
+            <p id="sessions-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="sessions-cancel" class="quiet">Cancel</button>
           <button type="submit" id="sessions-submit" class="primary">Archive</button>
         </div>
@@ -2001,8 +2142,12 @@
         <div id="delete-sessions" hidden></div>
         <p id="delete-remote" class="says">Nothing on a remote is removed.</p>
         <label id="delete-force-label" class="check" hidden><input type="checkbox" id="delete-force" />Force delete</label>
-        <p id="delete-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="delete-waits" class="says" aria-live="polite"></p>
+            <p id="delete-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="delete-cancel" class="quiet">Cancel</button>
           <button type="submit" id="delete-submit" class="primary">Delete</button>
         </div>
@@ -2021,8 +2166,12 @@
         <div id="remove-losses" hidden></div>
         <label id="remove-force-label" class="check" hidden><input type="checkbox" id="remove-force" />Force delete</label>
         <label id="remove-trash-label" class="check"><input type="checkbox" id="remove-trash" />Also move the repository's folder to the Trash</label>
-        <p id="remove-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="remove-waits" class="says" aria-live="polite"></p>
+            <p id="remove-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="remove-cancel" class="quiet">Cancel</button>
           <button type="submit" id="remove-submit" class="primary">Remove</button>
         </div>

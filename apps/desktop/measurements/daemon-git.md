@@ -1,4 +1,4 @@
-# The daemon's git processes, before issues #377 and #570 and after each
+# The daemon's git processes, before issues #377, #570 and #2073 and after each
 
 **On 2026-11-29 one whole chain on the fake adapter started 179 and 178 git processes before issue #377 and 148 and 145 after it.** One read of the branches of twenty work items of one repository started 80 processes with the commands the daemon ran before the work, and one with the read the work added. The four daemon test files and `chain-command.test.ts`, each traced alone, started 16,772 top-level git processes before the work and 13,311 after it. The times of the test files alone, and the whole runs before and after the work, stand in [suite-times.md](suite-times.md).
 
@@ -103,3 +103,27 @@ Where the heads stayed, each read was the one `for-each-ref` with its `ahead-beh
 Where each commit changes one file, the length of the range does not show in the time. In the run at `b016eb04`, a read where twenty heads moved took a median of 312.9 ms for branches of 2 commits and 316.2 ms for branches of 500, and a read where one head moved took 34.3 ms and 28.6 ms. The `log` of the paths of 500 such commits costs no more here than that of 2, and what the count adds is its process. The `log` prints each path of each commit, so over commits that change many paths its output grows with them. On 2026-12-02 the same `log` over the 528 commits after Owlery's first commit up to `5e71528b` printed 10,969 paths in 667,343 bytes, where the probe's range of 500 commits holds 500 paths. This measurement does not give the time of a read over such a range.
 
 Where twenty heads moved, the medians were 243.3 ms and 246.2 ms before and 312.9 ms and 316.2 ms after: about 70 ms more, near 3.5 ms for each work item whose head moved. The two runs' ranges overlap, from 273.8 ms to 308.3 ms. The load stood under 4 through the run at `9a244f98` and rose from 3.73 to 7.90 through the run at `b016eb04`, so a part of those 70 ms may be the load's, and this run does not tell how much. Where one head moved, the medians cross: 23.6 ms against 34.3 ms for 2 commits, and 30.9 ms against 28.6 ms for 500.
+
+## The records of a commit, issue #2073
+
+**On 2026-12-31 one chain with a fix pass and a second round started 477 git processes where git is asked at each read of a commit's records, and 322 where the daemon keeps them in memory.** A chain whose first round finds nothing started 318 and 208.
+
+| | |
+|---|---|
+| Date | 2026-12-31 |
+| Machine | the owner's MacBook Pro (`MacBookPro18,1`), Apple M1 Pro, 10 cores, 16 GB, macOS 26.6 |
+| Git | `git version 2.54.0 (Apple Git-157)`, first on `PATH` by the suite's launcher |
+| After | `194ede6fb`, whose readers of a commit's files take what a whole id names under `agentory/` from `src/daemon/commit-files.ts` |
+| Before | the same tree with a stand-in for that module that runs, at each read, the command the reader gives it: the commands the readers ran at `ae2677538`, the commit the work was framed at |
+| Load | other work ran on the machine: the 1-minute load average stood between 14 and 18 around the counted runs, and at 14 after the timed one |
+
+**The probe** is a test file of the `daemon` layer that is not committed. It builds a work item's world with `chain-run.ts#standing`, whose fake roles answer at once, then runs `startChain`, waits until the chain rests and closes the daemon, and counts the top-level processes by `apps/desktop/test/repositories.ts#traced`. Each chain ended with "Pull request #1 is open." Each way ran each chain twice, and the two counts were the same. By each process's first word, the commands not listed being the same in number both ways:
+
+| Command | A clean round, before | After | A fix pass and a second round, before | After |
+|---|---|---|---|---|
+| `show` | 86 | 3 | 124 | 6 |
+| `ls-tree` | 37 | 10 | 52 | 15 |
+| `cat-file` | 13 | 13 | 17 | 17 |
+| All commands | 318 | 208 | 477 | 322 |
+
+Seven pairs of the chain with a fix pass then ran one after another in one file, the two ways taking turns to go first. In each pair the chain that kept the records ended first. The median was 4,184 ms before, in a range of 3,701 to 5,893, and 2,896 ms after, in a range of 2,614 to 5,214. The ranges overlap and the machine was loaded, so the times show the direction and not how much a chain saves elsewhere.

@@ -5,12 +5,13 @@
 // process answers that it kept each notice, and a click is what Electron would
 // hand the main process, said to it here. What macOS shows, and its own click,
 // are the owner's run on the signed app.
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { noticeId, notifierOf } from "../src/daemon/notifier";
 import { notifierText } from "../src/main/notice-process";
+import { appKinds } from "./app-kind";
 import { alive, atRestAfterFailure, BuiltApp, formPlanOf, STOP_MS } from "./built-app";
 import { RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
@@ -105,7 +106,7 @@ describe("the app's own program that shows notices, beside the app", () => {
       // A wait that measures time on purpose: a start that went on as the app would make its window, its lock and its daemon in it, and nothing says that it will not.
       await new Promise((resolve) => setTimeout(resolve, 2000));
       const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then(async (answer) => ((await answer.json()) as { type: string }[]).filter(({ type }) => type === "page"), () => undefined);
-      const type = spawnSync("/usr/bin/lsappinfo", ["info", "-only", "ApplicationType", String(shows.pid)], { encoding: "utf8" }).stdout;
+      const type = appKinds(shows.pid as number);
       const files = ["SingletonLock", "run"].filter((name) => existsSync(join(folder, name)));
       shows.stdin.end(JSON.stringify({ notices: ids.map((id) => ({ id, title: "Alpha", body: "Needs you" })) }));
       await until(() => end, "the end of the process that shows notices");
@@ -113,7 +114,7 @@ describe("the app's own program that shows notices, beside the app", () => {
     };
     // On a slow machine a process may end before its reads are done, and another is started then.
     // What macOS holds the process as: `UIElement` has no place in the Dock and takes no focus by itself, where a start that sets nothing is `Foreground`. The app leaves that to the process itself, whether or not it started in the background.
-    expect(await until(reads, "a process that answered once it was read")).toEqual({ pages: [], type: '"ApplicationType"="UIElement"\n', files: [], end: { code: null, signal: "SIGKILL" }, said: kept });
+    expect(await until(reads, "a process that answered once it was read")).toEqual({ pages: [], type: ["UIElement"], files: [], end: { code: null, signal: "SIGKILL" }, said: kept });
     expect(readlinkSync(join(app.userData, "SingletonLock"))).toBe(lock);
     expect(await app.evaluateMain("globalThis.opens")).toBe(0);
     expect(app.daemonPid()).toBe(daemon);

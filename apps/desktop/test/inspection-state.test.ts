@@ -42,7 +42,7 @@ const DIRECTORY = `agentory/threads/${NAME}`;
 const BRANCH = "feat/cleared-work";
 const INSPECTION = `${DIRECTORY}/inspection.md`;
 const HEADING = (round: number): string => `# Review round ${String(round)}: ${NAME}`;
-/** How many more times the read of a head starts git for each further round record it holds: the one `git show` of the record. */
+/** How many more times the read of a head starts git for each further round record it holds: the one `git cat-file` of the record's text. */
 const GIT_STARTS_PER_RECORD = 1;
 /**
  * A repository whose `main` holds the records root, checked out on a branch

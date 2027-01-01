@@ -26,12 +26,16 @@ const QUESTION_COLUMNS = ["Question", "Who can answer", "Options & what each imp
 /** The column the batch reads where the table's head holds it, and passes over where it does not. */
 const SUMMARY_COLUMN = "Summary";
 
+/** The first column of the form, whose cell names the row. */
+const NUMBER_COLUMN = "#";
+
 /** A span in bold, `**<text>**`, with its text, the shortest such span from where the last one ended. */
 const BOLD = /\*\*(.*?)\*\*/gu;
 
-/** A row of a table of questions: the 0-based line it stands on, its `Status` cell, and, for an open row a person answers, the cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
+/** A row of a table of questions: the 0-based line it stands on, the number that names it, the cell of the form's first column `#`, or null where the table opens with no such column or the cell is empty, its `Status` cell, and, for an open row a person answers, the cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
 export interface OpenRow {
   line: number;
+  number: string | null;
   /** The index of the options cell and of the `Status` cell among the row's cells. */
   optionsAt: number;
   statusAt: number;
@@ -55,6 +59,12 @@ function cellsOf(line: string): string[] {
   const inner = stripped(line).replace(/^\|/u, "").replace(/(?<!\\)\|$/u, "");
   return inner.split(/(?<!\\)\|/u).map((cell) => stripped(cell).replaceAll("\\|", "|"));
 }
+
+/** The number of a row whose table has the head given (`OpenRow`). */
+const rowNumber = (head: readonly string[], cells: readonly string[]): string | null => (head[0] === NUMBER_COLUMN ? cells[0] || null : null);
+
+/** The number a line of the file would give a row of the form's table, whose head it does not show, or null for a line that opens with no `|`. */
+export const numberOfLine = (line: string): string | null => (stripped(line).startsWith("|") ? cellsOf(line)[0] || null : null);
 
 /**
  * The open rows a person answers in the tables of a `frame/questions.md`. A
@@ -102,7 +112,7 @@ export function tableRows(questions: string): (OpenRow & { answerer: string })[]
       const answerer = cells[who] ?? "";
       if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
       // A head with no `Summary` column gives the index -1, at which a row holds no cell.
-      const open = { answerer, line: row, optionsAt: options, statusAt: status, status: cells[status] ?? "", summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
+      const open = { answerer, line: row, number: rowNumber(head, cells), optionsAt: options, statusAt: status, status: cells[status] ?? "", summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
       rows.push(open);
       if (answerer !== "a person" || open.status !== "open") continue;
       if (open.question === "" && open.summary === "") throw new Error(`line ${String(row + 1)} holds no question: its \`Question\` cell is empty, and so is its \`Summary\` cell or the table's head has no such column`);

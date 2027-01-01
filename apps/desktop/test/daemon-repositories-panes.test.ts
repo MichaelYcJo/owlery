@@ -14,7 +14,8 @@ import { END_WAIT_MS } from "../src/daemon/daemon-panes";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { recordReading } from "./recorded-times";
 import { commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING } from "./daemon-run";
+import { NOTHING_NEW, cleanups, daemon, client, branchedByRename, onDisk, NONE_RUNNING, sentBehind } from "./daemon-run";
+import { deaf, paneSaid } from "./daemon-work-items-cases";
 import { STATE_MS, until } from "./waits";
 
 describe("repositories", () => {
@@ -162,6 +163,80 @@ describe("repositories", () => {
     // The repository's own folder is no worktree a delete removes.
     expect([readFileSync(join(repo, "README.md"), "utf8"), git(repo, "status", "--porcelain")]).toEqual(["a repository\n", ""]);
     expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toEqual({ nextWorkItemId: 3, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 1, repositories: [] });
+  });
+
+  /** A repository with two work items, "First" and "Second", each with a pane that outlives a hangup, and the message of a removal that deletes both, as they stand once `before` ran. */
+  async function two(force: boolean, before: (second: string) => void = () => {}) {
+    const { repo, root } = repository();
+    const { daemon: d, url } = await daemon({ worktreesRoot: root, endWaitMs: STATE_MS, commandFor: deaf });
+    const c = await client(url);
+    await c.message("ready");
+    const made: { id: number; worktree: string; pane: number; stamp: string }[] = [];
+    for (const [index, title] of ["First", "Second"].entries()) {
+      c.send({ type: "createWorkItem", requestId: index + 1, repo, title, kind: "shell", cols: 80, rows: 24 });
+      const { workItem, session } = await c.message("workItemCreated", (m) => m.requestId === index + 1);
+      await paneSaid(c, session.id, "deaf");
+      if (index === 1) before(workItem.worktree);
+      made.push({ id: workItem.id, worktree: workItem.worktree, pane: session.id, stamp: (await readLoss(repo, workItem.branch, workItem.worktree)).stamp });
+    }
+    const [first, second] = [made[0]!, made[1]!];
+    const removal = { type: "removeRepository", requestId: 7, id: 1, workItems: made.map(({ id }) => id), running: { panes: made.map(({ pane }) => pane), headless: [] }, delete: { stamps: Object.fromEntries(made.map(({ id, stamp }) => [id, stamp])), force } };
+    /** Asks for a shell in the second work item and gives the daemon's answer. */
+    const startsIn = async (): Promise<string> => {
+      c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 8, workItemId: second.id });
+      return (await c.until(() => c.messages.find((m) => (m.type === "started" || m.type === "error") && m.requestId === 8))).type;
+    };
+    return { d, c, first, second, removal, startsIn };
+  }
+
+  it("holds no work item its removal is refused at while the delete of the one before it is under way (#2198, round 6)", async () => {
+    const { c, first, second, removal, startsIn } = await two(false, (worktree) => writeFileSync(join(worktree, "untracked.txt"), "kept\n"));
+    c.send(removal);
+    await paneSaid(c, first.pane, "hung up");
+    expect(await startsIn()).toBe("started");
+    c.send({ type: "input", id: first.pane, data: "go\ngo\n" });
+    expect(await c.message("error", (m) => m.requestId === 7)).toEqual({ type: "error", requestId: 7, message: "Second: The work item holds work a delete would lose. Check Force delete to delete it anyway." });
+    expect([existsSync(first.worktree), existsSync(second.worktree)]).toEqual([false, true]);
+  });
+
+  it("keeps the repository where a removal that keeps the work items on disk waited for a pane, and the person archived another work item meanwhile (#2198, round 7)", async () => {
+    const { d, c, first, second, removal } = await two(true);
+    c.send({ ...removal, delete: undefined });
+    await paneSaid(c, first.pane, "hung up");
+    c.send({ type: "archiveWorkItem", requestId: 9, id: second.id, running: { panes: [second.pane], headless: [] } });
+    c.send({ type: "input", id: second.pane, data: "go\ngo\n" });
+    expect(await c.message("done", (m) => m.requestId === 9)).toEqual({ type: "done", requestId: 9 });
+    c.send({ type: "input", id: first.pane, data: "go\ngo\n" });
+    expect(await c.message("error", (m) => m.requestId === 7)).toEqual({ type: "error", requestId: 7, message: "Second: The work item was archived since you asked for the removal of its repository, so it was kept, and so was the repository." });
+    expect(d["parts"].store.repository(1)?.workItems.map(({ id }) => id)).toEqual([first.id, second.id]);
+  });
+
+  it("ends no session where the person archived a work item while the removal waited behind another change of the repository (#2198, round 7)", async () => {
+    const { d, c, first, second, removal } = await two(true);
+    let ends = (): void => {};
+    void d["parts"].word.inWorktree(first.worktree, () => new Promise<void>((resolve) => { ends = resolve; }));
+    expect(await sentBehind(d, c, first.worktree, { type: "deleteWorkItem", requestId: 6, id: first.id, stamp: first.stamp, force: true, running: { panes: [first.pane], headless: [] } })).toBe("waits");
+    c.send({ ...removal, delete: undefined });
+    c.send({ type: "archiveWorkItem", requestId: 9, id: second.id, running: { panes: [second.pane], headless: [] } });
+    c.send({ type: "input", id: second.pane, data: "go\ngo\n" });
+    expect(await c.message("done", (m) => m.requestId === 9)).toEqual({ type: "done", requestId: 9 });
+    // The delete before the removal is refused for this file, so both work items stand at the removal's turn.
+    writeFileSync(join(first.worktree, "meanwhile.txt"), "kept\n");
+    ends();
+    await c.message("error", (m) => m.requestId === 6);
+    expect(await c.message("error", (m) => m.requestId === 7)).toMatchObject({ message: expect.stringMatching(/^Second: The work item was archived since /u) });
+    expect(d["sessions"].get(first.pane)?.ended ?? false).toBe(false);
+  });
+
+  it("deletes none of the work items where a session the person was not told of started in one of them while the removal waited (#2198, round 6)", async () => {
+    const { d, c, first, second, removal, startsIn } = await two(true);
+    let ends = (): void => {};
+    void d["parts"].word.inWorktree(second.worktree, () => new Promise<void>((resolve) => { ends = resolve; }));
+    expect(await sentBehind(d, c, second.worktree, removal)).toBe("waits");
+    expect(await startsIn()).toBe("started");
+    ends();
+    expect(await c.message("error", (m) => m.requestId === 7)).toEqual({ type: "error", requestId: 7, message: "A session started since you looked. Read it again." });
+    expect([existsSync(first.worktree), existsSync(second.worktree)]).toEqual([true, true]);
   });
 
   it("starts no pane in a work item of a repository whose removal is deleting its work items, names the work item whose delete it was refused at, and starts one again after the refusal", async () => {

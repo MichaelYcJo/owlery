@@ -18,10 +18,11 @@ import { routingText } from "../src/daemon/chain/routing";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { MergedMeanwhile } from "../src/daemon/merged-meanwhile";
 import type { Held } from "../src/daemon/repositories";
+import { RunsKept } from "../src/daemon/run-checks";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { pullRequestRetry } from "../src/shared/pull-request-retry";
 import { askBlock, clean, fixes, noted, roles } from "./chain-roles";
-import { GATE_GIVEN, type GhAnswer, HANG_MS, PULL_REQUEST_URL, client, ghStandIn, standing, stageWorld } from "./chain-run";
+import { GATE_GIVEN, type GhAnswer, HANG_MS, PULL_REQUEST_URL, client, ghStandIn, ranTwice, standing, stageWorld } from "./chain-run";
 import { onOwlChain } from "./chain-delegated";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
@@ -148,7 +149,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     // A folder where the daemon keeps what a failed run left refuses the write, so the next turn runs the check in place of the lost output.
     if (next === "pass") mkdirSync(join(runDir, "gate-output", `${String(a.id)}-failure.json`), { recursive: true });
     expect(await c.startChain(a.id)).toBe("done");
-    await until(() => (existsSync(join(out, "held")) ? true : undefined), "the check's run that waits for the case");
+    await c.until(() => (existsSync(join(out, "held")) ? true : undefined));
     gh.answer("view", viewed("MERGED", at));
     writeFileSync(join(out, "go"), "");
     const chain = await c.chain(a.id, "stopped");
@@ -311,6 +312,7 @@ describe("the reads of a stored pull request for a merge", () => {
     const reads = new MergedMeanwhile({
       store: { workItem: () => (on.kept ? ({ item: { ...item }, repository: { folder: base } } as unknown as Held) : undefined) },
       cli: () => Promise.resolve(cli),
+      runs: new RunsKept(),
       storeRead: (_id, read) => {
         on.stored.push(read);
         item.pullRequest = read;
@@ -354,9 +356,12 @@ describe("the reads of a stored pull request for a merge", () => {
       asked.push(gh.calls().length);
     }
     expect(asked).toEqual([1, 1, 2, 3, 4, 4]);
+    // Of one that merged the read asks how often its workflows ran again, and of one still open it does not (#724's H6).
+    expect(gh.runReads()).toEqual([]);
     gh.answer("view", viewed("MERGED", AT));
+    gh.answer("runs", ranTwice);
     await reads.atTurn(1, "stage");
-    expect(on.stored.map(({ state }) => state)).toEqual(["merged"]);
+    expect(on.stored.map(({ state, attempts }) => [state, attempts])).toEqual([["merged", [{ head: AT, workflow: "check", count: 2 }]]]);
     expect(await thrown(() => reads.stopsMerged(1))).toBe("the work item's pull request #1 merged, so no step of its route is left to run");
   });
 
