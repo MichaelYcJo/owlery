@@ -58,6 +58,12 @@ gaps.md:67, after "1,430 s in release 0.22.0's run"
 and 1,225 s in release 0.23.0's, before a chain was shorter
 ```
 
+```aicd
+verdict: fixed 624a23582
+answer: Each group was summed again from the artifacts of the three runs, and every figure came out as the round has it. The table holds run 53024113339, and the text says that 492 s of the 995 s had gone before any chain was shorter and that the runs do not give what the shorter chains save. The ready text was taken in other words at two places. It put the runners' speed, #2238 and other work in the first step alone, and git log shows other commits on the 21 files in both steps, #2242 and #2262 in the second. It called run 53024113339's runners faster, which the times do not show by themselves. The sentence of phase-4.md that gave the saving was false of its own commit and is corrected. Its sentence on `app` is true and stays, and suite-times.md now says that the same case failed in each attempt. The `git grep` of the finding still prints suite-times.md lines 3, 352, 355 and 358, changelog.md line 6, gaps.md lines 65 and 67 and phase-4.md line 7, which hold the earlier figures beside it, phase-4.md line 16, which gives 10,964 s as the sum that ran and claims no saving, and this record.
+location: `apps/desktop/measurements/suite-times.md`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/changelog.md`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/gaps.md`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/trail/phases/phase-4.md`
+```
+
 ### 2. `docs/testing.md` gives about 12,100 s as what the tree takes, and the measurements call that figure no more than a direction
 
 ```aicd
@@ -93,6 +99,11 @@ suite-times.md:386, in place of "about 1,740 s less than they do"
 1,500 to 2,300 s less than they do by the same readings
 ```
 
+```aicd
+verdict: fixed 624a23582
+answer: The three readings of all files were worked out again, 11,904, 12,129 and 12,697 s, with a room of 1.17, 1.15 and 1.10 and a shortfall of 1,514, 1,739 and 2,307 s. Both editions give 11,900 to 12,700 s, a shortfall of 1,500 to 2,300 s and the room against release 0.22.0's run, 10 to 17 percent, and suite-times.md gives the two further sums. The paragraph that set the tree beside the four cancelled attempts stood on one reading as well, and now says that the readings do not agree on the runners of 1.15 and 1.16. "This tree" in both editions and the changelog is now that tree, the one the run read. The `git grep` of the finding still prints suite-times.md line 375, phase-4.md line 5 and plan.md line 57. Each names 12,129 s in the measure of the `pr-check*` files, the first two with the other readings beside it, and it prints this record.
+```
+
 ### 3. The judgment against a longer limit says that a cancelled shard costs no more than its run, and release 0.23.0 could not pass its check by running shards again
 
 ```aicd
@@ -111,6 +122,11 @@ Why it matters: the decision holds by its first ground, since `docs/testing.md:2
 ```
 frame/plan.md:58, the Judgment cell, in place of the sentences from "A cancelled shard is run again" on
 A cancelled shard can cost a release more than its rerun: in release 0.23.0's check three shards ran to the limit three times each, and the check passed after nine hours, once #2234 and #2238 had joined the release. Where a shard is cancelled twice with no case failed, a third rerun is not the answer. In this run four of four shards ended, in 24 to 28 minutes, so the next release may pass. A longer limit answers the symptom: ten minutes more are about 4,700 s of files for the four shards, and on a runner as slow as the slowest seen the files that come with about two releases use it up. #2073 stays open. Its next cut starts at the longest files of run 53175482826, and not at the cut Q1 names, which phase 4's record finds not likely to answer: `watch-marks` 282 s, `chain-judgments` 195 s, `daemon-bring-up` 192 s, `daemon-prerequisites` 188 s, `daemon-stage-turn` 169 s, `chain-pull-request` 163 s and `chain-judgment-cut` 162 s.
+```
+
+```aicd
+verdict: fixed 43e27addf
+answer: The row gives what the three shards cost release 0.23.0, read again from the jobs of both runs, what ten minutes more hold, and the longest files by name. It adds that the judgment is taken again where a shard is cancelled twice with no case failed.
 ```
 
 ### 4. The frame still says that the files hold 13,355 s, which a row of the same frame says is not so
@@ -133,6 +149,11 @@ The table's last column becomes "Against 12,281 s": the sum may grow by 13 %, ha
 
 frame/design.md, S8: "and the files the two trees share sum to at most 10,390 s" becomes "and all the files the four shards hold sum to at most 10,390 s".
 frame/plan.md:57 then says that the frame was corrected so, as the rows of 2027-01-01 do.
+```
+
+```aicd
+verdict: fixed 43e27addf
+answer: The section, its table and S8 read as the round wrote them, and the row of `plan.md` says that they were corrected so.
 ```
 
 ## Confirmations
