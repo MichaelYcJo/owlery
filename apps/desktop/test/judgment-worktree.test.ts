@@ -160,7 +160,8 @@ describe("the worktree the orchestrator judges for a repository in", () => {
     let folder = "";
     const held = fakeAdapter({ delayMs: 60_000, ending: () => pause(1_000, "a removal that did not wait for the process's end has this long to take the folder").then(() => void stood.push(existsSync(folder))) });
     let starts = 0;
-    const { d, c, repo, judge } = await keeping({ roleAdapter: { ...held, start: (given, listener) => (starts++ === 0 ? held.start(given, listener) : new Promise(() => undefined)) } });
+    // The close ends its reads long before the running session's process ends, as where that process outlives its signal.
+    const { d, c, repo, judge } = await keeping({ readsWaitMs: 50, roleAdapter: { ...held, start: (given, listener) => (starts++ === 0 ? held.start(given, listener) : new Promise(() => undefined)) } });
     c.send({ type: "setCaps", requestId: 2, agents: 2 });
     await c.message("done", (m) => m.requestId === 2);
     const running = await judge();
@@ -214,8 +215,10 @@ describe("the worktree the orchestrator judges for a repository in", () => {
     }
     expect(names()).toEqual([...kept, left, bare].sort());
     process.env.PATH = path;
-    await daemon({ runDir, worktreesRoot: root });
-    await until(() => (names().length === kept.length ? true : undefined), "the removal of what the first daemon left", { read: names });
+    const last = await daemon({ runDir, worktreesRoot: root });
+    await until(() => (names().length <= kept.length ? true : undefined), "the removal of what the first daemon left", { read: names });
+    // The daemon's close waits for the whole look, so nothing more is removed after it.
+    await last.daemon.close();
     expect(names()).toEqual(kept);
   });
 
@@ -237,6 +240,8 @@ describe("the worktree the orchestrator judges for a repository in", () => {
     subject.start();
     const session = await subject.begin({ id: 1, folder: repo }, judged());
     const folder = session?.info.prompt ?? "";
+    // The start's look has ended, with each removal it makes.
+    await (subject as unknown as { looked: Promise<void> }).looked;
     expect(existsSync(join(folder, "README.md"))).toBe(true);
     await subject.close();
     expect(linked(repo)).toEqual([]);

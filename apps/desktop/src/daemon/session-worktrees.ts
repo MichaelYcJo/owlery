@@ -47,11 +47,13 @@ export async function makeSessionWorktree(kind: SessionWorktree, repo: string, r
  * Removes a worktree of the kind, with its lock, and its entry in git's list
  * of the clone's worktrees. No signal ends it, and the daemon's close waits
  * for it as for every git that deletes a worktree's files
- * (`bounded-git.ts`). A removal git refuses is named in the daemon's log, and
+ * (`bounded-git.ts`). It runs no hook, so it starts also where the session's
+ * process ended after the close had ended its reads, the reading of the hooks'
+ * names among them. A removal git refuses is named in the daemon's log, and
  * throws nothing.
  */
 export async function removeSessionWorktree(kind: SessionWorktree, repo: string, folder: string, env?: Record<string, string>): Promise<void> {
-  const { code, ended, said } = await commitRunner({ limitMs: gitLimitMs(), env })(repo, ["worktree", "remove", "--force", "--force", folder]);
+  const { code, ended, said } = await commitRunner({ limitMs: gitLimitMs(), env, hooks: "none" })(repo, ["worktree", "remove", "--force", "--force", folder]);
   if (code !== 0) console.error(`${kind.named} ${folder} was not removed: ${ended ?? (said || "git worktree remove failed")}`);
 }
 
