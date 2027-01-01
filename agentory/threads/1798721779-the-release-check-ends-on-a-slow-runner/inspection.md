@@ -2,38 +2,37 @@
 
 ## Claims re-run
 
-The rows are of phase 3, run in a clone at c4c8e4444, which the work item's records alone follow. Each break is one call of `agentic mutate` over `node scripts/test-in-electron.mjs --project daemon`, run from `apps/desktop`, with `-t` over the cases named and `--timeout 0`. The broken files stand under `apps/desktop/src/daemon`. The first seven rows take breaks of the phase's record and of round 7 again, the next two read the seconds and round 7's close, and the last four break a fact whose assertion was taken out in a way neither record had.
+The rows are of phase 4, whose change is one record of measurements, both editions of one policy document and the work item's records. Each figure was worked out again at aa922a709, which the gate's record and the close of row 7 of `gaps.md` alone follow, from the sources and not from a script of a round: `<jobs>` is a script over `gh api "repos/MichaelYcJo/owlery/actions/runs/<run>/jobs?filter=all&per_page=100"`, `<sums>` one over the `test-times-unit-*` artifacts of the runs, and `<logs>` the jobs' logs by `gh api`. The phase claims no case seen red and no mutation.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The first case of `chain-start` holds the gate, the inspection and round 1 that the lightened cases no longer list | `trail/phases/phase-3.md`, *The breaks*, breaks 1, 2 and 5 | the three breaks of `chain/step.ts`, over "runs two rounds, one fix pass, the broad gate" | holds: 3 of 3 red |
-| The five cases of `chain-no-request` that answer "Review only" fail on their own fact | the same record, the table of the lightened cases | `request-hold.ts#takesRequest` always false | holds: the five failed |
-| `chain-handover-cut` "keeps the request of a hand-over cut while it framed" fails on its own fact | the same table | `request-hold.ts#leavesAtStart` with no look at a chain the daemon's end cut | holds: it failed |
-| The three cases of `chain-branch-name` that lost an assertion fail on their own facts | the same table | `word-commit.ts#nameTurn` going on where the name is owed | holds: the three failed |
-| `chain-handover-cut` "ends the cut build stage's process" and "signals nothing where ps" fail on their own facts | the same table | `chain-restart.ts#cutEntry` giving no entry | holds: both failed |
-| `chain-route-change` "commits the change at once where the chain rests at `reviewed`" fails on its own fact | the same table | `chain-restart.ts#restartsFrom` false for a chain at its route's end | holds: it failed |
-| `chain-left-steps` "opens the pull request with the inspection cleared at its head" holds the pull request stage at a head that moved | `trail/rounds/round-7.md`, *Nits* and break S; `trail/phases/phase-3.md`, the first row of `chain-gate` | in `daemon-pull-request-stage.ts#runPullRequest`, no stage where the pull request is open and the newest stage is `pull-request` | holds: it failed |
-| The 14 files took 674.5 s where they had taken 848.6 s by the newest pairs, and 760.5 s where they had taken 899.5 s by the first | `trail/phases/phase-3.md`, *What the lighter chains take off*; `changelog.md`, "15 to 21 percent" | the rows of the table added up; the runs were not taken again | holds: 20.5 and 15.5 percent |
-| round-7#1: the changelog says "Each file with a stated saving", and no longer that each of the 21 files was read before and after | `trail/rounds/round-7.md`, finding 1; 490dfe785 | the finding's command; the tables of `trail/phases/phase-2.md` and `trail/phases/phase-3.md` | holds: five files of phase 2 and the 14 of phase 3 have a pair in one run of the launcher, 15 of these 19 one pair alone, and the two files with none have no saving stated. The other sentence the command prints, in `docs/testing.md`, speaks of the five |
-| The pull request stage of a route with no review round, which `chain-route-change` listed as round 0, is held elsewhere | `trail/phases/phase-3.md`, rows of `chain-route-change` | the stage naming round 1 where its step names 0, over `test/chain-judgments-route.test.ts` | holds: the file fails |
-| The pull request stage after a second inspection in one chain, which `chain-inspection` listed, is held elsewhere | the same record, rows of `chain-inspection` | no stage where the chain holds more than one inspection, over `chain-pull-request-merge` "commits at once the person's change" | holds: it failed |
-| A chain goes on past a stage's commit that was cut and then finished, where `chain-stage-cut` and `chain-stage-recorded` no longer wait for the inspector | the same record, rows of both files | in `daemon-chain-run.ts`, a rest once `cut-commit.ts#finishCut` finished a commit, over the two cases of `chain-stage-recorded` with a name's commit after it | holds: the cases fail |
-| A change of the route in the view from the branch to the pull request writes that destination, which `chain-route-change` read through the stage it led to | the same record, rows of `chain-route-change` | `routing-declaration.ts#withRoute` leaving the `Destination` row, over `test/routing-declaration.test.ts` and `test/route-change.test.ts` | holds: `routing-declaration` fails |
+| Each shard's minutes, its cancelled attempts, the typecheck of 72 s and 26 s, and the move of the typecheck to `app` | `apps/desktop/measurements/suite-times.md`, *The runs of the check* | `<jobs>` over runs 52478716764, 52954191084, 52996508655, 53024113339 and 53175482826 | holds: every cell. In run 53175482826 `unit (3)` and `unit (4)` got no runner in the first attempt |
+| The files, sums and cores of each run: 848, 904 and 929 files, 12,281, 11,591 and 12,013 s, 3 cores but `unit (1)` of run 52954191084 | the same table | `<sums>` | holds |
+| `app` failed in both attempts of run 53175482826 in the same case | the same section; `trail/phases/phase-4.md` | `<logs>` of both `app` jobs | holds: one case of `heavy-decision-view`, the same one |
+| The 21 files took 2,694, 2,202 and 1,699 s, the 223 others 6,093, 5,589 and 5,977 s, the 604 of other names 3,493, 3,066 and 3,288 s, the added ones 734 and 1,048 s | `suite-times.md`, *What the files took*; `changelog.md` | `<sums>`, the 21 files taken from the commits of #2252 and #2264 | holds, with the ratios 0.77 and 1.07 of the last step, and 821 and 879 s for the two parts of the 21, as `gaps.md` has them |
+| Other work changed some of the 21 files in each step | the same section; `changelog.md` | `git log 55d84ef6..d5be11cad` and `git log d5be11cad..317cb60c3` over the 21 files | holds: #2242 and #2262 stand in the second step, and nine commits in the first |
+| The 13,355 s is the sum of a deal, with 54 files at their layers' means, which took 776 s later | the same section; `frame/design.md`, *What the sum has to fall to* | `<logs>` of `changes` in run 52954191084; `<sums>` | holds: 3337.8, 3338.1, 3341.4 and 3337.8 s, 1,074 s past the 12,281 s |
+| The files both runs hold sum to 11,066, 10,865 or 11,584 s by three readings of the speed, and all files to 12,129, 11,904 or 12,697 s | `suite-times.md`, *What the runners' speed does to the figure*; both editions of `docs/testing.md` | `<sums>`, the 474 files by their blobs in both trees | holds: a room of 1.15, 1.17 and 1.10, and 1,739, 1,514 and 2,307 s past 10,390 s |
+| The cancelled attempts of run 52954191084 ran at 1.06, 1.15, 1.16 and 1.34 of release 0.22.0's times | `suite-times.md`, *How slow a runner may be*; both editions of `docs/testing.md` | `<logs>` of the four attempts, the files they ended against the artifacts | holds: 1.061, 1.147, 1.156 and 1.344 |
+| A shard has 1.27, 1.08, 1.07 and 1.20 left, and 1.15 dealt evenly, at about 26 minutes | the same section | `<jobs>` and `<sums>`, 1,800 s less the job's rest over the step | holds. The deal gave 2,964 to 2,976 s, as the log of `changes` prints it |
+| In release 0.23.0's check three shards ran to the limit three times each, and the check passed about nine hours after its first start | `frame/plan.md`, *Judgments of the run* | `<jobs>` | holds: `unit (2)` of run 52954191084, and `unit (1)` and `unit (4)` of run 52996508655; 11:12 to 20:19 UTC |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| The matrix, the deal's `--count` and the fallback's `--shard` read 4 | `.github/workflows/check.yml` | holds at the base, and the diff leaves it so |
-| Both editions of `docs/testing.md` say when the count grows for the job's limit, and that a suite five macOS jobs no longer hold needs less work and not another shard | `docs/testing.md` and `docs/testing.ko.md`, *`check` on GitHub* | holds at the base. The diff gives the suite less work, and adds no shard and lengthens no limit |
-| The release's pull request passes its `unit` jobs with that count | `frame/plan.md`, *Judgments of the run*; `changelog.md` | not delivered by this part and not claimed by it: a release's own run answers it, and the issue stays open |
-| The files of the layers before the built app take less time in all, with the figures of a release's run before and after (the comment of 2026-12-31) | the 14 test files of `apps/desktop/test`; `trail/phases/phase-3.md` | delivered in part: the cases that could be made lighter end or start where their facts stand, or share one chain. The figures of a release's run are phase 4's, and the issue stays open |
-| The rule the cases follow | `docs/testing.md`, *One world per file*, which the diff leaves as it is | holds: the worlds `chained` and `handedWork` are built by the daemon's own chain at the point their cases share, and round 7 read both files alone as faster with them |
-| The release note | `changelog.md` | holds against HEAD and the issue |
+| The figures of a release's run before and after | `apps/desktop/measurements/suite-times.md`, *The release's check, before and after issue #2073* | holds: releases 0.22.0 and 0.23.0 before, one run on a draft pull request into `main` after |
+| The files of the layers before the built app take less time in all | the same section | holds for the files the runs hold, 12,281 to 10,964 s as run, on runners of unlike speed. All the files take 268 s less than in release 0.22.0's run and 422 s more than in release 0.23.0's, and the section, the changelog and both editions say what the figure is worth |
+| A shard on a slow runner ends within the 30 minutes | `docs/testing.md`, *`check` on GitHub*; `frame/questions.md`, Q1 | not delivered, and not claimed: the documents and the changelog say that a shard can still be cancelled, Q1 reads **Short**, the part is `Part of #2073`, and the issue stays open |
+| The matrix, the deal's `--count` and the fallback's `--shard` read 4, and no fifth shard and no longer limit answers the time | `.github/workflows/check.yml`; `docs/testing.md`; `frame/plan.md`, *Judgments of the run* | holds: the diff leaves the first as it is, and the judgment keeps the rule |
+| Both editions of `docs/testing.md` say when the count grows, and that a suite five macOS jobs no longer hold needs less work | both editions, *`check` on GitHub* | holds at the base. The sentences the diff adds say the same in both editions, figure by figure |
+| The release note | `changelog.md` | holds against HEAD, the sources and the issue |
 
 ## Notes
 
-- No case run here reads a chain that opens its pull request after the person changed the route and kept the merge. With no stage after such a change, in `daemon-pull-request-stage.ts#runPullRequest`, three cases of `chain-route-change` as it was at 921685c46 fail, and none of `chain-route-change`, `chain-branch-name`, `chain-pane` and `chain-pull-request-merge` at HEAD. The fact stands in two parts that are held: `routing-declaration` holds the destination the change writes, and `chain-pull-request-merge` "commits at once the person's change" the stage after a change, as round 7's break showed. The stage reads the destination at the head and nothing of the change, so no case is owed.
+| Record | What HEAD or the issue gives |
+|---|---|
+| `trail/phases/phase-4.md`, *What this phase found*: S8 asks 10,390 s at most of the files two trees share, and `frame/design.md` states that the files hold 13,355 s | `frame/design.md` has asked it of all the files the four shards hold, and has given 12,281 s, since 43e27addf. Neither sum is under 10,390 s, so the answer **Short** stands either way |
 
 ```aicd
 target: 97ce4871eb0644df8044c8ee38142eb61d746fa0 against b900a071a4f358978d6c0f5caba7fbaec6aa044a
@@ -50,5 +49,10 @@ Verdict: cleared
 ```aicd
 target: e90da066b92471214dfee542d6ee552dfb2df4a8 against 921685c462d47dcffbf81b57bafdca3f8a6b388a
 confirms: round-7#1
+Verdict: cleared
+```
+
+```aicd
+target: f83c8bb6fe3a419ee30a855c156ccc052cbe6ae8 against e95ec13dc8da0d4e972ee825cf560e2409b7bd75
 Verdict: cleared
 ```
