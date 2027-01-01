@@ -207,6 +207,8 @@ describe("the board of a milestone, in the built app", () => {
       ["Release 0.8.0", "Settle not begun", "Release pull request not begun", "Tag not begun", "The opening of this release stopped: the remote refused it."],
     ]);
     expect(await value(`document.getElementById("board-count").textContent`)).toBe("3 work items");
+    // The issue's number stands in the letters of a fact, which a theme can give a face of their own.
+    expect(await value(`(() => { const { style } = document.documentElement; style.setProperty("--font-fact", "serif"); const face = getComputedStyle(document.querySelector('${LONG_LANE} .lane-facts .issue')).fontFamily; style.removeProperty("--font-fact"); return face; })()`)).toBe("serif");
   });
 
   it("opens a work item's view at the step a press names, the view alone from a lane's title, and GitHub from a pull request and from an issue (S26)", async () => {
