@@ -43,6 +43,16 @@ Only an open work item waits. Where a build waits for work that its plan also ha
 - Phase 8 gives a work item on a ring a node "Waits for “B”, which waits for this", with the id `ring`. `view/board.ts#waitNodes` adds the plan's "Waits for" wherever the strip shows no node `waitsForWork` made, and it knows nothing of the ring's. So where the two are joined, the build's wait has to leave out the issue the ring node names (`workItem.ring[1]`), or the lane says one wait twice.
 - `renderer.ts` stands at 977 lines of 1000.
 
+### The join with phase 8
+
+Phase 8 merged into this branch after the fixes of round 35. What was decided there:
+
+- **A lane on a ring names the issue after its own once**, in the node `path-live.ts#inRing` makes (`RING_NODE`). `view/board.ts#waitNodes` leaves that issue (`workItem.ring[1]`) out of each of its own nodes: the build's, the merge's and the two for work with no one lane. Any other issue the lane waits for is still named. Where the ring's node does not stand, as while the steps of a lane are first read, the wait is named as before.
+- **The arrows of a ring get no words.** To end it a person changes the plan of one of the work items. The ring's node says in both lanes, with the mark of a wait for the person, that the other waits in turn, its whole sentence says what ends it, and a press leads to the other work item where the node names it by its title. An arrow leads nowhere, so words on it would only say the same again. Judged against `docs/design.md` *Components and their states*.
+- **A ring that ends needs no code of its own.** The daemon's next lists carry no ring, and the lane says the plan's wait again where it still stands.
+
+One line that phase 7 had taken out of `gaps.md` came back with the merge, the limit on a sidebar that hides every repository, and is out again. Every other sentence of the files both parents changed stands as often as the two parents give it, in the documents and in the records, by a count over both parents of the merge.
+
 ### The statements of R2
 
 Both statements the frame lists are rewritten (`docs/architecture.md`, `docs/architecture.ko.md`, the rule on a build that waits). The two searches of R2 print one line more in `apps/desktop/role-bundle/agents/framer.md`, "Owlery reads that block alone for it and no word of the table". It speaks of what holds a build, and stands.

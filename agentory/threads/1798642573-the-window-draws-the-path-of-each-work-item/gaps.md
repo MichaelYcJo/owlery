@@ -127,7 +127,6 @@ Limits that phase 6 leaves:
 - A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again, or turns to another milestone and back.
 - A reload of the window, as after the daemon ends, forgets the milestone picked.
 - A work item's view opened from the board leads back to it by the sidebar alone.
-- With every repository hidden in the sidebar, the board says "Add a repository first." to a person who has some. Phase 7 takes it, and with it the issue's number in `--font-fact` and the board's name in the comments of the files it draws from.
 
 Limits that phase 8 leaves:
 

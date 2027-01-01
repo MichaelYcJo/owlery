@@ -62,6 +62,7 @@ flowchart TD
     named{"What does the board hold of the work the plan names?"}
     waiting["An arrow leads from work that comes first to each open work item that waits for it. Whole, it is a build that begins once that work has merged. Broken, it is the order of two merges, which Owlery holds nothing back for. The lane that waits names the work by its title, or by its issue's number where it is archived or nobody started on it. The other lane says how many wait for it, in a colour of its own where its chain stopped or its pull request was closed"]
     unnamed["No arrow stands. The lane says #quot;Builds after#quot; with the number of the issue until its build begins. Where the plan only has that work merge first, the lane says #quot;Waits for the merge of#quot; with the number, as long as an open work item of that issue is on the board"]
+    inturn["The lane says so once, among what happens now: #quot;Waits for#quot; the other work, by its title or its issue's number, which waits for this one. It names beside it whatever else the work waits for. The arrows stand as for any build, so two lanes can have one each way"]
     nowait["The plan gives no arrow and no words for it. Where Owlery still holds the build, the lane says #quot;Waits for#quot; all the same, with an arrow where the issue is closed and Owlery knows of no merge"]
     unreadorder["No arrow stands. The lane counts the orders Owlery could not read"]
     putaway["You press a step or a group of an archived work item, which has no view. The step's record opens over the board, and a group opens with its steps and the record of the first. Its title is no button"]
@@ -80,6 +81,7 @@ flowchart TD
     lanes --> lanepress
     lanes --> whole
     lanes -->|"its plan names other work"| named
+    named -->|"work that waits for this one in turn, where Owlery finds the two on a ring"| inturn
     named -->|"one lane, or an issue nobody started on"| waiting
     named -->|"several open work items of its issue, of which Owlery does not say which goes on, several archived ones with none open, work that goes to another branch, or no lane"| unnamed
     named -->|"it merged, its issue is closed on GitHub, or an order of two merges names work that is archived"| nowait
@@ -88,6 +90,8 @@ flowchart TD
     lanes -->|"it is archived"| putaway --> text
     putaway -->|"you press its pull request instead"| github
     waiting -->|"you press the work it waits for, and its view opens, or that of the lane's own work item where the work is named by a number"| view
+    inturn -->|"you press it, and the view opens of the work it names by its title, or of the lane's own work item where it names a number"| view
+    inturn --> ends2
     unnamed -->|"you press it, and the view of the lane's own work item opens"| view
     lanepress -->|"a title or a group"| view
     lanepress -->|"a step, in the view"| line

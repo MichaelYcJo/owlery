@@ -4,7 +4,7 @@
 target: 67a725af58226e066e9908cfe5203d1f078eb987 against origin/release/next
 ```
 
-A finding round over phase 7: the arrows between the lanes of the board, the record of an archived work item's step, and two mends. The merge base is `9a1bbfa6a`. Rounds 31 to 33 belong to phase 8, which merges first from another branch and is not in this tree. Two `must` and three `should` findings are open. The two mends hold.
+A finding round over phase 7: the arrows between the lanes of the board, the record of an archived work item's step, and two mends. The merge base is `9a1bbfa6a`. Rounds 31 to 34 belong to phase 8, which merges first from another branch and is not in this tree. Two `must` and three `should` findings are open. The two mends hold.
 
 ## Findings
 
