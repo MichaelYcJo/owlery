@@ -31,7 +31,7 @@
 **Gaps of the frame filled, for the round to read:**
 
 - A rename of the name alone runs at once, but behind a rename of the branch that was asked for before it and has not ended. That one would otherwise write its older name over the newer one.
-- A word sent during a delete is refused once the delete has ended. Before the change it could be written into the folder being removed and answered as taken.
+- A word sent once a delete holds its last turn is refused once the delete has ended. Before the change it could be written into the folder being removed and answered as taken.
 - The words of a dialog stand also where the act is slow by itself, since the daemon says nothing of its wait. They say "what the rename has to wait for" and name a commit as an example, so they are not false of a rename that waits for another change of the repository.
 
 **Choices taken from `left to the build` rows of `frame/plan.md` *Alternatives considered*:** the words of S11 (`dialog-wait.ts#waitSays`) and the place of the turn's method, `daemon-word.ts#WordSubject.onWorkItem`.

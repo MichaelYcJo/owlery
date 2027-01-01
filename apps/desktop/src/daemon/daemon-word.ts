@@ -322,7 +322,7 @@ export class WordSubject {
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
    * and written one after another, in the order they came, each once a commit
    * the daemon has under way in the worktree that stages the work item's
-   * record, a try of `tryWord`, a stage's commit, a rename or a delete of `onWorkItem`, has ended
+   * record, a try of `tryWord`, a stage's commit, a rename or a delete's last turn (`onWorkItem`), has ended
    * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
    * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
@@ -868,9 +868,9 @@ export class WordSubject {
    * and the merge of the base among them, the act also takes, inside that
    * turn, the order of the commits that stage the record (`recordCommits`),
    * which a person's word is written in (`personWrote`), so such a commit
-   * stages no word written after it read the record. An act on the work item
-   * itself (`onWorkItem`) takes that order too. It gives what the act
-   * gives, and throws what it throws.
+   * stages no word written after it read the record. A rename and a
+   * delete's last turn (`onWorkItem`, `holdsWords`) take that order too. It
+   * gives what the act gives, and throws what it throws.
    */
   inWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T> {
     const queued = <U>(turns: Map<string, Promise<void>>, run: () => Promise<U>): Promise<U> => {
@@ -891,7 +891,7 @@ export class WordSubject {
    * Runs a person's act on a work item itself, a rename of its branch, its
    * delete or an archive that removes its folder, in the worktree's turn, so
    * nothing Owlery does there falls between the act's last read and its last
-   * write. Where `holdsWords`, as for a rename and a delete, the act also
+   * write. Where `holdsWords`, as for a rename and a delete's last turn, the act also
    * takes the order a person's word is written in, and a word sent meanwhile
    * is written, or refused, once it has ended. An archive does not: a word
    * is refused at once from when it begins to end the sessions on (`folderTakesNoWord`). An act

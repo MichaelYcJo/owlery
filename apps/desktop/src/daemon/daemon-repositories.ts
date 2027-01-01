@@ -286,7 +286,7 @@ export class RepositoriesSubject {
             const why = leaves(id);
             if (why !== null) throw new Error(why);
           };
-          // Each work item is held once what is under way in its worktree has ended and its loss allows the delete, up to the first that is refused: that one and the ones after it are never held, so the removal stops no chain of theirs. The ones before it are deleted, and nothing starts in one of them while another's delete is under way.
+          // Each work item is held once what is under way in its worktree has ended and its loss allows the delete, up to the first that is refused: that one and the ones after it are not held here, so the removal stops no chain of theirs. The ones before it are deleted, and nothing starts in one of them while another's delete is under way.
           const holds: number[] = [];
           for (const { id } of items) {
             if (!(await asked(id).then(() => true, () => false))) break;

@@ -14,7 +14,7 @@ export interface WaitingAct {
   act: string;
 }
 
-/** The acts whose dialogs say that they wait: each waits for the changes of its repository, and all but the removal of a repository whose work items stay on disk for a worktree's turn. */
+/** The acts whose dialogs say that they wait. A rename of the branch, an archive that removes the folder, a delete and a removal wait for the changes of their repository, and all but a removal that keeps the work items on disk for a worktree's turn. A rename of the name alone waits only behind an earlier rename of the branch, and an archive that keeps the folder for neither. */
 export const WAITING_ACTS = {
   rename: { does: "renames the work item", act: "rename" },
   archive: { does: "archives the work item", act: "archive" },
