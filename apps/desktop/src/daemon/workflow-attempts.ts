@@ -8,9 +8,8 @@
 // calls `gh`, stores, logs or sends a message.
 //
 // A count is GitHub's or it is none. An answer that is no whole list of runs
-// gives none, and a count stored stands no longer than the runs it counted: a
-// check that began at the head since may be one more attempt, which only the
-// next answer tells. A new run of a workflow at the same head, as after a pull
+// gives none, and a check that began at the head since a count was stored may
+// be one more attempt, so the count goes until an answer tells. A new run of a workflow at the same head, as after a pull
 // request was closed and opened again, is an attempt of no earlier run, so it
 // raises no count.
 import type { PullRequest, PullRequestCheck, WorkflowAttempts } from "../shared/protocol-github";

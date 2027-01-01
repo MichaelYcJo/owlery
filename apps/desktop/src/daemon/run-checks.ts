@@ -101,8 +101,8 @@ export class RunChecks {
 
   /**
    * A pull request a read found merged, with how often the workflows ran again
-   * at its head. No later read asks for them, and one may have run again since
-   * the last, so they are asked for here where this read has not asked yet, as
+   * at its head. One may have run again since the last read, so they are asked
+   * for here where this read has not asked yet, as
    * it has where it made the merge itself. Where the call fails the read gives
    * no count. Any other pull request is given back as it is, with nothing asked.
    */

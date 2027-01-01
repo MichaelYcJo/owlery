@@ -10,7 +10,7 @@ export interface PullRequestCheck {
   startedAt?: string;
 }
 
-/** How often GitHub ran one run of a workflow at a head of a pull request, more than once: `workflow`, its name, and `count`, the attempt GitHub gives a run of it there, the highest where it gives several runs. Another pull request that stands on the same commit shares its runs, and so the count. */
+/** How often GitHub ran one run of a workflow at a head of a pull request, more than once: `workflow`, its name, and `count`, the attempt GitHub gives a run of it there, the highest where it gives several runs. */
 export interface WorkflowAttempts {
   head: string;
   workflow: string;

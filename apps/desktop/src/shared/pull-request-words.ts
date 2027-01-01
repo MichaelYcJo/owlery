@@ -1,8 +1,7 @@
 // The words of a work item's pull request that both a line of the lists and the
 // end of its path say (`renderer/view/line.ts#lineText`, `path-live.ts`), and
 // the facts of its view: its state, the result of its checks and who wrote on
-// it. Each has one home, so the places say one thing at one moment. Like every
-// module of this folder, it draws nothing.
+// it. Like every module of this folder, it draws nothing.
 import { writerOf } from "./came-back";
 import { counted } from "./path-words";
 import type { CommentEvent, PullRequest, PullRequestCheck } from "./protocol-github";
