@@ -203,7 +203,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
   if (!stands) {
     let ran: HookRan | null = null;
-    const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), async (looks) => (ran = await pushFrom(place, looks, target.remote, head, sentTo)));
+    const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), async (looks) => (ran = await pushFrom(place, looks, target.remote, head, sentTo, ", and then have Owlery go on")));
     if (unpushed !== null) throw new SendKept(unpushed);
     sending.pushed(ran);
   }

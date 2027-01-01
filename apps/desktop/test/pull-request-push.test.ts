@@ -26,8 +26,9 @@ afterEach(async () => {
 });
 
 const BRANCH = "hotfix/item";
-/** How the reason of a refusal ends. */
-const REFUSED = "Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on";
+/** How the reason of a refusal ends, and what it has the person do after that where no watch goes on by itself. */
+const REFUSED = "Push the branch from the Changes tab, where the hook runs in the worktree";
+const GO_ON = ", and then have Owlery go on";
 /** How the sentence on the hook ends. */
 const BY_HAND = "To have it check this branch's files, push from the Changes tab, where the hook runs in the worktree.";
 
@@ -229,6 +230,32 @@ describe("the push of a pull request's branch", () => {
     expect([on.ran(), on.there(), on.told]).toEqual([[], "", []]);
   });
 
+  it.each(["the head", "a person's marks"])("pushes nothing where a file of the worktree that the configuration includes gives its first setting while the remote is asked, at the push of %s, and says why (S8, S10)", async (of) => {
+    const on = item(null);
+    overSsh(on);
+    git(on.repo, "config", "include.path", `${on.worktree}/shared.config`);
+    git(on.repo, "config", "core.sshCommand", "./tools/ssh");
+    if (of === "a person's marks") {
+      await on.send();
+      write(on.worktree, "marked.txt", "a mark\n");
+      commitAll(on.worktree, "docs: a mark");
+      on.ran();
+    }
+    const stood = on.there();
+    // The remote answers, and the file is written before the ask ends.
+    standIn(join(on.repo, "tools", "ssh"), `echo 'main' >> '${on.notes}'; for last; do :; done; eval "$last"; printf '[core]\\n\\tsshCommand = %s\\n' '${join(on.worktree, "tools", "ssh")}' > '${on.worktree}/shared.config'`);
+    expect(await (of === "the head" ? on.send() : on.marks())).toMatch(/^git push to origin did not start: git's configuration takes settings from .* Owlery can go on once /u);
+    expect([on.ran(), on.there()]).toEqual([["main"], stood]);
+  });
+
+  it("gives git's words on one line where git cannot say where its hooks stand, and pushes nothing", async () => {
+    const on = item(null);
+    git(on.repo, "config", "core.hooksPath", "~nobody-of-this-name/hooks");
+    const says = await on.send();
+    expect(says).toMatch(/^git push to origin did not start: .*$/u);
+    expect(on.there()).toBe("");
+  });
+
   it("says nothing of the hook of a folder that is no linked worktree, where it runs as at any push, and keeps git's own line where it refuses", async () => {
     const on = item("git's folder");
     const cli = { ...on.cli, cwd: on.repo };
@@ -276,7 +303,7 @@ describe("the push of a pull request's branch", () => {
 
   it("opens no pull request where the hook refuses, and says where it ran, what it printed and the way on (S8)", async () => {
     const on = item("git's folder", "echo 'two checks failed'; echo 'fix them' >&2; exit 1");
-    expect(await on.send()).toBe(`the repository's push hook refused the push. It ran in the repository's main checkout, \`${realpathSync(on.repo)}\`, and checked the files there and not this branch's. It printed: two checks failed / fix them. ${REFUSED}`);
+    expect(await on.send()).toBe(`the repository's push hook refused the push. It ran in the repository's main checkout, \`${realpathSync(on.repo)}\`, and checked the files there and not this branch's. It printed: two checks failed / fix them. ${REFUSED}${GO_ON}`);
     expect([on.there(), on.created(), on.told, on.ran().length]).toEqual(["", 0, [], 5]);
   });
 
@@ -286,6 +313,15 @@ describe("the push of a pull request's branch", () => {
     expect(await on.send()).toContain(` It printed: …${all.slice(-500)}. ${REFUSED}`);
     standIn(join(on.repo, ".git", "hooks", "pre-push"), "exit 1");
     expect(await on.send()).toContain(` It printed nothing. ${REFUSED}`);
+  });
+
+  it("names the person's push alone as the way on where the hook refuses a person's marks, which the watch sends again by itself (S8, S10)", async () => {
+    const on = item("git's folder");
+    await on.send();
+    write(on.worktree, "marked.txt", "a mark\n");
+    commitAll(on.worktree, "docs: a mark");
+    standIn(join(on.repo, ".git", "hooks", "pre-push"), "exit 1");
+    expect((await on.marks()).endsWith(` It printed nothing. ${REFUSED}`)).toBe(true);
   });
 
   it("keeps git's own line of a push that fails where no hook stands", async () => {
