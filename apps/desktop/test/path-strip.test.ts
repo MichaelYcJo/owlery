@@ -819,6 +819,12 @@ describe("the path of a work item under its approval line, in the built app", ()
       await answerKept("readPath");
       await value(`document.getElementById("view-scroll").scrollTop = 10`);
       await value(FRAMES_PAST);
+      // Nor does a list that comes before that answer.
+      const section = `document.querySelector("#view-detail > .approval").getBoundingClientRect().height`;
+      const low = await value<number>(section);
+      await stageIs(SHORT, "failed");
+      expect([(await value<number>(section)) > low, await value(`document.getElementById("view-scroll").scrollTop`)]).toEqual([true, 10]);
+      await stageIs(SHORT, null);
       const height = `document.querySelector("${STRIP}").getBoundingClientRect().height`;
       const before = await value<number>(height);
       await hand("path");
