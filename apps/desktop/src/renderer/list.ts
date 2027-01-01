@@ -2,9 +2,11 @@
 // inbox screen, the history screen over the work items whose agent
 // finished, and the archived screen over the archived work items of one
 // repository. Each is a copy of the page's `list-screen` template.
+import { keepColumn } from "./column-place";
 import { draftsPart } from "./drafts";
 import { failingPart } from "./failing-cases";
 import { keepKeyboard } from "./keyboard";
+import { drawAround, pathStrip } from "./path-strip";
 import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
@@ -65,6 +67,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   const previewMarkWords = piece("preview-mark-words");
   // The inspection's place is made once, and drawn again for each work item the preview shows.
   const previewMark = markPlace("preview", inspectionShown(null));
+  // So is the strip of the path, whose nodes are marks here.
+  const path = pathStrip((strip, opening, change) => void keepColumn(previewDetail.parentElement!, strip, opening, change));
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
   // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
@@ -113,7 +117,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     drawMark(previewMark, place);
     previewMarkWords.textContent = place.words;
     // The commits the branch gained since the look carry a dot.
-    previewDetail.replaceChildren(...detail(entry, gainedSince(entry.workItem, held.lastLook)));
+    path.show(entry.workItem);
+    drawAround(previewDetail, detail(entry, gainedSince(entry.workItem, held.lastLook)), path.element);
   }
 
   /** The lines are not drawn again, so the keyboard keeps its place. */

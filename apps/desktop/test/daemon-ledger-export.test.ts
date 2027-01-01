@@ -102,6 +102,12 @@ function entriesOf(greeting: WorkItem, farewell: WorkItem, folderless: WorkItem)
   ];
 }
 
+/** The test `heldGit` is given for the first read of a work item's records at a head, which lists all the head holds of them (`commit-files.ts`). */
+const listsIn = (worktree: string): string => `[ "$1 $2 $3" = "ls-tree -r -t" ] && [ "$(pwd -P)" = '${worktree}' ]`;
+
+/** Moves the head of a worktree by a commit that changes no file, so the daemon, which keeps what a commit holds of the records, has not read them at it yet. */
+const movesHead = (worktree: string): void => void git(worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
+
 /** The sections of a document, each from its heading on. */
 const sectionsOf = (markdown: string): string[] => markdown.split(/\n\n(?=## )/u).slice(1);
 
@@ -202,7 +208,8 @@ describe("a repository's ledger as one document", () => {
   it("answers two exports asked at once each with its own document, each of one reading of the ledger's file, while a stage that ends after the first reading enters only the second (A14)", async () => {
     const { c, runDir, made, greeting, farewell, folderless } = await started();
     enter(runDir, entriesOf(greeting, farewell, folderless));
-    const held = heldGit(cleanups, made.base, `[ "$1" = ls-tree ] && case "$*" in *"${GREETING}/trail/rounds/"*) true ;; *) false ;; esac`);
+    const held = heldGit(cleanups, made.base, listsIn(greeting.worktree));
+    movesHead(greeting.worktree);
     c.send({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
     await until(() => (held.waiting() ? true : undefined), "the first export's read of the greeting's round records");
     enter(runDir, [stage({ id: 77, repo: greeting.repo, branch: "feat/late-work" }, "round", 1, 90, 0.07)]);
@@ -228,6 +235,7 @@ describe("an export under way when the daemon closes", () => {
     // Every git notes its call through a stand-in that stays on the path after the hold is let go, and the held one is noted once it runs.
     const watched = watchedGit(made.base);
     const held = heldGit(cleanups, made.base, when(greeting));
+    movesHead(greeting.worktree);
     c.send({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
     await until(() => (held.waiting() ? true : undefined), "the export's held git");
     const from = watched.noted().length;
@@ -249,11 +257,12 @@ describe("an export under way when the daemon closes", () => {
   it("waits for the read of a work item's head under way, and then starts no read of its records (A12)", async () => {
     const { before, calls } = await closedDuring((greeting) => `[ "$1" = rev-parse ] && case "$*" in *"refs/heads/${branchOf(greeting)}"*) true ;; *) false ;; esac`);
     expect(before).toBe(false);
-    expect(calls.filter((call) => call.includes(GREETING))).toEqual([]);
+    // The first read of a work item's records at a head lists all the head holds of them, and names no directory (`commit-files.ts`).
+    expect(calls.filter((call) => call.includes(GREETING) || call.startsWith("ls-tree -r -t"))).toEqual([]);
   });
 
   it("waits for the read of a work item's records under way, and then starts no read of a further work item (A12)", async () => {
-    const { before, calls, farewell } = await closedDuring(() => `[ "$1" = ls-tree ] && case "$*" in *"${GREETING}/trail/rounds/"*) true ;; *) false ;; esac`);
+    const { before, calls, farewell } = await closedDuring((greeting) => listsIn(greeting.worktree));
     expect(before).toBe(false);
     expect(calls.filter((call) => call.includes(FAREWELL) || call.includes(`refs/heads/${branchOf(farewell)}`))).toEqual([]);
   });
@@ -267,7 +276,7 @@ describe("an export under way when the daemon closes", () => {
     let closed = false;
     const sent: ServerMessage[] = [];
     const subject = new LedgerExportSubject({ store: { repository: () => repository }, ledger: { settled: () => undefined, readRepository: () => ({ entries, unread: 0 }) }, isClosed: () => closed, send: (_socket, message) => sent.push(message) });
-    const held = heldGit(cleanups, built.base, `[ "$1" = ls-tree ] && case "$*" in *"${GREETING}/trail/rounds/"*) true ;; *) false ;; esac`);
+    const held = heldGit(cleanups, built.base, listsIn(greeting.worktree));
     subject.exportLedger({} as WebSocket, { type: "exportLedger", requestId: 1, repoId: 1 });
     await until(() => (held.waiting() ? true : undefined), "the export's read of the greeting's round records");
     closed = true;

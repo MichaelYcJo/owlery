@@ -1,0 +1,63 @@
+// layer: daemon
+// The path of a work item as a client asks a running daemon for it
+// (`readPath`, `src/daemon/daemon-reads.ts`, #724's `frame/design.md` H1):
+// the answer, the null of a work item with no records, what is refused, and
+// the path of a work item whose worktree's folder is gone. What the path
+// holds is `work-path.test.ts`'s and `work-path-reads.test.ts`'s, and a folder
+// that goes while the daemon runs is `daemon-gone-reads.test.ts`'s.
+import { rmSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { ServerMessage } from "../src/shared/protocol";
+import { commitInspection, roundRecord } from "./chain-roles";
+import { client as chainClient, stageWorld, standing } from "./chain-run";
+import { write } from "./chain-work-item";
+import { cleanups, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
+import { shown } from "./path-records";
+import { branchOf, git } from "./repositories";
+import { world } from "./worlds";
+
+/** The world of `daemonWithoutBranch`, built once for this file. */
+const noBranch = world(() => noBranchWorld());
+/** The work items the cases ask for, built once for this file. */
+const TITLES = ["Cleared work", "No directory", "Gone branch"];
+const threeWork = world(() => stageWorld("built", TITLES));
+
+describe("the path of a work item", () => {
+  const NAME = "1795400731-cleared-work";
+  const STEPS = ["Route: Whole Owl Chain", "Review 1: no problem", "Tests: passed", "Inspection: cleared"];
+  const steps = (answer: ServerMessage): string[] | null => (answer.type === "path" && answer.path !== null ? shown(answer.path.steps) : null);
+
+  it("answers a `readPath` with the steps the committed records of the head give, with null for a work item with no directory, and with an error for an id it lists no work item under and for a branch whose head it cannot read (S24, S8)", async () => {
+    const { made, c, workItems } = await standing(cleanups, TITLES, { world: threeWork, commitPollMs: 60_000 });
+    const [a, b, gone] = workItems as [(typeof workItems)[number], (typeof workItems)[number], (typeof workItems)[number]];
+    commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
+    // A record the worktree alone holds is no step of the path.
+    write(a.worktree, `agentory/threads/${NAME}/trail/rounds/round-2.md`, roundRecord("# Review round 2: x", `${a.baseCommit} against main`));
+    const answer = await c.asked({ type: "readPath", requestId: 1, workItemId: a.id });
+    expect(answer).toMatchObject({ type: "path", requestId: 1, path: { head: git(a.worktree, "rev-parse", "HEAD").trim(), unread: [], unplaced: [] } });
+    expect(steps(answer)).toEqual(STEPS);
+    expect(await c.asked({ type: "readPath", requestId: 2, workItemId: b.id })).toEqual({ type: "path", requestId: 2, path: null });
+    expect(await c.asked({ type: "readPath", requestId: 3, workItemId: 99 })).toEqual({ type: "error", requestId: 3, message: "no work item 99" });
+    git(made.repo, "update-ref", "-d", `refs/heads/${gone.branch}`);
+    expect(await c.asked({ type: "readPath", requestId: 4, workItemId: gone.id })).toMatchObject({ type: "error", requestId: 4, message: expect.stringContaining(branchOf(gone)) });
+  });
+
+  it("is null for a work item with no branch yet", async () => {
+    const { c } = await daemonWithoutBranch(noBranch);
+    c.send({ type: "readPath", requestId: 1, workItemId: 1 });
+    expect(await c.message("path", (m) => m.requestId === 1)).toEqual({ type: "path", requestId: 1, path: null });
+  });
+
+  it("is read in the repository's main checkout while the worktree's folder is gone, and refused in the words that name the branch once that is gone too (S33, S8)", async () => {
+    const stood = await standing(cleanups, TITLES, { world: threeWork, commitPollMs: 60_000 });
+    const a = stood.workItems[0]!;
+    commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
+    await stood.d.close();
+    rmSync(a.worktree, { recursive: true });
+    const c = await chainClient(await stood.start(), cleanups);
+    expect(steps(await c.asked({ type: "readPath", requestId: 1, workItemId: a.id }))).toEqual(STEPS);
+    git(stood.made.repo, "worktree", "prune");
+    git(stood.made.repo, "update-ref", "-d", `refs/heads/${a.branch}`);
+    expect(await c.asked({ type: "readPath", requestId: 2, workItemId: a.id })).toMatchObject({ type: "error", message: expect.stringContaining(branchOf(a)) });
+  });
+});

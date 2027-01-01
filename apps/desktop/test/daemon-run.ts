@@ -25,10 +25,11 @@ import { createWorktree } from "../src/daemon/worktrees";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { SessionInfo } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { listWaits } from "./chain-stages";
 import { removeFolder } from "./remove-folder";
 import { branchedWorktree, branchOf, commitFile, git, temporaryClone, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { described, STATE_MS, until } from "./waits";
+import { described } from "./waits";
 import { world } from "./worlds";
 
 export const TOKEN = "t".repeat(64);
@@ -126,19 +127,19 @@ export async function client(url: string, token: string | null = TOKEN) {
   });
   if (token !== null) socket.send(JSON.stringify({ type: "hello", token }));
   cleanups.push(() => socket.close());
-  // Each wait of the client is a wait of `waits.ts` for a state, under the bound its caller names, `STATE_MS` where it names
-  // none, and its message names the messages the client held. Before issue #977 the client gave up after 5 s, and cases
-  // gave up under load with time left to them (#627, #642).
-  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages });
+  // Each wait of the client is one over the steps of a chain (`chain-stages.ts#listWaits`), whose message names the messages
+  // the client held. Before issue #977 the client gave up after 5 s, and cases gave up under load with time left to them
+  // (#627, #642).
+  const { waited } = listWaits(messages, () => messages);
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     closed: () => closed,
     /** Waits until the find gives something, and names the find's source where it never does. */
-    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
+    until: <T>(find: () => T | undefined, ms?: number): Promise<T> => waited(find, described(find), ms),
     message: <K extends ServerMessage["type"]>(type: K, where: (m: Answered<K>) => boolean = () => true) =>
-      waited(() => messages.find((m): m is Answered<K> & ServerMessage => m.type === type && where(m as Answered<K>)) as Answered<K> | undefined, `a message \`${type}\` that ${described(where)} takes`),
+      waited(() => messages.find((m): m is Answered<K> & ServerMessage => m.type === type && where(m as Answered<K>)) as Answered<K> | undefined, `a message \`${type}\` that ${described(where)} takes`, undefined),
   };
 }
 

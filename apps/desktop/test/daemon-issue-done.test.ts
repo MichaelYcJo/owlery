@@ -16,6 +16,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import type { Chain } from "../src/shared/protocol-chain";
 import { builds, clean, framedForBuild, noted, roles } from "./chain-roles";
 import { HANG_MS, type StandingWorld, client, standing, standingWorld } from "./chain-run";
+import { untilStored } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NOW, write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { planNaming } from "./daemon-wait-cases";
@@ -68,12 +69,14 @@ async function waiting({ chain = { state: "rested", says: "The build waits.", st
   writeFileSync(file, JSON.stringify(store));
   const { gh } = stood;
   const now = (): Chain | null => first(read()).chain;
+  let running = stood.d;
   const start = async (options: Partial<DaemonOptions>) => {
     const { d, url } = await stood.start(options);
+    running = d;
     return { d, connects: async () => client({ url, d }, cleanups) };
   };
   const rests = (says: string): Promise<Chain> => until(() => (now()?.state === "rested" && now()?.says === says ? now()! : undefined), `the first's chain at rest in the store with: ${says}`);
-  const built = (): Promise<Chain> => until(() => (now()?.stages.some(({ kind }) => kind === "build") === true && now()?.state !== "running" ? now()! : undefined), "the first's build, ended, in the store");
+  const built = (): Promise<Chain> => untilStored(running, () => (now()?.stages.some(({ kind }) => kind === "build") === true && now()?.state !== "running" ? now()! : undefined), "the first's build, ended, in the store");
   const closes = (merge: string): void => gh.answer("issue", { out: JSON.stringify(issuePage([mention(40, { mergeCommit: { oid: merge } })])) });
   return { ...stood, worktree: stood.workItems[0]!.worktree, started, chain: now, start, rests, built, closes };
 }

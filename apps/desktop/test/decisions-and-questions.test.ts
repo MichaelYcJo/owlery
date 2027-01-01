@@ -15,7 +15,7 @@
 // fourth records the commit its branch was cut at, so the daemon reads its
 // branch, and its branch holds the records of an inspection, committed with git
 // before the app starts as a chain commits them. The daemon's first read of
-// that inspection, the `git show` of its `inspection.md` in the fourth's worktree, waits
+// that inspection, which lists the records of the branch's head in the fourth's worktree, waits
 // until the first case releases it, so `ready` goes out without the fourth's
 // inspection and the inspection joins the summary at the lists that follow. The second case
 // commits once more in its worktree, which lapses the inspection. The login shell is a script
@@ -167,8 +167,8 @@ describe("the decisions and the questions in the built app", () => {
         seen(fourth, { inspection: null }),
       ],
     };
-    // The app's daemon runs git from the path the app inherits, and reads an inspection first with a `git show` of its `inspection.md` in the work item's worktree (`inspection-state.ts#inspectionAt`). No other git command runs as `show` in the fourth's worktree before the release.
-    heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1" = show ]`);
+    // The app's daemon runs git from the path the app inherits, and reads an inspection at a head (`inspection-state.ts#inspectionAt`) from the list of the records there, which it asks git for with this `ls-tree` in the work item's worktree (`commit-files.ts`). Nothing else asks for one in the fourth's worktree before the release.
+    heldInspection = heldGit(cleanups, made.base, `[ "$(pwd -P)" = '${fourth.worktree}' ] && [ "$1 $2 $3" = "ls-tree -r -t" ]`);
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {

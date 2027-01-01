@@ -93,7 +93,11 @@ export function write(repo: string, path: string, text: string): void {
  * does, lists the pull request as merged from its head and into its base, and
  * notes `merged <number>`. A branch's name stands in a file's name with `_`
  * for each `/`. A call of a kind `fail-<kind>` names, `pulls`, `list`,
- * `create` or `view`, fails once with the words it holds. Any other call exits 97.
+ * `create` or `view`, fails once with the words it holds. A call of a kind
+ * `hold-<kind>` names, where `again` is the read of a pull request's base
+ * alone, notes itself in `held-<kind>` and stands while that file stands, and
+ * where the file holds a number, only the call of that pull request does.
+ * Any other call exits 97.
  */
 export const released = world(() => {
   const { base, repo, root } = temporaryRepository();
@@ -141,6 +145,8 @@ export function settleGh(folder: string, remote: string): void {
       '  "api "*) key=api ;;',
       "esac",
       'if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key" >&2; rm -f "$d/fail-$key"; exit 1; fi',
+      'h=$key; [ "$key $5" != "view baseRefName" ] || h=again',
+      'if [ -e "$d/hold-$h" ]; then case "${3##*/}" in "$(cat "$d/hold-$h")"*) touch "$d/held-$h"; while [ -e "$d/hold-$h" ]; do sleep 0.02; done ;; esac; fi',
       "case $key in",
       '  pulls) b=$(printf \'%s\' "$2" | sed \'s/.*base=\\([^&]*\\).*/\\1/; s/%2F/_/g\'); cat "$d/pulls-$b" 2>/dev/null ;;',
       '  list) h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
@@ -300,6 +306,8 @@ export async function settling({ settles = true, open = false, release = RELEASE
     set,
     drop: (name: string) => rmSync(at(name), { force: true }),
     calls,
+    /** Whether a call of the kind has been held (`hold-<kind>`). */
+    held: (kind: string): boolean => existsSync(at(`held-${kind}`)),
     /** The reads of the close the stand-in has answered, by its list of the pull requests into the release's branch, which each read asks for once. */
     reads: (): number => calls().filter((call) => call.startsWith(`api repos/{owner}/{repo}/pulls?base=${encodeURIComponent(BRANCH)}`)).length,
     /** The calls that opened a pull request from the head given. */
