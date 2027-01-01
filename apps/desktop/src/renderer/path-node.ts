@@ -12,7 +12,8 @@ export function nodeFace(node: Drawn, presses: boolean): HTMLElement {
   const face = document.createElement(presses ? "button" : "span");
   const says = part("path-says", "");
   says.append(part("keyword", node.keyword), ...(node.note === null ? [] : [" ", part("note", node.note)]), ...(node.answer === null ? [] : [" ", part("answer", node.answer)]));
-  face.append(iconOf(node.mark, null), says);
+  // A lapsed inspection draws the mark of a wait for the person, as the line of a work item does.
+  face.append(iconOf(node.mark === "lapsed" ? "waiting" : node.mark, null), says);
   face.setAttribute("aria-label", node.whole);
   face.title = node.whole;
   face.className = presses ? "press" : "face";
