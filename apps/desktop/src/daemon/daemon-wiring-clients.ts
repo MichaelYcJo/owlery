@@ -7,6 +7,7 @@ import type { Wiring } from "./daemon-parts";
 import { handlerTable } from "./daemon-handlers";
 import { ClientsSubject } from "./daemon-clients";
 import { NoticesSubject } from "./daemon-notices";
+import { RingsSubject } from "./daemon-rings";
 import { runNotifier } from "./notifier";
 import { storeNoticeOf } from "./state-file";
 
@@ -15,7 +16,7 @@ export function wireClients(root: Wiring): void {
   const { options, parts } = root;
   // The clients' connection hands each message to the table, so the table is built first, and reaches the connection's own handlers through arrows.
   parts.handlers = handlerTable({ machine: parts.machine, accounts: parts.accountsSubject, panes: parts.panes, resume: parts.resume, conversations: parts.conversations, roleSessions: parts.roleSessions, word: parts.word, route: parts.route, budgets: parts.budgets, repositories: parts.repositories, adoptions: parts.adoptions, settle: parts.settle, carry: parts.carry, sharedGitHub: parts.sharedGitHub, workItems: parts.workItems, archive: parts.archive, creation: parts.creation, releases: parts.releases, releaseProposal: parts.releaseProposal, releaseNumber: parts.releaseNumber, gate: parts.gate, openPullRequest: parts.openPullRequest, chainStart: parts.chainStart, usageHold: parts.usageHold, waitWord: parts.waitWord, reads: parts.reads, board: parts.board, ledgerExport: parts.ledgerExport, diffs: parts.diffs, mergePullRequest: parts.mergePullRequest, publishDraft: parts.publishDraft, pullRequest: { readCheckOutput: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerCheckOutput(message)), readPullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.answerComments(message)), setAsidePullRequestComments: (socket, message) => parts.clientsSubject.send(socket, parts.pullRequest.setAsideComments(message)) }, lineComments: parts.lineComments, handGit: parts.handGit, unsavedEdits: parts.unsavedEdits, workflowDrafts: parts.workflowDrafts, clients: { looked: () => parts.clientsSubject.looked(), decisionsRead: (message) => parts.clientsSubject.decisionsRead(message), readLists: (socket, message) => parts.clientsSubject.readLists(socket, message), send: (socket, message) => parts.clientsSubject.send(socket, message) } });
-  parts.notices = new NoticesSubject(options, { windowStands: () => parts.clientsSubject.windowStands(), run: runNotifier, log: (line) => console.log(line), mergesTold: () => parts.store.workItems().flatMap(({ item }) => (item.mergeTold === undefined ? [] : [[item.id, item.mergeTold] as const])), keepTold: (id, hold) => parts.store.toldMerge(id, hold) });
+  parts.notices = new NoticesSubject(options, { windowStands: () => parts.clientsSubject.windowStands(), run: runNotifier, log: (line) => console.log(line), mergesTold: () => parts.store.workItems().flatMap(({ item }) => (item.mergeTold === undefined ? [] : [[item.id, item.mergeTold] as const])), keepTold: (id, hold) => parts.store.toldMerge(id, hold), ringsTold: () => parts.store.workItems().flatMap(({ item }) => (item.ringTold === undefined ? [] : [[item.id, item.ringTold] as const])), keepRing: (id, ring) => parts.store.toldRing(id, ring) });
   parts.clientsSubject = new ClientsSubject(options, {
     store: parts.store,
     clients: root.clients,
@@ -70,5 +71,6 @@ export function wireClients(root: Wiring): void {
     releases: parts.releases,
     releaseClose: parts.releaseClose,
     notices: parts.notices,
+    rings: new RingsSubject({ store: parts.store, branches: root.branches, recordsRead: root.recordsRead, branchFollow: parts.branchFollow }),
   });
 }

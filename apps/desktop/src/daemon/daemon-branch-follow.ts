@@ -72,7 +72,7 @@ export class BranchFollowSubject {
    */
   saysOf(item: Held["item"]): string | null {
     const known = this.goneOf(item.id);
-    if (known === undefined || known.branch !== item.branch || known.reads < LOOKS) return null;
+    if (known === undefined || !this.isGone(item)) return null;
     if (item.archivedAt !== null || item.pullRequest?.state === "merged" || this.uses.workItems.whatRuns(item).chain) return null;
     return known.found === null && !existsSync(item.worktree) ? null : branchGoneSays(known.branch, known.found);
   }
@@ -82,6 +82,12 @@ export class BranchFollowSubject {
     const said = this.saysOf(item);
     change();
     if (this.saysOf(item) !== said) this.uses.broadcastInbox();
+  }
+
+  /** Whether `LOOKS` looks in a row found the work item's branch gone and did not follow it, which a read that git failed does not say. */
+  isGone(item: Pick<Held["item"], "id" | "branch">): boolean {
+    const known = this.goneOf(item.id);
+    return known !== undefined && known.branch === item.branch && known.reads >= LOOKS;
   }
 
   /** What is known of the work item's branch that is gone and was not followed, or undefined where it stands or was not looked for. */

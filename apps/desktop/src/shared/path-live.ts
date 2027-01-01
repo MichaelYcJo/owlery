@@ -26,6 +26,7 @@ import type { WorkPath } from "./protocol-path";
 import { sameBase } from "./protocol-release";
 import type { WorkItem } from "./protocol-work-item";
 import { pullRequestSays, wroteSays } from "./pull-request-words";
+import { ringMembers, WAIT_FOR_EACH_OTHER } from "./rings";
 import { INSPECTION_LAPSED } from "./words";
 import { chainOf, endingMerge, mergedWorkItem, parkedWith, pullRequestOf, questionsOf, runningStage } from "./work-item-reads";
 
@@ -156,7 +157,18 @@ function waitsForWork(workItem: WorkItem, { waitsFor = [], says }: Chain, workIt
   return node("waits-for", yours.length > 0 ? "waiting" : "no-agent", "Waits for", note, whole, work === undefined ? null : { workItemId: work.id });
 }
 
-/** What keeps the work from going on by itself: its request, the work its build is built after, the usage limit, and the stop of its chain, which a merge ends (`work-item-reads.ts#endingMerge`). */
+/** The ring of work items that wait for each other this one stands on, as the daemon judges it from their plans, or nothing where it stands on none. It names the work this one waits for next. */
+function inRing(workItem: WorkItem, workItems: readonly WorkItem[]): LiveNode[] {
+  const [, next] = workItem.ring ?? [];
+  if (next === undefined) return [];
+  const members = ringMembers(workItem, workItems);
+  const [work, another] = members.filter(({ issue }) => issue?.number === next);
+  const named = work === undefined || another !== undefined ? `#${String(next)}` : `“${shortened(work.title, TITLE_DRAWN)}”`;
+  const others = members.some((each) => each.id !== workItem.id && each.issue?.number !== next);
+  return [node("ring", "waiting", "Waits for", `${named}, which waits for this${others ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once one of their plans no longer waits for another of them.`, work === undefined || another !== undefined ? null : { workItemId: work.id })];
+}
+
+/** What keeps the work from going on by itself: its request, the work that waits for it in turn, the other work its build is built after, the usage limit, and the stop of its chain, which a merge ends (`work-item-reads.ts#endingMerge`). */
 function heldBy(workItem: WorkItem, why: string | null, { workItems, now }: LiveBeside): LiveNode[] {
   const chain = endingMerge(workItem) === null ? (chainOf(workItem) ?? null) : null;
   const request = {
@@ -164,11 +176,15 @@ function heldBy(workItem: WorkItem, why: string | null, { workItems, now }: Live
     framing: [node("request", "no-agent", "Waits for", "the plan of its request's other work", "Other work of the same request is still being planned, and its questions are asked together.")],
   }[why ?? ""];
   const rests = chain?.state === "rested" ? chain.waits : undefined;
+  // The ring says the wait for the work after this one in it, so the build's own wait names the others alone.
+  const inTurn = chain?.waitsFor?.filter(({ issue }) => issue !== workItem.ring?.[1]);
+  const waits = chain !== null && rests === "prerequisites" && (inTurn === undefined || inTurn.length > 0 || chain.waitsFor?.length === 0);
   const stage = chain?.stages.at(-1);
   const stoppedAt = chain?.stoppedByPerson === true ? "by you" : stage?.state !== "failed" ? null : stage.reached === "usage" ? "at the usage limit" : STOPPED_WHILE[stage.kind](stage.round);
   return [
     ...(request ?? []),
-    ...(chain !== null && rests === "prerequisites" ? [waitsForWork(workItem, chain, workItems)] : []),
+    ...(mergedWorkItem(workItem) ? [] : inRing(workItem, workItems)),
+    ...(waits ? [waitsForWork(workItem, { ...chain, waitsFor: inTurn }, workItems)] : []),
     ...(chain !== null && rests === "usage" ? [node("usage", "no-agent", "Usage limit", chain.resumesAt === undefined ? null : `goes on ${timeWords(chain.resumesAt, now)}`, chain.says)] : []),
     ...(chain?.state === "stopped" ? [node("stopped", "waiting", "Stopped", stoppedAt, chain.says)] : []),
   ];

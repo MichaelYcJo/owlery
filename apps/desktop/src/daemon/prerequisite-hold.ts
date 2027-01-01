@@ -22,6 +22,7 @@ import type { PullRequest } from "../shared/protocol-github";
 import { sameBase } from "../shared/protocol-release";
 import { joinedWithAnd } from "./daemon-text";
 import type { IssueDone } from "./issue-done";
+import { ringOf } from "./prerequisite-rings";
 
 /** A work item of a named issue as the hold reads it: one of the repository, archived or not, whose base branch is the waiting work item's and whose `issue.md` names the issue. */
 export interface Prerequisite {
@@ -120,22 +121,6 @@ function heldSays(issue: number, found: { item: Prerequisite; standing: Standing
     default:
       return `${named} has not merged into \`${base.name}\``;
   }
-}
-
-/** The issues of a ring of plans the issue given stands on, from it through the issues each is built after back to it, or null where it stands on none. `after` gives the issues the plans of an issue's work items name. */
-function ringOf(issue: number, after: (issue: number) => readonly number[]): number[] | null {
-  const seen = new Set<number>();
-  const walk = (at: number, path: readonly number[]): number[] | null => {
-    for (const next of after(at)) {
-      if (next === issue) return [...path];
-      if (seen.has(next)) continue;
-      seen.add(next);
-      const ring = walk(next, [...path, next]);
-      if (ring !== null) return ring;
-    }
-    return null;
-  };
-  return walk(issue, [issue]);
 }
 
 /** The work items among `all` that the hold of `held` looks a named issue up in, in their order: each of the same repository, archived or not, but `held` itself, whose base is `held`'s (`protocol-release.ts#sameBase`). */

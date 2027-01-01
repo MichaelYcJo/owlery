@@ -27,8 +27,8 @@ const parked = (id: number, fields: Partial<WorkItem> = {}): WorkItem => idle(id
 const lists = (workItems: WorkItem[], fields: Partial<NoticeLists> = {}): NoticeLists => ({ sessions: [], workItems, archived: [], repositories: [], ...fields });
 const waits = (id: number) => ({ title: `Work item ${String(id)}`, body: "Waiting for your answer", opens: `work-item/${String(id)}` });
 
-/** The subject, past the daemon's first read and with lists of three work items in which nothing happened, unless `fresh`. `told` is what the store keeps of the holds of merges told. `handed` is what the program was handed at each run, and `answer` ends the oldest run with why. */
-function subject({ window = false, fresh = false, told = new Map(), ...options }: Partial<NoticesOptions> & { window?: boolean; fresh?: boolean; told?: Map<number, string> } = {}) {
+/** The subject, past the daemon's first read and with lists of three work items in which nothing happened, unless `fresh`. `told` is what the store keeps of the holds of merges told, and `rings` of the rings told. `handed` is what the program was handed at each run, and `answer` ends the oldest run with why. */
+function subject({ window = false, fresh = false, told = new Map(), rings = new Map(), ...options }: Partial<NoticesOptions> & { window?: boolean; fresh?: boolean; told?: Map<number, string>; rings?: Map<number, readonly number[]> } = {}) {
   const state = { window };
   const handed: (readonly HandedNotice[])[] = [];
   const answers: ((why: string | null) => void)[] = [];
@@ -38,7 +38,7 @@ function subject({ window = false, fresh = false, told = new Map(), ...options }
     const at = handed.push(notices) - 1;
     return { ended: new Promise((resolve) => answers.push(resolve)), end: () => void ended.push(at) };
   };
-  const notices = new NoticesSubject({ paneKinds: KINDS, runDir: "/run", notifier: PROGRAM, ...options }, { windowStands: () => state.window, run, log: (line) => void logged.push(line), mergesTold: () => told, keepTold: (id, hold) => void told.set(id, hold) });
+  const notices = new NoticesSubject({ paneKinds: KINDS, runDir: "/run", notifier: PROGRAM, ...options }, { windowStands: () => state.window, run, log: (line) => void logged.push(line), mergesTold: () => told, keepTold: (id, hold) => void told.set(id, hold), ringsTold: () => rings, keepRing: (id, ring) => void (ring === null ? rings.delete(id) : rings.set(id, ring)) });
   if (!fresh) {
     notices.begins();
     notices.take(lists([1, 2, 3, 4, 5].map((id) => idle(id))));
@@ -560,12 +560,80 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
     });
   });
 
+  describe("the ring of work items that wait for each other (#1004)", () => {
+    const TOLD = { title: "Work item 1 and 1 more", body: "These work items wait for each other, so none can start: “Work item 1” and “Work item 2”" };
+    const on = (id: number, ring: number[]): WorkItem => idle(id, { baseBranch: "main", issue: { number: ring[0]!, title: "", url: "" }, ring });
+    const RING = lists([on(1, [7, 8]), on(2, [8, 7]), idle(3)]);
+    const NO_RING = lists([idle(1), idle(2), idle(3)]);
+    /** A daemon that starts on the rings told the store holds, before it took any lists. */
+    const next = (rings: Map<number, readonly number[]>, window = false) => subject({ rings, window, fresh: true });
+
+    it("is told once by the daemon that finds it in its first lists, before its first whole read ended, and by no later one while it stands", () => {
+      const rings = new Map<number, readonly number[]>();
+      const s = next(rings);
+      s.notices.take(RING);
+      expect([...rings]).toEqual([]);
+      vi.advanceTimersByTime(5_000);
+      s.notices.begins();
+      s.notices.take(RING);
+      vi.advanceTimersByTime(60_000);
+      expect([s.said(), [...rings]]).toEqual([[[TOLD]], [[1, [7, 8]], [2, [8, 7]]]]);
+      const later = next(rings);
+      later.notices.take(RING);
+      vi.advanceTimersByTime(60_000);
+      expect(later.handed).toEqual([]);
+    });
+
+    it("is told again once it ended and was made anew, by the same daemon and by a later one that finds it anew", () => {
+      const rings = new Map<number, readonly number[]>([[1, [7, 8]], [2, [8, 7]]]);
+      const s = next(rings);
+      for (const each of [RING, NO_RING]) s.notices.take(each);
+      expect([...rings]).toEqual([]);
+      s.notices.take(RING);
+      vi.advanceTimersByTime(5_000);
+      s.notices.take(NO_RING);
+      const later = next(rings);
+      later.notices.take(RING);
+      vi.advanceTimersByTime(5_000);
+      expect([s.said(), later.said()]).toEqual([[[TOLD]], [[TOLD]]]);
+    });
+
+    it("goes to the window that connects first where it was found before the lists the window is sent, and is told by the daemon no more where a window was sent it", () => {
+      const [found, sent] = [new Map<number, readonly number[]>(), new Map<number, readonly number[]>()];
+      const s = next(found);
+      s.notices.take(RING);
+      expect(s.notices.forWindow().notices).toEqual([{ ...TOLD, opens: "work-item/1" }]);
+      next(sent, true).notices.take(RING);
+      expect([found, sent].map((rings) => [...rings.keys()])).toEqual([[1, 2], [1, 2]]);
+      vi.advanceTimersByTime(60_000);
+      expect(s.handed).toEqual([]);
+    });
+
+    it("is told by the next daemon where this one closed before its notice went", () => {
+      const rings = new Map<number, readonly number[]>();
+      const s = next(rings);
+      s.notices.take(RING);
+      s.notices.close();
+      const later = next(rings);
+      later.notices.take(RING);
+      vi.advanceTimersByTime(5_000);
+      expect([s.said(), later.said()]).toEqual([[], [[TOLD]]]);
+    });
+
+    it("counts the work items it names where more than three notices go as one", () => {
+      const s = subject();
+      s.notices.take(lists([on(1, [7, 8]), on(2, [8, 7]), parked(3), parked(4), parked(5)]));
+      vi.advanceTimersByTime(5_000);
+      expect(s.said()).toEqual([[{ title: "Owlery", body: "4 things happened in 5 work items" }]]);
+    });
+  });
+
   it("takes the lists and tells of the hold where the store cannot be written, and says so in the log", () => {
     const told = Object.assign(new Map<number, string>(), { set: () => { throw new Error("no space left on device"); } });
     const s = subject({ told });
     s.notices.take(lists([idle(1, { pullRequest: { ...PULL, personHold: "draft", held: "The hold." } })]));
     vi.advanceTimersByTime(5_000);
     expect(s.said().flat()).toEqual([{ title: "Work item 1", body: "The pull request is a draft, so its merge waits for you" }]);
-    expect(s.logged).toEqual(["which merges you were told of was not written: no space left on device"]);
+    expect(s.logged).toEqual(["what you were told of merges and of work items that wait for each other was not written: no space left on device"]);
   });
 });
