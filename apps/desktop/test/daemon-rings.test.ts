@@ -102,6 +102,8 @@ describe("work items that wait for each other, beside a running daemon (#1004)",
     expect([await rings(found), told(found)]).toEqual([RING, [TOLD]]);
     const later = await restarted();
     expect([await rings(later), told(later)]).toEqual([RING, []]);
+    // What the store keeps of the telling goes to no client.
+    expect(JSON.stringify(later.messages)).not.toContain("ringTold");
     const over = await restarted(() => framed(sort, SORT, "none"));
     expect([await rings(over), told(over)]).toEqual([NO_RING, []]);
     const anew = await restarted(() => framed(sort, SORT, `#${String(FILTER)}`));
@@ -130,6 +132,9 @@ describe("work items that wait for each other, beside a running daemon (#1004)",
     });
     expect([await rings(unread), told(unread)]).toEqual([RING, []]);
     rmSync(broken);
+    expect([await rings(unread), told(unread)]).toEqual([RING, []]);
+    writeFileSync(broken, "");
+    git(sort.worktree, "commit", "--quiet", "--allow-empty", "-m", "chore: move the head");
     expect([await rings(unread), told(unread)]).toEqual([RING, []]);
   });
 
