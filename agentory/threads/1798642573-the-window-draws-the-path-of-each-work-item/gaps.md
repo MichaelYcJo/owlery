@@ -124,7 +124,11 @@ Limits that phase 6 leaves:
 Limits that phase 7 leaves:
 
 - A build by hand, or by a session in a pane, shows its wait until the plan names a phase as built or a pane's stage follows the build, since nothing says sooner that it began.
-- A wait for work that has no lane in the milestone gives no arrow. Where the daemon holds the build for it, the lane's "Waits for" still names it.
+- A wait for work that no one lane of the milestone stands for gives no arrow. The lane whose plan names it gives the issue's number, as "Builds after #12", also where that work merged and the board does not know it. Of an order of two merges it says so only while an open work item of the issue is on the board.
+- Where a plan has its own work merge before an issue that several open work items were made from, the board says so nowhere, and those work items wait with no word of it.
+- An issue that is closed on GitHub counts as done only where the milestone holds it, since the board reads no other issue.
+- A work item whose own issue is closed on GitHub still has the arrow of its build, since Owlery holds that build as any other.
+- Of two unread heavy decisions in sight, the first alone is kept in sight, since both need not fit.
 - Once the first work merged, its arrow goes, also while the daemon holds the build because the local base lacks the merge commit. The lane's "Waits for" stands until the daemon starts the build.
 - Where many lines of arrows pass the same lanes, they stand closer than 6px: the room holds two at that width.
 - Where the pointer or the keyboard holds the first steps of a lane, and the window grows so wide that the page moves the lane's scroll, that reads as the person's scroll. The lane then stays there until the person scrolls it to its end.

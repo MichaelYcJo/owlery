@@ -4,7 +4,7 @@
 flowchart TD
     where{"Where do you look at a work item?"}
     preview["In the inbox, in the history or among the archived work items. The preview shows the same path under the approval line, and you cannot press its nodes there"]
-    whole["You point at a node and read it as a whole sentence. In the view and on the board a node the keyboard stands on shows it too"]
+    whole["You point at a node and read it as a whole sentence. In the view and on the board a node the keyboard stands on shows it too. So do the counts at the end of a board's lane, which Tab reaches and the arrow keys pass by"]
     view["In its view. The path stands under the four places of the approval line"]
     pull{"Does the description Owlery wrote hold the path?"}
     folded["One line says how many phases and reviews the work took, how many problems the reviews found and how the last inspection ended"]
@@ -57,7 +57,11 @@ flowchart TD
     lanes["One lane stands for each work item, by its issue's number, the archived ones too. It shows the path in the short form and ends in what happens now. You scroll it sideways, and the arrow keys move between lanes and along one"]
     noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
     lanepress["You press a title, a step, a group or the pull request of a work item that is not archived"]
-    waiting["An arrow leads from work that comes first to each open work item that waits for it. Whole, it is a build that begins once that work has merged. Broken, it is the order of two merges, which Owlery holds nothing back for. The lane that waits names the work, and the other says how many wait for it, in a colour of its own where its chain stopped or its pull request was closed"]
+    named{"What does the board hold of the work the plan names?"}
+    waiting["An arrow leads from work that comes first to each open work item that waits for it. Whole, it is a build that begins once that work has merged. Broken, it is the order of two merges, which Owlery holds nothing back for. The lane that waits names the work by its title, or by its issue's number where it is archived or nobody started on it. The other lane says how many wait for it, in a colour of its own where its chain stopped or its pull request was closed"]
+    unnamed["No arrow stands. The lane says #quot;Builds after#quot; with the number of the issue until its build begins. Where the plan only has that work merge first, the lane says #quot;Waits for the merge of#quot; with the number, as long as an open work item of that issue is on the board"]
+    nowait["The plan gives no arrow and no words for it. Where Owlery still holds the build, the lane says #quot;Waits for#quot; all the same, with an arrow where the issue is closed and Owlery knows of no merge"]
+    unreadorder["No arrow stands. The lane counts the orders Owlery could not read"]
     putaway["You press a step or a group of an archived work item, which has no view. The step's record opens over the board, and a group opens with its steps and the record of the first. Its title is no button"]
     release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
     unopened["Where Owlery opened no release for the milestone, that lane says so and nothing more"]
@@ -73,10 +77,16 @@ flowchart TD
     release -->|"Owlery opened none for it"| unopened
     lanes --> lanepress
     lanes --> whole
-    lanes -->|"its plan names other work of the milestone"| waiting
+    lanes -->|"its plan names other work"| named
+    named -->|"one lane, or an issue nobody started on"| waiting
+    named -->|"several open work items of its issue, of which Owlery does not say which goes on, several archived ones with none open, work that goes to another branch, or no lane"| unnamed
+    named -->|"it merged, its issue is closed on GitHub, or an order of two merges names work that is archived"| nowait
+    lanes -->|"its plan states an order of two merges in another form than the numbers of issues or #quot;this work#quot;, or both ways round"| unreadorder
+    unreadorder --> whole
     lanes -->|"it is archived"| putaway --> text
     putaway -->|"you press its pull request instead"| github
-    waiting -->|"you press the work it waits for"| view
+    waiting -->|"you press the work it waits for, and its view opens, or that of the lane's own work item where the work is named by a number"| view
+    unnamed -->|"you press it, and the view of the lane's own work item opens"| view
     lanepress -->|"a title or a group"| view
     lanepress -->|"a step, in the view"| line
     lanepress -->|"the pull request"| github
@@ -116,7 +126,7 @@ flowchart TD
     ends -->|"you"| needs --> act --> moves
     ends -->|"other work"| waits --> known
     known -->|"yes"| title --> moves
-    known -->|"no, or more than one"| number --> moves
+    known -->|"no, or several and the daemon does not say which goes on"| number --> moves
     ends -->|"time, or its request"| others --> moves
     ends -->|"a chain that stopped"| stopped --> moves
     ends -->|"a pull request"| request --> github --> moves
