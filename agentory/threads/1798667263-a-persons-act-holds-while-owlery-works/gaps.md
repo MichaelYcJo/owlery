@@ -21,7 +21,8 @@ state: open
 unverified: 3
 item: The whole suite over phase 2's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran the logic layer's, and those of the daemon and app layers that rename, delete or archive a work item, remove a repository, write a word or open one of the four dialogs
 answerer: the broad run: the broad gate of the work item, once its rounds end
-state: open
+state: closed
+closure: ran `agentic gate` at `b89a4ff769bbd1f8c0241dfee4fd65437422f62f`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
