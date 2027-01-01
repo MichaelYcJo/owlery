@@ -45,7 +45,6 @@
 // time limit or its caller's signal fires, as a broad gate's command is
 // (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 import { isFindingStep } from "../shared/finding-step";
 import { isPersonHold } from "../shared/merge-left";
@@ -61,6 +60,7 @@ import { gfmLines } from "./markdown-walk";
 import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
+import { PATH_CLOSE, PATH_OPEN, withPathBelow } from "./path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
@@ -107,8 +107,8 @@ export const BACK_OPEN = "<!-- owlery:back -->";
 /** The line that closes the body's section of the inspection sheet. */
 export const BACK_CLOSE = "<!-- /owlery:back -->";
 
-/** Every marker line Owlery writes into a body, the two of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) among them. */
-const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE];
+/** Every marker line Owlery writes into a body, those of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) and of the path (`path-section.ts#PATH_OPEN`) among them. */
+const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE, PATH_OPEN, PATH_CLOSE];
 
 /**
  * Which marker a line is, or null: a line is a marker line where it is one
@@ -144,7 +144,7 @@ export interface GitHubCli {
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
-  /** What the writes of a release's close and opening have asked right before their process starts (`release-removal.ts`), by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
+  /** What the writes of a release's close and opening (`release-removal.ts`), and the merge, the push and the opening of a work item's pull request (`write-look.ts`), have asked right before their process starts, by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
   starts?: () => void;
 }
 
@@ -296,28 +296,6 @@ export function whyFailed(name: string, ended: Ended, limitMs: number): string |
 /** A list's names as a sentence joins them: `a`, `a and b`, `a, b and c`. */
 function joined(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
-/** The file of a command's name in the first folder of a `PATH` that holds it as a file the user may run, or null where none does. */
-export function findOnPath(name: string, path: string | undefined): string | null {
-  for (const folder of (path ?? "").split(":")) {
-    if (folder === "") continue;
-    const file = join(folder, name);
-    try {
-      accessSync(file, constants.X_OK);
-      if (statSync(file).isFile()) return file;
-    } catch {
-      // Not here.
-    }
-  }
-  return null;
-}
-
-/** Why no `gh` starts, where `worktree-starts.ts#outsideWorktrees` leaves none on the `PATH`: none stands on it, or Owlery passed over the folder that holds the one that does. `does` says what Owlery cannot do without it. */
-export function noGhSays(path: string | undefined, does: string): string {
-  const passed = findOnPath("gh", path);
-  if (passed === null) return `no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`;
-  return `Owlery does not start ${passed}, the gh on the PATH of the login shell, since its folder leads into a linked git worktree or holds a git or a gh that is a link into one, so Owlery cannot ${does}; a gh in a folder of that PATH outside every linked worktree is started`;
 }
 
 /** The environment `gh` runs with: the one given, with no prompt and no colour. */
@@ -647,6 +625,8 @@ export interface BodyRecords {
   shots: string | null;
   /** The check that the base the chain reads the branch against names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
   testRunner: string | null;
+  /** The section of the work item's path (`path-section.ts#pathSection`), or null where there is none to draw. The composer sets it over what `bodyRecords` reads, since the path is read against the base too. */
+  path: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -681,6 +661,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
+    path: null,
   };
 }
 
@@ -795,10 +776,12 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
- * gate and each decision made without asking. The changelog and each decision
+ * gate and each decision made without asking, and last the section of the
+ * work item's path. The changelog and each decision
  * are quieted (`quiet-text.ts#quietText`), and the length counted is that of
  * the quieted text. Where the body would pass
- * `limit` UTF-16 code units, the parts below the section of the links are
+ * `limit` UTF-16 code units, the path's section is left out first, and no
+ * other part gives way for it. Then the parts below the section of the links are
  * replaced, the last first, by a line under the part's heading that names
  * its record, and then each round's list of findings gives way, the last
  * round first, until the body fits. The back's table of the stages and its
@@ -825,6 +808,8 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   let given = 0;
   const first = readFirstSection(records);
   const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const whole = withPathBelow(body(), records.path, limit);
+  if (whole.length <= limit) return whole;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -840,6 +825,7 @@ interface Section {
 const INSPECTION: Section = { open: SECTION_OPEN, close: SECTION_CLOSE, named: "inspection section" };
 const BACK: Section = { open: BACK_OPEN, close: BACK_CLOSE, named: "section of the inspection sheet" };
 const SHOTS: Section = { open: SHOTS_OPEN, close: SHOTS_CLOSE, named: "section of the screenshots' links" };
+const PATH: Section = { open: PATH_OPEN, close: PATH_CLOSE, named: "section of the work item's path" };
 
 /**
  * A body with one of its sections replaced: the lines from the section's
@@ -931,6 +917,22 @@ export function withBackSection(body: string, back: Back, directory: string, lim
  */
 export function withShotsSection(body: string, section: string | null): string {
   return withSection(body, section, SHOTS, [BACK_CLOSE, SECTION_CLOSE]);
+}
+
+/**
+ * An open pull request's body with each of Owlery's sections replaced by the
+ * records', where it stands (`withSection`), and every other line as it was.
+ * The path's section goes below the others where the body holds none, and is
+ * taken out where the records give none. Where the body would pass `limit`
+ * UTF-16 code units, the path's section is left out before the back's lists
+ * of findings give way (`withBackSection`). The links go in before the back,
+ * so those lists give way with the links counted.
+ */
+export function withSections(body: string, records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
+  const composed = (from: string, most: number): string => withBackSection(withShotsSection(withInspectionSection(from, inspectionSection(records)), records.shots), back, records.directory, most, closings);
+  const withPath = (from: string, path: string | null): string => withSection(from, path, PATH, [SHOTS_CLOSE, BACK_CLOSE, SECTION_CLOSE]);
+  const whole = withPath(composed(body, Infinity), records.path);
+  return whole.length <= limit ? whole : composed(withPath(body, null), limit);
 }
 
 // ---------------------------------------------------------------------------

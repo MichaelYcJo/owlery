@@ -79,7 +79,7 @@ const ANSWERED_BY_THE_LISTS: ReadonlySet<MessageKind> = new Set<MessageKind>(["a
 export interface ActsUses {
   /** The changes of the repositories: a creation, a hand-over, a rename, an archive, a restore, a delete, a chain's start, a settle's commit and its carries and marks, the follow of a renamed branch, the making and the removal of a ready worktree. */
   changes: () => UnderWay;
-  /** The turns of the worktrees: each commit of Owlery's there, a save and the person's own git acts, the press that opens a pull request, and a merge with its last look. */
+  /** The turns of the worktrees: the daemon's commits there, a save and the person's own git acts, the press that opens a pull request, a merge with its last look, a rename of the work item's branch, a delete, and an archive that removes the folder. */
   worktrees: () => UnderWay;
   /** The words on the numbers of the releases. */
   numberWords: () => UnderWay;

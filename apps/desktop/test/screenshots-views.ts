@@ -44,6 +44,7 @@ import type { HeldView } from "./screenshots-held";
 import type { MergeLeftView } from "./screenshots-merge-left";
 import type { PathView } from "./screenshots-path";
 import type { SubmoduleView } from "./screenshots-submodule";
+import type { RenameWaitsView } from "./screenshots-rename-waits";
 import type { WaitView } from "./screenshots-wait";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
@@ -172,12 +173,12 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
 };
 
 /** Presses the item of the open menu that says `label`. */
-const pressMenuItem = async (label: string): Promise<void> => {
+export const pressMenuItem = async (label: string): Promise<void> => {
   await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
-const openMenu = async (id: number): Promise<void> => {
+export const openMenu = async (id: number): Promise<void> => {
   await rightPress(await lineInSight(id), "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
@@ -228,7 +229,7 @@ const publishDraft = publishDraftViews(() => show.drafts());
 const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView | RenameWaitsView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.

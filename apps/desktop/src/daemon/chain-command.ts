@@ -19,9 +19,11 @@
 // ended once `round`, `fix-pass` or `inspect` recorded the role's answer or
 // `owed` handed no stage, which the daemon carries as the work item's
 // `paneStage`. It waits for no answer to that, and prints the same where no
-// daemon listens. `choose-route` asks the daemon there the route the work item
-// stores, or has it keep the route the person answered in the pane, and
-// `start` asks it the stored route where the pane's environment names none.
+// daemon listens. `choose-route`, `start` and `ask` ask the daemon there the
+// route the work item stores, before they read the one the pane's environment
+// names, and `choose-route` has it keep the route the person answered in the
+// pane. `owed`, `gate` and `body` ask it whether a change of the route waits,
+// and have it committed before they read their step.
 // `drops` names, before the session commits a merge it resolved, each run of
 // lines the merged side inserted that what is staged does not hold
 // (`merge-drops.ts`). It reads a worktree in which a merge is under way,
@@ -30,7 +32,7 @@
 //
 // Each subcommand but `ask` and `run` prints one JSON object on its first
 // line and exits with 0, or writes a sentence to its error output and exits
-// with 1, with nothing committed. The session runs each role as a subagent of
+// with 1, with nothing of its own committed. The session runs each role as a subagent of
 // the bundle, the orchestrator's for the judgment of a route left to it, and
 // judges itself the convergence and the questions the daemon asks its
 // orchestrator agent: this command starts no session and judges nothing. `ask` is the subcommand the
@@ -44,7 +46,8 @@
 // (`chainCommand`). What the command reads of where it runs stands in
 // `chain-command-here.ts`, the subcommands that set a work item up in
 // `chain-command-setup.ts`, the stages' subcommands in
-// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`, what
+// `chain-command-stages.ts`, how these follow a route the person changed in
+// `chain-command-route.ts`, `comments` in `chain-command-comments.ts`, what
 // these do with the steps an answer leaves in `chain-command-left.ts`,
 // `drops` in `chain-command-drops.ts`, and `ask` and `run` in
 // `chain-command-own-ends.ts`.
@@ -67,7 +70,9 @@ const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly s
 /**
  * Runs one subcommand. Each but `ask` and `run` answers with exit code 0 and
  * one JSON object on the first line of its output, or with exit code 1 and
- * a sentence on its error output: a refusal's, or, for what a reader or git
+ * a sentence on its error output, with nothing committed but the person's
+ * change of the route, which that sentence then names
+ * (`chain-command-route.ts#atRoute`): a refusal's, or, for what a reader or git
  * threw, the chain's sentence of a stop. Each goes through
  * `chain/says.ts#passOverAsked`. `ask` and `run` answer as their own
  * comments say. A line said while the run goes on reaches the error output

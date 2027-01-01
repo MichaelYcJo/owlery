@@ -88,8 +88,8 @@ import { takeUnsavedEdit, takeUnsavedEditDropped, takeUnsavedEditKept, takeUnsav
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
-import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
-import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
+import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight, refusedOnceClosed, roomOfEnds } from "./dialog";
+import { takeRoutePlan, takeRenamePlan, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady, settingsRefused } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
@@ -665,8 +665,7 @@ const HANDLERS: Handlers = {
     if (takeAccountsAnswer(message.requestId, null)) return;
     if (takeUsageAnswer(message.requestId, null)) return;
     // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
-    if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
-    takeRenamed(message);
+    void (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null));
   },
   headless(message) {
     takeHeadlessSession(message.headless);
@@ -816,9 +815,8 @@ const HANDLERS: Handlers = {
       readAgain();
       return;
     }
-    if (takeRenameRefusal(message, said)) return;
     if (takeFormRefusal(message, said)) return;
-    tell(said);
+    tell(refusedOnceClosed(message.requestId, said));
   },
   replay: takeOutput,
   output: takeOutput,
@@ -979,6 +977,7 @@ initCarry(draws, {
 initAnswerRow(draws, { back: (target, answered) => backToSettle({ answer: target }, answered), tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
 initPublishDraft();
 refusalsInSight();
+roomOfEnds();
 window.owlery.onNoticeClicked(() => {
   if (held.ready) void openClicked();
 });

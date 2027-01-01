@@ -24,6 +24,7 @@ import type { Running } from "../shared/protocol-sessions";
 import { type CameBack, type Changes, type CommitInfo, type CommitMark, type PaneStage, type WorkItem, type WorkItemRoles, type WorkItemWorkflow, madeButSays } from "../shared/protocol-work-item";
 import { type BranchOwed, makeBranch } from "./branch-making";
 import { renameBranch } from "./branch-rename";
+import { type AnsweredMeanwhile, answeredSays } from "./answered-meanwhile";
 import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import { realPathOf } from "./daemon-folders";
@@ -49,6 +50,7 @@ import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
 import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import type { RunsBeside } from "./route-change";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
 import { type StoredWork, readLoss, readLossToRemove, removeBranch, removeWorktree } from "./worktree-loss";
@@ -56,6 +58,7 @@ import { closed } from "./worktree-git";
 import { type RenamePlan, planBranchMaking, planBranchRename } from "./worktrees";
 import { type PlanAsked, branchPlanned, planRenameTaken, renameTaken, settingStored, settingTaken } from "./work-item-setting";
 import { deleteTaken, lossChecked, untoldSays } from "./archive-delete";
+import type { BegunPush, WorkItemWrites } from "./work-item-writes";
 
 /** Asks git for the plan a rename asks for (`work-item-setting.ts#planAsked`). */
 function planOf(asked: PlanAsked): Promise<RenamePlan> {
@@ -66,6 +69,9 @@ function planOf(asked: PlanAsked): Promise<RenamePlan> {
 function removedBranch(item: Pick<StoredWorkItem, "branch" | "ownsBranch">): string | null {
   return item.ownsBranch ? item.branch : null;
 }
+
+/** What the log says of a rename of a branch whose turn came after the daemon's close. */
+const LATE_RENAME = "Nothing was renamed: the daemon closed before the rename's turn came.";
 
 export const isIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === "number");
 
@@ -119,6 +125,10 @@ export interface WorkItemsOptions {
 
 /** The state of the daemon the work items read and write that other subjects share, and the acts of other subjects they call, each by name. */
 export interface WorkItemsUses {
+  /** What the person was answered of a work item meanwhile (`answered-meanwhile.ts`). */
+  answered: Pick<AnsweredMeanwhile, "since" | "drop">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "asked">;
   /** The repositories and their work items. */
   store: RepositoryStore;
   /** The cost ledger, which a pane's stage that ended gets one entry of. */
@@ -162,7 +172,7 @@ export interface WorkItemsUses {
   machine: Pick<MachineSubject, "turns">;
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless" | "endedHeadless">;
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
-  word: Pick<WordSubject, "wordOwedOf" | "refusedOf" | "markWaits" | "tryWord">;
+  word: Pick<WordSubject, "wordOwedOf" | "refusedOf" | "markWaits" | "tryWord" | "onWorkItem">;
   route: Pick<RouteSubject, "routeOwedOf">;
   lateReversals: Pick<LateReversalsSubject, "of" | "drop">;
   sinceMerge: Pick<SinceMergeSubject, "of" | "drop">;
@@ -226,6 +236,8 @@ export class WorkItemsSubject {
   private readonly times: WorkItemsUses["times"];
   private readonly chains: WorkItemsUses["chains"];
   private readonly isClosed: WorkItemsUses["isClosed"];
+  private readonly answered: WorkItemsUses["answered"];
+  private readonly writes: WorkItemsUses["writes"];
   private readonly accountsSubject: WorkItemsUses["accountsSubject"];
   private readonly machine: WorkItemsUses["machine"];
   private readonly roleSessions: WorkItemsUses["roleSessions"];
@@ -252,6 +264,8 @@ export class WorkItemsSubject {
   private readonly keptTexts: WorkItemsUses["keptTexts"];
   private readonly dropGoneBranch: WorkItemsUses["dropGoneBranch"];
   private readonly goneBranchSays: WorkItemsUses["goneBranchSays"];
+  /** The end of the last rename of each work item's branch that was asked for and has not ended, by the work item's id. */
+  private readonly renames = new Map<number, Promise<void>>();
 
   constructor(private readonly options: WorkItemsOptions, uses: WorkItemsUses) {
     this.store = uses.store;
@@ -273,6 +287,8 @@ export class WorkItemsSubject {
     this.times = uses.times;
     this.chains = uses.chains;
     this.isClosed = uses.isClosed;
+    this.answered = uses.answered;
+    this.writes = uses.writes;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
     this.roleSessions = uses.roleSessions;
@@ -359,14 +375,19 @@ export class WorkItemsSubject {
    * as they stood (`renamed-routing.ts#routingFound`, `#routingTried`). Once
    * git renamed the branch it writes the row, and where that fails after all,
    * `done` says so (`renamed-routing.ts#routingRenamed`).
+   *
+   * A rename that takes a branch waits behind the changes of its repository
+   * and then for the worktree's turn, and reads everything it decides by in
+   * that turn. One that the store or the running chain refuses before it asks
+   * for that turn does not wait for it.
    */
   renameWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "renameWorkItem" }>): void {
     const rename = async (): Promise<void> => {
       // Whether this rename is the one that holds the work item's reads off. A rename of the name alone holds none, and ends no other rename's hold.
       let holds = false;
       try {
-        // The chain is read at the rename's turn in the queue of changes.
-        const taken = renameTaken(message, { workItem: (id) => this.store.workItem(id), chainRuns: (id) => this.chains.has(id) });
+        // The chain is read at the rename's turn.
+        const taken = this.renameTakenNow(message);
         if ("refused" in taken) throw new Error(taken.refused);
         const { held, title, asked } = taken;
         let { branch, ownsBranch } = held.item;
@@ -403,7 +424,7 @@ export class WorkItemsSubject {
         }
         // What was read of the branch is kept by the work item's id, and its head did not move, so the counts and the commits stand.
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
-        // The routing is committed as a person's word is, and tried again as one.
+        // The routing is committed as a person's word is, in a later turn of the worktree, and tried again as one.
         if (routed) this.word.tryWord(held);
         this.send(socket, { type: "done", requestId: message.requestId, ...(said.length === 0 ? {} : { said: said.join(" ") }) });
         if (said.length > 0) this.saidAtClose(message.id, said.join(" "));
@@ -415,12 +436,24 @@ export class WorkItemsSubject {
         if (holds) this.renaming.delete(message.id);
       }
     };
-    // A rename that takes a branch waits behind the creations and the other renames. One of the name alone takes none, and runs at once.
-    if (message.branch === true) void this.queueChange({ workItem: message.id }, rename);
-    else void rename();
+    // A rename of the name alone takes no branch and runs at once, but behind a rename of the branch asked for before it: that one would write its own name over this one's.
+    if (message.branch !== true) return void (this.renames.has(message.id) ? this.queueChange({ workItem: message.id }, rename) : rename());
+    const inTurn = async (): Promise<void> => {
+      const taken = this.renameTakenNow(message);
+      // A turn that never opened the rename has nothing else to say it: `rename` answers what it throws itself.
+      await ("refused" in taken ? rename() : this.word.onWorkItem(taken.held.item.worktree, LATE_RENAME, true, rename).catch((error: unknown) => this.saidAtClose(message.id, String((error as Error).message))));
+    };
+    const asked = this.queueChange({ workItem: message.id }, inTurn);
+    this.renames.set(message.id, asked);
+    void asked.finally(() => this.renames.get(message.id) === asked && this.renames.delete(message.id));
   }
 
-  /** Has the log say what a rename or a delete of a work item answers, where the daemon's close began meanwhile: the close ended every client, so no window hears it. */
+  /** Whether a rename is taken as the store and the running chains stand now (`work-item-setting.ts#renameTaken`). */
+  private renameTakenNow(message: Extract<ClientMessage, { type: "renameWorkItem" }>): ReturnType<typeof renameTaken<Held>> {
+    return renameTaken(message, { workItem: (id) => this.store.workItem(id), chainRuns: (id) => this.chains.has(id) });
+  }
+
+  /** Has the log say what a rename or a delete of a work item answers, or that its turn came too late, where the daemon's close began meanwhile: the close ended every client, so no window hears it. */
   private saidAtClose(workItemId: number, said: string): void {
     if (this.closed) console.error(`work item ${String(workItemId)}, at the daemon's close: ${said}`);
   }
@@ -440,8 +473,15 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. While it is under way the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), its chain goes on beside the wait, up to its pull request, and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and a delete pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
+    const meanwhile = this.answered.since();
+    let asked: ReturnType<WorkItemWrites["asked"]>;
+    try {
+      asked = this.writes.asked(message.id, "delete");
+    } catch (error) {
+      return this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
     const remove = async (): Promise<void> => {
       let begun = false;
       try {
@@ -449,16 +489,20 @@ export class WorkItemsSubject {
         const taken = deleteTaken(message);
         if ("refused" in taken) throw new Error(taken.refused);
         const { stamp, force, running } = taken;
+        await this.deleteAsked(id, stamp, force, asked.push);
+        const was = meanwhile(id);
+        if (was !== null) throw new Error(answeredSays(was, "its delete", "nothing was deleted"));
         this.deleting.add(id);
         begun = true;
         let said: string | null;
         try {
-          said = await this.deleteOne(id, stamp, force, running);
+          said = await this.deleteOne(id, stamp, force, running, asked.push);
         } finally {
           this.deleting.delete(id);
         }
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the delete.
-        this.send(socket, { type: "done", requestId: message.requestId, ...(said === null ? {} : { said }) });
+        const says = [said, asked.pushed].filter((each) => each !== null).join(" ");
+        this.send(socket, { type: "done", requestId: message.requestId, ...(says === "" ? {} : { said: says }) });
         this.broadcastInbox();
         this.checkIdle();
       } catch (error) {
@@ -466,8 +510,8 @@ export class WorkItemsSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes.
-    void this.queueChange({ workItem: message.id }, remove);
+    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for its worktree's turn (`deleteAsked`).
+    void this.queueChange({ workItem: message.id }, remove).finally(asked.ends);
   }
 
   /** Why nothing starts in a work item now, a pane, a headless session and a stage of a chain alike, or null where one can (`work-item-start.ts#whyNothingStarts`, which reads the folder last, by `folderStands`). */
@@ -524,27 +568,64 @@ export class WorkItemsSubject {
     this.heavyReads.drop(ids);
     this.record.flushTimes();
     this.comments.drop(ids);
+    this.answered.drop(ids);
     this.unsavedEdits.letGo(ids);
+  }
+
+  /** Reads what a delete of the work item would lose, and refuses where its stamp is another than the one the person read, where the loss is blocked, and where work would be lost and the delete is not forced (`archive-delete.ts#lossChecked`). `push` is a push of Owlery's that had begun at the person's press, or null. Where it landed since the person read, the remote holds commits their loss named, and that alone refuses nothing: a loss of another stamp is read once more as it stands without the push, and taken where that is the one the person read. What the delete would lose is the first read's, so commits the remote now holds need no force. */
+  private async lossToRemove({ item, repository }: Held, stamp: string, force: boolean, push: BegunPush | null): Promise<{ unreachable: boolean; forced: boolean }> {
+    const read = (without: BegunPush | null): ReturnType<typeof readLossToRemove> => readLossToRemove(repository.folder, removedBranch(item), item.worktree, this.storedWorkOf(item.id), this.keptTexts(item.id), item.baseCommit, without);
+    const { loss, forced } = await read(null);
+    const known = loss.stamp !== stamp && push !== null ? (await read(push)).loss.stamp : loss.stamp;
+    const checked = lossChecked({ ...loss, stamp: known }, stamp, force);
+    if ("refused" in checked) throw new Error(checked.refused);
+    return { unreachable: checked.unreachable, forced };
+  }
+
+  /** Runs a delete's part in the turn of the work item's worktree (`daemon-word.ts#WordSubject.onWorkItem`), and has the log say what it was refused with at the daemon's close. */
+  private inDeleteTurn<T>({ item }: Held, holdsWords: boolean, act: () => Promise<T>): Promise<T> {
+    return this.word.onWorkItem(item.worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", holdsWords, act).catch((error: unknown) => {
+      this.saidAtClose(item.id, error instanceof Error ? error.message : String(error));
+      throw error;
+    });
+  }
+
+  /**
+   * What a delete reads before the work item is held in `deleting`: it
+   * refuses while an archive is ending the work item's sessions, waits for
+   * the worktree's turn, as behind the person's own commit or the chain's,
+   * and reads the loss, whose refusals are `lossToRemove`'s. One it refuses
+   * ends no session, and stops no chain. `push` is `lossToRemove`'s.
+   */
+  async deleteAsked(id: number, stamp: string, force: boolean, push: BegunPush | null): Promise<void> {
+    const held = this.store.workItem(id);
+    if (!held) throw new Error(`no work item ${String(id)}`);
+    if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
+    await this.inDeleteTurn(held, false, () => Promise.resolve());
+    await this.lossToRemove(held, stamp, force, push);
   }
 
   /**
    * Deletes one work item from disk and from the lists, for a request that
    * carries the stamp of the loss the person read, whether they chose to
-   * force the delete, and the running sessions they were told of. The caller
-   * holds the work item in `deleting` meanwhile. In this order, each step
-   * only where the one before it did not refuse or fail:
+   * force the delete, the running sessions they were told of, and a push of
+   * Owlery's that had begun at the press (`lossToRemove`). The caller
+   * asked `deleteAsked` right before, and holds the work item in `deleting`
+   * meanwhile. In this order, each step only where the one before it did not
+   * refuse or fail:
    *
    * - It refuses while an archive is ending the work item's sessions.
-   * - It reads the loss and refuses where its stamp is another than the
-   *   one the person read, where the loss is blocked, and where work would
-   *   be lost and the delete is not forced (`archive-delete.ts#lossChecked`).
-   *   A delete it refuses here ends no session.
    * - It ends the running sessions, and refuses where one runs that the
    *   person was not told of or a pane's process outlives the wait. A
    *   headless session it stopped says that a delete began, which holds
    *   where the delete is refused after.
+   * - It waits for the worktree's turn once more, since another act can have
+   *   taken it meanwhile, and holds it to its end, so nothing else that takes
+   *   that turn runs in the worktree beside what follows. The stage that
+   *   opens the chain's own pull request takes no such turn.
    * - It reads the loss once more and refuses in the same ways, so what a
-   *   session wrote as it ended is not removed unread.
+   *   session as it ended, or an act whose turn came before, added to the loss
+   *   is not removed unread.
    * - It has git remove the worktree, with `--force` for a forced delete and
    *   where a submodule of it was made ready, which git removes in no other way
    *   (`worktree-loss.ts#LossRead`): the read before it then found nothing a
@@ -569,42 +650,34 @@ export class WorkItemsSubject {
    * and git did not end well (`worktree-loss.ts#removeBranch`), and null
    * otherwise.
    */
-  async deleteOne(id: number, stamp: string, force: boolean, told: Running): Promise<string | null> {
+  async deleteOne(id: number, stamp: string, force: boolean, told: Running, push: BegunPush | null): Promise<string | null> {
     const held = this.store.workItem(id);
     if (!held) throw new Error(`no work item ${String(id)}`);
     if (this.archiving.has(id)) throw new Error(this.archivingSays(id));
     const { folder } = held.repository;
     const { worktree } = held.item;
     const branch = removedBranch(held.item);
-    const stored = this.storedWorkOf(id);
-    const read = async (): Promise<{ unreachable: boolean; forced: boolean }> => {
-      const { loss, forced } = await readLossToRemove(folder, branch, worktree, stored, this.keptTexts(id), held.item.baseCommit);
-      const checked = lossChecked(loss, stamp, force);
-      if ("refused" in checked) throw new Error(checked.refused);
-      return { unreachable: checked.unreachable, forced };
-    };
-    let said: string | null = null;
-    await read();
-    await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
-    const { unreachable, forced } = await read();
-    if (!unreachable) {
-      await removeWorktree(folder, worktree, force || forced);
-      if (branch !== null) {
-        said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal }).catch((error: unknown) => {
-          this.saidAtClose(id, error instanceof Error ? error.message : String(error));
-          throw error;
-        });
-        if (said !== null) this.saidAtClose(id, said);
+    const remove = async (): Promise<string | null> => {
+      let said: string | null = null;
+      const { unreachable, forced } = await this.lossToRemove(held, stamp, force, push);
+      if (!unreachable) {
+        await removeWorktree(folder, worktree, force || forced);
+        if (branch !== null) {
+          said = await removeBranch(folder, branch, this.options.configLimitMs, { ended: this.ending.signal });
+          if (said !== null) this.saidAtClose(id, said);
+        }
+        if (this.storedWorkOf(id) !== null) await this.removeStoreOf(id);
+        this.dropCopies(id);
+        // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
+        void this.chains.get(id)?.then(() => this.dropCopies(id));
       }
-      if (stored !== null) await this.removeStoreOf(id);
-      this.dropCopies(id);
-      // A run of its chain whose session this delete ended may be taking a merge back meanwhile. What it copies then stood in the worktree whose loss the person read, so it goes once the run ends.
-      void this.chains.get(id)?.then(() => this.dropCopies(id));
-    }
-    this.dropWorkItems(new Set([id]));
-    this.store.removeWorkItem(id);
-    if (held.item.request !== null) this.startRequest(held.item.request);
-    return said;
+      this.dropWorkItems(new Set([id]));
+      this.store.removeWorkItem(id);
+      if (held.item.request !== null) this.startRequest(held.item.request);
+      return said;
+    };
+    await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
+    return this.inDeleteTurn(held, true, remove);
   }
 
   /**
@@ -740,6 +813,22 @@ export class WorkItemsSubject {
   }
 
   /**
+   * What runs in the work item beside the session of the pane given, which
+   * waits while it asks for the commit of a change of the route
+   * (`daemon-route.ts#RouteSubject.routeCommits`): as `whatRuns` reads it,
+   * without that session and without the stage its pane told. An agent that
+   * session started counts, since it can write in the worktree meanwhile, and
+   * so does a gate of the worktree, whichever pane runs it. With no pane given
+   * it is what `whatRuns` reads.
+   */
+  runsBeside(item: Held["item"], pane: number | null): RunsBeside {
+    const own = pane !== null && this.sessions.get(pane)?.info.workItemId === item.id && this.paneAgents.works(pane);
+    const stage = this.paneStageOf(item);
+    const told = stage !== null && stage.kind !== "gate" && pane !== null && this.paneStages.get(item.id)?.paneId === pane;
+    return { chain: this.chains.has(item.id), works: own || this.worksBeside(item.id, pane), paneStage: told ? null : stage, own };
+  }
+
+  /**
    * The stage a pane's session runs in the work item, as the lists carry it
    * (`WorkItem.paneStage`): a broad gate where the keeper lists an ask of the
    * place `gate` in its worktree, holding a turn or waiting, from that ask's
@@ -802,6 +891,11 @@ export class WorkItemsSubject {
 
   /** Whether a live pane of the work item works, its session or an agent that session started (`pane-agents.ts#PaneAgents.paneWorks`), or a headless session of it is working. */
   works(workItemId: number): boolean {
-    return [...this.sessions.values()].some(({ info }) => info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
+    return this.worksBeside(workItemId, null);
+  }
+
+  /** Whether the work item works as `works` reads it, without the pane given. */
+  private worksBeside(workItemId: number, pane: number | null): boolean {
+    return [...this.sessions.values()].some(({ info }) => info.id !== pane && info.workItemId === workItemId && this.paneAgents.paneWorks(info)) || [...this.headless.values()].some(({ info }) => info.workItemId === workItemId && info.state === "working");
   }
 }

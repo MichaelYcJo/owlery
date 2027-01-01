@@ -8,6 +8,11 @@ flowchart TD
     preview["In the inbox, in the history or among the archived work items. The preview shows the same path under the approval line, and you cannot press its nodes there"]
     whole["You point at a node and read it as a whole sentence. In the view a node you reach with Tab shows it too"]
     view["In its view. The path stands under the four places of the approval line"]
+    pull{"Does the description Owlery wrote hold the path?"}
+    folded["One line says how many phases and reviews the work took, how many problems the reviews found and how the last inspection ended"]
+    drawing["You open the line and see the steps as a drawing. Past 60 steps, older ones stand together in groups"]
+    source["You read the same steps as lines of text"]
+    without["The description goes without the path"]
     before{"Did you look at it lately in this window?"}
     kept["The path stands at once as you left it, with the steps you opened. Where the branch moved since, Owlery reads it again"]
     late["The rest of the view stands first, and the path comes in with its answer. What you point at then stays under the pointer, where the column can scroll"]
@@ -33,6 +38,11 @@ flowchart TD
     where -->|"a list"| preview --> whole
     where -->|"you open it"| view --> before
     preview -->|"you open it"| view
+    where -->|"its pull request on GitHub, once the inspection cleared"| pull
+    pull -->|"yes"| folded
+    pull -->|"no, since it would be too long for GitHub or the records could not be read"| without
+    folded -->|"GitHub draws it"| drawing
+    folded -->|"no drawing is shown, as in a mail"| source
     before -->|"yes"| kept --> reads
     before -->|"no"| late --> reads
     reads -->|"none yet"| none --> moves
