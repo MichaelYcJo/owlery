@@ -86,7 +86,8 @@ closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `0f34bdd2d`:
 unverified: 11
 item: The whole suite of apps/desktop at the end of phase 8: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `8760727f70bb3607bb51f9486214a8d03ae101f4`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
