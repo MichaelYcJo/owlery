@@ -25,6 +25,7 @@ import { type InspectionShown, inspectionShown } from "./view/inspection-words";
 import { tookUnmerged } from "../shared/line-state";
 import { choiceNote, lineMarks, stateSays, stateWithAge, workItemEntries, type Entry } from "./view/line";
 import { BELL_CHOICE, filterChoices, matchWorkItems, type StateFilter } from "./view/lists";
+import type { PathMark } from "./view/path";
 import { type Role } from "./view/stages";
 import { changesOf, type Change, type ChangedSet } from "./view/summary";
 import { OPEN_FILE } from "./view/files";
@@ -322,8 +323,8 @@ export function lineMarkIcons(workItem: WorkItem): HTMLElement[] {
   });
 }
 
-/** The states a mark is drawn for: an agent's three, a work item with no agent, a headless session's failure, and a place of the approval line its route skips. */
-type MarkedState = AgentState | HeadlessMark | "no-agent" | "skipped";
+/** The states a mark is drawn for: an agent's three, a work item with no agent, a headless session's failure, a place of the approval line its route skips, and the three shapes of a work item's path. */
+type MarkedState = AgentState | HeadlessMark | "no-agent" | "skipped" | PathMark;
 
 /** The parts of a state's mark: a line, a filled part, and for work the faint track and the part that turns. The page's style gives each the shape the theme in use holds for the state, so no shape stands here. */
 const MARK_PARTS = ["line", "fill", "track", "turn"] as const;
@@ -331,9 +332,10 @@ const MARK_PARTS = ["line", "fill", "track", "turn"] as const;
 /**
  * A state's icon, which says the state in its shape and its colour and, to a
  * pointer and a screen reader, in `words`. A failed headless session has an
- * icon of its own.
+ * icon of its own. A mark whose words stand beside it is given null, and is
+ * hidden from a screen reader.
  */
-function iconOf(state: MarkedState, words: string): HTMLElement {
+export function iconOf(state: MarkedState, words: string | null): HTMLElement {
   const element = part(`state-icon state ${state}`, "");
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
@@ -344,6 +346,10 @@ function iconOf(state: MarkedState, words: string): HTMLElement {
     svg.append(path);
   }
   element.append(svg);
+  if (words === null) {
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  }
   element.setAttribute("role", "img");
   element.setAttribute("aria-label", words);
   element.title = words;

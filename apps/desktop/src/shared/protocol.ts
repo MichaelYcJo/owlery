@@ -14,7 +14,8 @@
 // the daemon reads from GitHub in `protocol-github.ts`; a work item's chain
 // in `protocol-chain.ts`; the roles and their stages in `protocol-roles.ts`;
 // what a turn used and the cost ledger in `protocol-ledger.ts`; the records
-// of the inspection sheet in `protocol-back-records.ts`; a work item's
+// of the inspection sheet in `protocol-back-records.ts`; the path of a work
+// item in `protocol-path.ts`; a work item's
 // Changes tab in `protocol-diff.ts`; a work item's Files tab in `protocol-files.ts`; a person's own git acts in that tab, and a
 // person's save of a file in the Files tab, in `protocol-hand-git.ts`; a work item's pending line comments in
 // `protocol-line-comments.ts`; a work item's unsaved edit of a file, which the daemon keeps, in
@@ -36,6 +37,7 @@
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
+import type { WorkPath } from "./protocol-path";
 import type { Carried, CarryDecision, CarryDrafted, DraftCarry } from "./protocol-carry";
 import type { ListedConversation } from "./protocol-conversations";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
@@ -238,6 +240,8 @@ export type ClientMessage =
   | { type: "exportLedger"; requestId: number; repoId: number }
   // Asks for what the committed records of one work item, archived or not, say for its inspection sheet, read at its branch's head commit, and at its worktree's `HEAD` for a work item with no branch yet. The daemon answers with a `backRecords`, with the empty value for a work item whose worktree stands and holds no directory of its own or two, a work item with no branch among them, and with an `error` for an id it lists no work item under, for a work item whose worktree's folder is gone where neither its branch, as last read, nor the store of the archive that removed the folder names one directory of it, and for a branch whose head it cannot read.
   | { type: "readBackRecords"; requestId: number; workItemId: number }
+  // Asks for the path of one work item, archived or not: each step its committed records give, in the order the work took (`protocol-path.ts#WorkPath`), read at the commit a `readBackRecords` reads at and kept nowhere. The daemon answers with a `path`, and with an `error` where it refuses a `readBackRecords`. A daemon of an earlier build answers with an `error` whose `unknown` is true, and a client then draws no path.
+  | { type: "readPath"; requestId: number; workItemId: number }
   // Asks for the text of one record a stage left, by its path from the work item's directory, as `protocol-back-records.ts#BackRecords.left` names it, read at the commit a `readBackRecords` reads at. The daemon answers with a `recordFile`, and with an `error` whose sentence says why for an id it lists no work item under, a path outside the directory or with a `..` part, a work item whose worktree stands and holds no directory of its own, one whose worktree's folder is gone as `readBackRecords` refuses it, a head it cannot read and a path the head holds no file at. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readRecordFile"; requestId: number; workItemId: number; path: string }
   // Asks for the files one source of a work item's Changes tab changed (`protocol-diff.ts#DiffSource`), read from git in the work item's worktree when asked, with the two sides they were read between, and each untracked file of the source `unstaged` read from disk. The daemon writes no file of the worktree, and the one git that writes it runs for a read is the snapshot of the worktree a running turn of the source `turn` is read to (`src/daemon/worktree-snapshot.ts`), which writes objects no ref holds. Where no turn of the work item was seen since the daemon started, the source `turn` answers no file, between the worktree and itself. It answers with a `diffFiles`, and with an `error` whose sentence says why for an id it lists no work item under, a source that is none of the kinds, a worktree that is gone, a branch with no base commit recorded or whose head it cannot read, a commit's name that is no hash, a hash git reads no commit at or a name git reads as a branch's or a tag's, a turn whose snapshot failed or that git has since removed, and a source that changed more files than `DIFF_FILES_LISTED` of `src/daemon/diff-reads.ts`. A daemon of an earlier build answers with an `error` whose `unknown` is true.
@@ -347,6 +351,8 @@ export type ServerMessage =
   | { type: "conversations"; requestId: number; conversations: ListedConversation[]; unread: number }
   // Answers a `readBackRecords`. A daemon of an earlier build answers a `readBackRecords` with nothing.
   | { type: "backRecords"; requestId: number; workItemId: number; records: BackRecords }
+  // Answers a `readPath`: the work item's path, or null where the head holds no directory of the work item, as for a work item with no branch yet. The daemon keeps none of it.
+  | { type: "path"; requestId: number; path: WorkPath | null }
   // Answers a `readRecordFile`: the record's text from its start, as many characters of it as the gate's output keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`), and whether the record is longer, so the text ends before the record does. The daemon keeps none of it.
   | { type: "recordFile"; requestId: number; workItemId: number; path: string; text: string; cut: boolean }
   // Answers a `readDiffFiles`: the source the request named, with no field its kind does not have, the sides it was read between, its files in the order of their paths' bytes, as git orders them, and the turn the source names, null for every source but an agent's turn. `leavesOut` holds the paths of the initialized submodules of the worktree for the source `turn` where a turn was seen, since a turn's snapshots hold each submodule by the commit the index names, and is absent for every other source, where there is none, and from a daemon of an earlier build. `filterFailed` holds git's words where a filter of git's configuration failed at the read, so the files it converts are listed as they stand on disk, and is absent where none did. The daemon keeps none of it.
