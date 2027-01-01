@@ -48,9 +48,16 @@ test/chain-frame.test.ts test/chain-handover.test.ts test/chain-merge-cut.test.t
 ```
 
 ```aicd
-unverified: 2
+unverified: 4
 item: A run of one test file starts beside a wide run that waits, with this branch's launcher on the machine's own ports (S8 of #2223)
 answerer: before the preflight: the orchestrator, under skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*. In apps/desktop of a checkout of the branch, on a Mac of 10 cores, with OWLERY_BACKGROUND=1 set for each: (1) start 'node scripts/test-in-electron.mjs --project pty', which asks 7 slots, and wait until vitest prints a file; (2) start the same words again and wait until it says that it waits for 7 of the machine's 10 slots; (3) start 'node scripts/test-in-electron.mjs test/suite-ended-runs.test.ts', which asks one. The promise holds where the third says that it takes 1 of the machine's 10 slots that --project pty does not need, runs its cases before the second prints a file, and the second prints one only after the first has ended. The second can be ended then with SIGTERM to its launcher. Bound: 30 minutes. Stages: the wait for the first run's slots, the three starts, their ends. Limits outside the repository: the Mac's 10 cores, and the runs of other sessions, since nobody passes a waiting run of an older launcher, so none of them may stand in the line as the third starts
+state: open
+```
+
+```aicd
+unverified: 5
+item: The whole suite and the typecheck over the tree, with the spare slots of the launcher
+answerer: the broad run: the orchestrator
 state: open
 ```
 
