@@ -99,9 +99,9 @@ describe("the broad gate of a work item's chain", () => {
       .split("\n")
       .map((tmp) => dirname(tmp));
   /** The ids of the shell and the child a waiting command wrote, once both stand. */
-  async function pidsIn(out: string): Promise<number[]> {
+  async function pidsIn(c: Client, out: string): Promise<number[]> {
     const read = (name: string): string => (existsSync(join(out, name)) ? readFileSync(join(out, name), "utf8") : "");
-    await until(() => (read("child").includes("\n") && read("shell").includes("\n") ? true : undefined), "the process ids the command writes", { read: () => [read("child"), read("shell")] });
+    await c.until(() => (read("child").includes("\n") && read("shell").includes("\n") ? true : undefined));
     return [Number(read("child")), Number(read("shell"))];
   }
   /** Waits until none of the processes runs. */
@@ -230,7 +230,7 @@ describe("the broad gate of a work item's chain", () => {
     // A working gate holds the id of the shell that leads its command's process group (#55, Scope item 8).
     expect(await gateRuns(c, a.id)).toEqual(gateStage({ state: "working", endedAt: null, gate: { command: SLEEPS, exitCode: null, output: false }, pid: expect.any(Number) as number, boot: macStart() ?? undefined }));
     expect(c.workItem(a.id)?.chain).toMatchObject({ state: "running", says: "The broad gate is running." });
-    const pids = await pidsIn(out);
+    const pids = await pidsIn(c, out);
     expect(await output(c, a.id, 2)).toBe("Owlery keeps no output of a broad gate of work item 1.");
     expect((await c.asked({ type: "stopGate", requestId: 3, workItemId: a.id })).type).toBe("done");
     const chain = await c.chain(a.id, "stopped");
@@ -415,7 +415,7 @@ describe("the broad gate of a work item's chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate, gateEnv: env({ OUT: out }), gateLimitMs: 1_000, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    const [, shell = 0] = await pidsIn(out);
+    const [, shell = 0] = await pidsIn(c, out);
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe(`The broad gate failed: the command reached its time limit and was stopped${FAILED_IN_WORKTREE}.`);
     expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: `the command reached its time limit and was stopped${FAILED_IN_WORKTREE}`, gate: { command: gate, exitCode: 0, output: false } }));
@@ -433,7 +433,7 @@ describe("the broad gate of a work item's chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 300, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    const pids = await pidsIn(out);
+    const pids = await pidsIn(c, out);
     // A wait that measures time on purpose: within it the 300 ms limit has passed, and the daemon kills the command's group two seconds after the limit.
     await pause(700, "past the limit, before the kill");
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
@@ -481,7 +481,7 @@ describe("the broad gate of a work item's chain", () => {
     other?.end();
     await gateRuns(c, a.id);
     expect(await c.until(() => (c.workItem(a.id)?.chain?.stages.at(-1)?.gate?.waits === true ? undefined : c.workItem(a.id)?.chain?.says))).toBe("The broad gate is running. At the work item's base, `Test runner` of `agentory/config.json` holds an empty string, and its value is `local` or the name of one check, as GitHub lists it on a pull request, so Owlery runs the broad gate on this machine.");
-    const pids = await pidsIn(out);
+    const pids = await pidsIn(c, out);
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
     await c.chain(a.id, "stopped");
     await gone(pids);
@@ -664,7 +664,7 @@ describe("the broad gate of a work item's chain", () => {
     const started = Date.now();
     expect(await stood.c.startChain(a.id)).toBe("done");
     await gateRuns(stood.c, a.id);
-    const pids = await pidsIn(out);
+    const pids = await pidsIn(stood.c, out);
     const closing = Date.now();
     await stood.d.close();
     const ended = Date.now();
@@ -691,7 +691,7 @@ describe("the broad gate of a work item's chain", () => {
     });
     expect(again).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "failed", failure: "the daemon ended while the stage ran", gate: { command: SLEEPS, exitCode: null, output: false } }, { kind: "gate", state: "working" }] });
     expect(again.stages[1]).not.toHaveProperty("pid");
-    await pidsIn(out);
+    await pidsIn(later, out);
     expect(ledger()).toEqual(entries);
   });
 
@@ -701,7 +701,7 @@ describe("the broad gate of a work item's chain", () => {
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await gateRuns(c, a.id);
-    const pids = await pidsIn(out);
+    const pids = await pidsIn(c, out);
     expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toBe("The broad gate failed: the command was ended when the work item was archived.");
     await gone(pids);
@@ -822,7 +822,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(await c.startChain(a.id)).toBe("done");
       expect(await gateRuns(c, a.id)).toMatchObject({ kind: "gate", state: "working" });
       expect(c.workItem(a.id)?.chain?.says).toBe(`The check lint is running.${unread}`);
-      await pidsIn(out);
+      await pidsIn(c, out);
       // The other work item's `lint` asks a turn of its own, under the entry's name, and waits for the first's to end.
       expect(await c.startChain(b.id)).toBe("done");
       expect(await c.until(() => (c.workItem(b.id)?.chain?.says === `The check lint waits for the machine.${unread}` ? c.workItem(b.id)?.machineWait?.name : undefined))).toBe("lint");
