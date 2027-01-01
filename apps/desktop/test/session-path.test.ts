@@ -49,6 +49,11 @@ describe("the names first on a session's `PATH`", () => {
     const ran = (...args: string[]): string => execFileSync("/bin/sh", ["-c", 'git "$@"', "sh", ...args], { cwd: link, env: { PATH: path, PWD: link }, encoding: "utf8", timeout: STATE_MS });
     expect(ran("rev-parse", "--show-toplevel", "--show-prefix")).toBe(`${worktree}\na folder/\n`);
     expect(readFileSync(noted, "utf8").split("\n")).toEqual(["main", repo, `${shims}:/usr/bin:/b*n:/bin`, "-C", within, "rev-parse", "--show-toplevel", "--show-prefix", ""]);
+    // Its own folder is left out however it is spelled.
+    const again = join(base, "again");
+    symlinkSync(names, again);
+    execFileSync(join(names, "git"), ["--version"], { cwd: link, env: { PATH: `${names}/:${again}:${shims}:/usr/bin:/bin` }, timeout: STATE_MS });
+    expect(readFileSync(noted, "utf8").split("\n")[2]).toBe(`${shims}:/usr/bin:/bin`);
     // An argument that holds a space or a star stays one, and a git that fails says so by its exit code.
     expect(ran("rev-parse", "--sq-quote", "a  b", "*")).toBe(" 'a  b' '*'\n");
     expect(() => ran("rev-parse", "--verify", "--quiet", "nothing")).toThrow(expect.objectContaining({ status: 1 }) as Error);

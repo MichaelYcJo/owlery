@@ -21,14 +21,14 @@ import { partialOf } from "./whole-file";
 /** The programs of macOS that Claude Code starts by name, each with its file. */
 export const OF_MACOS: Readonly<Record<string, string>> = { security: "/usr/bin/security" };
 
-/** The script that stands for `git` in the folder `names`, for a session of a worktree whose main checkout is `main`. */
+/** The script that stands for `git` in the folder `names`, for a session of a worktree whose main checkout is `main`. It leaves out each folder of `PATH` that is its own, however that one is spelled, since it would start itself from there without end. */
 const gitScript = (names: string, main: string): string => `#!/bin/sh
 # Owlery's sessions find git by this script, which starts it in the main checkout for the folder it was called in.
 here=$(pwd -P) || exit 128
 rest=
 set -f
 IFS=:
-for folder in $PATH; do [ "$folder" = ${quoted(names)} ] || rest=$rest:$folder; done
+for folder in $PATH; do [ "$folder" -ef ${quoted(names)} ] || rest=$rest:$folder; done
 unset IFS
 set +f
 PATH=\${rest#:}
