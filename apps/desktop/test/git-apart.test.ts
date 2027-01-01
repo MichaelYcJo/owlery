@@ -15,6 +15,7 @@ import { apartFrom, ownPlace } from "../src/daemon/git-hooks";
 import { startersIn } from "../src/daemon/git-programs";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { ownEnvironment } from "./with-environment";
 import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -43,9 +44,7 @@ async function item() {
   const on = await built.copy(cleanups);
   symlinkSync(join(on.worktree, "tools"), join(on.base, "a link"));
   const marks = join(on.base, "marks.txt");
-  // Of the suite's environment what its git goes by alone, so a case that fails prints nothing else of it.
-  const own = Object.fromEntries(Object.entries(process.env as Record<string, string>).filter(([name]) => name.startsWith("GIT_") && name !== "GIT_ASKPASS"));
-  const env: Record<string, string> = { ...own, PATH: "/usr/bin:/bin", HOME: on.base, GIT_TERMINAL_PROMPT: "0", OWLERY_CASE_MARKS: marks };
+  const env = ownEnvironment(on.base, { GIT_TERMINAL_PROMPT: "0", OWLERY_CASE_MARKS: marks });
   /** Which of the two programs git ran with the arguments, in the folder and the environment given. */
   const ran = async (args: readonly string[], cwd: string, with_: NodeJS.ProcessEnv): Promise<string[]> => {
     await new Promise<void>((ends) => execFile("git", args, { cwd, env: with_ }, () => ends()).stdin?.end("protocol=https\nhost=owlery.invalid\n\n"));
