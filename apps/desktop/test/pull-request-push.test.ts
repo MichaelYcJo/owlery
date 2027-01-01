@@ -165,7 +165,7 @@ describe("the push of a pull request's branch", () => {
     commitAll(on.worktree, "feat: more");
     expect([await on.send(), on.ran()]).toEqual(["sent", []]);
     expect(on.there()).toBe(head(on.worktree));
-    expect(on.told[1]?.[1] ?? "").toContain(runs ? `No push hook ran when Owlery pushed \`${head(on.worktree).slice(0, 7)}\`: the one in the work item's worktree did not run, and none stands in the repository's main checkout. These changed after the inspection read the branch: ` : "");
+    expect(on.told[1]?.[1] ?? "").toContain(runs ? `No push hook ran when Owlery pushed \`${head(on.worktree).slice(0, 7)}\`: the one that runs in the work item's worktree did not, since the repository's main checkout holds no hook for it or lacks a file its command names. These changed after the inspection read the branch: ` : "");
   });
 
   it("runs the main checkout's file of every hook a push runs, one that is no link beside one that is, and leaves no folder of its own", async () => {
@@ -201,6 +201,14 @@ describe("the push of a pull request's branch", () => {
     git(on.repo, "remote", "set-url", "origin", `ssh://git@owlery.invalid${on.remote}`);
     expect(await on.send()).toBe("sent");
     expect([[...new Set(on.ran())], on.there()]).toEqual([["main"], head(on.worktree)]);
+
+    // With none in the main checkout, git's words come without the folder Owlery starts the program in.
+    rmSync(join(on.repo, "tools"), { recursive: true });
+    write(on.worktree, "more.txt", "more\n");
+    commitAll(on.worktree, "feat: more");
+    const says = await on.send();
+    expect(says).toContain("tools/ssh");
+    expect([says.includes("|| exit 1"), on.ran()]).toEqual([false, []]);
   });
 
   it("does not start where git's configuration takes settings from a file of the worktree, and says why, with the way on", async () => {
@@ -228,6 +236,14 @@ describe("the push of a pull request's branch", () => {
     expect(await on.send()).toBe("sent");
     // Git before 2.54 runs none of the configuration's.
     expect(on.told.map(([, says]) => says !== null)).toEqual([on.ran().length > 0]);
+    // Its program stands in the main checkout, and the file it writes to has no folder there.
+    write(on.worktree, "build/check.log", "");
+    git(on.repo, "config", "hook.noted.command", `'${join(on.repo, "scripts", "check.sh")}' --log=../item/build/check.log; true`);
+    write(on.worktree, "a.txt", "more work\n");
+    commitAll(on.worktree, "feat: more");
+    const before = on.told.length;
+    expect(await on.send()).toBe("sent");
+    expect(on.told.slice(before).map(([, says]) => says?.includes("holds no hook for it or lacks a file its command names") ?? false)).toEqual([on.told[0]?.[1] !== null]);
     git(on.repo, "config", "hook.noted.enabled", "false");
     expect(await hookStands({ ...on.cli, cwd: on.repo }, "pre-push")).toBe(false);
   });

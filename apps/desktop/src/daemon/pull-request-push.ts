@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listedWords } from "./chain/says";
 import { ConfigurationLed, HooksUnread, type OwnPlace, apartFrom, ledFrom, ownPlace, withSetting } from "./git-hooks";
-import { quoted } from "./git-programs";
+import { asConfigured, quoted } from "./git-programs";
 import { type Ended, type GitHubCli, PushFailed, pushCommit, runProcess } from "./github";
 import { hookStands, runs } from "./hook-stands";
 import { type IgnoredReads, writingStages } from "./ignored-reads";
@@ -181,14 +181,14 @@ export async function pushFrom(place: PushPlace, cli: GitHubCli, remote: string,
   const here = { ...inWorktree, cwd: place.folder, env };
   try {
     await pushCommit({ ...here, starts }, remote, commit, as).catch(async (error: unknown) => {
-      if (!(error instanceof PushFailed) || !endedBefore(error.ended) || !(await hookStands(here, PUSH_HOOK))) throw error;
+      if (!(error instanceof PushFailed) || !endedBefore(error.ended) || !(await hookStands(here, PUSH_HOOK))) throw error instanceof Error ? new Error(asConfigured(error.message)) : error;
       throw new Error(refusedSays(place, error.ended));
     });
     if (place.unread === null) return null;
     const sent = `Owlery pushed \`${commit.slice(0, 7)}\``;
     const further = `${place.unread} To have it check this branch's files, push from the Changes tab, where the hook runs in the worktree.`;
     if (await hookStands(here, PUSH_HOOK)) return `The repository's push hook ran in ${placeSaid(place)} when ${sent}, and ${ELSEWHERE}. ${further}`;
-    return (await hookStands(inWorktree, PUSH_HOOK)) ? `No push hook ran when ${sent}: the one in the work item's worktree did not run, and none stands in ${placeSaid(place)}. ${further}` : null;
+    return (await hookStands(inWorktree, PUSH_HOOK)) ? `No push hook ran when ${sent}: the one that runs in the work item's worktree did not, since ${placeSaid(place)} holds no hook for it or lacks a file its command names. ${further}` : null;
   } finally {
     over();
   }
