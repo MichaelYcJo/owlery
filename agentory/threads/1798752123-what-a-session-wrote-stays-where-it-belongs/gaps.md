@@ -22,7 +22,8 @@ closure: ran `pnpm run role:run:release-number` at `b973cbfc1fbbd3ac8e96e0ee12c3
 unverified: 3
 item: The proposal views of the screenshot run: the stand-in `apps/desktop/test/fixtures/sample-cli.sh` knows the proposal prompt by its first words, which changed, and no run of this phase started it
 answerer: before the preflight: the orchestrator takes the screenshot run, since the fixture is one of its inputs
-state: open
+state: closed
+closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `bff16c597f5e68059adbe8f791f87523e5ecba13`: with OWLERY_SCREENSHOTS=1 and OWLERY_SCREENSHOT_THEMES=all: exit 0, 5 of 5 cases, 708 shots. The orchestrator opened two of the proposal's views, each in another theme: the stand-in knows the changed prompt, since the proposal stands with its grounds for the number and for each track, and the failed one says why nothing is proposed
 ```
 
 ```aicd
