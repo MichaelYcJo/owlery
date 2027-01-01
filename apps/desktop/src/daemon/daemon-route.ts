@@ -120,7 +120,7 @@ export interface RouteUses {
   inWorktree: WordSubject["inWorktree"];
 }
 
-/** Who asks for the commit of a change of the route, which says what holds it: the work item's own chain at the top of its turn, which its run does not hold; the daemon at the change and at its pass, which everything that runs holds; or the session of a pane that waits for the answer, which neither its own work nor the stage its pane told holds, `pane` being null where the asker named none. */
+/** Who asks for the commit of a change of the route, which says what holds it: the work item's own chain at the top of its turn, which its run does not hold; the daemon at the change and at its pass, which everything that runs holds; or the session of a pane that waits for the answer, which neither its own work nor the stage its pane told holds, but where the asker named no pane and `pane` is null, which everything that runs holds. */
 type Asker = "chain" | "daemon" | { pane: number | null };
 
 /** The text of the file, or null where none stands or it cannot be read. */

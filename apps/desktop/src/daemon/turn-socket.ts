@@ -467,7 +467,7 @@ export function takeTurn(socketPath: string | null, request: TurnRequest, waitin
   });
 }
 
-/** How long the chain command waits, at most, for the daemon's answer to a `route` or a `keep-route` line that it goes on without. */
+/** How long the chain command waits, at most, for the daemon's answer to a route line it asks through `askRoute`. */
 export const ROUTE_LINE_WAIT_MS = 5_000;
 
 /** Asks the daemon a route line as `routeAnswered` does, and gives null too where no answer came within `waitMs`. */
