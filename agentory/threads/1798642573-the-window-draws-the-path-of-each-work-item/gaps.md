@@ -69,3 +69,8 @@ Limits that review round 19 named and the work leaves:
 
 - A command that a person's own session runs in a pane, with no stage at work, can wait for the machine. The work item's line says so, and the path has no node for it.
 - Where the node with the keyboard goes, as "Checks" once the pull request merged, the keyboard goes to no other node, and Tab begins at the top of the view.
+
+Limits that review round 22 named and the work leaves:
+
+- In a scrolled column where the person points at nothing and no control holds the keyboard, what stands above the path moves up by what the path's section grows, one or two rows at a stage's border. `docs/design.md` chooses this side.
+- Where GitHub does not answer the call for the count of a check's runs, the press of a merge is answered, and the work item says that Owlery merges, up to a minute after GitHub merged.
