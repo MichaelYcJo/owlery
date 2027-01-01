@@ -8,7 +8,8 @@
 // hold. Which work items stand on a ring is `prerequisite-rings.test.ts`'s,
 // how a notice is gathered with no window is `daemon-notices.test.ts`'s, and a
 // frame the chain commits is `daemon-prerequisites.test.ts`'s.
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -19,6 +20,7 @@ import { write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { type Client, cleanups, client, daemon, listsRead, silent, storedWorkItemsWorld, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 afterEach(async () => {
@@ -100,13 +102,35 @@ describe("work items that wait for each other, beside a running daemon (#1004)",
     expect([await rings(found), told(found)]).toEqual([RING, [TOLD]]);
     const later = await restarted();
     expect([await rings(later), told(later)]).toEqual([RING, []]);
-    // A worktree's folder a person removed by hand ends nothing: its plan stands on its branch.
-    const folderless = await restarted(() => rmSync(filter.worktree, { recursive: true }));
-    expect([await rings(folderless), told(folderless)]).toEqual([RING, []]);
     const over = await restarted(() => framed(sort, SORT, "none"));
     expect([await rings(over), told(over)]).toEqual([NO_RING, []]);
     const anew = await restarted(() => framed(sort, SORT, `#${String(FILTER)}`));
     expect([await rings(anew), told(anew)]).toEqual([RING, [TOLD]]);
+  });
+
+  it("stay named, and are told no second time, by a start that finds the folder of one removed by hand, whether git reads its branch or fails at it", async () => {
+    const { sort, filter, restarted } = await stood();
+    const found = await restarted(() => {
+      framed(sort, SORT, `#${String(FILTER)}`);
+      framed(filter, FILTER, `#${String(SORT)}`);
+    });
+    expect([await rings(found), told(found)]).toEqual([RING, [TOLD]]);
+    const bin = mkdtempSync(join(tmpdir(), "owlery-rings-bin-"));
+    const broken = join(bin, "broken");
+    const path = process.env.PATH ?? "";
+    standIn(join(bin, "git"), `case " $* " in *" ls-tree "*) [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; } ;; esac\nPATH='${path}' exec git "$@"`);
+    cleanups.push(() => {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    });
+    const unread = await restarted(() => {
+      rmSync(filter.worktree, { recursive: true });
+      writeFileSync(broken, "");
+      process.env.PATH = `${bin}:${path}`;
+    });
+    expect([await rings(unread), told(unread)]).toEqual([RING, []]);
+    rmSync(broken);
+    expect([await rings(unread), told(unread)]).toEqual([RING, []]);
   });
 
   it("are named no more once one of them was archived, and named and told again at its restore", async () => {
