@@ -1,4 +1,4 @@
-# User flow: you remove a repository, or rename, delete or archive a work item, while Owlery works there
+# User flow: you remove a repository, or rename, delete or archive a work item, while Owlery works there, or change the route of work that a session in a pane runs
 
 ```mermaid
 flowchart TD
@@ -76,4 +76,40 @@ flowchart TD
     still -->|"No"| not
     not --> again
     again --> act
+
+    route["You choose another route with Route… in the menu of a work item while a session in a pane works on it"]
+    chained{"Does the session run the Owl Chain?"}
+    unheard["Such a session, as one on the direct route, hears nothing of your change"]
+    step["The step the session runs goes on to its end, and its answer is kept. A pull request it is just opening still opens"]
+    next{"Does the session ask for its next step before its turn ends?"}
+    self["Owlery commits your change by itself once nothing holds it. At your next message the session goes on at the new route, and is told nothing more of your change"]
+    hold{"Does something hold your change, such as an agent the session started, another session, or a signature git refuses?"}
+    halts["The session starts no further step, and where it cannot end that itself, it is asked to tell you what holds the change"]
+    free["That is over while the session still works, and the session asks for its next step again"]
+    commit["Owlery commits your change while the session waits for its next step"]
+    chosen{"Did you choose the direct route?"}
+    bare["The session is asked to run no further review, broad gate or inspection, and to tell you so"]
+    goes["The session is asked to tell you the new route, and goes on with the steps that route still owes"]
+    where{"Where does the new route end?"}
+    branch["At the branch: the session is told to open no pull request"]
+    opens["In a pull request: the session opens it. Where you chose that Owlery merges it, Owlery does so afterwards"]
+
+    route --> chained
+    chained -->|"No"| unheard
+    chained -->|"Yes"| step
+    step --> next
+    next -->|"No"| self
+    next -->|"Yes"| hold
+    hold -->|"Yes"| halts
+    halts -->|"The session still works when that is over"| free
+    halts -->|"The session's turn ends first"| self
+    free --> hold
+    hold -->|"No"| commit
+    commit --> chosen
+    chosen -->|"Yes"| bare
+    chosen -->|"No"| goes
+    self --> where
+    goes --> where
+    where -->|"At the branch"| branch
+    where -->|"In a pull request"| opens
 ```
