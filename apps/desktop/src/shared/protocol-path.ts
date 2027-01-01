@@ -192,7 +192,7 @@ export interface WorkPath {
   head: string;
   /** The steps whose order is known, in the order the work took. */
   steps: PathStep[];
-  /** The steps of a part of the work that merged before: questions, phases, reviews, tests, inspections and comments sent back, each kind by its number, with no order between two kinds. Fixes among them stand in no step of their own, since the step they answer says what was fixed. */
+  /** The steps of a part of the work that merged before: questions, phases, reviews, tests, inspections and comments sent back, each kind by its number, with no order between two kinds. Fixes that answer one of them are no step there, since that step says what was fixed. */
   earlier: PathStep[];
   /** The steps for which no commit of the branch is found, so no order is known. */
   unplaced: PathStep[];

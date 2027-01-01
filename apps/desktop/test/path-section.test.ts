@@ -102,6 +102,13 @@ describe("the section of the path", () => {
     expect(pathSection(given)).toContain("<summary>The path of this work: 1 phase</summary>");
   });
 
+  it("leads from the older reviews of the branch to the part that merged, with each line back out of it, and sums up the last inspection the drawing shows", () => {
+    const link: PathReturn = { problem: 1, how: "again", round: 1, number: 1 };
+    const given = path([plan(2), review(1), inspection("withheld"), review(2), phase(2)], { earlier: [review(3, [link]), inspection("cleared")] });
+    expect(drawn(given).slice(3)).toEqual(['s3 --> s4["Review 2: 1 problem"]', 's4 --> s5[["Earlier part: merged<br>· Review 3: 1 problem<br>· Inspection: cleared"]]', 's5 --> s6["Phase 2"]', 's5 -.->|"came back"| s2']);
+    expect(pathSection(given)).toContain("3 problems found, inspection cleared</summary>");
+  });
+
   it("says under the drawing how many records gave no step, and names none", () => {
     expect(pathSection(path([phase(1)], { unread: ["trail/rounds/@name.md"] }))).toContain('\n```\n\nOwlery could not read 1 record of this work whole.\n\n</details>\n');
     expect(pathSection(path([phase(1)], { unread: ["trail/rounds/@name.md"] }))).not.toContain("name.md");

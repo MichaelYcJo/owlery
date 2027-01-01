@@ -4,9 +4,10 @@
 // `path-short.ts`'s and the words `path-words.ts`'s. This module judges no
 // step: it says how the drawing is written.
 //
-// A mail and `gh` show the source itself. So a step is one line of it, in the
-// order of the path, with its words as the window says them, but for a question
-// nobody answered (`stepText`, `nodeText`).
+// A mail and `gh` show the source itself. So a step, or a group of
+// steps, is one line of it, in the order of the path, with its words as the
+// window says them, but for a question nobody answered (`stepText`,
+// `nodeText`).
 //
 // A question and an answer are a person's or a model's own words, and any text
 // of a record may hold what the drawing's language, Markdown or HTML reads.
@@ -146,9 +147,10 @@ function drawing(nodes: readonly PathNode[], lists: boolean): string | null {
   return text.length > DRAWN_CHARS || lines.length > DRAWN_LINES ? null : text;
 }
 
-/** What the closed section says: how many phases, reviews and problems the path holds, and how the last inspection ended, where the order of every inspection is known. */
-function summarySays({ earlier, steps, unplaced }: WorkPath): string {
-  const placed = [...earlier, ...steps];
+/** What the closed section says: how many phases, reviews and problems the path holds, and how the last inspection the drawing shows ended, where the order of every inspection is known. */
+function summarySays(path: WorkPath): string {
+  const { unplaced } = path;
+  const placed = everyNode(path).flatMap(({ group, steps }) => (group === "unplaced" ? [] : steps));
   const all = [...placed, ...unplaced];
   const reviews = all.flatMap((step) => (step.kind === "review" ? [step] : []));
   const problems = reviews.reduce((sum, review) => sum + review.problems.length, 0);

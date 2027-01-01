@@ -12,8 +12,10 @@
 // the comments sent back and the inspections that cleared. A question joins
 // the reviews where no phase stands there. Where more than `NODES` are left,
 // the oldest after the plan become one, "Earlier steps", the kept ones among
-// them. The note of a group names the questions nobody answered and the runs
-// of the tests that failed in it, and its whole line says what each step was.
+// them. Where a part that merged before stands among the steps, those before it
+// give way first, to a node of their own. The note of a group names the
+// questions nobody answered and the runs of the tests that failed in it, and
+// its whole line says what each step was.
 import { type StepWords, counted, failedRun, inProse, stepWords } from "./path-words";
 import type { PathStep, WorkPath } from "./protocol-path";
 
@@ -110,19 +112,47 @@ const unplacedNode = ({ unplaced }: WorkPath): PathNode[] => (unplaced.length ==
 /** The frame's table of questions, whose rows stand where git first shows them. */
 const FRAME_TABLE = "frame/questions.md";
 
-/** The steps of the path up to the plan with the questions it left, where the part that merged before stands after, and those that follow. A question of the frame's table that stands on the branch was asked after that part merged. */
-function atPlan({ steps }: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
-  let at = steps.findIndex(({ kind }) => kind === "plan") + 1;
-  if (at === 0) at = steps.findIndex(({ kind }) => kind !== "route" && kind !== "question");
-  if (at < 0) at = steps.length;
-  const left = (step: PathStep | undefined): boolean => step?.kind === "question" && step.record !== FRAME_TABLE;
-  while (left(steps[at])) at += 1;
+/** Whether the step is a question the record of decisions holds, which stands after the step it was asked at. */
+const isLeft = (step: PathStep | undefined): boolean => step?.kind === "question" && step.record !== FRAME_TABLE;
+
+/**
+ * How many steps of the path stand before the part that merged before, where
+ * the branch was cut from that part before it was done and holds reviews of a
+ * lower number than the part's last, and 0 where it holds none. A work's
+ * reviews are numbered on over its parts, so a lower number is an older review.
+ * With the last of them stand its fixes, unless a newer review stands before
+ * those, and the change of the plan and the questions that follow. Fixes the
+ * part holds alone answer a review of the branch, which is older then too.
+ * Where the part holds neither a review nor such fixes, nothing in the path
+ * says which reviews it came after.
+ */
+function olderThanPart({ steps, earlier }: WorkPath): number {
+  const below = Math.max(0, ...earlier.map((step) => (step.kind === "review" ? step.number : step.kind === "fixes" && step.answers === "review" ? step.number + 1 : 0)));
+  const review = steps.findLastIndex((step) => step.kind === "review" && step.number < below);
+  if (review < 0) return 0;
+  const newer = steps.findIndex((step, at) => at > review && step.kind === "review");
+  const fixes = steps.slice(0, newer < 0 ? steps.length : newer).findLastIndex((step) => step.kind === "fixes" && step.answers === "review" && step.number < below);
+  let at = Math.max(review, fixes) + 1;
+  while (steps[at]?.kind === "plan-changed" || isLeft(steps[at])) at += 1;
+  return at;
+}
+
+/** The steps of the path before the part that merged before, and those after it. The part stands after the older reviews the branch holds (`olderThanPart`). Where the branch holds none, it stands after the plan with the questions it left, and a question of the frame's table that stands on the branch was asked after that part merged. */
+function atPart(path: WorkPath): { upTo: PathStep[]; after: PathStep[] } {
+  const { steps } = path;
+  let at = olderThanPart(path);
+  if (at === 0) {
+    at = steps.findIndex(({ kind }) => kind === "plan") + 1;
+    if (at === 0) at = steps.findIndex(({ kind }) => kind !== "route" && kind !== "question");
+    if (at < 0) at = steps.length;
+    while (isLeft(steps[at])) at += 1;
+  }
   return { upTo: steps.slice(0, at), after: steps.slice(at) };
 }
 
 /** Every step of the path, the two groups each as one node. */
 export function everyNode(path: WorkPath): PathNode[] {
-  const { upTo, after } = atPlan(path);
+  const { upTo, after } = atPart(path);
   return [...upTo.flatMap(nodeOf), ...earlierNode(path), ...after.flatMap(nodeOf), ...unplacedNode(path)];
 }
 
@@ -134,14 +164,23 @@ export const isLong = (path: WorkPath): boolean => everyNode(path).filter((node)
 /** The path as it is drawn at first: every step of a path that is not long (`isLong`), and otherwise its short form. */
 export function shortNodes(path: WorkPath): PathNode[] {
   if (!isLong(path)) return everyNode(path);
-  const known = path.steps.filter((step) => stepWords(step) !== null);
+  const isKnown = (step: PathStep): boolean => stepWords(step) !== null;
+  const known = path.steps.filter(isKnown);
+  /** How many of them stand before the part that merged where the branch holds older reviews, and 0 where the part follows the plan. */
+  const older = path.steps.slice(0, olderThanPart(path)).filter(isKnown).length;
   const newest = known.length - KEPT;
   const keeps = (step: PathStep, at: number): boolean => at >= newest || step.kind === "route" || step.kind === "plan" || step.kind === "plan-changed" || (step.kind === "inspection" && step.outcome !== "cleared");
   const nodes: PathNode[] = [];
   /** The steps since the last kept one. The route and the plan close no such stretch, so a question before the plan joins the phases after it. */
   let between: PathStep[] = [];
   let planned = 0;
+  let beforePart = 0;
   for (const [at, step] of known.entries()) {
+    if (at === older) {
+      nodes.push(...betweenNodes(between));
+      between = [];
+      beforePart = nodes.length;
+    }
     if (!keeps(step, at)) {
       between.push(step);
       continue;
@@ -155,19 +194,23 @@ export function shortNodes(path: WorkPath): PathNode[] {
     between = [];
   }
   nodes.push(...betweenNodes(between));
-  const [first, after] = [nodes.slice(0, planned), nodes.slice(planned)];
+  beforePart = older === known.length ? nodes.length : Math.max(beforePart, planned);
+  const [first, before, after] = [nodes.slice(0, planned), nodes.slice(planned, beforePart), nodes.slice(beforePart)];
   const groups = [earlierNode(path), unplacedNode(path)] as const;
   const room = NODES - first.filter((node) => !isRoute(node)).length - groups[0].length - groups[1].length;
-  // The oldest nodes give way to one, which leaves the count at `NODES`. The part that merged before stays a node of its own, since its steps have no order.
-  const over = after.length <= room ? 0 : after.length - room + 1;
-  const oldest = after.slice(0, over).flatMap(({ steps }) => steps);
-  return [...first, ...groups[0], ...(over === 0 ? [] : [earlierSteps(oldest)]), ...after.slice(over), ...groups[1]];
+  // The oldest nodes give way to one, which leaves the count at `NODES`. The part that merged before stays a node of its own, since its steps have no order, so the nodes before it give way first and then the oldest after it.
+  const over = Math.max(0, before.length + after.length - room);
+  const overBefore = Math.min(over, Math.max(0, before.length - 1));
+  return [...first, ...giveWay(before, overBefore, "the plan"), ...groups[0], ...giveWay(after, over - overBefore, before.length === 0 ? "the plan" : "the part that merged"), ...groups[1]];
 }
 
-/** The node the oldest steps of a path with too many nodes become. */
-function earlierSteps(steps: readonly PathStep[]): PathNode {
+/** The nodes with the oldest of them as one, so that `over` fewer are left. `behind` names what they stand after. */
+const giveWay = (nodes: readonly PathNode[], over: number, behind: string): readonly PathNode[] => (over === 0 ? nodes : [earlierSteps(nodes.slice(0, over + 1).flatMap(({ steps }) => steps), behind), ...nodes.slice(over + 1)]);
+
+/** The node the oldest steps of a path with too many nodes become, where `behind` names what they stand after. */
+function earlierSteps(steps: readonly PathStep[], behind: string): PathNode {
   const numbers = (kind: "phase" | "review"): string => rangesOf(steps.flatMap((step) => (step.kind === kind ? [step.number] : [])));
   const [phases, reviews] = [numbers("phase"), numbers("review")];
   const held = [...(phases === "" ? [] : [`phases ${phases}`]), ...(reviews === "" ? [] : [`reviews ${reviews}`])];
-  return { keyword: "Earlier steps", note: noteOf(counted(steps.length, "step"), steps), whole: `The oldest ${counted(steps.length, "step")} after the plan${held.length === 0 ? "" : `, with ${inProse(held)}`}. ${wholeOf(steps)}`, steps, group: "steps", own: counted(steps.length, "step") };
+  return { keyword: "Earlier steps", note: noteOf(counted(steps.length, "step"), steps), whole: `The oldest ${counted(steps.length, "step")} after ${behind}${held.length === 0 ? "" : `, with ${inProse(held)}`}. ${wholeOf(steps)}`, steps, group: "steps", own: counted(steps.length, "step") };
 }
