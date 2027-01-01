@@ -1,9 +1,9 @@
 // layer: daemon
 // The repository's push hook at the pushes the daemon makes for a pull request
-// (#2086): the chain's stage and the send of a person's marks, each over real
-// git with a bare remote and a stand-in for `gh`, and what the lists then say.
-// Every session runs on the fake adapter. Where a push starts and the
-// sentences are `pull-request-push.test.ts`'s.
+// (#2086): the chain's stage, a person's press and the send of a person's
+// marks, each over real git with a bare remote and a stand-in for `gh`, and
+// what the lists then say. Every session runs on the fake adapter. Where a push
+// starts and the sentences are `pull-request-push.test.ts`'s.
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -41,15 +41,18 @@ function hooked(base: string, repo: string) {
   };
 }
 
-describe("the push hook of a repository whose pull request the chain opens", () => {
-  it("runs in the main checkout, which the work item says until the person's own push of the same commit ran it in the worktree (S7, S52)", async () => {
+describe("the push hook of a repository whose pull request the chain or a press opens", () => {
+  it.each(["the chain's stage", "a person's press"])("runs in the main checkout at the push of %s, which the work item says until the person's own push of the same commit ran it in the worktree (S7, S52)", async (by) => {
     const { c, made: { base, repo }, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const hook = hooked(base, repo);
-    expect(await c.startChain(a.id)).toBe("done");
-    await c.chain(a.id, "rested");
+    if (by === "a person's press") expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: a.id })).toMatchObject({ type: "pullRequestOpened" });
+    else {
+      expect(await c.startChain(a.id)).toBe("done");
+      await c.chain(a.id, "rested");
+    }
+    const item = await c.until(() => (c.workItem(a.id)?.pullRequest ? c.workItem(a.id) : undefined));
     expect(hook.ran()).toEqual([realpathSync(repo)]);
-    const item = c.workItem(a.id);
     expect([item?.pullRequest?.state, item?.pullRequest?.pushed]).toEqual(["open", head(a.worktree)]);
     expect(item?.pushHooks).toContain(`The repository's push hook ran in the repository's main checkout when Owlery pushed \`${head(a.worktree).slice(0, 7)}\``);
     expect(await c.asked({ type: "pushWorkItem", requestId: 1, workItemId: a.id })).toMatchObject({ type: "pushed", upToDate: true });
