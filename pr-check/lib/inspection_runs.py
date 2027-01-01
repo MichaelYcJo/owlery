@@ -150,11 +150,15 @@ def _commented_out(lines, parts, got):
 
 
 def _beside_quotes(above, own, closed):
-    """OWN, a part's lines, those from a fence on blank that closes below the
-    part, since the part read alone would hold that fence left open."""
+    """OWN, a part's lines, those of each fence blank that opens above the part
+    or closes below it, since the part read alone would hold that fence, or the
+    line that closes it, left open."""
     below = above + len(own)
-    quoted = next((first for first, last in closed if last >= below), below)
-    return [line if above + n < quoted else "" for n, line in enumerate(own)]
+    cut = [each for each in closed if each[0] < above <= each[1] or each[0] < below <= each[1]]
+    return [
+        "" if any(first <= above + n <= last for first, last in cut) else line
+        for n, line in enumerate(own)
+    ]
 
 
 def _quoted_runs(lines, closed, got):

@@ -167,6 +167,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       ["a whole run quoted in a fence of four", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[9, quotedRunSays("## Run 1", 8, 14)]]],
       ["one quoted in a fence of four with no word, in a section that withholds", [...FIRST, "", "## Run 3", "", ...WITHHELD, "", "Run 2 read:", "", `${F}\``, "## Run 2", "", ...CLEARED, `${F}\``], [3, 10], [[18, quotedRunSays("## Run 2", 17, 24)]]],
       ["one quoted in tildes with no word", [...FIRST, "~~~", "## Run 2", "", ...WITHHELD, "~~~", "", "## Run 3", "", ...WITHHELD], [3, 18], [[8, quotedRunSays("## Run 2", 7, 14)]]],
+      ["one quoted above the verdict of the section that quotes it", [...FIRST, "", "## Run 2", "", `${F}\`md`, ...FIRST, `${F}\``, "", ...WITHHELD], [3, 19], [[11, quotedRunSays("## Run 1", 10, 17)]]],
       ["two runs quoted in one fence, and a refusal outside it", ["## Run 1", "", ...verdict("perhaps"), `${F}\`md`, ...FIRST, "## Run 2", "", ...CLEARED, `${F}\``, "## Run 3", "", ...WITHHELD], [23], [[5, PERHAPS], [8, quotedRunSays("## Run 1", 7, 20)]]],
       ["a refusal in a fence that closes above the next run's heading, which is no quotation of it", [...FIRST, F, ` ${F}aicd`, F, "## Run 2", "", ...CLEARED], [3, 12], [[8, MISPLACED]]],
       ["a quoted run in a section that is refused above the quotation", [...FIRST, "x ```aicd", "target: a", `${F}\`md`, "## Run 1", `${F}\``, "## Run 3", "", ...WITHHELD], [3, 14], [[7, MISPLACED], [10, quotedRunSays("## Run 1", 9, 11)]]],

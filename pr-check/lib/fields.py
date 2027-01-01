@@ -426,8 +426,8 @@ UNCLOSED = (
     "a fence opened here never closes, so every line after it is hidden from the reader"
 )
 COMMENT_LINE = (
-    "the line begins with `<!--`, and a record carries no HTML comment: the "
-    "check reads one as text, so delete the comment"
+    "the line begins with `<!--`, and `## Rule changes` carries no HTML "
+    "comment: the check reads one as text, so delete the comment"
 )
 # What each refusal of a block's lines and each notice says.
 EMPTY = "an empty `aicd` block: its first line opens with {openers}"

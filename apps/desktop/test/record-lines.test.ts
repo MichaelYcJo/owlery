@@ -55,7 +55,7 @@ const HTML: Placed[] = [
 /** S37 of #2237: a block in HTML whose text Markdown shows as it is written, and such HTML that never ends. */
 const RAW_HTML: Placed[] = [
   { name: "a block between a <pre> and its closing tag, and one below it", lines: ["<pre>", ...FINDING, "</pre>", ...CLOSE], blocks: [7], refusals: [[2, inHtml(1)]] },
-  { name: "a block in each of the other three, in capitals, with an attribute, behind three spaces and left open at the tag's own line end", lines: ["<SCRIPT type=\"a\">", ...FINDING, "</SCRIPT>", "   <style>", ...FINDING, "</style>", "<textarea", ...FINDING, "></textarea>"], blocks: [], refusals: [[2, inHtml(1)], [8, inHtml(7)], [14, inHtml(13)]] },
+  { name: "a block in each of the other three, in capitals, with an attribute, behind three spaces and left open at the tag's own line end", lines: ["<SCRIPT type=\"a\">", ...FINDING, "</SCRIPT>", "   <style>", ...FINDING, "</style>", "<textarea", ...FINDING, "></textarea>", ...CLOSE], blocks: [19], refusals: [[2, inHtml(1)], [8, inHtml(7)], [14, inHtml(13)]] },
   { name: "blocks below a <pre> and a <script> left open, each refused for the one that opens first", lines: ["<pre>", "<script>", ...FINDING, ...CLOSE], blocks: [], refusals: [[3, inHtml(1)], [7, inHtml(1)]] },
   { name: "a <pre> left open below every block", lines: [...FINDING, "", "<pre>", "a"], blocks: [1], refusals: [[6, HTML_NEVER_ENDS]] },
   { name: "a <pre> left open in a record that holds no block", lines: ["<pre>"], blocks: [], refusals: [[1, HTML_NEVER_ENDS]] },
