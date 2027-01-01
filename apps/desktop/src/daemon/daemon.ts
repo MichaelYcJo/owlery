@@ -533,9 +533,14 @@ export class Daemon {
     this.parts.workItems.stageTold(line);
   }
 
-  /** The route the work item whose worktree the folder is stores, as the chain command's `choose-route` and `start` ask it on the turn socket (`turn-socket.ts#RouteLine`): the person's answer with the day it was given on the person's clock and where it was given, null where it stores none, or a refusal where the folder is no work item's worktree. */
+  /** The route the work item whose worktree the folder is stores, as the chain command asks it on the turn socket (`turn-socket.ts#RouteLine`): the person's answer with the day it was given on the person's clock and where it was given, null where it stores none, with whether a change of it waits for its commit, or a refusal where the folder is no work item's worktree. */
   routeAsked(folder: string): RouteReply {
     return this.parts.route.routeAsked(folder);
+  }
+
+  /** Commits the change of the route that waits, as the chain command asks for it between two steps of a pane's chain (`daemon-route.ts#RouteSubject.routeCommits`). */
+  routeCommits(line: Extract<RouteLine, { is: "commit-route" }>): Promise<RouteReply> {
+    return this.parts.route.routeCommits(line);
   }
 
   /**
