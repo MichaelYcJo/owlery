@@ -90,13 +90,14 @@ describe("the pull request stage of a work item's chain", () => {
   };
 
   it("pushes the head the stage checked, by its id, and not a commit that lands on the branch between the check and the push", async () => {
-    // A git first on the stage's PATH that commits in the worktree just before it pushes, as a person's terminal could.
+    // A git first on the stage's PATH that commits in the worktree named in the file `at` just before it pushes, as a person's terminal could. The push itself starts in the main checkout.
     const shims = mkdtempSync(join(tmpdir(), "owlery-git-shim-"));
     cleanups.push(() => rmSync(shims, { recursive: true, force: true }));
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    standIn(join(shims, "git"), `if [ "$1" = push ]; then "${real}" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"`);
+    standIn(join(shims, "git"), `if [ "$1" = push ]; then "${real}" -C "$(cat '${join(shims, "at")}')" commit --quiet --allow-empty -m "feat: a commit after the check"; fi\nexec "${real}" "$@"`);
     const { c, workItems, remote } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), gateEnv: { PATH: `${shims}:${process.env.PATH ?? "/usr/bin:/bin"}` } });
     const a = workItems[0]!;
+    writeFileSync(join(shims, "at"), a.worktree);
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
     expect(commitsAfterMain(a.worktree).map(({ subject }) => subject).slice(-2)).toEqual(["chore: record the inspector's verdict", "feat: a commit after the check"]);
