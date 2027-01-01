@@ -37,6 +37,11 @@ Line 14, in place of "with the title in place of the number where Owlery has one
 with the title in place of the number where it names one work item of that issue among them
 ```
 
+```aicd
+verdict: fixed 22e6e994a
+answer: Both half sentences read as the round wrote them.
+```
+
 ### 2. The pull request's body says "Part of #1004", and this part is the last one of that issue
 
 ```aicd
@@ -50,6 +55,11 @@ Why it matters: the orchestrator opens the pull request with this text. Phase 8 
 
 ```text
 Closes #1004.
+```
+
+```aicd
+verdict: fixed 22e6e994a
+answer: The line stays, and a row of *Judgments of the run* says what of #1004 stays open: the owner's answer to Q2.
 ```
 
 ## Confirmations
