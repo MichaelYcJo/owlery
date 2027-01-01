@@ -94,7 +94,8 @@ closure: ran `agentic gate` at `8760727f70bb3607bb51f9486214a8d03ae101f4`: exit 
 unverified: 12
 item: The whole suite of apps/desktop at the end of phase 7: the phase ran the files it changed, every file of the logic layer that reads a changed path and the files of the dialogs, the strip and the heavy decision, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `3b00b3a5e5d70598455ea9aae7fad48424de3485`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
