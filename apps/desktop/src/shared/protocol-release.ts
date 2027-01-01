@@ -99,7 +99,14 @@ export interface ReleaseStop {
  * itself, or absent where a later read may end it, and in a close an earlier build kept;
  * and `stops`, which stop of the person's `says` names, only where the person
  * gave Owlery the release's merge and the close stopped for them, and never
- * beside a wait that work still to merge, a run or Owlery itself ends. Whether the release holds is `daemon/release-hold.ts#holds`'s.
+ * beside a wait that work still to merge, a run or Owlery itself ends; and
+ * `unsettled`, where the release's branch holds records or a version still to
+ * settle beside the release's pull request, as where work merged into it after
+ * that one opened (#1004): `holds` where `says` is of that settle, or of what
+ * comes before it, and `stands` where the close
+ * goes on without it, as while the person's own merge is all it waits for, or
+ * once the pull request was closed or has merged; absent where a read found
+ * nothing left, and in a close an earlier build kept. Whether the release holds is `daemon/release-hold.ts#holds`'s.
  */
 export interface ReleaseClose {
   pullRequest: { number: number; url: string } | null;
@@ -111,6 +118,7 @@ export interface ReleaseClose {
   liftedBy?: "settle" | "release";
   heldForPerson?: true;
   stops?: ReleaseStop;
+  unsettled?: "holds" | "stands";
 }
 
 /**
@@ -238,11 +246,12 @@ export interface Milestone {
   url: string;
 }
 
-/** A client asks for the open milestones of the repository `repo` is inside. */
+/** A client asks for the open milestones of the repository `repo` is inside. `for` names the board where it asks, and is absent where the dialog "Open a release" does. */
 export interface ListMilestones {
   type: "listMilestones";
   requestId: number;
   repo: string;
+  for?: "board";
 }
 
 /** The daemon's answer: the open milestones, and whether the list holds as many as the daemon asked for, so that more may stand on GitHub. */
@@ -268,6 +277,22 @@ export interface MilestoneIssues {
   milestone: number;
   issues: ListedIssue[];
   cut: boolean;
+}
+
+/** A client asks for every issue of the milestone of that number, open and closed, as the board draws them (#1004). */
+export interface ReadMilestone {
+  type: "readMilestone";
+  requestId: number;
+  repo: string;
+  milestone: number;
+}
+
+/** The daemon's answer: the milestone's issues as it read them from GitHub for this ask. */
+export interface MilestoneRead {
+  type: "milestoneRead";
+  requestId: number;
+  milestone: number;
+  issues: MilestoneReading;
 }
 
 /** A client asks what an opening of the version in the repository would take and make. */

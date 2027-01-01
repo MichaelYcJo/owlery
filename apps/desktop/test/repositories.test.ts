@@ -285,6 +285,27 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repositories()).toEqual([]);
   });
 
+  it("keeps the ring of a work item that was told until it stands on none, writes the store where it is another, and refuses one that is no list of issues (#1004)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir);
+    const { item } = store.addWorkItem(PLACE);
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    const told = () => new RepositoryStore(dir).workItem(item.id)?.item.ringTold;
+    for (const [id, ring] of [[item.id, null], [item.id, [7, 8]], [item.id, [7, 8]], [99, [7, 8]]] as const) store.toldRing(id, ring);
+    expect([writes, told()]).toEqual([1, [7, 8]]);
+    store.toldRing(item.id, null);
+    expect([writes, told()]).toEqual([2, undefined]);
+    store.toldRing(item.id, [7, 9]);
+    const file = join(dir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { ringTold: unknown }[] }[] };
+    for (const wrong of [7, ["7"]]) {
+      stored.repositories[0]!.workItems[0]!.ringTold = wrong;
+      writeFileSync(file, JSON.stringify(stored));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("reads a setup that was running when the daemon stopped as failed, and says why, keeps one that ended as it ended, and names the pane of neither", () => {
     const dir = runDir();
     const running: WorktreeSetup = { ...SETUP, state: "running", exitCode: null, endedAt: null };

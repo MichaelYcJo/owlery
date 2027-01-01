@@ -347,6 +347,8 @@ export interface WorkItem {
   workflow?: WorkItemWorkflow | null;
   /** The state its line shows, as the rule of a line's state gives it (`line-state.ts#lineState`). A daemon fills it on every work item of each `ready` and `inbox`, in both lists, and the look keeps it as the lists carried it. A work item another message carries may hold none, and so may one of a daemon of an earlier build and one that a look an earlier build wrote holds: a client reads an absent `state` by running the rule itself. */
   state?: LineState;
+  /** The issues of the ring of work items that wait for each other the work item stands on, from its own issue through each issue the one before it is built after to the one whose work is built after its own, so no build of them starts while it stands. Where it stands on several, one of them, and absent where it stands on none. The daemon judges it each time it makes the lists, from the plans at the branches' heads (`daemon/daemon-rings.ts`), and sets it on a work item of `ready` and `inbox`. A daemon of an earlier build sends no such field, and a client reads its absence as no ring. */
+  ring?: readonly number[];
   /** Each budget the person set that the work item's spend is expected to pass, read from what the cleared work items of its repository spent (`daemon/expected-spend.ts`). The daemon sets it on a work item of `ready` and `inbox` only where something is passed and the work item is neither archived nor on a line that finished or cleared, and leaves it absent otherwise. It holds nothing: the work item starts and runs as one that carries none. The look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as nothing passed. */
   expected?: ExpectedPast | null;
 }

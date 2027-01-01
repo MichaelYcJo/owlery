@@ -2,33 +2,37 @@
 
 ## Claims re-run
 
-The rows are of phase 2, run in a clone at 1fa82e854, which the work item's records alone follow. `<launcher>` is `node scripts/test-in-electron.mjs`, run from `apps/desktop`.
+The rows are of phase 4, whose change is one record of measurements, both editions of one policy document and the work item's records. Each figure was worked out again at aa922a709, which the gate's record and the close of row 7 of `gaps.md` alone follow, from the sources and not from a script of a round: `<jobs>` is a script over `gh api "repos/MichaelYcJo/owlery/actions/runs/<run>/jobs?filter=all&per_page=100"`, `<sums>` one over the `test-times-unit-*` artifacts of the runs, and `<logs>` the jobs' logs by `gh api`. The phase claims no case seen red and no mutation.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| round-6#1: the hand-over case failed where the second chain's build is listed late, and waits for it now | `trail/rounds/round-6.md`, finding 1 | `<launcher> --project daemon test/chain-handover.test.ts -t "starts the work item that rested on the hold"`, with the build stage of `second-work` held back 12 s in `daemon-chain-run.ts`, over the file before 18ee6b4ab and over the file at HEAD | holds: before, it fails with `[['frame'], 'running']` where `[['frame', 'build'], 'running']` is expected. At HEAD it passes |
-| round-6#1, the first judged clause of a small change: a case holds the changed behaviour | the diff of 18ee6b4ab | the run above | holds: the case fails with the wait taken out |
-| round-6#1, the second judged clause: no format another program reads is altered | the diff of 18ee6b4ab | read: 8 lines of `apps/desktop/test/chain-handover.test.ts` | holds |
-| round-6#2: the records say that phase 2 merges alone and that phases 3 and 4 follow | `trail/rounds/round-6.md`, finding 2 | the finding's command, read at `routing.md` and `frame/plan.md` | holds: the three sentences read as the finding asks, and each other match names a phase's files, run or record |
-| Break 3: with no pull request owed, the first case of `chain-start.test.ts` fails | `trail/phases/phase-2.md`, *The breaks* | `agentic mutate` of `if (destination !== OPEN_PULL_REQUEST) return false;` in `chain/pull-request.ts`, over `<launcher> --project daemon test/chain-start.test.ts --bail 1 -t "runs two rounds, one fix pass, the broad gate"`, `--timeout 0` | holds: red, on the chain's end |
-| H1's case was seen red with no routing committed, with the trailer taken out and with the refusal of a world with no branch taken out | `trail/phases/phase-2.md`, *The breaks* | `agentic mutate` of the three lines of `chain-run.ts` over `<launcher> --project process test/chain-run.test.ts --bail 1 -t "stands in each work item"`, `--timeout 0` | holds: 3 of 3 red, and the case passes unbroken |
-| The cases of five files took 578 s where they had taken 757 s, with 17 percent fewer git processes | `changelog.md`; `docs/testing.md` and `docs/testing.ko.md`, *A chain's case starts from the world of its own stage* | the five rows of `trail/phases/phase-2.md` added up; the runs were not taken again | holds: 757.3 s and 577.9 s, 44,405 and 36,728 processes |
-| Nothing goes from the tree but assertions that another case holds | `frame/design.md`, *Removes* | the test diff read whole | holds: each assertion taken out comes after its case's own fact, and no case's title is contradicted by its shorter chain |
+| Each shard's minutes, its cancelled attempts, the typecheck of 72 s and 26 s, and the move of the typecheck to `app` | `apps/desktop/measurements/suite-times.md`, *The runs of the check* | `<jobs>` over runs 52478716764, 52954191084, 52996508655, 53024113339 and 53175482826 | holds: every cell. In run 53175482826 `unit (3)` and `unit (4)` got no runner in the first attempt |
+| The files, sums and cores of each run: 848, 904 and 929 files, 12,281, 11,591 and 12,013 s, 3 cores but `unit (1)` of run 52954191084 | the same table | `<sums>` | holds |
+| `app` failed in both attempts of run 53175482826 in the same case | the same section; `trail/phases/phase-4.md` | `<logs>` of both `app` jobs | holds: one case of `heavy-decision-view`, the same one |
+| The 21 files took 2,694, 2,202 and 1,699 s, the 223 others 6,093, 5,589 and 5,977 s, the 604 of other names 3,493, 3,066 and 3,288 s, the added ones 734 and 1,048 s | `suite-times.md`, *What the files took*; `changelog.md` | `<sums>`, the 21 files taken from the commits of #2252 and #2264 | holds, with the ratios 0.77 and 1.07 of the last step, and 821 and 879 s for the two parts of the 21, as `gaps.md` has them |
+| Other work changed some of the 21 files in each step | the same section; `changelog.md` | `git log 55d84ef6..d5be11cad` and `git log d5be11cad..317cb60c3` over the 21 files | holds: #2242 and #2262 stand in the second step, and nine commits in the first |
+| The 13,355 s is the sum of a deal, with 54 files at their layers' means, which took 776 s later | the same section; `frame/design.md`, *What the sum has to fall to* | `<logs>` of `changes` in run 52954191084; `<sums>` | holds: 3337.8, 3338.1, 3341.4 and 3337.8 s, 1,074 s past the 12,281 s |
+| The files both runs hold sum to 11,066, 10,865 or 11,584 s by three readings of the speed, and all files to 12,129, 11,904 or 12,697 s | `suite-times.md`, *What the runners' speed does to the figure*; both editions of `docs/testing.md` | `<sums>`, the 474 files by their blobs in both trees | holds: a room of 1.15, 1.17 and 1.10, and 1,739, 1,514 and 2,307 s past 10,390 s |
+| The cancelled attempts of run 52954191084 ran at 1.06, 1.15, 1.16 and 1.34 of release 0.22.0's times | `suite-times.md`, *How slow a runner may be*; both editions of `docs/testing.md` | `<logs>` of the four attempts, the files they ended against the artifacts | holds: 1.061, 1.147, 1.156 and 1.344 |
+| A shard has 1.27, 1.08, 1.07 and 1.20 left, and 1.15 dealt evenly, at about 26 minutes | the same section | `<jobs>` and `<sums>`, 1,800 s less the job's rest over the step | holds. The deal gave 2,964 to 2,976 s, as the log of `changes` prints it |
+| In release 0.23.0's check three shards ran to the limit three times each, and the check passed about nine hours after its first start | `frame/plan.md`, *Judgments of the run* | `<jobs>` | holds: `unit (2)` of run 52954191084, and `unit (1)` and `unit (4)` of run 52996508655; 11:12 to 20:19 UTC |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| The matrix, the deal's `--count` and the fallback's `--shard` read 4 | `.github/workflows/check.yml` | holds at the base, and the diff leaves it so |
-| Both editions of `docs/testing.md` say when the count grows for the job's limit, and that a suite five macOS jobs no longer hold needs less work and not another shard | `docs/testing.md` and `docs/testing.ko.md`, *`check` on GitHub* | holds at the base. The diff gives the suite less work, and adds no shard and lengthens no limit |
-| The release's pull request passes its `unit` jobs with that count | `frame/plan.md`, *Judgments of the run*; `changelog.md` | not delivered by this part and not claimed by it: a release's own run answers it, and the issue stays open |
-| The files of the layers before the built app take less time in all, with the figures of a release's run before and after (the comment of 2026-12-31) | the seven test files of `apps/desktop/test`; `trail/phases/phase-2.md` | delivered in part: cases of a chain run no stage after their facts. The figures of a release's run are phase 4's, and the issue stays open |
-| The rule's text | `docs/testing.md` and `docs/testing.ko.md`, *A chain's case starts from the world of its own stage* | holds against `chain/step.ts#stepOwed`, `chain/should-weighing.ts#weighingSplit` and `chain-run.ts#declareRoute`, and the two editions say the same |
-| The release note | `changelog.md` | holds against HEAD and the issue |
+| The figures of a release's run before and after | `apps/desktop/measurements/suite-times.md`, *The release's check, before and after issue #2073* | holds: releases 0.22.0 and 0.23.0 before, one run on a draft pull request into `main` after |
+| The files of the layers before the built app take less time in all | the same section | holds for the files the runs hold, 12,281 to 10,964 s as run, on runners of unlike speed. All the files take 268 s less than in release 0.22.0's run and 422 s more than in release 0.23.0's, and the section, the changelog and both editions say what the figure is worth |
+| A shard on a slow runner ends within the 30 minutes | `docs/testing.md`, *`check` on GitHub*; `frame/questions.md`, Q1 | not delivered, and not claimed: the documents and the changelog say that a shard can still be cancelled, Q1 reads **Short**, the part is `Part of #2073`, and the issue stays open |
+| The matrix, the deal's `--count` and the fallback's `--shard` read 4, and no fifth shard and no longer limit answers the time | `.github/workflows/check.yml`; `docs/testing.md`; `frame/plan.md`, *Judgments of the run* | holds: the diff leaves the first as it is, and the judgment keeps the rule |
+| Both editions of `docs/testing.md` say when the count grows, and that a suite five macOS jobs no longer hold needs less work | both editions, *`check` on GitHub* | holds at the base. The sentences the diff adds say the same in both editions, figure by figure |
+| The release note | `changelog.md` | holds against HEAD, the sources and the issue |
 
 ## Notes
 
-No note.
+| Record | What HEAD or the issue gives |
+|---|---|
+| `trail/phases/phase-4.md`, *What this phase found*: S8 asks 10,390 s at most of the files two trees share, and `frame/design.md` states that the files hold 13,355 s | `frame/design.md` has asked it of all the files the four shards hold, and has given 12,281 s, since 43e27addf. Neither sum is under 10,390 s, so the answer **Short** stands either way |
 
 ```aicd
 target: 97ce4871eb0644df8044c8ee38142eb61d746fa0 against b900a071a4f358978d6c0f5caba7fbaec6aa044a
@@ -39,5 +43,16 @@ Verdict: cleared
 target: 878eed38ebd20550a8f8e4f7b204f682b4ca3e09 against 3be446e8ee7124181d544bbf73133ddf621df424
 confirms: round-6#1
 confirms: round-6#2
+Verdict: cleared
+```
+
+```aicd
+target: e90da066b92471214dfee542d6ee552dfb2df4a8 against 921685c462d47dcffbf81b57bafdca3f8a6b388a
+confirms: round-7#1
+Verdict: cleared
+```
+
+```aicd
+target: f83c8bb6fe3a419ee30a855c156ccc052cbe6ae8 against e95ec13dc8da0d4e972ee825cf560e2409b7bd75
 Verdict: cleared
 ```

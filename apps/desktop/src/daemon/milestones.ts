@@ -73,15 +73,15 @@ function oneOf(text: string): ReadMilestone {
 /** What a call asks of `callGh`, for the sentence of its failure. No limit of searches counts a call of this module. */
 const ask = (does: string, again: string): GhAsk => ({ does, again, bucket: null });
 
-/** One page of the repository's milestones in the state, `MILESTONES_PAGE` at most, in GitHub's order. */
-async function page(cli: GitHubCli, state: "open" | "all", at: number): Promise<ReadMilestone[]> {
+/** One page of the repository's milestones in the state, `MILESTONES_PAGE` at most, in GitHub's order. `again` is what the person does after `gh auth login`: open the dialog again where none is named. */
+async function page(cli: GitHubCli, state: "open" | "all", at: number, again = "open the dialog again"): Promise<ReadMilestone[]> {
   const endpoint = `${MILESTONES_ENDPOINT}?state=${state}&per_page=${String(MILESTONES_PAGE)}&page=${String(at)}`;
-  return milestonesOf(await callGh(cli, ["api", endpoint], ask("list the milestones", "open the dialog again")));
+  return milestonesOf(await callGh(cli, ["api", endpoint], ask("list the milestones", again)));
 }
 
-/** The open milestones of the repository, `MILESTONES_PAGE` at most in GitHub's order, with whether the list holds that many, so that more may stand on GitHub. */
-export async function listMilestones(cli: GitHubCli): Promise<{ milestones: Milestone[]; cut: boolean }> {
-  const read = await page(cli, "open", 1);
+/** The open milestones of the repository, `MILESTONES_PAGE` at most in GitHub's order, with whether the list holds that many, so that more may stand on GitHub. `again` is `page`'s. */
+export async function listMilestones(cli: GitHubCli, again?: string): Promise<{ milestones: Milestone[]; cut: boolean }> {
+  const read = await page(cli, "open", 1, again);
   return { milestones: read.map(({ number, title, description, openIssues, url }) => ({ number, title, description, openIssues, url })), cut: read.length >= MILESTONES_PAGE };
 }
 
@@ -141,9 +141,9 @@ export function milestoneIssuesOf(text: string): Omit<MilestoneReading, "readAt"
   return { open: of("open"), closed: of("closed"), cut: value.length >= MILESTONES_PAGE };
 }
 
-/** The issues of the milestone of that number, open and closed, read with the one call of `milestoneIssuesArgs`. */
-export async function readMilestoneIssues(cli: GitHubCli, milestone: number): Promise<Omit<MilestoneReading, "readAt">> {
-  return milestoneIssuesOf(await callGh(cli, milestoneIssuesArgs(milestone), ask("read the issues of the release's milestone", "read again")));
+/** The issues of the milestone of that number, open and closed, read with the one call of `milestoneIssuesArgs`. `of` names the milestone in the sentence of a `gh` not logged in: the release's where nothing is named. */
+export async function readMilestoneIssues(cli: GitHubCli, milestone: number, of = "the release's milestone"): Promise<Omit<MilestoneReading, "readAt">> {
+  return milestoneIssuesOf(await callGh(cli, milestoneIssuesArgs(milestone), ask(`read the issues of ${of}`, "read again")));
 }
 
 /** Makes an open milestone of the title with the description, and gives it as GitHub answered. */

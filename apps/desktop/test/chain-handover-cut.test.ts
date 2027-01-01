@@ -276,7 +276,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("ends the cut build stage's process that ignores the hangup, enters the stage stopped with the daemon with no usage, starts the build again from the records, and the chain goes on to its end", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
     expect(working.pid).toBe(cut.pid());
     await crash(stood);
@@ -289,9 +289,9 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
     const chain = await c.chain(id, "rested");
     expect(groupRuns(working.pid ?? 0)).toBe(false);
-    expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "gate", "inspection"], true, "failed", "the daemon ended while the stage ran"]);
+    expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "round"], true, "failed", "the daemon ended while the stage ran"]);
     expect(chain.stages.filter((stage) => stage.pid !== undefined)).toEqual([]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "inspector"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
     const entries = entriesOf(stood.runDir, id, "build");
     expect(entries.map(({ startedAt, state, stopped, usage }) => ({ startedAt, state, stopped, usage }))).toEqual([
       { startedAt: working.startedAt, state: "failed", stopped: "daemon", usage: null },
@@ -333,7 +333,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("stores the build's session and its account while it works, and enters the cut stage with both and with what the session's log says once its process has ended, less what an earlier stage of the session used, read under the default login's folder that the daemon waits to know (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     expect(working.session).toEqual({ id: "cut-1", account: { id: 0, name: "System default" } });
     await crash(stood);
@@ -384,7 +384,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const stood = await handing({ ...cut.adapter, start }, { now: Date.now, endWaitMs: 60_000, readsWaitMs: CASE_MS });
     // Before the daemons' own cleanups, whose closes wait for a read that is held.
     cleanups.push(() => (ofClosing.goesOn(), ofNext.goesOn()));
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     const closed = stood.d.close();
     expect(groupRuns(working.pid ?? 0)).toBe(true);
@@ -410,7 +410,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("reads no log for a stage whose account the daemon keeps no more, and enters it with its session, that account and no usage (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     await buildNamed(stood, id);
     const account = { id: 77, name: "Removed since" };
     await crash(stood, (stored) => {
@@ -428,18 +428,18 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("sends KILL to the cut stage's process group where it outlives TERM past the wait", async () => {
     const cut = cutBuild(handed(), "HUP TERM");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
     await crash(stood);
     const c = await restart(stood, handed(), { cutWaitMs: 300 });
     const chain = await c.chain(id, "rested");
-    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "gate", "inspection"]]);
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "round"]]);
   });
 
   it("signals nothing where ps names a start of the stored process before the stage's start, since the id is another program's now, enters the stage as ending at its start with what its session's log says, and starts the chain again (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     // The stage started an hour after the process that holds its id now.
     const later = working.startedAt + 3_600_000;
@@ -450,7 +450,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const { adapter, asked } = reads(() => ({ of: "calls", usage: CALLS }), cut.pid);
     const c = await restart(stood, adapter);
     const chain = await c.chain(id, "rested");
-    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "gate", "inspection"]]);
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "round"]]);
     expect(asked).toEqual([["/a/login's/folder", "cut-1", true, true]]);
     expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", session: "cut-1", usage: CALLS });
   });
@@ -458,7 +458,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
     // The store as a daemon left it that ended between the build's end and the next stage, with the stage's id still written.
     await crash(stood, (stored) => {
@@ -503,7 +503,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
-    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, second = 0] = await stood.handMany("review", "stop", [ISSUE.number, SECOND.number]);
     await stood.c.until(() => ([first, second].every((id) => stood.c.workItem(id)?.chain?.stages.at(-1)?.state === "working") ? true : undefined));
     const request = stood.c.workItem(first)?.request;
     await crash(stood);
@@ -512,7 +512,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([c.workItem(first)?.request, c.workItem(second)?.request]).toEqual([request, request]);
     for (const id of [first, second]) {
       const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
-      expect(kinds(chain)).toEqual(["frame", "frame", "build", "gate", "inspection"]);
+      expect(kinds(chain)).toEqual(["frame", "frame", "build", "round"]);
     }
   });
 
@@ -547,7 +547,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
       await held;
     };
     const stood = await handing(handed({ proofer: findsPart, crafter: cutFix }), { now: Date.now });
-    const id = await stood.hand("whole");
+    const id = await stood.hand("review");
     const worktree = await stood.c.until(() => {
       const item = stood.c.workItem(id);
       const stage = item?.chain?.stages.at(-1);
@@ -558,7 +558,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const c = await restart(stood, adapter);
     const chain = await chainEnds(c, id, undefined, (now) => now.atEnd === true || now.says.startsWith("The chain did not start again after the daemon's end. "));
-    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round", "gate", "inspection"], "the daemon ended while the stage ran"]);
+    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round"], "the daemon ended while the stage ran"]);
     expect(started[0]?.role?.stage).toBe("fix-pass");
     expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
     expect(git(worktree, "status", "--porcelain").trim()).toBe("");
@@ -624,7 +624,7 @@ describe("a chain whose start again its request refuses rests on the request, an
     let cutFrame = (): void => {};
     const never = new Promise<void>((resolve) => (cutFrame = resolve));
     const stood = await handing(handed({ frame: (prompt) => (isSecond(prompt) ? { held: never } : {}) }), { now: Date.now });
-    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, second = 0] = await stood.handMany("review", "stop", [ISSUE.number, SECOND.number]);
     await stood.c.until(() => (stood.c.workItem(first)?.chain?.waits === "request" && stood.c.workItem(second)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
     const worktree = stood.c.workItem(first)?.worktree ?? "";
     if (asks) {
@@ -657,7 +657,7 @@ describe("a chain whose start again its request refuses rests on the request, an
     chainEnds(c, id, undefined, (chain) => chain.atEnd === true || chain.state === "stopped");
   const own = (id: number) => ({ type: "answerQuestions" as const, requestId: 1, workItemId: id, answers: [{ questionId: 1, answer: "It may." }] });
   const batch = (c: Client, first: number, second: number) => ({ type: "answerBatch" as const, requestId: 2, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] });
-  const ENDED = ["frame", "build", "gate", "inspection"];
+  const ENDED = ["frame", "build", "round"];
 
   it("rests a parked chain whose own question is answered while the request's batch asks, also across the daemon's end, and starts it at the batch's answer (S1, S8)", async () => {
     const { stood, adapter, c, first, second, framed, built } = await halfFramed("parked", true);

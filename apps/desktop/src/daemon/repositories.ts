@@ -59,6 +59,8 @@ export interface StoredWorkItem {
   mergeTold?: string;
   /** What Owlery's last push for its pull request says of the repository's push hook, with the commit that push sent, where the push started outside the worktree and a hook stood there or in the worktree (`RepositoryStore#hookRan`); absent otherwise, and in a store an earlier build wrote. */
   hookRan?: HookRan;
+  /** The ring of work items that wait for each other it stands on, as `WorkItem.ring` gives it, once a person was told of it, which no later daemon tells of again while it stands (`RepositoryStore#toldRing`); absent where it stands on none, and in a store an earlier build wrote. */
+  ringTold?: number[];
   /** The request its creation handed it over in, by the id `RepositoryStore#newRequest` gave, which the work items one creation hands over share, or null where its creation handed over none. The creation sets it. A work item that holds none takes one of its own where the daemon reads an open question of the batch in its record (`daemon-record.ts#RecordSubject`). It changes too where the work item's chain stops before its batch, which gives it a request of its own: at the write of the stopped chain (`daemon-chain-start.ts#ChainStartSubject.chainSet`), or at the next daemon's start where its daemon ended during the stage (the constructor of `daemon-chain-start.ts#ChainStartSubject`). It changes at no other write. */
   request: number | null;
   /** The ports it holds (`worktree-ports.ts`): the block its creation chose, the daemon's start chose where it held none, or its restore chose where an archive removed its folder, kept until it leaves the store or an archive removes its folder (`daemon-archive.ts`); null where every block was held or had a port in use when the daemon chose, and while an archive's store holds its folder's work. */
@@ -191,6 +193,7 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
     (value.routeChange === undefined || value.routeChange === null || isRouteChange(value.routeChange)) &&
     (value.mergeTold === undefined || typeof value.mergeTold === "string") &&
     (value.hookRan === undefined || isHookRan(value.hookRan)) &&
+    (value.ringTold === undefined || (Array.isArray(value.ringTold) && value.ringTold.every((issue) => typeof issue === "number"))) &&
     (value.ports === undefined || value.ports === null || isPorts(value.ports))
   );
 }
@@ -311,7 +314,7 @@ const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: tru
 const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, setupApproved: true, setupOwn: true, paneChain: "gone" };
 const SETUP_OWN_FIELDS: Known<StoredPersonSetup> = { command: true, patterns: true };
 const GROUP_FIELDS: Names<Group> = { id: true, name: true };
-const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, mergeTold: true, hookRan: true, ports: true };
+const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, mergeTold: true, ringTold: true, hookRan: true, ports: true };
 /** The fields this build knows of each inner value, a value the store replaces whole. */
 const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true, unapproved: true, idleKeepOuts: true };
 const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone; stages: { runFilesChanged: Gone } } = {
@@ -489,7 +492,7 @@ export class RepositoryStore {
         hidden,
         addedAt,
         groups: groups.map((group) => ({ id: group.id, name: group.name })),
-        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, mergeTold, hookRan, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ...(mergeTold === undefined ? {} : { mergeTold }), ...(hookRan === undefined ? {} : { hookRan: { commit: hookRan.commit, says: hookRan.says } }), ports: ports ? { first: ports.first, count: ports.count } : null })),
+        workItems: workItems.map(({ id, title, branch, ownsBranch, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup, chain, pullRequest, accountId, worktreeSize, route, request, routeChange, mergeTold, ringTold, hookRan, ports }) => ({ id, title, branch, ownsBranch: ownsBranch ?? true, worktree, createdAt, baseCommit, baseBranch, pinned, muted, groupId, archivedAt, setup: setupRead(setup), chain: chainRead(chain, this.now()), pullRequest: pullRequest ? pullRequestOf(pullRequest) : null, accountId: accountId ?? null, worktreeSize: worktreeSize ? { kilobytes: worktreeSize.kilobytes, measuredAt: worktreeSize.measuredAt } : null, route: route ? { route: route.route, destination: route.destination, answeredAt: route.answeredAt, ...(route.in === "pane" ? { in: route.in } : {}) } : null, request: request ?? null, routeChange: routeChange ? { grounds: routeChange.grounds, at: routeChange.at, ...(routeChange.refused === undefined ? {} : { refused: routeChange.refused }) } : null, ...(mergeTold === undefined ? {} : { mergeTold }), ...(ringTold === undefined ? {} : { ringTold }), ...(hookRan === undefined ? {} : { hookRan: { commit: hookRan.commit, says: hookRan.says } }), ports: ports ? { first: ports.first, count: ports.count } : null })),
         accountId: accountId ?? null,
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
@@ -668,6 +671,15 @@ export class RepositoryStore {
     if (item === undefined || (item.hookRan?.commit === ran?.commit && item.hookRan?.says === ran?.says)) return;
     if (ran === null) delete item.hookRan;
     else item.hookRan = ran;
+    this.write();
+  }
+
+  /** Keeps the ring of the work item that a person was told of (`StoredWorkItem.ringTold`), or none where it stands on none now, and writes the store where that is another than before. */
+  toldRing(id: number, ring: readonly number[] | null): void {
+    const item = this.workItem(id)?.item;
+    if (item === undefined || JSON.stringify(item.ringTold ?? null) === JSON.stringify(ring)) return;
+    if (ring === null) delete item.ringTold;
+    else item.ringTold = [...ring];
     this.write();
   }
 

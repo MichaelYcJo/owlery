@@ -58,6 +58,38 @@ state: closed
 closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `6e539109f`: over a probe kept outside the repository, on 2026-12-31, within its bound of 30 minutes, in 2 minutes: the built app on a scratch repository, a work item whose build waited for another one, and Claude Code itself as the agent. A client lifted the wait, and the path in the view was read once a second. It ended in turn in "Waits for “Greet the reader”", "Between two steps", "Building phase 1", "Between two steps", "Reviewing", and after the two stages in the steps "Plan 1 phase", "Phase 1" and "Review 1 no problem" with nothing at work. The branch held the crafter's commit, the phase's record and round 1. For one read each, about a second, the path stood a step behind: "Reviewing" before "Phase 1", and no node at work before "Review 1".
 ```
 
+```aicd
+unverified: 8
+item: The whole suite of apps/desktop at the end of phase 6: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `66eb44fced01d34879a393deb911aa976601ddc3`: exit 0 over every test file, as `trail/gate.md` says, and at `8bf14fefa9e4957231edd6a074b1b41dd124e6a4`, exit 0 over the files that read the documents changed since
+```
+
+```aicd
+unverified: 9
+item: The board opened on one milestone of this repository in a started app, the second real path of phase 6, by the steps of trail/phases/phase-6.md under The orchestrator's look: one start and one look within 10 minutes
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, since it reads the owner's repository on GitHub
+state: closed
+closure: ran `node scripts/test-in-electron.mjs` at `38adf018f`: over a probe kept outside the repository, on 2027-01-02, the built app on a clone of this repository with a `gh` that only reads and two work items whose records are real. The menu named the 15 open milestones 0.6 s after the press. The lanes of "release: 0.24.0" stood 1.0 s after the pick: 11 issues, two of them as paths that ended in "Inspection lapsed" and "Merged", and the last lane, which said that Owlery did not open the release. A press on the last step opened the view, and "Board" came back to the milestone
+```
+
+```aicd
+unverified: 10
+item: The shots of the view board in each theme and appearance, which the screenshot run takes and the work item commits
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
+state: closed
+closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `0f34bdd2d`: 5 passed and 726 shots on 2027-01-02. The board's six, one for each theme in each appearance, stand in `screenshots/`. They show the lanes, the count and the last lane's sentence on a milestone Owlery opened no release for
+```
+
+```aicd
+unverified: 11
+item: The whole suite of apps/desktop at the end of phase 8: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `8760727f70bb3607bb51f9486214a8d03ae101f4`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
@@ -76,3 +108,21 @@ Limits that review round 22 named and the work leaves:
 
 - In a scrolled column where the person points at nothing and no control holds the keyboard, what stands above the path moves up by what the path's section grows, one or two rows at a stage's border. `docs/design.md` chooses this side.
 - Where GitHub does not answer the call for the count of a check's runs, the press of a merge is answered, and the work item says that Owlery merges, up to a minute after GitHub merged.
+
+Limits that phase 6 leaves:
+
+- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again, or turns to another milestone and back.
+- A step of an archived work item opens nothing on the board until phase 7 opens its record's text.
+- A reload of the window, as after the daemon ends, forgets the milestone picked.
+- A work item's view opened from the board leads back to it by the sidebar alone.
+- With every repository hidden in the sidebar, the board says "Add a repository first." to a person who has some. Phase 7 takes it, and with it the issue's number in `--font-fact` and the board's name in the comments of the files it draws from.
+
+Limits that phase 8 leaves:
+
+- An issue finished outside Owlery can still close a ring where Owlery holds a work item of it that is not archived and did not merge, until the chain that waits for it comes to its build and GitHub is read. Where that build then waits for another issue too, the ring stands again from the chain's next start until the build begins, and is told once more.
+- A ring that a plan closes is not named where git failed to read that plan, until the branch moves again.
+- A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
+- Where git gives a branch's plan and fails at its routing in the same read, a build that the routing gives to the session counts as Owlery's until the branch moves, so its work item can be named on a ring.
+- Where the work items of one issue do not all stand on one ring, a start of the daemon that makes its lists before it read the branches, or a read git failed, can change or end a ring until the branches are read, and it can then be told once more. The store holds the issues of a ring and not which of these work items waits for which.
+- A work item with no issue or no base branch stands on no ring, as the hold of a build looks none of them up.
+- No case holds a ring whose issues changed while the same work items stand on it, and none fails where the hold does not hand on its own plan. Each corrects itself at the next lists (round 32).
