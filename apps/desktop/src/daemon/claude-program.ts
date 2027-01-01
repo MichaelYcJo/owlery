@@ -145,7 +145,7 @@ export function programIn(tree: ReadonlyMap<number, number>, processes: Readonly
 
 /** Ends every process of a look: each is asked to end, and what still runs after the grace is killed. Where the system gives no list of them, the group of the first one is ended. `ended` says whether the first one did already, whose id can then be another's. */
 async function endLook(first: number, ended: boolean): Promise<void> {
-  const tree = (await treeOf(first)) ?? new Map([[first, 0]]);
+  const tree = (await treeOf(first)) ?? new Map<number, number>();
   if (ended) tree.delete(first);
   const signalled = (signal: NodeJS.Signals | 0): boolean => {
     let any = false;
