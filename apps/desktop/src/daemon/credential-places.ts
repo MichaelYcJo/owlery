@@ -18,7 +18,7 @@
 // adds what the login shell moves (`adapters/claude.ts#claudeAdapter`).
 // Nothing here opens a file or lists a folder: a place is only resolved to its
 // real path.
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, sep } from "node:path";
 import { isEnvFile } from "./commit-reads";
@@ -140,6 +140,12 @@ export const CREDENTIAL_NAMES: Readonly<Record<string, "itself" | "each" | "home
 /** The person's home as a session has it: the folder `HOME` of `env` names, and where it names none, the system's own for the user. `homedir` of `node:os` gives an empty text for an empty `HOME`, so the system's is read by the user. */
 export function homeOf(env: NodeJS.ProcessEnv): string {
   return env.HOME || userInfo().homedir;
+}
+
+/** The folder a program starts in that Owlery starts for the person and for no work item, such as their login shell: their home, where no file of the folder the app was started in takes part (#2201), and `/` where no home stands. */
+export function homeFolder(env: NodeJS.ProcessEnv): string {
+  const home = homeOf(env);
+  return statSync(home, { throwIfNoEntry: false })?.isDirectory() === true ? home : "/";
 }
 
 /**

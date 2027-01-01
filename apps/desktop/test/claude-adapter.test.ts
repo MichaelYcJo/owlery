@@ -191,12 +191,29 @@ describe("the Claude adapter's run", () => {
     const adapter = claudeAdapter(fakeShell(folder, cli, own).env);
     adapter.logins?.furnish(account);
     expect(readdirSync(account)).toEqual([]);
-    expect(await adapter.logins?.signIn(account)).toEqual({ command: cli, args: ["auth", "login"], env: { HOME: folder, USER: "person", PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", CLAUDE_CONFIG_DIR: account } });
+    expect(await adapter.logins?.signIn(account)).toEqual({ command: cli, args: ["auth", "login"], env: { HOME: folder, USER: "person", PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8", CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", CLAUDE_CONFIG_DIR: account }, cwd: folder });
     adapter.logins?.furnish(account);
     expect(readdirSync(account)).toEqual(["settings.json"]);
     expect(await adapter.logins?.status(account)).toEqual({ signedIn: false, loginEndsAt: null, name: null });
     await adapter.logins?.signOut(account);
     expect(readFileSync(join(folder, "calls"), "utf8")).toBe(`auth status|${account}\nauth logout|${account}\n`);
+  });
+
+  it("asks the login shell, and runs each of the CLI's own commands, in the home folder, so no file of the folder the app was started in takes part (S6 of #2201)", async () => {
+    const folder = temporaryFolder();
+    const account = temporaryFolder();
+    writeFileSync(join(account, ".claude.json"), "{}");
+    const cli = script(folder, "cli", `printf '%s|%s\\n' "$*" "$(pwd -P)" >> '${folder}/ran'; [ "$1" != agents ] || echo '[]'; [ "$2" != status ] || echo '{"loggedIn":false}'`);
+    const shell = script(folder, "shell", `printf 'the shell|%s\\n' "$(pwd -P)" >> '${folder}/ran'; printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
+    const adapter = claudeAdapter({ SHELL: shell, HOME: folder, USER: "person" });
+    await adapter.notice();
+    await adapter.logins?.status(account);
+    await adapter.logins?.signOut(account);
+    await adapter.runningConversations?.(account);
+    const ran = readFileSync(join(folder, "ran"), "utf8").trim().split("\n").map((line) => line.split("|"));
+    expect(ran.map(([what]) => what)).toEqual(["the shell", "--version", "auth status", "auth logout", expect.stringMatching(/^agents/u)]);
+    expect(new Set(ran.map(([, at]) => at))).toEqual(new Set([folder]));
+    expect((await adapter.logins?.signIn(account))?.cwd).toBe(folder);
   });
 
   it("launches the CLI the shell found, in the folder, with the flags and the five names, writes the handshake and then the prompt on standard input, ends the input at the result, and maps what it prints", async () => {

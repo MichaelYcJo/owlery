@@ -18,7 +18,7 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
-import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
+import { CREDENTIAL_NAMES, homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
@@ -620,7 +620,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   const lookup = (): Promise<Lookup> => {
     const { command, args } = lookupCommand(env);
     return new Promise((resolve, reject) => {
-      execFile(command, args, { env: terminalEnv(env), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (error, stdout) => {
+      execFile(command, args, { cwd: homeFolder(env), env: terminalEnv(env), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (error, stdout) => {
         // The exit code is the profile's last word, not the lookup's: what was printed decides.
         const result = parseLookup(stdout);
         if (result) {
@@ -834,7 +834,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         // The CLI is run anew at each call, with a session's environment, so the answer is the version a session would run now.
         // What it printed decides, whatever its exit code, and a CLI that does not answer in the lookup's time has printed nothing.
         const printed = await new Promise<string>((resolve) => {
-          execFile(cli, ["--version"], { env: claudeEnv(env, path), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (_error, stdout) => resolve(stdout)).stdin?.end();
+          execFile(cli, ["--version"], { cwd: homeFolder(env), env: claudeEnv(env, path), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (_error, stdout) => resolve(stdout)).stdin?.end();
         });
         return versionNotice(printed);
       } catch {
