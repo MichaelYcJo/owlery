@@ -55,6 +55,12 @@ user-flow.md:62
 + Where Owlery was pushing the branch of a work item you deleted or archived to open its pull request, the status line names the branch that can stand on GitHub
 ```
 
+```aicd
+verdict: fixed d7adb1741
+answer: The words changed and the behaviour stands, as the round's direction gives it: an opening after the person's own restore is right. The act's answer now speaks of the push it met, the policy's sentence and the note name the branch alone, and *Scope* 10 of the frame says that an archive taken back before the push ended holds the opening back no longer.
+location: `apps/desktop/src/daemon/work-item-writes.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/changelog.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/user-flow.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/frame/design.md`, `apps/desktop/test/work-item-writes.test.ts`, `apps/desktop/test/taken-away.ts`
+```
+
 ### 2. Four comments still say that nothing holds the work item while a delete or an archive waits, though the pull request's stage now waits for it
 
 ```aicd
@@ -80,6 +86,12 @@ daemon-work-items.ts:475
 daemon-archive.ts:385 to 388, and daemon-work-items.ts:596 to 598
 - One it refuses ends no session, and stops no chain: a chain that reaches its next step meanwhile finds nothing that holds the work item.
 + One it refuses ends no session, and stops no chain.
+```
+
+```aicd
+verdict: fixed d7adb1741
+answer: Two comments say how far the chain goes on beside the wait, up to its pull request, and the other two no longer say what a next step finds.
+location: `apps/desktop/src/daemon/daemon-archive.ts`, `apps/desktop/src/daemon/daemon-work-items.ts`
 ```
 
 ## Confirmations
