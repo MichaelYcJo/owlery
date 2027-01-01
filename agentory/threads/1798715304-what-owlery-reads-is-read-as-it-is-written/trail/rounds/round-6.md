@@ -33,6 +33,11 @@ and "Accounts 대화 상자, "Add an account"로", insert:
   어느 브랜치와도 맞지 않는 저장된 "Branches you merge" 패턴이 칸 아래에 밝혀진 그 설정의 맨 위,
 ```
 
+```aicd
+verdict: fixed ff25fc079
+answer: Both editions name the view, in the round's words and at its place.
+```
+
 ## Confirmations
 
 What matched: whether the four resolutions keep both sides.
