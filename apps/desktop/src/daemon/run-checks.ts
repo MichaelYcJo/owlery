@@ -24,9 +24,6 @@ type Listed = Pick<PullRequest, "state" | "head" | "checks" | "list" | "listCoun
 /** Whether only a workflow run can say that a check of the pull request is still to come or failed: it is open, and no check GitHub lists runs or failed. */
 const owed = ({ state, checks }: Pick<Listed, "state" | "checks">): boolean => state === "open" && (checks === "passed" || checks === "none");
 
-/** Whether the checks of an open pull request came to rest with one that failed, where the runs say how often GitHub ran it. */
-const restsFailed = ({ state, checks, list }: Pick<Listed, "state" | "checks" | "list">): boolean => state === "open" && checks === "failed" && !list.some((check) => check.state === "pending");
-
 /** A pull request as a read gives it, with how often GitHub ran the workflows again at its head, by an answer that came in this read, and none where none came or nothing ran again (`workflow-attempts.ts#withAttempts`). */
 export type Counted<P> = P & Pick<PullRequest, "attempts">;
 
@@ -120,16 +117,18 @@ export class RunChecks {
    * often the workflows ran again there where GitHub gave the runs. Its checks
    * stay as they are where no run counts and where the runs are not owed. Those
    * are asked for only of one found merged (`atMerge`), where a listed check
-   * failed and none runs (`restsFailed`), and where the last answer kept of that
-   * head holds a run that failed, and what is kept is then the new answer. Where the call failed or its answer did not read, the runs
-   * GitHub last gave of that head stand (`RunsKept`), or its list alone where
-   * it gave none, and the next read asks again.
+   * failed and none runs, and where the last answer kept of that head holds a
+   * run that failed, and what is kept is then the new answer. Where the call
+   * failed or its answer did not read, the runs GitHub last gave of that head
+   * stand (`RunsKept`), or its list alone where it gave none, and the next read
+   * asks again.
    */
   async among<P extends Listed>(read: P): Promise<AmongRuns<P>> {
     if (read.state === "merged") return { read: await this.atMerge(read), ofRuns: [] };
     if (!owed(read)) {
-      // A run that failed by the last answer may have passed since, run again, which no list of checks says.
-      if (read.state === "open" && this.last?.head !== read.head && (restsFailed(read) || this.kept.at(this.workItemId, read.head)?.some(({ state }) => state === "failed") === true)) await this.asked(read.head);
+      // A run that failed by the last answer may have passed since, run again, which no list of checks says. Where no check listed runs, one failed, and the runs say how often GitHub ran it.
+      const rests = !read.list.some(({ state }) => state === "pending");
+      if (read.state === "open" && this.last?.head !== read.head && (rests || this.kept.at(this.workItemId, read.head)?.some(({ state }) => state === "failed") === true)) await this.asked(read.head);
       return { read: this.counted(read), ofRuns: [] };
     }
     if (this.last?.head !== read.head) await this.asked(read.head);
