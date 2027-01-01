@@ -13,7 +13,7 @@
 // A command of the session finds the same names, where nothing it read on the
 // way put another folder first.
 import { createHash } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { quoted } from "./git-programs";
 import { partialOf } from "./whole-file";
@@ -54,10 +54,11 @@ function orNull<T>(read: () => T): T | null {
   }
 }
 
-/** The folder of names for the sessions whose worktree has `main` as its main checkout, below `folder`. What does not stand there as it should is written. */
+/** The full path of the folder of names for the sessions whose worktree has `main` as its main checkout, below `folder`. What does not stand there as it should is written. */
 export function namesIn(folder: string, main: string): string {
-  const names = join(folder, createHash("sha256").update(main).digest("hex").slice(0, 16));
-  mkdirSync(names, { recursive: true, mode: 0o700 });
+  const at = join(folder, createHash("sha256").update(main).digest("hex").slice(0, 16));
+  mkdirSync(at, { recursive: true, mode: 0o700 });
+  const names = realpathSync(at);
   const git = join(names, "git");
   const text = gitScript(names, main);
   if (orNull(() => readFileSync(git, "utf8")) !== text || (lstatSync(git).mode & 0o100) === 0)

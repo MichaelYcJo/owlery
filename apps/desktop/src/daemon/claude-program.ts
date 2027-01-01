@@ -54,7 +54,7 @@ export interface Process {
   env: Record<string, string>;
 }
 
-/** Reads what `sysctl` gives for `KERN_PROCARGS2` of a process: the count of its arguments, the file, zeros up to the arguments, and the environment after them. Null where it holds less than it counts. */
+/** Reads what `sysctl` gives for `KERN_PROCARGS2` of a process: the count of its arguments, the file, zeros up to the arguments, and the environment after them up to an empty text, which the system's own words to the program follow. Null where it holds less than it counts. */
 export function processOf(kept: Buffer): Process | null {
   if (kept.length < 4) return null;
   const count = kept.readInt32LE(0);
@@ -64,7 +64,7 @@ export function processOf(kept: Buffer): Process | null {
   while (at < kept.length && kept[at] === 0) at += 1;
   const texts = kept.subarray(at).toString("utf8").split("\0");
   if (count < 1 || texts.length <= count) return null;
-  const env = texts.slice(count).flatMap((text): [string, string][] => (text.indexOf("=") > 0 ? [[text.slice(0, text.indexOf("=")), text.slice(text.indexOf("=") + 1)]] : []));
+  const env = texts.slice(count, texts.indexOf("", count)).flatMap((text): [string, string][] => (text.indexOf("=") > 0 ? [[text.slice(0, text.indexOf("=")), text.slice(text.indexOf("=") + 1)]] : []));
   return { file: kept.subarray(4, end).toString("utf8"), args: texts.slice(0, count), env: Object.fromEntries(env) };
 }
 

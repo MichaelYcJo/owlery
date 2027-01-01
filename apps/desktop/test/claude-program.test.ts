@@ -80,6 +80,8 @@ describe("the claude of a session in a linked worktree", () => {
     expect(turn!.args.slice(0, 4)).toEqual(["one", "--by-the-shim", "a b", "-p"]);
     expect(turn!.args).toContain("--agent");
     expect(turn!.env).toMatchObject({ SHIM_ADDED: "yes", HOME: base });
+    // The system's own words to a program are no names of its environment.
+    expect(Object.keys(turn!.env).filter((name) => /^(?:executable_|dyld_|ptr_|main_stack)/u.test(name))).toEqual([]);
     const folders = turn!.env.PATH!.split(delimiter);
     // Owlery's own names come first, which the session's commands may read.
     const names = namesIn(join(base, "run", "roles", "programs"), repo);
@@ -172,8 +174,9 @@ describe("what the system says of a process", () => {
   const read = (parents: [number, number][], processes: [number, Process][], given = { PATH: "/usr/bin" }) => programIn(new Map(parents), new Map(processes), LAUNCH, "/main", given);
 
   it("is read with an argument that is empty and one that holds a space, and a text cut short is none", () => {
-    expect(processOf(bytes(3, "/a b/node", ["node", "", "a b", "A=1", "B=x=y", ""]))).toEqual({ file: "/a b/node", args: ["node", "", "a b"], env: { A: "1", B: "x=y" } });
+    expect(processOf(bytes(3, "/a b/node", ["node", "", "a b", "A=1", "B=x=y", "", "executable_file=0x1"]))).toEqual({ file: "/a b/node", args: ["node", "", "a b"], env: { A: "1", B: "x=y" } });
     expect(processOf(bytes(4, "/node", ["node", "x"]))).toBeNull();
+    expect(processOf(bytes(1, "/node", ["node", "", "th_port="]))?.env).toEqual({});
     expect(processOf(Buffer.alloc(2))).toBeNull();
   });
 
