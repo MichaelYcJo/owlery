@@ -34,16 +34,17 @@ It is the orchestrator's, since it starts Claude Code on the person's login. Fro
 node scripts/role-shims.mjs <shims>
 SHELL=<shims>/shell OWLERY_ROLE_KEEP=<kept> pnpm run role:run:crafter
 node scripts/role-shims.mjs --read <shims>
+pnpm run role:git
 ```
 
-The first makes a stand-in for a version manager's `claude`, recorders for every other program of the login shell's `PATH`, and the shell that names them. The second runs two crafter sessions in a linked worktree, each after a look. The third prints each program that Claude Code started by name and where. It exits 0 where the stand-in for `claude` and each `git` of Claude Code's started in no linked worktree, and both were noted.
+The first makes a stand-in for a version manager's `claude`, recorders for every other program of the login shell's `PATH`, and the shell that names them. The second runs two crafter sessions in a linked worktree, each after a look. The third prints each program that Claude Code started by name and where. It exits 0 where the stand-in for `claude` and each `git` of Claude Code's started in no linked worktree, and both were noted. The fourth asks what the third cannot show, since a sandboxed command may not write the notes: a proofer's session in a linked worktree runs `command -v git` and prints it, with the folders of the command's `PATH`. It passes where that `git` is Owlery's own. It starts the person's Claude Code against a stand-in model, so it costs nothing and needs no login, and it reads the start files of the person's shell, which could put another folder first.
 
-- **Stages:** the build of the app and the daemon's start, about 1 minute; the look and the crafter's session of phase 1; the same for phase 2; the reading of what was recorded, seconds.
+- **Stages:** the build of the app and the daemon's start, about 1 minute; the look and the crafter's session of phase 1; the same for phase 2; the reading of what was recorded, seconds; the fourth command, seconds.
 - **Bound:** 40 minutes from the second command's start. At that end the run stops, and the row says what it had read.
 - **Outside the repository** stand the usage limit of the person's account and the rate the model answers at.
 - **What it adds to what was run here:** the login in the Keychain under the changed `PATH`, and a session that works on a model through the program a look read.
 
-What was run here at no cost: a look at the person's own Claude Code 2.1.358 behind a stand-in that becomes it and behind one that starts it as a child, with a count of the calls that reached the model's address; `pnpm run role:refusal:crafter:build` with the recorders; and one proofer's session behind `role-shims.mjs`, against an address that refuses every call. The looks sent no request of a model, left no process, and added no conversation.
+What was run here at no cost: `pnpm run role:git`, added in the fix pass over round 3, which passed with Claude Code 2.1.358 and the start files of this Mac's person, where Owlery's folder stood first of the command's `PATH`; a look at the person's own Claude Code 2.1.358 behind a stand-in that becomes it and behind one that starts it as a child, with a count of the calls that reached the model's address; `pnpm run role:refusal:crafter:build` with the recorders; and one proofer's session behind `role-shims.mjs`, against an address that refuses every call. The looks sent no request of a model, left no process, and added no conversation.
 
 ### Cases changed
 
