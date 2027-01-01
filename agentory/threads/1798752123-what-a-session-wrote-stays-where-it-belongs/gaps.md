@@ -14,7 +14,7 @@ unverified: 2
 item: Phase 2 on the real path: a session of the person's own Claude Code starts behind a stand-in for a version manager's claude, and every program Claude Code starts by its name outside the sandbox starts in no linked worktree (S47, S48, S50)
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with the commands, the stages, the bound of 40 minutes and the limits that trail/phases/phase-2.md states under *The run on the real path*
 state: closed
-closure: ran `pnpm run role:run:crafter` at `6760031d4`: on 2027-01-02, on the person's login, behind the stand-ins of `scripts/role-shims.mjs`. Both phases of the fixture were built in 110 s, at the cost the run's ledger gives, under 1 dollar. `node scripts/role-shims.mjs --read` then exited 0: Claude Code had started `git` 8 times and `zsh` 6 times and Owlery `claude` 3 times, each outside every linked worktree. `pnpm run role:git` passed after it: the `git` of a session's command was Owlery's
+closure: ran `pnpm run role:run:crafter` at `6760031d4`: on 2027-01-02, on the person's login, behind the stand-ins of `scripts/role-shims.mjs`. Both phases of the fixture were built in 110 s, by two sessions that the run's ledger gives at 0.71 and 0.54 dollars. `node scripts/role-shims.mjs --read` then exited 0: Claude Code had started `git` 8 times and `zsh` 6 times and Owlery `claude` 3 times, each outside every linked worktree. `pnpm run role:git` passed after it: the `git` of a session's command was Owlery's
 ```
 
 ```aicd
