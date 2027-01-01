@@ -16,7 +16,8 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { Daemon, DaemonOptions } from "../src/daemon/daemon";
 import type { HeadlessSession, RoleSessionsSubject } from "../src/daemon/daemon-role-sessions";
 import { JUDGMENT, type Judged, JudgmentWorktrees } from "../src/daemon/judgment-worktree";
-import { makeSessionWorktree } from "../src/daemon/session-worktrees";
+import { makeSessionWorktree, removeSessionWorktree } from "../src/daemon/session-worktrees";
+import { closeEnded, endReads, namesUnderWay } from "../src/daemon/under-way";
 import { reader } from "./daemon-machine-cases";
 import { cleanups, client, daemon } from "./daemon-run";
 import { gitThat } from "./hanging-hook";
@@ -241,7 +242,7 @@ describe("the worktree the orchestrator judges for a repository in", () => {
     const session = await subject.begin({ id: 1, folder: repo }, judged());
     const folder = session?.info.prompt ?? "";
     // The start's look has ended, with each removal it makes.
-    await (subject as unknown as { looked: Promise<void> }).looked;
+    await (subject as unknown as { looked: Map<string, Promise<void>> }).looked.get(repo);
     expect(existsSync(join(folder, "README.md"))).toBe(true);
     await subject.close();
     expect(linked(repo)).toEqual([]);
@@ -265,6 +266,39 @@ describe("the worktree the orchestrator judges for a repository in", () => {
       log.mockRestore();
     }
     expect([begun, existsSync(left), linked(repo)]).toEqual([0, false, []]);
+  });
+
+  it("begins for one repository while git does not answer the start's look in another (S24)", async () => {
+    const { repo, root, base, remove } = temporaryRepository();
+    const other = temporaryRepository();
+    cleanups.push(remove, other.remove);
+    const { hung } = gitThat(cleanups, base, `[ "$1 $2" = "worktree list" ] && [ "$(pwd -P)" = "$(cd '${other.repo}' && pwd -P)" ]`, "hang");
+    const over = new Promise<void>(() => undefined);
+    const subject = new JudgmentWorktrees({ repositories: () => [{ folder: other.repo }, { folder: repo }], worktreesRoot: root, roleSessions: { beginForRepository: (_id, prompt) => ({ info: { prompt }, over, run: undefined }) as unknown as HeadlessSession } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      subject.start();
+      await until(() => (hung().length === 1 ? true : undefined), "the look that git does not answer");
+      const session = await subject.begin({ id: 2, folder: repo }, judged());
+      expect(existsSync(session?.info.prompt ?? "")).toBe(true);
+      for (const pid of hung()) process.kill(pid, "SIGKILL");
+      await subject.close();
+    } finally {
+      log.mockRestore();
+    }
+    expect(linked(repo)).toEqual([]);
+  });
+
+  it("is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off (S24)", async () => {
+    const { repo, root, remove } = temporaryRepository();
+    cleanups.push(remove, closeEnded);
+    const folder = await makeSessionWorktree(JUDGMENT, repo, root, "HEAD", { env: environment() });
+    const removing = removeSessionWorktree(JUDGMENT, repo, folder);
+    // The reading is under way from the turn the removal was called in, so the reads end during it.
+    expect(namesUnderWay()).toEqual(["git config"]);
+    endReads();
+    await removing;
+    expect([existsSync(folder), linked(repo)]).toEqual([false, []]);
   });
 
   it("begins no session where git makes none, as in a checkout with no commit, with git's words, and leaves nothing (S25)", async () => {

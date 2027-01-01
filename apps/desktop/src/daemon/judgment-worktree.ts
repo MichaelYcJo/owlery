@@ -52,8 +52,8 @@ export class JudgmentWorktrees {
   private readonly closing = new AbortController();
   /** Settles as the daemon's close begins. */
   private readonly closed = new Promise<void>((resolve) => this.closing.signal.addEventListener("abort", () => resolve(), { once: true }));
-  // The removal of what an earlier daemon left, which each making waits for, so it takes no worktree of this daemon's.
-  private looked: Promise<void> = Promise.resolve();
+  // The removal of what an earlier daemon left, by the repository's folder. A making waits for its own repository's, so that one takes no worktree of this daemon's, and a repository whose git does not answer holds up no other.
+  private readonly looked = new Map<string, Promise<void>>();
   // Each judgment that is beginning, and each worktree until its removal ended, which the close waits for.
   private readonly underWay = new Set<Promise<unknown>>();
 
@@ -67,17 +67,7 @@ export class JudgmentWorktrees {
    * daemon calls it once, as it starts, and waits for nothing of it.
    */
   start(): void {
-    this.looked = this.tracked(
-      Promise.all(
-        this.uses.repositories().map(async ({ folder }) => {
-          try {
-            for (const left of await leftSessionWorktrees(JUDGMENT, folder, this.uses.worktreesRoot)) await removeSessionWorktree(JUDGMENT, folder, left);
-          } catch (error) {
-            console.error(`the judgments' worktrees an earlier daemon left in ${folder} were not read: ${wordsOf(error)}`);
-          }
-        }),
-      ).then(() => undefined),
-    );
+    for (const { folder } of this.uses.repositories()) this.looked.set(folder, this.tracked(this.look(folder)));
   }
 
   /**
@@ -101,9 +91,18 @@ export class JudgmentWorktrees {
     while (this.underWay.size > 0) await Promise.all([...this.underWay].map((each) => each.catch(() => undefined)));
   }
 
+  /** Removes what an earlier daemon left in one repository, as `start` states it. */
+  private async look(folder: string): Promise<void> {
+    try {
+      for (const left of await leftSessionWorktrees(JUDGMENT, folder, this.uses.worktreesRoot)) await removeSessionWorktree(JUDGMENT, folder, left);
+    } catch (error) {
+      console.error(`the judgments' worktrees an earlier daemon left in ${folder} were not read: ${wordsOf(error)}`);
+    }
+  }
+
   /** The judgment as `begin` states it. */
   private async run({ id, folder: repo }: Pick<StoredRepository, "id" | "folder">, judged: Judged): Promise<HeadlessSession | null> {
-    await this.looked;
+    await this.looked.get(repo);
     const folder = await makeSessionWorktree(JUDGMENT, repo, this.uses.worktreesRoot, "HEAD", { env: judged.env, ended: judged.ended });
     let session: HeadlessSession | null = null;
     try {
