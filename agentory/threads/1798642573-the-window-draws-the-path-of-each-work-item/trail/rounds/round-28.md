@@ -32,6 +32,11 @@ docs/design.ko.md:504, for "릴리스의 줄은 맨 끝입니다. 그 걸음은"
 docs/design.ko.md:504, for "걸음들 아래에는 릴리스를 닫는 일이 기다리는 것이 온전한 문장으로 섭니다.": 걸음들 아래에는 릴리스를 닫는 일이 기다리는 것이 온전한 문장으로 서고, 릴리스를 여는 중이거나 여는 일이 멈췄으면 그 말이 섭니다. Owlery가 그 마일스톤에 연 릴리스가 없을 때처럼 걸음이 없으면 그 자리에 문장이 섭니다.
 ```
 
+```aicd
+verdict: fixed 0bc781091
+answer: The four places read as the round wrote them.
+```
+
 ### 2. Three sentences leave out a case of the board that a person meets
 
 ```aicd
@@ -59,6 +64,11 @@ docs/product.ko.md:108: 끝난 걸음을 누르면 그 작업의 화면이 그 �
 
 docs/architecture.md:603: to list the milestones of each repository the sidebar shows as a person opens the board, and of one that comes to the sidebar while the board is in front,
 docs/architecture.ko.md:603: 사람이 보드를 열 때에는 사이드바에 보이는 저장소마다, 보드가 앞에 있는 동안에는 사이드바에 새로 나타난 저장소의 마일스톤을 찾고,
+```
+
+```aicd
+verdict: fixed 0bc781091
+answer: The eight places read as the round wrote them. Of the table of sentences silent on a case, the order of a work item with no issue, the entry of a repository whose list could not be read and the changelog's press are said too, and the nit on `gaps.md` is mended.
 ```
 
 ## Confirmations
