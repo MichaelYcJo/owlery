@@ -55,9 +55,12 @@ describe("the watch's merge of a delegated pull request", () => {
     // Nobody but the person moves a base of the clone (#2017, round 2).
     expect(w.c.workItem(w.second.id)?.pullRequest?.heldForPerson).toBe(true);
     const calls = w.callsIn(w.first);
-    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [messageArgs(1, "SQUASH").join(" "), baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
+    expect([calls.slice(0, 1), calls.slice(1, 4).sort(), calls.slice(4)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`], [reviewsCall(1), runsPath(one), comparePath(one)].sort(), [messageArgs(1, "SQUASH").join(" "), baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
     expect(w.callsIn(w.second).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(w.callsIn(w.second)).toContain(comparePath(two));
+    // The reads of the repository and of the base's rules name no work item, and one of each came before the merge.
+    const before = w.gh.calls().slice(0, w.gh.calls().indexOf("merged 1"));
+    expect([REPO_VIEW, RULES_PATH].map((call) => before.includes(`${basename(w.made.repo)} ${call}`))).toEqual([true, true]);
     // GitHub reads the first pull request merged once its merge went through.
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
   });
@@ -242,12 +245,12 @@ describe("the watch's merge of a delegated pull request", () => {
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
     expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toEqual(["dana"]);
     // The press's first write leaves the hold (#1641's M16). Another login's request is what the watch reads while the merge is asked, so a case can tell its store: its read views the pull request, then waits for the press's turn.
-    const repoViewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("repo view")).length;
+    const repoViewsOf = (): number => w.callsIn({ worktree: w.made.repo }).filter((call) => call.startsWith("repo view")).length;
     const [viewed, repoViewed] = [viewsOf(), repoViewsOf()];
     w.gh.set("reviews", reviewsOf(["erin", "CHANGES_REQUESTED", 1]));
     w.c.send({ type: "readLists", requestId: 8 });
-    // The watch's `repo view` follows the answer of its `pr view`, so the flags below are set once that view has answered.
-    await w.c.until(() => (viewsOf() > viewed && repoViewsOf() > repoViewed ? true : undefined));
+    // The watch's `repo view` follows the answer of its `pr view`, one for each of the two work items, so the flags below are set once that view has answered.
+    await w.c.until(() => (viewsOf() > viewed && repoViewsOf() >= repoViewed + 2 ? true : undefined));
     // The press's read after the merge is held and fails, until the watch stored the request again once the turn ended.
     w.gh.set("view-held-1");
     w.gh.set("view-fails-1");
@@ -274,10 +277,10 @@ describe("the watch's merge of a delegated pull request", () => {
   it("asks the merge of the work item made first first where both are owed in one turn, though the other's read reached its turn first, and reads the other's tip after that merge ended (A9)", async () => {
     // The first work item's read of its pull request is held, so the second's read reaches the merge first.
     const w = await watching((gh) => gh.set("view-held-1"));
-    await w.c.until(() => (w.callsIn(w.second).some((call) => call.startsWith("repo view")) ? true : undefined));
+    await w.c.until(() => (w.callsIn({ worktree: w.made.repo }).some((call) => call.startsWith("repo view")) ? true : undefined));
     // A wait that measures time on purpose: the second's read waits for the first's turn, so it asks GitHub nothing more in this time.
     await pause(500, "the second's read waits for the first's turn");
-    expect(w.callsIn(w.second).filter((call) => call.startsWith("api ") || call.startsWith("pr merge"))).toEqual([]);
+    expect([w.second.worktree, w.made.repo].flatMap((worktree) => w.callsIn({ worktree })).filter((call) => call.startsWith("api ") || call.startsWith("pr merge"))).toEqual([]);
     w.gh.set("view-released-1");
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === lacks(1) ? true : undefined));
     const calls = w.gh.calls();
@@ -292,7 +295,8 @@ describe("the watch's merge of a delegated pull request", () => {
     const w = await watching((gh) => gh.set("merge-held"));
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.second.id });
-    await w.c.until(() => (w.callsIn(w.second).includes(RULES_PATH) ? true : undefined));
+    // The first read of the rules was the watch's, before the merge it holds.
+    await w.c.until(() => (w.callsIn({ worktree: w.made.repo }).filter((call) => call === RULES_PATH).length === 2 ? true : undefined));
     // A wait that measures time on purpose: the press waits for the watch's turn, so it asks no merge in this time.
     await pause(500, "the press waits for the watch's turn");
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toHaveLength(1);
@@ -340,7 +344,7 @@ describe("the watch's merge of a delegated pull request", () => {
     w.gh.set("runs", run("completed", "success"));
     const from = w.gh.calls().length;
     w.c.send({ type: "readLists", requestId: 7 });
-    await w.c.until(() => (w.gh.calls().slice(from).includes(`${basename(w.second.worktree)} ${REPO_VIEW}`) ? true : undefined));
+    await w.c.until(() => (w.gh.calls().slice(from).filter((call) => call === `${basename(w.made.repo)} ${REPO_VIEW}`).length >= 2 ? true : undefined));
     // A wait that measures time on purpose: the watch's reads wait for the press's turn, so neither reads the base's tip in this time.
     await pause(500, "the watch's reads wait for the press's turn");
     expect(w.gh.calls().slice(from).filter((call) => call.includes("/compare/"))).toEqual([]);

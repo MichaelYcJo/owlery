@@ -55,11 +55,9 @@ export function standInAsStarted(file: string, body: string): string {
  * and a call names what it is about as it does for GitHub: the branch after
  * `--head`; the pull request's number, whose worktree the file
  * `of-<number>` of `d` holds, which the stand-in's helper writes; or a commit,
- * at the head of a worktree. The read of
- * the repository and the one of a branch's rules name nothing, so they are
- * taken to be about the worktree of the call before them, as is the one of a
- * commit that is no worktree's head. `d` is the folder
- * the stand-in's text names so. Any other call stays where it started.
+ * at the head of a worktree. Any other call stays where it started, as the
+ * read of the repository and the one of a branch's rules do, and so does one
+ * whose worktree is gone. `d` is the folder the stand-in's text names so.
  */
 export const GOES_TO_THE_WORK = [
   'of_b=; of_n=; of_c=; of_p=; of_w=',
@@ -69,8 +67,7 @@ export const GOES_TO_THE_WORK = [
   // The shell of macOS reads a `case` inside `$( )` only with both parentheses of each pattern.
   'if [ -n "$of_b$of_c" ]; then of_w=$(git worktree list --porcelain | while IFS= read -r of_l; do case "$of_l" in ("worktree "*) of_t=${of_l#worktree } ;; ("HEAD $of_c"|"branch refs/heads/$of_b") echo "$of_t"; break ;; esac; done); fi',
   'if [ -z "$of_w" ] && [ -n "$of_n" ] && [ -e "$d/of-$of_n" ]; then of_w=$(cat "$d/of-$of_n"); fi',
-  'case "$of_w $1 $2" in " repo view"|" api "*/rules/branches/*|" api "*[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) [ ! -e "$d/of-last" ] || of_w=$(cat "$d/of-last") ;; esac',
-  '[ -z "$of_w" ] || { cd "$of_w" || exit 1; printf "%s" "$of_w" > "$d/of-last.$$" && mv "$d/of-last.$$" "$d/of-last"; }',
+  '[ ! -d "$of_w" ] || cd "$of_w"',
 ].join("\n");
 
 /** The first line of a script `standInFrom` takes. */

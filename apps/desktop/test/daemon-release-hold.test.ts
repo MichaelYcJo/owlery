@@ -29,7 +29,7 @@ import { type Cleanups, NOW, head } from "./chain-work-item";
 import { HELD, RELEASE_PULL_REQUEST, closeOf, heldRelease, latestRelease, writeRelease } from "./held-release";
 import { OPEN, SETTLE_TITLE, T, named, pullLine, settleGh } from "./release-settle-world";
 import { git } from "./repositories";
-import { standIn } from "./stand-ins";
+import { GOES_TO_THE_WORK, standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -107,10 +107,10 @@ async function waiting(release: Release) {
  * pull request #1 merged, and the second belongs to no release, with the
  * pull request #2 open into `release/x`, or with none where `opened` is
  * false. Where `late` says, the second is the release's own too. `by` says whose merge the release's answer names, Owlery's where the case gives none. The remote's `release/x` holds the files given, and the release
- * reads `open` with the close given. The close's calls of `gh`, which run in
- * the repository's folder, are answered by `release-settle-world.ts#settleGh`
- * in the folder `close-gh`, where `set` and `unset` write, and each other
- * call, which runs in a work item's worktree, by `turnGh`. The next pull
+ * reads `open` with the close given. A call of `gh` about one of the two work
+ * items (`stand-ins.ts#GOES_TO_THE_WORK`) is answered by `turnGh`, and each
+ * other call, as the close's are, by `release-settle-world.ts#settleGh` in the
+ * folder `close-gh`, where `set` and `unset` write. The next pull
  * request the close opens is #91. `start` starts a daemon that reads the
  * release's close every 200 ms, and each pull request and the repository's
  * open ones at its start and again after `restMs`, with the further options
@@ -128,7 +128,8 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   mkdirSync(folder);
   settleGh(folder, stood.remote);
   const gh = join(stood.made.base, "either-gh");
-  standIn(gh, `if [ "$(git rev-parse --absolute-git-dir)" = '${git(stood.made.repo, "rev-parse", "--absolute-git-dir").trim()}' ]; then exec '${join(folder, "gh")}' "$@"; fi\nexec '${turn.gh[0]}' "$@"`);
+  for (const { id, worktree } of [first, second]) writeFileSync(join(stood.made.base, "turn-gh", `of-${String(id)}`), worktree);
+  standIn(gh, [`d='${join(stood.made.base, "turn-gh")}'`, GOES_TO_THE_WORK, `case "$of_w" in '${first.worktree}'|'${second.worktree}') exec '${turn.gh[0]}' "$@" ;; esac`, `cd '${stood.made.repo}' && exec '${join(folder, "gh")}' "$@"`].join("\n"));
   const set = (name: string, text = ""): void => writeFileSync(join(folder, name), text);
   const merged = pullLine(1, TITLES[0] as string, "closed", "2026-12-15T10:00:00Z");
   /** Has GitHub hold the second work item's pull request open: for a call in its worktree, among those into the release's branch, and among the repository's open ones, which the look for a pull request opened outside the window reads. */

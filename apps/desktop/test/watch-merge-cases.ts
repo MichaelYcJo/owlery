@@ -242,7 +242,7 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-  /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
+  /** The calls the stand-in noted in the worktree of the work item given, or in the main checkout (`made.repo`) for those about the repository alone, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
   return { ...stood, ...started, c, first, second, callsIn };
 }
