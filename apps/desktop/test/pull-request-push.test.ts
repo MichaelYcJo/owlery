@@ -13,7 +13,7 @@ import { ignoredSays } from "../src/daemon/gate-where";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { hookStands } from "../src/daemon/hook-stands";
 import type { IgnoredSaid } from "../src/daemon/ignored-reads";
-import { hookShown } from "../src/daemon/pull-request-push";
+import { hookShown, pushFrom } from "../src/daemon/pull-request-push";
 import { sendHead } from "../src/daemon/pull-request-send";
 import { unreadWork } from "../src/daemon/unread-work";
 import { commitInspection } from "./chain-roles";
@@ -162,6 +162,19 @@ describe("the push of a pull request's branch", () => {
     const ran = unread ? `the repository's push hook refused the push. It ran in the repository's main checkout, \`${realpathSync(on.repo)}\`, and checked the files there and not this branch's. These changed after the inspection read the branch: \`b.txt\`, \`c.txt\`, \`d.txt\` and 2 more.` : `the repository's push hook refused the push. It ran in the work item's worktree, \`${on.worktree}\`.`;
     expect(says).toBe(`${ran} It printed: two checks failed / fix them. Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on`);
     expect([on.there(), on.created(), on.told, on.ran().length]).toEqual(["", 0, [], 5]);
+  });
+
+  it("says the last 500 characters of what the hook printed, and that it printed nothing where it did not", async () => {
+    const on = item("git's folder", "seq 1 400; exit 1");
+    const all = Array.from({ length: 400 }, (_, index) => String(index + 1)).join(" / ");
+    expect(await on.send()).toContain(` It printed: …${all.slice(-500)}. Push the branch`);
+    standIn(join(on.repo, ".git", "hooks", "pre-push"), "exit 1");
+    expect(await on.send()).toContain(" It printed nothing. Push the branch");
+  });
+
+  it("keeps git's own line of a push that fails where no hook stands", async () => {
+    const on = item(null);
+    await expect(pushFrom({ cwd: on.worktree, is: "the folder", unread: null }, on.cli, "origin", "f".repeat(40), BRANCH)).rejects.toThrow("git push to origin failed: error: src refspec");
   });
 
   it("keeps git's own line of a push the remote refuses, though a hook stands", async () => {

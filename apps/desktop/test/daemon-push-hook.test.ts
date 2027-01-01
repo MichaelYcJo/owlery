@@ -9,6 +9,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { withStep } from "../src/daemon/decision-record-text";
+import { RepositoryStore } from "../src/daemon/repositories";
 import { type CrafterWork, clean, fixes, roles } from "./chain-roles";
 import { standing, stageWorld } from "./chain-run";
 import { type Cleanups, head, write } from "./chain-work-item";
@@ -100,5 +101,7 @@ describe("the push hook of a repository at the send of a person's marks (S10)", 
     expect(await c.asked({ type: "markStepTaken", requestId: 101, workItemId: w.first.id, stepId: 1 })).toMatchObject({ type: "done" });
     await c.until(() => (pull()?.state === "merged" ? true : undefined));
     expect([hook.ran(), git(join(base, "origin.git"), "rev-parse", `refs/heads/${w.branch}`).trim()]).toEqual([[realpathSync(repo)], head(w.first.worktree)]);
+    // The lists say nothing beside a merged pull request, and the store holds what the push told.
+    expect(new RepositoryStore(w.runDir).workItem(w.first.id)?.item.hookRan).toEqual({ commit: head(w.first.worktree), says: expect.stringContaining("These changed after the inspection read the branch: `unread.txt`.") });
   });
 });
