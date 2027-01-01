@@ -495,16 +495,18 @@ describe("the board of a milestone, in the built app", () => {
     const issues = { open: [11, 12, 14, 16].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/16" })), closed: [13, 15].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/13" })), cut: false, readAt: Date.now() };
     await handLists(releaseIs({ state: "open", stopped: null, milestoneIssues: issues }));
     await app.until(`document.querySelector('${lane("issue 16")}')`, "the line of the issue the lists brought");
-    // An answer to the board's own ask that was read before it is the older one.
-    await keep("inbox", "milestoneRead");
-    await app.click("#nav-board");
-    await answerKept("readMilestone");
-    await value(`window.__late.hand(JSON.stringify({ ...JSON.parse(window.__late.take("milestoneRead")), issues: { ...${JSON.stringify(issues)}, open: [], readAt: ${String(issues.readAt - 1)} } }))`);
     for (const state of ["closing", "closed"]) {
       await handLists(releaseIs({ state, stopped: null, close: closeOf(state === "closed" ? { mergeCommit: "c".repeat(40), tagged: true } : {}) }));
       await app.until(`document.querySelector('${lane("release")}').textContent.includes(${JSON.stringify(state === "closed" ? "#80 merged" : "#80")})`, `the release ${state}`);
       expect(await value(`document.querySelectorAll('${lane("issue 16")}').length`), state).toBe(1);
     }
+    // An answer to the board's own ask that was read before it is the older one.
+    await keep("inbox", "milestoneRead");
+    await app.click("#nav-board");
+    await answerKept("readMilestone");
+    await value(`window.__late.hand(JSON.stringify({ ...JSON.parse(window.__late.take("milestoneRead")), issues: { ...${JSON.stringify(issues)}, open: [], readAt: ${String(issues.readAt - 1)} } }))`);
+    await value(FRAMES_PAST);
+    expect(await value(`document.querySelectorAll('${lane("issue 16")}').length`), "after the older answer").toBe(1);
     await listsBack();
   });
 

@@ -567,6 +567,23 @@ describe("the daemon's close of a release", () => {
     expect("unsettled" in (await now(({ says }) => says?.startsWith("A check") === true, owlery))).toBe(false);
   });
 
+  it("says that something was left to settle at the head the release's pull request merged at, where no read came between, though the branch went on and holds nothing of it now (#1004, S28)", async () => {
+    const CLOSING = { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+    const w = await closing([releaseOf(1, "0.8.0", "person", CLOSING)], {
+      unsettled: true,
+      before: (gh, base) => {
+        const [repo, remote] = [join(base, "repo"), join(base, "remote.git")];
+        const head = git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim();
+        git(remote, "update-ref", "refs/heads/release/merged", head);
+        const empty = git(remote, "rev-parse", "refs/heads/main^{tree}").trim();
+        git(remote, "update-ref", "refs/heads/release/v0.8.0", git(repo, "commit-tree", empty, "-p", head, "-m", "docs: settle it").trim());
+        gh.set("branch-80", "release/merged");
+        gh.set("merged-80", head);
+      },
+    });
+    expect((await w.release("0.8.0", ({ close }) => close !== null && close.mergeCommit !== null)).close?.unsettled).toBe("stands");
+  });
+
   it("reads a release's close once the watch stores the merge of its work item's pull request, with no timed read between (A1)", async () => {
     const listed = (state: "open" | "closed", mergedAt: string | null): string => JSON.stringify({ number: 1001, title: "feat: the work of 0.8.0", body: "Closes #7", state, merged_at: mergedAt, repository: "owner/project" });
     const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true, before: (gh) => gh.set("pulls-release_v0.8.0", listed("open", null)) });
