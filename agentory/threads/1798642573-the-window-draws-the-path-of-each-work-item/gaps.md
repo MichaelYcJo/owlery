@@ -91,8 +91,9 @@ Limits that review round 19 named and the work leaves:
 - A command that a person's own session runs in a pane, with no stage at work, can wait for the machine. The work item's line says so, and the path has no node for it.
 - Where the node with the keyboard goes, as "Checks" once the pull request merged, the keyboard goes to no other node, and Tab begins at the top of the view.
 
-Limits that phase 6 leaves, each told whole in `trail/phases/phase-6.md` *Limits*:
+Limits that phase 6 leaves:
 
-- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person opens the board or picks the milestone again.
+- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again.
+- A step of an archived work item opens nothing on the board until phase 7 opens its record's text.
 - A reload of the window, as after the daemon ends, forgets the milestone picked.
 - A work item's view opened from the board leads back to it by the sidebar alone.
