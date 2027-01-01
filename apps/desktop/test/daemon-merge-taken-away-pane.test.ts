@@ -13,7 +13,8 @@ import { CASE_MS, until } from "./waits";
 import { atLastRead, merges, readsOn } from "./watch-merge-last-read";
 
 it("asks no merge where the removal comes once the last look let it, and while that removal waits for a session to end (S23)", async () => {
-  const lingers = `trap 'while [ ! -e "$HOLD" ]; do sleep 0.02; done; exit 0' HUP; : > "$HOLD.trapped"; while :; do sleep 0.05; done`;
+  // It ends too once the case's folder is gone, where the case fails or is cut before it lets the program go.
+  const lingers = `trap 'while [ ! -e "$HOLD" ] && [ -e "$HOLD.trapped" ]; do sleep 0.02; done; exit 0' HUP; : > "$HOLD.trapped"; while [ -e "$HOLD.trapped" ]; do sleep 0.05; done`;
   let ended = "";
   const w = await atLastRead({ endWaitMs: CASE_MS, commandFor: () => ({ command: "/bin/sh", args: ["-c", lingers], env: { HOLD: (ended = join(w.made.base, "pane-ends")) } }) });
   const started = await answerTo(w.c, { type: "start", kind: "shell", cols: 80, rows: 24, workItemId: w.second.id });
