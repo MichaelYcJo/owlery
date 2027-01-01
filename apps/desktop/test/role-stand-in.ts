@@ -54,10 +54,11 @@ export function roleStandIn(folder: string, ...worktrees: string[]): RoleStandIn
     join(folder, "cli"),
     [
       `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
+      // A look starts in the main checkout.
+      ANSWERS_A_LOOK,
       `case "$(pwd -P)" in ${worktrees.map((each) => `'${realpathSync(each)}'`).join("|")}) ;; *) exit 1 ;; esac`,
       `agent=""; previous=""`,
       `for each in "$@"; do [ "$previous" = "--agent" ] && agent="$each"; previous="$each"; done`,
-      ANSWERS_A_LOOK,
       `[ -n "$agent" ] || exit 1`,
       `[ ! -f '${asks}/refuse' ] || exit 1`,
       `asked='${asks}'/$$`,
