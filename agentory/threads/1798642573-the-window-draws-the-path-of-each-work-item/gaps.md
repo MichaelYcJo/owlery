@@ -62,7 +62,8 @@ closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `6e539109
 unverified: 8
 item: The whole suite of apps/desktop at the end of phase 6: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `66eb44fced01d34879a393deb911aa976601ddc3`: exit 0 over every test file, as `trail/gate.md` says, and at `8bf14fefa9e4957231edd6a074b1b41dd124e6a4`, exit 0 over the files that read the documents changed since
 ```
 
 ```aicd

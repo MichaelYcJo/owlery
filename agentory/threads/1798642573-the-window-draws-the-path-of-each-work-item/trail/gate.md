@@ -59,3 +59,19 @@ The run at 66eb44fced01 skipped 18 test files whole, so what each reaches stays 
 run: 66eb44fce against 921685c46
 plugin: 0.69.9
 ```
+
+The gate at 8bf14fefa9e4 ran the typecheck and 9 test files for the change since its last run at 66eb44fced01: passed. The 1-minute load was 11.55 when the run started and 11.25 when it ended, on 10 cores.
+The run at 8bf14fefa9e4 skipped no test file whole.
+
+```aicd
+run: 8bf14fefa against 921685c46
+plugin: 0.69.9
+```
+
+The gate at 266caeba87af ran the typecheck and 17 test files for the change since its last run at 8bf14fefa9e4: passed. The 1-minute load was 9.11 when the run started and 13.13 when it ended, on 10 cores.
+The run at 266caeba87af skipped no test file whole.
+
+```aicd
+run: 266caeba8 against 317cb60c3
+plugin: 0.69.9
+```
