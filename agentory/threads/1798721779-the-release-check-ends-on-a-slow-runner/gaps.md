@@ -38,7 +38,8 @@ closure: recorded in `trail/rounds/round-6.md`: each case that lost an assertion
 unverified: 5
 item: The broad gate over phase 3's tree with the base merged in: the whole suite, the repository-wide lint and the typecheck
 answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
-state: open
+state: closed
+closure: ran `agentic gate` at `c4c8e4444a4715f76513a14af12bb63756c96255`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
