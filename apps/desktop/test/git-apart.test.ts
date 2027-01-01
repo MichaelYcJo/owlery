@@ -77,7 +77,7 @@ describe("a program of a linked worktree, at a git that is to start none", () =>
     ["GIT_ASKPASS", { env: { GIT_ASKPASS: PROGRAM }, args: ASKS }],
     ["SSH_ASKPASS", { env: { SSH_ASKPASS: PROGRAM }, args: ASKS }],
     ["gpg.program", { config: ["gpg.program", PROGRAM], args: signs() }],
-    ["gpg.program, as one that need not stand,", { config: ["gpg.program", `:(optional)${PROGRAM}`], args: signs() }],
+    ["gpg.program, as one that need not stand,", { config: ["gpg.program", ":(optional)../a link/prog"], args: signs() }],
     ["gpg.x509.program", { config: ["gpg.x509.program", PROGRAM], args: signs("-c", "gpg.format=x509") }],
     ["gpg.ssh.program", { config: ["gpg.ssh.program", PROGRAM], args: signs("-c", "gpg.format=ssh", "-c", "user.signingKey=key::ssh-ed25519 AAAA") }],
     ["gpg.ssh.defaultKeyCommand", { config: ["gpg.ssh.defaultKeyCommand", PROGRAM], args: signs("-c", "gpg.format=ssh") }],
