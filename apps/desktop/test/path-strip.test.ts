@@ -619,6 +619,43 @@ describe("the path of a work item under its approval line, in the built app", ()
     }
   });
 
+  it("holds the place of the approval line that the person points at or has the keyboard on, in a scrolled column, where the answer has that line count its phases", async () => {
+    const crafter = `document.querySelector('#view-detail .approval [data-keyboard="stages ${String(SHORT.id)} crafter"]')`;
+    const note = `${crafter}?.querySelector(".note").textContent`;
+    const stands = `[${crafter}.getBoundingClientRect().top, document.getElementById("view-scroll").scrollTop]`;
+    try {
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 760, deviceScaleFactor: 0, mobile: false });
+      for (const by of ["the pointer", "the keyboard"]) {
+        // No strip keeps a refusal, so the next opening asks for the path again and the place counts commits until then.
+        await leaveView();
+        await moveShort();
+        await keep("path");
+        await openView(SHORT);
+        await answerKept("readPath");
+        await refuse("path", "The records did not read.");
+        await app.until(`document.querySelector("${STRIP} .path-instead") !== null && ${note} !== "1 phase"`, "the refusal, with no phase counted");
+        await openView(SHORT);
+        await answerKept("readPath");
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+        await value(`document.getElementById("view-scroll").scrollTop = 20`);
+        await value(FRAMES_PAST);
+        if (by === "the keyboard") await value(`${crafter}.focus({ preventScroll: true })`);
+        else await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await value<{ x: number; y: number }>(`(({ x, y }) => ({ x: x + 8, y: y + 8 }))(${crafter}.getBoundingClientRect())`)) });
+        await value(FRAMES_PAST);
+        const before = await value<[number, number]>(stands);
+        expect([before[1], before[0] < (await value<number>(`document.getElementById("view-scroll").getBoundingClientRect().bottom`))], by).toEqual([20, true]);
+        await hand("path");
+        await app.until(`${note} === "1 phase"`, "the phases counted");
+        await value(FRAMES_PAST);
+        expect(await value(stands), by).toEqual(before);
+      }
+      // A view left open asks for its path as the branch moves next.
+      await leaveView();
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+  });
+
   it("leaves the column where it stood as one work item after the other is opened, in a view and in a list's preview, with the pointer lying in it by chance too", async () => {
     const PREVIEW = "#inbox-preview .preview-body";
     /** Opens a work item with no act of the pointer or of the wheel. */

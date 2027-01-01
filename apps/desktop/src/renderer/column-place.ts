@@ -20,12 +20,15 @@ export function columnOpened(): void {
 function stays(scroller: HTMLElement, part: HTMLElement, opening: boolean): { element: Element; pointer: boolean } | null {
   // A box that holds the part changes with it, so it tells no place. The part's own elements are made anew, and the part stands for them.
   const placed = (element: Element | null | undefined): Element | null => (element == null || element.contains(part) ? null : part.contains(element) ? part : element);
+  // What stands above the part in its section can be made anew with it too, as the approval line is where an answer has it count phases (./path-strip, `drawApproval`). The section stays and tells the place of all that stands there.
+  const section = part.parentElement;
+  const told = (element: Element): Element => (section !== null && element !== part && section.contains(element) ? section : element);
   const pointed = points ? placed([...scroller.querySelectorAll(":hover")].at(-1)) : null;
-  if (pointed !== null) return { element: pointed, pointer: true };
+  if (pointed !== null) return { element: told(pointed), pointer: true };
   const box = scroller.getBoundingClientRect();
   const on = scroller.contains(document.activeElement) ? placed(document.activeElement) : null;
-  if (on !== null && on.getBoundingClientRect().bottom > box.top && on.getBoundingClientRect().top < box.bottom) return { element: on, pointer: false };
-  const next = part.parentElement?.nextElementSibling ?? null;
+  if (on !== null && on.getBoundingClientRect().bottom > box.top && on.getBoundingClientRect().top < box.bottom) return { element: told(on), pointer: false };
+  const next = section?.nextElementSibling ?? null;
   return opening || scroller.scrollTop === 0 || next === null || next.getBoundingClientRect().top >= box.bottom ? null : { element: next, pointer: false };
 }
 

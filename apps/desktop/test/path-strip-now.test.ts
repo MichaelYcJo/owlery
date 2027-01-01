@@ -161,7 +161,7 @@ describe("what happens now at the end of a work item's path, in the built app", 
     const before = roles.prompts.length;
     await openView(ASKED);
     // The record of a question the work is parked with names no step it was asked at, so it stands in the group without an order.
-    expect(await endsIn([`waiting Needs you ${ASKS}`])).toEqual(["stack Order unknown 1 step", `waiting Needs you ${ASKS}`]);
+    expect(await endsIn([`waiting Needs you ${ASKS}`])).toEqual(["stack Order unknown 1 step, 1 question open", `waiting Needs you ${ASKS}`]);
     expect(await elsewhere({ type: "answerQuestions", requestId: 1, workItemId: ASKED.id, answers: [{ questionId, answer: "Korean" }] })).toMatchObject({ type: "done" });
     await askedOf(before + 1);
     expect(await endsIn(["working Reviewing"])).toEqual(["stack Order unknown 1 step", "working Reviewing"]);
