@@ -31,7 +31,7 @@ unverified: 4
 item: The suite, but for the files `trail/phases/phase-7.md` names
 answerer: the broad run: the orchestrator
 state: closed
-closure: ran `agentic gate` at `c5c3252ce8837b6e3006f85d7f4d695c2e186746`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `c5c3252ce8837b6e3006f85d7f4d695c2e186746`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
 ```
 
 ```aicd
