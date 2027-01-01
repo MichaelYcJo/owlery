@@ -2,7 +2,7 @@
 // #918): GitHub runs no check of a pull request again when its base moves, so
 // a head that lacks a commit of the base was tested against a base that is no
 // more. The read is one `gh api` of the comparison of the head with the base,
-// through the person's `gh` in a work item's worktree. `baseTipOf` decides
+// through the person's `gh` for a work item's worktree. `baseTipOf` decides
 // from the answer alone; `readBaseTip` makes the call, never throws, and
 // stores nothing.
 import type { GhRead } from "./check-output";
