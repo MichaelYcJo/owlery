@@ -49,6 +49,12 @@ it("holds the settle open again where records are left while the pull request st
 });
 ```
 
+```aicd
+verdict: fixed da0fe1c29
+answer: The close now says what is left: `ReleaseClose.unsettled` is `holds` where the close waits for the settle and `stands` where it goes on without one (`d2ea18e93`), and the lane reads it. Two values and not the sketch's one, because the person's own merge waits for no settle, so there the sentence under the steps stays the pull request's and Settle reads "not finished". The states of `daemon-release-close.ts` in which a pull request stands each keep the mark: Owlery's merge (`holds`), the person's merge in a repository Owlery settles and in one it does not, a pull request the person closed, and the head it merged at where no read came between. Where git cannot say it, the last read stands. Fifteen breaks were red and none survived: four of `view/board.ts`, two of `releases.ts` and nine of `daemon-release-close.ts`. The sentence of `trail/phases/phase-6.md` *The release's steps*, that the settle ended once the close holds a pull request, is false of HEAD, where the mark decides too. Cases that drive another program: `apps/desktop/test/daemon-release-close.test.ts` "says that something is left to settle once records come": each push of records and each change of the stand-in `gh` stands on the daemon's read of the state before, shown reached by the `now` wait above it, and each assertion on the close its own `now` waits for; `apps/desktop/test/daemon-release-close.test.ts` "says that something was left to settle at the head": its one read stands on the recorded merge, shown reached by `w.release`; `apps/desktop/test/daemon-release-settle.test.ts` "starts the settle of a closing release's tip": the read of the close without the mark, shown reached by `run.release`; none in `apps/desktop/test/view-board.test.ts`, `apps/desktop/test/releases.test.ts`: units in the case's own process
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `apps/desktop/src/shared/protocol-release.ts`, `apps/desktop/src/daemon/releases.ts`, `apps/desktop/src/renderer/view/board.ts`
+```
+
 ### 2. Two documents disagree on when Owlery asks GitHub for a milestone's issues
 
 ```aicd
@@ -73,6 +79,11 @@ docs/architecture.md:603, after the release's press, and the same in docs/archit
 as the board opens, to list the milestones of each repository the sidebar shows, and as it opens, at a pick and at "Read again", to read the issues of the milestone picked
 ```
 
+```aicd
+verdict: fixed da0fe1c29
+answer: `docs/product.md` and its twin now say that in between the issues change by themselves only where Owlery opened the milestone's release and it is still open, and `docs/architecture.md` and its twin name the board among the times `gh` is called (`d2ea18e93`). The changelog says both too (`f32d97a3f`). The evidence's command, run again after the last fix commit, prints nothing (exit 1)
+```
+
 ### 3. A release Owlery did not open has no steps on its lane, and nobody has decided that
 
 ```aicd
@@ -88,6 +99,12 @@ Why it matters: #1004's *Done when* has the release's own steps, the settle, the
 Ask the owner Q2 before the inspection, with the picture of the look beside it.
 - On "Say so": quote the answer with its date in the row of `frame/questions.md`, and set the *Decision* cell of the row in *Cases left out* by it. The code stays.
 - On "Look them up": the lookup is new work, with calls of GitHub at each pick and a rule that ties a milestone to a tag and a pull request. It is an issue and a phase of its own, and #1004 stays open for it.
+```
+
+```aicd
+verdict: fixed f32d97a3f
+answer: By the orchestrator's ruling the code stays at Q2's default: the owner was asked Q2 on 2027-01-02 with what the look showed, and since phases 7 and 8 keep #1004 open, the answer is owed before that issue closes and not before this part merges. The row of 2027-01-02 in `frame/plan.md` *Judgments of the run*, judged against #1004's *Done when*, says so. No code changed
+location: `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/plan.md`
 ```
 
 ### 4. The steps of an archived work item lead nowhere, and the documents say they open
@@ -114,6 +131,12 @@ changelog.md:13: Press a step to open it in the work item's view, or a pull requ
 On no, a press on such a step opens the record's text. The daemon reads it already for an archived work item (`daemon-reads.ts#readRecordFile`), and the window has no place for it yet, which is work for phase 7.
 ```
 
+```aicd
+verdict: fixed f32d97a3f
+answer: By the orchestrator's ruling it gets built, in phase 7: row 7 of `frame/plan.md` *Phases* takes a press on a step of an archived work item, which opens the text of that step's record, with S26's sentence as the promise, and a row of *Judgments of the run* says why. S26 says which half comes with phase 7. Until then `docs/product.md`, its twin (`da0fe1c29`) and the changelog say that an archived work item has no view, so only its pull request opens, and `gaps.md` names the limit
+location: `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/plan.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/design.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/gaps.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/changelog.md`, `docs/product.md`, `docs/product.ko.md`
+```
+
 ### 5. A press on "Board" while the board is in front moves the page
 
 ```aicd
@@ -136,6 +159,11 @@ export function showBoard(left: number | undefined): void {
 
 ```ts
 // test/board.test.ts: scroll the board, press "Board", and expect the same height; then leave for the inbox, come back, and expect it again.
+```
+
+```aicd
+verdict: fixed da0fe1c29
+answer: A board that is in front stays at its own height at a press on its item, and one come back to goes to the height it was left at. Both breaks were red, the return taken out among them, which no case saw before. Cases that drive another program: `apps/desktop/test/board.test.ts` "stays at its height where its item": the heights read stand on two frames after the press and on the lanes drawn anew, shown reached by `FRAMES_PAST` and `openLanes`
 ```
 
 ### 6. The refusal of a milestone the person turned away from stays in the status line
@@ -167,6 +195,11 @@ if (requestId !== readingAsked) return void readingsLeft.delete(requestId);
 if (readingsLeft.delete(requestId)) return true;
 ```
 
+```aicd
+verdict: fixed da0fe1c29
+answer: The board keeps the requests it waits for no more, and a refusal of one is said nowhere. It holds for a milestone turned away from, for a board opened again while a read is under way, and for a milestone let go because its repository was removed, since all three go through `leaveReading`. The break was red, with the 502 in the status line. Cases that drive another program: `apps/desktop/test/board.test.ts` "says nowhere that the issues": the refusal stands on both answers held back, shown reached by `keptBack(2)`, and the read of the status line on the lanes of the milestone picked last, by the `until`
+```
+
 ### 7. Once a milestone is picked, a list of milestones that failed is said nowhere, and a hidden repository leaves the menu blank
 
 ```aicd
@@ -193,6 +226,11 @@ return repositories.filter(({ id, hidden }) => !hidden || id === picked?.repoId)
 
 Where the repository was removed, the pick has nothing left to stand on, so `redrawBoard` sets `picked` to null.
 
+```aicd
+verdict: fixed da0fe1c29
+answer: What a list lacks is said whether or not a milestone is picked, after the sentence on the milestone. A picked milestone whose repository was hidden keeps its entry, alone under that repository. One whose repository was removed from Owlery is let go, and the board says what it says with none picked. Five breaks were red: the sentence while one is picked, a sentence of a hidden repository, the hidden entry, a hidden repository's other milestones, and the letting go. `docs/design.md` and its twin say all of it, and that the sentences are of the repositories the sidebar shows (`fd1670513`). Cases that drive another program: `apps/desktop/test/board.test.ts` "says why a repository's milestones could not be read while": its reads stand on the refusal in the page and on its going, shown reached by the two `until`; `apps/desktop/test/board.test.ts` "keeps the milestone picked while its repository is hidden": its reads stand on the ask for the added repository and on no lane left, shown reached by the two `until`; none in `apps/desktop/test/view-board.test.ts`: units in the case's own process
+```
+
 ### 8. Lines of issues go from an open board as its release begins to close
 
 ```aicd
@@ -208,6 +246,11 @@ Why it matters: the board draws the newer of its own read and the one the lists 
 // board.ts, in `draw` and in `askPaths`: the board keeps the newest read it has drawn. A pick clears it, as today.
 const read = picked === null ? null : newestReading(reading, picked, held.releases);
 reading = read;
+```
+
+```aicd
+verdict: fixed da0fe1c29
+answer: The board keeps the newest reading it came by, its own or the lists', so the issues stand as the release turns from open to closing and to closed. An own answer read before the one the lists brought no longer replaces it. The first break was red at once. The second, taking every own answer, survived the first run, since the case gave the older answer while the lists still carried the newer. The case now gives it after the release closed (`824d45081`) and was red on that break. Cases that drive another program: `apps/desktop/test/board.test.ts` "keeps the issues it read with the lists": each read stands on the release's lane in the state handed over, shown reached by the `until`, and the last on the older answer handed in by the case, after `FRAMES_PAST`
 ```
 
 ### 9. The arrow keys do nothing on a lane that holds no button, and keep the lane from scrolling
@@ -229,6 +272,11 @@ event.preventDefault();
 to.focus();
 ```
 
+```aicd
+verdict: fixed da0fe1c29
+answer: An arrow is the board's only where a control follows, and otherwise scrolls the lane or the board. So a lane with no button is read to its first step, and Down moves the keyboard on from it. The break was red. Cases that drive another program: `apps/desktop/test/board.test.ts` "scrolls a lane that holds no button": the read of the keyboard's place stands on the key sent by the case, and the press of Down on the scrolled lane, shown reached by the `until`
+```
+
 ### 10. The count leaves out a work item whose lane asks for the person
 
 ```aicd
@@ -246,6 +294,11 @@ return [counted(works.length, "work item", "work items"), ...each.filter(({ coun
 ```
 
 `docs/design.md:503` then gives the count as "3 work items, 1 needs you, 1 inspection lapsed".
+
+```aicd
+verdict: fixed da0fe1c29
+answer: The count goes by the lane's mark: the two states with the mark of a wait for the person are counted, each in the inbox's words, "5 work items, 1 needs you, 1 inspection lapsed". The break, `waiting` alone, was red. A release's or a pull request's mark is no work item's and is not counted. Cases that drive another program: none in `apps/desktop/test/view-board.test.ts`: units in the case's own process
+```
 
 ### 11. Three ways the board follows the lists and the daemon's end are held by no case
 
@@ -268,6 +321,12 @@ it("asks again for a path that was refused once what held its work item has ende
 it("lists the milestones of a repository added while the board is open (H7)", …);
 // test/daemon-work-path.test.ts, with a daemon that runs
 it("starts no board's read that still waits once the daemon closes (S34)", …);
+```
+
+```aicd
+verdict: fixed 5d2224e04
+answer: Each of the three has its case (the first two in `da0fe1c29`), red on its break: a refused path asked again once what held its work item changed, the milestones of an added repository asked for, and no read begun once the daemon closes. The third guard, `isClosed`, was no second hold: the daemon's close ends every window's socket in the same run of code that marks it closed, and the turn passes over an ended socket. So it is gone with its case, and the new case drives the daemon itself, red with the socket's check taken out (3 reads begun, not 2). `phase-6.md` still quotes a break of the removed line. Cases that drive another program: `apps/desktop/test/board.test.ts` "asks again for a path that was refused": each refusal and each count stands on the ask held back, shown reached by `keptBack(1)`, and the second change of the lists on the refusal in the lane, by the `until`; `apps/desktop/test/daemon-work-path.test.ts` "begins no board's read": the close stands on two reads at their git, shown reached by the `until`, and the last count on half a second after the close ended; none in `apps/desktop/test/daemon-board.test.ts`: units in the case's own process, one case removed
+location: `apps/desktop/src/daemon/daemon-board.ts`, `apps/desktop/src/daemon/daemon-wiring-work-items.ts`, `apps/desktop/test/daemon-board.test.ts`, `apps/desktop/test/daemon-work-path.test.ts`, `apps/desktop/test/board.test.ts`
 ```
 
 ## Confirmations
