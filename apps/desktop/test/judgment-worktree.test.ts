@@ -226,20 +226,26 @@ describe("the worktree the orchestrator judges for a repository in", () => {
   it("is not taken for an earlier daemon's where its judgment begins while the daemon's start still reads what was left (S24)", async () => {
     const { repo, root, base, remove } = temporaryRepository();
     cleanups.push(remove);
-    // A wait that measures time on purpose: the first listing, the start's, holds until a new worktree stands or 1.5 s passed, so it lists one made beside it.
+    // The first listing, the start's, holds until the case lets it go, so the judgment begins inside the look.
     const path = process.env.PATH ?? "";
     const place = join(root, basename(repo));
     mkdirSync(join(base, "bin"));
     standIn(
       join(base, "bin", "git"),
-      [`if [ "$1 $2" = "worktree list" ] && mkdir '${join(base, "listed")}' 2>/dev/null; then`, "n=0", `while [ -e "$0" ] && [ $n -lt 30 ] && ! ls '${place}'/.owlery-judgment-*/README.md >/dev/null 2>&1; do sleep 0.05; n=$((n + 1)); done`, "fi", `PATH='${path}' exec git "$@"`].join("\n"),
+      [`if [ "$1 $2" = "worktree list" ] && mkdir '${join(base, "listed")}' 2>/dev/null; then`, `while [ -e "$0" ] && [ ! -e '${join(base, "go")}' ]; do sleep 0.05; done`, "fi", `PATH='${path}' exec git "$@"`].join("\n"),
     );
     process.env.PATH = `${join(base, "bin")}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     const over = new Promise<void>(() => undefined);
     const subject = new JudgmentWorktrees({ repositories: () => [{ folder: repo }], worktreesRoot: root, roleSessions: { beginForRepository: (_id, prompt) => ({ info: { prompt }, over, run: undefined }) as unknown as HeadlessSession } });
     subject.start();
-    const session = await subject.begin({ id: 1, folder: repo }, judged());
+    await until(() => (existsSync(join(base, "listed")) ? true : undefined), "the start's look");
+    const beginning = subject.begin({ id: 1, folder: repo }, judged());
+    // A making that waited for nothing has made the folder of the repository's worktrees by the next turn.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(existsSync(place)).toBe(false);
+    writeFileSync(join(base, "go"), "");
+    const session = await beginning;
     const folder = session?.info.prompt ?? "";
     // The start's look has ended, with each removal it makes.
     await (subject as unknown as { looked: Map<string, Promise<void>> }).looked.get(repo);
