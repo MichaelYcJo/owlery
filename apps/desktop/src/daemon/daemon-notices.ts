@@ -192,10 +192,9 @@ export class NoticesSubject {
     }
   }
 
-  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back, the merges left to the person and the stops of releases already told. A field with nothing to say is absent. The window's lists show each hold, and each ring, so none is untold after it, and what the daemon finds once that window left is told, though its first whole read has not ended. */
+  /** What the `ready` of a window that connects carries: the gathered notices, which that window raises and nobody else then tells, and the ends of ways back, the merges left to the person and the stops of releases already told. A field with nothing to say is absent. The window's lists show each hold, so none is untold after it, a ring nobody was told of stands among the gathered notices, and what the daemon finds once that window left is told, though its first whole read has not ended. */
   forWindow(): Pick<Extract<ServerMessage, { type: "ready" }>, "notices" | "wayBacksTold" | "mergesLeftTold" | "releaseStopsTold"> {
     this.untold.clear();
-    this.ringsUntold.clear();
     this.begun = true;
     const notices = this.taken();
     return {

@@ -8,7 +8,7 @@
 // hold. Which work items stand on a ring is `prerequisite-rings.test.ts`'s,
 // how a notice is gathered with no window is `daemon-notices.test.ts`'s, and a
 // frame the chain commits is `daemon-prerequisites.test.ts`'s.
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -100,6 +100,9 @@ describe("work items that wait for each other, beside a running daemon (#1004)",
     expect([await rings(found), told(found)]).toEqual([RING, [TOLD]]);
     const later = await restarted();
     expect([await rings(later), told(later)]).toEqual([RING, []]);
+    // A worktree's folder a person removed by hand ends nothing: its plan stands on its branch.
+    const folderless = await restarted(() => rmSync(filter.worktree, { recursive: true }));
+    expect([await rings(folderless), told(folderless)]).toEqual([RING, []]);
     const over = await restarted(() => framed(sort, SORT, "none"));
     expect([await rings(over), told(over)]).toEqual([NO_RING, []]);
     const anew = await restarted(() => framed(sort, SORT, `#${String(FILTER)}`));
