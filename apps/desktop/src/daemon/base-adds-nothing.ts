@@ -24,9 +24,7 @@ import { joinedWithAnd } from "./daemon-text";
 import type { GitHubCli } from "./github";
 import { fetchTip, releaseGit } from "./release-close-github";
 import type { Lacked } from "./release-merge";
-
-/** The environment under which git reads every commit as it was made, with no replacement ref and no grafts file of the clone. */
-const AS_MADE = { GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null" };
+import { AS_MADE } from "./worktree-git";
 
 /** How many of the files the default branch changed the sentence names. */
 const FILES_NAMED = 3;

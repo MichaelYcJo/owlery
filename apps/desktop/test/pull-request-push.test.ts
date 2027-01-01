@@ -17,7 +17,7 @@ import type { IgnoredSaid } from "../src/daemon/ignored-reads";
 import { hookShown, pushFrom, pushHooks } from "../src/daemon/pull-request-push";
 import { sendHead } from "../src/daemon/pull-request-send";
 import type { Held } from "../src/daemon/repositories";
-import { unreadWork } from "../src/daemon/unread-work";
+import { type RemoteAsks, unreadWork } from "../src/daemon/unread-work";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import { commitInspection } from "./chain-roles";
 import { bareRemote, ghStandIn } from "./chain-run";
@@ -83,7 +83,8 @@ function item(place: Place | null, ends = ":") {
   const gh = ghStandIn(cleanups, made.base);
   const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: worktree, limitMs: 20_000 };
   const told: [string, string | null][] = [];
-  const send = async (said = READ, unread = () => unreadWork({ worktree, directory: join(worktree, DIRECTORY), head: head(worktree), baseBranch: "main", baseCommit }, said)): Promise<string> => {
+  const unreadOf = (said: IgnoredSaid, asks: RemoteAsks) => unreadWork({ worktree, directory: join(worktree, DIRECTORY), head: head(worktree), baseBranch: "main", baseCommit }, said, asks);
+  const send = async (said = READ, unread = (asks: RemoteAsks) => unreadOf(said, asks)): Promise<string> => {
     try {
       await sendHead({ cli, worktree, branch: BRANCH, head: head(worktree), from: baseCommit, follows: null, beforeCreate: () => Promise.resolve(), begins: () => null, hooks: { unread, pushed: (commit, says) => void told.push([commit, says]) }, baseBranch: "main", baseCommit, earlier: { createdAt: 0, beside: [] }, title: "The work", testRunner: { is: "local" }, bodyFile: join(made.base, "body.md"), body: () => Promise.resolve({ under: "hotfix", prefix: "hotfix/" }) });
       return "sent";
@@ -100,7 +101,7 @@ function item(place: Place | null, ends = ":") {
   const noted = (folder: string, copy: string, script: string): string[] => [realpathSync(folder), copy, script, `origin ${remote}`, `${head(worktree)} ${head(worktree)} refs/heads/${BRANCH} ${"0".repeat(40)}`];
   const there = (): string => git(remote, "for-each-ref", "--format=%(objectname)", `refs/heads/${BRANCH}`).trim();
   const created = (): number => gh.calls().filter((call) => call[1] === "create").length;
-  return { ...made, remote, worktree, cli, send, ran, told, noted, there, created, hooks, uploaded: () => readFileSync(join(remote, "uploaded"), "utf8") };
+  return { ...made, remote, worktree, cli, unreadOf, send, ran, told, noted, there, created, hooks, uploaded: () => readFileSync(join(remote, "uploaded"), "utf8") };
 }
 
 describe("the push of a pull request's branch", () => {
@@ -288,6 +289,18 @@ describe("the push of a pull request's branch", () => {
     expect(on.told[0]?.[1]).toContain("Owlery could not tell what of the worktree a review read: git did not answer.");
   });
 
+  it("says why a file that a merge of the base brought counts as unread where the remote does not say what the base holds, as the push's own git asks it", async () => {
+    const on = item("git's folder");
+    write(on.repo, "b.txt", "another work item's\n");
+    commitAll(on.repo, "feat: another work item");
+    git(on.repo, "push", "--quiet", "--no-verify", "origin", "main");
+    git(on.worktree, "-c", "core.hooksPath=/dev/null", "merge", "--quiet", "--no-edit", "main");
+    const gone = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(on.base, "gone")}.insteadOf`, GIT_CONFIG_VALUE_0: on.remote };
+    expect(await on.send(READ, (asks) => on.unreadOf(READ, { ...asks, env: { ...asks.env, ...gone } }))).toBe("sent");
+    expect(on.ran()).toEqual(on.noted(on.repo, "as committed", "the script of main"));
+    expect(on.told[0]?.[1]).toContain("These changed after the inspection read the branch: `b.txt`. Owlery could not read the base branch `main` on `origin`, so a file that a merge of it brought counts here too: git ls-remote origin exited with code 128");
+  });
+
   it("starts in the repository's git folder where no main checkout stands (S4)", async () => {
     const on = item("git's folder");
     // The repository's git directory stands alone, under a name that tells of no checkout beside it.
@@ -311,7 +324,7 @@ describe("what a push asks of the daemon", () => {
     const asked: unknown[] = [];
     const kept: unknown[] = [];
     const hooks = pushHooks({ store: { workItem: () => ({ item: held }) as Held, hookRan: (...told) => void kept.push(told) }, ignored: { said: (of, stages) => (asked.push([of, stages]), Promise.resolve(CHANGED)) } }, held, join(on.worktree, DIRECTORY), head(on.worktree));
-    expect(await hooks.unread()).toEqual({ paths: [], since: "the inspection", ignored: ignoredSays(CHANGED, on.worktree) });
+    expect(await hooks.unread(on.cli)).toEqual({ paths: [], since: "the inspection", baseUnread: "", ignored: ignoredSays(CHANGED, on.worktree) });
     expect(asked).toEqual([[{ id: 1, createdAt: 0, worktree: on.worktree }, ["The fix pass of round 1"]]]);
     hooks.pushed("a", "says");
     hooks.pushed("b", null);

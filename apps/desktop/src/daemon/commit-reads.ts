@@ -106,10 +106,11 @@ export async function heldCommit(worktree: string, id: string, holder: string): 
  * (`chain/standing.ts#baseOf`, `chain-command-here.ts#baseHere`), and how far back on the branch's own line
  * its newest commit of a kind is searched for (`chain/standing.ts#standingOf`).
  * What a branch changed is read from `branchedAt` or `sinceFork`, since what
- * only another shared commit holds would read as the branch's own here.
+ * only another shared commit holds would read as the branch's own here. `env`
+ * is what git's environment holds beside the daemon's.
  */
-export async function sharedCommit(worktree: string, one: string, other: string): Promise<string | null> {
-  const asked = await gitIn(worktree, ["merge-base", one, other]);
+export async function sharedCommit(worktree: string, one: string, other: string, env: Record<string, string> = {}): Promise<string | null> {
+  const asked = await gitIn(worktree, ["merge-base", one, other], env);
   return asked.failed ? null : (asked.printed[0] ?? null);
 }
 

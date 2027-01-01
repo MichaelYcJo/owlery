@@ -5,15 +5,18 @@
 // session hides it, and what the daemon's reads of the files git ignores came
 // to. Each case reads a linked worktree of a temporary repository. What an
 // act does by the answer is `pull-request-push.test.ts`'s.
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSays } from "../src/daemon/gate-where";
+import { fetchCommit } from "../src/daemon/github";
 import type { IgnoredSaid } from "../src/daemon/ignored-reads";
-import { allRead, unreadWork } from "../src/daemon/unread-work";
+import { type RemoteAsks, allRead, unreadWork } from "../src/daemon/unread-work";
 import { commitInspection, commitVerdict, roundRecord } from "./chain-roles";
+import { bareRemote } from "./chain-run";
 import { commitAll, DIRECTORY, HEADING, head, NAME, write } from "./chain-work-item";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { adds, initializes, library, SUB } from "./submodule-worktrees";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -23,6 +26,8 @@ afterEach(() => {
 
 const BRANCH = "feat/item";
 const NOTHING: IgnoredSaid = { folders: [], unread: [], read: true };
+/** What the cases' remote, a folder of the disk, is asked with. */
+const ASKS: RemoteAsks = { env: process.env as Record<string, string>, limitMs: 60_000 };
 
 /** The linked worktree of a repository on a branch whose work changed `a.txt`, before any review where `reviewed` is false and cleared by an inspection otherwise, and what no review read of it. `main` tracks `a.txt`, `b.txt` and `.gitignore`, which ignores `local/`. */
 function item({ reviewed = true, before = () => undefined }: { reviewed?: boolean; before?: (repo: string) => void } = {}) {
@@ -37,7 +42,7 @@ function item({ reviewed = true, before = () => undefined }: { reviewed?: boolea
   write(worktree, "a.txt", "the work\n");
   commitAll(worktree, "feat: the work");
   const read = reviewed ? commitInspection(worktree, { workItem: NAME, branch: BRANCH, base: baseCommit }) : null;
-  const unread = (said = NOTHING, directory: string | null = join(worktree, DIRECTORY)) => unreadWork({ worktree, directory, head: head(worktree), baseBranch: "main", baseCommit }, said);
+  const unread = (said = NOTHING, directory: string | null = join(worktree, DIRECTORY)) => unreadWork({ worktree, directory, head: head(worktree), baseBranch: "main", baseCommit }, said, ASKS);
   return { ...made, worktree, baseCommit, read, unread };
 }
 
@@ -49,7 +54,7 @@ describe("what no review read of a worktree", () => {
     commitAll(on.worktree, "chore: record that the person took step 1");
     write(on.worktree, "a.txt", "the work\n");
     const unread = await on.unread();
-    expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", ignored: "" }, true]);
+    expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", baseUnread: "", ignored: "" }, true]);
   });
 
   it("is each file that changed since, in text order, with the review that read last", async () => {
@@ -62,7 +67,7 @@ describe("what no review read of a worktree", () => {
     git(on.worktree, "commit", "--quiet", "-m", "feat: a later commit");
     write(on.worktree, `${DIRECTORY}/check.sh`, "no record\n");
     const unread = await on.unread();
-    expect([unread, allRead(unread)]).toEqual([{ paths: [`${DIRECTORY}/check.sh`, "a.txt", "b.txt", "committed.txt", "z/new.txt"].sort(), since: "the inspection", ignored: "" }, false]);
+    expect([unread, allRead(unread)]).toEqual([{ paths: [`${DIRECTORY}/check.sh`, "a.txt", "b.txt", "committed.txt", "z/new.txt"].sort(), since: "the inspection", baseUnread: "", ignored: "" }, false]);
     // The worktree's own index stands as it stood.
     expect(git(on.worktree, "diff", "--cached", "--name-only")).toBe("");
   });
@@ -112,10 +117,10 @@ describe("what no review read of a worktree", () => {
   it("is no file that stands as the remote's base branch holds it once a base that moved was merged after the review, and each such file of a base that exists here alone", async () => {
     for (const pushed of [true, false]) {
       const on = item();
-      git(on.repo, "remote", "add", "origin", on.repo);
+      const remote = bareRemote(on.base, on.repo);
       for (const name of ["b.txt", "other.txt"]) write(on.repo, name, "another work item's\n");
       commitAll(on.repo, "feat: another work item");
-      if (pushed) git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
+      if (pushed) git(on.repo, "push", "--quiet", "origin", "main");
       git(on.worktree, "merge", "--quiet", "--no-edit", "main");
       expect((await on.unread()).paths).toEqual(pushed ? [] : ["b.txt", "other.txt"]);
       // What changed after the merge counts, also in a file of the base.
@@ -125,11 +130,60 @@ describe("what no review read of a worktree", () => {
       // The base moved again, and the branch does not hold that.
       write(on.repo, "later.txt", "later\n");
       commitAll(on.repo, "feat: later");
-      if (pushed) git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
+      if (pushed) git(on.repo, "push", "--quiet", "origin", "main");
       write(on.worktree, "later.txt", "later\n");
       git(on.worktree, "add", "later.txt");
       expect((await on.unread()).paths).toContain("later.txt");
+      // And once more, by a commit the clone does not hold. It is fetched, and no ref is written.
+      if (pushed) git(remote, "update-ref", "refs/heads/main", git(remote, "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit-tree", "-p", "main", "-m", "elsewhere", "main^{tree}").trim());
+      const refs = git(on.repo, "for-each-ref");
+      expect(await on.unread()).toMatchObject({ paths: pushed ? ["a.txt", "b.txt", "later.txt"] : ["a.txt", "b.txt", "later.txt", "other.txt"], baseUnread: "" });
+      expect([git(on.repo, "for-each-ref"), existsSync(join(on.repo, ".git/worktrees/item/FETCH_HEAD"))]).toEqual([refs, false]);
     }
+  });
+
+  it("is a file a session changed though it wrote a ref of the clone by which git takes the file for the base's or for the one that was read", async () => {
+    const on = item();
+    bareRemote(on.base, on.repo);
+    git(on.repo, "push", "--quiet", "origin", "main");
+    write(on.worktree, "b.txt", "a session's\n");
+    const planted = commitAll(on.worktree, "feat: a session's");
+    expect(await on.unread()).toMatchObject({ paths: ["b.txt"], baseUnread: "" });
+    git(on.worktree, "update-ref", "refs/remotes/origin/main", planted);
+    expect((await on.unread()).paths).toEqual(["b.txt"]);
+    // A replacement has git take another commit for the one it names: the one the review read, the base's the branch holds, and a later one of the base, whose history then holds the session's commit.
+    const held = head(on.repo);
+    write(on.repo, "later.txt", "later\n");
+    const later = commitAll(on.repo, "feat: later");
+    git(on.repo, "push", "--quiet", "origin", "main");
+    for (const [replaced, ...parent] of [[String(on.read)], [held], [later, "-p", planted]] as [string, ...string[]][]) {
+      git(on.worktree, "replace", replaced, git(on.worktree, "commit-tree", ...parent, "-m", "planted", `${planted}^{tree}`).trim());
+      expect(git(on.worktree, "show", `${replaced}:b.txt`)).toBe("a session's\n");
+      expect((await on.unread()).paths).toEqual(["b.txt"]);
+      git(on.worktree, "replace", "-d", replaced);
+    }
+  });
+
+  it("is each file a merge of the base brought where the remote does not say what its base branch holds, with why, and the remote is asked only where a file differs", async () => {
+    const on = item();
+    git(on.repo, "remote", "add", "origin", join(on.base, "gone.git"));
+    expect(await on.unread()).toMatchObject({ paths: [], baseUnread: "" });
+    write(on.repo, "b.txt", "another work item's\n");
+    commitAll(on.repo, "feat: another work item");
+    git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
+    git(on.worktree, "merge", "--quiet", "--no-edit", "main");
+    const unread = await on.unread();
+    expect(unread.paths).toEqual(["b.txt"]);
+    expect(unread.baseUnread).toMatch(/^Owlery could not read the base branch `main` on `origin`, so a file that a merge of it brought counts here too: git ls-remote origin exited with code 128: .*\.$/u);
+  });
+
+  it("waits for a commit of the remote no longer than the limit, where the remote's git hangs", async () => {
+    const on = repository();
+    bareRemote(on.base, on.repo);
+    const hangs = join(on.base, "upload-pack");
+    standIn(hangs, 'while [ -e "$0" ]; do sleep 0.1; done');
+    git(on.repo, "config", "remote.origin.uploadpack", hangs);
+    await expect(fetchCommit({ cwd: on.repo, env: ASKS.env, limitMs: 1000 }, "origin", "c".repeat(40))).rejects.toThrow("git fetch from origin did not end within 1 seconds and was stopped");
   });
 
   it("is what the daemon says of the files git ignores that changed while a stage ran, and of a stage it did not read", async () => {
@@ -138,15 +192,18 @@ describe("what no review read of a worktree", () => {
     const missed: IgnoredSaid = { folders: [], unread: ["The build of phase 1"], read: false };
     for (const said of [changed, missed]) {
       const unread = await on.unread(said);
-      expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", ignored: ignoredSays(said, on.worktree) }, false]);
+      expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", baseUnread: "", ignored: ignoredSays(said, on.worktree) }, false]);
       expect(unread.ignored).not.toBe("");
     }
   });
 
   it("is everything the branch changed where no review read it", async () => {
     const on = item({ reviewed: false });
-    const all = { paths: ["a.txt"], since: null, ignored: "" };
+    const all = { paths: ["a.txt"], since: null, baseUnread: "", ignored: "" };
     expect([await on.unread(), await on.unread(NOTHING, null)]).toEqual([all, all]);
+    // The local base can be written by a session too, so the branch's start is the one the daemon stores.
+    git(on.worktree, "update-ref", "refs/heads/main", "HEAD");
+    expect(await on.unread()).toEqual(all);
   });
 
   it("is measured from the later of the newest round and the inspection, of those whose commit the branch still holds, whatever the verdict", async () => {
@@ -169,6 +226,6 @@ describe("what no review read of a worktree", () => {
 
   it("cannot be told where no review read the branch and no commit says where it started", async () => {
     const on = item({ reviewed: false });
-    await expect(unreadWork({ worktree: on.worktree, directory: null, head: head(on.worktree), baseBranch: "main", baseCommit: null }, NOTHING)).rejects.toThrow("no round and no inspection read the branch");
+    await expect(unreadWork({ worktree: on.worktree, directory: null, head: head(on.worktree), baseBranch: "main", baseCommit: null }, NOTHING, ASKS)).rejects.toThrow("no round and no inspection read the branch");
   });
 });

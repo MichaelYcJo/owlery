@@ -4,8 +4,9 @@
 // whether it failed with its words and the lines it printed; the bound on
 // what a read of a branch's log or diff, or of the repository's refs, holds;
 // the read of a local branch that the making, the naming and the removal of a
-// branch share, and that of the branch a folder's `HEAD` is on; and git's
-// words as a sentence (`closed`).
+// branch share, and that of the branch a folder's `HEAD` is on; the
+// environment under which git reads objects as they were made (`AS_MADE`); and
+// git's words as a sentence (`closed`).
 import { execGit } from "./bounded-git";
 
 /**
@@ -16,6 +17,9 @@ import { execGit } from "./bounded-git";
  * some thousands of files, and of a repository that holds as many branches.
  */
 export const BRANCH_OUTPUT_BYTES = 256 * 1024 * 1024;
+
+/** The environment under which git reads every commit, tree and file as it was made, with no replacement ref and no grafts file of the clone. A session whose commands write the repository's git folder can write either. */
+export const AS_MADE = { GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null" };
 
 /** Runs git in a folder, and gives what it printed and what it said beside, such as a warning. It throws git's words where git failed, with why as their `cause`. `env` is git's environment, the daemon's own where none is given. */
 export function gitSaying(cwd: string, args: string[], maxBuffer = 1024 * 1024, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string }> {

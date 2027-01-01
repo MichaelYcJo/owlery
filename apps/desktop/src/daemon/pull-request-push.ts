@@ -19,7 +19,7 @@ import { hookStands, runs } from "./hook-stands";
 import { type IgnoredReads, writingStages } from "./ignored-reads";
 import type { Held, RepositoryStore } from "./repositories";
 import { pathSaid } from "./taken-back-copies";
-import { type UnreadWork, allRead, unreadWork } from "./unread-work";
+import { type RemoteAsks, type UnreadWork, allRead, unreadWork } from "./unread-work";
 import { closed } from "./worktree-git";
 
 /** The hook git runs at a push. */
@@ -33,7 +33,7 @@ const HOOK_SAID = 500;
 
 /** What a push for a pull request asks of the daemon right before it starts, what no review read of the worktree, and what it tells it once the commit stands on the remote: that commit, and what `pushFrom` says of the hook, or null. */
 export interface PushHooks {
-  unread: () => Promise<UnreadWork>;
+  unread: (asks: RemoteAsks) => Promise<UnreadWork>;
   pushed: (commit: string, says: string | null) => void;
 }
 
@@ -47,7 +47,7 @@ export interface PushHooksUses {
 export function pushHooks({ store, ignored }: PushHooksUses, item: Held["item"], directory: string | null, head: string): PushHooks {
   const { id, createdAt, worktree, baseBranch, baseCommit } = item;
   return {
-    unread: async () => unreadWork({ worktree, directory, head, baseBranch, baseCommit }, await ignored.said({ id, createdAt, worktree }, writingStages(store.workItem(id)?.item.chain?.stages ?? []))),
+    unread: async (asks) => unreadWork({ worktree, directory, head, baseBranch, baseCommit }, await ignored.said({ id, createdAt, worktree }, writingStages(store.workItem(id)?.item.chain?.stages ?? [])), asks),
     pushed: (commit, says) => store.hookRan(id, says === null ? null : { commit, says }),
   };
 }
@@ -63,18 +63,18 @@ export interface PushPlace extends OwnPlace {
 }
 
 /** What is unread, as sentences. */
-function unreadSays({ paths, since, ignored }: UnreadWork): string {
+function unreadSays({ paths, since, baseUnread, ignored }: UnreadWork): string {
   const rest = paths.length - PATHS_NAMED;
   const named = listedWords([...paths.slice(0, PATHS_NAMED).map(pathSaid), ...(rest > 0 ? [`${String(rest)} more`] : [])]);
   const files = paths.length === 0 ? "" : since === null ? `No round and no inspection read what the branch changed: ${named}.` : `These changed after ${since} read the branch: ${named}.`;
-  return [files, ignored].filter((each) => each !== "").join(" ");
+  return [files, baseUnread, ignored].filter((each) => each !== "").join(" ");
 }
 
 /** Where a push from the worktree `cli.cwd` starts: there, where a review read everything that stands in it, and otherwise at the repository's own place (`git-hooks.ts#OwnPlace`). Where what a review read cannot be told, it counts as unread. */
 export async function pushPlace(cli: GitHubCli, unread: PushHooks["unread"]): Promise<PushPlace> {
   let says: string;
   try {
-    const found = await unread();
+    const found = await unread(cli);
     if (allRead(found)) return { folder: cli.cwd, is: "the folder", shares: null, unread: null };
     says = unreadSays(found);
   } catch (error) {
