@@ -26,8 +26,8 @@ export interface DaemonLookOptions {
 
 /** The two calls of the main process's channels. */
 export interface DaemonLook {
-  /** Takes why a load got no daemon, and gives what its page is told. */
-  failed(error: unknown): DaemonFailure;
+  /** Hears that a page asks for the daemon at its load, and gives what takes why it got none, which gives what that page is told. */
+  load(): (error: unknown) => DaemonFailure;
   /** Answers a page's look: a daemon to reach, whose process exists and may not answer; what is new of what the page was told last; or null. */
   again(): DaemonConnection | DaemonFailure | null;
 }
@@ -40,11 +40,16 @@ export function daemonLook({ runDir, control, reach, exists = processExists }: D
   let refused = false;
   // The process the last sentence named.
   let told: number | undefined;
+  // How many loads asked. A page loaded again leaves its request under way, and a failure of that one says nothing of the page that looks.
+  let loads = 0;
   const pidOf = (error: unknown): number | undefined => (error instanceof DaemonStands ? error.pid : undefined);
   return {
-    failed(error) {
-      [refused, told] = [error instanceof Quitting, pidOf(error)];
-      return { error: error instanceof Error ? error.message : String(error) };
+    load() {
+      const mine = (loads += 1);
+      return (error) => {
+        if (mine === loads) [refused, told] = [error instanceof Quitting, pidOf(error)];
+        return { error: error instanceof Error ? error.message : String(error) };
+      };
     },
     again() {
       // A quit that ends well ends the page with the app. After a restart the page that asked for it loads again.

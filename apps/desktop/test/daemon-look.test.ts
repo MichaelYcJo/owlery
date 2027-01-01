@@ -47,7 +47,7 @@ function folder() {
   });
   const look = daemonLook({ runDir, control, reach: ({ pid }) => reached(pid), exists: (pid) => world.alive.has(pid) });
   /** The load of a page, whose request for the daemon is refused. */
-  const refused = async () => look.failed(await control.daemon().catch((error: unknown) => error));
+  const refused = async () => look.load()(await control.daemon().catch((error: unknown) => error));
   return { world, control, look, refused };
 }
 
@@ -56,7 +56,7 @@ const turn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0
 describe("the look for a daemon after a start that failed", () => {
   it("gives the daemon the run folder names once its process exists, at every look, and starts none (S8)", () => {
     const { world, look } = folder();
-    expect(look.failed(new DaemonStands("no answer", 7))).toEqual({ error: "no answer" });
+    expect(look.load()(new DaemonStands("no answer", 7))).toEqual({ error: "no answer" });
     world.alive.add(7);
     expect([look.again(), look.again()]).toEqual([null, null]);
     world.names(7);
@@ -66,7 +66,7 @@ describe("the look for a daemon after a start that failed", () => {
 
   it("says once that the process its sentence named has ended, and gives a daemon that comes after (S11)", () => {
     const { world, look } = folder();
-    look.failed(new DaemonStands("no answer", 7));
+    look.load()(new DaemonStands("no answer", 7));
     world.alive.add(7);
     // The file still names the ended process, as a kill leaves it.
     world.names(7);
@@ -81,7 +81,7 @@ describe("the look for a daemon after a start that failed", () => {
 
   it("says nothing of an ended process whose place another took, before that one can be reached, and says it once that one has ended too (S11)", () => {
     const { world, look } = folder();
-    look.failed(outlived(6));
+    look.load()(outlived(6));
     world.holds(7);
     world.alive.add(7);
     expect([look.again(), look.again()]).toEqual([null, null]);
@@ -91,7 +91,7 @@ describe("the look for a daemon after a start that failed", () => {
 
   it("says nothing new of a start whose sentence named no process", () => {
     const { world, look } = folder();
-    look.failed(new Error("the copy could not be made"));
+    look.load()(new Error("the copy could not be made"));
     world.holds(7);
     expect(look.again()).toBeNull();
   });
@@ -115,11 +115,23 @@ describe("the look for a daemon after a start that failed", () => {
     expect([world.started, world.quits]).toEqual([0, 0]);
   });
 
+  it("tells a page refused by a complete quit how that quit ended where the request of the page before it fails meanwhile (S10)", async () => {
+    const { world, control, look, refused } = folder();
+    const before = look.load();
+    const quit = control.end("quit");
+    await refused();
+    expect(before(new DaemonStands("no answer", 7))).toEqual({ error: "no answer" });
+    await turn();
+    world.ends[0]?.fail(outlived(7));
+    await quit;
+    expect(look.again()).toEqual({ error: "Owlery's background process did not stop. It is process 7." });
+  });
+
   it("gives a page nothing while an end is under way, and nothing after a complete quit that went well", async () => {
     const { world, control, look, refused } = folder();
     world.names(7);
     world.alive.add(7);
-    look.failed(new DaemonStands("no answer", 7));
+    look.load()(new DaemonStands("no answer", 7));
     const restart = control.end("restart");
     await turn();
     world.alive.delete(7);
@@ -136,7 +148,7 @@ describe("the look for a daemon after a start that failed", () => {
 
   it("does not tell a page of a quit it was not refused by, whose answer went to its own dialog", async () => {
     const { world, control, look } = folder();
-    look.failed(new DaemonStands("no answer", 7));
+    look.load()(new DaemonStands("no answer", 7));
     world.names(7);
     world.alive.add(7);
     const quit = control.end("quit");

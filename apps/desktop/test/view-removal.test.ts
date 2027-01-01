@@ -264,10 +264,13 @@ describe("daemonEnding", () => {
 });
 
 describe("daemonSilent", () => {
-  it.each([["restart", "End It and Restart"], ["quit", "End It and Quit"]] as const)("words the dialog once the daemon did not hear a %s: the process, what can hold it, what a person can do instead, what an end by force loses, what it can leave running and what stays, and its button (S26)", (chosen, button) => {
-    expect(daemonSilent(chosen, 4242)).toEqual({
+  it.each([
+    ["restart", "End It and Restart", true, ", and Owlery starts a new one."],
+    ["quit", "End It and Quit", false, ". Then quit Owlery and open it again to start a new one."],
+  ] as const)("words the dialog once the daemon did not hear a %s: the process, what can hold it, what a person can do instead and who starts a new one then, what an end by force loses, what it can leave running and what stays, and its button (S26)", (chosen, button, connected, after) => {
+    expect(daemonSilent(chosen, 4242, connected)).toEqual({
       head: "Owlery's background process does not answer",
-      says: "Owlery asked its background process, process 4242, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too, and Owlery starts a new one.",
+      says: `Owlery asked its background process, process 4242, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too${after}`,
       loses: "You can also end the process now, by force. That cuts the running sessions, though on a Mac too busy to list its programs an agent can go on working unseen. It also cuts whatever Owlery is in the middle of, such as making a work item, and loses any unsaved edit the process did not take. Every other work item, its folder and its branch stay as they are.",
       button,
     });

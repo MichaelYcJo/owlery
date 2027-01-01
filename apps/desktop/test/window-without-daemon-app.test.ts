@@ -2,7 +2,9 @@
 // What a window does whose load found no daemon (`src/renderer/connect.ts` and
 // `src/main/daemon-look.ts`), in the built app, started in the background: it
 // connects by itself once the daemon it waits for goes on, and says so once
-// that one has ended. The daemon is the app's own, stopped by a signal: at its
+// that one has ended. Where a complete quit did not come, it says so, and the
+// dialog that offers the end by force (`src/renderer/removal.ts`) says who
+// starts a new daemon. The daemon is the app's own, stopped by a signal: at its
 // start by itself (`fixtures/stopped-at-start.cjs`), and later by the case,
 // which lets it go.
 import { execFileSync } from "node:child_process";
@@ -11,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lookAtHold } from "../src/daemon/run-folder-hold";
 import { LOOK_MS } from "../src/renderer/connect";
+import { daemonWaits, silentBehindDialog } from "../src/renderer/view/removal";
 import { BuiltApp } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { CASE_MS, pause, until } from "./waits";
@@ -38,9 +41,28 @@ const NOTES_SENT = `(() => { window.sent = []; const { send } = WebSocket.protot
 const standsStill = (pid: number) => until(() => (execFileSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).startsWith("T") ? true : undefined), "the daemon stopped by the signal");
 const STATUS = `document.getElementById("status")?.textContent`;
 const SAYS_SILENT = `(${STATUS} ?? "").startsWith("Owlery's background process does not answer")`;
+const OPEN = `document.getElementById("daemon-dialog")?.open === true`;
+
+/** Chooses "Quit Owlery Completely…" in the application menu, presses "Quit" in its dialog, and waits until the dialog says that Owlery waits. The page has sent the press to the main process by then. */
+async function quits(app: BuiltApp): Promise<void> {
+  expect(await app.evaluateMain(`(electron.Menu.getApplicationMenu().getMenuItemById("quit-completely").click(), true)`)).toBe(true);
+  await app.until(OPEN, "the dialog before a complete quit");
+  await app.click("#daemon-submit");
+  await app.until(`document.getElementById("daemon-waits").textContent === ${JSON.stringify(daemonWaits(false))}`, "the words of the wait");
+}
+
+/** What the dialog says to a person who rather presses "Cancel", at a complete quit a daemon that stands still does not hear. It is closed with "Cancel". */
+async function offered(app: BuiltApp): Promise<string> {
+  await quits(app);
+  await app.until(`document.getElementById("daemon-submit").textContent === "End It and Quit"`, "the offer of the end by force");
+  const says = await app.evaluate<string>(`document.getElementById("daemon-says").textContent`);
+  await app.click("#daemon-cancel");
+  await app.until(`!(${OPEN})`, "the dialog closed");
+  return says;
+}
 
 describe("a window that found no daemon", () => {
-  it("connects by itself once the daemon goes on, at its start and later, with one hello, and until then keeps the sentence, loads nothing again, starts no program and sends no signal; and it says so once the daemon it waits for has ended (S7, S8, S9, S11)", async () => {
+  it("connects by itself once the daemon goes on, at its start and later, with one hello, and until then keeps the sentence, loads nothing again, starts no program and sends no signal; it is told how a complete quit ended, also where the load before its own fails after it was refused; the offer of an end by force says who starts a new daemon; and it says so once the daemon it waits for has ended (S7, S8, S9, S10, S11)", async () => {
     const preload = join(__dirname, "fixtures", "stopped-at-start.cjs");
     const app = await BuiltApp.start({ NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require "${preload}"`].filter(Boolean).join(" ") }, { inspectMain: true });
     cleanups.push(() => app.stop());
@@ -86,7 +108,14 @@ describe("a window that found no daemon", () => {
 
     process.kill(pid, "SIGSTOP");
     await standsStill(pid);
-    await app.reload(SAYS_SILENT, "the sentence for a daemon that does not answer");
+    // The window is connected still, and would load again at the daemon's end.
+    expect(await offered(app)).toMatch(/, and Owlery starts a new one\.$/u);
+    // The load of the next page waits for its start as the person quits and loads the page once more, and it fails after the newest page was refused.
+    await app.reload(`${STATUS} === ""`, "the page whose start of the daemon waits");
+    await quits(app);
+    await app.reload(`${STATUS} === "Owlery is quitting."`, "the refusal of a page loaded under a complete quit");
+    await app.until(`${STATUS} === ${JSON.stringify(silentBehindDialog("quit", pid))}`, "how the complete quit ended");
+    expect(await offered(app)).toMatch(/\. Then quit Owlery and open it again to start a new one\.$/u);
     // A daemon the load started right before it gave up takes the folder of the ended one, and is ended as it is.
     await until(async () => {
       const holder = lookAtHold(runDir)?.pid;

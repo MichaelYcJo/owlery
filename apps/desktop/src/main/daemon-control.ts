@@ -29,7 +29,7 @@ export interface DaemonControl<Found> {
   end(then: unknown, held?: unknown): Promise<DaemonEndAnswer>;
   /** Whether an end of the daemon that a person asked for is under way, a complete quit whose daemon has stopped and whose app has not quit yet among them. */
   ending(): boolean;
-  /** Why the last complete quit did not quit the app, or nothing where none ended so, or a later one is under way. */
+  /** Why the last complete quit that ended without quitting the app did not, or nothing where none ended so. While a later one is under way it still gives the earlier one's reason, so a reader asks `ending` first. */
   unquit(): Error | undefined;
 }
 

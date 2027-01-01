@@ -317,11 +317,12 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     // Each load of the page asks, the first at the app's start among them, which is where macOS asks the person.
     void clicks.hear();
+    const failed = look.load();
     try {
       return reach(await control.daemon());
     } catch (error) {
       // Answered, not rejected: Electron puts its own words in front of a rejected request's message.
-      return look.failed(error);
+      return failed(error);
     }
   });
   ipcMain.handle(Channel.daemonAgain, (): DaemonConnection | DaemonFailure | null => look.again());
