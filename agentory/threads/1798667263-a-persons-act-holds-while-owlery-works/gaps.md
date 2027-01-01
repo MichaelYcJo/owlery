@@ -29,8 +29,7 @@ closure: ran `agentic gate` at `b89a4ff769bbd1f8c0241dfee4fd65437422f62f`: exit 
 unverified: 4
 item: The whole suite over phase 3's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran the chain command's, those of the route's change and commit, of the turn socket, of a pane's stage and agents, and the logic layer's that read the changed texts, and none of the built app's
 answerer: the broad run: the broad gate of phase 3's pull request, once its rounds end
-state: closed
-closure: ran `agentic gate` at `b01cf55c1863826bb9e88c67b08f12621004eb47`: exit 0, as `trail/gate.md` says
+state: open
 ```
 
 ```aicd
@@ -54,5 +53,5 @@ closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `38fdcab8
 - Phase 3: a change of the route that comes after `body` printed its file is not seen before the session's own `gh pr create`, as the frame's *Cases left out* has it.
 - Phase 3: where the session's call is ended while Owlery commits the change, or Owlery commits it between two turns of the session, no later call names the change. The steps, the destination and `body` still follow the new route, and the session tells the person nothing of the change it did not make.
 - Phase 3: a chain of the daemon's that rested at the end of the old route is not started again after a commit a pane's session asked for. Where that session then goes no further, the person starts the chain in Owlery.
-- Phase 3: a session on the direct route whose person changes it to another while the pane is open is told nothing, since such a pane was opened without the chain command.
+- Phase 3: a session on the direct route whose person changes it to another while the pane is open is told nothing, since such a pane was opened without the chain command, or its session was told to call it no more.
 - Phase 3: an agent that ended without telling Owlery counts as at work until the session's turn ends, and one that stays with the session after its answer, as a teammate of Claude Code's agent teams does, for as long as it stays. The change is held until then. The refusal says what the session does.
