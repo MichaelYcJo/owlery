@@ -241,8 +241,10 @@ export function wordOwedSays(workItem: WorkItem): { text: string; failed: boolea
  * word of the person's (`wordOwedSays`), of the person's change of the
  * work item's route in its view that no commit of its `routing.md` holds
  * yet (`WorkItem.routeOwed`), and whether it is a failure. While the change
- * waits: why, and that Owlery commits it once that has ended. Where its
- * commit failed: the reason, and that Owlery tries again. Null where no
+ * waits: why, and that Owlery commits it once that has ended, or sooner, at
+ * the next step a pane's session asks for
+ * (`daemon-route.ts#RouteSubject.routeCommits`). Where its commit failed: the
+ * reason, and that Owlery tries again. Null where no
  * change waits, and for a daemon of an earlier build, which sends no such
  * field. The inbox's line carries no mark of it.
  */
@@ -251,7 +253,7 @@ export function routeOwedSays(workItem: WorkItem): { text: string; failed: boole
   if (owed === null) return null;
   return owed.waits === "retry"
     ? { text: `Your change of the route was not committed: ${owed.why}. Owlery tries again.`, failed: true }
-    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended.`, failed: false };
+    : { text: `Your change of the route is not in routing.md yet: ${owed.why}. Owlery commits it once that has ended, or sooner, when a session in a pane asks for its next step of the Owl Chain and nothing else holds the commit.`, failed: false };
 }
 
 /**

@@ -104,7 +104,10 @@ export type ChangeTaken<H> = { refused: string } | { held: H; route: RouteChoice
  * destination the routing holds already where a directory stands, with the
  * merge granted in the stored route where the choice is the merge and not
  * granted where it is not, since the merge reads the stored answer alone,
- * and the stored route where no directory stands. A merge into a base the
+ * and the stored route where no directory stands. While an earlier change
+ * waits for its commit, the routing holds a route the person has left
+ * already, so a choice it holds is taken as the later word, as where the
+ * person takes the earlier change back. A merge into a base the
  * repository's settings refuse is no refusal of this function: the subject
  * reads it from git once the change is taken
  * (`daemon-repositories.ts#RepositoriesSubject.mergeBase`).
@@ -140,7 +143,7 @@ export function changeTaken<H extends ChangedHeld>(message: { workItemId: unknow
       return { refused: cannotTakeSays(item.worktree, directory, error) };
     }
     // The merge reads the stored answer alone, so a choice that grants or withdraws it changes something where the routing's rows say the same.
-    if (sameRoute(routeRows(text), routeRows(written)) && (item.route?.destination === "merge") === (route.destination === "merge")) return { refused: already };
+    if (item.routeChange === null && sameRoute(routeRows(text), routeRows(written)) && (item.route?.destination === "merge") === (route.destination === "merge")) return { refused: already };
   } else if (item.route !== null && item.route.route === route.route && item.route.destination === route.destination) {
     return { refused: already };
   }
@@ -305,4 +308,27 @@ export function routeOwed(item: Pick<RoutedItem, "archivedAt" | "routeChange">, 
   if (item.archivedAt !== null || item.routeChange === null) return null;
   const { refused } = item.routeChange;
   return owedWaits("route", runs(), refused === undefined ? undefined : { why: refused });
+}
+
+/** What runs in a work item beside the session of a pane that asks for the commit of a change of the route, as `daemon-work-items.ts#WorkItemsSubject.runsBeside` reads it: `works` and `paneStage` leave that session and the stage its pane told out, and `own` says whether an agent that session started has not ended, which `works` counts too. */
+export type RunsBeside = WhatRuns & { own: boolean };
+
+/**
+ * What holds the commit of a change of the route that a pane's session asked
+ * for (`daemon-route.ts#RouteSubject.routeCommits`), in whole sentences for
+ * that session, each of which says what ends it where that is the session's
+ * to do: why nothing starts in the work item, what runs in it
+ * (`RunsBeside`), what the chain's last stage left in the records, or why
+ * the last try of the commit failed, null where none did. It asks in the
+ * order `word-tries.ts#owedWaits` does.
+ */
+export function heldSays(gone: string | null, runs: RunsBeside, refused: string | null): string {
+  const closed = (says: string): string => `${says.replace(/[.\s]+$/u, "")}.`;
+  if (gone !== null) return `Nothing runs in the work item now: ${closed(gone)}`;
+  if (runs.chain) return "Owlery itself runs a stage of the work item's chain, outside your session.";
+  if (runs.own) return "An agent that your session started has not ended. Wait until it has, and record its answer first where it is a stage's.";
+  if (runs.works) return "Another session of the work item, or an agent it started, is working.";
+  if (runs.paneStage !== null) return runs.paneStage.kind === "gate" ? "The worktree's broad gate is running or waits for its turn." : "Another pane of the work item runs a stage of its chain.";
+  if (runs.recordsLeft === true) return "The last stage of the chain that Owlery runs itself left the work item's records unfinished, and Owlery puts them right first, once the person starts that chain again in Owlery.";
+  return refused === null ? "Owlery could not commit it, and tries again by itself." : `The commit failed: ${closed(refused)}`;
 }

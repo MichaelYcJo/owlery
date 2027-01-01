@@ -14,7 +14,7 @@ import { listed as namesListed } from "../stage-models";
 import type { OrchestratorRoute } from "./judgments";
 import { OPEN_PULL_REQUEST } from "./pull-request";
 
-/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and where the person answered: `in` `pane` in a Claude Code pane, `in` `view` in the work item's view of Owlery's window (`daemon-route.ts#RouteSubject.commitRouteChange`), and no `in` in the "New work item" form. No store holds `view`: the store keeps the view's answer with no `in`, and only the declaration of the directory a change in the view makes says where it was given. */
+/** The person's answer on a work item's route that a routing is written from: the route, which is never the direct one, since that route makes no records, the destination, the day it was answered, `YYYY-MM-DD`, and where the person answered: `in` `pane` in a Claude Code pane, `in` `view` in the work item's view of Owlery's window (`daemon-route.ts#RouteSubject.commitRouteChange`), and no `in` in the "New work item" form. No store holds `view`: the store keeps the view's answer with no `in`, and the declaration of a directory says where it was given, where the change in the view makes that directory or still waits as a pane's `start` does. */
 export interface RouteAnswer {
   route: Exclude<RouteName, "direct">;
   destination: DestinationChoice;
