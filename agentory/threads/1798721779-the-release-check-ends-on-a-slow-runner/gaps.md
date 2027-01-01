@@ -45,7 +45,8 @@ state: open
 unverified: 6
 item: That the cases which now start from a shared world still fail on their own facts, read and not broken: the eleven cases of chain-pull-request-merge that start from clearedWithNoGh, openedToMerge or openedByThePane, and the eleven of daemon-prerequisites that start from handedWork. None lost an assertion but the start that the world's build now makes. A break has to leave the world's own build passing, so it stands in what the daemon does after its start: the watch's merge and its holds, and the turn of the prerequisites' hold
 answerer: before the preflight: the proofer of the phase's round, with -t over the cases one break should fail
-state: open
+state: closed
+closure: recorded in `trail/rounds/round-7.md`: each of the 22 cases failed under a break of its own fact, with the world's build passing
 ```
 
 ## Not done
