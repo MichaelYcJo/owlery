@@ -104,13 +104,26 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     const { worktree } = crafted();
     const reads = () => frameAt(worktree, join(worktree, DIRECTORY), head(worktree));
     write(worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
-    expect(await reads()).toEqual({ framed: false, buildOwed: false });
+    expect(await reads()).toEqual({ framed: false, buildOwed: false, buildAfter: [] });
     write(worktree, `${DIRECTORY}/frame/plan.md`, "# Plan\n\nThe work is one phase.\n");
     commitAll(worktree, "docs: frame the work item");
-    expect(await reads()).toEqual({ framed: true, buildOwed: true });
+    expect(await reads()).toEqual({ framed: true, buildOwed: true, buildAfter: [] });
     write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
     commitAll(worktree, "chore: record review round 1");
-    expect(await reads()).toEqual({ framed: true, buildOwed: false });
+    expect(await reads()).toEqual({ framed: true, buildOwed: false, buildAfter: [] });
+  });
+
+  it("names by `frameAt` the issues the plan's build waits for while the build is owed, and none where the block does not read, every phase closed or a round record stands (#1004)", async () => {
+    const { worktree } = crafted();
+    const planned = async (after: string, status = "", phases = planOf([status])) => {
+      write(worktree, `${DIRECTORY}/frame/plan.md`, `${phases}\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${after}\n\`\`\`\n`);
+      commitAll(worktree, "chore: record the plan");
+      return (await frameAt(worktree, join(worktree, DIRECTORY), head(worktree))).buildAfter;
+    };
+    expect({ named: await planned("#8 #9"), unread: await planned("8"), closed: await planned("#8", "`456b0af7`"), phases: await planned("#8", "", "# Plan\n\nThe work is one phase.\n") }).toEqual({ named: [8, 9], unread: [], closed: [], phases: [8] });
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
+    commitAll(worktree, "chore: record review round 1");
+    expect(await planned("#9")).toEqual([]);
   });
 });
 

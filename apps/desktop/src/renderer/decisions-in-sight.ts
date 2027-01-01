@@ -47,8 +47,8 @@ let dragging = false;
 const firstDrawn = new Map<string, number>();
 /** The decisions a view was brought to as it opened. Each is brought into sight once, so a view opened again stands where the person left it. */
 const brought = new Set<string>();
-/** Where the person last stood in the column of each work item's view, by the work item's id. The page keeps one place for the column, whichever work item it draws. */
-const places = new Map<number, number>();
+/** Where the person last stood in the column of each work item's view, by the work item's id, and the name of the first unread heavy decision where that stood whole in sight there. The page keeps one place for the column, whichever work item it draws. */
+const places = new Map<number, { top: number; whole: string | null }>();
 
 function kept(): ShownRead[] {
   try {
@@ -156,7 +156,20 @@ export function viewDrawn(workItem: WorkItem): void {
   watch();
 }
 
-/** Takes the opening of a view, once it is drawn: brings its first unread heavy decision into sight, once for each decision, and gives the column the place the person left it at where it was brought there before. It moves no keyboard. */
+/** Whether the words of a decision stand whole in the column. */
+function standsWhole(element: HTMLElement): boolean {
+  const [box, words] = [scroller.getBoundingClientRect(), wordsOf(element)];
+  return words !== null && words.top >= box.top && words.bottom <= box.bottom;
+}
+
+/** Notes where the person stands in the view's column. The engine tells of a scroll a frame after it, by when the person can have left the view, so a scroll of the window's own is noted as it is made. */
+function keepPlace(): void {
+  if (held.viewing === undefined || held.viewing !== drawn?.id) return;
+  const [first] = waiting();
+  places.set(held.viewing, { top: scroller.scrollTop, whole: first !== undefined && standsWhole(first.element) ? nameOf(first.read) : null });
+}
+
+/** Takes the opening of a view, once it is drawn: brings its first unread heavy decision into sight, once for each decision, and gives the column the place the person left it at where it was brought there before, with the decision in sight still where it stood whole there. It moves no keyboard. */
 export function viewOpened(): void {
   acted = performance.now();
   // What stood in sight before the view was left goes on no longer.
@@ -164,26 +177,28 @@ export function viewOpened(): void {
   const [first] = waiting();
   if (first === undefined) return;
   if (brought.has(nameOf(first.read))) {
-    scroller.scrollTop = places.get(first.read.workItemId) ?? scroller.scrollTop;
+    const place = places.get(first.read.workItemId);
+    scroller.scrollTop = place?.top ?? scroller.scrollTop;
+    // What stands over the decision can have grown while the view was away. One the person scrolled out of sight stays out.
+    if (place?.whole === nameOf(first.read) && !standsWhole(first.element)) first.element.scrollIntoView({ block: "nearest" });
     return;
   }
   brought.add(nameOf(first.read));
   first.element.scrollIntoView({ block: "nearest" });
-  places.set(first.read.workItemId, scroller.scrollTop);
+  keepPlace();
 }
 
 /** Makes a change of `part`, the strip of the path in the view, that comes on its own, and keeps the place of what the person reads (./column-place). At the column's top nothing holds a place, so the change could push the first unread heavy decision out: it stays in sight where its words stood whole in the column. Where that would move what the pointer rests on, the next opening of the view brings it into sight instead. */
 export function keepInSight(part: HTMLElement, opening: boolean, change: () => void): void {
   const [first] = waiting();
-  const whole = (): boolean => {
-    const [box, words] = [scroller.getBoundingClientRect(), first === undefined ? null : wordsOf(first.element)];
-    return words !== null && words.top >= box.top && words.bottom <= box.bottom;
-  };
+  const whole = (): boolean => first !== undefined && standsWhole(first.element);
   const stood = whole();
   const pointed = keepColumn(scroller, part, opening, change);
-  if (first === undefined || !stood || whole()) return;
-  if (pointed) brought.delete(nameOf(first.read));
-  else first.element.scrollIntoView({ block: "nearest" });
+  if (first !== undefined && stood && !whole()) {
+    if (pointed) brought.delete(nameOf(first.read));
+    else first.element.scrollIntoView({ block: "nearest" });
+  }
+  keepPlace();
 }
 
 /** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. It is not told where a daemon of an earlier build would take the look as a read of a heavy decision nobody saw (./view/sight, `withholdsLook`). */
@@ -200,9 +215,7 @@ export function initDecisionsInSight(): void {
     dragging = false;
     if (inFront()) acted = performance.now();
   };
-  scroller.addEventListener("scroll", () => {
-    if (held.viewing !== undefined && held.viewing === drawn?.id) places.set(held.viewing, scroller.scrollTop);
-  });
+  scroller.addEventListener("scroll", keepPlace);
   window.addEventListener("pointerup", () => {
     dragging = false;
     act();

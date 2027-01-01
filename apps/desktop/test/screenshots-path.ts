@@ -25,18 +25,21 @@ const nodes = (count: number): string => `document.querySelectorAll("${STRIP} > 
 const listsSay = (rounds: "4 rounds" | "Not started"): string => `document.querySelector('${place("proofer")} .note')?.textContent === "${rounds}"`;
 
 /** The worktree of the work item, the head the scene gave its branch, and the head with the records. */
-let made: { worktree: string; before: string; after: string } | undefined;
+let made: { worktree: string; records: string; before: string; after: string } | undefined;
 
-async function withRecords(): Promise<void> {
+/** Puts the records of the long work on the work item's branch, and answers its worktree, the directory of the records and both heads. */
+export async function withRecords(): Promise<NonNullable<typeof made>> {
   if (made === undefined) {
     const item = (await listed()).workItems.find(({ title }) => title === AT_REVIEW);
     if (!item?.baseCommit) throw new Error(`the daemon lists no work item ${AT_REVIEW} with its base commit`);
     const head = (): string => git(item.worktree, "rev-parse", "HEAD").trim();
     const before = head();
-    longPath(pathScene(item.worktree, { workItem: "1795396372-sort-the-history-by-date", branch: branchOf(item), base: item.baseCommit }), "Sort by the day it began or ended?", "The day it ended");
-    made = { worktree: item.worktree, before, after: head() };
+    const workItem = "1795396372-sort-the-history-by-date";
+    longPath(pathScene(item.worktree, { workItem, branch: branchOf(item), base: item.baseCommit }), "Sort by the day it began or ended?", "The day it ended");
+    made = { worktree: item.worktree, records: `agentory/threads/${workItem}`, before, after: head() };
   }
   git(made.worktree, "reset", "--quiet", "--hard", made.after);
+  return made;
 }
 
 /** The way to the front of each of these views, and back. */

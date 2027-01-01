@@ -21,7 +21,7 @@ import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { FAILED_IN_WORKTREE, ignoredSays, ranWhere } from "../src/daemon/gate-where";
 import { gateText } from "../src/daemon/inspection-records";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
-import { type CrafterWork, askBlock, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
+import { type CrafterWork, WHOLE_TO_BRANCH, askBlock, clean, fixes, givenInspection, roles, runSection } from "./chain-roles";
 import { GATE_GIVEN, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -33,8 +33,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` once its rounds settled, whose broad gate runs the command a case gives (`chain-run.ts#GATE_GIVEN`). */
-const givenSettled = world(() => stageWorld("settled", ["Cleared work"], { gate: GATE_GIVEN }));
+/** The work item `Cleared work` once its rounds settled, whose broad gate runs the command a case gives (`chain-run.ts#GATE_GIVEN`), on the whole chain up to the branch, so a chain of it rests at the inspection the check's pass frees. */
+const givenSettled = world(() => stageWorld("settled", ["Cleared work"], { gate: GATE_GIVEN, route: WHOLE_TO_BRANCH }));
 
 /** The failing case the stand-in check prints, and the notes it leaves. */
 const CASE = "test/greet.test.ts > greets with a full stop";
@@ -112,7 +112,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     const { c, a, failedOn } = on;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
-    expect(kinds(chain)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(chain)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
     expect(chain.stages[0]).toMatchObject({ kind: "gate", round: 1, state: "failed", failure: `the command exited with code 3${FAILED_IN_WORKTREE}`, gate: { command: GATE_GIVEN, check: BROAD_GATE, exitCode: 3, output: true } });
     expect(chain.stages[1]).toMatchObject({ kind: "fix-pass", round: 1, state: "finished", gate: null });
 
@@ -184,7 +184,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     writeFileSync(join(out, "passes"), "");
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "finished"], ["inspection", "finished"]]);
     const passedAt = git(a.worktree, "log", "-1", "--format=%H", "--", FAILURE).trim();
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toBe(gateText(null, NAME, { head: passedAt, base: a.baseCommit ?? "" }, rejectedNoteSays({ number: 1 }), null, null, NONE_CHANGED));
     expect(inspected).toHaveLength(1);
@@ -227,7 +227,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     later.messages.length = 0;
     expect(await later.startChain(a.id)).toBe("done");
     const rested = await later.chain(a.id, "rested");
-    expect(kinds(rested).slice(3)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(rested).slice(3)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
     expect(subjects(a.worktree).filter((subject) => subject.startsWith("chore: record failure"))).toEqual(["chore: record failure 1 of a check"]);
     expect(crafted).toHaveLength(3);
     expect(crafted[2]).toBe(crafted[0]);
@@ -245,7 +245,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     const c = await client(await on.start(), cleanups);
     await c.message("ready");
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "failed"], ["gate", "finished"], ["inspection", "finished"]]);
     expect(git(a.worktree, "show", `HEAD:${FAILURE}`)).toBe(failureRecordText({ workItem: NAME, number: 1, check: BROAD_GATE, head: on.failedOn, exit: 3 }));
   });
 
@@ -253,7 +253,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     const asks = askBlock({ asks: "Does the greeting end with a full stop?", grounds: "The failing case reads one.", options: [["yes", "the fix stands"], ["no", "the case is wrong"]], default: "yes" });
     const { c, a } = await settled({ crafter: onFailure((cwd) => `${asks}\n${fixesTheCase(cwd)}`) });
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["ruling", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["ruling", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
   });
 
   it("hands the failure to the pass after one more run, at each start, where the daemon cannot write what the run left to its run folder, and holds no copy of it while the chain stands stopped (S1, S7 of #147)", async () => {
@@ -273,7 +273,7 @@ describe("a check that fails alone in the daemon's chain", () => {
     // The stopped chain held nothing of the run, so the start again runs the check once more before the pass.
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested")).slice(3)).toEqual([["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
     expect(subjects(a.worktree).filter((subject) => subject.startsWith("chore: record failure"))).toEqual(["chore: record failure 1 of a check"]);
     expect(crafted).toHaveLength(2);
     for (const prompt of crafted) {
@@ -291,6 +291,6 @@ describe("a check that fails alone in the daemon's chain", () => {
     expect([kinds(stopped), head(a.worktree)]).toEqual([[["gate", "failed"]], failedOn]);
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["gate", "failed"], ["fix-pass", "finished"], ["round", "finished"], ["gate", "finished"], ["inspection", "finished"]]);
   });
 });
