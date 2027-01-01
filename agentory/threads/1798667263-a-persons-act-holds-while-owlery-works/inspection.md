@@ -1,6 +1,6 @@
 # Inspection: 1798667263-a-persons-act-holds-while-owlery-works
 
-The tables are the inspection of phase 4 alone, issue #2218. The runs were taken at 09aadd1895eaceea1371d29d59322b11f1355deb, before the broad gate's record of this phase stood, which this inspection has not read. The first two blocks are phase 1's, issue #2194, the next three phase 2's, issue #2198, the next two phase 3's, issue #2200, and those after them phase 4's. `<clone>` is a clone of the inspector's own at that commit. `<run>` is `node scripts/test-in-electron.mjs` in `<clone>/apps/desktop`, and `<mutate>` is `agentic mutate` in `<clone>`, with the cases named as its `--tests` and `--bail 1`. `<base>` is 839d43a95de129e5abc407540b9368bf7bfe1b7b.
+The tables are the inspection of phase 4 alone, issue #2218. The breaks were run at 09aadd1895eaceea1371d29d59322b11f1355deb, and the probes at 05ee54f41f42f6e2f190d8f8c396226e766bb206, the commit of the gate's last run. Between the two no file under `apps` changed, and the audited commit follows with `trail/gate.md` and `gaps.md` alone. The first two blocks are phase 1's, issue #2194, the next three phase 2's, issue #2198, the next two phase 3's, issue #2200, and those after them phase 4's. `<clone>` is a clone of the inspector's own at the row's commit. `<run>` is `node scripts/test-in-electron.mjs` in `<clone>/apps/desktop`, and `<mutate>` is `agentic mutate` in `<clone>`, with the cases named as its `--tests` and `--bail 1`. `<base>` is 839d43a95de129e5abc407540b9368bf7bfe1b7b.
 
 ## Claims re-run
 
@@ -14,23 +14,22 @@ The tables are the inspection of phase 4 alone, issue #2218. The runs were taken
 | A delete goes on over Owlery's own push only where the loss without it is what the person read | `trail/phases/phase-4.md` and `trail/rounds/round-22.md` | `<mutate>` of `worktree-loss.ts`: the set-aside loss taken always, and never, over `daemon-open-taken-away.test.ts` with `-t S25` | Holds: two red |
 | A removal's answer names the branch that was pushed | `trail/phases/phase-4.md` | `<mutate>` of `daemon-repositories.ts`: no branch named, over `daemon-open-taken-away.test.ts` with `-t S25` | Holds: red |
 | The notes of the writes refuse an act during a merge or an opening, let one go on during a push, and hold a write while an act stands | `trail/phases/phase-4.md` | `<mutate>` of `work-item-writes.ts`, four breaks, over `work-item-writes.test.ts` in the project `logic` | Holds: four red |
-| An act pressed while a merge is under way is refused, and an unrefused one stops the merge | `changelog.md:13` | `<run>` of a probe kept outside the repository: the watch's merge ended with the pull request open, as in a merge queue, and with the read after it failed, and then the removal, the delete, the archive and the archive with its folder each pressed | Does not hold where GitHub has the merge in hand or Owlery could not read its end: each of the eight acts was answered as done, with nothing said of the pull request |
-| Each other sentence phase 4 wrote or rewrote says what the code does | `docs/architecture.md` and `docs/architecture.ko.md`, lines 690, 693, 714 and 717; `changelog.md:1`, `:13` to `:17`; the comments and the messages of `apps/desktop/src`; the comments and the titles of the changed test files | Each read against the code it names | Holds, but for the sentence of line 717 that the verdict names |
+| An act is not refused over a merge that GitHub holds or whose end Owlery could not read, and GitHub can still merge | `changelog.md:13`; `docs/architecture.md:717` and `docs/architecture.ko.md:717`; the last row of `gaps.md` *Not done* | `<run>` of a probe kept outside the repository: the watch's merge ended with the pull request open, as in a merge queue, and with the read after it failed, and then the removal, the delete, the archive and the archive with its folder each pressed | Holds: each of the eight acts was answered as done, with nothing said of the pull request, which the sentences now say |
+| An act is not refused over an opening whose call ended with no answer | `changelog.md:16`; `docs/architecture.md:717` and `docs/architecture.ko.md:717`; `trail/rounds/round-26.md` *Probes* | `<run>` of a probe kept outside the repository: the stage's `gh pr create` held past a limit of 4 seconds, and then the same four acts each pressed | Holds: each was answered as done, the archive that removes the folder among them, which round 26 did not run |
+| A restore lets Owlery merge again | `changelog.md:13` | `<run>` of a probe kept outside the repository: an archive and its restore at the last read before the watch's merge | Holds: the watch merged |
+| Each other sentence phase 4 wrote or rewrote says what the code does | `docs/architecture.md` and `docs/architecture.ko.md`, lines 690, 693, 714 and 717; `changelog.md:1`, `:13` to `:16`; the comments and the messages of `apps/desktop/src`; the comments and the titles of the changed test files | Each read against the code it names, and the ones the repair wrote read again | Holds |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
 | After a person pressed the removal of a repository, Owlery starts no merge of a work item of it, also while the removal waits for sessions to end | `daemon-repositories.ts`, which notes the removal at the press; `work-item-writes.ts#WorkItemWrites.begins`; `merge-ask.ts#askMerge`, which asks it in the step that starts `gh pr merge` | Holds, for the watch's merge and for a press of Merge |
-| A removal pressed while such a merge is under way is refused with a sentence that says why, or its answer says what became of the pull request | `work-item-writes.ts#WorkItemWrites.asked`, which the removal, the delete and the archive ask before they end or delete anything | Holds from the start of Owlery's call to the store of what it read, which is the note the issue asks for. Where GitHub holds the merge after that call, the act is carried out and nothing names the pull request |
+| A removal pressed while such a merge is under way is refused with a sentence that says why, or its answer says what became of the pull request | `work-item-writes.ts#WorkItemWrites.asked`, which the removal, the delete and the archive ask before they end or delete anything | Holds from the start of Owlery's call to the store of what it read, which is the note the issue asks for. Where GitHub holds the merge after that call, no act is refused for it, which `changelog.md` says and issue #2261 takes |
 | A case of the daemon holds each, red without the change | `daemon-merge-taken-away.test.ts` S23 and S24, and `daemon-merge-taken-away-pane.test.ts` S23 for a removal that waits for a session | Holds |
 
 ## Notes
 
-| Record | What HEAD or the issue gives |
-|---|---|
-| `changelog.md:13`, "from the moment you press, unless your act is refused" | An archive that the person took back by a restore keeps Owlery from no merge afterwards: the probe archived and restored at the merge's last read, and the watch merged. Nobody who restored the work item would act wrongly on the sentence |
-| `changelog.md:17`, "the answer to that press says why nothing opened" | The daemon answers so, and the window shows that answer only beside a work item that stands in its lists (`open-pull-request.ts#takeOpenRefused`), so a person whose delete went through mostly does not see it |
+No note.
 
 ```aicd
 target: c8012e134a6c26182b4b08b41af8704e0b59c054 against d609daf30cdc376f3cd22cfff0a48ba0ac04e94b
@@ -71,4 +70,9 @@ Verdict: cleared
 ```aicd
 target: 09aadd1895eaceea1371d29d59322b11f1355deb against 839d43a95de129e5abc407540b9368bf7bfe1b7b
 Verdict: withheld reason: the change does what the issue asks, and two sentences say more than HEAD does, on one path: GitHub has the merge in hand once Owlery's own call has ended. Where a merge queue took the merge, or where Owlery could not read whether GitHub merged (`merge-end.ts#TOOK_SAYS`, `#UNKNOWN_SAYS`), the note of the write is over, so a removal, a delete and an archive are carried out with nothing said, and GitHub can merge afterwards. (1) `changelog.md:13` says that Owlery refuses the act where a merge is under way right then, so a person whose act was not refused takes the merge for stopped and leaves the pull request open. It is to add: "If GitHub already holds the merge, as in a merge queue, or Owlery could not read whether it merged, your act is carried out, and GitHub can still merge the pull request: close it there to stop that." (2) `docs/architecture.md:717` says that such an act is refused while a merge is under way, and `docs/architecture.ko.md:717` says it too. Both are to add: "A merge that GitHub holds after Owlery's call ended, as in a merge queue, or whose end Owlery could not read, refuses no act, and GitHub can still merge the pull request." The code may stand
+```
+
+```aicd
+target: dc42a33b59fa4eb1251accf824e03f2d09cc6d27 against 839d43a95de129e5abc407540b9368bf7bfe1b7b
+Verdict: cleared
 ```
