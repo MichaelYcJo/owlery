@@ -297,9 +297,9 @@ describe("the board of a milestone, in the built app", () => {
     return by < 2 ? 0 : by;
   };
   const LONG_STEPS = `document.querySelector('${LONG_LANE} .lane-steps')`;
-  const atEnd = `${LONG_STEPS}.scrollLeft > 1 && ${LONG_STEPS}.scrollLeft >= ${LONG_STEPS}.scrollWidth - ${LONG_STEPS}.clientWidth - 1`;
+  /** Whether the lane holds more steps than it shows and shows the last, read from where its steps stand. */
+  const atEnd = `((lane, steps) => steps.left < lane.left - 1 && steps.right <= lane.right + 1)(${LONG_STEPS}.getBoundingClientRect(), ${LONG_STEPS}.firstElementChild.getBoundingClientRect())`;
   const narrow = async (run: () => Promise<void>, height = 800): Promise<void> => {
-    const wide = await value<number>("innerWidth");
     await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1230, height, deviceScaleFactor: 0, mobile: false });
     try {
       await openLanes();
@@ -307,9 +307,6 @@ describe("the board of a milestone, in the built app", () => {
       await run();
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
-      // A window that is narrow again before the page drew it wide tells the board of no change of its size.
-      await app.until(`innerWidth === ${String(wide)}`, "the window at its own size again");
-      await value(FRAMES_PAST);
     }
   };
   it("turns to another milestone at a pick, and says of a milestone Owlery opened no release for that it has none of its steps to show (S28)", async () => {
@@ -350,12 +347,6 @@ describe("the board of a milestone, in the built app", () => {
   it("keeps the step under the pointer, the one with the keyboard and the place a lane was scrolled back to where they stood as a step comes in, and shows a lane's end otherwise", async () => {
     await narrow(async () => {
       expect(await value(atEnd)).toBe(true);
-      // A window dragged wider and back has the page move the scroll, and tells of it once the window is narrow again.
-      await value(`(() => { const box = document.getElementById("board-scroll"); box.style.width = "1400px"; void ${LONG_STEPS}.scrollLeft; box.style.width = "800px"; })()`);
-      await value(FRAMES_PAST);
-      expect(await value(atEnd), "wider and back").toBe(true);
-      await value(`document.getElementById("board-scroll").style.width = ""`);
-      await value(FRAMES_PAST);
       await nextReview();
       expect(await value(atEnd), "nobody in the lane").toBe(true);
 
@@ -376,12 +367,36 @@ describe("the board of a milestone, in the built app", () => {
       await value(`document.activeElement.blur()`);
       await app.until(atEnd, "the lane's end once the keyboard left");
 
-      await value(`${LONG_STEPS}.scrollLeft = 30`);
+      await value(`(${LONG_STEPS}.scrollBy(-9999, 0), ${LONG_STEPS}.scrollBy(30, 0))`);
       await value(FRAMES_PAST);
       const first = step(LONG_LANE, LONG_FORM[1]!);
       const back = await leftOf(first);
       await nextReview();
       expect([await moved(first, back), await value(atEnd)], "scrolled back").toEqual([0, false]);
+
+      await value(`${LONG_STEPS}.scrollBy(9999, 0)`);
+      await value(FRAMES_PAST);
+      await nextReview();
+      expect(await value(atEnd), "scrolled to the end again").toBe(true);
+    });
+  });
+
+  it("shows a lane's end at every width, from the moment the width changes and after the page told of it, however the two meet", async () => {
+    await narrow(async () => {
+      expect(await value(atEnd)).toBe(true);
+      const ends = (...widths: string[]): Promise<boolean[]> => value(`(() => { const box = document.getElementById("board-scroll"); return ${JSON.stringify(widths)}.map((width) => { box.style.width = width; return ${atEnd}; }); })()`);
+      // Wider and back to the same width before the page draws: the page tells of a scroll at most, and of no new size.
+      const there = await ends("1120px", "");
+      await value(FRAMES_PAST);
+      expect([await value(atEnd), there], "wider and back in one frame").toEqual([true, [true, true]]);
+      // Each width is read in the task that sets it too, before the page tells of any scroll or any new size.
+      for (const widths of [["800px"], ["900px", "850px"], [""]]) {
+        const each = await ends(...widths);
+        await value(FRAMES_PAST);
+        expect([await value(atEnd), each], widths.join(", then ") || "the window's width").toEqual([true, widths.map(() => true)]);
+      }
+      await nextReview();
+      expect(await value(atEnd), "a step later").toBe(true);
     });
   });
 
@@ -563,8 +578,8 @@ describe("the board of a milestone, in the built app", () => {
     try {
       await value(`document.getElementById("board-scroll").style.width = "420px"`);
       await value(FRAMES_PAST);
-      const end = await value<number>(`(() => { ${steps}.scrollLeft = 9999; return ${steps}.scrollLeft; })()`);
-      expect(end).toBeGreaterThan(40);
+      const end = await value<number>(`(() => { ${steps}.scrollBy(9999, 0); return ${steps}.scrollLeft; })()`);
+      expect(await value<number>(`${steps}.scrollWidth - ${steps}.clientWidth`)).toBeGreaterThan(40);
       // The steps of such a lane are a stop of Tab themselves, after the lane above.
       await value(`document.querySelector('${lane("issue 15")} button').focus()`);
       await app.key(":focus", KEYS.Tab);

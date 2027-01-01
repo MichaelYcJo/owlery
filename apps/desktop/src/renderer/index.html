@@ -905,11 +905,11 @@
       /* How many work items wait for a lane's work stands at its end, and where that work stopped it has the mark's colour of a wait for the person, on its words. */
       .lane :is(.lane-waited, .lane-orders) { flex: none; padding-right: var(--space-2); white-space: nowrap; color: var(--ink-muted); user-select: text; }
       .lane .lane-waited.stopped { font-weight: 500; color: var(--state-waiting); }
-      /* A lane's steps stand in one line that scrolls sideways, with a thin line at the end where more of them stand. */
-      .lane-steps { box-sizing: border-box; overflow-x: auto; overflow-y: hidden; border: solid transparent; border-width: 0 1px; scrollbar-width: none; font-size: var(--size-second); }
+      /* A lane's steps stand in one line that scrolls sideways, with a thin line at the end where more of them stand. The box counts its scroll from its right edge, so a lane at its end is at its end at any width (./board-scroll.ts). */
+      .lane-steps { direction: rtl; box-sizing: border-box; overflow-x: auto; overflow-y: hidden; border: solid transparent; border-width: 0 1px; scrollbar-width: none; font-size: var(--size-second); }
       .lane-steps.more-before { border-left-color: var(--ink-faint); }
       .lane-steps.more-after { border-right-color: var(--ink-faint); }
-      .lane-inside { display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: max-content; }
+      .lane-inside { direction: ltr; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: max-content; margin-right: auto; }
       .lane .path-nodes { flex: none; flex-wrap: nowrap; }
       .lane .path-node { flex: none; max-width: none; }
       .lane .path-says { display: block; max-width: 280px; text-overflow: ellipsis; white-space: nowrap; }
