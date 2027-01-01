@@ -183,7 +183,8 @@ const ENDS_WORD = /[\s;|&()<>]/u;
  * Each part of a command that can be a path, for a command that starts in
  * `main`. A part opens where a word or a part of one does (`PARTS`), and where
  * a path opens after an option's letters, as in `-I../lib`. It ends where the
- * part does and where the word does, since a path in quotes can hold a space.
+ * part does and, as a second one, where the word does, since a path in quotes
+ * can hold a space.
  * The person's home is read as a shell reads it. A part with another variable
  * or a command in it ends at the last folder before that, and one that opens
  * with either is none.
@@ -224,12 +225,13 @@ const fullFrom = (folder: string, path: string): string => (isAbsolute(path) ? p
 
 /** The parts of a command that come to a linked worktree (`ProgramPlace.led`), by their first letter. Of two that open there, the longer, whose path holds a space, is taken only where something stands at its place, since it can be a path with the words after it. */
 function ledParts(letters: readonly Letter[], { main, led }: ProgramPlace, home: string | undefined): Map<number, PathPart & Led> {
-  const parts = led === undefined ? [] : pathParts(letters, main, home).flatMap((part): (PathPart & Led)[] => {
-    const is = led.get(part.path);
-    return is === undefined ? [] : [{ ...part, ...is }];
-  });
-  // A later one of a letter stands in the place of an earlier.
-  return new Map(parts.sort((a, b) => Number(a.stands) - Number(b.stands) || (a.stands ? a.to - b.to : b.to - a.to)).map((part) => [part.from, part]));
+  const found = new Map<number, PathPart & Led>();
+  // Of the two parts that open at a letter, `pathParts` gives the shorter first.
+  for (const part of led === undefined ? [] : pathParts(letters, main, home)) {
+    const is = led?.get(part.path);
+    if (is !== undefined && (is.stands || !found.has(part.from))) found.set(part.from, { ...part, ...is });
+  }
+  return found;
 }
 
 /** Whether a command names a file of a linked worktree (`ProgramPlace.led`) that the main checkout does not hold. */
