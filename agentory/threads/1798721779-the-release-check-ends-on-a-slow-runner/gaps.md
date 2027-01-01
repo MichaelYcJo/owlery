@@ -15,7 +15,7 @@ unverified: 2
 item: The broad gate over phase 2's tree, and in it chain-build-cut, chain-merge-cut and chain-workflow, which did not change and were not run after chain-run.ts did, and the other files that build a world with no route
 answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
 state: closed
-closure: ran `agentic gate` at `1fa82e85425d6d77f1edca5ae68856a29d035f39`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `1fa82e85425d6d77f1edca5ae68856a29d035f39`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
 ```
 
 ```aicd
