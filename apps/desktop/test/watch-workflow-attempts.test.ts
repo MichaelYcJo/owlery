@@ -94,6 +94,13 @@ describe("a pull request whose workflow GitHub ran again (H6 of #724)", () => {
     expect(s.stored()?.attempts).toEqual([{ head: s.at, workflow: "check", count: 4 }]);
   });
 
+  it("is stored and sent with GitHub's count where the check failed again on its last run", async () => {
+    const s = await followed(unit("FAILURE"), 3);
+    const counted = [{ head: s.at, workflow: "check", count: 3 }];
+    expect([s.stored()?.checks, s.stored()?.attempts]).toEqual(["failed", counted]);
+    await s.c.until(() => (JSON.stringify(s.c.workItem(1)?.pullRequest?.attempts) === JSON.stringify(counted) ? true : undefined));
+  });
+
   it.each([
     ["gives the runs", true],
     ["fails", false],
