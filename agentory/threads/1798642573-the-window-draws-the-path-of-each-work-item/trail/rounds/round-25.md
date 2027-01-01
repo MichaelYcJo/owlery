@@ -1,4 +1,4 @@
-# Review round 23: 1798642573-the-window-draws-the-path-of-each-work-item
+# Review round 25: 1798642573-the-window-draws-the-path-of-each-work-item
 
 ```aicd
 target: 38adf018f47f6fdcfce27c2a25c3d18c587a969d against 5699eac5a
@@ -330,6 +330,11 @@ location: `apps/desktop/src/daemon/daemon-board.ts`, `apps/desktop/src/daemon/da
 ```
 
 ## Confirmations
+
+```aicd
+confirms: round-24#1
+```
+This line stands here because the record was round 23 of this branch until the base brought round 24, and round 26 read the close: its *Confirmations* say what holds.
 
 What matched: the board does what #1005's last item asks, one lane for each work item of the milestone picked, in the order of the issues, drawn again as the lists change. `test/board.test.ts` holds it through the built window, and the orchestrator's look saw it on a real milestone. Of #1004, the arrows between lanes, the counts of waiting work and the rings are phases 7 and 8, so this phase does not finish it.
 
