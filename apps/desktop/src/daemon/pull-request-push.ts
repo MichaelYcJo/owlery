@@ -167,8 +167,8 @@ async function startsApart(place: PushPlace, cli: GitHubCli, remote: string): Pr
 /**
  * Pushes the commit to the branch `as` of the remote from the place, and gives
  * what the work item says of the push: that the hook ran outside the worktree
- * and checked the files there, or that none ran where the worktree alone holds
- * one, each with what was unread. It is null where the push started in the
+ * and checked the files there, or that none ran where one runs in the worktree,
+ * each with what was unread. It is null where the push started in the
  * worktree and where no hook stands in either. It throws as
  * `github.ts#pushCommit` does, and a sentence of its own where the hook refused
  * the push (`refusedSays`) and where the push could not start apart from the

@@ -55,12 +55,13 @@
 // through a link or by `..`, is not known here, but at one git: the push for a
 // pull request, which starts in the main checkout while something of the
 // worktree is unread (`git-hooks.ts#apartFrom`). There each part of a command
-// is looked up on the disk first (`pathsNamed`), and each that comes to a
-// linked worktree of the repository, in whatever spelling, is the main
+// is looked up on the disk first (`pathsNamed`), and each that stands whole in
+// the command and comes to a linked worktree of the repository is the main
 // checkout's (`ProgramPlace.led`). So is one in a `hook.<name>.command`, which
-// runs there. A path that a command puts together as it runs, such as one in a
-// variable other than `HOME`, is not known there either, and neither is what a
-// program of the main checkout starts itself.
+// runs there. A way into a worktree that a command puts together as it runs, as
+// by a `cd`, a pattern, a backslash inside quotes or a variable, a plain `$HOME`
+// aside, is not known there either, and neither is what a program of the main
+// checkout starts itself.
 //
 // The settings stand over each file of the configuration through git's
 // environment, as the hooks' do. `git-hooks.ts` reads the configuration once

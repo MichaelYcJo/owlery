@@ -493,8 +493,8 @@ export const ownPlace = (folder: string, env: NodeJS.ProcessEnv = process.env, b
 /**
  * The environment of a git that starts at a repository's own place and is to
  * start no file of a linked worktree of that repository. Each program the
- * configuration or the environment names by a path that comes to one, in
- * whatever spelling, is the main checkout's (`git-programs.ts`, at its head).
+ * configuration or the environment names by a path that comes to one is the
+ * main checkout's, as `git-programs.ts` reads a path (at its head).
  * A hook the configuration names so is turned off where the main checkout
  * does not hold its file. The hooks of the hooks folder are the caller's
  * (`pull-request-push.ts#apart`). It throws a `ConfigurationLed` where a

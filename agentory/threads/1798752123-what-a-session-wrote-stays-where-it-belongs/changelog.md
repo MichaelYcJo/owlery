@@ -13,7 +13,7 @@ Issue #2086, first part. A repository can have git run a program at each push, i
 - **Owlery asks your login shell, reads the version of `claude` and signs accounts in from your home folder.** The folder you started the app in no longer plays a part.
 - **The sizes in the archive dialog come from the system's `du`.** One that stands earlier on your `PATH` is not used.
 - **When Owlery pushes a branch for a pull request, your push hook runs nothing that no review read.** If something in the worktree is unread, the hook of your main checkout runs there, once, and still uploads what it uploads, such as large files. If a review read everything, the hook runs in the worktree and checks the branch's files, as before. The same holds when Owlery pushes the steps and decisions you marked.
-- **The work item says when its branch's files were not checked.** The view's pull request section then says that the hook ran in your main checkout, or that none ran because only the worktree holds one, and names what was unread.
+- **The work item says when its branch's files were not checked.** The view's pull request section then says that the hook ran in your main checkout, or that none ran because your main checkout lacks the hook or a file it needs, and names what was unread.
 - **If the hook refuses the push, Owlery says which folder it ran in and what it printed.** If that was your main checkout, push the branch yourself from the Changes tab, where the hook runs in the worktree, and then have Owlery go on. It sees that the branch is there, pushes nothing and runs no hook again.
 
 ## What to know
