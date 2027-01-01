@@ -22,7 +22,8 @@ closure: ran `agentic gate` at `4c26fb2b2d94ff04028371d92b71a592aae633e8`: exit 
 unverified: 3
 item: The whole suite of apps/desktop at the end of phase 3: the phase ran the files it changed and the files that compose, send, rewrite or check a pull request's body or read the path, and not every file that reads a changed path. The type check and the check of the documents ran and passed.
 answerer: the broad run: the suite runs whole there
-state: open
+state: closed
+closure: ran `agentic gate` at `7c5e305d685e1e3822a9f3670d65da1c0d72d087`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
