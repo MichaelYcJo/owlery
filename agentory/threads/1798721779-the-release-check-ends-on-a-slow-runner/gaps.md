@@ -54,7 +54,8 @@ closure: recorded in `trail/rounds/round-7.md`: each of the 22 cases failed unde
 unverified: 7
 item: The broad gate over phase 4's tree: the whole suite, the repository-wide lint and the typecheck
 answerer: the broad run: the change is two editions of docs/testing.md, a record of measurements and the work item's records
-state: open
+state: closed
+closure: ran `agentic gate` at `aa922a7097bfbbfab5442f63ec8484d37dd87545`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
