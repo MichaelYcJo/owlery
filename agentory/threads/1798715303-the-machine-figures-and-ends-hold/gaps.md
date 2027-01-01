@@ -6,14 +6,16 @@
 unverified: 1
 item: The whole suite and the repository-wide lint over phase 1
 answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-1.md`
-state: open
+state: closed
+closure: ran `agentic gate` at `2e5cb0823a08a2ea1c5383f436af2a3f7c14cae1`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 2
 item: The whole suite, the repository-wide lint and the built-app files over phase 2
 answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-2.md`
-state: open
+state: closed
+closure: ran `agentic gate` at `2e5cb0823a08a2ea1c5383f436af2a3f7c14cae1`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
