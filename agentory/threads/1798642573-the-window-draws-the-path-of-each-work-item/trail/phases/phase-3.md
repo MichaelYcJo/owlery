@@ -70,6 +70,15 @@ node scripts/test-in-electron.mjs test/work-path-reads.test.ts test/chain-comman
       Tests  5 failed | 74 passed (79)
 ```
 
+The note of a group, in the merge that brought the later text of phases 1 and 2, in the branch's worktree:
+
+```
+agentic mutate apps/desktop/src/daemon/path-section.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-section.test.ts'" --out <scratch>/m1 --replace ', "with no answer")' ')' --replace 'noteOf(node.own ?? null, node.steps, "with no answer")' 'node.note' --replace 'noteOf(node.own ?? null,' 'noteOf(null,'
+agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict (16.0s)
+agentic mutate apps/desktop/src/shared/path-short.ts --timeout 0 --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --bail 1 test/path-section.test.ts'" --out <scratch>/m2 --replace 'own: note }' 'own: null }' --replace 'own: "merged" }' 'own: null }' --replace 'own: counted(unplaced.length, "step") }' 'own: null }' --replace 'own: counted(steps.length, "step") }' 'own: null }'
+agentic mutate: 4 mutants, 4 red, 0 SURVIVED, 0 with no verdict (15.1s)
+```
+
 ### What the cases drive
 
 Cases that drive another program:
