@@ -118,7 +118,8 @@ Limits that phase 6 leaves:
 
 Limits that phase 8 leaves:
 
-- An issue finished outside Owlery can still close a ring where Owlery holds an unmerged work item of it, until the chain that waits for it comes to its build and GitHub is read.
+- An issue finished outside Owlery can still close a ring where Owlery holds an unmerged work item of it, until the chain that waits for it comes to its build and GitHub is read. Where that build then waits for another issue too, the ring stands again from the chain's next start until the build begins, and is told once more.
 - A ring that a plan closes is not named where git failed to read that plan, until the branch moves again.
-- A build that a pane's session runs is not read as begun, so its work item can be named on a ring while it works.
+- A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
+- Where git gives a branch's plan and fails at its routing in the same read, a build that the routing gives to the session counts as Owlery's until the branch moves, so its work item can be named on a ring.
 - A work item with no issue or no base branch stands on no ring, as the hold of a build looks none of them up.

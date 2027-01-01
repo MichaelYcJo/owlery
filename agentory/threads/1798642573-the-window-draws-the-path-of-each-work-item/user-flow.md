@@ -39,7 +39,7 @@ flowchart TD
     needs["#quot;Needs you#quot; with the question, or with what else waits for you"]
     act["You answer or do what it names. A press on the node opens GitHub only where the pull request waits for you"]
     waits["#quot;Waits for#quot; the work this one is built after"]
-    ring["#quot;Waits for#quot; a work item that waits for this one in turn, straight or through others, so none of them can start. A notification named them all when Owlery read the plan that closed the ring"]
+    ring["#quot;Waits for#quot; a work item that waits for this one in turn, straight or through others, so none of them can start. A notification names them all once Owlery finds them so, unless you muted every one of them"]
     ends2["You change one of the plans so that it no longer waits for the next, and commit it, or you press #quot;Start without…#quot; once one has come to its build. The ring ends at the next read"]
     known{"Do the lists hold one work item for it?"}
     title["It stands there by its title. You press it, and its view opens"]
