@@ -158,6 +158,9 @@ describe("a wait between two lanes (S29)", () => {
     // The build of one of them that the plan names is another wait, and so is an order with other work.
     const other = lanes([[work(1), { order: [{ issue: 2, first: "this" }] }], [work(5, { issue: issue(1) })], [work(3)], [work(6, { issue: issue(3) })], [work(2), { buildAfter: [1], order: [{ issue: 3, first: "it" }] }]]);
     expect(wordsIn(other, "work 2")).toEqual(["Waits for the merge of “Work 1”", "Builds after #1", "Waits for the merge of #3"]);
+    // An arrow from that work item to another lane says nothing in this one.
+    const elsewhere = lanes([[work(1), { order: [{ issue: 4, first: "this" }] }], [work(5, { issue: issue(1) })], [work(4)], [work(2), { order: [{ issue: 1, first: "it" }] }]]);
+    expect(wordsIn(elsewhere, "work 2")).toEqual(["Waits for the merge of #1"]);
   });
 
   it("opens the issue on GitHub at a press where it names one by its number and the board knows its address, and else the view of the lane's own work item", () => {
@@ -165,6 +168,7 @@ describe("a wait between two lanes (S29)", () => {
     const opens = (more: Partial<WorkItem>, of: Partial<WorkPath> = {}, others: [WorkItem][] = two): unknown[] => (tied(lanes([...others, [work(2, more), of]], [], [9]), "work 2") as Extract<Lane, { kind: "work" }>).nodes.filter(({ steps }) => steps.length === 0).map((each) => each.opens);
     const [one, own] = [{ url: issue(1).url }, { view: 2, step: null }];
     expect(opens(rests({ issue: 1 }))).toEqual([one]);
+    expect(opens({}, { buildAfter: [1, 70] })).toEqual([one]);
     expect(opens(rests({ issue: 70 }, { issue: 9, person: true }))).toEqual([{ url: issue(9).url }]);
     expect(opens(rests({ issue: 70 }))).toEqual([own]);
     expect(opens(rests({ issue: 1, workItems: [5] }))).toEqual([{ view: 5, step: null }]);

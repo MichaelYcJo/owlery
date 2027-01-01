@@ -35,6 +35,7 @@ Only an open work item waits. Where a build waits for work that its plan also ha
 - **Orders read as none** (`orderInWords`, *Cases left out*) say "1 merge order not read" in the lane of an open work item. The count also holds two rows of one plan that disagree, which the sentence in the tooltip says.
 - **A repository hidden and shown again** is asked for its milestones anew: the board lets go of the list of one the sidebar hides. The code moved to the sentence of `docs/architecture.md` *GitHub*, which stood, and the change is one line.
 - **Every repository hidden** has the board say so, with the words of the sidebar's own button and what to do there.
+- **A press on a wait that names an issue's number** opens the issue on GitHub, as a line with no work item does, where the milestone's reading or a work item on the board gives its address. Else it opens the view of the lane's own work item. The strip in a work item's view keeps such a wait as a mark (after round 36).
 - **The distances**, which `frame/plan.md` *Alternatives considered* leaves to the build: the room before a lane is `--space-9` (28px) in every lane, so no title moves as an arrow comes. The lines stand 6px apart, and closer where the room is too small.
 
 ### What the next phase needs
