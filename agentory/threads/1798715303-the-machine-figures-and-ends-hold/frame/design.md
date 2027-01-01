@@ -178,7 +178,7 @@ git grep -nE "whether (a role session|it) ends when (its|the) daemon crashes" --
 | The sum of each process's resident memory | `apps/desktop/src/daemon/heavy-runs.ts#treeMemory` | macOS adds the processes up (*Scope* item 2) |
 | The reading of a command's memory with `/bin/ps` | `apps/desktop/src/daemon/heavy-runs.ts#watchMemory` | `apps/desktop/src/daemon/command-memory.ts` |
 | Each start of `/bin/ps` beside the one of `process-list.ts` | `apps/desktop/src/daemon/daemon-children.ts#ps` | `apps/desktop/src/daemon/process-list.ts`; the other callers keep their unit and lose the start alone |
-| The clause that an agent can go on working unseen, with the case's copy of it | `apps/desktop/src/renderer/view/removal.ts#daemonSilent` | It is no longer true (S8) |
-| The case that a held stop kills the process alone at the first reading that gives nothing | `apps/desktop/test/stop-limit.test.ts`, "kills the process alone where the reading gives nothing, and says so" | The case of S9 stands in its place |
+| The clause that an agent can go on working unseen, with the case's copy of it | `apps/desktop/src/renderer/view/removal.ts#daemonSilent` | It is no longer true (S8). Phase 4's, in a later pull request |
+| The case that a held stop kills the process alone at the first reading that gives nothing | `apps/desktop/test/stop-limit.test.ts`, "kills the process alone where the reading gives nothing, and says so" | The case of S9 stands in its place. Phase 4's, in a later pull request |
 
 Framed 2026-12-31 by framer, before the build.

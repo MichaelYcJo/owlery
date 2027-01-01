@@ -20,7 +20,8 @@ state: open
 unverified: 3
 item: The screenshots of the Machine dialog, whose sample runs carry the renamed field
 answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run screenshots`, since the phase changes `apps/desktop/test/screenshots-app.ts` and `docs/design.md`
-state: open
+state: closed
+closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `054f1d49ec3d8586adb8f060d30187452d7a0220`: with OWLERY_SCREENSHOTS=1 and OWLERY_SCREENSHOT_THEMES=all: exit 0, 5 of 5 cases, 696 shots. The orchestrator opened the Machine dialog in two themes, at its top and scrolled: each kind of command shows its most memory, and the one with no reading says "most memory not read". The merge of #2246 after it brings no change of the dialog
 ```
 
 ## Not done
