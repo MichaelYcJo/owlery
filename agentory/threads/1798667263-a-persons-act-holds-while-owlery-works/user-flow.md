@@ -59,7 +59,7 @@ flowchart TD
     stands["The dialog waits on"]
     ended["What it waited for ends, at the latest at its time limit: five minutes for a commit or a push, ten for another git command"]
     still{"Does what Owlery then reads again still allow the act, as where the commit it waited for is one you had read of?"}
-    done["The work item is renamed, deleted or archived, and an open dialog closes. Where Owlery was pushing the branch of a work item you deleted or archived to open its pull request, it opens none, and the status line names the branch that can stand on GitHub"]
+    done["The work item is renamed, deleted or archived, and an open dialog closes. Where Owlery was pushing the branch of a work item you deleted or archived to open its pull request, the status line names the branch that can stand on GitHub"]
     not["Nothing is renamed or removed, and the sessions of the work item run on, unless Owlery had ended them by then. The dialog says why, or the status line where you closed it"]
     again["You press again, after you read what the dialog now shows"]
 

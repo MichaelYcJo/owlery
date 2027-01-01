@@ -308,7 +308,7 @@ export class ArchiveSubject {
     void plan();
   }
 
-  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s, asked once more after the wait of one that removes the folder, and a work item the person restored since the press is not archived (`answered-meanwhile.ts`). Until that wait has ended and the plan read then allows the archive (`asked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by an archive that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and an archive pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
+  /** Archives a work item at a client's `archiveWorkItem`, with its folder removed where it asks, and answers it. Whether it is taken at its turn is `archive-delete.ts#archiveTaken`'s, asked once more after the wait of one that removes the folder, and a work item the person restored since the press is not archived (`answered-meanwhile.ts`). Until that wait has ended and the plan read then allows the archive (`asked`), its chain goes on beside the wait, up to its pull request, and is not stopped by an archive that is refused there. While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and an archive pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
   archiveWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "archiveWorkItem" }>): void {
     const meanwhile = this.answered.since();
     let asked: ReturnType<WorkItemWrites["asked"]>;
@@ -383,9 +383,7 @@ export class ArchiveSubject {
    * held in `archiving`: it waits for the worktree's turn
    * (`daemon-word.ts#WordSubject.onWorkItem`), as behind the person's own
    * push or the chain's commit, and reads the plan, whose refusals are
-   * `planToRemove`'s. One it refuses ends no session, and stops no chain: a
-   * chain that reaches its next step meanwhile finds nothing that holds the
-   * work item.
+   * `planToRemove`'s. One it refuses ends no session, and stops no chain.
    */
   private async asked(held: Held, removal: Removal): Promise<void> {
     await this.word.onWorkItem(held.item.worktree, ARCHIVE_LATE, false, () => Promise.resolve());

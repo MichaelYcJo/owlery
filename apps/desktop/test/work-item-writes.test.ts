@@ -66,7 +66,7 @@ describe("a write of a work item's pull request beside an act that takes the wor
     const { subject, removals } = writes();
     subject.begins(1, "stage", PUSH);
     const says = pushedSays("Work 1", PUSH);
-    expect(says).toBe('Owlery had begun to push "Work 1" to the branch owlery/first on origin, so that branch can stand there now. Owlery opens no pull request for it. Delete the branch there if you do not want it.');
+    expect(says).toBe('Owlery had begun to push "Work 1" to the branch owlery/first on origin, so that branch can stand there now. Owlery has opened no pull request for that push. Delete the branch there if you do not want it.');
     const [deleted, archived] = [subject.asked(1, "delete"), subject.asked(1, "archive")];
     expect([deleted.pushed, archived.pushed, subject.leaves(1), subject.leaves(2)]).toEqual([says, says, [says], []]);
     expect(subject.begins(1, "stage", OPEN)).toBe("work item 1 is being deleted");

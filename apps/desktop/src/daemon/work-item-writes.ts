@@ -54,7 +54,7 @@ export function writingSays(title: string, write: Exclude<ItemWrite, { is: "push
 
 /** What the answer of an act says of a push that had begun when the person pressed it: the branch that can stand on the remote, with no pull request. */
 export function pushedSays(title: string, { branch, remote }: Pick<BegunPush, "branch" | "remote">): string {
-  return `Owlery had begun to push "${title}" to the branch ${branch} on ${remote}, so that branch can stand there now. Owlery opens no pull request for it. Delete the branch there if you do not want it.`;
+  return `Owlery had begun to push "${title}" to the branch ${branch} on ${remote}, so that branch can stand there now. Owlery has opened no pull request for that push. Delete the branch there if you do not want it.`;
 }
 
 /** What the subject reads of the daemon, each by name. */

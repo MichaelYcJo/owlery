@@ -82,7 +82,7 @@ export const ARCHIVE_REMOVING: TakingAct = {
 export const refusedWhile = (does: string, { button, done }: TakingAct): string => `Owlery is ${does} right now, which cannot be taken back, so nothing was ${done}. That takes seconds, or a few minutes at most where GitHub does not answer. Press "${button}" again then.`;
 
 /** What an act's answer says of a push of the work item that had begun. */
-export const pushedAway = (title: string, branch: string): string => `Owlery had begun to push "${title}" to the branch ${branch} on origin, so that branch can stand there now. Owlery opens no pull request for it. Delete the branch there if you do not want it.`;
+export const pushedAway = (title: string, branch: string): string => `Owlery had begun to push "${title}" to the branch ${branch} on origin, so that branch can stand there now. Owlery has opened no pull request for that push. Delete the branch there if you do not want it.`;
 
 /** Holds the daemon's changes of repository 1 until the end it gives is called, so an act that takes their turn waits. */
 export function heldChanges(d: Daemon): () => void {

@@ -472,7 +472,7 @@ export class WorkItemsSubject {
     void read();
   }
 
-  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), the work item is held by nothing, so its chain goes on beside the wait and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and a delete pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
+  /** Deletes a work item at a client's `deleteWorkItem`, and answers it. Whether its fields are taken is `archive-delete.ts#deleteTaken`'s. Until what it waits for has ended and the loss read then allows it (`deleteAsked`), its chain goes on beside the wait, up to its pull request, and is not stopped by a delete that is refused there. A work item the person archived or restored since the press is not deleted (`answered-meanwhile.ts`). While it is held the lists offer no resume of the work item's ended panes (`conversation-start.ts#resumeOffer`), so one that was taken and then refused sends the lists after its refusal. From the press to its answer no merge of the work item's pull request and no push for one or opening of one starts, and a delete pressed while such a merge or opening is under way is refused at once; its answer names the branch of a push that had begun (`work-item-writes.ts`, #2218). */
   deleteWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "deleteWorkItem" }>): void {
     const meanwhile = this.answered.since();
     let asked: ReturnType<WorkItemWrites["asked"]>;
@@ -594,9 +594,7 @@ export class WorkItemsSubject {
    * refuses while an archive is ending the work item's sessions, waits for
    * the worktree's turn, as behind the person's own commit or the chain's,
    * and reads the loss, whose refusals are `lossToRemove`'s. One it refuses
-   * ends no session, and stops no chain: a chain that reaches its next step
-   * meanwhile finds nothing that holds the work item. `push` is
-   * `lossToRemove`'s.
+   * ends no session, and stops no chain. `push` is `lossToRemove`'s.
    */
   async deleteAsked(id: number, stamp: string, force: boolean, push: BegunPush | null): Promise<void> {
     const held = this.store.workItem(id);
