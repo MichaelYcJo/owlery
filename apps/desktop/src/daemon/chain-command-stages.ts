@@ -776,7 +776,7 @@ async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here,
     } catch (error) {
       // The daemon has ended the turn before the change of the route is asked for, since a gate that holds one holds that commit.
       told = true;
-      await turn.end({ exitCode: null, peakMemory: null });
+      await turn.end({ exitCode: null, peakFootprint: null });
       throw error;
     }
     try {
