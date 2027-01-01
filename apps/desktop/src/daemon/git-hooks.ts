@@ -33,14 +33,17 @@
 // `record-at-commit.ts#printed`, and, with no turn of the event loop,
 // `worktree-repository.ts#repositoryOfSync`.
 //
-// Four acts in a linked worktree keep the hooks, each at its one git: the
-// commit a person makes from the window (`hand-commit.ts#commitStaged`), the
-// commit of a person's save (`hand-save.ts#commitOne`), the push a person
-// makes from the window (`hand-push.ts#pushWorkItem`), and the push of a
-// pull request's branch (`github.ts#pushCommit`), which the pull request stage
-// makes, and `pull-request-send.ts#sendMarks` with a person's later marks. The
-// first three are the person's own git. A push with no hook sends no object that a hook of the
-// push uploads, so a pull request could hold files with no content.
+// Four acts keep the hooks, each at its one git. Three are the person's own
+// git in a linked worktree: the commit a person makes from the window
+// (`hand-commit.ts#commitStaged`), the commit of a person's save
+// (`hand-save.ts#commitOne`), and the push a person makes from the window
+// (`hand-push.ts#pushWorkItem`). The fourth is Owlery's push of a pull
+// request's branch (`pull-request-push.ts#pushFrom`), with the work or with a
+// person's later marks. A push with no hook sends no object that a hook of the
+// push uploads, so a pull request could hold files with no content. That push
+// starts in the worktree where a review read everything that stands there, and
+// at `ownPlace` elsewhere, so its hook runs nothing of the worktree that no
+// review read.
 //
 // Git takes no option that turns every hook off. The hooks folder is named as
 // one that holds nothing, and each hook the configuration names is turned off
@@ -58,8 +61,8 @@
 //
 // The same reading and the same starts serve the rule on the other programs a
 // configuration names (`git-programs.ts`), which states where they run. That
-// rule holds at each git in a linked worktree, the four acts that keep the
-// hooks among them, and at a `git worktree add`, which each start tells by the
+// rule holds at each git in a linked worktree, those of the four acts that
+// keep the hooks among them, and at a `git worktree add`, which each start tells by the
 // git's arguments and which writes the new worktree's files through a filter.
 import { execFile, spawnSync } from "node:child_process";
 import type { BigIntStats } from "node:fs";
@@ -68,7 +71,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesProgram, namesRelative, ofProgram, type Setting, startedElsewhere } from "./git-programs";
 import { type EndedBy, boundRead } from "./read-bound";
 import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
-import { ghFolder, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
+import { checkoutOf, ghFolder, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
 
 /** The most bytes a repository's configuration is read from git with. */
 const CONFIGURATION_BYTES = 64 * 1024 * 1024;
@@ -337,6 +340,19 @@ function* placeOf(folder: string): Steps<StartsIn> {
   return startFor(folder, stands.shares === null ? null : yield* mainFor(stands, null));
 }
 
+/** A folder of a repository that is none of its linked worktrees: the folder given, where it is none, or the repository's main checkout, or the git directory its worktrees share, where no main checkout stands or is known. */
+export interface OwnPlace {
+  folder: string;
+  is: "the folder" | "the main checkout" | "the git directory";
+}
+
+function* ownAt(folder: string, env: NodeJS.ProcessEnv): Steps<OwnPlace> {
+  const stands = yield* standsAt(folder);
+  if (stands.shares === null) return { folder, is: "the folder" };
+  const main = yield* checkoutOf(stands.shares, checkoutIn(stands, (yield* readAt(folder, stands, env)).named.checkout));
+  return main === null ? { folder: stands.shares, is: "the git directory" } : { folder: main, is: "the main checkout" };
+}
+
 function* asksWhich(folder: string, env: NodeJS.ProcessEnv): Steps<boolean> {
   const stands = yield* standsAt(folder);
   return (yield* readAt(folder, stands, env)).named.byWorktree;
@@ -434,6 +450,9 @@ export const hookEnvironment = async (folder: string, env?: NodeJS.ProcessEnv, b
 
 /** Where a git for the folder starts whose environment the caller has already. It throws as `gitStart` does at its limit. */
 export const startOf = (folder: string, bounds: ReadBounds = {}): Promise<StartsIn> => waited(placeOf(folder), bounds);
+
+/** Where an act of the repository of a folder starts that is to run no file of a linked worktree (`OwnPlace`). It throws as `gitStart` does. */
+export const ownPlace = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<OwnPlace> => waited(ownAt(folder, env), bounds);
 
 /** A file's full path by the rule on a folder of `PATH` (`worktree-starts.ts#outside`): itself where it leads into no linked worktree, its place in a main checkout where it does, or null where Owlery knows none. */
 export const fileOutside = (file: string, bounds: ReadBounds = {}): Promise<string | null> => waited(outside(file), bounds);

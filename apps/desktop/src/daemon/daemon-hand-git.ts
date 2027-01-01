@@ -43,7 +43,7 @@ import { whyNoCommit } from "./worktree-stands";
 /** The state of the daemon the person's git acts read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface HandGitUses {
   /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "workItem" | "workItems">;
+  store: Pick<RepositoryStore, "workItem" | "workItems" | "hookRan">;
   /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists, and which the daemon's close waits for. */
   turns: Map<string, Promise<void>>;
   /** Why nothing starts in a work item now, or null where something can. */
@@ -60,6 +60,8 @@ export interface HandGitUses {
   isClosed: () => boolean;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
+  /** Sends every client the lists, after any change of a work item. */
+  broadcastInbox: () => void;
 }
 
 export class HandGitSubject {
@@ -72,6 +74,7 @@ export class HandGitSubject {
   private readonly githubCli: HandGitUses["githubCli"];
   private readonly isClosed: HandGitUses["isClosed"];
   private readonly send: HandGitUses["send"];
+  private readonly broadcastInbox: HandGitUses["broadcastInbox"];
 
   constructor(uses: HandGitUses) {
     this.store = uses.store;
@@ -83,6 +86,7 @@ export class HandGitSubject {
     this.githubCli = uses.githubCli;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
+    this.broadcastInbox = uses.broadcastInbox;
   }
 
   /**
@@ -140,6 +144,11 @@ export class HandGitSubject {
       if (planted !== null) throw new Error(`${NOT_PUSHED}: ${planted}`);
       const env = await this.commandEnvironment();
       const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch, earlier: earlierOf(held, this.store.workItems()) }, { env, limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }), github: () => this.githubCli(env, worktree, PUSH_DOES) });
+      // The hook ran in the worktree for this commit now, so what an earlier push of Owlery's says of it is over.
+      if (item.hookRan?.commit === pushed.commit) {
+        this.store.hookRan(item.id, null);
+        this.broadcastInbox();
+      }
       return { type: "pushed", requestId: message.requestId, workItemId: item.id, ...pushed };
     });
   }

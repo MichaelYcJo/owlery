@@ -75,6 +75,7 @@ import { type MergeAsked, type MergeStands, MergeStandings } from "./merge-stand
 import { type RunChecks, RunsKept } from "./run-checks";
 import { type MergeTurn, MergeTurns, mergeOrder, unreadSays } from "./merge-turns";
 import { type Followed, PullRequestFollow } from "./pull-request-follow";
+import { type PushHooks, type PushHooksUses, pushHooks } from "./pull-request-push";
 import { type BaseTestRunner, baseTestRunner } from "./test-runner";
 import { marksAlone } from "./unsent-marks";
 import { type MergeWait, askedNoneSays, branchGoneSays, headUnplacedSays, mergeWait, routedElsewhereSays } from "./merge-waits";
@@ -141,6 +142,8 @@ export interface PullRequestUses {
   workItems: Pick<WorkItemsSubject, "pullRequestShown" | "whyNoRun" | "whatRuns">;
   /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
   writes: WorkItemWrites;
+  /** What the reads of the files git ignores came to, which a push asks for (`ignored-reads.ts`). */
+  ignored: PushHooksUses["ignored"];
   word: Pick<WordSubject, "recordText" | "inFreeWorktree" | "nameWaits">;
   /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked, marks are sent or a body is rewritten (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge" | "beforeTaking">;
@@ -202,6 +205,7 @@ export class PullRequestSubject {
   private readonly isClosed: PullRequestUses["isClosed"];
   private readonly workItems: PullRequestUses["workItems"];
   private readonly writes: PullRequestUses["writes"];
+  private readonly ignored: PullRequestUses["ignored"];
   private readonly word: PullRequestUses["word"];
   private readonly cutFiles: PullRequestUses["cutFiles"];
   private readonly broadcastInbox: PullRequestUses["broadcastInbox"];
@@ -241,6 +245,7 @@ export class PullRequestSubject {
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
     this.writes = uses.writes;
+    this.ignored = uses.ignored;
     this.word = uses.word;
     this.cutFiles = uses.cutFiles;
     this.broadcastInbox = uses.broadcastInbox;
@@ -251,7 +256,7 @@ export class PullRequestSubject {
     this.reviewedAt = uses.reviewedAt;
     this.readBranchAnew = uses.readBranchAnew;
     this.waits = new WatchWaits(() => this.watched().map(({ repository, item }) => ({ repository, item: { ...item, pullRequest: this.workItems.pullRequestShown(item) } })), uses.holdEnds, (id) => this.branches.get(id));
-    this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
+    this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), pushHooks: (item, directory, head) => this.pushHooks(item, directory, head), cutFiles: this.cutFiles });
     this.standings = new MergeStandings(uses);
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url).finally(() => this.writes.over(held.item.id, "watch")) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
@@ -259,7 +264,7 @@ export class PullRequestSubject {
     this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, runs: this.runs, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new CheckOutputSubject(options.runDir, { store: this.store, runs: this.runs, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox() });
     this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
-    this.stage = new PullRequestStage({ options, store: this.store, ledger: this.ledger, isClosed: this.isClosed, chainSet: uses.chainSet, pullRequestDue: this.pullRequestDue, workItems: this.workItems, commandEnvironment: () => this.commandEnvironment(), githubCli: (env, worktree, does) => this.githubCli(env, worktree, does), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), storeRead: (id, read, ofRuns) => this.storeRead(id, read, ofRuns), mergedMeanwhile: this.mergedMeanwhile, runs: this.runs, replaced: (id) => this.comments.replaced(id), bringUp: this.bringUp, waits: this.waits, writes: this.writes });
+    this.stage = new PullRequestStage({ options, store: this.store, ledger: this.ledger, isClosed: this.isClosed, chainSet: uses.chainSet, pullRequestDue: this.pullRequestDue, workItems: this.workItems, commandEnvironment: () => this.commandEnvironment(), githubCli: (env, worktree, does) => this.githubCli(env, worktree, does), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), pushHooks: (item, directory, head) => this.pushHooks(item, directory, head), storeRead: (id, read, ofRuns) => this.storeRead(id, read, ofRuns), mergedMeanwhile: this.mergedMeanwhile, runs: this.runs, replaced: (id) => this.comments.replaced(id), bringUp: this.bringUp, waits: this.waits, writes: this.writes });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -794,6 +799,11 @@ export class PullRequestSubject {
   unreadOf(workItemId: number): ((decision: HeavyRead) => boolean) | null {
     const item = this.store.workItem(workItemId)?.item;
     return item !== undefined && mergeChosen(item) ? (decision) => !this.heavyReads.holds(workItemId, decision) : null;
+  }
+
+  /** What a push of `head` for the work item's pull request asks and tells of the repository's push hook (`pull-request-push.ts#pushHooks`), `directory` being the folder of its records in its worktree, or null where it has none. */
+  pushHooks(item: Held["item"], directory: string | null, head: string): PushHooks {
+    return pushHooks({ store: this.store, ignored: this.ignored }, item, directory, head);
   }
 
   /** What a delegated merge waits for now (`merge-waits.ts#mergeWait`), or null: its chain runs, nothing starts in the work item, as once it is archived or a person asked for its delete (`work-item-writes.ts#WorkItemWrites.held`), or a change of its route waits for its commit. The store may hold no open pull request of it yet, as at the read that adopts one the look found (`adopt`). */

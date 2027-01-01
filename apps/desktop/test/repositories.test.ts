@@ -269,6 +269,22 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repositories()).toEqual([]);
   });
 
+  it("keeps what is known of the push hook's run elsewhere beside the work item, writes the store where it is another, drops it once nothing is to say, and refuses one of another kind (#2086, S52)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir);
+    const { item } = store.addWorkItem(PLACE);
+    const ran = { commit: "a".repeat(40), says: "It ran elsewhere." };
+    let writes = 0;
+    store.onWrite(() => (writes += 1));
+    for (const [id, given] of [[item.id, null], [item.id, ran], [item.id, { ...ran }], [99, ran]] as const) store.hookRan(id, given);
+    expect([writes, new RepositoryStore(dir).workItem(item.id)?.item.hookRan]).toEqual([1, ran]);
+    const held = readFileSync(join(dir, "repositories.json"), "utf8");
+    store.hookRan(item.id, null);
+    expect([writes, new RepositoryStore(dir).workItem(item.id)?.item.hookRan]).toEqual([2, undefined]);
+    writeFileSync(join(dir, "repositories.json"), held.replace('"says":"It ran elsewhere."', '"says":2'));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("reads a setup that was running when the daemon stopped as failed, and says why, keeps one that ended as it ended, and names the pane of neither", () => {
     const dir = runDir();
     const running: WorktreeSetup = { ...SETUP, state: "running", exitCode: null, endedAt: null };

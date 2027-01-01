@@ -50,6 +50,7 @@ import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
 import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
+import { hookShown } from "./pull-request-push";
 import type { RunsBeside } from "./route-change";
 import type { WhatRuns } from "./word-tries";
 import { whyNothingStarts } from "./work-item-start";
@@ -748,8 +749,8 @@ export class WorkItemsSubject {
   /** A work item as a client is sent it: with its repository's id, folder and name, with its account where the daemon keeps it, with what was last read of its branch, the inspection its head holds, the commits its records there name and the work it took from another work item's branch among it, and with what was last read of its record: its decisions, each heavy one with whether the person read it, its questions and what the reader did not read, and of its records of the chain; with the requests of its headless sessions that wait for the person, the oldest first; with the heavy command of its worktree that waits for a turn on the machine; with what the commits of the person's owed words, or of its branch's new name, and of the person's change of its route wait for; with its pull request as the lists carry it (`pullRequestShown`); and with why a person's hand act that changes its worktree is held now (`hand-git-act.ts#handHeldWhy`). Where the daemon holds no reading of its branch, as before its first read after the daemon starts, it carries no `inspection`, no `branchHead`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `workflow`, no `buildCommits` and no `hotfix`, so a null says that the head holds none, or for `buildCommits` that git could not count them at the head. */
   workItemOf({ repository, item }: Held): WorkItem {
     const read = this.branches.get(item.id);
-    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The hold told last is what the daemon's notices keep. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
-    const { worktreeSize: _size, route: stored, request, routeChange, mergeTold: _told, ...shown } = item;
+    // The size of its worktree is the daemon's, which a plan carries as what the repository's next worktree needs. The stored route is sent as the work item's route, below, and the request only where the work item holds one. The hold told last is what the daemon's notices keep. What the last push says of its hook is sent beside the pull request that holds its commit. The change of the route no commit holds yet is the daemon's to commit, and `routeOwed` says what its commit waits for.
+    const { worktreeSize: _size, route: stored, request, routeChange, mergeTold: _told, hookRan: _ran, ...shown } = item;
     // The routing at the head names the route where the daemon read one there, and the person's answer stands before it, but where the person's change in the view waits for its commit: the window then shows that change. Who plans and who builds is the routing's at the head whichever route is shown, since a change of the route rewrites neither row.
     const answered = stored === null ? null : { route: stored.route, destination: stored.destination };
     const route = routeChange !== null && answered !== null ? answered : (read?.route ?? answered);
@@ -780,6 +781,7 @@ export class WorkItemsSubject {
       recorded: item.archivedAt === null ? { ...record.recorded, framed: read?.framed ?? record.recorded.framed, verdict: read?.verdict ?? null } : record.recorded,
       decisions,
       pullRequest: this.pullRequestShown(item),
+      pushHooks: hookShown(item),
       ...(late === null ? {} : { lateReversals: late }),
       ...(since === null ? {} : { sinceMerge: since }),
       folderRemoved: this.folderRemovedOf(item.id),

@@ -5,7 +5,7 @@
 // then written as the local branch's upstream where the repository's `config`
 // does not name it yet, as the stage writes it. A
 // refusal keeps git's whole output, the `hint:` lines that say why among it,
-// where the pull request stage keeps one line (`github.ts#pushBranch`). No
+// where the pull request stage keeps one line (`github.ts#pushCommit`). No
 // commit the branch holds since it left its base sends a path the ignore rules
 // name, or a `.env` file the base's `Committed env files` does not name, as the
 // pull request stage refuses one (`env-files.ts#unsentPaths`).

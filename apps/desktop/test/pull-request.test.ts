@@ -12,7 +12,7 @@ import { constants } from "node:buffer";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushCommit, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection, writeUpstream } from "../src/daemon/github";
 import { settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { clearedBody } from "../src/daemon/pull-request-send";
@@ -42,6 +42,12 @@ function repository(): { base: string; repo: string } {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   return made;
+}
+
+/** Pushes the commit to the remote's branch `as` and writes that branch as the upstream of `branch`, as a sending does (`src/daemon/pull-request-send.ts#sendHead`). */
+async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string, as: string): Promise<void> {
+  await pushCommit(cli, remote, commit, as);
+  await writeUpstream(cli, remote, branch, as);
 }
 
 /** The reason a promise was refused with, or the text "fulfilled". */

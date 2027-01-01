@@ -8,7 +8,7 @@ import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { renameBranch } from "../src/daemon/branch-rename";
 import { inConfigTurn } from "../src/daemon/config-turns";
-import { pushBranch } from "../src/daemon/github";
+import { pushCommit, writeUpstream } from "../src/daemon/github";
 import { removeBranch } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
 import { type HeldConfigLock, TURN_READ, heldConfigLock, oneAtATime } from "./held-config-lock";
@@ -22,7 +22,11 @@ afterEach(() => {
 });
 
 /** Pushes the commit to the remote's branch of the branch's name from the folder, as the pull request stage does. */
-const pushed = (cwd: string, branch: string, commit: string): Promise<void> => pushBranch({ gh: ["gh"], env: { ...process.env } as Record<string, string>, cwd, limitMs: 60_000 }, "origin", branch, commit, branch);
+async function pushed(cwd: string, branch: string, commit: string): Promise<void> {
+  const cli = { env: { ...process.env } as Record<string, string>, cwd, limitMs: 60_000 };
+  await pushCommit(cli, "origin", commit, branch);
+  await writeUpstream(cli, "origin", branch, branch);
+}
 
 /** What the repository's own `config` holds of the branch, each key without the branch's name, with its value. */
 const sectionOf = (repo: string, branch: string): string[] =>

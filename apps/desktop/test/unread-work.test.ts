@@ -1,0 +1,137 @@
+// layer: process
+// What of a work item's worktree no review read
+// (`src/daemon/unread-work.ts`, #2086): which commit a round or an inspection
+// read last, what of the worktree differs from it, by whichever way a
+// session hides it, and what the daemon's reads of the files git ignores came
+// to. Each case reads a linked worktree of a temporary repository. What an
+// act does by the answer is `pull-request-push.test.ts`'s.
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ignoredSays } from "../src/daemon/gate-where";
+import type { IgnoredSaid } from "../src/daemon/ignored-reads";
+import { allRead, unreadWork } from "../src/daemon/unread-work";
+import { commitInspection, commitVerdict, roundRecord } from "./chain-roles";
+import { commitAll, DIRECTORY, HEADING, head, NAME, write } from "./chain-work-item";
+import { git } from "./repositories";
+import { adds, initializes, library, SUB } from "./submodule-worktrees";
+import { cleanups, repository } from "./worktrees-cases";
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const BRANCH = "feat/item";
+const NOTHING: IgnoredSaid = { folders: [], unread: [], read: true };
+
+/** The linked worktree of a repository on a branch whose work changed `a.txt`, before any review where `reviewed` is false and cleared by an inspection otherwise, and what no review read of it. `main` tracks `a.txt`, `b.txt` and `.gitignore`, which ignores `local/`. */
+function item({ reviewed = true, before = () => undefined }: { reviewed?: boolean; before?: (repo: string) => void } = {}) {
+  const made = repository();
+  for (const name of ["a.txt", "b.txt"]) write(made.repo, name, `${name}\n`);
+  write(made.repo, ".gitignore", "local/\n");
+  commitAll(made.repo, "chore: the files");
+  before(made.repo);
+  const worktree = join(made.base, "item");
+  git(made.repo, "worktree", "add", "--quiet", "-b", BRANCH, worktree);
+  const baseCommit = head(worktree);
+  write(worktree, "a.txt", "the work\n");
+  commitAll(worktree, "feat: the work");
+  const read = reviewed ? commitInspection(worktree, { workItem: NAME, branch: BRANCH, base: baseCommit }) : null;
+  const unread = (said = NOTHING, directory: string | null = join(worktree, DIRECTORY)) => unreadWork({ worktree, directory, head: head(worktree), baseBranch: "main", baseCommit }, said);
+  return { ...made, worktree, baseCommit, read, unread };
+}
+
+describe("what no review read of a worktree", () => {
+  it("is nothing where the worktree stands as the inspection read it, with the records committed since, an ignored file no stage changed and a file of no other time", async () => {
+    const on = item();
+    write(on.worktree, "local/mine.txt", "the person's\n");
+    write(on.worktree, `${DIRECTORY}/decisions.md`, "# Decisions\n");
+    commitAll(on.worktree, "chore: record that the person took step 1");
+    write(on.worktree, "a.txt", "the work\n");
+    const unread = await on.unread();
+    expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", ignored: "" }, true]);
+  });
+
+  it("is each file that changed since, in text order, with the review that read last", async () => {
+    const on = item();
+    write(on.worktree, "z/new.txt", "new\n");
+    write(on.worktree, "b.txt", "changed\n");
+    rmSync(join(on.worktree, "a.txt"));
+    write(on.worktree, "committed.txt", "a later commit\n");
+    git(on.worktree, "add", "committed.txt");
+    git(on.worktree, "commit", "--quiet", "-m", "feat: a later commit");
+    write(on.worktree, `${DIRECTORY}/check.sh`, "no record\n");
+    const unread = await on.unread();
+    expect([unread, allRead(unread)]).toEqual([{ paths: [`${DIRECTORY}/check.sh`, "a.txt", "b.txt", "committed.txt", "z/new.txt"].sort(), since: "the inspection", ignored: "" }, false]);
+    // The worktree's own index stands as it stood.
+    expect(git(on.worktree, "diff", "--cached", "--name-only")).toBe("");
+  });
+
+  it("is a file the index was told to pass over, and one git ignores that was added all the same", async () => {
+    const on = item();
+    git(on.worktree, "update-index", "--assume-unchanged", "a.txt");
+    git(on.worktree, "update-index", "--skip-worktree", "b.txt");
+    for (const name of ["a.txt", "b.txt"]) write(on.worktree, name, "hidden\n");
+    expect(git(on.worktree, "status", "--porcelain")).toBe("");
+    write(on.worktree, "local/added.sh", "added\n");
+    git(on.worktree, "add", "--force", "local/added.sh");
+    expect((await on.unread()).paths).toEqual(["a.txt", "b.txt", "local/added.sh"]);
+  });
+
+  it("is no file a checkout in part leaves out", async () => {
+    const on = item();
+    git(on.worktree, "sparse-checkout", "set", "--no-cone", "/*", "!/b.txt");
+    expect((await on.unread()).paths).toEqual([]);
+    write(on.worktree, "b.txt", "written there\n");
+    expect((await on.unread()).paths).toEqual(["b.txt"]);
+  });
+
+  it("is a file that changed inside a submodule", async () => {
+    const from = library(cleanups);
+    const on = item({ before: (repo) => adds(repo, from) });
+    initializes(on.worktree);
+    expect((await on.unread()).paths).toEqual([]);
+    write(join(on.worktree, SUB), "new.txt", "inside\n");
+    expect((await on.unread()).paths).toEqual([`${SUB}/new.txt`]);
+  });
+
+  it("is what the daemon says of the files git ignores that changed while a stage ran, and of a stage it did not read", async () => {
+    const on = item();
+    const changed: IgnoredSaid = { folders: [{ folder: "local", counts: { new: 0, changed: 1, gone: 0 }, paths: [["local/mine.txt", "changed"]] }], unread: [], read: true };
+    const missed: IgnoredSaid = { folders: [], unread: ["The build of phase 1"], read: false };
+    for (const said of [changed, missed]) {
+      const unread = await on.unread(said);
+      expect([unread, allRead(unread)]).toEqual([{ paths: [], since: "the inspection", ignored: ignoredSays(said, on.worktree) }, false]);
+      expect(unread.ignored).not.toBe("");
+    }
+  });
+
+  it("is everything the branch changed where no review read it", async () => {
+    const on = item({ reviewed: false });
+    const all = { paths: ["a.txt"], since: null, ignored: "" };
+    expect([await on.unread(), await on.unread(NOTHING, null)]).toEqual([all, all]);
+  });
+
+  it("is measured from the later of the newest round and the inspection, of those whose commit the branch still holds, whatever the verdict", async () => {
+    const on = item();
+    write(on.worktree, "b.txt", "a fix\n");
+    const fixed = commitAll(on.worktree, "fix: what the round found");
+    expect(await on.unread()).toMatchObject({ paths: ["b.txt"], since: "the inspection" });
+    write(on.worktree, `${DIRECTORY}/trail/rounds/round-2.md`, roundRecord(HEADING(2), `${fixed} against main`));
+    commitAll(on.worktree, "chore: record review round 2");
+    expect(await on.unread()).toMatchObject({ paths: [], since: "review round 2" });
+    // A record that names a commit the branch does not hold says nothing of it.
+    write(on.worktree, `${DIRECTORY}/trail/rounds/round-3.md`, roundRecord(HEADING(3), `${"c".repeat(40)} against main`));
+    commitAll(on.worktree, "chore: record review round 3");
+    expect(await on.unread()).toMatchObject({ paths: [], since: "review round 2" });
+    write(on.worktree, "b.txt", "another fix\n");
+    commitAll(on.worktree, "fix: once more");
+    commitVerdict(on.worktree, { workItem: NAME, verdict: "withheld reason: no case holds the fix" });
+    expect(await on.unread()).toMatchObject({ paths: [], since: "the inspection" });
+  });
+
+  it("cannot be told where no review read the branch and no commit says where it started", async () => {
+    const on = item({ reviewed: false });
+    await expect(unreadWork({ worktree: on.worktree, directory: null, head: head(on.worktree), baseBranch: "main", baseCommit: null }, NOTHING)).rejects.toThrow("no round and no inspection read the branch");
+  });
+});

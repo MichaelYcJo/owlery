@@ -61,6 +61,7 @@ export function wirePullRequest(root: Wiring): void {
     isClosed: root.isClosed,
     workItems: parts.workItems,
     writes: parts.writes,
+    ignored: { said: (of, earlier) => parts.ignored.said(of, earlier) },
     word: parts.word,
     cutFiles: parts.cutStageFiles,
     repositories: parts.repositories,
