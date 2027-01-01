@@ -12,10 +12,10 @@ import { planAnswer, type FormPlan } from "./view/form";
 import { type PlanAnswered } from "./view/plan";
 import { routeDialog, routeOf, routeOpening } from "./view/route";
 import { renameChoice, type RenamePlanned } from "./view/settings";
-import { type Asking, dialogOpen, opened, repositoryOf, ask, waiting, PLAN_WAIT_MS } from "./dialog";
+import { WAITING_ACTS, dialogWait } from "./dialog-wait";
+import { type Asking, opened, repositoryOf, ask, waiting, workItemName, PLAN_WAIT_MS } from "./dialog";
 
-// The request of the rename the rename dialog is waiting on, and the work item the dialog is open on.
-let renameRequest: number | undefined;
+// The work item the rename dialog is open on.
 let renaming: number | undefined;
 // The dialog's latest plan of the branch's rename: its request, and what the daemon answered, or null until it answers. The plans the daemon has not answered are kept as the form's are.
 let renamePlanRequest: number | undefined;
@@ -26,8 +26,7 @@ const renameDialog = byId<HTMLDialogElement>("rename-dialog");
 const renameField = byId<HTMLInputElement>("rename-title");
 const renameBranch = byId<HTMLInputElement>("rename-branch");
 const renamePlanPlace = byId("rename-plan");
-const renameError = byId("rename-error");
-const renameButton = byId<HTMLButtonElement>("rename-submit");
+const RENAME: Asking = { dialog: renameDialog, error: byId("rename-error"), button: byId<HTMLButtonElement>("rename-submit"), waits: dialogWait(byId("rename-waits"), WAITING_ACTS.rename) };
 const accountDialog = byId<HTMLDialogElement>("account-dialog");
 const accountMenu = byId<HTMLSelectElement>("account-menu");
 const routeDialogElement = byId<HTMLDialogElement>("route-dialog");
@@ -86,45 +85,20 @@ export function takeRenamePlan(requestId: number, answered: RenamePlanned): bool
 /** Opens the rename dialog on a work item, with its name selected in the field. */
 export function openRename(workItemId: number): void {
   const workItem = held.workItems.find((known) => known.id === workItemId);
-  if (!workItem || dialogOpen()) return;
+  if (!workItem || !opened(RENAME)) return;
   renaming = workItemId;
-  renameRequest = undefined;
   renameField.value = workItem.title;
   renameBranch.checked = false;
-  renameError.textContent = "";
-  renameButton.disabled = false;
-  renameDialog.showModal();
+  renameField.focus();
   renameField.select();
   askRenamePlan();
 }
 
 /** Sends the rename the dialog holds: the name typed, and whether the branch is renamed too, or made where the work item has none. The daemon refuses an empty name. */
 function rename(): void {
-  if (renaming === undefined) return;
-  renameRequest = request();
-  renameError.textContent = "";
-  // One rename per answer: the button stays off until the daemon answers.
-  renameButton.disabled = true;
-  send({ type: "renameWorkItem", requestId: renameRequest, id: renaming, title: renameField.value, branch: renameBranch.checked });
-}
-
-/** Takes the daemon's `done` of a request: where it answers the rename the dialog waits on, the dialog closes. */
-export function takeRenamed(message: { requestId: number }): void {
-  if (message.requestId === renameRequest) {
-    renameRequest = undefined;
-    if (renameDialog.open) renameDialog.close();
-  }
-}
-
-/** Takes the daemon's refusal of a request: where it refuses the rename the open dialog waits on, the dialog shows it. It answers whether the refusal was that rename's. */
-export function takeRenameRefusal(message: { requestId: number }, said: string): boolean {
-  if (message.requestId === renameRequest && renameDialog.open) {
-    renameRequest = undefined;
-    renameError.textContent = said;
-    renameButton.disabled = false;
-    return true;
-  }
-  return false;
+  const id = renaming;
+  if (id === undefined) return;
+  ask(RENAME, (requestId) => ({ type: "renameWorkItem", requestId, id, title: renameField.value, branch: renameBranch.checked }), workItemName(id));
 }
 
 /** The work item whose account the account dialog sets, while it is open. */
