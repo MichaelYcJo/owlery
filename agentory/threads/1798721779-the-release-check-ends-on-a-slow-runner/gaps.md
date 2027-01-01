@@ -50,11 +50,18 @@ state: closed
 closure: recorded in `trail/rounds/round-7.md`: each of the 22 cases failed under a break of its own fact, with the world's build passing
 ```
 
+```aicd
+unverified: 7
+item: The broad gate over phase 4's tree: the whole suite, the repository-wide lint and the typecheck
+answerer: the broad run: the change is two editions of docs/testing.md, a record of measurements and the work item's records
+state: open
+```
+
 ## Not done
 
 - `small-change.ts` reads `agentory/config.json` of a whole commit by a git of its own at each call, and `commit-reads.ts#blobIdAt` asks for an object's id by one. Both could be answered from the list that is kept. Scope item 1 names the four readers of a commit's files, so neither was changed.
 - What two whole commit ids say of each other, such as whether one holds the other, still starts a git at each read, as `frame/design.md` *What the daemon could do beyond the issue* leaves it.
 - A commit that a person replaces with `git replace` after the daemon first read its records is answered as it was read first, for as long as the answer stays in memory: until the daemon starts again, or until answers asked for later push it out of the 8 MB. At the base the next read gave the replacement. Seeing the replacement would take a git at each read, which is the cost this phase takes away.
-- `chain-stage-questions` and `chain-handover` have no reading of before and after under one load, and the other five files have one each (phase 2). The machine's line was too long for more, and phase 4 reads the saving on GitHub's runner.
+- `chain-stage-questions` and `chain-handover` have no reading of before and after under one load, and the other five files have one each (phase 2). The machine's line was too long for more. On GitHub's runners the seven files took 821 s in one run after the work, where they had taken 1,264 s in release 0.22.0's run (phase 4).
 - `chain-pull-request`, `chain-session-away`, `chain-usage-hold`, `test-runner-merge` and `chain-act-refused` stay as they were (phase 3). `trail/phases/phase-3.md` says for each what a change would save and why it was left.
-- Ten of the fourteen files that phase 3 changed have one pair of readings, before and after in one run, and no second pair. A second pair of each would take about ten minutes on the Mac, and phase 4 reads the saving on GitHub's runner.
+- Ten of the fourteen files that phase 3 changed have one pair of readings, before and after in one run, and no second pair. A second pair of each would take about ten minutes on the Mac. On GitHub's runners the fourteen files took 879 s in one run after the work, where they had taken 1,430 s in release 0.22.0's run (phase 4).
