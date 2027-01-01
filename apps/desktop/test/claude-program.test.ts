@@ -136,7 +136,7 @@ describe("the claude of a session in a linked worktree", () => {
   });
 
   it("does not start where no one program could be read, and the reason names the file and the way on", async () => {
-    const { base, versions } = picked();
+    const { base, log, versions } = picked();
     const program = join(versions, "one", "claude");
     const refusal = async (name: string, text: string, limitMs?: number): Promise<string> => {
       const file = script(base, name, text);
@@ -151,7 +151,7 @@ describe("the claude of a session in a linked worktree", () => {
     const none = "macOS shows no one program of it that took Owlery's arguments";
     expect(await refusal("silent", "while read -r asked; do :; done", 200)).toBe(says("it did not answer in 0.2 seconds"));
     expect(await refusal("ended", "echo 'no version is set' >&2; exit 3")).toBe(says("it ended before it answered: no version is set"));
-    expect(await refusal("two", `sleep 30 | '${program}' "$@" >/dev/null & sleep 1; '${program}' "$@"`)).toBe(says(none));
+    expect(await refusal("two", `sleep 30 | '${program}' "$@" >/dev/null & while [ ! -s '${log}' ]; do sleep 0.05; done; '${program}' "$@"`)).toBe(says(none));
     expect(await refusal("apart", `read -r asked; printf '%s\\n' "$asked" | sed 's/.*/{"type":"control_response","response":{"request_id":"owlery-initialize"}}/'; sleep 30; :`)).toBe(says(none));
   });
 
