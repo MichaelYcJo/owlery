@@ -13,9 +13,11 @@
 // line that ends it or the file's end, is refused, and no block it holds is
 // given (`commentedOut`). One that holds a comment of its own may go on past the
 // end of that one, where Markdown ends both, up to the end that pairs with it.
-// Owlery writes no such text: it ends each comment that a section leaves with no
-// end of its own on the line that opens it (`commentsEnded`), as the section is
-// handed over and before the next is written below.
+// A lone one, whose HTML Markdown closes above any end below it, holds all that
+// follows (`record-lines.ts#PlacedComment`). Owlery writes no such text: it ends
+// each comment that a section leaves with no end of its own, and each lone one,
+// on the line that opens it (`commentsEnded`), as the section is handed over and
+// before the next is written below.
 //
 // A heading of a run in a fence that closes is a quotation the cut parts, or
 // stands below a fence that a section left open. What the parts are refused for
@@ -35,7 +37,7 @@
 // It reads no file, so a test and the daemon read alike.
 import { COMMENT_CLOSER, COMMENT_OPENER, SPACE, gfmLines, stripped } from "./markdown-walk";
 import { type BlocksRead, type Kind, VERDICT_BLOCK, readLines } from "./record-blocks";
-import { recordLines } from "./record-lines";
+import { type PlacedBlock, type PlacedComment, recordLines } from "./record-lines";
 import { headingLevel } from "./round-record";
 
 /** The line a run's section opens with, whole. */
@@ -51,6 +53,8 @@ export const noVerdictSays = (line: string): string =>
 
 export const commentedOutSays = (what: string, comment: number): string =>
   `${what} may be commented out, since the HTML comment that opens at line ${String(comment)} may not have ended here: where it was taken back, delete it with the comment, and where it counts, end the comment above it`;
+export const hiddenBelowSays = (what: string, comment: number): string =>
+  `${what} may be commented out, since no line below line ${String(comment)} ends the HTML comment that opens there: where it was taken back, delete it with the comment, and where it counts, end the comment on line ${String(comment)}`;
 export const quotedRunSays = (heading: string, first: number, last: number): string =>
   `\`${heading}\` stands between the fence that opens at line ${String(first)} and the one that closes at line ${String(last)}, and Owlery begins another run's section at each such line, in a quotation too: where the fence quotes it, write \`>\` before it on its line, and where the section counts, close the fence above it`;
 
@@ -86,11 +90,12 @@ function endOf(lines: readonly string[], first: number): number {
   return ends === -1 ? lines.length : ends;
 }
 
-/** The comments that open in the parts, outside each other, each by its 0-based line in the file with the line that ends it (`endOf`). */
-function commentsOf(lines: readonly string[], parts: readonly Part[]): { first: number; last: number }[] {
-  const comments: { first: number; last: number }[] = [];
-  for (const first of parts.flatMap((part) => recordLines(part.lines).comments.map((comment) => part.above + comment.first))) {
-    if (first > (comments.at(-1)?.last ?? -1)) comments.push({ first, last: endOf(lines, first) });
+/** The comments that open in the parts, each by its 0-based line in the file with the line that ends it (`endOf`), the text's length for a `lone` one. One that opens within another is left out, but for a `lone` one within one that ends. */
+function commentsOf(lines: readonly string[], parts: readonly Part[]): PlacedComment[] {
+  const comments: PlacedComment[] = [];
+  for (const { first, last, lone } of parts.flatMap(({ above, lines: own }) => recordLines(own).comments.map((comment) => ({ ...comment, first: above + comment.first, last: above + comment.last })))) {
+    const past = comments.at(-1)?.last ?? -1;
+    if (first >= past || (lone && past < lines.length)) comments.push({ first, last: lone ? lines.length : Math.max(last, endOf(lines, first)), lone });
   }
   return comments;
 }
@@ -98,21 +103,28 @@ function commentsOf(lines: readonly string[], parts: readonly Part[]): { first: 
 /** What a text's parts gave without what a comment holds: the first run's heading in it, or block that its part gave, is refused. */
 function commentedOut(lines: readonly string[], parts: readonly Part[], got: BlocksRead): BlocksRead {
   let { blocks, refusals } = got;
-  for (const { first, last } of commentsOf(lines, parts)) {
+  for (const { first, last, lone } of commentsOf(lines, parts)) {
     const holds = (line: number): boolean => line > first + 1 && line <= last + 1;
     const heading = (runHeadings(lines).find((index) => holds(index + 1)) ?? lines.length) + 1;
     const line = Math.min(heading, blocks.find((block) => holds(block.line))?.line ?? lines.length + 1);
     if (line > lines.length) continue;
     blocks = blocks.filter((block) => !holds(block.line));
-    refusals = [...refusals, { line, why: commentedOutSays(line === heading ? `\`${lines[line - 1] ?? ""}\`` : "the block", first + 1), block: line, unplaced: true }];
+    refusals = [...refusals, { line, why: (lone ? hiddenBelowSays : commentedOutSays)(line === heading ? `\`${lines[line - 1] ?? ""}\`` : "the block", first + 1), block: line, unplaced: true }];
   }
   return { ...got, blocks, refusals };
 }
 
+/** The lines of a part to read, those from a fence on blank that closes in a later part, since the part read alone would hold that fence left open. */
+function besideQuotes({ above, lines }: Part, closed: readonly PlacedBlock[]): string[] {
+  const below = above + lines.length;
+  const quoted = closed.find(({ first, last }) => first >= above && first < below && last >= below);
+  return quoted === undefined ? lines : lines.map((line, index) => (above + index < quoted.first ? line : ""));
+}
+
 /** What a text's parts gave, with one refusal at the first run's heading in each fence of the whole text that closes, in place of the refusals and the blocks that stand in the fence. The cut leaves that fence open in one part, which is refused by itself too, so no text is refused for this alone. */
-function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
+function quotedRuns(lines: readonly string[], closed: readonly PlacedBlock[], got: BlocksRead): BlocksRead {
   let { blocks, refusals } = got;
-  for (const { first, last } of recordLines(lines).closed) {
+  for (const { first, last } of closed) {
     const holds = ({ line }: { line: number }): boolean => line > first && line <= last + 1;
     const heading = runHeadings(lines).find((index) => index > first && index < last);
     if (heading === undefined) continue;
@@ -122,11 +134,11 @@ function quotedRuns(lines: readonly string[], got: BlocksRead): BlocksRead {
   return { ...got, blocks, refusals };
 }
 
-/** The text with each comment that a part of it leaves with no end that pairs with it ended on the line that opens it, so what a later part holds cannot end it. A part that holds a line the records' rule refuses stays as it is. */
+/** The text with each comment that a part of it leaves `lone`, or with no end that pairs with it, ended on the line that opens it, so what a later part holds cannot end it. A part that holds a line the records' rule refuses stays as it is. */
 export function commentsEnded(text: string): string {
   const pieces = text.split(/(\r\n|\r|\n)/u);
   for (const { above, lines } of partsOf(gfmLines(text))) {
-    const open = (): number | undefined => recordLines(lines).comments.find(({ first }) => pairOf(lines, first) === undefined)?.first;
+    const open = (): number | undefined => recordLines(lines).comments.find(({ first, lone }) => lone || pairOf(lines, first) === undefined)?.first;
     for (let at = recordLines(lines).refusals.length === 0 ? open() : undefined; at !== undefined; at = open()) {
       // A line that opens two comments comes round again and takes a second end.
       const ended = `${lines[at] ?? ""} ${COMMENT_CLOSER}`;
@@ -160,8 +172,9 @@ function belowNewest(parts: readonly Part[], end: number): { line: number; said:
 export function readRuns(text: string, kinds: readonly Kind[] = [VERDICT_BLOCK]): BlocksRead {
   const all = gfmLines(text);
   const parts = partsOf(all);
-  const reads = parts.map(({ above, lines }) => readLines(lines, kinds, above));
-  const { blocks, refusals, notices } = commentedOut(all, parts, quotedRuns(all, { blocks: reads.flatMap((part) => part.blocks), refusals: reads.flatMap((part) => part.refusals), notices: reads.flatMap((part) => part.notices) }));
+  const { closed } = recordLines(all);
+  const reads = parts.map((part) => readLines(besideQuotes(part, closed), kinds, part.above));
+  const { blocks, refusals, notices } = commentedOut(all, parts, quotedRuns(all, closed, { blocks: reads.flatMap((part) => part.blocks), refusals: reads.flatMap((part) => part.refusals), notices: reads.flatMap((part) => part.notices) }));
   const newest = blocks.at(-1);
   if (newest !== undefined && !refusals.some(({ line }) => line > newest.end)) {
     const below = belowNewest(parts, newest.end);

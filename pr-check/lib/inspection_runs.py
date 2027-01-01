@@ -14,9 +14,11 @@ takes a run back, or its writer may have forgotten to end it, and the text does
 not say which. So the first run's heading or block it holds, up to the line that
 ends it or the file's end, is refused, and no block it holds is given
 (`_commented_out`). One that holds a comment of its own may go on past the end
-of that one, where Markdown ends both, up to the end that pairs with it. Owlery's
-daemon ends each comment a section leaves open as it writes the section, so none
-it wrote stands so.
+of that one, where Markdown ends both, up to the end that pairs with it. A lone
+one, whose HTML Markdown closes above any end below it, holds all that follows
+(`lib/record_lines.py#RecordLines`). Owlery's daemon ends each comment a section
+leaves open, and each lone one, as it writes the section, so none it wrote
+stands so.
 
 A heading of a run in a fence that closes is a quotation the cut parts, or
 stands below a fence that a section left open. What the parts are refused for in
@@ -70,6 +72,11 @@ COMMENTED_OUT = (
     "{comment} may not have ended here: where it was taken back, delete it with the "
     "comment, and where it counts, end the comment above it"
 )
+HIDDEN_BELOW = (
+    "{what} may be commented out, since no line below line {comment} ends the HTML "
+    "comment that opens there: where it was taken back, delete it with the comment, "
+    "and where it counts, end the comment on line {comment}"
+)
 QUOTED_RUN = (
     "`{heading}` stands between the fence that opens at line {first} and the one "
     "that closes at line {last}, and Owlery begins another run's section at each "
@@ -110,14 +117,17 @@ def _end_of(lines, first):
 
 
 def _comments(lines, parts):
-    """`[(first, last)]`, the comments that open in PARTS, outside each other,
-    each by its 0-based line in the file with the line that ends it
-    (`_end_of`)."""
-    found = []
+    """`[(first, last, lone)]`, the comments that open in PARTS, each by its
+    0-based line in the file with the line that ends it (`_end_of`), the count of
+    LINES for a lone one. One that opens within another is left out, but for a
+    lone one within one that ends."""
+    found, past = [], -1
     for above, own in parts:
-        for first, _last in record_lines.record_lines(own).comments:
-            if not found or above + first > found[-1][1]:
-                found.append((above + first, _end_of(lines, above + first)))
+        for first, last, lone in record_lines.record_lines(own).comments:
+            if above + first >= past or (lone and past < len(lines)):
+                ends = max(above + last, _end_of(lines, above + first))
+                past = len(lines) if lone else ends
+                found.append((above + first, past, lone))
     return found
 
 
@@ -125,7 +135,7 @@ def _commented_out(lines, parts, got):
     """GOT, what PARTS gave, without what a comment holds: the first run's
     heading in it, or block that its part gave, is refused."""
     found, refusals, unplaced = got
-    for first, last in _comments(lines, parts):
+    for first, last, lone in _comments(lines, parts):
         held = [n + 1 for n in _run_headings(lines) if first < n <= last]
         opened = [block.line for block in found if first + 1 < block.line <= last + 1]
         if not held and not opened:
@@ -133,18 +143,27 @@ def _commented_out(lines, parts, got):
         line = min(held + opened)
         what = f"`{lines[line - 1]}`" if line in held else "the block"
         found = [block for block in found if not first + 1 < block.line <= last + 1]
-        refusals = refusals + [(line, COMMENTED_OUT.format(what=what, comment=first + 1))]
+        says = HIDDEN_BELOW if lone else COMMENTED_OUT
+        refusals = refusals + [(line, says.format(what=what, comment=first + 1))]
         unplaced = unplaced | {line}
     return found, refusals, unplaced
 
 
-def _quoted_runs(lines, got):
+def _beside_quotes(above, own, closed):
+    """OWN, a part's lines, those from a fence on blank that closes in a later
+    part, since the part read alone would hold that fence left open."""
+    below = above + len(own)
+    quoted = next((first for first, last in closed if above <= first < below <= last), below)
+    return [line if above + n < quoted else "" for n, line in enumerate(own)]
+
+
+def _quoted_runs(lines, closed, got):
     """GOT, what the parts gave, with one refusal at the first run's heading in
-    each fence of LINES that closes, in place of the refusals and the blocks that
-    stand in the fence. The cut leaves that fence open in one part, which is
-    refused by itself too, so no text is refused for this alone."""
+    each of CLOSED, the fences of LINES that close, in place of the refusals and
+    the blocks that stand in the fence. The cut leaves that fence open in one
+    part, which is refused by itself too, so no text is refused for this alone."""
     found, refusals, unplaced = got
-    for first, last in record_lines.record_lines(lines).closed:
+    for first, last in closed:
         heading = next((n for n in _run_headings(lines) if first < n < last), None)
         held = {line for line, _why in refusals if first < line <= last + 1}
         if heading is None:
@@ -182,11 +201,14 @@ def read(text, kinds=fields.INSPECTION):
     block."""
     whole = blocks.gfm_lines(text or "")
     parts = _parts(whole)
-    reads = [fields.read_lines(lines, kinds, above) for above, lines in parts]
+    closed = record_lines.record_lines(whole).closed
+    reads = [
+        fields.read_lines(_beside_quotes(above, own, closed), kinds, above) for above, own in parts
+    ]
     found = [block for part in reads for block in part.blocks]
     refusals = [refusal for part in reads for refusal in part.refusals]
     unplaced = {line for part in reads for line in part.unplaced}
-    quoted = _quoted_runs(whole, (found, refusals, unplaced))
+    quoted = _quoted_runs(whole, closed, (found, refusals, unplaced))
     found, refusals, unplaced = _commented_out(whole, parts, quoted)
     if found and not any(line > found[-1].end for line, _why in refusals):
         below = _below_newest(parts, found[-1].end)

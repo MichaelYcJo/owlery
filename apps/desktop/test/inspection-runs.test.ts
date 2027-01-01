@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspection-records";
-import { commentedOutSays, noVerdictSays, quotedRunSays, readRuns } from "../src/daemon/inspection-runs";
+import { commentedOutSays, hiddenBelowSays, noVerdictSays, quotedRunSays, readRuns } from "../src/daemon/inspection-runs";
 import { HTML_NEVER_ENDS, MISPLACED, NEVER_CLOSES, NO_CLOSER, inCommentSays, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
 import { F, PR_CHECK_LIB } from "./record-texts";
 
@@ -104,18 +104,64 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     ]);
   });
 
-  it("takes the verdicts where a comment left open holds no run and no block: below the last verdict, or an opener in a sentence, in a list or in a fence", () => {
+  it("refuses, at the first run's heading or block below it, a comment whose HTML Markdown closes above any end, wherever a line can open one and whatever arrow stands between, in the daemon and in the pull request check (S46)", () => {
+    // A cleared run 2 at line 20, below what opens the comment, lines of no meaning and an arrow in a sentence.
+    const below = (...over: string[]): string[] => [...verdict("withheld reason: a"), ...over, ...Array<string>(13 - over.length).fill(""), "It goes --> on.", "", "## Run 2", "", ...CLEARED, "", "-->"];
+    const row = (name: string, comment: number, ...over: string[]): Row => [name, below(...over), [1], [[20, hiddenBelowSays("`## Run 2`", comment)]]];
+    bothRead([
+      row("behind a list's mark", 5, "- <!-- taken back"),
+      row("behind a number", 5, "1. <!-- taken back"),
+      row("behind a quote's mark", 5, "> <!-- taken back"),
+      row("behind several marks", 5, "> - 2)\t<!-- taken back"),
+      row("behind another comment on its line", 5, "<!-- taken back --> <!--"),
+      row("behind a tag", 5, "<div><!-- taken back"),
+      row("behind the tags of a section that folds", 5, "<details><summary>s</summary> <!-- taken back"),
+      row("behind a tag in a list", 5, "- <div><!-- taken back"),
+      row("behind a mark, with an end on the next line", 5, "- <!-- taken back", "-->"),
+      row("behind a tag, with an end on the next line", 5, "<div><!-- taken back", "-->"),
+      row("behind a closing tag that ends HTML shown as it is written", 6, "<pre>", "</pre> <!-- taken back"),
+      row("in HTML shown as it is written", 6, "<pre>", "<!-- taken back", "</pre>"),
+      row("behind the end of a comment that opens above", 6, "<!-- a", "b --> <!-- taken back"),
+      row("in a tag's HTML, which ends at a blank line", 6, "<div>", "<!-- taken back"),
+      row("behind words in a tag's HTML", 7, "<p>", "a", "b <!-- taken back"),
+      row("in a fence in a tag's HTML, where Markdown has no fence", 7, "<p>", F, "<!-- taken back", F),
+      row("in HTML shown as it is written in a list, past a blank line", 7, "- <pre>", "", "  a <!-- taken back", "  </pre>"),
+      row("in other HTML that goes on past a blank line", 7, "<?a", "", "b <!-- taken back", "?>"),
+      row("in an item of a list, with a line indented less above its end", 6, "- a", "  <!-- taken back", "b", "-->"),
+      row("in an item of a list whose text goes on below a blank line", 8, "- a", "", "  b", "\t<!-- taken back"),
+      ["in an item of a list, with no end above the run", [...verdict("withheld reason: a"), "- a", "  <!-- taken back", "## Run 2", "", ...CLEARED, "-->"], [1], [[7, hiddenBelowSays("`## Run 2`", 6)]]],
+      ["in its own section, above its verdict", [...FIRST, "## Run 2", "- <!-- taken back", "--> a", ...CLEARED], [3], [[10, hiddenBelowSays("the block", 8)]]],
+      ["behind words in a tag's HTML that goes on below the verdict", [...FIRST, "## Run 2", "<div>", "--> a <!-- taken back", ...CLEARED, "-->", "</div>"], [3], [[10, commentedOutSays("the block", 9)]]],
+      ["behind the end of another in a tag's HTML that goes on below the verdict", [...FIRST, "## Run 2", "<div>", "a <!-- b", "c --> <!-- taken back", ...CLEARED, "-->", "</div>"], [3], [[11, commentedOutSays("the block", 10)]]],
+      ["one in each of two sections, of which the first hides the other", ["- <!-- a", ...FIRST, "- <!-- b", "## Run 2", "", ...CLEARED], [], [[2, hiddenBelowSays("`## Run 1`", 1)]]],
+      ["below a comment at a line's start that never ends", ["<!-- a", "- <!-- b", ...FIRST], [], [[3, held(1, 1)]]],
+    ]);
+  });
+
+  it("takes the verdicts below a comment that Markdown ends where it stands: in a tag's HTML, in an item of a list, below a list and on its own line", () => {
+    bothRead([
+      ["over several lines of a tag's HTML", ["<div>", "<!-- a", "b -->", "x <!-- c", "d -->", "</div>", "", ...FIRST], [10], []],
+      ["over several lines of an item, a blank one among them", ["- a", "  <!-- b", "", "  c -->", ...FIRST], [7], []],
+      ["at the line's start below an item", ["- a", "<!-- b", "c", "-->", ...FIRST], [7], []],
+      ["indented below the paragraph that ends a list", ["- a", "", "b", "  <!-- c", "d", "-->", ...FIRST], [9], []],
+      ["on its own line, behind a mark, a tag and another comment", ["- <!-- a -->", "> <!-- a --> b", "<div><!-- a --></div>", "", "<!-- a --> <!-- b -->", "<pre><!-- a --></pre> <!-- b -->", "It goes --> on.", ...FIRST], [10], []],
+    ]);
+  });
+
+  it("takes the verdicts where a comment left open holds no run and no block: below the last verdict, or an opener in a sentence or in a fence", () => {
     bothRead([
       ["below the last verdict", [...FIRST, "<!-- a note"], [3], []],
       ["one that ends where a comment in it does, with no other end below", ["## Run 1", "<!-- a note", "<!-- b -->", ...CLEARED, "", "## Run 2", "", ...WITHHELD, "<!-- c -->"], [4, 11], []],
       ["the two shortest comments, which end on their opener, above an arrow", ["<!-->", "<!--->", ...FIRST, "It goes --> on."], [5], []],
-      ["in a sentence, in a list and in a fence", ["## Run 1", "A `<!--`, and <!-- a note", "- <!-- a", F, "<!--", F, ...CLEARED, "## Run 2", "", ...CLEARED], [7, 13], []],
+      ["in a sentence, in a list's sentence and in a fence", ["## Run 1", "A `<!--`, and <!-- a note", "- A <!-- a", F, "<!--", F, ...CLEARED, "## Run 2", "", ...CLEARED], [7, 13], []],
     ]);
   });
 
   it("refuses a run's heading in a fence that closes, with the fence's lines and what to change, in place of what the cut parts of the fence are refused for (S47)", () => {
     bothRead([
       ["a whole run quoted in a fence of four", [...FIRST, "", `${F}\`md`, "## Run 1", ...WITHHELD, `${F}\``], [3], [[9, quotedRunSays("## Run 1", 8, 14)]]],
+      ["one quoted in a fence of four with no word, in a section that withholds", [...FIRST, "", "## Run 3", "", ...WITHHELD, "", "Run 2 read:", "", `${F}\``, "## Run 2", "", ...CLEARED, `${F}\``], [3, 10], [[18, quotedRunSays("## Run 2", 17, 24)]]],
+      ["one quoted in tildes with no word", [...FIRST, "~~~", "## Run 2", "", ...WITHHELD, "~~~", "", "## Run 3", "", ...WITHHELD], [3, 18], [[8, quotedRunSays("## Run 2", 7, 14)]]],
       ["two runs quoted in one fence, and a refusal outside it", ["## Run 1", "", ...verdict("perhaps"), `${F}\`md`, ...FIRST, "## Run 2", "", ...CLEARED, `${F}\``, "## Run 3", "", ...WITHHELD], [23], [[5, PERHAPS], [8, quotedRunSays("## Run 1", 7, 20)]]],
       ["a refusal in a fence that closes above the next run's heading, which is no quotation of it", [...FIRST, F, ` ${F}aicd`, F, "## Run 2", "", ...CLEARED], [3, 12], [[8, MISPLACED]]],
       ["a quoted run in a section that is refused above the quotation", [...FIRST, "x ```aicd", "target: a", `${F}\`md`, "## Run 1", `${F}\``, "## Run 3", "", ...WITHHELD], [3, 14], [[7, MISPLACED], [10, quotedRunSays("## Run 1", 9, 11)]]],
@@ -163,6 +209,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     ["a comment open below its verdict", [], ["<!-- a note"]],
     ["a comment open above its verdict", ["<!-- a note", "", "  <!--"], []],
     ["a comment open that holds one of its own above its verdict, which Markdown ends with that one", ["<!-- a note", "<!-- b -->"], []],
+    ["a comment open in a list and one in a tag's HTML above its verdict", ["- <!-- a note", "", "<div>", "  <!-- b", "", "</div>"], []],
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
@@ -173,8 +220,8 @@ describe("an inspection read run by run (H10 of #2237)", () => {
   });
 
   it("ends a comment a section leaves open on the line that opens it, as the section is taken and before the next is written below one a person left, and changes no other line (S39)", () => {
-    const open = section(1, "withheld reason: a", ["<!-- whole", "-->", "<!-- a note", "It goes on.", "<!-- one <!-- two", "<!-- b", "-->"], ["Done.", "  <!--"]);
-    const taken = open.replace("<!-- a note", "<!-- a note -->").replace("<!-- one <!-- two", "<!-- one <!-- two --> -->").replace("  <!--", "  <!-- -->");
+    const open = section(1, "withheld reason: a", ["<!-- whole", "-->", "<!-- a note", "It goes on.", "<!-- one <!-- two", "<!-- b", "-->"], ["Done.", "- a", "  <!-- c", "> <!-- d", "  <!--"]);
+    const taken = open.replace("<!-- a note", "<!-- a note -->").replace("<!-- one <!-- two", "<!-- one <!-- two --> -->").replace("<!-- c", "<!-- c -->").replace("<!-- d", "<!-- d -->").replace("  <!--\n", "  <!-- -->\n");
     for (const end of ["\n", "\r\n"]) expect(sectionOf(open.replaceAll("\n", end), { run: 1, target: TARGET })).toBe(taken.replaceAll("\n", end));
     const first = `${inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", [], []), { run: 1, target: TARGET }), PARTIES)}<!-- a person's\n`;
     const next = sectionOf(section(2, "cleared", [], ["-->"]), { run: 2, target: TARGET });

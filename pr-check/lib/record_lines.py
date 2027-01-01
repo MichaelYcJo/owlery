@@ -87,6 +87,15 @@ MARK = re.compile(r"[^ \t]+[ \t]*")
 # Unicode stands for one of a tag's.
 RAW_OPENER = re.compile(r" {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|\Z)", re.I | re.A)
 RAW_CLOSER = re.compile(r"</(?:pre|script|style|textarea)>", re.I | re.A)
+# A tag behind nothing but a line's marks, or other HTML there that is no comment:
+# Markdown hands the lines below on as they are written, up to a blank one.
+TAG_OPENER = re.compile(r"<(?!!--)")
+# Such HTML that goes on past a blank line, and a line that may end it.
+LONG_OPENER = re.compile(r"<(?:(?:pre|script|style|textarea)(?:[ \t>]|\Z)|[?!])", re.I | re.A)
+LONG_CLOSER = re.compile(r"</(?:pre|script|style|textarea)>|\?>|\]\]>", re.I | re.A)
+# A comment as a browser reads HTML: to the first end, which its opener may hold,
+# or to the text's.
+HTML_COMMENT = re.compile(r"<!(?=--).*?(?:-->|\Z)", re.S)
 # A line that reads as a block's field, below an opener that stands behind
 # something.
 FIELD_LOOKING = re.compile(r"[A-Za-z][A-Za-z-]*:(?: |\Z)")
@@ -152,10 +161,13 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # `quotations` `(first, last)`, the fence of each quotation that holds an opener;
 # `shown` the lines with every quotation and every closed fence of prose blanked,
 # where a reader looks for headings; `closed` `(first, last)` of each fence
-# blanked so; and `comments` `(first, last)` of each comment that opens at a
+# blanked so; and `comments` `(first, last, lone)` of each comment that opens at a
 # line's start outside every fence, the last the count of lines where none ends
-# it. A block's own lines stay in `shown`: none of them that reads as a field is a
-# heading.
+# it, of each in a tag's HTML there, and of each lone one. A comment is lone where no line below its own
+# ends it: Markdown hands its HTML on as it is written and closes that HTML above
+# any end, as with its list or at a blank line, so the page shows an end below as
+# text and hides all that follows. A block's own lines stay in `shown`: none of
+# them that reads as a field is a heading.
 RecordLines = collections.namedtuple(
     "RecordLines", "blocks refusals notices quotations shown closed comments"
 )
@@ -272,7 +284,7 @@ def _fences(lines, runs, hidden_to):
     for index, (line, run) in enumerate(zip(lines, runs, strict=True)):
         if index <= past or not line.strip():
             continue
-        indent = _columns(line[: len(line) - len(line.lstrip(" \t"))])
+        indent = _indent_of(line)
         ended = None
         if fence is not None and indent < base:
             quotes = line in OPENERS and _closed_below(lines, runs, fence.run, index)
@@ -333,34 +345,102 @@ def _odd_in(lines, runs, fence):
     return next((n for n in alone if lines[n] not in OPENERS), None)
 
 
+def _indent_of(line):
+    """How many columns the white space at LINE's start takes."""
+    return _columns(line[: len(line) - len(line.lstrip(" \t"))])
+
+
+class _Hidden:
+    """The comments and the HTML of LINES. `see` takes each line outside every
+    fence, comment and HTML in turn, notes its `comments`, and gives the last line
+    of the comment or HTML it opens, the count of LINES for HTML that never ends,
+    or None."""
+
+    def __init__(self, lines):
+        self.lines, self.count, self.comments = lines, len(lines), []
+        self.next_end = self._next(lambda line: blocks.CLOSER in line)
+        self.next_raw_end = self._next(RAW_CLOSER.search)
+        self.next_blank = self._next(lambda line: not line.strip())
+        self.next_long_end = self._next(LONG_CLOSER.search)
+        # The line below the HTML of a tag above, and whether an item of a list
+        # above may be open.
+        self.html_to, self.listed = -1, False
+
+    def _next(self, holds):
+        """For each line, the first from it on that HOLDS, or the count."""
+        found = [self.count] * (self.count + 1)
+        for index in range(self.count - 1, -1, -1):
+            found[index] = index if holds(self.lines[index]) else found[index + 1]
+        return found
+
+    def _note(self, first, start, last):
+        """Notes each comment of the HTML from the character START of the line
+        FIRST on to the end of the line LAST that goes on below its own line, one
+        still open at that end as a lone one."""
+        html = "\n".join([self.lines[first][start:]] + self.lines[first + 1 : last + 1])
+        for found in HTML_COMMENT.finditer(html):
+            opens = first + html.count("\n", 0, found.start())
+            ends = opens + found.group().count("\n")
+            lone = not found.group().endswith(blocks.CLOSER)
+            if lone or ends > opens:
+                self.comments.append((opens, self.count if lone else ends, lone))
+
+    def _outlives(self, first, last):
+        """Whether a comment at a line's start outlives the item of a list that
+        holds it, which ends at a line indented less, or with the text."""
+        indent = _indent_of(self.lines[first])
+        if last == self.count:
+            return self.listed and indent > 0
+        return self.listed and any(
+            line.strip() and _indent_of(line) < indent for line in self.lines[first + 1 : last + 1]
+        )
+
+    def see(self, index):
+        line = self.lines[index]
+        marks = blocks.CONTAINER.match(line).group(0)
+        if marks.strip(" \t>"):
+            self.listed = True
+        elif self.next_blank[index - 1] == index - 1 and not _indent_of(line):
+            self.listed = False
+        if RAW_OPENER.match(line):
+            last = self.next_raw_end[index]
+            if last < self.count:
+                self._note(index, 0, last)
+            return last
+        tag = TAG_OPENER.match(line, len(marks))
+        if tag and index >= self.html_to:
+            self.html_to = self.next_blank[index]
+            if LONG_OPENER.match(line, len(marks)):
+                ends = min(self.next_long_end[index] + 1, self.count)
+                self.html_to = max(self.html_to, ends)
+            self._note(index, 0, self.html_to - 1)
+        if not line.lstrip().startswith(blocks.OPENER):
+            if tag or line.startswith(blocks.OPENER, len(marks)):
+                self._note(index, 0, index)
+            return None
+        last = self.next_end[index]
+        self.comments.append((index, last, last > index and self._outlives(index, last)))
+        if last == self.count:
+            return None
+        # What stands behind the comment's end on its line, where another may open.
+        self._note(last, self.lines[last].index(blocks.CLOSER) + len(blocks.CLOSER), last)
+        return last
+
+
 def record_lines(lines, above=0):
     """`RecordLines` of LINES, a record's, each without its line end. Where they
     are a part of a file, ABOVE of its lines stand above them, and what a refusal
     says names a line by its place in the file."""
     count = len(lines)
     runs = [_run_of(line) for line in lines]
-    # For each line, the first line from it on that opens a block, the first
-    # that ends a comment, and the first that ends HTML shown as it is written.
-    next_opener, next_end = [count] * (count + 1), [count] * (count + 1)
-    next_raw_end = [count] * (count + 1)
+    # For each line, the first line from it on that opens a block.
+    next_opener = [count] * (count + 1)
     for index in range(count - 1, -1, -1):
-        line = lines[index]
-        next_opener[index] = index if line in OPENERS else next_opener[index + 1]
-        next_end[index] = index if blocks.CLOSER in line else next_end[index + 1]
-        next_raw_end[index] = index if RAW_CLOSER.search(line) else next_raw_end[index + 1]
-
-    def hidden_to(index):
-        # A comment left open hides nothing, and HTML left open hides all below.
-        if RAW_OPENER.match(lines[index]):
-            return next_raw_end[index]
-        if not lines[index].lstrip().startswith(blocks.OPENER):
-            return None
-        comments.append((index, next_end[index]))
-        return next_end[index] if next_end[index] < count else None
-
+        next_opener[index] = index if lines[index] in OPENERS else next_opener[index + 1]
     placed, refusals, notices, quotations, shown = [], [], [], [], list(lines)
-    closed, comments = [], []
-    fences, hidden = _fences(lines, runs, hidden_to)
+    # A comment left open hides nothing, and HTML left open hides all below it.
+    closed, seen = [], _Hidden(lines)
+    fences, hidden = _fences(lines, runs, seen.see)
     # The fence that never closes, a block apart, which is refused by itself, and
     # whether it is bare, and may be the end of one that Markdown does not have
     # open there.
@@ -438,6 +518,7 @@ def record_lines(lines, above=0):
             refusals.append((never.first, NEVER_CLOSES))
         elif html is not None:
             refusals.append((html, HTML_NEVER_ENDS))
+    comments = sorted(seen.comments, key=lambda comment: comment[0])
     return RecordLines(placed, refusals, notices, quotations, shown, closed, comments)
 
 

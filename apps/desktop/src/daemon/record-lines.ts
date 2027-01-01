@@ -54,6 +54,13 @@ const RUN = /^(?<run>`{3,}|~{3,})(?<info>.*)$/su;
 /** The line that opens HTML whose text Markdown shows as it is written, and a line that ends it, by the closing tag of any of the four. No other letter of Unicode stands for one of a tag's, so neither takes the flag `u`, which would fold some. */
 const RAW_OPENER = /^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i;
 const RAW_CLOSER = /<\/(?:pre|script|style|textarea)>/i;
+/** A tag behind nothing but a line's marks, or other HTML there that is no comment: Markdown hands the lines below on as they are written, up to a blank one. */
+const TAG_OPENER = /^<(?!!--)/u;
+/** Such HTML that goes on past a blank line, and a line that may end it. */
+const LONG_OPENER = /^<(?:(?:pre|script|style|textarea)(?:[ \t>]|$)|[?!])/i;
+const LONG_CLOSER = /<\/(?:pre|script|style|textarea)>|\?>|\]\]>/i;
+/** A comment as a browser reads HTML: to the first end, which its opener may hold, or to the text's. */
+const HTML_COMMENT = /<!(?=--).*?(?:-->|$)/gsu;
 /** A line that reads as a block's field, below an opener that stands behind something. */
 const FIELD_LOOKING = /^[A-Za-z][A-Za-z-]*:(?: |$)/u;
 
@@ -61,6 +68,12 @@ const FIELD_LOOKING = /^[A-Za-z][A-Za-z-]*:(?: |$)/u;
 export interface PlacedBlock {
   first: number;
   last: number;
+}
+
+/** A comment, its last line the text's length where no end stands below it. */
+export interface PlacedComment extends PlacedBlock {
+  /** Whether no line below its own ends it. Markdown hands the HTML of such a comment on as it is written and closes that HTML above any end, as with its list or at a blank line, so the page shows an end below as text and hides all that follows. */
+  lone: boolean;
 }
 
 /** What a record's lines hold. */
@@ -75,8 +88,8 @@ export interface RecordLines {
   quotations: PlacedBlock[];
   /** Each fence that closes and is blanked in `shown`, a quotation or prose's own, by its lines, in the file's order. */
   closed: PlacedBlock[];
-  /** Each comment that opens at a line's start outside every fence, with the line that ends it, the text's length where none does, in the file's order. One that never ends hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
-  comments: PlacedBlock[];
+  /** Each comment that opens at a line's start outside every fence, each in a tag's HTML there and each `lone` one, in the file's order. One that never ends hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
+  comments: PlacedComment[];
   /** The 0-based line of each opener that stands in no quotation, read or refused, in no order. */
   opened: number[];
   /** The lines with every quotation and every closed fence of prose blanked, where a reader looks for headings. A block's own lines stay: none of them that reads as a field is a heading. */
@@ -201,6 +214,63 @@ function fencesOf(lines: readonly string[], runs: readonly (Run | null)[], opens
   return { fences, hidden };
 }
 
+/** What reads the comments and the HTML of a text's lines. It takes each line outside every fence, comment and HTML in turn, notes its comments in `comments`, and gives the last line of the comment or HTML it opens, the text's length for HTML that never ends. */
+function hiddenIn(lines: readonly string[], comments: PlacedComment[]): (index: number) => number | undefined {
+  const count = lines.length;
+  const nextOf = (is: (line: string) => boolean): number[] => {
+    const next = new Array<number>(count + 1).fill(count);
+    for (let index = count - 1; index >= 0; index -= 1) next[index] = is(lines[index] ?? "") ? index : (next[index + 1] ?? count);
+    return next;
+  };
+  const nextEnd = nextOf((line) => line.includes(COMMENT_CLOSER));
+  const nextRawEnd = nextOf((line) => RAW_CLOSER.test(line));
+  const nextBlank = nextOf((line) => stripped(line) === "");
+  const nextLongEnd = nextOf((line) => LONG_CLOSER.test(line));
+  const indentOf = (index: number): number => columnsOf(/^[ \t]*/u.exec(lines[index] ?? "")?.[0] ?? "");
+  // The line below the HTML of a tag above, and whether an item of a list above may be open.
+  let htmlTo = -1;
+  let listed = false;
+  const endsIn = (text: string): number => text.split("\n").length - 1;
+  /** Notes each comment of the HTML from a character of a line on to the end of the line `last` that goes on below its own line, one still open at that end as a `lone` one. */
+  const note = (first: number, from: number, last: number): void => {
+    const html = [(lines[first] ?? "").slice(from), ...lines.slice(first + 1, last + 1)].join("\n");
+    for (const { 0: comment, index } of html.matchAll(HTML_COMMENT)) {
+      const opens = first + endsIn(html.slice(0, index));
+      const lone = !comment.endsWith(COMMENT_CLOSER);
+      if (lone || endsIn(comment) > 0) comments.push({ first: opens, last: lone ? count : opens + endsIn(comment), lone });
+    }
+  };
+  /** Whether a comment at a line's start outlives the item of a list that holds it, which ends at a line indented less, or with the text. */
+  const outlives = (first: number, last: number): boolean =>
+    listed && (last === count ? indentOf(first) > 0 : lines.slice(first + 1, last + 1).some((line, at) => stripped(line) !== "" && indentOf(first + 1 + at) < indentOf(first)));
+  return (index) => {
+    const line = lines[index] ?? "";
+    const marks = containerOf(line);
+    if (/[^ \t>]/u.test(marks)) listed = true;
+    else if (nextBlank[index - 1] === index - 1 && indentOf(index) === 0) listed = false;
+    if (RAW_OPENER.test(line)) {
+      const last = nextRawEnd[index] ?? count;
+      if (last < count) note(index, 0, last);
+      return last;
+    }
+    const behind = line.slice(marks.length);
+    const tag = TAG_OPENER.test(behind);
+    if (tag && index >= htmlTo) {
+      htmlTo = Math.max(nextBlank[index] ?? count, LONG_OPENER.test(behind) ? Math.min((nextLongEnd[index] ?? count) + 1, count) : 0);
+      note(index, 0, htmlTo - 1);
+    }
+    if (!leftStripped(line).startsWith(COMMENT_OPENER)) {
+      if (tag || behind.startsWith(COMMENT_OPENER)) note(index, 0, index);
+      return undefined;
+    }
+    const last = nextEnd[index] ?? count;
+    comments.push({ first: index, last, lone: last > index && outlives(index, last) });
+    // What stands behind the comment's end on its line, where another may open.
+    if (last < count) note(last, (lines[last] ?? "").indexOf(COMMENT_CLOSER) + COMMENT_CLOSER.length, last);
+    return last < count ? last : undefined;
+  };
+}
+
 /** Where the blocks of a record stand among its lines, each without its line end, with `openers` as the lines that open one. Where the lines are a part of a file, `above` of its lines stand above them, and what a refusal says names a line by its place in the file. */
 export function recordLines(lines: readonly string[], openers: readonly string[] = OPENERS_READ, above = 0): RecordLines {
   const count = lines.length;
@@ -209,22 +279,16 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
   const runs = lines.map(runOf);
   /** A line's 1-based number in the file. */
   const numberOf = (index: number): number => above + index + 1;
-  // For each line, the first line from it on that opens a block, the first that ends a comment, and the first that ends HTML shown as it is written.
+  // For each line, the first line from it on that opens a block.
   const nextOpener: number[] = new Array<number>(count + 1).fill(count);
-  const nextEnd: number[] = new Array<number>(count + 1).fill(count);
-  const nextRawEnd: number[] = new Array<number>(count + 1).fill(count);
-  for (let index = count - 1; index >= 0; index -= 1) {
-    nextOpener[index] = opensBlock(index) ? index : (nextOpener[index + 1] ?? count);
-    nextEnd[index] = lines[index]?.includes(COMMENT_CLOSER) === true ? index : (nextEnd[index + 1] ?? count);
-    nextRawEnd[index] = RAW_CLOSER.test(lines[index] ?? "") ? index : (nextRawEnd[index + 1] ?? count);
-  }
+  for (let index = count - 1; index >= 0; index -= 1) nextOpener[index] = opensBlock(index) ? index : (nextOpener[index + 1] ?? count);
 
   const blocks: PlacedBlock[] = [];
   const refusals: RecordLines["refusals"] = [];
   const notices: number[] = [];
   const quotations: PlacedBlock[] = [];
   const closed: PlacedBlock[] = [];
-  const comments: PlacedBlock[] = [];
+  const comments: PlacedComment[] = [];
   const opened: number[] = [];
   const shown = [...lines];
 
@@ -245,13 +309,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
 
   const opensHtml = (index: number): boolean => RAW_OPENER.test(lines[index] ?? "");
   // A comment left open hides nothing, and HTML left open hides all below it.
-  const { fences, hidden } = fencesOf(lines, runs, opensBlock, (index) => {
-    if (opensHtml(index)) return nextRawEnd[index];
-    if (!leftStripped(lines[index] ?? "").startsWith(COMMENT_OPENER)) return undefined;
-    const last = nextEnd[index] ?? count;
-    comments.push({ first: index, last });
-    return last < count ? last : undefined;
-  });
+  const { fences, hidden } = fencesOf(lines, runs, opensBlock, hiddenIn(lines, comments));
   const opensAt = new Map(fences.map((fence) => [fence.first, fence]));
   /** The fence that never closes, a block apart, which is refused by itself. */
   const never = fences.find(({ first, last }) => last === count && !opensBlock(first));
@@ -332,7 +390,7 @@ export function recordLines(lines: readonly string[], openers: readonly string[]
     if (never !== undefined && !never.listed) refusals.push({ index: never.first, why: NEVER_CLOSES });
     else if (html !== undefined) refusals.push({ index: html, why: HTML_NEVER_ENDS });
   }
-  return { blocks, refusals, notices, quotations, closed, comments, opened, shown };
+  return { blocks, refusals, notices, quotations, closed, comments: comments.sort((a, b) => a.first - b.first), opened, shown };
 }
 
 /** The lines of a record's text a reader looks for headings in (`RecordLines.shown`). */
