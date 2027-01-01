@@ -173,6 +173,9 @@ describe("a `git` that starts the program a file of its folder names", () => {
     expect(await gitStart(sub)).toMatchObject({ cwd: on.repo, first: ["-C", sub] });
     // It runs no hook either, since a session wrote them.
     expect((await gitStart(sub)).env).toMatchObject({ GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" });
+    // The configuration of the session's repository names a main checkout for itself alone.
+    on.plainly(() => git(own, "config", "core.worktree", own));
+    expect(await gitStart(sub)).toMatchObject({ cwd: on.repo });
   });
 
   it("is looked for in every module that starts one by itself, each of which a case above asks", () => {
@@ -353,6 +356,12 @@ describe("a folder of `PATH` in a linked worktree", () => {
       expect(pathAt(cwd, env)).toBe(`${on.repo}/tools:/usr/bin:/bin`);
       writeFileSync(join(on.tools, name), "");
     }
+    // So is the main checkout's folder that stands for one in the worktree, where it holds such a link.
+    rmSync(join(on.repo, "tools", name));
+    symlinkSync(join(on.tools, name), join(on.repo, "tools", name));
+    expect(pathAt(on.worktree, { PATH: `${on.tools}:/usr/bin` })).toBe("/usr/bin");
+    rmSync(join(on.repo, "tools", name));
+    writeFileSync(join(on.repo, "tools", name), "");
     // A link to the main checkout's own, and one of another program, leave the folder as it stands.
     rmSync(join(bin, name));
     symlinkSync(join(on.repo, "tools", name), join(bin, name));
