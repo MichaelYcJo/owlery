@@ -1,12 +1,10 @@
 # User flow: 1798642573-the-window-draws-the-path-of-each-work-item
 
-The waits between the lanes of a milestone come in a later part of this work.
-
 ```mermaid
 flowchart TD
     where{"Where do you look at a work item?"}
     preview["In the inbox, in the history or among the archived work items. The preview shows the same path under the approval line, and you cannot press its nodes there"]
-    whole["You point at a node and read it as a whole sentence. In the view and on the board a node the keyboard stands on shows it too"]
+    whole["You point at a node and read it as a whole sentence. In the view and on the board a node the keyboard stands on shows it too. So do the counts at the end of a board's lane, which Tab reaches and the arrow keys pass by"]
     view["In its view. The path stands under the four places of the approval line"]
     pull{"Does the description Owlery wrote hold the path?"}
     folded["One line says how many phases and reviews the work took, how many problems the reviews found and how the last inspection ended"]
@@ -54,13 +52,22 @@ flowchart TD
 
     board["You press #quot;Board#quot; in the sidebar. Owlery asks GitHub for the open milestones of the repositories the sidebar shows"]
     milestones{"Are there milestones to pick?"}
-    nomilestone["The board says that none is open, that there is no repository yet, or why GitHub's answer could not be read. It says that last one while a milestone is picked too"]
+    nomilestone["The board says that none is open, that there is no repository yet, that the sidebar hides every one and where to show one again, or why GitHub's answer could not be read. It says that last one while a milestone is picked too"]
     pick["You pick one in the menu, and Owlery asks for its issues. It stays picked while the window is open and Owlery keeps its repository"]
     issues{"Could its issues be read?"}
     again["A sentence says why, with #quot;Read again#quot;. The release's work items stand, where Owlery opened the release"]
     lanes["One lane stands for each work item, by its issue's number, the archived ones too. It shows the path in the short form and ends in what happens now. You scroll it sideways, and the arrow keys move between lanes and along one"]
     noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
-    lanepress["You press a title, a step, a group or the pull request. Of an archived work item the pull request alone opens"]
+    lanepress["You press a title, a step, a group or the pull request of a work item that is not archived"]
+    named{"What does the board hold of the work the plan names?"}
+    waiting["An arrow leads from work that comes first to each open work item that waits for it. Whole, it is a build that begins once that work has merged. Broken, it is the order of two merges, which Owlery holds nothing back for. The lane that waits names the work by its title, or by its issue's number where it is archived or nobody started on it. The other lane says how many wait for it, in a colour of its own where its chain stopped or its pull request was closed"]
+    unnamed["No arrow stands. The lane says #quot;Builds after#quot; with the number of the issue until its build begins or Owlery holds it, and then #quot;Waits for#quot; says what it is held for. Where the plan only has that work merge first, the lane says #quot;Waits for the merge of#quot; with the number, as long as an open work item of that issue is on the board and no arrow from one says so already"]
+    inturn["The lane says so once, among what happens now: #quot;Waits for#quot; the other work, by its title or its issue's number, which waits for this one. It names beside it whatever else the work waits for. The arrows stand as for any build, so two lanes can have one each way. It says so too where no arrow stands, as where the other work has no one lane here"]
+    pressed{"Does the wait name a work item by its title, or an issue by its number?"}
+    issuepage["The issue opens on GitHub"]
+    nowait["The plan gives no arrow and no words for it. Where Owlery still holds the build, the lane says #quot;Waits for#quot; all the same, with an arrow where the issue is closed, one lane stands for the work and Owlery knows of no merge"]
+    unreadorder["No arrow stands. The lane counts the orders Owlery could not read"]
+    putaway["You press a step or a group of an archived work item, which has no view. The step's record opens over the board, and a group opens with its steps and the record of the first. Its title is no button"]
     release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
     unopened["Where Owlery opened no release for the milestone, that lane says so and nothing more"]
 
@@ -75,6 +82,23 @@ flowchart TD
     release -->|"Owlery opened none for it"| unopened
     lanes --> lanepress
     lanes --> whole
+    lanes -->|"its plan names other work"| named
+    named -->|"work that waits for this one in turn, where Owlery finds the two on a ring"| inturn
+    named -->|"one lane, or an issue nobody started on"| waiting
+    named -->|"several open work items of its issue, of which Owlery does not say which goes on, several archived ones with none open, work that goes to another branch, or no lane"| unnamed
+    named -->|"it merged, its issue is closed on GitHub and Owlery finds the two on no ring, or an order of two merges names work that is archived"| nowait
+    lanes -->|"its plan states an order of two merges in another form than the numbers of issues or #quot;this work#quot;, or both ways round"| unreadorder
+    unreadorder --> whole
+    lanes -->|"it is archived"| putaway --> text
+    putaway -->|"you press its pull request instead"| github
+    waiting -->|"you press it"| pressed
+    pressed -->|"its title, and the view of that work item opens"| view
+    pressed -->|"a number whose address the board knows, as it does for each issue of the milestone"| issuepage
+    pressed -->|"any other number, and the view of the lane's own work item opens"| view
+    inturn -->|"you press it"| pressed
+    inturn --> ends2
+    unnamed -->|"you press it"| pressed
+    nowait -->|"you press that #quot;Waits for#quot;"| pressed
     lanepress -->|"a title or a group"| view
     lanepress -->|"a step, in the view"| line
     lanepress -->|"the pull request"| github
@@ -116,7 +140,7 @@ flowchart TD
     ends -->|"work that waits for this one too"| ring --> known
     ring --> ends2 --> moves
     known -->|"yes"| title --> moves
-    known -->|"no, or more than one"| number --> moves
+    known -->|"no, or several and the daemon does not say which goes on"| number --> moves
     ends -->|"time, or its request"| others --> moves
     ends -->|"a chain that stopped"| stopped --> moves
     ends -->|"a pull request"| request --> github --> moves

@@ -1,6 +1,7 @@
 // The words of the path: how a step of `protocol-path.ts#PathStep` is named to
 // a person, once for whatever shows the path: the strip in a work item's view
-// and in the previews of the lists, and the drawing in a pull request's body.
+// and in the previews of the lists, the lanes of the board of a milestone, and
+// the drawing in a pull request's body.
 // A step has a keyword and a short note, which its node shows, and one
 // whole line, which the pointer, a screen reader and the keyboard's focus get.
 //

@@ -1,8 +1,8 @@
 // The nodes the path is drawn as (`protocol-path.ts#WorkPath`), every step of
 // it or, for a long one, its short form, which keeps to about five rows of the
 // window's right column. The strip in a work item's view and in the previews
-// of the lists takes its nodes from here, and so does the drawing in a pull
-// request's body (`daemon/path-section.ts`).
+// of the lists takes its nodes from here, and so do the lanes of the board of a
+// milestone and the drawing in a pull request's body (`daemon/path-section.ts`).
 //
 // The short form keeps what a person asks about: the plan, the newest steps,
 // each inspection that did not clear and each change of the plan. Where
