@@ -110,10 +110,11 @@ type Met = Linked & { rest: readonly string[] };
 
 /**
  * The first linked worktree the way comes to, or null where it comes to none.
- * A session writes below the top of a worktree alone, so the first one is none
- * it put there. What it can put there is met after: a link that leads out
- * again, or a linked worktree of a repository of its own. A way that turns back
- * at the top by `..` has come to nothing a session writes.
+ * A session can change what stands below the top of a worktree, and not the
+ * top, so the first one is none it put there. What it can put there is met
+ * after: a link that leads out again, or a linked worktree of a repository of
+ * its own. A way that turns back at the top by `..` has come to nothing a
+ * session writes.
  */
 function firstOn({ passed }: Way, repositories: ReadonlyMap<string, { linked: boolean; repository: Repository }>): Met | null {
   for (const { at, rest } of passed) {
@@ -192,11 +193,12 @@ export function* mainOf(common: string, named: string | null, left = NESTED): St
 
 /**
  * Where a `gh` for the folder starts: the main checkout of the folder's own
- * repository, with `named` as `checkoutOf` takes it, or the folder itself where that is one. A main checkout that a person
- * keeps inside a linked worktree of another repository is its own too, since
- * any other folder would name another repository on GitHub. A session of that
- * worktree can write it, and its git directory with it. It throws a sentence
- * where no main checkout that stands is known.
+ * repository, with `named` as `checkoutOf` takes it, or the folder itself
+ * where that is one. A main checkout that a person keeps inside a linked
+ * worktree of another repository is its own too, since any other folder would
+ * name another repository on GitHub. A session of that worktree can write it,
+ * and its git directory with it. It throws a sentence where no main checkout
+ * that stands is known.
  */
 export function* ghFolder({ folder, worktree, shares }: Stands, named: string | null): Steps<string> {
   if (shares === null) return folder;
