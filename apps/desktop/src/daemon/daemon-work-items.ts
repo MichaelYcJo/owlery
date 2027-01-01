@@ -372,7 +372,8 @@ export class WorkItemsSubject {
    *
    * A rename that takes a branch waits behind the changes of its repository
    * and then for the worktree's turn, and reads everything it decides by in
-   * that turn. One that is refused before it reads git waits for no turn.
+   * that turn. One that the store or the running chain refuses before it asks
+   * for that turn does not wait for it.
    */
   renameWorkItem(socket: WebSocket, message: Extract<ClientMessage, { type: "renameWorkItem" }>): void {
     const rename = async (): Promise<void> => {
@@ -417,7 +418,7 @@ export class WorkItemsSubject {
         }
         // What was read of the branch is kept by the work item's id, and its head did not move, so the counts and the commits stand.
         const changed = this.store.setWorkItem(message.id, { title, branch, ownsBranch });
-        // The routing is committed as a person's word is, in the worktree's next turn, and tried again as one.
+        // The routing is committed as a person's word is, in a later turn of the worktree, and tried again as one.
         if (routed) this.word.tryWord(held);
         this.send(socket, { type: "done", requestId: message.requestId, ...(said.length === 0 ? {} : { said: said.join(" ") }) });
         if (said.length > 0) this.saidAtClose(message.id, said.join(" "));
@@ -496,7 +497,7 @@ export class WorkItemsSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for what is under way in its worktree (`deleteAsked`).
+    // A delete gives up a branch, so it waits behind the creations, the renames of a branch and the other deletes, and then for its worktree's turn (`deleteAsked`).
     void this.queueChange({ workItem: message.id }, remove);
   }
 
@@ -577,11 +578,10 @@ export class WorkItemsSubject {
   /**
    * What a delete reads before the work item is held in `deleting`: it
    * refuses while an archive is ending the work item's sessions, waits for
-   * what Owlery has under way in the worktree, such as the person's own
-   * commit or the chain's, and reads the loss, whose refusals are
-   * `lossToRemove`'s. One it refuses ends no session, and stops no chain: a
-   * chain that reaches its next step meanwhile finds nothing that holds the
-   * work item.
+   * the worktree's turn, as behind the person's own commit or the chain's,
+   * and reads the loss, whose refusals are `lossToRemove`'s. One it refuses
+   * ends no session, and stops no chain: a chain that reaches its next step
+   * meanwhile finds nothing that holds the work item.
    */
   async deleteAsked(id: number, stamp: string, force: boolean): Promise<void> {
     const held = this.store.workItem(id);
@@ -604,13 +604,13 @@ export class WorkItemsSubject {
    *   person was not told of or a pane's process outlives the wait. A
    *   headless session it stopped says that a delete began, which holds
    *   where the delete is refused after.
-   * - It waits for the worktree's turn once more, for what began meanwhile,
-   *   and holds it to its end, so no commit of Owlery's and no push or press of
-   *   a person's runs in the worktree beside what follows. The stage that
+   * - It waits for the worktree's turn once more, since another act can have
+   *   taken it meanwhile, and holds it to its end, so nothing else that takes
+   *   that turn runs in the worktree beside what follows. The stage that
    *   opens the chain's own pull request takes no such turn.
    * - It reads the loss once more and refuses in the same ways, so what a
-   *   session wrote as it ended, or an act wrote whose turn came before, is
-   *   not removed unread.
+   *   session as it ended, or an act whose turn came before, added to the loss
+   *   is not removed unread.
    * - It has git remove the worktree, with `--force` for a forced delete and
    *   where a submodule of it was made ready, which git removes in no other way
    *   (`worktree-loss.ts#LossRead`): the read before it then found nothing a

@@ -890,13 +890,12 @@ export class WordSubject {
   /**
    * Runs a person's act on a work item itself, a rename of its branch, its
    * delete or an archive that removes its folder, in the worktree's turn, so
-   * nothing Owlery does there falls between the act's last read and its last
-   * write. Where `holdsWords`, as for a rename and a delete's last turn, the act also
-   * takes the order a person's word is written in, and a word sent meanwhile
-   * is written, or refused, once it has ended. An archive does not: a word
-   * is refused at once from when it begins to end the sessions on (`folderTakesNoWord`). An act
-   * whose turn comes after the daemon's close changes nothing and throws
-   * `late`.
+   * no other act of that turn runs beside it. Where `holdsWords`, as for a
+   * rename and a delete's last turn, the act also takes the order a person's
+   * word is written in, so the daemon writes none meanwhile. An archive does
+   * not: a word that comes to be written while it ends the sessions or removes
+   * the folder is refused (`folderTakesNoWord`). An act whose turn comes after
+   * the daemon's close changes nothing and throws `late`.
    */
   onWorkItem<T>(worktree: string, late: string, holdsWords: boolean, act: () => Promise<T>): Promise<T> {
     return this.inWorktree(worktree, () => (this.isClosed() ? Promise.reject(new Error(late)) : act()), holdsWords);
