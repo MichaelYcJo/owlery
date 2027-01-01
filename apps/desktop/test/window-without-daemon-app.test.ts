@@ -87,7 +87,11 @@ describe("a window that found no daemon", () => {
     process.kill(pid, "SIGSTOP");
     await standsStill(pid);
     await app.reload(SAYS_SILENT, "the sentence for a daemon that does not answer");
-    process.kill(pid, "SIGKILL");
-    await app.until(`${STATUS} === "Owlery's background process, process ${String(pid)}, has ended. Quit Owlery and open it again to start a new one."`, "the sentence for a daemon that has ended");
+    // A daemon the load started right before it gave up takes the folder of the ended one, and is ended as it is.
+    await until(async () => {
+      const holder = lookAtHold(runDir)?.pid;
+      if (holder !== undefined) process.kill(holder, "SIGKILL");
+      return /^Owlery's background process, process \d+, has ended\. Quit Owlery and open it again to start a new one\.$/u.test(await app.evaluate<string>(STATUS)) ? true : undefined;
+    }, "the sentence for a daemon that has ended");
   }, 3 * CASE_MS);
 });
