@@ -81,6 +81,20 @@ state: closed
 closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `0f34bdd2d`: 5 passed and 726 shots on 2027-01-02. The board's six, one for each theme in each appearance, stand in `screenshots/`. They show the lanes, the count and the last lane's sentence on a milestone Owlery opened no release for
 ```
 
+```aicd
+unverified: 11
+item: The whole suite of apps/desktop at the end of phase 7: the phase ran the files it changed, every file of the logic layer that reads a changed path and the files of the dialogs, the strip and the heavy decision, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 12
+item: The shots of the view board in each theme and appearance, which hold an arrow of each kind since phase 7 and stand in screenshots/ as phase 6 drew them
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
+state: open
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
@@ -103,7 +117,15 @@ Limits that review round 22 named and the work leaves:
 Limits that phase 6 leaves:
 
 - A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again, or turns to another milestone and back.
-- A step of an archived work item opens nothing on the board until phase 7 opens its record's text.
 - A reload of the window, as after the daemon ends, forgets the milestone picked.
 - A work item's view opened from the board leads back to it by the sidebar alone.
-- With every repository hidden in the sidebar, the board says "Add a repository first." to a person who has some. Phase 7 takes it, and with it the issue's number in `--font-fact` and the board's name in the comments of the files it draws from.
+
+Limits that phase 7 leaves:
+
+- A build by hand, or by a session in a pane, shows its wait until the plan names a phase as built or a pane's stage follows the build, since nothing says sooner that it began.
+- A wait for work that has no lane in the milestone gives no arrow. Where the daemon holds the build for it, the lane's "Waits for" still names it.
+- Once the first work merged, its arrow goes, also while the daemon holds the build because the local base lacks the merge commit. The lane's "Waits for" stands until the daemon starts the build.
+- Where many lines of arrows pass the same lanes, they stand closer than 6px: the room holds two at that width.
+- Where the pointer or the keyboard holds the first steps of a lane, and the window grows so wide that the page moves the lane's scroll, that reads as the person's scroll. The lane then stays there until the person scrolls it to its end.
+- A lane scrolled back keeps the step at its right edge, and not the one at its left, as the window's width changes.
+- A work item's view comes back at the distance the person had scrolled. Where something above what they read grew while they were away, and that was no unread heavy decision in sight, it stands lower by as much.
