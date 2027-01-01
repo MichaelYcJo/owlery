@@ -88,9 +88,11 @@ The work changes three flows a person follows, and owes `user-flow.md`. A person
 | # | Handover | Read by |
 |---|---|---|
 | H1 | `window.owlery.daemonAgain()` of `apps/desktop/src/preload/preload.ts`, over the channel `owlery:daemon-again` of `apps/desktop/src/shared/ipc.ts`, answers a promise of a `DaemonConnection`, a `DaemonFailure` or null, both types as that file has them. A `DaemonConnection` comes where the run folder's `daemon.json` names an address and a process that exists, and neither a complete quit nor a restart is under way. It says nothing of whether that process answers: the page finds that out by opening its one connection. A `DaemonFailure` comes where something new is so: the sentence of a complete quit that ended without quitting, or that the process the last sentence named has ended. Null comes where nothing is new. The ask reads that file, whether the process exists and, where the process the last sentence named has ended, the id in `daemon.lock`, without asking for its lock, sends the daemon nothing, stops nothing and starts nothing, and is never rejected | the page's connection of phase 2; the build of each later work item that asks for the daemon after a load |
-| H2 | `draws` of `apps/desktop/src/renderer/draws.ts` has one function `draw(run: () => void): void`. It runs `run` at once where no press is held and no menu of a field stands open in the page. Otherwise it keeps `run`, once however often it is asked for, and runs what it kept in a task after the click or after the menu closed, in the order it was asked for and before anything asked for later. No scroll ends its press. It takes the place of `frontDraws` | phases 6 and 8; the build of each later work item that draws what an at-once message changes, or puts something in front |
+| H2 | `draws` of `apps/desktop/src/renderer/draws.ts` has one function `draw(run: () => void): void`. It runs `run` at once where no press is held and no menu of a field stands open in the page. Otherwise it keeps `run`, once however often it is asked for, and runs what it kept in a task after the click or after the menu closed, in the order it was asked for and before anything asked for later. No scroll ends its press. It takes the place of `frontDraws` Phase 5 builds it. | phases 6 and 8; the build of each later work item that draws what an at-once message changes, or puts something in front |
 
 ## Rule changes
+
+The first row is phase 2's of `frame/plan.md` *Phases*. The others come with later phases' pull requests, and no policy document holds them before that: the row on an answer with phase 1; the rows on committed records and on a finding in the Changes tab with phase 3; the two rows on widths with phase 4; the row on what comes after a press with phases 5 and 6; the row on Space with phase 7.
 
 | Rule | Document |
 |---|---|
@@ -104,6 +106,8 @@ The work changes three flows a person follows, and owes `user-flow.md`. A person
 | A finding in the Changes tab follows the records' newer state, and says where they no longer hold it | `docs/design.md`, *Components and their states*, and `docs/design.ko.md`, *부분과 그 상태*, the row "The Changes tab" |
 
 ## Statements of a rewritten fact
+
+R1 is phase 2's. R2 to R10 come with the phases that `frame/plan.md` *Phases* names them under.
 
 ### R1 the page asks for the daemon once at each load
 
@@ -255,6 +259,8 @@ git grep -n -E "closes a row's rename field|closes no field of this one" -- docs
 | `apps/desktop/src/renderer/renderer.ts`, "What a person typed in the dialog stays: a change another client made closes no field of this one." | `stands` |
 
 ## Removes
+
+The first row is phase 2's of `frame/plan.md` *Phases*. Each other row comes with a later phase's pull request, and its units stand in the tree until then: the two rows of the form with phase 1, `frontDraws` with phase 5, `tabDraws` and the six dialogs' holds with phase 8.
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
