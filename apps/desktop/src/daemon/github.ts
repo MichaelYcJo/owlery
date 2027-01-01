@@ -594,7 +594,7 @@ export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runner
   return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null, runner };
 }
 
-/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
+/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
 export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> {
   const value = json(await ghCall(cli, "repo", "view", ["--json", `defaultBranchRef,${METHOD_FIELDS}`]));
   const branch = isRecord(value) && isRecord(value.defaultBranchRef) ? value.defaultBranchRef.name : undefined;

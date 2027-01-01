@@ -1,6 +1,6 @@
 // layer: process
-// Where the programs that reach a remote run at a git Owlery starts in a
-// linked worktree, which `git` and `gh` it starts there, and what a git of
+// Where the programs that reach a remote run at a git Owlery starts for a
+// linked worktree, which `git` and `gh` it starts for it, and what a git of
 // `gh` is given (`src/daemon/git-programs.ts`, `src/daemon/git-hooks.ts`,
 // #314); and the making of a worktree for which git's configuration names
 // programs of its own (`src/daemon/worktree-making.ts`). Each case runs in a

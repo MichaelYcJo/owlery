@@ -1,5 +1,5 @@
 // layer: process
-// Where the programs git's configuration names run, at a git Owlery starts in
+// Where the programs git's configuration names run, at a git Owlery starts for
 // a linked worktree and at the making of one (`src/daemon/git-programs.ts`,
 // #314): one that changes a file and one that signs run as the main checkout
 // holds them, one that watches the files does not start, a filter that

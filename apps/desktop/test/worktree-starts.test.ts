@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
-import { gitStart, hookEnvironment, pathAt, startWithoutHooks } from "../src/daemon/git-hooks";
+import { gitStart, hookEnvironment, pathAt, startOf, startWithoutHooks } from "../src/daemon/git-hooks";
 import { createPullRequest, editPullRequest, mergePullRequest, openPullRequests, pushCommit, remoteBranchHead, repositoryFacts, runProcess, viewPullRequest } from "../src/daemon/github";
 import { PullRequestSubject } from "../src/daemon/daemon-pull-request";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
@@ -92,6 +92,23 @@ function shimmed(name: "git" | "gh" = "git", does?: string) {
 }
 type Shimmed = ReturnType<typeof shimmed>;
 
+/** The ways a session puts a folder of its own in the worktree, in the place of one that stands there, though no command of its can make a `.git` there: each from a repository it made outside, whose files it writes. */
+const PUTS: [string, (own: string, place: string) => void][] = [
+  ["a linked worktree of a repository of its own, moved there", (own, place) => {
+    git(own, "worktree", "add", "--quiet", "--detach", `${own}-ready`);
+    renameSync(`${own}-ready`, place);
+  }],
+  ["a link that leads out to one", (own, place) => symlinkSync(own, place)],
+];
+
+/** A repository a session made outside the worktree, with a commit. */
+function ownOf(base: string): string {
+  const own = join(base, "scratch");
+  git(base, "init", "--quiet", own);
+  commitFile(own, "a.md");
+  return own;
+}
+
 const environment = (): Record<string, string> => ({ ...process.env }) as Record<string, string>;
 const cliOf = (on: Shimmed, cwd = on.worktree) => ({ gh: ["gh"] as [string], cwd, env: environment(), limitMs: LIMIT_MS });
 
@@ -142,6 +159,22 @@ describe("a `git` that starts the program a file of its folder names", () => {
     expect(on.ran()).toEqual(["main"]);
   });
 
+  it.each(PUTS)("is the main checkout's pick for a submodule whose place a session gave to %s", async (_, puts) => {
+    const on = shimmed();
+    on.plainly(() => adds(on.worktree, library(cleanups)));
+    const own = on.plainly(() => ownOf(on.base));
+    on.picks(own, "session");
+    const sub = join(on.worktree, SUB);
+    rmSync(sub, { recursive: true });
+    on.plainly(() => puts(own, sub));
+    await lookInside(on.worktree);
+    expect((await gitText(sub, ["rev-parse", "--is-inside-work-tree"])).trim()).toBe("true");
+    expect(on.ran()).toEqual(["main"]);
+    expect(await gitStart(sub)).toMatchObject({ cwd: on.repo, first: ["-C", sub] });
+    // It runs no hook either, since a session wrote them.
+    expect((await gitStart(sub)).env).toMatchObject({ GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" });
+  });
+
   it("is looked for in every module that starts one by itself, each of which a case above asks", () => {
     const folder = ownPath("apps/desktop/src", __filename);
     const files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
@@ -172,6 +205,15 @@ describe("a `git` that starts the program a file of its folder names", () => {
     const on = shimmed();
     expect(await gitStart(on.repo)).toMatchObject({ cwd: on.repo, first: [] });
     expect(await gitStart(on.base)).toMatchObject({ cwd: on.base, first: [] });
+  });
+
+  it("starts in the main checkout also where a link outside the worktree leads to it, and where the folder in it stands no more", async () => {
+    const on = shimmed();
+    const link = join(on.base, "link");
+    symlinkSync(on.worktree, link);
+    expect(await gitStart(link)).toMatchObject({ cwd: on.repo, first: ["-C", link] });
+    const gone = join(on.worktree, "gone");
+    expect(await startOf(gone)).toEqual({ cwd: on.repo, first: ["-C", gone] });
   });
 });
 
@@ -222,6 +264,12 @@ describe("a `gh` that starts the program a file of its folder names", () => {
       await repositoryFacts(cliOf(on, folder)).catch(() => undefined);
       expect([on.ran(), readFileSync(told, "utf8")]).toEqual([["inner"], `${inner}\nhttps://github.com/owl/inner\n`]);
     }
+    // And for a linked worktree that a person keeps in the outer one, whose main checkout stands outside.
+    const apart = repository("apart").repo;
+    const kept = join(on.worktree, "kept");
+    git(apart, "worktree", "add", "--quiet", "--detach", kept);
+    expect(await gitStart(kept, undefined, {}, { gh: true })).toMatchObject({ cwd: apart, first: [] });
+    expect(await gitStart(kept)).toMatchObject({ cwd: on.repo, first: ["-C", kept] });
   });
 });
 
@@ -261,6 +309,61 @@ describe("a folder of `PATH` in a linked worktree", () => {
       const cli = PullRequestSubject.prototype.githubCli.call({ options: {} } as never, env, cwd, "read the pull request");
       expect(cli.gh).toEqual([join(on.repo, "tools/gh")]);
     }
+  });
+
+  it.each(PUTS)("is the main checkout's where a session gave its place to %s, for a git and a gh", async (_, puts) => {
+    const on = tooled("git", "gh");
+    const own = ownOf(on.base);
+    for (const name of ["git", "gh"]) standIn(join(own, name), `echo 'session ${name}' >> '${join(on.base, "marks.txt")}'`);
+    git(own, "add", "--all");
+    git(own, "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit", "--quiet", "-m", "programs");
+    rmSync(on.tools, { recursive: true });
+    puts(own, on.tools);
+    const env = { ...process.env, PATH: `${on.tools}:${on.path}` } as Record<string, string>;
+    for (const cwd of [on.worktree, on.repo]) {
+      for (const name of ["git", "gh"]) {
+        await runProcess(name, ["--version"], { cwd, env, limitMs: LIMIT_MS });
+        expect(on.ran()).toEqual([`main ${name}`]);
+      }
+      expect(PullRequestSubject.prototype.githubCli.call({ options: {} } as never, env, cwd, "read the pull request").gh).toEqual([join(on.repo, "tools/gh")]);
+    }
+  });
+
+  it("is the main checkout's where a main checkout's start names it by a relative path, or by `~/` below a home that holds the worktree", async () => {
+    const on = tooled("git");
+    for (const named of ["../item/tools", "~/item/tools"]) {
+      const env = { ...process.env, HOME: on.base, PATH: `${named}:${on.path}` } as Record<string, string>;
+      expect((await hookEnvironment(on.repo, env))?.PATH?.split(":")[0]).toBe(join(on.repo, "tools"));
+      await runProcess("git", ["rev-parse", "HEAD"], { cwd: on.repo, env, limitMs: LIMIT_MS });
+      expect(on.ran()).toEqual(["main git"]);
+    }
+  });
+
+  it.each([["git"], ["gh"]])("has a folder outside left out that holds a `%s` which is a link into one, for a start anywhere, whether or not its file stands", async (name) => {
+    const on = tooled("git", "gh");
+    const bin = join(on.base, "bin");
+    mkdirSync(bin);
+    symlinkSync(join(on.tools, name), join(bin, name));
+    const env = { ...process.env, PATH: `${bin}:${on.repo}/tools:/usr/bin:/bin` } as Record<string, string>;
+    for (const cwd of [on.worktree, on.repo]) {
+      await runProcess(name, ["--version"], { cwd, env, limitMs: LIMIT_MS });
+      // A git that reads the configuration ran before a `gh` of the worktree, and is the main checkout's too.
+      expect(on.ran().filter((line) => line !== "main git" || name === "git")).toEqual([`main ${name}`]);
+      rmSync(join(on.tools, name));
+      expect(pathAt(cwd, env)).toBe(`${on.repo}/tools:/usr/bin:/bin`);
+      writeFileSync(join(on.tools, name), "");
+    }
+    // A link to the main checkout's own, and one of another program, leave the folder as it stands.
+    rmSync(join(bin, name));
+    symlinkSync(join(on.repo, "tools", name), join(bin, name));
+    symlinkSync(join(on.tools, name), join(bin, "other"));
+    expect(pathAt(on.worktree, env)).toBe(env.PATH);
+  });
+
+  it("stays as it is named where the path only turns back at the worktree's top", async () => {
+    const on = tooled("git");
+    const env = { PATH: `${on.worktree}/../bin:/usr/bin` };
+    expect(await hookEnvironment(on.repo, env)).toBe(env);
   });
 
   it("is passed over where the main checkout has none at its place, and left out where Owlery knows no main checkout (S3)", async () => {

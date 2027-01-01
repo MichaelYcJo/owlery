@@ -11,7 +11,7 @@ import { basename } from "node:path";
 /** What a stand-in's text is read from: the file of its own path with this after it. */
 export const BODY = ".body";
 
-/** What a stand-in for `git` does first: a git of Owlery's for a linked worktree starts in the main checkout with `-C` and the worktree before its command (`src/daemon/worktree-starts.ts`), so the stand-in goes there and takes the two away, and its text finds the command as its first argument. `$TOLD` is the folder that `-C` named, and empty for a git given none. */
+/** What a stand-in for `git` does first: a git of Owlery's for a linked worktree starts in the main checkout with `-C` and the worktree before its command (`src/daemon/worktree-starts.ts`), so the stand-in goes there and takes the two away before its text runs. `$TOLD` is the folder that `-C` named, and empty for a git given none. */
 const GOES = `TOLD=; [ "$1" != -C ] || { TOLD=$2; cd "$2" && shift 2 || exit 128; }`;
 
 /**

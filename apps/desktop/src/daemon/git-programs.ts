@@ -362,15 +362,19 @@ export const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
 /** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
 export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));
 
-/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names by a relative path is the one below `main`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
+/** The folder that a name in a variable of `FOLDERS` leads to for a program that starts in `from`: a relative one is below `from`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it. */
+export function folderNamed(env: NodeJS.ProcessEnv, name: (typeof FOLDERS)[number], folder: string, from: string): string {
+  if (isAbsolute(folder)) return folder;
+  return name === "PATH" && isAbsolute(env.HOME ?? "") && /^~(?:\/|$)/u.test(folder) ? join(env.HOME ?? "", folder.slice(1)) : resolve(from, folder);
+}
+
+/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names is the one `folderNamed` gives from `main`, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
 export function leadingNowhere(env: NodeJS.ProcessEnv, main: string): NodeJS.ProcessEnv {
   if (!namesRelative(env) && env.GIT_CONFIG === undefined && env.GIT_CONFIG_PARAMETERS === undefined) return env;
   const made = { ...env };
   delete made.GIT_CONFIG;
   delete made.GIT_CONFIG_PARAMETERS;
-  const home = isAbsolute(env.HOME ?? "") ? env.HOME : undefined;
-  const homes = (name: string, folder: string): boolean => name === "PATH" && /^~(?:\/|$)/u.test(folder);
-  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => (isAbsolute(folder) ? folder : home !== undefined && homes(name, folder) ? join(home, folder.slice(1)) : resolve(main, folder))).join(":");
+  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => folderNamed(env, name, folder, main)).join(":");
   return made;
 }
 

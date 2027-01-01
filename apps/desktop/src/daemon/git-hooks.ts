@@ -1,7 +1,7 @@
 // Which hooks of a repository the daemon's git runs (#314). A role session
 // writes in linked worktrees alone, a work item's and a settle's. A hook there
 // is a file the session can write, or runs one, and no list says which files
-// a hook will load. So a git Owlery starts in a linked worktree runs none of
+// a hook will load. So a git Owlery starts for a linked worktree runs none of
 // the repository's hooks: neither those of the hooks folder, nor those the
 // configuration names, which git 2.54 and later run beside them. A read runs
 // a hook too, since `git diff` writes the index it refreshed. A git in a main
@@ -272,7 +272,8 @@ const checkoutIn = ({ shares }: Stands, checkout: Named["checkout"]): string | n
 
 /** The main checkout that no session writes for the repository the folder stands in, which is the folder itself where it stands in no linked worktree. `checkout` is what its configuration names as one. */
 function* mainFor(stands: Stands, checkout: Named["checkout"]): Steps<string> {
-  return stands.shares === null ? stands.folder : yield* mainOf(stands.shares, checkoutIn(stands, checkout));
+  const { first, shares } = stands;
+  return first === null ? stands.folder : yield* mainOf(first.shares, first.shares === shares ? checkoutIn(stands, checkout) : null);
 }
 
 /** What git is given so that the programs a configuration and the environment name start in `main`, the main checkout of the repository the folder stands in. */
@@ -293,7 +294,7 @@ export interface GitStart extends StartsIn {
 
 /** The environment in which git and what it starts are found past each folder a session writes: as `leadingNowhere` leaves it with `main`, and as `outsideWorktrees` does. */
 function* found(env: NodeJS.ProcessEnv, main: string): Steps<NodeJS.ProcessEnv> {
-  return yield* outsideWorktrees(leadingNowhere(env, main));
+  return yield* outsideWorktrees(leadingNowhere(env, main), main);
 }
 
 /** What the configuration names at a folder in a linked worktree, or at one whose git makes one, with the main checkout and with git's environment as `found` gives it. The git that reads the configuration starts in the main checkout and is found in that environment too. */
@@ -309,7 +310,7 @@ function* ruled(folder: string, env: NodeJS.ProcessEnv | undefined, { hooks, arg
   const stands = yield* standsAt(folder);
   const before = env ?? process.env;
   const as = (now: NodeJS.ProcessEnv): NodeJS.ProcessEnv | undefined => (now === before ? env : now);
-  if (stands.shares === null && !makesWorktree(args)) return { ...startFor(folder, null), env: as(yield* outsideWorktrees(before)) };
+  if (stands.shares === null && !makesWorktree(args)) return { ...startFor(folder, null), env: as(yield* outsideWorktrees(before, folder)) };
   const { named, own, main } = yield* readAt(folder, stands, before);
   const { settings, variables } = yield* programsAt(stands, named, own, main);
   const off = stands.shares === null || hooks === "kept" ? [] : noHooks(named.names);
@@ -321,7 +322,7 @@ function* ruled(folder: string, env: NodeJS.ProcessEnv | undefined, { hooks, arg
 function* offAt(folder: string, env: NodeJS.ProcessEnv, args: readonly string[]): Steps<GitStart> {
   const stands = yield* standsAt(folder);
   if (stands.shares === null && !makesWorktree(args)) {
-    const own = yield* outsideWorktrees(env);
+    const own = yield* outsideWorktrees(env, folder);
     const start = startFor(folder, null);
     return { ...start, env: given(own, noHooks((yield* namedAt(folder, stands.repository, own, start)).names)) };
   }
@@ -466,8 +467,7 @@ export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefin
  * what it cannot read. The same holds where the daemon's close ended the
  * reading. At the limit and at the caller's signal it throws the
  * `HooksUnread` that says so, and the caller then starts no git. Where the
- * names cannot be read git starts in `/` and goes to the folder from there, and is
- * found as in any worktree, since nothing says which folder it is.
+ * names cannot be read git starts in `/` and goes to the folder from there.
  */
 export async function startWithoutHooks(folder: string, bounds: ReadBounds & { limitMs: number }, env: NodeJS.ProcessEnv = process.env, args: readonly string[] = []): Promise<GitStart> {
   try {
