@@ -44,6 +44,11 @@ it("lets go of the milestone of a repository removed while another screen is in 
 
 The change is of a test file alone.
 
+```aicd
+verdict: fixed a9f1c607a
+answer: `test/board.test.ts` holds the case as the round wrote it, which ran green with the board's other cases; the round saw it red with `leaveRemoved()` taken out of `showBoard`.
+```
+
 ### 2. The last lane calls a milestone a release that Owlery did not open, also where the milestone is no release
 
 ```aicd
@@ -75,6 +80,11 @@ user-flow.md, `unopened`: Where Owlery opened no release for the milestone, that
 ```
 
 `docs/design.md:656` says it rightly already, "Owlery opened no release for that milestone", and its twin does not: it reads "Owlery가 그 마일스톤의 릴리스를 열지 않았으므로", which becomes "Owlery가 그 마일스톤에 연 릴리스가 없으므로". The six shots of the board show the old sentence, so they are taken again after the fix, before they are committed.
+
+```aicd
+verdict: fixed a9f1c607a
+answer: The lane says "Owlery opened no release for this milestone, so it has no settle, pull request or tag to show." The two tests, both editions of `docs/product.md`, the Korean edition of `docs/design.md`, the changelog and `user-flow.md` say the same. H7 now names the repositories the sidebar shows. The board's shots are taken again after this commit.
+```
 
 ## Confirmations
 
