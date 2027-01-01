@@ -3,7 +3,8 @@
 // and more at once, and each path is read from git at its ask, so the daemon
 // reads `BOARD_READS_AT_ONCE` of them at a time over every window, in the
 // order they were asked for. It keeps no path once it answered. A read whose
-// window has gone is not begun, and neither is one after the daemon's close.
+// window has gone is not begun, and the daemon's close ends the socket of each
+// window before anything else can run, so none begins after it.
 // The reads of the strip of an open work item (`readPath`) wait for no board,
 // and no board waits for them.
 import type { WebSocket } from "ws";
@@ -17,7 +18,6 @@ type Asked = Extract<ClientMessage, { type: "readBoardPath" }>;
 export interface BoardUses {
   /** Reads a work item's path, answers the client and settles, whether it was read or refused (`daemon-reads.ts#ReadsSubject.readPath`). */
   readPath: (socket: WebSocket, message: Pick<Asked, "requestId" | "workItemId">) => Promise<void>;
-  isClosed: () => boolean;
 }
 
 export class BoardSubject {
@@ -33,7 +33,7 @@ export class BoardSubject {
   }
 
   private next(): void {
-    while (this.underWay < BOARD_READS_AT_ONCE && !this.uses.isClosed()) {
+    while (this.underWay < BOARD_READS_AT_ONCE) {
       const due = this.waiting.shift();
       if (due === undefined) return;
       if (due.socket.readyState !== due.socket.OPEN) continue;

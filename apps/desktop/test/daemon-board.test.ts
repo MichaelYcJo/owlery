@@ -26,17 +26,14 @@ const asSocket = (socket: ReturnType<typeof windowOf>): WebSocket => socket as u
 function held() {
   const begun: number[] = [];
   const ends: (() => void)[] = [];
-  let closed = false;
   const board = new BoardSubject({
     readPath: (_socket, { workItemId }) => {
       begun.push(workItemId);
       return new Promise((resolve) => ends.push(resolve));
     },
-    isClosed: () => closed,
   });
   return {
     begun,
-    close: () => (closed = true),
     /** Ends the read begun first and lets the turn pass on. */
     end: async () => {
       ends.shift()?.();
@@ -65,7 +62,6 @@ describe("the turn of the paths a board draws", () => {
         now -= 1;
         answered.push([workItemId, path?.steps.length]);
       },
-      isClosed: () => false,
     });
     const socket = asSocket(windowOf());
     const lanes = Array.from({ length: 30 }, (_, at) => at + 1);
@@ -92,14 +88,5 @@ describe("the turn of the paths a board draws", () => {
     expect(turn.begun).toEqual([1, 2, 3, 4, 5]);
     await turn.end();
     expect(turn.begun).toEqual([1, 2, 3, 4, 5, 7]);
-  });
-
-  it("begins no read after the daemon's close", async () => {
-    const turn = held();
-    const socket = windowOf();
-    for (const id of [1, 2, 3]) turn.ask(socket, id);
-    turn.close();
-    await turn.end();
-    expect(turn.begun).toEqual([1, 2]);
   });
 });

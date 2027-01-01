@@ -224,6 +224,6 @@ export function wireWorkItems(root: Wiring): void {
     queueChange: root.queueChange,
     workflowOf: root.workflowOf,
   });
-  parts.board = new BoardSubject({ readPath: (socket, message) => parts.reads.readPath(socket, message), isClosed: root.isClosed });
+  parts.board = new BoardSubject({ readPath: (socket, message) => parts.reads.readPath(socket, message) });
   parts.ledgerExport = new LedgerExportSubject({ store: parts.store, ledger: parts.ledger, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message) });
 }
