@@ -12,8 +12,8 @@
 // the daemon's start, where the store holds the ring a person was told of last
 // (`repositories.ts#StoredWorkItem.ringTold`), until its branch was read, and
 // where git failed at that read. One whose record names no issue keeps the
-// ring's. So neither ends a ring, and the same ring is
-// told once (`daemon-notices.ts#NoticesSubject`).
+// ring's. So neither ends a ring, and the same ring is told once
+// (`daemon-notices.ts#NoticesSubject`).
 import type { Chain } from "../shared/protocol-chain";
 import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { RecordRead } from "./daemon-record";
