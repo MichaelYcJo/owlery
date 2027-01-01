@@ -22,3 +22,5 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Review** through the review chain: each of them passes by an approval or gives out what was the person's own.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.24.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+
+The owner's words that carry the run on, verbatim, of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go straight on through 0.26, as before).
