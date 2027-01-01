@@ -142,6 +142,8 @@ describe("a wait between two lanes (S29)", () => {
     for (const others of [two, [elsewhere()]]) expect(words(merge, {}, ...others)).toEqual(["Waits for the merge of #1"]);
     for (const others of [[work(1, { archivedAt: 5 })], [elsewhere(pull("merged"))], [], [work(3)]]) expect(words(merge, {}, ...others)).toEqual([]);
     expect(words({ order: [{ issue: 1, first: "this" }] }, {}, ...two)).toEqual([]);
+    expect(words(merge, {}, work(1, pull("merged")), work(5, { issue: issue(1) })), "one of two merged").toEqual([]);
+    expect(wordsIn(lanes([...two.map((each): [WorkItem] => [each]), [work(2), build], [work(3)]]), "work 3"), "the lane of another work item").toEqual([]);
     // One that the plan names for both is said as a build's, until the build began, and one the daemon names is said as the daemon's alone.
     expect(words({ ...build, ...merge }, {}, ...two)).toEqual(["Builds after #1"]);
     expect(words({ ...build, ...merge }, chain("running", { stages: [stage("build", "working")] }), ...two)).toEqual(["Building phase 1", "Waits for the merge of #1"]);

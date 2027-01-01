@@ -689,6 +689,9 @@ describe("the board of a milestone, in the built app", () => {
     const by = async (...keys: KeyStroke[]): Promise<void> => {
       for (const each of keys) await app.key(":focus", each);
     };
+    // The keyboard that a press of the pointer left there draws no ring and shows no card.
+    await value(`${wait}.focus()`);
+    expect(await reads(wait), "with no ring").toEqual([true, false, null]);
     await value(`document.querySelector('${lane(`work ${String(NEXT.id)}`)} .lane-title').focus()`);
     await by(KEYS.ArrowRight, KEYS.ArrowRight, KEYS.ArrowRight);
     const planned = `The plan has this work built after “${FIRST.title}” (#61).`;
