@@ -1,5 +1,5 @@
-Closes #2198.
+Closes #2200.
 
-This part holds phase 2: a rename waits for what Owlery commits.
+This part holds phase 3: a session in a pane goes on at the route the person changed it to.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
