@@ -302,6 +302,40 @@ describe("the path of a work item under its approval line, in the built app", ()
     expect(await value(`document.querySelectorAll("${NODES}").length`)).toBe(16);
   });
 
+  it("leaves a heavy decision nobody read whole in sight as a list changes what happens now, or brings it there at the next opening where the person points at what would move", async () => {
+    // Behind another window nothing is read, so the decision stays unread.
+    await inFront(false);
+    try {
+      await openView(HEAVY);
+      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
+      await quiet("readPath");
+      const column = `document.getElementById("view-scroll")`;
+      const whole = `(() => { const [box, first, last] = [${column}, document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy")].map((each) => each.getBoundingClientRect()); return first.top >= box.top && last.bottom <= box.bottom; })()`;
+      const line = `(({ x, y }) => ({ x: x + 4, y: y + 4 }))(document.querySelector("#view-detail .approval h3").getBoundingClientRect())`;
+      // The column ends a little under the decision, at the top of what it scrolls: by more than its foot takes of it as the stage fails, and by less than the section of the approval line grows.
+      const over = await value<number>(`(() => { ${column}.scrollTop = 0; return ${column}.getBoundingClientRect().bottom - document.querySelector("#view-detail [data-heavy] .heavy").getBoundingClientRect().bottom - 24; })()`);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.round((await value<number>("innerHeight")) - over), deviceScaleFactor: 0, mobile: false });
+      for (const points of [false, true]) {
+        await value(`${column}.scrollTop = 0`);
+        const rests = await value<{ x: number; y: number }>(line);
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(points ? rests : { x: 1, y: 1 }) });
+        await value(FRAMES_PAST);
+        expect(await value(whole), `the pointer on the line: ${String(points)}`).toBe(true);
+        await stageIs(HEAVY, "failed");
+        expect([await value(whole), points ? await value(line) : rests], `the pointer on the line: ${String(points)}`).toEqual([!points, rests]);
+        if (!points) await stageIs(HEAVY, null);
+      }
+      await openView(HEAVY);
+      await value(FRAMES_PAST);
+      expect(await value(whole)).toBe(true);
+    } finally {
+      await value(`window.__late.hand(window.__late.lists)`);
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+      await inFront(true);
+    }
+    await leaveView();
+  });
+
   it("shows no word that the whole line of a step lies over, so a heavy decision under it is not read, and a press there reaches nothing under it (S13)", async () => {
     await inFront(false);
     try {
@@ -632,15 +666,16 @@ describe("the path of a work item under its approval line, in the built app", ()
   it("stays with what the person reads under it where that was, as a list changes what happens now and what the approval line says, in a view and in a list's preview", async () => {
     await leaveView();
     try {
-      for (const preview of [false, true]) {
+      // The preview keeps the path of what it shows, and a later case opens the short one there for the first time.
+      for (const [preview, shown] of [[false, SHORT], [true, HEAVY]] as const) {
         const [column, holder] = preview ? ["#inbox-preview .preview-body", "#inbox-preview-detail"] : ["#view-scroll", "#view-detail"];
         await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: preview ? 340 : 760, deviceScaleFactor: 0, mobile: false });
         if (preview) {
           await app.click("#nav-inbox");
-          await value(`document.querySelector('#inbox-lines button[data-work-item="${String(SHORT.id)}"]').focus({ preventScroll: true })`);
-          await app.until(`document.getElementById("inbox-preview-title").textContent === ${JSON.stringify(SHORT.title)}`, "the preview");
-        } else await openView(SHORT);
-        await app.until(`document.querySelectorAll("${holder} .path-node").length >= 3`, "the steps");
+          await value(`document.querySelector('#inbox-lines button[data-work-item="${String(shown.id)}"]').focus({ preventScroll: true })`);
+          await app.until(`document.getElementById("inbox-preview-title").textContent === ${JSON.stringify(shown.title)}`, "the preview");
+        } else await openView(shown);
+        await app.until(`document.querySelectorAll("${holder} .path-node").length >= 2`, "the steps");
         await quiet("readPath");
         const under = `document.querySelector("${holder} > .approval").nextElementSibling`;
         for (const by of ["the pointer", "the keyboard", "nothing"]) {
@@ -657,7 +692,7 @@ describe("the path of a work item under its approval line, in the built app", ()
           const stood = await value<number>(`${under}.getBoundingClientRect().top`);
           const heights: number[] = [];
           for (const state of ["working", "failed", null] as const) {
-            await stageIs(SHORT, state, holder);
+            await stageIs(shown, state, holder);
             heights.push(await value<number>(`document.querySelector("${holder} > .approval").getBoundingClientRect().height`));
             expect(Math.abs((await value<number>(`${under}.getBoundingClientRect().top`)) - stood), `${told}, a stage ${String(state)}`).toBeLessThan(1);
           }
@@ -668,40 +703,6 @@ describe("the path of a work item under its approval line, in the built app", ()
     } finally {
       await value(`window.__late.hand(window.__late.lists)`);
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
-    }
-    await leaveView();
-  });
-
-  it("leaves a heavy decision nobody read whole in sight as a list changes what happens now, or brings it there at the next opening where the person points at what would move", async () => {
-    // Behind another window nothing is read, so the decision stays unread.
-    await inFront(false);
-    try {
-      await openView(HEAVY);
-      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
-      await quiet("readPath");
-      const column = `document.getElementById("view-scroll")`;
-      const whole = `(() => { const [box, first, last] = [${column}, document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy")].map((each) => each.getBoundingClientRect()); return first.top >= box.top && last.bottom <= box.bottom; })()`;
-      const line = `(({ x, y }) => ({ x: x + 4, y: y + 4 }))(document.querySelector("#view-detail .approval h3").getBoundingClientRect())`;
-      // The column ends a little under the decision, at the top of what it scrolls: by more than its foot takes of it as the stage fails, and by less than the section of the approval line grows.
-      const over = await value<number>(`(() => { ${column}.scrollTop = 0; return ${column}.getBoundingClientRect().bottom - document.querySelector("#view-detail [data-heavy] .heavy").getBoundingClientRect().bottom - 24; })()`);
-      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.round((await value<number>("innerHeight")) - over), deviceScaleFactor: 0, mobile: false });
-      for (const points of [false, true]) {
-        await value(`${column}.scrollTop = 0`);
-        const rests = await value<{ x: number; y: number }>(line);
-        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(points ? rests : { x: 1, y: 1 }) });
-        await value(FRAMES_PAST);
-        expect(await value(whole), `the pointer on the line: ${String(points)}`).toBe(true);
-        await stageIs(HEAVY, "failed");
-        expect([await value(whole), points ? await value(line) : rests], `the pointer on the line: ${String(points)}`).toEqual([!points, rests]);
-        if (!points) await stageIs(HEAVY, null);
-      }
-      await openView(HEAVY);
-      await value(FRAMES_PAST);
-      expect(await value(whole)).toBe(true);
-    } finally {
-      await value(`window.__late.hand(window.__late.lists)`);
-      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
-      await inFront(true);
     }
     await leaveView();
   });
@@ -784,6 +785,21 @@ describe("the path of a work item under its approval line, in the built app", ()
         const at = await value<{ x: number; y: number }>(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector("${preview ? "#inbox-preview-detail" : "#view-detail"} .approval + *").getBoundingClientRect())`);
         await rest(at.x, at.y);
         expect(await openings(preview), `a preview: ${String(preview)}, the pointer in it`).toEqual(still);
+      }
+      // Nor does a work item whose path the strip kept take anything of the one before to its place.
+      await letGo();
+      await rest(1, 1);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 760, deviceScaleFactor: 0, mobile: false });
+      for (const each of [LONG, KOREAN]) {
+        await openView(each);
+        await app.until(`document.querySelector("${NODES}")`, "the strip");
+      }
+      await quiet("readPath");
+      await value(`document.getElementById("view-scroll").scrollTop = 10`);
+      for (const each of [LONG, KOREAN]) {
+        await open(each, false);
+        await value(FRAMES_PAST);
+        expect(await value(`document.getElementById("view-scroll").scrollTop`), each.title).toBe(10);
       }
       // A path the strip kept stands with the view, and the answer that makes it longer is the opening's too.
       await letGo();
