@@ -615,7 +615,8 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * The adapter for the user's own Claude Code. `env` is the daemon's
  * environment: it names the login shell, and gives the session its home, user
  * and locale. `bundleDir` is the role bundle's folder and `rulesDir` the
- * folder the adapter writes each role's rules file into; an adapter given
+ * folder the adapter writes each role's rules file into, and below it the
+ * programs a session finds first (`../session-path.ts`); an adapter given
  * neither launches no role, and so only the refresh of an account's usage.
  * `version` is Owlery's, which the digest of a launch's rules covers
  * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.

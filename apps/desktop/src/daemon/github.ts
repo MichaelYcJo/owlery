@@ -45,7 +45,6 @@
 // time limit or its caller's signal fires, as a broad gate's command is
 // (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
-import { join } from "node:path";
 import { isFindingStep } from "../shared/finding-step";
 import { isPersonHold } from "../shared/merge-left";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
