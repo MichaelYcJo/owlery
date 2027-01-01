@@ -62,7 +62,7 @@ import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { pathAt } from "./git-hooks";
-import { GITHUB_LIMIT_MS, type GitHubCli, NoRemoteNamed, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, NoRemoteNamed, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, noGhSays, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { HoldEnds, MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
@@ -289,7 +289,7 @@ export class PullRequestSubject {
   /** The person's `gh` for the repository of a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH` as the folder reads it (`git-hooks.ts#pathAt`). It starts where `worktree-starts.ts#ghFolder` says, in the main checkout for a worktree. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
   githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | "open the issue" | "read the repository a carry goes to" | DraftsDoes | PublishDraftDoes | "close the release" | SharedGitHubDoes | ReleasesDoes | "read the release's milestone" | "take the word on the release's number" | "propose the release" | "list the pull requests of the branch it pushes to"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", pathAt(worktree, env));
-    if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
+    if (found === null) throw new Error(noGhSays(env.PATH, does));
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 

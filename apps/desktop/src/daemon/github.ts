@@ -313,6 +313,13 @@ export function findOnPath(name: string, path: string | undefined): string | nul
   return null;
 }
 
+/** Why no `gh` starts, where `worktree-starts.ts#outsideWorktrees` leaves none on the `PATH`: none stands on it, or Owlery passed over the folder that holds the one that does. `does` says what Owlery cannot do without it. */
+export function noGhSays(path: string | undefined, does: string): string {
+  const passed = findOnPath("gh", path);
+  if (passed === null) return `no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`;
+  return `Owlery does not start ${passed}, the gh on the PATH of the login shell, since its folder leads into a linked git worktree or holds a git or a gh that is a link into one, so Owlery cannot ${does}; a gh in a folder of that PATH outside every linked worktree is started`;
+}
+
 /** The environment `gh` runs with: the one given, with no prompt and no colour. */
 export function ghEnvironment(env: Record<string, string>): Record<string, string> {
   return { ...env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" };

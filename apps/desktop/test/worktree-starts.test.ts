@@ -369,6 +369,34 @@ describe("a folder of `PATH` in a linked worktree", () => {
     expect(pathAt(on.worktree, env)).toBe(env.PATH);
   });
 
+  it("is named with its `gh`, and with why that one does not start, where it is left out and no other holds one", () => {
+    const on = tooled("gh");
+    const says = (folder: string, cwd = on.worktree): unknown => {
+      try {
+        return PullRequestSubject.prototype.githubCli.call({ options: {} } as never, { PATH: `${folder}:/usr/bin:/bin` }, cwd, "read the pull request").gh;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    const passed = (gh: string): string => `Owlery does not start ${gh}, the gh on the PATH of the login shell, since its folder leads into a linked git worktree or holds a git or a gh that is a link into one, so Owlery cannot read the pull request; a gh in a folder of that PATH outside every linked worktree is started`;
+    const bin = join(on.base, "bin");
+    mkdirSync(bin);
+    symlinkSync(join(on.tools, "gh"), join(bin, "gh"));
+    expect(says(bin)).toBe(passed(join(bin, "gh")));
+    // A folder of the home that leads into a worktree of a bare repository, which has no main checkout.
+    const bare = join(on.base, "settings.git");
+    const settings = join(on.base, "settings");
+    git(on.base, "clone", "--quiet", "--bare", on.repo, bare);
+    git(bare, "worktree", "add", "--quiet", "--detach", settings);
+    mkdirSync(join(settings, "programs"));
+    standIn(join(settings, "programs", "gh"), "true");
+    const home = join(on.base, "home-programs");
+    symlinkSync(join(settings, "programs"), home);
+    expect(says(home, on.repo)).toBe(passed(join(home, "gh")));
+    expect(says(`${home}:${on.repo}/tools`, on.repo)).toEqual([join(on.repo, "tools", "gh")]);
+    expect(says(on.base)).toBe("no gh stands on the PATH of the login shell, so Owlery cannot read the pull request; GitHub's CLI is at https://cli.github.com");
+  });
+
   it("stays as it is named where the path only turns back at the worktree's top", async () => {
     const on = tooled("git");
     const env = { PATH: `${on.worktree}/../bin:/usr/bin` };
