@@ -59,6 +59,7 @@ Closes #1004.
 
 ```aicd
 verdict: fixed 22e6e994a
+location: `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/plan.md`
 answer: The line stays, and a row of *Judgments of the run* says what of #1004 stays open: the owner's answer to Q2.
 ```
 
