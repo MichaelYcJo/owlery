@@ -122,6 +122,6 @@ Limits that phase 8 leaves:
 - A ring that a plan closes is not named where git failed to read that plan, until the branch moves again.
 - A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
 - Where git gives a branch's plan and fails at its routing in the same read, a build that the routing gives to the session counts as Owlery's until the branch moves, so its work item can be named on a ring.
-- Where work items of one issue stand on different rings, a start of the daemon that makes its lists before it read the branches, or a read git failed, can change a ring until the branches are read, and it is then told once more. The store holds the issues of a ring and not which of these work items waits for which.
+- Where the work items of one issue do not all stand on one ring, a start of the daemon that makes its lists before it read the branches, or a read git failed, can change or end a ring until the branches are read, and it is then told once more. The store holds the issues of a ring and not which of these work items waits for which.
 - A work item with no issue or no base branch stands on no ring, as the hold of a build looks none of them up.
 - No case holds a ring whose issues changed while the same work items stand on it, and none fails where the hold does not hand on its own plan. Each corrects itself at the next lists (round 32).
