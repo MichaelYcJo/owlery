@@ -161,6 +161,8 @@ A person who uses Owlery saves the settings of a repository, and a person whose 
 
 ## Rule changes
 
+The second, the third and the fourth row are of phases 2 and 7 of `frame/plan.md` *Phases*, which merge together. Each other row comes with its own phase's pull request, and no policy document holds it before that: the first with phase 1, the two on the branches a person merges with phase 3, and the rows on a base with phases 4 to 6.
+
 | Rule | Document |
 |---|---|
 | Added: Owlery asks a login shell that is no POSIX shell through `/bin/sh` once the shell has read its configuration, takes the file an alias of `claude` names and runs no alias's text, and says of a lookup that failed what the shell answered | `docs/architecture.md` and `docs/architecture.ko.md`, *Agent adapters* |
@@ -180,6 +182,8 @@ A person who uses Owlery saves the settings of a repository, and a person whose 
 | Changed: a login shell that cannot be ended is given up at the limit, no second one is started while it stands, and the sentence on a refused line names a line that asks for a variable of the terminal | `docs/architecture.md` and `docs/architecture.ko.md`, *Agent adapters* |
 
 ## Statements of a rewritten fact
+
+R2, R5 and R6 are of phases 2 and 7. Each other one comes with the phase that `frame/plan.md` *Phases* names it under.
 
 ### R1 a line is handed to the login shell with `-l -i -c`, and any answer without `claude` reads as not found
 
@@ -326,6 +330,8 @@ git grep -n -P 'is refused at neither|nor does a quotation|어느 쪽에서도 �
 | `apps/desktop/src/daemon/prerequisites-record.ts`: "nor does a quotation" | `rewritten` in the same way |
 
 ## Removes
+
+The first row is phase 1's and comes with its pull request. The units it names stand in the tree until then. The others are of phases 2 and 7.
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
