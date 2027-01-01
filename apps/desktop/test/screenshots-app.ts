@@ -496,6 +496,8 @@ export function startApp(): void {
         writeRun: (runDir) => {
           writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { [unremovedAt]: made.repo } }), { mode: 0o600 });
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
+          // The worktree of each stored pull request, by which the stand-in for `gh` knows its head.
+          for (const stored of repository.workItems) if ("pullRequest" in stored && stored.pullRequest) writeFileSync(join(runDir, `sample-gh.of-${String(stored.pullRequest.number)}`), stored.worktree, { mode: 0o600 });
           // The scene repository's releases, a closed, a closing and an open one, which the dialog "Open a release" lists.
           writeFileSync(join(runDir, "releases.json"), JSON.stringify({ nextReleaseId: SCENE_RELEASES.length + 1, releases: SCENE_RELEASES }), { mode: 0o600 });
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
