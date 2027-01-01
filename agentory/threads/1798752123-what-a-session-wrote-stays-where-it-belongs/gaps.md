@@ -1,0 +1,42 @@
+# Closing memo: 1798752123-what-a-session-wrote-stays-where-it-belongs
+
+## Not verified
+
+```aicd
+unverified: 1
+item: S23 and S24 with Claude Code: `pnpm run role:run:proposal` in `apps/desktop`, with `OWLERY_PROPOSAL_ISSUES` naming open issues, 20 minutes. Its first case holds that a real session quotes the file of the commit and neither the ignored file nor the unknown one, and that a command and a file tool were each refused; its second that the proposal ran in a judgment worktree that is gone after
+answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
+state: open
+```
+
+```aicd
+unverified: 2
+item: S23 and S24 with Claude Code for a number: `pnpm run role:run:release-number` in `apps/desktop`, with `OWLERY_NUMBER_BRANCH` and `OWLERY_NUMBER_PLANNED`, 20 minutes. It holds that the judgment ran in a judgment worktree at the main checkout commit, where git names no ignored or unknown file, and that the worktree is gone after
+answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
+state: open
+```
+
+```aicd
+unverified: 3
+item: The proposal views of the screenshot run: the stand-in `apps/desktop/test/fixtures/sample-cli.sh` knows the proposal prompt by its first words, which changed, and no run of this phase started it
+answerer: before the preflight: the orchestrator takes the screenshot run, since the fixture is one of its inputs
+state: open
+```
+
+```aicd
+unverified: 4
+item: The suite, but for the files `trail/phases/phase-7.md` names
+answerer: the broad run: the orchestrator
+state: open
+```
+
+```aicd
+unverified: 5
+item: No case is red without `hooks: "none"` of `apps/desktop/src/daemon/session-worktrees.ts#removeSessionWorktree`. The break is `, env, hooks: "none" })(repo` to `, env })(repo`, and a case that catches it ends the reads in the moment the removal reads where its repository stands
+answerer: before the preflight: the proofer judges whether the change stands without a case
+state: open
+```
+
+## Not done
+
+- A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
