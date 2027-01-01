@@ -1,12 +1,12 @@
 # User flow: 1798642573-the-window-draws-the-path-of-each-work-item
 
-The lanes of a milestone come in a later part of this work.
+The waits between the lanes of a milestone come in a later part of this work.
 
 ```mermaid
 flowchart TD
     where{"Where do you look at a work item?"}
     preview["In the inbox, in the history or among the archived work items. The preview shows the same path under the approval line, and you cannot press its nodes there"]
-    whole["You point at a node and read it as a whole sentence. In the view a node you reach with Tab shows it too"]
+    whole["You point at a node and read it as a whole sentence. In the view and on the board a node the keyboard stands on shows it too"]
     view["In its view. The path stands under the four places of the approval line"]
     pull{"Does the description Owlery wrote hold the path?"}
     folded["One line says how many phases and reviews the work took, how many problems the reviews found and how the last inspection ended"]
@@ -50,7 +50,33 @@ flowchart TD
     archived["The work item is archived. Its path stands while its branch does, and of what happens now the pull request alone"]
     moves["The work goes on. What happens now changes with the work item's line, and the path is read again once the branch has a new commit. Until the answer comes its steps stand as they were, and you can press them"]
 
+    board["You press #quot;Board#quot; in the sidebar. Owlery asks GitHub for the open milestones of the repositories the sidebar shows"]
+    milestones{"Are there milestones to pick?"}
+    nomilestone["The board says that none is open, that there is no repository yet, or why GitHub's answer could not be read"]
+    pick["You pick one in the menu, and Owlery asks for its issues. It stays picked while the window is open"]
+    issues{"Could its issues be read?"}
+    again["A sentence says why, with #quot;Read again#quot;. The release's work items stand, where Owlery opened the release"]
+    lanes["One lane stands for each work item, by its issue's number, the archived ones too. It shows the path in the short form and ends in what happens now. You scroll it sideways, and the arrow keys move between lanes and along one"]
+    noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
+    lanepress["You press a title, a step, a group or the pull request"]
+    release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
+    unopened["Where Owlery did not open the release, that lane says so and nothing more"]
+
     where -->|"a list"| preview --> whole
+    where -->|"beside the other work of its milestone"| board --> milestones
+    milestones -->|"no"| nomilestone
+    milestones -->|"yes"| pick --> issues
+    issues -->|"no"| again -->|"you press it"| issues
+    issues -->|"yes"| lanes
+    issues -->|"yes"| noitem
+    issues -->|"yes"| release
+    release -->|"Owlery did not open it"| unopened
+    lanes --> lanepress
+    lanes --> whole
+    lanepress -->|"a title or a group"| view
+    lanepress -->|"a step, in the view"| line
+    lanepress -->|"the pull request"| github
+    release -->|"you press its pull request"| github
     where -->|"you open it"| view --> before
     preview -->|"you open it"| view
     where -->|"its pull request on GitHub, once the inspection cleared"| pull

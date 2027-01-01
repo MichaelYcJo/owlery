@@ -56,6 +56,27 @@ state: closed
 closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `6e539109f`: over a probe kept outside the repository, on 2026-12-31, within its bound of 30 minutes, in 2 minutes: the built app on a scratch repository, a work item whose build waited for another one, and Claude Code itself as the agent. A client lifted the wait, and the path in the view was read once a second. It ended in turn in "Waits for “Greet the reader”", "Between two steps", "Building phase 1", "Between two steps", "Reviewing", and after the two stages in the steps "Plan 1 phase", "Phase 1" and "Review 1 no problem" with nothing at work. The branch held the crafter's commit, the phase's record and round 1. For one read each, about a second, the path stood a step behind: "Reviewing" before "Phase 1", and no node at work before "Review 1".
 ```
 
+```aicd
+unverified: 8
+item: The whole suite of apps/desktop at the end of phase 6: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 9
+item: The board opened on one milestone of this repository in a started app, the second real path of phase 6, by the steps of trail/phases/phase-6.md under The orchestrator's look: one start and one look within 10 minutes
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, since it reads the owner's repository on GitHub
+state: open
+```
+
+```aicd
+unverified: 10
+item: The shots of the view board in each theme and appearance, which the screenshot run takes and the work item commits
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
+state: open
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
@@ -69,3 +90,9 @@ Limits that review round 19 named and the work leaves:
 
 - A command that a person's own session runs in a pane, with no stage at work, can wait for the machine. The work item's line says so, and the path has no node for it.
 - Where the node with the keyboard goes, as "Checks" once the pull request merged, the keyboard goes to no other node, and Tab begins at the top of the view.
+
+Limits that phase 6 leaves, each told whole in `trail/phases/phase-6.md` *Limits*:
+
+- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person opens the board or picks the milestone again.
+- A reload of the window, as after the daemon ends, forgets the milestone picked.
+- A work item's view opened from the board leads back to it by the sidebar alone.
