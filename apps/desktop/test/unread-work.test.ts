@@ -18,6 +18,7 @@ import { commitAll, DIRECTORY, HEADING, head, NAME, write } from "./chain-work-i
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { adds, initializes, library, SUB } from "./submodule-worktrees";
+import { withEnvironment } from "./with-environment";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -44,6 +45,13 @@ function item({ reviewed = true, before = () => undefined }: { reviewed?: boolea
   const read = reviewed ? commitInspection(worktree, { workItem: NAME, branch: BRANCH, base: baseCommit }) : null;
   const unread = (said = NOTHING, directory: string | null = join(worktree, DIRECTORY)) => unreadWork({ worktree, directory, head: head(worktree), baseBranch: "main", baseCommit }, said, ASKS);
   return { ...made, worktree, baseCommit, read, unread };
+}
+
+/** A commit of what stands on the disk of the worktree, which neither its branch nor its index comes to hold. */
+function commitOnDisk(worktree: string): string {
+  const index = { GIT_INDEX_FILE: join(worktree, "..", "index of the disk") };
+  const tree = withEnvironment(index, () => (git(worktree, "add", "--all"), git(worktree, "write-tree"))).trim();
+  return git(worktree, "commit-tree", "-m", "on the disk", tree).trim();
 }
 
 describe("what no review read of a worktree", () => {
@@ -183,6 +191,10 @@ describe("what no review read of a worktree", () => {
       expect((await on.unread()).paths).toEqual(changed);
       git(on.worktree, "replace", "-d", replaced);
     }
+    // A change that no commit and no index holds stands on the disk alone.
+    write(on.worktree, "a.txt", "on the disk\n");
+    git(on.worktree, "replace", String(on.read), commitOnDisk(on.worktree));
+    expect((await on.unread()).paths).toEqual(["a.txt", ...changed]);
   });
 
   it("is each file a merge of the base brought where the remote does not say what its base branch holds, with why, and the remote is asked only where a file differs", async () => {
