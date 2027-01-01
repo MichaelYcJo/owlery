@@ -84,13 +84,20 @@ closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `0f34bdd2d`:
 
 ```aicd
 unverified: 11
-item: The whole suite of apps/desktop at the end of phase 7: the phase ran the files it changed, every file of the logic layer that reads a changed path and the files of the dialogs, the strip and the heavy decision, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
+item: The whole suite of apps/desktop at the end of phase 8: the phase ran the files it changed and the files that call a unit whose output or signature moved, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
 state: open
 ```
 
 ```aicd
 unverified: 12
+item: The whole suite of apps/desktop at the end of phase 7: the phase ran the files it changed, every file of the logic layer that reads a changed path and the files of the dialogs, the strip and the heavy decision, and not every file that reads a changed path. The type check of apps/desktop ran and passed.
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 13
 item: The shots of the view board in each theme and appearance, which hold an arrow of each kind since phase 7 and stand in screenshots/ as phase 6 drew them
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
 state: open
@@ -120,6 +127,17 @@ Limits that phase 6 leaves:
 - A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again, or turns to another milestone and back.
 - A reload of the window, as after the daemon ends, forgets the milestone picked.
 - A work item's view opened from the board leads back to it by the sidebar alone.
+- With every repository hidden in the sidebar, the board says "Add a repository first." to a person who has some. Phase 7 takes it, and with it the issue's number in `--font-fact` and the board's name in the comments of the files it draws from.
+
+Limits that phase 8 leaves:
+
+- An issue finished outside Owlery can still close a ring where Owlery holds a work item of it that is not archived and did not merge, until the chain that waits for it comes to its build and GitHub is read. Where that build then waits for another issue too, the ring stands again from the chain's next start until the build begins, and is told once more.
+- A ring that a plan closes is not named where git failed to read that plan, until the branch moves again.
+- A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
+- Where git gives a branch's plan and fails at its routing in the same read, a build that the routing gives to the session counts as Owlery's until the branch moves, so its work item can be named on a ring.
+- Where the work items of one issue do not all stand on one ring, a start of the daemon that makes its lists before it read the branches, or a read git failed, can change or end a ring until the branches are read, and it can then be told once more. The store holds the issues of a ring and not which of these work items waits for which.
+- A work item with no issue or no base branch stands on no ring, as the hold of a build looks none of them up.
+- No case holds a ring whose issues changed while the same work items stand on it, and none fails where the hold does not hand on its own plan. Each corrects itself at the next lists (round 32).
 
 Limits that phase 7 leaves:
 
