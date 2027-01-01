@@ -25,6 +25,11 @@ Why it matters: the sentence is "That `gh` runs in the work item's worktree, or 
 
 The list comes from every sentence of `docs/architecture.md`, `docs/product.md`, `docs/testing.md` and `docs/design.md` that names `gh` with a worktree, a folder or a checkout. For the comments of `apps/desktop/src` it comes from a search for a `gh` "in a worktree", so that part is a sample.
 
+```aicd
+verdict: fixed 24fb68015
+answer: Each place reads as the round wrote it, and the three comments of its nit say "for a worktree" too.
+```
+
 ## Confirmations
 
 What matched, the conflict in `apps/desktop/test/fixtures/sample-gh/gh`: both helpers stand whole, and each is called. The file differs from the release's by this branch's own change to it and nothing else, and `sh -n` reads it.
