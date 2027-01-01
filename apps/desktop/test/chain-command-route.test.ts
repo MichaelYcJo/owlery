@@ -30,8 +30,10 @@ type Followed = Owed & { routeChanged?: object; destination?: string | null; say
 
 /** The repository on `BRANCH` most cases start from, built once, whose broad gate is `true`. */
 const greetWork = world(() => commandWorld());
-/** The same repository with a broad gate that leaves the mark `gated` in the pane's home, and a second that fails. */
+/** The same repository with a broad gate that leaves the mark `gated` in the pane's home. */
 const markedWork = world(() => commandWorld('touch "$HOME/gated"'));
+/** The same repository with a broad gate that adds a line to `runs` in the pane's home, and fails at its first two runs. */
+const failsTwice = world(() => commandWorld('echo run >> "$HOME/runs"; [ "$(wc -l < "$HOME/runs")" -gt 2 ]'));
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
@@ -183,6 +185,26 @@ describe("a route the person changed while a pane's session runs the chain", () 
     };
     expect((await on.run(["gate"])).err).toContain(changedSays({ route: "review", destination: "stop" }));
     expect([asks, gated(on), subjects(on).slice(-2)]).toEqual([[], false, [CHANGED, CHANGED]]);
+  });
+
+  it("keeps a first run that failed where the change comes while the run once more waits for its turn: the change is committed, and the second run that fails too is the last (S14)", async () => {
+    const on = await commandOn(cleanups, { world: failsTwice });
+    // A load over what a run is judged at, so a run that fails runs once more.
+    const turns = new MachineTurns({ limit: 1, load: () => 9 });
+    const ask = turns.ask.bind(turns);
+    let asks = 0;
+    const { keeper } = await routesKept(on, WHOLE, { turns, cores: 4 });
+    turns.ask = (asked) => {
+      asks += 1;
+      if (asks === 2) changed(keeper, "whole", "stop", "Keep it on the branch.");
+      return ask(asked);
+    };
+    await on.said(["start"]);
+    await roundHolds(on, await on.said(["owed"]));
+    const end = await on.run(["gate"]);
+    expect([end.code, end.err.includes(changedSays({ route: "whole", destination: "stop" })), subjects(on).at(-1)], end.err).toEqual([1, true, CHANGED]);
+    // The first run's turn, the one the change gave back, and the second run's.
+    expect([asks, read(join(on.folder, "runs"))]).toEqual([3, "run\nrun\n"]);
   });
 
   it("is committed before `body` writes, which is refused with the step the new route owes where that is no longer the end, and where the route now ends at the branch says to open no pull request (S14, S17)", async () => {

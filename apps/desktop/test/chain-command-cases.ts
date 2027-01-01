@@ -80,18 +80,18 @@ export function changed(keeper: Keeper, route: RouteName, destination: Destinati
  * runs first, for what a case has happen during the commit. `kept` holds each
  * `keep-route` and `commit-route` line it read, and `asked` runs at each
  * `route` line, before it is answered, with how many came until then, this
- * one counted. The turns are those of `turns`.
+ * one counted. The turns are those of `turns`, on a machine of `cores`.
  */
 export async function routesKept(
   on: Awaited<ReturnType<typeof commandOn>>,
   stored: StoredAnswer | null = null,
-  { committing, asked, turns = new MachineTurns({ limit: 1 }) }: { committing?: () => void | Promise<void>; asked?: (nth: number) => void; turns?: MachineTurns } = {},
+  { committing, asked, turns = new MachineTurns({ limit: 1 }), cores = null }: { committing?: () => void | Promise<void>; asked?: (nth: number) => void; turns?: MachineTurns; cores?: number | null } = {},
 ): Promise<{ kept: RouteLine[]; keeper: Keeper; told: StageLine[] }> {
   const kept: RouteLine[] = [];
   const told: StageLine[] = [];
   const keeper: Keeper = { stored, change: null, held: null, refuses: null };
   let asks = 0;
-  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores: null }), (line) => told.push(line), {
+  const server = await TurnServer.listen(join(on.runDir, TURN_SOCKET), turnGiver(turns, { cores }), (line) => told.push(line), {
     asked: (): RouteReply => {
       asks += 1;
       asked?.(asks);

@@ -34,7 +34,8 @@ no such work, and you run nothing of this section for it.
 
 - Where `stands` names a route, the route stands: ask the person nothing of
   it, and start the work. It came from the work item's `routing.md`, from
-  the "New work item" form, or from an earlier answer in a pane.
+  the "New work item" form or the work item's view, or from an earlier
+  answer in a pane.
 - Where `stands` is null, put the call `ask` holds, unchanged, as the input
   of one `AskUserQuestion` call, with the one question *The models of the
   stages* below adds after its questions where you recommend a model. Where
