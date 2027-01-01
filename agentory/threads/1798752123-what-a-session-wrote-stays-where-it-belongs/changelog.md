@@ -12,5 +12,5 @@ Issue #2201, first part. Version managers such as asdf and mise let a file of a 
 
 - If you pick a `git` or a `gh` for one branch, by a file of that branch, Owlery runs the one your main checkout picks. In your terminal nothing changes.
 - If you made the repository with its git folder somewhere else (`git init --separate-git-dir`), Owlery finds your checkout by the folder you added to it. If that folder is gone, no `gh` starts for a worktree.
-- If a folder on your `PATH` holds a `git` or a `gh` that is a link into a worktree, Owlery leaves the whole folder out. A program beside it there, such as a filter `git` runs, is then not found.
+- If a folder on your `PATH` holds a `git` or a `gh` that is a link into a worktree, Owlery leaves the whole folder out. A program beside it there is then not found, by `git` or in an agent's session. Where your only `gh` stands in such a folder, Owlery names it and says why it does not start it.
 - This part is about `git`, `gh` and `du`. Which `claude` an agent's session starts, and which `git` that `claude` starts by itself, can still be chosen by a file of the worktree where a version manager picks it.

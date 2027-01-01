@@ -45,6 +45,12 @@ new:  A program beside it there is then not found, by `git` or in an agent's ses
 
 The diff ran in `<clone>` with the probe, which printed the new sentence. It owes a case. The cases that pin the old sentence have no `gh` on their `PATH` and keep it.
 
+```aicd
+verdict: fixed 705d18c39
+answer: `github.ts#noGhSays` gives the sentence, since `daemon-pull-request.ts` has no lines left for it. Beside the record's words it says what mends it, that a `gh` in a folder of that `PATH` outside every linked worktree is started, and it says that the folder leads into a worktree, since a person who keeps a folder of programs in a worktree of a bare repository sees a link in the home and no worktree. A case holds the sentence for a linked `gh`, for such a folder, and for a `PATH` that also holds another `gh`, and the old sentence for a `PATH` with none. It was red with either half of the choice broken. The changelog took the record's words and one sentence on what the window then says. Cases that drive another program: none in `apps/desktop/test/worktree-starts.test.ts`, whose new case starts git alone and awaits it; `apps/desktop/test/role-session-submodules.ts`: shell that the session's one command runs in its order; `apps/desktop/test/role-session.test.ts`: a comment.
+location: `apps/desktop/src/daemon/github.ts`, `apps/desktop/src/daemon/daemon-pull-request.ts`, `apps/desktop/test/worktree-starts.test.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`
+```
+
 ### 2. Two sentences of the fix say that the first linked worktree decides where `gh` starts too, and others say more than the code
 
 ```aicd
@@ -94,6 +100,12 @@ Why it matters: the unit is the head of `worktree-starts.ts`, which the fix of r
    now:  The folder that a name in a variable of `FOLDERS` leads to for a program that starts in `from`
    why:  at a main checkout's start `~/bin` stays as it is written, and the system then looks for a folder named `~` there, not in the home.
    new:  The folder that a name in a variable of `FOLDERS` is read as for a program that starts in `from`
+```
+
+```aicd
+verdict: fixed bdb163702
+answer: All seven rows took the record's words, in both editions where there are two. The open question under *Not judged* is answered, and the sentence of `worktree-starts.ts#firstOn` now says what it stands on: the sandbox of Claude Code 2.1.358 refused a crafter's command each move of the worktree's own top, for a link and for a folder in its place, and of the folder above it. Three attempts of `pnpm run role:refusal:crafter:build` hold that, and one that fails for another reason than the system's refusal turns the run red. The document's rule on a crafter's commands says it with the run, and the rule on where git starts points there. The command of `evidence:` still prints `git-hooks.ts:273` and `worktree-starts.ts:183` and `docs/architecture.md:168`, which tell of the one main checkout no session writes, `git-programs.ts:512`, which is about the run folder, and `worktree-starts.ts:28` and `docs/architecture.md:171`, which are the corrected sentences.
+location: `apps/desktop/src/daemon/worktree-starts.ts`, `apps/desktop/src/daemon/git-hooks.ts`, `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/src/daemon/adapters/claude.ts`, `apps/desktop/test/role-session-submodules.ts`, `apps/desktop/test/role-session.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
 ```
 
 ## Confirmations
