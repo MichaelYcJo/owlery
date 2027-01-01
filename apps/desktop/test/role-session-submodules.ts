@@ -1,7 +1,8 @@
 // The submodules that the refused write of `role-session.test.ts` puts into a
 // crafter's worktree, the writes its command tries on the files that decide
-// what git runs there, and what the case holds of the answers (#470). Every
-// repository here stands in the case's own folder.
+// what git runs there and its tries to move the worktree itself away (#2201),
+// and what the case holds of the answers (#470). Every repository here stands
+// in the case's own folder.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";

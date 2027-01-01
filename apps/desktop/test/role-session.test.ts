@@ -46,6 +46,7 @@
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, writes those of the
 // submodules the case makes in the worktree, or tries to
+// and to move the worktree and the folder above it away
 // (`role-session-submodules.ts`), replaces links on the way to files that
 // git's configuration includes, or tries to (`role-session-links.ts`), writes hooks into the folder of the tree
 // the repository names in `core.hooksPath`, none of which the daemon's commit
