@@ -332,8 +332,12 @@ describe("a request's work items wait for its batch, and its answer starts them 
     frame();
     // The second's build waits for the case, and the first runs to its end meanwhile.
     expect(kinds(await atEnd(c, first))).toEqual(["frame", "build", "round"]);
-    const held = c.workItem(last)?.chain;
-    expect([held?.stages.map(({ kind }) => kind), held?.state]).toEqual([["frame", "build"], "running"]);
+    // The second's own build may be listed after the first has ended.
+    const held = await c.until(() => {
+      const chain = c.workItem(last)?.chain;
+      return chain !== null && chain !== undefined && kinds(chain).includes("build") ? chain : undefined;
+    });
+    expect([kinds(held), held.state]).toEqual([["frame", "build"], "running"]);
     build();
     expect(kinds(await atEnd(c, last))).toEqual(["frame", "build", "round"]);
   });
