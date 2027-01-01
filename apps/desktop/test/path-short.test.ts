@@ -55,11 +55,12 @@ describe("every step", () => {
       expect(drawn(everyNode(path(own, { earlier: [review(0), review(20)] }))).at(-1)).toBe(PART);
     });
 
-    it("keeps with the last older review its fixes, the change of the plan and the questions after it, and no fixes made after a newer review", () => {
+    it("keeps with the last older review its fixes, the change of the plan and the questions after it, and no fixes made after a newer review or after one the part holds", () => {
       const late = { ...question("Late?"), record: "frame/questions.md" };
       const after = (...steps: PathStep[]): string[] => drawn(everyNode(path([plan(1), review(2, 1), ...steps], { earlier: [review(3)] })));
       expect(after(phase(2), fixes(2, 1), changed(2), question("Go?"), late, phase(4)).slice(2)).toEqual(["Phase 2", "Fixes: 1 fixed", "Plan changed: after review 2", "Go?: Yes", PART, "Late?: Yes", "Phase 4"]);
       expect(after(review(5, 1), fixes(2, 1), fixes(5, 1)).slice(2)).toEqual([PART, "Review 5: 1 problem", "Fixes: 1 fixed", "Fixes: 1 fixed"]);
+      expect(after(fixes(3, 1)).slice(2)).toEqual([PART, "Fixes: 1 fixed"]);
       expect(after(fixesStep(1, 1, { answers: "tests" })).slice(2)).toEqual([PART, "Fixes: 1 fixed"]);
     });
 
@@ -75,7 +76,7 @@ describe("every step", () => {
       expect(drawn(shown([...own, ...more], 4)).slice(0, 6)).toEqual(["Plan: 3 phases", "Phase 1", "▣ Reviews 1–2: 2 problems", PART, "Phase 3", "▣ Reviews 5–6: 1 problem"]);
       expect(drawn(shown([...own, ...more], 20)).slice(-2)).toEqual(["Review 12: no problem", PART]);
       // A kind this build does not know stands in no node and moves no place.
-      expect(drawn(shown([plan(3), { kind: "a later one", record } as never, ...own.slice(1), ...more], 4))[3]).toBe(PART);
+      expect(drawn(shown([plan(3), { kind: "a later one", record } as never, ...own.slice(1), ...more], 4)).slice(0, 5)).toEqual(["Plan: 3 phases", "Phase 1", "▣ Reviews 1–2: 2 problems", PART, "Phase 3"]);
     });
 
     it("makes one node of the oldest before the part, and one of the oldest after it where too many are left still", () => {
