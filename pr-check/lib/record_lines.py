@@ -163,7 +163,7 @@ Run = collections.namedtuple("Run", "character length info bare marked width")
 # where a reader looks for headings; `closed` `(first, last)` of each fence
 # blanked so; and `comments` `(first, last, lone)` of each comment that opens at a
 # line's start outside every fence, the last the count of lines where none ends
-# it, of each in a tag's HTML there, and of each lone one. A comment is lone where no line below its own
+# it, of each in a tag's HTML there, perhaps twice, and of each lone one. A comment is lone where no line below its own
 # ends it: Markdown hands its HTML on as it is written and closes that HTML above
 # any end, as with its list or at a blank line, so the page shows an end below as
 # text and hides all that follows. A block's own lines stay in `shown`: none of
@@ -408,6 +408,8 @@ class _Hidden:
                 self._note(index, 0, last)
             return last
         tag = TAG_OPENER.match(line, len(marks))
+        # One walk takes the whole of a tag's HTML, and another from a tag within it
+        # would note nothing new.
         if tag and index >= self.html_to:
             self.html_to = self.next_blank[index]
             if LONG_OPENER.match(line, len(marks)):
@@ -419,7 +421,7 @@ class _Hidden:
                 self._note(index, 0, index)
             return None
         last = self.next_end[index]
-        self.comments.append((index, last, last > index and self._outlives(index, last)))
+        self.comments.append((index, last, self._outlives(index, last)))
         if last == self.count:
             return None
         # What stands behind the comment's end on its line, where another may open.

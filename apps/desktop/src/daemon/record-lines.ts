@@ -88,7 +88,7 @@ export interface RecordLines {
   quotations: PlacedBlock[];
   /** Each fence that closes and is blanked in `shown`, a quotation or prose's own, by its lines, in the file's order. */
   closed: PlacedBlock[];
-  /** Each comment that opens at a line's start outside every fence, each in a tag's HTML there and each `lone` one, in the file's order. One that never ends hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
+  /** Each comment that opens at a line's start outside every fence, each in a tag's HTML there and each `lone` one, in the file's order but that one in a tag's HTML may stand twice. One that never ends hides nothing here, and a reader of a part of a file asks what follows it (`inspection-runs.ts`). */
   comments: PlacedComment[];
   /** The 0-based line of each opener that stands in no quotation, read or refused, in no order. */
   opened: number[];
@@ -255,6 +255,7 @@ function hiddenIn(lines: readonly string[], comments: PlacedComment[]): (index: 
     }
     const behind = line.slice(marks.length);
     const tag = TAG_OPENER.test(behind);
+    // One walk takes the whole of a tag's HTML, and another from a tag within it would note nothing new.
     if (tag && index >= htmlTo) {
       htmlTo = Math.max(nextBlank[index] ?? count, LONG_OPENER.test(behind) ? Math.min((nextLongEnd[index] ?? count) + 1, count) : 0);
       note(index, 0, htmlTo - 1);
@@ -264,7 +265,7 @@ function hiddenIn(lines: readonly string[], comments: PlacedComment[]): (index: 
       return undefined;
     }
     const last = nextEnd[index] ?? count;
-    comments.push({ first: index, last, lone: last > index && outlives(index, last) });
+    comments.push({ first: index, last, lone: outlives(index, last) });
     // What stands behind the comment's end on its line, where another may open.
     if (last < count) note(last, (lines[last] ?? "").indexOf(COMMENT_CLOSER) + COMMENT_CLOSER.length, last);
     return last < count ? last : undefined;

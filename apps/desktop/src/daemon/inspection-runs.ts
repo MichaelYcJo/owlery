@@ -114,11 +114,10 @@ function commentedOut(lines: readonly string[], parts: readonly Part[], got: Blo
   return { ...got, blocks, refusals };
 }
 
-/** The lines of a part to read, those from a fence on blank that closes in a later part, since the part read alone would hold that fence left open. */
+/** The lines of a part to read, those from a fence on blank that closes below the part, since the part read alone would hold that fence left open. */
 function besideQuotes({ above, lines }: Part, closed: readonly PlacedBlock[]): string[] {
-  const below = above + lines.length;
-  const quoted = closed.find(({ first, last }) => first >= above && first < below && last >= below);
-  return quoted === undefined ? lines : lines.map((line, index) => (above + index < quoted.first ? line : ""));
+  const from = closed.find(({ last }) => last >= above + lines.length)?.first ?? Infinity;
+  return lines.map((line, index) => (above + index < from ? line : ""));
 }
 
 /** What a text's parts gave, with one refusal at the first run's heading in each fence of the whole text that closes, in place of the refusals and the blocks that stand in the fence. The cut leaves that fence open in one part, which is refused by itself too, so no text is refused for this alone. */

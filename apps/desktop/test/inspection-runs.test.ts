@@ -127,13 +127,18 @@ describe("an inspection read run by run (H10 of #2237)", () => {
       row("in a fence in a tag's HTML, where Markdown has no fence", 7, "<p>", F, "<!-- taken back", F),
       row("in HTML shown as it is written in a list, past a blank line", 7, "- <pre>", "", "  a <!-- taken back", "  </pre>"),
       row("in other HTML that goes on past a blank line", 7, "<?a", "", "b <!-- taken back", "?>"),
+      row("behind words and the end of such HTML", 7, "- <pre>", "", "a</pre> <!-- taken back"),
+      row("in a declaration that goes on past a blank line", 7, "<![CDATA[", "", "b <!-- taken back", "]]>"),
+      row("in an item of a list whose text a line wraps with no indent", 7, "- a", "b", "  <!-- taken back", "c", "-->"),
       row("in an item of a list, with a line indented less above its end", 6, "- a", "  <!-- taken back", "b", "-->"),
       row("in an item of a list whose text goes on below a blank line", 8, "- a", "", "  b", "\t<!-- taken back"),
       ["in an item of a list, with no end above the run", [...verdict("withheld reason: a"), "- a", "  <!-- taken back", "## Run 2", "", ...CLEARED, "-->"], [1], [[7, hiddenBelowSays("`## Run 2`", 6)]]],
       ["in its own section, above its verdict", [...FIRST, "## Run 2", "- <!-- taken back", "--> a", ...CLEARED], [3], [[10, hiddenBelowSays("the block", 8)]]],
       ["behind words in a tag's HTML that goes on below the verdict", [...FIRST, "## Run 2", "<div>", "--> a <!-- taken back", ...CLEARED, "-->", "</div>"], [3], [[10, commentedOutSays("the block", 9)]]],
       ["behind the end of another in a tag's HTML that goes on below the verdict", [...FIRST, "## Run 2", "<div>", "a <!-- b", "c --> <!-- taken back", ...CLEARED, "-->", "</div>"], [3], [[11, commentedOutSays("the block", 10)]]],
+      ["behind a declaration, with an arrow above the verdict and another comment left open below it", [...FIRST, "## Run 2", "<!A> <!-- taken back", "--> a", ...CLEARED, "b <!-- c"], [3], [[10, hiddenBelowSays("the block", 8)]]],
       ["one in each of two sections, of which the first hides the other", ["- <!-- a", ...FIRST, "- <!-- b", "## Run 2", "", ...CLEARED], [], [[2, hiddenBelowSays("`## Run 1`", 1)]]],
+      ["at the line's start below an item, with no end above the run, where the other sentence holds", ["- a", "<!-- b", ...FIRST], [], [[3, held(1, 2)]]],
       ["below a comment at a line's start that never ends", ["<!-- a", "- <!-- b", ...FIRST], [], [[3, held(1, 1)]]],
     ]);
   });
@@ -209,7 +214,7 @@ describe("an inspection read run by run (H10 of #2237)", () => {
     ["a comment open below its verdict", [], ["<!-- a note"]],
     ["a comment open above its verdict", ["<!-- a note", "", "  <!--"], []],
     ["a comment open that holds one of its own above its verdict, which Markdown ends with that one", ["<!-- a note", "<!-- b -->"], []],
-    ["a comment open in a list and one in a tag's HTML above its verdict", ["- <!-- a note", "", "<div>", "  <!-- b", "", "</div>"], []],
+    ["a comment open in a list and one in a tag's HTML above its verdict", ["- <!-- a note", "", "It goes --> on.", "", "<div>", "  <!-- b", "", "</div>"], []],
     ["a longer fence open in a list above its verdict", [`- ${F}\`md`, "  a"], []],
   ])("a second section is written below a first that leaves %s, whatever the second holds, and both verdicts read (S39)", (_left, above, below) => {
     const first = inspectionText(null, "1-x", sectionOf(section(1, "withheld reason: a", above, below), { run: 1, target: TARGET }), PARTIES);
