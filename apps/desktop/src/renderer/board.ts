@@ -527,6 +527,6 @@ export function initBoard(given: { openView: (workItemId: number) => void }): vo
   list.addEventListener("focusout", () => (whole.hidden = true));
   // A narrower or wider window leaves each lane at the end it follows.
   new ResizeObserver(() => {
-    for (const drawn of lanes.values()) drawn.scroll.rested();
+    for (const drawn of lanes.values()) drawn.scroll.resized();
   }).observe(screen);
 }

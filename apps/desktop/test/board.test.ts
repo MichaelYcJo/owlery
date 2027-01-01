@@ -327,6 +327,12 @@ describe("the board of a milestone, in the built app", () => {
   it("keeps the step under the pointer, the one with the keyboard and the place a lane was scrolled back to where they stood as a step comes in, and shows a lane's end otherwise", async () => {
     await narrow(async () => {
       expect(await value(atEnd)).toBe(true);
+      // A window dragged wider and back has the page move the scroll, and tells of it once the window is narrow again.
+      await value(`(() => { const box = document.getElementById("board-scroll"); box.style.width = "1400px"; void ${LONG_STEPS}.scrollLeft; box.style.width = "800px"; })()`);
+      await value(FRAMES_PAST);
+      expect(await value(atEnd), "wider and back").toBe(true);
+      await value(`document.getElementById("board-scroll").style.width = ""`);
+      await value(FRAMES_PAST);
       await nextReview();
       expect(await value(atEnd), "nobody in the lane").toBe(true);
 
