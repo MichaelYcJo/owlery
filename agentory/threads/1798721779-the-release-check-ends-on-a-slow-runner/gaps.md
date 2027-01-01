@@ -21,14 +21,16 @@ state: open
 unverified: 3
 item: Break 4 of trail/phases/phase-2.md, that the pull request stage runs again once a branch cleared again stands past the head it pushed: in apps/desktop/src/daemon/chain/pull-request.ts 'return stored.state === "open" && stored.pushed !== head;' becomes 'return stored.state === "open" && stored.pushed === "";', and chain-pull-request 'updates the open pull request of a branch cleared again at a later head' has to fail
 answerer: before the preflight: the proofer of the phase's round takes this one break, beside no other
-state: open
+state: closed
+closure: recorded in `trail/rounds/round-6.md`: the case failed with this break alone in place
 ```
 
 ```aicd
 unverified: 4
-item: That the lightened cases still fail on their own facts, read and not broken, for those that lost an assertion. Breaks in apps/desktop/src/daemon: chain/step.ts with no 'ruling' step (chain-judgments 'has a crafter's two questions', 'has a proofer's question' and 'stops a parked chain', chain-stage-questions 'are ruled on by the next daemon', chain-handover 'commits the orchestrator's choice'); chain/step.ts with no reversals in the fix pass's condition (chain-judgments 'takes in a decision the person reversed'); chain-turn.ts#fixPassAct that always gives the pass (chain-judgments 'asks the orchestrator before the second fix pass', 'follows the orchestrator's no', 'asks the orchestrator again', 'settles the round at the ceiling' and 'sends a should weighed follow-up', chain-judgment-cut 'ended with SIGKILL', chain-handover 'commits a fold of no finding' and 'asks no second fold'); run-files.ts#runFilesDecision that gives null (chain-handover, the two '.env' cases); chain-turn.ts with no rest for the request (chain-handover 'rests the first work item' and 'starts the work item that rested'). No break is named for chain-judgments 'keeps each call a role's rule refused', chain-start 'lists a stage's session', chain-start-stopped 'stops its one chain where a round's session fails', and chain-handover 'starts a parked chain once', 'stops the chain of the hand-over whose build fails' and 'starts the next stage at once'
+item: That the lightened cases still fail on their own facts, read and not broken, for those that lost an assertion. Breaks in apps/desktop/src/daemon: chain/step.ts with no 'ruling' step (chain-judgments 'has a crafter's two questions', 'has a proofer's question' and 'stops a parked chain', chain-stage-questions 'are ruled on by the next daemon', chain-handover 'commits the orchestrator's choice'); chain/step.ts with no reversals in the fix pass's condition (chain-judgments 'takes in a decision the person reversed'); chain-turn.ts#fixPassAct that always gives the pass (chain-judgments 'asks the orchestrator before the second fix pass', 'follows the orchestrator's no', 'asks the orchestrator again', 'settles the round at the ceiling' and 'sends a should weighed follow-up', chain-judgment-cut 'ended with SIGKILL', chain-handover 'commits a fold of no finding' and 'asks no second fold'); stage-outcome.ts#envDecision left out of the stage's decisions (chain-handover, the two '.env' cases); chain-turn.ts with no rest for the request (chain-handover 'rests the first work item' and 'starts the work item that rested'). No break is named for chain-judgments 'keeps each call a role's rule refused', chain-start 'lists a stage's session', chain-start-stopped 'stops its one chain where a round's session fails', and chain-handover 'starts a parked chain once', 'stops the chain of the hand-over whose build fails' and 'starts the next stage at once'
 answerer: before the preflight: the proofer of the phase's round runs each break over the cases it names alone, with -t
-state: open
+state: closed
+closure: recorded in `trail/rounds/round-6.md`: each case that lost an assertion failed under a break of its own fact
 ```
 
 ## Not done
