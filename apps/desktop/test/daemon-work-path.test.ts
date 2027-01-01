@@ -36,8 +36,11 @@ describe("the path of a work item", () => {
     const answer = await c.asked({ type: "readPath", requestId: 1, workItemId: a.id });
     expect(answer).toMatchObject({ type: "path", requestId: 1, path: { head: git(a.worktree, "rev-parse", "HEAD").trim(), unread: [], unplaced: [] } });
     expect(steps(answer)).toEqual(STEPS);
+    // A lane of the board is answered with the same path, in its own turn.
+    expect(await c.asked({ type: "readBoardPath", requestId: 11, workItemId: a.id })).toEqual({ ...answer, requestId: 11 });
     expect(await c.asked({ type: "readPath", requestId: 2, workItemId: b.id })).toEqual({ type: "path", requestId: 2, path: null });
     expect(await c.asked({ type: "readPath", requestId: 3, workItemId: 99 })).toEqual({ type: "error", requestId: 3, message: "no work item 99" });
+    expect(await c.asked({ type: "readBoardPath", requestId: 12, workItemId: 99 })).toEqual({ type: "error", requestId: 12, message: "no work item 99" });
     git(made.repo, "update-ref", "-d", `refs/heads/${gone.branch}`);
     expect(await c.asked({ type: "readPath", requestId: 4, workItemId: gone.id })).toMatchObject({ type: "error", requestId: 4, message: expect.stringContaining(branchOf(gone)) });
   });

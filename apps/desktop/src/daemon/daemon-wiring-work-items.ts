@@ -28,6 +28,7 @@ import { ReleaseRemovals } from "./release-removal";
 import { AnsweredMeanwhile } from "./answered-meanwhile";
 import { BranchFollowSubject } from "./daemon-branch-follow";
 import { ReadsSubject } from "./daemon-reads";
+import { BoardSubject } from "./daemon-board";
 import { LedgerExportSubject } from "./daemon-ledger-export";
 import { dropsStood } from "./planted-gitlinks-kept";
 import { dropRunFiles } from "./run-files-kept";
@@ -223,5 +224,6 @@ export function wireWorkItems(root: Wiring): void {
     queueChange: root.queueChange,
     workflowOf: root.workflowOf,
   });
+  parts.board = new BoardSubject({ readPath: (socket, message) => parts.reads.readPath(socket, message), isClosed: root.isClosed });
   parts.ledgerExport = new LedgerExportSubject({ store: parts.store, ledger: parts.ledger, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message) });
 }

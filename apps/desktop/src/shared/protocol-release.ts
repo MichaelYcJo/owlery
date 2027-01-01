@@ -238,11 +238,12 @@ export interface Milestone {
   url: string;
 }
 
-/** A client asks for the open milestones of the repository `repo` is inside. */
+/** A client asks for the open milestones of the repository `repo` is inside. `for` names the board where it asks, and is absent where the dialog "Open a release" does. */
 export interface ListMilestones {
   type: "listMilestones";
   requestId: number;
   repo: string;
+  for?: "board";
 }
 
 /** The daemon's answer: the open milestones, and whether the list holds as many as the daemon asked for, so that more may stand on GitHub. */
@@ -268,6 +269,22 @@ export interface MilestoneIssues {
   milestone: number;
   issues: ListedIssue[];
   cut: boolean;
+}
+
+/** A client asks for every issue of the milestone of that number, open and closed, as the board draws them (#1004). */
+export interface ReadMilestone {
+  type: "readMilestone";
+  requestId: number;
+  repo: string;
+  milestone: number;
+}
+
+/** The daemon's answer: the milestone's issues as it read them from GitHub for this ask. */
+export interface MilestoneRead {
+  type: "milestoneRead";
+  requestId: number;
+  milestone: number;
+  issues: MilestoneReading;
 }
 
 /** A client asks what an opening of the version in the repository would take and make. */

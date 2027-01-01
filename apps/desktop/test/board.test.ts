@@ -1,0 +1,426 @@
+// layer: app
+// The board of a milestone in the built app (#1004, #724's `frame/design.md`
+// S26 to S28 and H7). The app starts once, in the background, on a temporary
+// repository whose worktrees hold the records the file committed, with a
+// stand-in for GitHub's milestones and their issues as `gh`. The page notes
+// each request it sends and keeps back the answers a case names
+// (./late-answers.ts), so a case holds which paths are asked for and what a
+// person points at while a lane is drawn anew. No agent runs, and no case
+// reaches GitHub. What a lane holds is ./view-board.test.ts's.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { ISSUE_FILE, issueRecordText } from "../src/daemon/issue-record";
+import { RELEASES_FILE } from "../src/daemon/releases";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { KEYS, type KeyStroke } from "./built-app-presses";
+import { closeOf, heldRelease } from "./held-release";
+import { LATE, lateAnswers } from "./late-answers";
+import { longPath, pathScene } from "./path-scene";
+import { pressRefresh } from "./refresh-press";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+
+const LONG = { id: 1, issue: 11, title: "Export the history", records: "1795400901-export-the-history" };
+const SHORT = { id: 2, issue: 12, title: "Name the export", records: "1795400902-name-the-export" };
+const ARCHIVED = { id: 3, issue: 13, title: "Keep the columns", records: "1795400903-keep-the-columns" };
+const OTHER = { id: 4, issue: 50, title: "Sum the export", records: "1795400904-sum-the-export" };
+const PULL = { number: 40, url: "https://github.com/owner/project/pull/40", state: "open", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 10, failure: null };
+const SAYS = "Waits for the work to merge: #11 holds no pull request.";
+
+const issue = (number: number, state: "open" | "closed", title = `Issue ${String(number)}`) => ({ number, title, html_url: `https://github.com/owner/project/issues/${String(number)}`, state });
+const milestone = (number: number, title: string) => ({ number, title, description: "", open_issues: 3, state: "open", html_url: `https://github.com/owner/project/milestone/${String(number)}` });
+const ISSUES = [issue(11, "open", LONG.title), issue(12, "open", SHORT.title), issue(13, "closed", ARCHIVED.title), issue(14, "open"), issue(15, "closed")];
+
+const LONG_FORM = ["Plan 4 phases", "Phases 1–4", "Reviews 1–2 2 problems", "Inspection withheld", "Review 3 1 problem", "Fixes 1 fixed", "Review 4 no problem", "Tests passed", "Inspection cleared"];
+
+const lane = (key: string): string => `#board-lanes > .lane[data-lane="${key}"]`;
+const LONG_LANE = lane("work 1");
+const SHORT_LANE = lane("work 2");
+
+describe("the board of a milestone, in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let answers: string;
+  let openedFile: string;
+  const scenes = new Map<number, ReturnType<typeof pathScene>>();
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const { answerKept, keep, keptBack, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
+  const asked = async (): Promise<number[]> => (await sent<{ workItemId: number }>("readBoardPath")).map(({ workItemId }) => workItemId);
+
+  /** Has the stand-in for `gh` answer a read with `out`, or fail with `failure` where one is given. */
+  const github = (name: string, out: unknown, failure?: string): void => {
+    writeFileSync(join(answers, `${name}.next`), `${failure === undefined ? "0" : "1"}\n${failure ?? ""}\n${JSON.stringify(out)}`);
+    renameSync(join(answers, `${name}.next`), join(answers, name));
+  };
+  const opened = (): string[] => {
+    try {
+      return readFileSync(openedFile, "utf8").split("\n").filter((line) => line !== "");
+    } catch {
+      return [];
+    }
+  };
+  /** Each lane as a person reads it: its title and the facts under it, then its sentence and its steps. */
+  const LANES = `[...document.querySelectorAll("#board-lanes > .lane")].map((lane) => [lane.querySelector(".lane-title").textContent, lane.querySelector(".lane-facts")?.textContent, lane.querySelector(".lane-says")?.textContent, ...[...lane.querySelectorAll(".path-says")].map((each) => each.textContent), lane.querySelector(".lane-under").textContent].filter((each) => each))`;
+  const stepsOf = (of: string): string => `[...document.querySelectorAll('${of} .path-says')].map((each) => each.textContent)`;
+  const stepsAre = (of: string, words: readonly string[]): string => `JSON.stringify(${stepsOf(of)}) === ${JSON.stringify(JSON.stringify(words))}`;
+  const step = (of: string, words: string): string => `[...document.querySelectorAll('${of} .path-node > *')].find((each) => each.querySelector(".path-says").textContent === ${JSON.stringify(words)})`;
+  /** Marks the step of those words for the case and gives its selector. */
+  const marked = async (of: string, words: string): Promise<string> => {
+    await value(`(() => { document.querySelectorAll("[data-case]").forEach((each) => delete each.dataset.case); ${step(of, words)}.dataset.case = "1"; })()`);
+    return '[data-case="1"]';
+  };
+  const viewOf = (title: string): string => `!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(title)}`;
+  const rest = (x: number, y: number): Promise<unknown> => app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const away = (): Promise<unknown> => rest(1, 1);
+  const pointAt = async (element: string): Promise<void> => {
+    await rest(...(await value<[number, number]>(`(({ x, y, height }) => [x + 12, y + height / 2])(${element}.getBoundingClientRect())`)));
+    await value(FRAMES_PAST);
+    expect(await value(`${element}.matches(":hover")`)).toBe(true);
+  };
+
+  /** Hands the page the daemon's own last lists, in place of those a case made of them. */
+  const listsBack = (): Promise<unknown> => value(`window.__late.hand(window.__late.lists)`);
+
+  const leave = async (): Promise<void> => {
+    await app.click("#nav-summary");
+    await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    await quiet("readBoardPath");
+  };
+  const openBoard = async (): Promise<void> => {
+    await app.click("#nav-board");
+    await app.until(`!document.getElementById("board-screen").hidden && !document.querySelector("#board-notes")?.textContent.startsWith("Asking")`, "the board");
+  };
+  /** Picks a milestone in the menu as its choice does. */
+  const pick = (number: number): Promise<unknown> => value(`(() => { const menu = document.getElementById("board-milestone"); menu.value = "1/${String(number)}"; menu.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  /** Opens the board at the milestone every case but one reads, and waits until each lane has its path. */
+  const openLanes = async (): Promise<void> => {
+    await away();
+    await openBoard();
+    if ((await value(`document.getElementById("board-milestone").value`)) !== "1/33") await pick(33);
+    await app.until(`document.querySelectorAll("#board-lanes > .lane").length === 6 && document.querySelectorAll('${LONG_LANE} .path-node').length > 8 && document.querySelectorAll('${SHORT_LANE} .path-node').length > 1 && !document.getElementById("board-lanes").textContent.includes("Reading its steps")`, "the lanes of the milestone");
+    await quiet("readBoardPath");
+  };
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    answers = join(made.base, "answers");
+    openedFile = join(made.base, "opened");
+    mkdirSync(answers);
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "agentory", "config.json"), '{ "Broad gate": "true" }\n');
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records");
+    const base = git(made.repo, "rev-parse", "HEAD").trim();
+    const stored = [LONG, SHORT, ARCHIVED, OTHER].map(({ id, issue: number, title, records }) => {
+      const branch = `owlery/${records}`;
+      const worktree = join(made.root, records);
+      git(made.repo, "worktree", "add", "--quiet", "-b", branch, worktree);
+      mkdirSync(join(worktree, "agentory", "threads", records), { recursive: true });
+      writeFileSync(join(worktree, "agentory", "threads", records, ISSUE_FILE), issueRecordText({ number, title, url: `https://github.com/owner/project/issues/${String(number)}`, state: "open", labels: [], assignees: [], updatedAt: "", body: "", author: null, createdAt: "2026-12-14T10:00:00Z", comments: [] }, Date.now()));
+      scenes.set(id, pathScene(worktree, { workItem: records, branch, base }));
+      return { id, title, branch, worktree, createdAt: Date.now() - 60 * 60_000 + id, baseCommit: base, baseBranch: "main", pinned: false, muted: false, groupId: null, archivedAt: id === ARCHIVED.id ? Date.now() - 60_000 : null, ...(id === SHORT.id ? { pullRequest: PULL } : {}) };
+    });
+    longPath(scenes.get(LONG.id)!);
+    for (const { id } of [SHORT, ARCHIVED, OTHER]) {
+      scenes.get(id)!.plan(1);
+      scenes.get(id)!.phase(1);
+    }
+    github("milestones", [milestone(33, "release: 0.8.0"), milestone(34, "Goal: the export")]);
+    github("issues-33", ISSUES);
+    github("issues-34", [issue(50, "open", OTHER.title)]);
+    const gh = standIn(
+      join(made.base, "gh"),
+      [
+        `d='${answers}'`,
+        'given() { { read -r code; IFS= read -r says; printf %s "$says" >&2; cat; } < "$d/$1"; exit "$code"; }',
+        'case "$*" in',
+        '  "api repos/{owner}/{repo}/milestones?state=open"*) given milestones ;;',
+        '  "api repos/{owner}/{repo}/issues?milestone="*) n="${2#*milestone=}"; given "issues-${n%%&*}" ;;',
+        '  *) echo "the case answers no other call of gh: $*" >&2; exit 1 ;;',
+        "esac",
+      ].join("\n"),
+    );
+    const opener = standIn(join(made.base, "opener"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    const shell = standIn(join(made.base, "shell"), "exit 0");
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: stored };
+    const release = heldRelease({ state: "opening", stopped: { step: "push", says: "the remote refused it" }, milestone: { number: 33, title: "release: 0.8.0", url: milestone(33, "").html_url, made: true, description: null }, close: closeOf({ pullRequest: null }) });
+    app = await BuiltApp.start(
+      { SHELL: shell, OWLERY_WORKTREES: made.root, OWLERY_OPENER: opener },
+      {
+        gh,
+        writeRun: (runDir) => {
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
+          writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
+        },
+      },
+    );
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await value(LATE);
+    await pressRefresh(app);
+    await app.until("window.__late.lists !== null", "the lists after a refresh");
+  }, 180_000);
+
+  afterEach(async () => {
+    const errors = await value(`window.__late.errors.splice(0)`);
+    await letGo();
+    expect(errors, "the errors the page's code threw").toEqual([]);
+  });
+  afterEach(...atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("lists the open milestones, and draws one lane for each work item of the one picked, the archived among them, a line for each issue with none, and the release's steps last (S26)", async () => {
+    await openBoard();
+    expect(await value(`[...document.querySelectorAll("#board-milestone option")].map((each) => each.textContent)`)).toEqual(["Pick a milestone", "release: 0.8.0 · 3 open issues", "Goal: the export · 3 open issues"]);
+    expect(await value(`document.getElementById("board-notes").textContent`)).toBe("Pick a milestone to see its work items beside each other.");
+    expect(await value(`[document.activeElement.id, document.getElementById("nav-board").getAttribute("aria-current")]`)).toEqual(["board-milestone", "page"]);
+    await openLanes();
+    expect(await value(LANES)).toEqual([
+      [LONG.title, "#11", ...LONG_FORM],
+      [SHORT.title, "#12", "Plan 1 phase", "Phase 1", "Pull request open"],
+      [ARCHIVED.title, "#13 · Archived", "Plan 1 phase", "Phase 1"],
+      ["Issue 14", "#14", "No work item yet"],
+      ["Issue 15", "#15", "Closed on GitHub, with no work item in Owlery"],
+      ["Release 0.8.0", "Settle not begun", "Release pull request not begun", "Tag not begun", "The opening of this release stopped: the remote refused it."],
+    ]);
+    expect(await value(`document.getElementById("board-count").textContent`)).toBe("3 work items");
+  });
+
+  it("opens a work item's view at the step a press names, the view alone from a lane's title, and GitHub from a pull request and from an issue (S26)", async () => {
+    await openLanes();
+    await app.click(await marked(LONG_LANE, "Review 4 no problem"));
+    await app.until(`${viewOf(LONG.title)} && !document.getElementById("back").hidden && document.querySelector("#back .stage .record-text")`, "the record of the fourth review in the sheet");
+    await openLanes();
+    await app.click(`${LONG_LANE} .lane-title`);
+    await app.until(viewOf(LONG.title), "the view of the long work");
+    await openLanes();
+    await app.click(await marked(SHORT_LANE, "Pull request open"));
+    await app.click(`${lane("issue 14")} .lane-title`);
+    await until(() => opened().length === 2 || undefined, "two addresses opened", { read: opened });
+    expect(opened()).toEqual([PULL.url, "https://github.com/owner/project/issues/14"]);
+    // An archived work item has no view, so its title and its steps are words.
+    expect(await value(`document.querySelectorAll('${lane("work 3")} button').length`)).toBe(0);
+  });
+
+  it("does nothing of the second press of a double press on a step, which lands on the view the first one opened", async () => {
+    await openLanes();
+    await value(`window.__taken = 0; document.addEventListener("click", () => (window.__taken += 1))`);
+    const { x, y } = await app.click(await marked(LONG_LANE, "Tests passed"));
+    await app.until(viewOf(LONG.title), "the view of the long work");
+    const before = await value<number>("window.__taken");
+    for (const type of ["mousePressed", "mouseReleased"]) await app.rawInput("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 2 });
+    await value(FRAMES_PAST);
+    expect(await value("window.__taken")).toBe(before);
+  });
+
+  it("asks for two paths at a time as it opens, and lets go of every path and asks for no more once the person leaves it (S27)", async () => {
+    await openLanes();
+    await leave();
+    expect(await value(`document.getElementById("board-lanes").childElementCount`)).toBe(0);
+    await countAnew();
+    await keep("path");
+    await app.click("#nav-board");
+    await keptBack(2);
+    await value(FRAMES_PAST);
+    expect(await asked()).toEqual([1, 2]);
+    // The milestone picked stands as the person comes back, and a lane whose path is on its way says so.
+    expect(await value(`[document.getElementById("board-milestone").value, document.querySelector('${LONG_LANE} .lane-says').textContent]`)).toEqual(["1/33", "Reading its steps…"]);
+    await app.click("#nav-summary");
+    await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    await letGo();
+    await value(FRAMES_PAST);
+    expect(await asked()).toEqual([1, 2]);
+    await openLanes();
+    expect(await asked()).toEqual([1, 2, 1, 2, 3]);
+  });
+
+  it("asks for the path of the one work item whose branch moved, and draws its lane alone again (S27)", async () => {
+    await openLanes();
+    await countAnew();
+    await value(`document.querySelectorAll("#board-lanes .path-nodes").forEach((each) => (each.dataset.before = ""))`);
+    scenes.get(SHORT.id)!.review(1);
+    await app.until(stepsAre(SHORT_LANE, ["Plan 1 phase", "Phase 1", "Review 1 no problem", "Pull request open"]), "the review in the lane");
+    await quiet("readBoardPath");
+    expect(new Set(await asked())).toEqual(new Set([SHORT.id]));
+    expect(await value(`[...document.querySelectorAll("#board-lanes .path-nodes:not([data-before])")].map((each) => each.closest(".lane").dataset.lane)`)).toEqual(["work 2"]);
+  });
+
+  /** The long work's reviews so far, each of which a case adds as the work goes on. */
+  let reviews = 4;
+  const nextReview = async (): Promise<void> => {
+    reviews += 1;
+    scenes.get(LONG.id)!.review(reviews);
+    await app.until(step(LONG_LANE, `Review ${String(reviews)} no problem`), "the next review in the lane");
+    await value(FRAMES_PAST);
+  };
+  const leftOf = (element: string): Promise<number> => value(`${element}.getBoundingClientRect().left`);
+  /** How far an element stands from where it stood, with less than two pixels read as none: a scroll stands on whole pixels of the screen. */
+  const moved = async (element: string, stood: number): Promise<number> => {
+    const by = Math.abs((await leftOf(element)) - stood);
+    return by < 2 ? 0 : by;
+  };
+  const LONG_STEPS = `document.querySelector('${LONG_LANE} .lane-steps')`;
+  const atEnd = `${LONG_STEPS}.scrollLeft > 1 && ${LONG_STEPS}.scrollLeft >= ${LONG_STEPS}.scrollWidth - ${LONG_STEPS}.clientWidth - 1`;
+  const narrow = async (run: () => Promise<void>, height = 800): Promise<void> => {
+    await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1230, height, deviceScaleFactor: 0, mobile: false });
+    try {
+      await openLanes();
+      await value(FRAMES_PAST);
+      await run();
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+  };
+  it("turns to another milestone at a pick, and says of a release Owlery did not open that it knows none of its steps (S28)", async () => {
+    await openLanes();
+    await countAnew();
+    await pick(34);
+    await app.until(`document.querySelectorAll("#board-lanes > .lane").length === 2 && document.querySelector('${lane("work 4")} .path-node')`, "the lanes of the other milestone");
+    expect(await value(LANES)).toEqual([
+      [OTHER.title, "#50", "Plan 1 phase", "Phase 1"],
+      ["Goal: the export", "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are."],
+    ]);
+    expect(await asked()).toEqual([4]);
+    await pick(33);
+  });
+
+  it("keeps the step under the pointer where it stood as the lane grows shorter, and takes the room it made for it away once the pointer leaves", async () => {
+    const pulled = (pullRequest: unknown): Promise<unknown> => value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === 1 ? { ...each, pullRequest: ${JSON.stringify(pullRequest)} } : each)) }))(JSON.parse(window.__late.lists))))`);
+    await narrow(async () => {
+      await keep("inbox");
+      await pulled(PULL);
+      await app.until(`${step(LONG_LANE, "Pull request open")} && ${atEnd}`, "the pull request in the long lane");
+      const inspected = step(LONG_LANE, "Inspection cleared");
+      await pointAt(inspected);
+      const stood = await leftOf(inspected);
+      await pulled(null);
+      await app.until(`!${step(LONG_LANE, "Pull request open")}`, "the lane without the pull request");
+      await value(FRAMES_PAST);
+      expect([await moved(inspected, stood), await value(`document.querySelector('${LONG_LANE} .lane-inside').style.paddingRight !== ""`)]).toEqual([0, true]);
+      await away();
+      await app.until(`document.querySelector('${LONG_LANE} .lane-inside').style.paddingRight === "" && ${atEnd}`, "the lane's end with no room after it");
+      await listsBack();
+    });
+  });
+
+  it("keeps the step under the pointer, the one with the keyboard and the place a lane was scrolled back to where they stood as a step comes in, and shows a lane's end otherwise", async () => {
+    await narrow(async () => {
+      expect(await value(atEnd)).toBe(true);
+      await nextReview();
+      expect(await value(atEnd), "nobody in the lane").toBe(true);
+
+      const tests = step(LONG_LANE, "Tests passed");
+      await pointAt(tests);
+      const pointed = await leftOf(tests);
+      await nextReview();
+      expect([await moved(tests, pointed), await value(`${tests}.matches(":hover")`), await value(atEnd)], "the pointer").toEqual([0, true, false]);
+      await away();
+      await app.until(atEnd, "the lane's end once the pointer left");
+
+      await value(`${tests}.focus()`);
+      await value(FRAMES_PAST);
+      const focused = await leftOf(tests);
+      await nextReview();
+      expect([await moved(tests, focused), await value(`${tests} === document.activeElement`)], "the keyboard").toEqual([0, true]);
+      await value(`document.activeElement.blur()`);
+      await app.until(atEnd, "the lane's end once the keyboard left");
+
+      await value(`${LONG_STEPS}.scrollLeft = 30`);
+      await value(FRAMES_PAST);
+      const first = step(LONG_LANE, LONG_FORM[1]!);
+      const back = await leftOf(first);
+      await nextReview();
+      expect([await moved(first, back), await value(atEnd)], "scrolled back").toEqual([0, false]);
+    });
+  });
+
+  it("keeps the lane under the pointer where it stood as a lane comes in above it", async () => {
+    await openLanes();
+    const words = `document.querySelector('${SHORT_LANE} .lane-words')`;
+    await pointAt(words);
+    const top = (): Promise<number> => value(`Math.round(${words}.getBoundingClientRect().top)`);
+    const stood = await top();
+    await keep("inbox");
+    const issues = { open: [5, 11, 12, 14].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/5" })), closed: [], cut: false, readAt: Date.now() + 60_000 };
+    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, releases: lists.releases.map((each) => ({ ...each, milestoneIssues: ${JSON.stringify(issues)} })) }))(JSON.parse(window.__late.lists))))`);
+    await app.until(`document.querySelector('#board-lanes > .lane:first-child')?.dataset.lane === "issue 5"`, "the new issue's line above the others");
+    await value(FRAMES_PAST);
+    expect([await top(), await value(`${words}.matches(":hover")`)]).toEqual([stood, true]);
+    await away();
+    await app.until(`document.getElementById("board-content").style.paddingBottom === ""`, "the room gone once the pointer left");
+    await listsBack();
+  });
+
+  it("opens the step a press began on where the lane is read anew while the button is down", async () => {
+    await openLanes();
+    await keep("path");
+    await countAnew();
+    scenes.get(SHORT.id)!.review(2);
+    await app.until(`window.__late.sent.some(({ type }) => type === "readBoardPath")`, "the ask for the path");
+    await answerKept("readBoardPath");
+    const held = await app.press(await marked(SHORT_LANE, "Phase 1"));
+    await letGo();
+    await value(FRAMES_PAST);
+    expect(await value(stepsOf(SHORT_LANE))).not.toContain("Review 2 no problem");
+    await held.release();
+    await app.until(`${viewOf(SHORT.title)} && !document.getElementById("back").hidden`, "the phase in the sheet of its work item");
+  });
+
+  it("is read by the keyboard: up and down between lanes, along a lane between its steps, each step's whole line in a card, and Enter opens it", async () => {
+    await openLanes();
+    await value(`document.querySelector('${LONG_LANE} .lane-title').focus()`);
+    const on = `(document.activeElement.querySelector(".path-says") ?? document.activeElement).textContent`;
+    const by = async (...keys: KeyStroke[]): Promise<string> => {
+      for (const each of keys) await app.key(":focus", each);
+      return value(on);
+    };
+    expect(await by(KEYS.ArrowDown)).toBe(SHORT.title);
+    expect(await by(KEYS.ArrowDown), "past the archived one, which holds no control").toBe("Issue 14");
+    expect(await by(KEYS.ArrowUp, KEYS.ArrowUp)).toBe(LONG.title);
+    expect(await by(KEYS.ArrowRight)).toBe(LONG_FORM[0]);
+    expect(await by(KEYS.ArrowRight, KEYS.ArrowLeft)).toBe(LONG_FORM[0]);
+    expect(await value(`(() => { const [card, node] = [document.querySelector("#board-content > .path-whole"), document.activeElement]; return [card.hidden, card.textContent === node.title, card.getBoundingClientRect().top >= node.getBoundingClientRect().bottom - 1]; })()`)).toEqual([false, true, true]);
+    await app.key(":focus", KEYS.Enter);
+    await app.until(`${viewOf(LONG.title)} && !document.getElementById("back").hidden`, "the plan in the sheet");
+  });
+
+  it("says why the issues of a milestone could not be read, and reads them again at a press", async () => {
+    github("issues-34", [], "gh: HTTP 502");
+    await openBoard();
+    await pick(34);
+    const note = `document.querySelector("#board-notes")`;
+    await app.until(`${note}.textContent.includes("HTTP 502")`, "the refusal");
+    expect(await value(`[...${note}.children].map((each) => each.textContent)`)).toEqual([expect.stringMatching(/^The issues of this milestone could not be read: .*HTTP 502/u), "Read again"]);
+    expect(await value(`document.querySelectorAll("#board-lanes > .lane").length`)).toBe(1);
+    github("issues-34", [issue(50, "open", OTHER.title)]);
+    await app.click("#board-notes button");
+    await app.until(`${note}.childElementCount === 0 && document.querySelector('${lane("work 4")} .path-node')`, "the lane of its work item");
+  });
+
+  it("fits the window at each of its widths: no lane is wider than the board, a title keeps its room and every lane of work is one line of one height", async () => {
+    await openLanes();
+    try {
+      for (const width of [1440, 1230, 900]) {
+        await app.cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 0, mobile: false });
+        await value(FRAMES_PAST);
+        const fits = await value<{ wide: boolean; titles: number; heights: number[] }>(`(() => {
+          const box = document.getElementById("board-scroll");
+          const lanes = [...document.querySelectorAll("#board-lanes > .lane:not([data-lane=release])")];
+          return { wide: box.scrollWidth > box.clientWidth || document.getElementById("board-head").scrollWidth > document.getElementById("board-head").clientWidth, titles: Math.min(...lanes.map((each) => each.querySelector(".lane-head").getBoundingClientRect().width)), heights: [...new Set(lanes.map((each) => Math.round(each.getBoundingClientRect().height)))] };
+        })()`);
+        expect(fits.wide, String(width)).toBe(false);
+        expect(fits.titles, String(width)).toBeGreaterThanOrEqual(120);
+        expect(fits.heights.length, `${String(width)}: ${JSON.stringify(fits.heights)}`).toBe(1);
+      }
+    } finally {
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+  });
+});
