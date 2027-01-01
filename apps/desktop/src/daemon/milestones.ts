@@ -1,9 +1,10 @@
 // The reach to a repository's milestones on GitHub, for the dialog "Open a
 // release" and the opening it presses (issue #919, `frame/design.md` H3 and
-// H4): the list of the open milestones, the read of one by its title, open
-// or closed, the list of a milestone's open issues, the read of a
-// milestone's issues open and closed that the daemon follows an open
-// release's milestone by (issue #1238, H2), the read of the milestone
+// H4), and for the board of a milestone (#1004): the list of the open
+// milestones, which both show, the read of one by its title, open or closed,
+// the list of a milestone's open issues, the read of a milestone's issues
+// open and closed that the board draws its lanes by and the daemon follows
+// an open release's milestone by (issue #1238, H2), the read of the milestone
 // an issue stands in, the make of the
 // release's milestone, the read of a milestone by its number and the change
 // of its description, which a take-on of an open release's issues makes too
@@ -30,7 +31,7 @@ export const MILESTONES_PAGE = 100;
 /** The endpoint of a repository's milestones, `{owner}` and `{repo}` left for `gh api` to fill. */
 export const MILESTONES_ENDPOINT = "repos/{owner}/{repo}/milestones";
 
-/** A milestone as a read of GitHub gives it: what the dialog lists, and whether it is open or closed. */
+/** A milestone as a read of GitHub gives it: what the dialog and the board list, and whether it is open or closed. */
 export type ReadMilestone = Milestone & { state: "open" | "closed" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

@@ -1,5 +1,5 @@
 Part of #1004.
 
-This part holds phase 8: two work items that wait for each other are named as soon as the second plan is committed.
+This part holds phase 7: the board shows by arrows which work items wait for which, and a step of an archived work item opens its record.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

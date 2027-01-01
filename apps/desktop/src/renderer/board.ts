@@ -2,8 +2,10 @@
 // with the release's own steps last (#1004, `frame/design.md` of #724, H7).
 // What it lists and what each lane holds is ./view/board's. This module asks
 // the daemon for the open milestones of each repository and for the issues
-// of the one picked, at each opening of the board and at each pick, and for the path of each lane's work
-// item, and draws what comes.
+// of the one picked, at each opening of the board and at each pick, and for
+// the path of each lane's work item, and draws what comes. The arrows between
+// the lanes are ./board-arrows's to draw, and the record of an archived work
+// item's step is ./board-record's to open.
 //
 // The window asks for two paths at a time, the lanes from the top, and for
 // one again where a list names another head of its branch (./view/path,
@@ -20,6 +22,8 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { Milestone, MilestoneReading } from "../shared/protocol-release";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { drawArrows } from "./board-arrows";
+import { openRecords } from "./board-record";
 import { HeldScroll, type Stays } from "./board-scroll";
 import { keepKeyboard } from "./keyboard";
 import { nodeClass, nodeFace } from "./path-node";
@@ -81,30 +85,34 @@ interface Drawn {
 const lanes = new Map<string, Drawn>();
 let drawing = false;
 
-/** The whole line of the node with the keyboard, over what follows it. It takes the class of the strip's card, by which a double press on it acts on nothing under it (./path-strip). */
+/** The whole line of the node, or of the words at a lane's end, with the keyboard, over what follows it. It takes the class of the strip's card, by which a double press on it acts on nothing under it (./path-strip). */
 const whole = part("path-whole", "");
 whole.setAttribute("aria-hidden", "true");
 whole.hidden = true;
 content.append(whole);
 
-/** Shows the whole line of the node with the keyboard's ring, or hides the card where no node has it. */
+/** Shows the whole line of what has the keyboard's ring in a lane's steps, which is its name to a screen reader, or hides the card where nothing there has it. */
 function showWhole(): void {
-  const on = document.activeElement?.closest<HTMLElement>(".path-node > :is(.press, .face)") ?? null;
-  const address = on !== null && list.contains(on) && on.matches(":focus-visible") ? on.dataset.keyboard : undefined;
-  const node = address === undefined ? undefined : [...lanes.values()].map(({ nodes }) => nodes.get(address)).find((each) => each !== undefined);
-  whole.hidden = node === undefined;
-  if (on === null || node === undefined) return;
-  whole.textContent = node.whole;
+  const on = document.activeElement?.closest<HTMLElement>(".path-node > .press, .lane-note") ?? null;
+  const says = on !== null && list.contains(on) && on.matches(":focus-visible") ? on.getAttribute("aria-label") : null;
+  whole.hidden = says === null;
+  if (on === null || says === null) return;
+  whole.textContent = says;
   whole.style.top = `${String(on.getBoundingClientRect().bottom - content.getBoundingClientRect().top)}px`;
   if (!drawing) whole.scrollIntoView({ block: "nearest" });
 }
 
-/** Opens what a node leads to. A step opens in the inspection sheet of its work item's view, where that view has one. */
-function press(node: LaneNode): void {
+/** Opens what a node leads to. A step opens in the inspection sheet of its work item's view, where that view has one, and one of an archived work item in a dialog over the board. */
+function press(node: LaneNode, address: string): void {
   const { opens } = node;
   if (opens === null) return;
   if ("url" in opens) {
     void window.owlery.openLink(opens.url);
+    return;
+  }
+  if ("records" in opens) {
+    const archived = held.archived.find(({ id }) => id === opens.records);
+    if (archived !== undefined) openRecords(archived, node, () => backTo(`work ${String(archived.id)}`, address, node));
     return;
   }
   const workItem = held.workItems.find(({ id }) => id === opens.view);
@@ -130,14 +138,32 @@ function titleOf(lane: Lane): HTMLElement {
 
 /** What stands at the left of a lane: its state's mark, its title, and under it its issue and that it is archived. */
 function headOf(lane: Lane): HTMLElement[] {
-  const facts = [lane.kind === "release" ? null : lane.issue, lane.kind === "work" && lane.archived ? "Archived" : null].filter((fact) => fact !== null);
+  const number = lane.kind === "release" || lane.issue === null ? [] : [part("issue", lane.issue)];
+  const facts = [...number, ...(lane.kind === "work" && lane.archived ? ["Archived"] : []), ...(lane.kind === "release" ? [] : lane.words)];
   const words = part("lane-words", "");
-  words.append(titleOf(lane), ...(facts.length === 0 ? [] : [part("lane-facts", facts.join(" · "))]));
+  words.append(titleOf(lane));
+  if (facts.length > 0) {
+    const line = part("lane-facts", "");
+    line.append(...facts.flatMap((fact, at) => (at === 0 ? [fact] : [" · ", fact])));
+    line.title = line.textContent ?? "";
+    words.append(line);
+  }
   const mark = lane.kind === "work" && !lane.archived ? stateIcon(lane.state) : part("lane-no-mark", "");
   return [mark, words];
 }
 
-/** What the scrolled part of a lane holds: the sentence in place of its steps, its steps, and how many records did not read. */
+/** What a lane says after its steps, with its whole sentence, which a person who uses the keyboard reads in the card: Tab stops there, and the arrows, which go between controls, do not. */
+function noteOf(className: string, address: string, { says, whole: all }: { says: string; whole: string }): HTMLElement {
+  const note = part(`lane-note ${className}`, says);
+  note.tabIndex = 0;
+  note.dataset.keyboard = address;
+  note.title = all;
+  note.setAttribute("role", "note");
+  note.setAttribute("aria-label", all);
+  return note;
+}
+
+/** What the scrolled part of a lane holds: the sentence in place of its steps, its steps, how many records did not read, how many orders of its plan no arrow stands for, and how many work items wait for it. */
 function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
   const made: HTMLElement[] = [];
   if (lane.kind !== "release" && lane.says !== null) {
@@ -145,8 +171,7 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
     says.title = lane.says;
     made.push(says);
   }
-  if (lane.kind === "issue") return made;
-  if (lane.nodes.length > 0) {
+  if (lane.kind !== "issue" && lane.nodes.length > 0) {
     const steps = document.createElement("ol");
     steps.className = "path-nodes";
     steps.setAttribute("aria-label", lane.kind === "release" ? "The release's own steps, in their order" : PATH_NAME);
@@ -155,7 +180,7 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
       const address = `board ${lane.key} ${node.id}`;
       face.dataset.keyboard = address;
       nodes.set(address, node);
-      if (node.opens !== null) face.addEventListener("click", () => press(node));
+      if (node.opens !== null) face.addEventListener("click", () => press(node, address));
       steps.append(item(nodeClass(node), face));
     }
     made.push(steps);
@@ -165,6 +190,8 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
     unread.title = lane.unread.paths.join("\n");
     made.push(unread);
   }
+  if (lane.kind === "work" && lane.ordersNotRead !== null) made.push(noteOf("lane-orders", `board-orders ${lane.key}`, lane.ordersNotRead));
+  if (lane.kind !== "release" && lane.waited !== null) made.push(noteOf(`lane-waited${lane.waited.stopped ? " stopped" : ""}`, `board-waited ${lane.key}`, lane.waited));
   return made;
 }
 
@@ -191,16 +218,22 @@ function stepStays(drawn: Drawn, now: Map<string, LaneNode>): Stays | null {
   if (!(at instanceof HTMLElement)) return null;
   const address = at.dataset.keyboard ?? "";
   const was = drawn.nodes.get(address);
-  const again = (): Element | null => {
-    const faces = facesOf(drawn);
-    return faces.find((face) => face.dataset.keyboard === address) ?? faces.find((face) => face.dataset.keyboard === groupOf(was, now)) ?? null;
-  };
-  return { element: at, again };
+  return { element: at, again: () => faceOf(drawn, address, was, now) };
 }
 
-/** The address of the group that holds the step now, or null where none does. */
-function groupOf(was: LaneNode | undefined, now: Map<string, LaneNode>): string | null {
-  return [...now].find(([, { group }]) => was !== undefined && group?.inside.some(({ id }) => id === was.id))?.[0] ?? null;
+/** What stands in a lane for the node `was`, which had the address given: the node itself, or the group that took it in, or null. A group went into another with its first step. */
+function faceOf(drawn: Drawn, address: string, was: LaneNode | undefined, now: Map<string, LaneNode>): HTMLElement | null {
+  const first = was?.group?.inside[0] ?? was;
+  const group = [...now].find(([, { group: each }]) => first !== undefined && each?.inside.some(({ id }) => id === first.id))?.[0];
+  const faces = facesOf(drawn);
+  return faces.find((face) => face.dataset.keyboard === address) ?? faces.find((face) => face.dataset.keyboard === group) ?? null;
+}
+
+/** Gives the keyboard back to a lane once the record of its node `was` is closed: to what stands for the node now, or else to the lane's first control, or to the menu where the lane holds none or went. */
+function backTo(key: string, address: string, was: LaneNode): void {
+  const drawn = lanes.get(key);
+  const to = drawn === undefined ? null : (faceOf(drawn, address, was, drawn.nodes) ?? drawn.element.querySelector("button"));
+  (to ?? menu).focus({ preventScroll: true });
 }
 
 /** Makes the element of a lane, with nothing in it. */
@@ -214,18 +247,18 @@ function laneElement(key: string): Drawn {
 
 /** Draws a lane where it says something else than it did, its title and its steps each alone. */
 function drawLane(drawn: Drawn, lane: Lane): void {
-  const head = JSON.stringify([lane.kind, lane.title, lane.kind === "release" ? null : lane.issue, lane.kind === "work" ? [lane.archived, lane.state] : null]);
+  const head = JSON.stringify([lane.kind, lane.title, lane.kind === "release" ? null : [lane.issue, lane.words], lane.kind === "work" ? [lane.archived, lane.state] : null]);
   if (drawn.saidHead !== head) {
     drawn.saidHead = head;
     keepKeyboard(drawn.head, () => drawn.head.replaceChildren(...headOf(lane)), () => drawn.steps.querySelector("button"));
   }
-  const steps = JSON.stringify([lane.says, lane.kind === "issue" ? null : lane.nodes, lane.kind === "work" ? lane.unread : null]);
+  const steps = JSON.stringify([lane.says, lane.kind === "issue" ? null : lane.nodes, lane.kind === "work" ? [lane.unread, lane.ordersNotRead] : null, lane.kind === "release" ? null : lane.waited]);
   if (drawn.saidSteps === steps) return;
   drawn.saidSteps = steps;
   const nodes = new Map<string, LaneNode>();
   const made = stepsOf(lane, nodes);
-  const on = document.activeElement instanceof HTMLElement ? drawn.nodes.get(document.activeElement.dataset.keyboard ?? "") : undefined;
-  const taken = (): HTMLElement | null => facesOf(drawn).find((face) => face.dataset.keyboard === groupOf(on, nodes)) ?? drawn.head.querySelector("button");
+  const address = document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.keyboard ?? "") : "";
+  const taken = (): HTMLElement | null => faceOf(drawn, address, drawn.nodes.get(address), nodes) ?? drawn.element.querySelector("button");
   drawn.scroll.change(() => keepKeyboard(drawn.steps, () => drawn.inside.replaceChildren(...made), taken), stepStays(drawn, nodes));
   drawn.nodes = nodes;
   drawn.under.textContent = lane.kind === "release" ? (lane.says ?? "") : "";
@@ -347,6 +380,7 @@ function draw(): void {
       if (drawn !== undefined) drawLane(drawn, lane);
     }
   }, laneStays());
+  drawArrows(shown.map((lane) => ({ key: lane.key, arrows: lane.kind === "release" ? [] : lane.arrows })));
   showWhole();
   drawing = false;
 }
@@ -476,10 +510,12 @@ export function showBoard(left: number | undefined): void {
   (lanes.get(`work ${String(left)}`)?.head.querySelector("button") ?? menu).focus();
 }
 
-/** Draws the board in front again as the lists change under it, and asks for what they say is new. */
+/** Draws the board in front again as the lists change under it, and asks for what they say is new: the milestones of a repository that comes to the sidebar, added or shown again, whose earlier list went as it was hidden. */
 export function redrawBoard(): void {
   leaveRemoved();
-  for (const { id } of boardRepositories(held.repositories)) if (!milestones.has(id) && !listsDue.includes(id) && ![...listsAsked.values()].includes(id)) listsDue.push(id);
+  const shown = boardRepositories(held.repositories);
+  for (const id of [...milestones.keys()]) if (!shown.some((each) => each.id === id)) milestones.delete(id);
+  for (const { id } of shown) if (!milestones.has(id) && !listsDue.includes(id) && ![...listsAsked.values()].includes(id)) listsDue.push(id);
   askLists();
   askPaths();
   draw();
@@ -524,18 +560,20 @@ function pick(): void {
   scroll.back(0);
 }
 
-/** Moves the keyboard over the lanes: up and down to the next lane's first control, and along a lane to the next. Tab goes through every control, as anywhere. */
+/** Moves the keyboard over the lanes: up and down to the next lane's first control, and along a lane to the next. Tab goes through every control, as anywhere, and through the words at a lane's end, from which the arrow back leads to the lane's last control. */
 function onKey(event: KeyboardEvent): void {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   const on = event.target instanceof HTMLElement ? event.target : null;
   const lane = on?.closest<HTMLElement>(".lane");
   if (on === null || lane == null) return;
   const controls = (of: Element): HTMLElement[] => [...of.querySelectorAll<HTMLElement>("button")];
+  const along = controls(lane);
+  const at = on.matches(".lane-note") ? along.length : along.indexOf(on);
   const next = {
     ArrowDown: () => [...list.children].slice([...list.children].indexOf(lane) + 1).flatMap((each) => controls(each).slice(0, 1))[0],
     ArrowUp: () => [...list.children].slice(0, [...list.children].indexOf(lane)).flatMap((each) => controls(each).slice(0, 1)).at(-1),
-    ArrowRight: () => controls(lane)[controls(lane).indexOf(on) + 1],
-    ArrowLeft: () => controls(lane)[controls(lane).indexOf(on) - 1],
+    ArrowRight: () => along[at + 1],
+    ArrowLeft: () => along[at - 1],
   }[event.key];
   const to = next?.();
   // Where no control follows, the key is the page's, which scrolls the lane or the board, so a lane with no control is read to its first step too.
@@ -562,8 +600,8 @@ export function initBoard(given: { openView: (workItemId: number) => void }): vo
   list.addEventListener("keydown", onKey);
   list.addEventListener("focusin", showWhole);
   list.addEventListener("focusout", () => (whole.hidden = true));
-  // A narrower or wider window leaves each lane at the end it follows.
+  // A narrower or wider window leaves each lane at the end it follows, and can hide steps of it or show them all.
   new ResizeObserver(() => {
-    for (const drawn of lanes.values()) drawn.scroll.resized();
+    for (const drawn of lanes.values()) drawn.scroll.rested();
   }).observe(screen);
 }
