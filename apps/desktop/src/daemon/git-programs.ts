@@ -61,8 +61,8 @@
 // Three things of the environment would lead git past the settings, and
 // `leadingNowhere` takes them out: a folder that `PATH` names by a relative
 // path, where git, `gh` and each program named alone are looked for, but for
-// one that opens with `~/`, which `bash` reads as the person's home (one in a
-// linked worktree by a full path is `worktree-starts.ts#outsideWorktrees`'s); and
+// one that opens with `~/`, which `bash` reads as the person's home (one that
+// leads into a linked worktree is `worktree-starts.ts#outsideWorktrees`'s); and
 // `GIT_CONFIG` and `GIT_CONFIG_PARAMETERS`, the first of which hides the
 // configuration from the listing and the second of which stands over the
 // settings given.

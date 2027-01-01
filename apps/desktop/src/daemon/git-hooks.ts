@@ -270,7 +270,7 @@ function given(env: NodeJS.ProcessEnv, settings: readonly [string, string][], va
 /** The folder that the configuration of the repository the folder stands in names as its main checkout, or null. */
 const checkoutIn = ({ shares }: Stands, checkout: Named["checkout"]): string | null => (shares !== null && checkout?.file === join(shares, "config") ? checkout.folder : null);
 
-/** The main checkout that no session writes for the repository the folder stands in, which is the folder itself where it stands in no linked worktree. `checkout` is what its configuration names as one. */
+/** The main checkout that no session writes and that a git for the folder starts in: the one of the first linked worktree on the way to the folder (`Stands`), or the folder itself where there is none. `checkout` is what the configuration of the folder's own repository names as one, and names none for another repository. */
 function* mainFor(stands: Stands, checkout: Named["checkout"]): Steps<string> {
   const { first, shares } = stands;
   return first === null ? stands.folder : yield* mainOf(first.shares, first.shares === shares ? checkoutIn(stands, checkout) : null);

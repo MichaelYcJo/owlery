@@ -6,9 +6,9 @@
 // in a linked worktree. Most cases stand a version manager's shim first on
 // `PATH`, which starts the program that a file of the folder it starts in
 // names, and read which one ran. The programs a configuration names are
-// `git-programs.test.ts`'s, a folder named by a relative path and what `gh`'s
-// own git is given `git-remote-programs.test.ts`'s, and the hooks
-// `git-hooks.test.ts`'s.
+// `git-programs.test.ts`'s, a folder that `PATH` names by a relative path at a
+// start for a worktree and what `gh`'s own git is given
+// `git-remote-programs.test.ts`'s, and the hooks `git-hooks.test.ts`'s.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
