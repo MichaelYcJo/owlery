@@ -162,9 +162,9 @@ function inRing(workItem: WorkItem, workItems: readonly WorkItem[]): LiveNode[] 
   const [, next] = workItem.ring ?? [];
   if (next === undefined) return [];
   const members = ringMembers(workItem, workItems);
-  const [work, another] = members.filter(({ issue }) => issue?.number === next);
+  const [work, another] = members.filter(({ ring }) => ring?.[0] === next);
   const named = work === undefined || another !== undefined ? `#${String(next)}` : `“${shortened(work.title, TITLE_DRAWN)}”`;
-  const others = members.some((each) => each.id !== workItem.id && each.issue?.number !== next);
+  const others = members.some((each) => each.id !== workItem.id && each.ring?.[0] !== next);
   return [node("ring", "waiting", "Waits for", `${named}, which waits for this${others ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once one of their plans no longer waits for another of them.`, work === undefined || another !== undefined ? null : { workItemId: work.id })];
 }
 

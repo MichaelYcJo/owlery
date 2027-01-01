@@ -11,7 +11,8 @@
 // A work item whose plan is not known keeps the wait its ring gave before: at
 // the daemon's start, where the store holds the ring a person was told of last
 // (`repositories.ts#StoredWorkItem.ringTold`), until its branch was read, and
-// where git failed at that read. So neither ends a ring, and the same ring is
+// where git failed at that read. One whose record names no issue keeps the
+// ring's. So neither ends a ring, and the same ring is
 // told once (`daemon-notices.ts#NoticesSubject`).
 import type { Chain } from "../shared/protocol-chain";
 import type { BranchFollowSubject } from "./daemon-branch-follow";
@@ -62,10 +63,10 @@ export class RingsSubject {
   private itemOf({ item, repository }: Held): RingItem {
     const { id, baseBranch, chain, pullRequest } = item;
     const [ownBefore = null, waitedBefore] = this.held.get(id) ?? [];
-    const record = this.uses.recordsRead.get(id);
-    const issue = record === undefined ? ownBefore : (record.issue?.number ?? null);
     const reading = this.uses.branches.get(id);
     const read = reading === undefined ? (this.uses.branchFollow.isGone(item) ? [] : null) : reading.buildAfter;
+    // The issue a work item was picked from never changes, and a record that could not be read names none.
+    const issue = this.uses.recordsRead.get(id)?.issue?.number ?? ownBefore;
     const named = read ?? (waitedBefore === undefined ? [] : [waitedBefore]);
     // A plan that names its own issue does not read, which the hold of its build says.
     const waitsFor = issue === null || named.includes(issue) ? [] : stillWaited(named, chain);

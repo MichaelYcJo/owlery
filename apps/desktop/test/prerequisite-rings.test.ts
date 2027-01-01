@@ -71,7 +71,7 @@ describe("what the rings are read from (#1004)", () => {
     const gone = new Set<number>();
     const uses = { store: { workItems: () => items.map((each) => ({ item: each, repository: { id: 1 } })) }, branches, recordsRead, branchFollow: { isGone: ({ id }: { id: number }) => gone.has(id) } };
     const subject = new RingsSubject(uses as unknown as RingsUses);
-    const read = (id: number, buildAfter: number[] | null) => (branches.set(id, { buildAfter }), recordsRead.set(id, { issue: { number: id * 10 } }));
+    const read = (id: number, buildAfter: number[] | null, issue: number | null = id * 10) => (branches.set(id, { buildAfter }), recordsRead.set(id, { issue: issue === null ? null : { number: issue } }));
     return { now: () => Object.fromEntries(subject.now()), read, unread: (id: number) => branches.delete(id), gone };
   };
 
@@ -94,6 +94,11 @@ describe("what the rings are read from (#1004)", () => {
     expect(s.now()).toEqual({ 1: [10, 20], 2: [20, 10] });
     s.read(1, [20]);
     expect(s.now()).toEqual({ 1: [10, 20], 2: [20, 10] });
+    // Git gave neither the plan nor the record, which then names no issue, and then the plan alone.
+    for (const plan of [null, [10]]) {
+      s.read(2, plan, null);
+      expect(s.now()).toEqual({ 1: [10, 20], 2: [20, 10] });
+    }
     s.read(2, []);
     expect(s.now()).toEqual({});
     s.read(2, [10, 20]);
@@ -102,7 +107,7 @@ describe("what the rings are read from (#1004)", () => {
 });
 
 /** A work item of the lists on the ring given, whose issue is the ring's first. */
-const listed = (id: number, ring: number[] | undefined, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, baseBranch: "main", title: `Work ${String(id)}`, issue: { number: ring?.[0] ?? id * 10, title: "", url: "" }, ...(ring === undefined ? {} : { ring }), ...more });
+const listed = (id: number, ring: number[] | undefined, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, baseBranch: "main", title: `Work ${String(id)}`, ...(ring === undefined ? {} : { ring }), ...more });
 const A = listed(1, [10, 20]);
 const B = listed(2, [20, 10]);
 const NONE = new Map<number, number[]>();

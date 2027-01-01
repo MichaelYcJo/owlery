@@ -13,14 +13,14 @@ export const WAIT_FOR_EACH_OTHER = "These work items wait for each other, so non
 const ringKey = (ring: readonly number[]): string => [...ring].sort((a, b) => a - b).join(" ");
 
 /** What a ring's work items are told apart and named by. */
-type OnRing = Pick<WorkItem, "id" | "title" | "repoId" | "baseBranch" | "issue" | "ring" | "muted">;
+type OnRing = Pick<WorkItem, "id" | "title" | "repoId" | "baseBranch" | "ring" | "muted">;
 
 /** The work items listed that stand on the work item's ring, in the ring's order from the work item's own issue on: those of each of its issues in the same repository and on the same base, the ones whose own ring is this one where an issue has any. None for a work item on no ring. */
 export function ringMembers<T extends OnRing>(workItem: OnRing, workItems: readonly T[]): T[] {
   const { ring, repoId, baseBranch } = workItem;
   if (ring === undefined) return [];
   return ring.flatMap((issue) => {
-    const its = workItems.filter((other) => other.ring !== undefined && other.repoId === repoId && other.issue?.number === issue && sameBase(other.baseBranch, baseBranch));
+    const its = workItems.filter((other) => other.ring?.[0] === issue && other.repoId === repoId && sameBase(other.baseBranch, baseBranch));
     const same = its.filter((other) => other.ring !== undefined && ringKey(other.ring) === ringKey(ring));
     return same.length > 0 ? same : its;
   });
