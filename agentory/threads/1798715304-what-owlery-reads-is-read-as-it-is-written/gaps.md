@@ -6,7 +6,8 @@
 unverified: 1
 item: the whole suite, the built app's files (`run test:app`) among it, the repository-wide lint and the typecheck of the whole project
 answerer: the broad run: the orchestrator's broad gate, which runs every file at its first run, beside the ones `trail/phases/phase-2.md` says it ran
-state: open
+state: closed
+closure: ran `agentic gate` at `63c8ea477d867e65a6a1d42bdcb411d56fb9bd50`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
