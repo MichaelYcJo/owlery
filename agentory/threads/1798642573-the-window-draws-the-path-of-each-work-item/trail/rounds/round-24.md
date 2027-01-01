@@ -37,6 +37,11 @@ The search prints this line alone. A statement in other words would escape it. `
 
 The first sentence of the line stays as it is.
 
+```aicd
+verdict: fixed 9b9eaae63
+answer: The line gives 12 an hour and 120 an hour once, for a pull request whose checks passed and for one of which a check failed, as the round wrote it. S19 of `frame/design.md` speaks of the lists now.
+```
+
 ## Confirmations
 
 **1, the mark of a lapsed inspection.** What holds: the node draws the shape and the colour of a wait, as `shared.ts#stateClass` gives the line of a work item. With the mend taken out the new check is red, at "the mark of a lapsed inspection". The states beside it: every other mark a node can have (`LiveMark` and `PathMark`) has a rule with a shape in `index.html`, so no other node stands with an empty place. The node has no note, so the sentence on a note in `--state-waiting` says nothing false of it.
