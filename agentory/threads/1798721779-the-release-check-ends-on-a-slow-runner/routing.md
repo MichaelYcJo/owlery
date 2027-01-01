@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | ci/2073-the-rest-of-the-chain-cases-end-where-their-facts-end |
+| Branch | docs/2073-what-the-release-check-takes-now |
 
 Answered 2026-12-31 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -23,6 +23,6 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Phase 1 merges into release 0.23.0, whose check it takes time off (`frame/plan.md` *Judgments of the run*). Phases 2 to 4 merge after `v0.23.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
 
-**The later parts.** Phases 1 and 2 merged as #2238 and #2252. This part holds phase 3: the other chain cases worth it end, or start, where their facts stand. Phase 4 follows on a branch of its own (`frame/plan.md` *Judgments of the run*). The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).
+**The later parts.** Phases 1, 2 and 3 merged as #2238, #2252 and #2264. This part holds phase 4: the figures of a run on GitHub's runners after the work stand beside those before it. Why the work merges in parts stands in `frame/plan.md` *Judgments of the run*. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).
 
 On 2027-01-01 the owner said: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go straight on through 0.26.0, as before).
