@@ -59,7 +59,7 @@ let refusal: string | null = null;
 const paths = new Map<number, { key: string; hold: HoldAtAsk; read: PathRead }>();
 /** The paths under way. One the board no longer waits for, as after it was left, still counts until its answer comes. */
 const pathsAsked = new Map<number, { workItemId: number; key: string; hold: HoldAtAsk; turn: number }>();
-/** Which milestone, and which opening of the board, an ask for a path belongs to. */
+/** Which pick of a milestone an ask for a path belongs to. */
 let turn = 0;
 /** Where the board's scroll stood as the person left it. */
 let stood = 0;
@@ -388,7 +388,7 @@ function askPath(workItem: WorkItem): void {
   send({ type: "readBoardPath", requestId, workItemId: id });
 }
 
-/** Takes an answer to one of the board's asks for a path, which is let go where the person left the board or picked another milestone since. */
+/** Takes an answer to one of the board's asks for a path, which is let go where the board is not in front or the person picked another milestone since. */
 function tookPath(requestId: number, read: PathRead): boolean {
   const asked = pathsAsked.get(requestId);
   if (asked === undefined) return false;
@@ -441,8 +441,8 @@ export function takeBoardRefusal(requestId: number, says: string): boolean {
   return tookList(requestId, { state: "refused", says }) || tookPath(requestId, { refusal: says });
 }
 
-/** Draws the board as it opens, with the keyboard on its menu, and asks anew for the milestones and for the issues of the one picked. */
-export function showBoard(): void {
+/** Draws the board as it opens, with the keyboard on the lane of `left`, the work item whose view the person came from, or else on its menu, and asks anew for the milestones and for the issues of the one picked. */
+export function showBoard(left: number | undefined): void {
   inFront = true;
   listsDue = boardRepositories(held.repositories).map(({ id }) => id).filter((id) => ![...listsAsked.values()].includes(id));
   askLists();
@@ -450,7 +450,7 @@ export function showBoard(): void {
   askPaths();
   draw();
   scroll.back(stood);
-  menu.focus();
+  (lanes.get(`work ${String(left)}`)?.head.querySelector("button") ?? menu).focus();
 }
 
 /** Draws the board in front again as the lists change under it, and asks for what they say is new. */
@@ -466,7 +466,6 @@ export function leaveBoard(): void {
   if (!inFront) return;
   stood = scroll.stood;
   inFront = false;
-  turn += 1;
   listsDue = [];
   paths.clear();
   lanes.clear();

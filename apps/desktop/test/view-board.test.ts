@@ -87,6 +87,8 @@ describe("the lanes of a milestone", () => {
     const shown = lanes(reading([7, 8, 9]), { workItems: [work(1, 7), work(2, 8)] }, ({ id }) => knows(undefined, id === 1 ? "waiting" : "working"));
     expect(boardCount(shown)).toBe("2 work items, 1 needs you");
     expect(boardCount(lanes(reading([7]), { workItems: [work(1, 7)] }))).toBe("1 work item");
+    // An archived work item waits for nobody, whatever state its line had.
+    expect(boardCount(lanes(reading([7]), { archived: [work(1, 7, { archivedAt: 5 })] }, () => knows(undefined, "waiting")))).toBe("1 work item");
   });
 });
 
@@ -134,6 +136,11 @@ describe("the release's lane (S28)", () => {
   const close = (more: Partial<ReleaseClose>): ReleaseClose => closeOf({ pullRequest: null, ...more });
   const AHEAD = ["no-agent / Release pull request / not begun", "no-agent / Tag / not begun"];
 
+  it("is of the release opened last where Owlery opened two for the milestone", () => {
+    const two = [release({ id: 1, version: "0.8.0", openedAt: 10 }), release({ id: 2, version: "0.8.1", openedAt: 20 })];
+    for (const releases of [two, two.toReversed()]) expect(releaseLane(PICKED, releases, () => null).title).toBe("Release 0.8.1");
+  });
+
   it("names the milestone and guesses nothing where Owlery did not open its release", () => {
     expect(releaseLane(PICKED, [release({ milestone: null }), release({ repositoryId: 2 })], () => null)).toEqual({ kind: "release", key: "release", title: "release: 0.8.0", says: "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are.", nodes: [] });
   });
@@ -160,6 +167,7 @@ describe("the release's lane (S28)", () => {
     expect(steps({ close: closeOf({ says: null }) }).whole[1]).toBe("Release pull request: The release's pull request #80 is open into main.");
     expect(steps({ close: closeOf({ says: "It waits for your merge.", heldForPerson: true }) }).nodes[1]).toBe("waiting / Release pull request / #80 needs you");
     expect(steps({ close: closeOf({ says: "It waits for the tag.", mergeCommit: "c".repeat(40) }) }).nodes).toEqual(["finished / Settle / done", "finished / Release pull request / #80 merged", "no-agent / Tag / waits"]);
+    expect(steps({ close: closeOf({ says: null, mergeCommit: "c".repeat(40), tagged: true }) }).nodes[2]).toBe("finished / Tag / v0.8.0");
   });
 
   it("has every step ended and no sentence once the release is closed", () => {

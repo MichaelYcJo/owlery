@@ -212,11 +212,11 @@ function openQuestions(batch?: number): void {
   showQuestionScreen(batch);
 }
 
-/** Puts the board in front, at the milestone picked last. */
+/** Puts the board in front, at the milestone picked last. The keyboard is on the lane of a work item whose view the person leaves, where it has one. */
 function openBoard(): void {
-  leaveView();
+  const left = leaveView();
   bringToFront("board");
-  showBoard();
+  showBoard(left);
 }
 
 function openScreen(screen: NavScreen): void {

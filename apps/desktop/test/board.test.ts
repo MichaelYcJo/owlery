@@ -198,8 +198,11 @@ describe("the board of a milestone, in the built app", () => {
     await app.click(await marked(LONG_LANE, "Review 4 no problem"));
     await app.until(`${viewOf(LONG.title)} && !document.getElementById("back").hidden && document.querySelector("#back .stage .record-text")`, "the record of the fourth review in the sheet");
     await openLanes();
-    await app.click(`${LONG_LANE} .lane-title`);
-    await app.until(viewOf(LONG.title), "the view of the long work");
+    await app.click(`${SHORT_LANE} .lane-title`);
+    await app.until(viewOf(SHORT.title), "the view of the short work");
+    // The board opened again has the keyboard on the lane the person came from.
+    await openBoard();
+    expect(await value("document.activeElement.textContent")).toBe(SHORT.title);
     await openLanes();
     await app.click(await marked(SHORT_LANE, "Pull request open"));
     await app.click(`${lane("issue 14")} .lane-title`);
@@ -232,8 +235,16 @@ describe("the board of a milestone, in the built app", () => {
     expect(await asked()).toEqual([1, 2]);
     // The milestone picked stands as the person comes back, and a lane whose path is on its way says so.
     expect(await value(`[document.getElementById("board-milestone").value, document.querySelector('${LONG_LANE} .lane-says').textContent]`)).toEqual(["1/33", "Reading its steps…"]);
-    await app.click("#nav-summary");
-    await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    const gone = async (): Promise<void> => {
+      await app.click("#nav-summary");
+      await app.until(`!document.getElementById("summary-screen").hidden`, "the summary");
+    };
+    // A person who comes back before the answers waits for those, and the window asks for none twice.
+    await gone();
+    await app.click("#nav-board");
+    await app.until(`document.querySelector('${LONG_LANE} .lane-says')`, "the lanes again");
+    expect(await asked()).toEqual([1, 2]);
+    await gone();
     await letGo();
     await value(FRAMES_PAST);
     expect(await asked()).toEqual([1, 2]);
