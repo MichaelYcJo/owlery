@@ -174,7 +174,7 @@ describe("the push of a pull request's branch", () => {
 
   it("keeps git's own line of a push that fails where no hook stands", async () => {
     const on = item(null);
-    await expect(pushFrom({ cwd: on.worktree, is: "the folder", unread: null }, on.cli, "origin", "f".repeat(40), BRANCH)).rejects.toThrow("git push to origin failed: error: src refspec");
+    await expect(pushFrom({ cwd: on.worktree, is: "the folder", unread: null }, on.cli, "origin", "no-such-commit", BRANCH)).rejects.toThrow("git push to origin failed: error: src refspec");
   });
 
   it("keeps git's own line of a push the remote refuses, though a hook stands", async () => {
