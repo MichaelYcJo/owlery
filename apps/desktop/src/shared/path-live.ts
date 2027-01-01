@@ -58,6 +58,8 @@ const QUESTION_DRAWN = 80;
 export const TITLE_DRAWN = 60;
 /** What names the node of the work a build is built after, while the daemon holds the build for it. */
 export const WAITS_FOR_NODE = "now waits-for";
+/** The id of the node of the ring of work items that wait for each other the work stands on, which names the issue after its own in it (`WorkItem.ring`). */
+export const RING_NODE = "now ring";
 
 /** The text ended as a sentence. */
 const ended = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`);

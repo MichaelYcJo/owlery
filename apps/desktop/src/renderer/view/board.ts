@@ -6,7 +6,7 @@
 // between them (./board-waits), and the last lane, the release's own steps. A
 // work item's nodes are the strip's (./path), in the short form. Like every
 // module of this folder, it draws nothing and asks for nothing.
-import { type LiveBeside, pathLive, TITLE_DRAWN, WAITS_FOR_NODE } from "../../shared/path-live";
+import { type LiveBeside, pathLive, RING_NODE, TITLE_DRAWN, WAITS_FOR_NODE } from "../../shared/path-live";
 import { inProse, shortened } from "../../shared/path-words";
 import { type ListedRelease, type Milestone, type MilestoneReading, releaseTag } from "../../shared/protocol-release";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
@@ -198,14 +198,16 @@ function firstNamed(keys: readonly string[], { works, issues }: Waits): { note: 
 /** Why a lane names work by its issue alone. */
 const NO_ONE_LANE = "On the branch this work merges into, the board has no lane for that work, or more than one.";
 
-/** The nodes of the waits of a lane that what happens now does not name: a build's before the daemon holds it, and a merge's, which nothing holds. Work that no one lane stands for is named after the others, by the number of its issue. A build after such work is not said to wait, since the board cannot tell whether that work merged. */
+/** The nodes of the waits of a lane that what happens now does not name: a build's before the daemon holds it, and a merge's, which nothing holds. Work that no one lane stands for is named after the others, by the number of its issue. A build after such work is not said to wait, since the board cannot tell whether that work merged. Where the lane says that its work waits in a ring, the issue the ring names is named no second time, whichever wait it is. */
 function waitNodes({ key, workItem }: WorkOnBoard, tied: Waits, shown: readonly StripNode[]): LaneNode[] {
   const node = (id: string, keyword: string, note: string, whole: string, view = workItem.id): LaneNode => ({ id, mark: "no-agent", keyword, note, answer: null, whole, steps: [], to: null, group: null, opens: { view, step: null } });
+  const ringed = shown.some(({ id }) => id === RING_NODE) ? workItem.ring?.[1] : undefined;
+  const ringNames = (lane: string): boolean => ringed !== undefined && tied.works.some((each) => each.key === lane && each.workItem.issue?.number === ringed);
   const named = (of: LaneWait["of"], noteOf: (note: string) => string, wholeOf: (all: readonly string[]) => string): LaneNode[] => {
-    const { note, all, view } = firstNamed(tied.waits.filter((wait) => wait.then === key && wait.of === of).map(({ first }) => first), tied);
+    const { note, all, view } = firstNamed(tied.waits.filter((wait) => wait.then === key && wait.of === of && !ringNames(wait.first)).map(({ first }) => first), tied);
     return all.length === 0 ? [] : [node(`waits ${of}`, "Waits for", noteOf(note), wholeOf(all), view ?? workItem.id)];
   };
-  const unnamed = (of: LaneWait["of"]): string[] => tied.noLane.filter((wait) => wait.then === key && wait.of === of).map(({ issue }) => `#${String(issue)}`);
+  const unnamed = (of: LaneWait["of"]): string[] => tied.noLane.filter((wait) => wait.then === key && wait.of === of && wait.issue !== ringed).map(({ issue }) => `#${String(issue)}`);
   const [builds, merges] = [unnamed("build"), unnamed("merge")];
   return [
     ...(shown.some(({ id }) => id === WAITS_FOR_NODE) ? [] : named("build", (note) => note, (all) => `The plan has this work built after ${inProse(all)}.`)),

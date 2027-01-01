@@ -167,6 +167,43 @@ describe("a wait between two lanes (S29)", () => {
   });
 });
 
+describe("lanes that wait for each other", () => {
+  const on = (ring: number[], more: Partial<WorkItem> = {}): Partial<WorkItem> => ({ ring, recorded: { framed: true, rounds: 0, gate: null, verdict: null }, ...more });
+  const after = (...buildAfter: number[]): Partial<WorkPath> => ({ buildAfter });
+
+  it("name the wait in the ring's own node alone, before the daemon holds the build and after, and by the plan again once the ring ended", () => {
+    const words = (...[first, second]: [Partial<WorkItem>, Partial<WorkItem>]): string[][] => {
+      const shown = lanes([[work(1, first), { ...after(2), order: [{ issue: 2, first: "it" }] }], [work(2, second), after(1)]]);
+      expect(arrows(shown)).toEqual(["work 1 > work 2 build", "work 2 > work 1 build"]);
+      return [wordsIn(shown, "work 1"), wordsIn(shown, "work 2")];
+    };
+    const ring = [["Waits for “Work 2”, which waits for this"], ["Waits for “Work 1”, which waits for this"]];
+    expect(words(on([1, 2]), on([2, 1]))).toEqual(ring);
+    expect(words(on([1, 2], rests({ issue: 2 })), on([2, 1], rests({ issue: 1 })))).toEqual(ring);
+    expect(words({}, {})).toEqual([["Waits for “Work 2”"], ["Waits for “Work 1”"]]);
+  });
+
+  it("still name what a lane waits for beside its ring, and are each counted once by the lane they wait for", () => {
+    const shown = lanes([[work(1, on([1, 2, 3])), after(2, 3, 4, 70)], [work(2, on([2, 3, 1])), after(3)], [work(3, on([3, 1, 2])), after(1)], [work(4)]]);
+    expect(wordsIn(shown, "work 1")).toEqual(["Waits for “Work 2”, which waits for this through other work", "Waits for “Work 3” and 1 more", "Builds after #70"]);
+    expect(wordsIn(shown, "work 3")).toEqual(["Waits for “Work 1”, which waits for this through other work"]);
+    expect(["work 1", "work 4"].map((key) => tied(shown, key).waited?.whole)).toEqual(["“Work 3” and “Work 2” wait for this work, directly or through others.", "“Work 1”, “Work 3” and “Work 2” wait for this work, directly or through others."]);
+  });
+
+  it("name an issue with two work items on the ring by its number once, whichever plan names the wait", () => {
+    const shown = lanes([[work(1, on([1, 2])), after(2)], [work(5, on([1, 2], { issue: issue(1) })), { ...after(2), order: [{ issue: 2, first: "this" }] }], [work(2, on([2, 1])), { ...after(1), order: [{ issue: 1, first: "it" }] }]]);
+    expect(["work 1", "work 5", "work 2"].map((key) => wordsIn(shown, key))).toEqual([["Waits for “Work 2”, which waits for this"], ["Waits for “Work 2”, which waits for this"], ["Waits for #1, which waits for this"]]);
+    expect(arrows(shown)).toEqual(["work 5 > work 2 merge", "work 2 > work 1 build", "work 2 > work 5 build"]);
+  });
+
+  it("name the wait by the daemon's answer while the lane's steps are still read and no node of the ring stands", () => {
+    const [first, second] = [work(1, on([1, 2], rests({ issue: 2 }))), work(2, on([2, 1]))];
+    const known = (): LaneKnown => ({ state: null, read: undefined, beside: { workItems: [first, second], turn: null, now: 0 } });
+    const shown = boardLanes(PICKED, { open: [1, 2].map(issue), closed: [], cut: false, readAt: 1 }, { workItems: [first, second], archived: [], releases: [] }, known, () => null);
+    expect(wordsIn(shown, "work 1")).toEqual(["Waits for “Work 2”"]);
+  });
+});
+
 describe("a work item that stopped (S30)", () => {
   /** What the first of three says: the second waits for it, and the third for the second, and where `both` for the first too. */
   const behind = (more: Partial<WorkItem>, both = false) => tied(lanes([[work(1, more)], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 2, first: "it" }, ...(both ? [{ issue: 1, first: "it" as const }] : [])] }]]), "work 1").waited;
