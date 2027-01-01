@@ -22,7 +22,7 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
 import { KeptOutputs } from "../src/daemon/check-output";
-import { RECORD_FILE } from "../src/daemon/decision-record";
+import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { STAY_LIMIT_MS } from "../src/daemon/stay";
 import { withDecision } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -875,7 +875,45 @@ describe("a build waits for the work it is built after, and starts once that wor
     const { c, handMany } = await handing(adapter);
     const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
     await Promise.all([restsOn(c, first, "This work item is built after #8, which is built after this work item's #7, so none of #7 and #8 can start."), restsOn(c, second, "This work item is built after #7, which is built after this work item's #8, so none of #8 and #7 can start.")]);
+    // The lists name the ring from the plans the chain committed (#1004).
+    await c().until(() => (c().workItem(first)?.ring !== undefined ? true : undefined));
+    expect([first, second].map((id) => c().workItem(id)?.ring)).toEqual([[FIRST.number, SECOND.number], [SECOND.number, FIRST.number]]);
     expect(started.filter(({ role }) => role?.role === "crafter").length).toBe(0);
+  });
+
+  it("names the ring of a frame the chain committed and one committed by hand at the read of the second, whose work item no chain ever ran for, once its routing gives the build to a crafter, and the first's sentence names it and lets go of it with the lists, though no turn of the hold comes by itself (#1004, S31)", async () => {
+    const { adapter } = noted(framesAfterFirst(() => {}, () => "#8"));
+    const { c, handMany, restart, turned } = await handing(adapter);
+    const [first = 0] = await handMany("inspection", "pull-request", [FIRST.number]);
+    await restsOn(c, first, "The build waits for the work it is built after: Owlery holds no work item for #8 on `main`.");
+    await restart(() => {}, true, { prRestPollMs: 600_000, commitPollMs: 100 });
+    await turned();
+    expect(c().workItem(first)?.ring).toBeUndefined();
+    c().send({ type: "createWorkItem", requestId: 60, repo: c().workItem(first)?.repo, title: "", issues: [SECOND.number] });
+    const { workItem } = await c().message("workItemCreated", (m) => m.requestId === 60);
+    const waits = "The build waits for the work it is built after: #8 (Second work) has not merged into `main`.";
+    await restsOn(c, first, waits);
+    const directory = workItemDirectory(workItem.worktree, workItem.branch) ?? "";
+    /** Commits a file of the second's directory by hand, and waits until the lists hold that head. */
+    const committed = async (file: string, text: string): Promise<void> => {
+      write(directory, file, text);
+      git(workItem.worktree, "add", "--all");
+      git(workItem.worktree, "commit", "--quiet", "-m", `docs: write ${file}`);
+      const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
+      await c().until(() => (c().workItem(workItem.id)?.branchHead === head ? true : undefined));
+    };
+    // A work item nobody handed over is built by the person's session, which no hold stops.
+    await committed("frame/plan.md", planNaming("#7"));
+    expect([c().workItem(workItem.id)?.roles?.implementation, c().workItem(first)?.ring]).toEqual(["the session", undefined]);
+    const routing = readFileSync(join(directory, "routing.md"), "utf8");
+    await committed("routing.md", routing.replace("| Implementation | the session |", "| Implementation | crafter |"));
+    await c().until(() => (c().workItem(workItem.id)?.ring !== undefined ? true : undefined));
+    expect([first, workItem.id].map((id) => c().workItem(id)?.ring)).toEqual([[FIRST.number, SECOND.number], [SECOND.number, FIRST.number]]);
+    expect(c().workItem(workItem.id)?.chain ?? null).toBeNull();
+    await restsOn(c, first, "This work item is built after #8, which is built after this work item's #7, so none of #7 and #8 can start.");
+    await committed("frame/plan.md", planNaming("none"));
+    await restsOn(c, first, waits);
+    expect([first, workItem.id].map((id) => c().workItem(id)?.ring)).toEqual([undefined, undefined]);
   });
 
   it("builds the second on a branch that took the remote's base, fetched for it, once the first's pull request reads merged with no merge commit, as a store of an earlier build or a merge whose second read failed holds it (P19, P4)", async () => {
