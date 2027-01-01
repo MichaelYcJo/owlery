@@ -104,14 +104,13 @@ describe("a hold of the person's on marks that could not be sent, at a read whos
     };
     const follow = new PullRequestFollow({
       options: {},
-      store: { workItems: () => [] },
+      store: { workItems: () => [], hookRan: never },
       ledger: { readSettled: never },
       branches: new Map(),
       inspectionOf: never,
       inFreeWorktree: () => Promise.resolve(by === null ? null : { is: "in-the-way", by }) as never,
       pullRequestBodyFile: () => ({ file: join(m.repo, "body"), remove: () => undefined }),
       unreadOf: () => null,
-      pushHooks: never,
       cutFiles: { beforeTaking: never },
     });
     const held = { repository: { id: 1, folder: m.repo }, item: { id: 1, createdAt: 1, worktree: m.repo, branch: "feature", baseBranch: "main", baseCommit: m.from, pullRequest: { ...read, ...stored } } } as unknown as Held;

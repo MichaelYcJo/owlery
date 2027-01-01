@@ -52,9 +52,9 @@
 // A command that names a linked worktree of the repository by its full path is
 // given the main checkout's path in its place, since an installer that ran in a
 // worktree writes such a path. A path that reaches a worktree in another way,
-// through a link or by `..`, is not known here, but at one git: the push for a
-// pull request, which starts in the main checkout while something of the
-// worktree is unread (`git-hooks.ts#apartFrom`). There each part of a command
+// through a link or by `..`, is not known here, but at two gits: the push for a
+// pull request and the ask of the remote before it, which start in the main
+// checkout (`git-hooks.ts#apartFrom`). There each part of a command
 // is looked up on the disk first (`pathsNamed`), and each that stands whole in
 // the command and comes to a linked worktree of the repository is the main
 // checkout's (`ProgramPlace.led`). So is one in a `hook.<name>.command`, which

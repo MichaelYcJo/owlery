@@ -60,7 +60,7 @@ export interface OpenPullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "workItemOf" | "paneStageOf">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "pushHooks" | "runs" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "runs" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: <T>(worktree: string, act: () => Promise<T>) => Promise<T>;
@@ -240,7 +240,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), begins: (write) => this.writes.begins(item.id, "open press", write), hooks: this.pullRequest.pushHooks(item, workItemDirectory(item.worktree, branch), head), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), begins: (write) => this.writes.begins(item.id, "open press", write), pushed: (ran) => this.store.hookRan(item.id, ran), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
       shown = await this.pullRequest.runs.reader(cli, item.id).among(sent.viewed);
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));

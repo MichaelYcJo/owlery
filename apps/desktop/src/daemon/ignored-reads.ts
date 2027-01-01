@@ -1,8 +1,7 @@
 // Which files git ignores changed in a work item's worktree while a stage
 // whose session may write ran (issue #2028, S27 to S31): a read of them
-// before each such stage and one after it (`ignored-files.ts`), of the
-// worktree and of each submodule in it, and what all of them came to, which
-// the record of a check names (`gate-where.ts`).
+// before each such stage and one after it (`ignored-files.ts`), and what all
+// of them came to, which the record of a check names (`gate-where.ts`).
 //
 // The daemon runs git for the list, and a thread of its own reads the disk,
 // so no window and no other work item waits on it, and the thread's memory
@@ -24,7 +23,6 @@ import { stageName } from "./chain/says";
 import { type ChangedFolder, type IgnoredRead, readIgnored } from "./ignored-files";
 import { isRecord } from "./json-values";
 import type { ReadOf } from "./run-files-kept";
-import { ignoredInside } from "./submodule-look";
 import { writeWholeFile } from "./whole-file";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
@@ -129,8 +127,7 @@ export class IgnoredReads {
     const ended = AbortSignal.any([this.closing.signal, AbortSignal.timeout(limitMs)]);
     try {
       mkdirSync(this.folder(of.id), { recursive: true, mode: 0o700 });
-      // Git's listing of a worktree names nothing inside a submodule.
-      const listed = [...(await listedIgnored(of.worktree, limitMs)), ...(await Promise.race([ignoredInside(of.worktree), rejects(ended)]))];
+      const listed = await listedIgnored(of.worktree, limitMs);
       ended.throwIfAborted();
       return await inThread(this.options.ignoredFilesScript, { worktree: of.worktree, listed, against: against ? this.folder(of.id, "before") : null, changed: this.folder(of.id, "changed.json"), into: next ? this.folder(of.id, "next") : null }, ended);
     } catch (error) {
@@ -205,16 +202,6 @@ export class IgnoredReads {
       console.error(`the reads of the files git ignores of work item ${String(id)} were not removed: ${messageOf(error)}`);
     }
   }
-}
-
-/** A wait that ends with the signal alone, by its reason. Its rejection is nobody's where the race it stands in is over. */
-function rejects(ended: AbortSignal): Promise<never> {
-  const wait = new Promise<never>((_, reject) => {
-    if (ended.aborted) reject(ended.reason as Error);
-    else ended.addEventListener("abort", () => reject(ended.reason as Error), { once: true });
-  });
-  wait.catch(() => undefined);
-  return wait;
 }
 
 const withName = (names: readonly string[], name: string): string[] => (names.includes(name) ? [...names] : [...names, name]);

@@ -1,8 +1,8 @@
 // layer: process
 // Which programs a git starts that is to start no file of a linked worktree
 // (`src/daemon/git-hooks.ts#apartFrom`, #2086), as the push of a pull
-// request's branch does from the main checkout while something in the worktree
-// is unread. Each case names a program of the worktree in git's configuration
+// request's branch does from the main checkout, and each ask of the remote
+// before it. Each case names a program of the worktree in git's configuration
 // or environment, shows that git by itself starts that one, and then asks the
 // same git with what `apartFrom` gives. No case reaches another host. The
 // hooks of such a push are `pull-request-push.test.ts`'s, and the programs of a

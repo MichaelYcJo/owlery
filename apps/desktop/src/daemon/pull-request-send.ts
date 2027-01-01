@@ -29,8 +29,9 @@ import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
 import { pathSectionAt } from "./path-section";
 import type { Earlier } from "./pull-request-find";
-import { type PushHooks, pushFrom, pushPlace } from "./pull-request-push";
+import { pushFrom, pushPlace } from "./pull-request-push";
 import { pushName } from "./push-name";
+import type { HookRan } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import { refuseUnlinked } from "./shot-links";
 import { type BaseTestRunner, namedCheck } from "./test-runner";
@@ -40,7 +41,7 @@ import { underLook } from "./write-look";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), what is asked in the step that starts the push and in the one that starts `gh pr create`, which gives why that may not start, or null once the caller noted it (`begins`, `work-item-writes.ts#WorkItemWrites.begins`), what the push asks and tells of the repository's push hook (`hooks`), the work item's base branch and base commit, what tells the names its branch bore before (`earlier`), its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), what is asked in the step that starts the push and in the one that starts `gh pr create`, which gives why that may not start, or null once the caller noted it (`begins`, `work-item-writes.ts#WorkItemWrites.begins`), what takes what the push that went tells of the repository's push hook (`pushed`), the work item's base branch and base commit, what tells the names its branch bore before (`earlier`), its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -50,7 +51,7 @@ export interface Sending {
   follows: string | null;
   beforeCreate: (sent: SentBranch) => Promise<void>;
   begins: (write: Exclude<ItemWrite, { is: "merge" }>) => string | null;
-  hooks: PushHooks;
+  pushed: (ran: HookRan | null) => void;
   baseBranch: string | null;
   baseCommit: string | null;
   earlier: Earlier;
@@ -153,9 +154,9 @@ async function stillHeld(worktree: string, branch: string, commit: string): Prom
  * Changes tab's push reads too (`push-name.ts#pushName`), which may list that
  * branch's open pull requests before the push. Where the branch then holds
  * the head no more, as one the person amended meanwhile, it pushes nothing.
- * Where the remote's branch stands at the head already, it pushes nothing and
- * runs no hook. Otherwise it pushes the
- * head by its id to that branch with the person's git, from the place
+ * It asks the remote where that branch stands, and pushes nothing and runs no
+ * hook where it stands at the head already. Otherwise it pushes the head by
+ * its id to that branch with the person's git. Both start in the place
  * `pull-request-push.ts#pushPlace` gives. It writes that branch as the local
  * branch's upstream where the repository's `config` does not name it yet
  * (`github.ts#writeUpstream`), at once, or, where the upstream names another
@@ -197,13 +198,14 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   // What the clone holds of the remote's branch before the push writes it, by which a delete of the work item reads its loss without that push (`worktree-loss.ts#readLossToRemove`).
   const before = await commitNamed(worktree, `refs/remotes/${target.remote}/${sentTo}`);
   // A branch that stands at the head there, as after the person's own push, takes none of Owlery's and runs no hook. Where the remote does not answer, the push says why.
-  const place = (await remoteBranchHead(cli, target.remote, sentTo).catch(() => null)) === head ? null : await pushPlace(cli, sending.hooks.unread);
+  const place = await pushPlace(cli, target.remote);
+  const stands = (await remoteBranchHead(place.cli, target.remote, sentTo).catch(() => null)) === head;
   if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
-  if (place !== null) {
-    let says: string | null = null;
-    const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), async (looks) => (says = await pushFrom(place, looks, target.remote, head, sentTo)));
+  if (!stands) {
+    let ran: HookRan | null = null;
+    const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), async (looks) => (ran = await pushFrom(place, looks, target.remote, head, sentTo)));
     if (unpushed !== null) throw new SendKept(unpushed);
-    sending.hooks.pushed(head, says);
+    sending.pushed(ran);
   }
   if (!renames) await writeUpstream(cli, target.remote, branch, sentTo);
   // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
@@ -326,14 +328,14 @@ export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } 
  * work item's `routing.md` from the worktree's top: the caller judged the
  * routing at `head`, and a change of the route whose commit has landed waits
  * no more, so `inTheWay` cannot say it. Any other commit that landed after it
- * leaves the push as it is. It pushes from the place
+ * leaves the push as it is. It asks the remote and pushes from the place
  * `pull-request-push.ts#pushPlace` gives. `inTheWay` is asked right before the call of the
  * push, which reads the environment git runs with and then starts it. It
  * throws, with the second half of a sentence, where a step before the push or
  * the push itself fails.
  */
-export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; routing: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; hooks: PushHooks; inTheWay: () => W | null }): Promise<MarksSent<W>> {
-  const { cli, worktree, at, head, hooks } = given;
+export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; routing: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; pushed: (ran: HookRan | null) => void; inTheWay: () => W | null }): Promise<MarksSent<W>> {
+  const { cli, worktree, at, head } = given;
   await refuseUnsent(worktree, given.from, head, given.baseBranch);
   const { branch, listed } = await followedOn(cli, given.branches, given.url);
   const open = listed.find(({ url }) => url === given.url);
@@ -343,15 +345,15 @@ export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; br
   const body = await given.body();
   await replacedBody(worktree, given.from, head, open, body);
   const { remote } = await pushTarget(worktree, given.baseBranch);
-  const there = await remoteBranchHead(cli, remote, branch);
+  const place = await pushPlace(cli, remote);
+  const there = await remoteBranchHead(place.cli, remote, branch);
   if (there !== at && there !== head) throw new Error(there === null ? `${remote} holds no branch ${branch} now` : `the branch ${branch} on ${remote} moved to ${there.slice(0, 7)}, and Owlery forces no push`);
-  const place = there === head ? null : await pushPlace(cli, hooks.unread);
   const stands = await branchHead(worktree, given.local);
   if (stands === null || !(await holdsCommit(worktree, stands, head))) return { is: "moved" };
   if (stands !== head && (await fileAt(worktree, stands, given.routing)) !== (await fileAt(worktree, head, given.routing))) return { is: "moved" };
   const by = given.inTheWay();
   if (by !== null) return { is: "in-the-way", by };
-  if (place !== null) hooks.pushed(head, await pushFrom(place, cli, remote, head, branch));
+  if (there !== head) given.pushed(await pushFrom(place, cli, remote, head, branch));
   try {
     // The person can edit the body on GitHub while the push and its hooks run, so the body written is the one GitHub gives after it.
     const now = (await followedOn(cli, [branch], given.url)).listed.find(({ url }) => url === given.url);

@@ -1,19 +1,17 @@
 // What the daemon reads of the submodules that stand in a worktree, and runs
 // nothing a submodule's configuration names: what changed inside each
 // (`lookInside`), the same with what a removal of the folder needs
-// (`lookWhole`), the same past what its index hides (`lookPastIndex`), what
-// git ignores inside each (`ignoredInside`), which of them
-// are initialized (`initializedIn`), the submodules' repositories a worktree's
-// git directory holds (`modulesOf`), and the commits only such a repository
-// holds (`commitsHeld`).
+// (`lookWhole`), which of them are initialized (`initializedIn`), the
+// submodules' repositories a worktree's git directory holds (`modulesOf`),
+// and the commits only such a repository holds (`commitsHeld`).
 //
 // A git that runs inside a submodule reads the submodule's configuration, and
 // runs what it names, `core.fsmonitor` and a filter among it (#470). A role
 // session's command can have made that configuration. So each git here runs
 // with a git directory Owlery makes for it in the temporary folder
 // (`onRepository`). Its configuration is one Owlery writes, its index a copy
-// of the submodule's, its objects the submodule's own, each read as it was
-// made, and its refs links to the submodule's. No hook stands in it. What the submodule's configuration
+// of the submodule's, its objects the submodule's own, and its refs links to
+// the submodule's. No hook stands in it. What the submodule's configuration
 // has git run is so out of reach by what is absent, and by no list of what is
 // turned off. The folder is removed once the read ends, however it ends.
 //
@@ -43,7 +41,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { execGit, gitLimitMs } from "./bounded-git";
 import { withoutHooks } from "./git-hooks";
 import { copyIndex } from "./index-copy";
-import { AS_MADE, BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 
 /** One change inside a submodule: its path from the worktree's top, what happened to the file, a new one being `added`, and whether git tracks it. */
 export interface SubmoduleChange {
@@ -134,10 +132,9 @@ async function placeAt(folder: string): Promise<SubmodulePlace> {
 /** A git of a look: it runs in the submodule's folder, or in the look's own where none stands, and throws git's words where git failed. */
 type Run = (args: readonly string[], options?: { input?: string; env?: Record<string, string> }) => Promise<{ stdout: string; stderr: string }>;
 
-/** What a git of a look needs: the runner, the git directory made for the look, and the submodule's own configuration, each key as git prints it with its last value. */
+/** What a git of a look needs: the runner, and the submodule's own configuration, each key as git prints it with its last value. */
 interface Look {
   run: Run;
-  made: string;
   settings: ReadonlyMap<string, string>;
 }
 
@@ -150,7 +147,6 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
     const off = await withoutHooks(cwd, { limitMs: gitLimitMs() }, { ...process.env, GIT_DIR: devNull });
     const env: NodeJS.ProcessEnv = {
       ...off,
-      ...AS_MADE,
       GIT_DIR: made,
       GIT_WORK_TREE: cwd,
       GIT_INDEX_FILE: join(made, "index"),
@@ -192,7 +188,7 @@ async function onRepository<T>(place: SubmodulePlace, read: (look: Look) => Prom
     const index = await stat(join(place.own, "index")).catch(none);
     if (index !== null && !index.isFile()) throw new Error(`${join(place.own, "index")} is no file git writes there`);
     if (index !== null) await copyIndex(join(place.own, "index"), join(made, "index"));
-    return await read({ run, made, settings });
+    return await read({ run, settings });
   } finally {
     await rm(made, { recursive: true, force: true });
   }
@@ -230,10 +226,9 @@ function written(settings: ReadonlyMap<string, string>): string {
   return `[core]\n\trepositoryformatversion = ${lines.some((line) => line.startsWith("[extensions]")) ? "1" : "0"}\n\tbare = false\n${lines.join("")}`;
 }
 
-/** What a look asks: `whole` for the rest of `WholeLook` beside the changes, or `ignored` for the files git ignores and no change; `pastIndex` for the changes the submodule's index hides too; and the paths `skips` whose submodules are not looked into. */
+/** What a removal's look asks beside the changes: `whole` for the rest of `WholeLook`, and the paths `skips` whose submodules are not looked into. */
 interface Asks {
-  whole: boolean | "ignored";
-  pastIndex?: true;
+  whole: boolean;
   skips: ReadonlySet<string>;
 }
 
@@ -306,14 +301,6 @@ async function unfiltered({ run, settings }: Look, paths: readonly string[]): Pr
   return found;
 }
 
-/** The changes of the files a submodule's commit holds as an index made from the commit alone shows them, since a session can write the submodule's own index and have git pass over a file there. A file a checkout in part leaves out is no change. */
-async function changesPastIndex({ run, made }: Look): Promise<ReturnType<typeof changesIn>> {
-  const env = { GIT_INDEX_FILE: join(made, "index-of-head") };
-  await run(["read-tree", "HEAD"], { env });
-  const leftOut = new Set(nul((await run(["ls-files", "-z", "-t"])).stdout).flatMap((entry) => (entry.startsWith("S ") ? [entry.slice(2)] : [])));
-  return changesIn((await run(["status", "--porcelain=v2", "-z", "--untracked-files=no"], { env })).stdout).filter(({ path, status }) => status !== "deleted" || !leftOut.has(path));
-}
-
 /** Looks into the submodule at `path` of the worktree `top` and into each one inside it, and puts what it finds in `into`. No link is followed on the way (`standsAt`), so it ends where the folders do. */
 async function looks(top: string, path: string, asks: Asks, into: WholeLook): Promise<void> {
   const folder = join(top, path);
@@ -323,15 +310,14 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
     into.places.push({ path, place });
     if (asks.skips.has(path)) return;
     const inner = await onRepository(place, async (look) => {
-      const changes = asks.whole === "ignored" ? [] : changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
-      if (asks.pastIndex === true) changes.push(...(await changesPastIndex(look)));
+      const changes = changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
       const apart = await unfiltered(look, changes.filter(({ bytes }) => bytes).map((change) => change.path));
       for (const { bytes: _bytes, ...change } of changes) {
         const filter = apart.get(change.path);
         if (filter === undefined) into.changes.push({ ...change, path: under(change.path) });
         else into.unread.push(`Owlery could not compare ${under(change.path)}: your git configuration names no filter ${filter}, and Owlery runs none that a submodule's configuration names.`);
       }
-      if (asks.whole !== false) {
+      if (asks.whole) {
         const { stdout, stderr } = await look.run(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { env: { LC_ALL: "C" } });
         into.ignored.push(...nul(stdout).map(under));
         into.unread.push(...unopened(stderr, under));
@@ -389,19 +375,6 @@ export async function lookInside(worktree: string, folder: string | null = null)
 /** What `lookInside` reads with the rest a removal of the worktree's folder needs, but for the submodules at `skips`, and each folder of a submodule with no `.git` that holds anything, by its path and a slash. */
 export function lookWhole(worktree: string, skips: ReadonlySet<string>): Promise<{ looked: WholeLook[]; filled: string[] }> {
   return readAll(worktree, null, { whole: true, skips });
-}
-
-/** What `lookWhole` reads of every submodule, with each change that a submodule's own index hides among the changes, where a path can stand twice. */
-export function lookPastIndex(worktree: string): Promise<{ looked: WholeLook[]; filled: string[] }> {
-  return readAll(worktree, null, { whole: true, pastIndex: true, skips: new Set() });
-}
-
-/** What git ignores inside the initialized submodules of a worktree, each by its path from the worktree's top, a folder ignored whole as one that ends in a slash. It throws why where one of them, or a folder of one, could not be read. */
-export async function ignoredInside(worktree: string): Promise<string[]> {
-  const { looked } = await readAll(worktree, null, { whole: "ignored", skips: new Set() });
-  const [why] = looked.flatMap(({ unread }) => unread);
-  if (why !== undefined) throw new Error(why);
-  return looked.flatMap(({ ignored }) => ignored);
 }
 
 /** What the folder `modules` of a git directory holds: each submodule's repository by its name, which can hold a slash, and each folder that holds a file and is no repository, with why it is not read. */

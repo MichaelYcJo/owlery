@@ -57,7 +57,7 @@ export interface StoredWorkItem {
   routeChange: RouteChange | null;
   /** The last hold of its merge that was told, as `shared/merge-left.ts#mergeLeftNotifications` knows it again, which no later daemon tells of (`RepositoryStore#toldMerge`); absent where none was, and in a store an earlier build wrote. A hold is kept as its notice goes or as a window is sent it (`daemon-notices.ts#NoticesSubject`), and one that raises no notice, such as a muted work item's, as it is found. */
   mergeTold?: string;
-  /** What Owlery's last push for its pull request says of the repository's push hook, with the commit that push sent, where the push started outside the worktree and a hook stood there or in the worktree (`RepositoryStore#hookRan`); absent otherwise, and in a store an earlier build wrote. */
+  /** What Owlery's last push for its pull request says of the repository's push hook, with the commit that push sent, where a hook stood where the push started or in the worktree (`RepositoryStore#hookRan`); absent otherwise, and in a store an earlier build wrote. */
   hookRan?: HookRan;
   /** The ring of work items that wait for each other it stands on, as `WorkItem.ring` gives it, once a person was told of it, which no later daemon tells of again while it stands (`RepositoryStore#toldRing`); absent where it stands on none, and in a store an earlier build wrote. */
   ringTold?: number[];
@@ -665,7 +665,7 @@ export class RepositoryStore {
     this.write();
   }
 
-  /** Keeps what the last push for the work item's pull request says of a hook where the push started outside the worktree, or takes off what an earlier push said where `ran` is null, and writes the store where it is another than before. */
+  /** Keeps what the last push for the work item's pull request says of the repository's push hook, or takes off what an earlier push said where `ran` is null, and writes the store where it is another than before. */
   hookRan(id: number, ran: HookRan | null): void {
     const item = this.workItem(id)?.item;
     if (item === undefined || (item.hookRan?.commit === ran?.commit && item.hookRan?.says === ran?.says)) return;

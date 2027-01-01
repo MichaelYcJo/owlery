@@ -14,9 +14,7 @@ import { build } from "esbuild";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { IGNORED_FOLDER, IgnoredReads, type IgnoredReadsOptions, writingStages } from "../src/daemon/ignored-reads";
 import { ownPath } from "./own-repository";
-import { gitThat } from "./hanging-hook";
-import { git, runs, temporaryRepository } from "./repositories";
-import { adds, initializes, library, SUB } from "./submodule-worktrees";
+import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -83,29 +81,6 @@ describe("the reads around a stage whose session may write", () => {
     await second?.ends();
     expect(await reads.said(on.of, [BUILD, FIX])).toMatchObject({ folders: [changed("node_modules/dep/index.js", "changed")], unread: [], read: true });
     expect(on.logged).not.toHaveBeenCalled();
-  });
-
-  it("hold what a submodule ignores too, and name a stage as not read where one cannot be read (#2086)", async () => {
-    const on = installed();
-    adds(on.repo, library(cleanups, { ".gitignore": "node_modules/\n" }));
-    initializes(on.repo);
-    on.put(`${SUB}/node_modules/dep/index.js`, "module.exports = false;\n");
-    // A file whose filter only the submodule names cannot be compared, which is no matter to what git ignores.
-    git(join(on.repo, SUB), "config", "filter.shout.clean", "tr a-z A-Z");
-    on.put(`${SUB}/filtered.txt`, "changed\n");
-    const { reads } = on.daemon();
-    const first = await reads.before(on.of, []);
-    first?.begins(BUILD);
-    on.put(`${SUB}/node_modules/dep/index.js`, "module.exports = true;\n");
-    await first?.ends();
-    const told = [{ ...changed(`${SUB}/node_modules/dep/index.js`, "changed"), folder: `${SUB}/node_modules/` }];
-    expect(await reads.said(on.of, [BUILD])).toMatchObject({ folders: told, unread: [], read: true });
-    const second = await reads.before(on.of, [BUILD]);
-    second?.begins(FIX);
-    on.put(`${SUB}/.git`, "gitdir: /nowhere\n");
-    await second?.ends();
-    expect(await reads.said(on.of, [BUILD, FIX])).toMatchObject({ folders: told, unread: [FIX], read: true });
-    expect(on.logged.mock.calls.flat().join("\n")).toContain(`were not read: Owlery did not look inside ${SUB}: `);
   });
 
   it("name a stage as not read where the read before it or the one after it fails, say why in the log alone, and go on with the next stage (S30 of #2028)", async () => {
@@ -196,18 +171,6 @@ describe("the thread a read runs in", () => {
     await stage?.ends();
     expect(await reads.said(on.of, [BUILD])).toMatchObject({ folders: [changed("node_modules/dep/index.js", "changed")], unread: [], read: true });
     expect(on.logged).not.toHaveBeenCalled();
-  });
-
-  it("ends at its bound while the git that looks for the submodules still runs, and the stage is then not read (#2086)", async () => {
-    const on = installed({ ignoredFilesLimitMs: 1000 });
-    const { hung } = gitThat(cleanups, on.base, 'case " $* " in *" --stage "*) true ;; *) false ;; esac', "hang");
-    const { reads } = on.daemon();
-    const stage = await reads.before(on.of, []);
-    expect([hung().map(runs), on.logged.mock.calls.length]).toEqual([[true], 1]);
-    stage?.begins(BUILD);
-    await stage?.ends();
-    expect(hung().length).toBe(1);
-    expect(await reads.said(on.of, [BUILD])).toMatchObject({ unread: [BUILD], read: false });
   });
 
   it("ends at its bound and at the daemon's close, also where the thread never rests, and the stage is then not read, with no failure of it (S30 of #2028)", async () => {

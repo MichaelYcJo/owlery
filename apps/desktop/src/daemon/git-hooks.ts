@@ -41,10 +41,10 @@
 // request's branch (`pull-request-push.ts#pushFrom`), with the work or with a
 // person's later marks. A push with no hook sends no object that a hook of the
 // push uploads, so a pull request could hold files with no content. That push
-// starts in the worktree where a review read everything that stands there, and
-// at `ownPlace` elsewhere, in the environment `apartFrom` gives, so neither its
-// hook nor another program the configuration names is a file of a linked
-// worktree, but for what `git-programs.ts` says it does not know.
+// starts at `ownPlace`, in the environment `apartFrom` gives, and so does each
+// ask of the remote before it. So neither its hook nor another program the
+// configuration names is a file of a linked worktree, but for what
+// `git-programs.ts` says it does not know.
 //
 // Git takes no option that turns every hook off. The hooks folder is named as
 // one that holds nothing, and each hook the configuration names is turned off
@@ -497,7 +497,7 @@ export const ownPlace = (folder: string, env: NodeJS.ProcessEnv = process.env, b
  * main checkout's, as `git-programs.ts` reads a path (at its head).
  * A hook the configuration names so is turned off where the main checkout
  * does not hold its file. The hooks of the hooks folder are the caller's
- * (`pull-request-push.ts#apart`). It throws a `ConfigurationLed` where a
+ * (`pull-request-push.ts#withHooks`). It throws a `ConfigurationLed` where a
  * file of a linked worktree gives a setting, since git has no way to pass over
  * one file of its configuration, and otherwise as `gitStart` does.
  */
