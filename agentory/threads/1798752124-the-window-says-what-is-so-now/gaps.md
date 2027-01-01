@@ -7,7 +7,7 @@ unverified: 1
 item: the whole suite, the repository-wide lint and the typecheck over the work item, the built-app files that read renderer.ts or main.ts among them
 answerer: the broad run
 state: closed
-closure: ran `agentic gate` at `e89b6da078d56677ebde37e783267700a6a7a7ba`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `e89b6da078d56677ebde37e783267700a6a7a7ba`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
 ```
 
 ```aicd
