@@ -56,7 +56,8 @@ describe("the menu of milestones", () => {
     expect(pickSays(TWO, new Map([[1, refused], [2, listed()]]))).toBe("No open milestone is listed.");
     expect(listsSay(TWO, new Map([[1, refused], [2, listed()], [3, refused]]))).toEqual(["The milestones of project could not be read: gh is not logged in."]);
     expect(listsSay(TWO, new Map([[1, { ...listed([33, "x"]), cut: true } as Asked<Milestone>], [2, listed()]]))).toEqual(["GitHub may hold more open milestones of project than the menu lists."]);
-    expect(pickSays([repository(3, "away", true)], new Map())).toBe("Add a repository first. The board then shows the work of one of its milestones on GitHub.");
+    expect(pickSays([], new Map())).toBe("Add a repository first. The board then shows the work of one of its milestones on GitHub.");
+    expect(pickSays([repository(3, "away", true)], new Map())).toBe("Every repository is hidden in the sidebar. Press “1 hidden repository” there and show one, and the board lists its open milestones.");
   });
 });
 
@@ -125,8 +126,14 @@ describe("what a work item's lane says", () => {
     expect(nodes(laneOf({ chain, route: { route: "direct", destination: null } }, undefined))).toEqual(["working / Between two steps"]);
   });
 
-  it("leads nowhere but to GitHub from the nodes of an archived work item, which has no view, and to the other work item from a wait for it", () => {
-    expect(laneOf({ archivedAt: 5 }, { path: pathOf([plan]) }).nodes.map(({ opens }) => opens)).toEqual([null]);
+  it("leads to the records of an archived work item, which has no view, from its steps and its groups, and to GitHub from its pull request (S26)", () => {
+    const pullRequest = { number: 12, url: "https://github.com/o/r/pull/12", state: "merged", head: "b", pushed: "b", checks: "none", list: [], listCount: 0, readAt: 10, failure: null } as unknown as NonNullable<WorkItem["pullRequest"]>;
+    const shown = laneOf({ archivedAt: 5, pullRequest }, { path: heldPath(LONG_WORK) }).nodes;
+    expect(shown.some(({ group }) => group !== null)).toBe(true);
+    expect(shown.map(({ opens }) => opens)).toEqual([...shown.slice(1).map(() => ({ records: 1 })), { url: pullRequest.url }]);
+  });
+
+  it("leads to the other work item from a wait for it", () => {
     const other = work(2, 8);
     const waits: WorkItem["chain"] = { state: "rested", says: "The build waits.", stages: [], since: 0, waits: "prerequisites", waitsFor: [{ issue: 8, workItems: [2] }] as never };
     const [lane] = lanes(reading([7]), { workItems: [work(1, 7, { chain: waits })] }, () => ({ ...knows({ path: pathOf([plan]) }), beside: { workItems: [other], turn: null, now: 0 } }));

@@ -3,7 +3,8 @@
 // and stores none of it. Whatever shows the path draws this one reading,
 // through the words of `path-words.ts` and the short form of
 // `path-short.ts`: the strip under the approval line, in a work item's view
-// and in the previews of the lists, and the drawing in a pull request's body.
+// and in the previews of the lists, the lanes of the board of a milestone, and
+// the drawing in a pull request's body.
 //
 // A step holds what its record says and no word of its own: the words stand in
 // `path-words.ts`. A client reads past a kind it does not know, which a daemon

@@ -44,6 +44,8 @@ export interface LiveNode extends StepWords {
   id: string;
   mark: LiveMark;
   to: LiveTo | null;
+  /** The issue a wait names first, where it does so by its number and leads to no work item. */
+  issue?: number;
 }
 
 /** What the nodes are read beside: the work items of the lists, what the lists say of a wait for the machine (`renderer/view/line.ts#machineWaits`), or null where nothing of the work item waits for it, and the time. */
@@ -55,7 +57,11 @@ export interface LiveBeside {
 
 /** The most characters of a question and of a title a node draws. Its whole line holds all of it. */
 const QUESTION_DRAWN = 80;
-const TITLE_DRAWN = 60;
+export const TITLE_DRAWN = 60;
+/** What names the node of the work a build is built after, while the daemon holds the build for it. */
+export const WAITS_FOR_NODE = "now waits-for";
+/** The id of the node of the ring of work items that wait for each other the work stands on, which names the issue after its own in it (`WorkItem.ring`). */
+export const RING_NODE = "now ring";
 
 /** The text ended as a sentence. */
 const ended = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`);
@@ -139,7 +145,7 @@ function waitsForYou(workItem: WorkItem, why: string | null): LiveNode[] {
  * (`daemon/prerequisite-hold.ts#besideOn`). Undefined where the lists hold none,
  * and where they hold several, since nothing says which of them ends the wait.
  */
-function workOf({ issue, workItems: ends }: WaitedIssue, { id: own, repoId, baseBranch }: WorkItem, workItems: readonly WorkItem[]): WorkItem | undefined {
+export function workOfIssue({ issue, workItems: ends }: Pick<WaitedIssue, "issue" | "workItems">, { id: own, repoId, baseBranch }: WorkItem, workItems: readonly WorkItem[]): WorkItem | undefined {
   const [work, another] = workItems.filter((each) => (ends === undefined ? each.id !== own && each.repoId === repoId && each.issue?.number === issue && sameBase(each.baseBranch, baseBranch) : ends.includes(each.id)));
   return another === undefined ? work : undefined;
 }
@@ -149,14 +155,14 @@ function waitsForWork(workItem: WorkItem, { waitsFor = [], says }: Chain, workIt
   const issues = [...waitsFor.filter(({ person }) => person === true), ...waitsFor.filter(({ person }) => person !== true)];
   const [first] = issues;
   if (first === undefined) return node("waits-for", "no-agent", "Waits for", "other work", says);
-  const named = issues.map((waited) => ({ waited, work: workOf(waited, workItem, workItems) }));
+  const named = issues.map((waited) => ({ waited, work: workOfIssue(waited, workItem, workItems) }));
   const [work] = named.map((each) => each.work);
   const yours = named.filter(({ waited }) => waited.person === true);
   const saidOf = ({ waited, work: of }: (typeof named)[number]): string => (of === undefined ? `#${String(waited.issue)}` : `“${of.title}” (#${String(waited.issue)})`);
   const more = issues.length - 1;
   const note = `${work === undefined ? `#${String(first.issue)}` : `“${shortened(work.title, TITLE_DRAWN)}”`}${more === 0 ? "" : ` and ${String(more)} more`}`;
   const whole = [`The build waits for ${inProse(named.map(saidOf))}.`, ...(yours.length === 0 ? [] : [`Owlery cannot end the wait for ${inProse(yours.map(saidOf))}, so it is yours.`])].join(" ");
-  return node("waits-for", yours.length > 0 ? "waiting" : "no-agent", "Waits for", note, whole, work === undefined ? null : { workItemId: work.id });
+  return { ...node("waits-for", yours.length > 0 ? "waiting" : "no-agent", "Waits for", note, whole, work === undefined ? null : { workItemId: work.id }), ...(work === undefined ? { issue: first.issue } : {}) };
 }
 
 /** The ring of work items that wait for each other this one stands on, as the daemon judges it from their plans, or nothing where it stands on none. It names the work this one waits for next. */
@@ -165,10 +171,11 @@ function inRing(workItem: WorkItem, workItems: readonly WorkItem[]): LiveNode[] 
   if (next === undefined) return [];
   const members = ringMembers(workItem, workItems);
   const [work, another] = members.filter(({ ring }) => ring?.[0] === next);
-  const named = work === undefined || another !== undefined ? `#${String(next)}` : `“${shortened(work.title, TITLE_DRAWN)}”`;
+  const one = another === undefined ? work : undefined;
+  const named = one === undefined ? `#${String(next)}` : `“${shortened(one.title, TITLE_DRAWN)}”`;
   // Another work item of its own issue stands on the ring beside it and not between the two.
   const through = (workItem.ring?.length ?? 0) > 2;
-  return [node("ring", "waiting", "Waits for", `${named}, which waits for this${through ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once the plan of one of them waits for none of the others.`, work === undefined || another !== undefined ? null : { workItemId: work.id })];
+  return [{ ...node("ring", "waiting", "Waits for", `${named}, which waits for this${through ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once the plan of one of them waits for none of the others.`, one === undefined ? null : { workItemId: one.id }), ...(one === undefined ? { issue: next } : {}) }];
 }
 
 /** What keeps the work from going on by itself: its request, the work that waits for it in turn, the other work its build is built after, the usage limit, and the stop of its chain, which a merge ends (`work-item-reads.ts#endingMerge`). */

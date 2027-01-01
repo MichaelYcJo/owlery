@@ -76,6 +76,8 @@ export interface StripNode {
   steps: readonly PathStep[];
   /** Where a press on a node of what happens now leads, or null for one that leads nowhere and for every step. */
   to: LiveTo | null;
+  /** The issue a wait names first, where it does so by its number and leads to no work item. Nothing in the strip leads to it, and on the board a press opens it on GitHub. */
+  issue?: number;
   /** Null for a node of one step. A group is open where its steps stand under it, and `ordered` says that they stand in the order the work took. */
   group: { open: boolean; ordered: boolean; inside: StripNode[] } | null;
 }
