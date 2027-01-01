@@ -69,7 +69,8 @@ state: open
 unverified: 9
 item: The board opened on one milestone of this repository in a started app, the second real path of phase 6, by the steps of trail/phases/phase-6.md under The orchestrator's look: one start and one look within 10 minutes
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, since it reads the owner's repository on GitHub
-state: open
+state: closed
+closure: ran `node scripts/test-in-electron.mjs` at `38adf018f`: over a probe kept outside the repository, on 2027-01-02, the built app on a clone of this repository with a `gh` that only reads and two work items whose records are real. The menu named the 15 open milestones 0.6 s after the press. The lanes of "release: 0.24.0" stood 1.0 s after the pick: 11 issues, two of them as paths that ended in "Inspection lapsed" and "Merged", and the last lane, which said that Owlery did not open the release. A press on the last step opened the view, and "Board" came back to the milestone
 ```
 
 ```aicd
