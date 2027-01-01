@@ -102,7 +102,7 @@ Limits that review round 22 named and the work leaves:
 
 Limits that phase 6 leaves:
 
-- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again or picks the milestone again.
+- A board left open reads the issues of its milestone again only where Owlery opened the release and it is open still. Otherwise an issue added on GitHub shows once the person presses "Board" again, or turns to another milestone and back.
 - A step of an archived work item opens nothing on the board until phase 7 opens its record's text.
 - A reload of the window, as after the daemon ends, forgets the milestone picked.
 - A work item's view opened from the board leads back to it by the sidebar alone.
