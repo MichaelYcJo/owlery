@@ -207,8 +207,15 @@ describe("the Changes tab in the built app", () => {
     // The sheet stands in front when the commit is pressed, and the press puts the Changes tab in front of it.
     await app.click("#place-tabs .tab.back .label");
     await app.until(`document.querySelector("#place-tabs .tab.back.active") && document.querySelector("#view-detail section.commits .commit > .open")`, "the sheet in front and the view's commits as buttons");
+    // The path comes in late and stands above the commits, which then begin under the column's fold, so a commit is scrolled into sight first, as a person scrolls to it.
+    await app.until(`document.querySelector("#view-detail .path-strip .path-node")`, "the path above the commits");
+    const pressCommit = async (commit: string): Promise<void> => {
+      const row = `#view-detail section.commits .commit > .open[title*="${commit}"]`;
+      await app.evaluate(`document.querySelector('${row}').scrollIntoView({ block: "center" })`);
+      await app.click(row);
+    };
     const fix = fixedIn.slice(0, 7);
-    await app.click(`#view-detail section.commits .commit > .open[title*="${fix}"]`);
+    await pressCommit(fix);
     await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit")`, "the fix's commit in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${fix} against its first parent ${git(shown.worktree, "rev-parse", "--short=7", `${fixedIn}^`).trim()}.`);
     expect(await app.evaluate(`document.querySelector("#changes .changes-bar select").value`)).toBe(`commit ${fix}`);
@@ -231,7 +238,7 @@ describe("the Changes tab in the built app", () => {
     git(shown.worktree, "fetch", "--quiet", other, "main");
     git(shown.worktree, "merge", "--quiet", "--allow-unrelated-histories", "--no-edit", "FETCH_HEAD");
     await app.until(`document.querySelector('#view-detail section.commits .commit > .open[title*="${root}"]')`, "the root commit among the view's commits");
-    await app.click(`#view-detail section.commits .commit > .open[title*="${root}"]`);
+    await pressCommit(root);
     await app.until(`document.querySelector("#changes .changes-says")?.textContent.startsWith("Commit ${root}")`, "the root commit in the Changes tab");
     expect(await app.evaluate(`document.querySelector("#changes .changes-says").textContent`)).toBe(`Commit ${root}, the first of its history, against an empty tree.`);
     await app.until(`[...document.querySelectorAll("#changes .diff-file")].map((file) => file.dataset.path).join() === "unrelated.txt"`, "the root commit's one file");

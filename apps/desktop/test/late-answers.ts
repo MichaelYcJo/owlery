@@ -5,9 +5,9 @@
 // daemon's is.
 import type { BuiltApp } from "./built-app";
 
-/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the last lists the daemon sent, the sessions and the work items of the last ones the page took and each error its code threw. */
+/** The page's expression that notes the socket to the daemon, keeps back the kinds of answer named in `window.__late.keep`, and notes what the page sends, the last lists the daemon sent, the sessions and the work items of the last ones the page took, the requests the page took an answer to and each error its code threw. */
 export const LATE = `(() => {
-  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], lists: null, errors: [] };
+  window.__late = { keep: [], kept: [], sent: [], swallow: [], sessions: [], items: [], answered: new Set(), lists: null, errors: [] };
   // An answer drawn into a state it no longer fits throws in the page, where no part of the window says it. A notice of the engine's own watch of sizes is no error of the page's code.
   window.addEventListener("error", (event) => { if (!event.message.startsWith("ResizeObserver")) window.__late.errors.push(event.message); });
   const send = WebSocket.prototype.send;
@@ -27,6 +27,7 @@ export const LATE = `(() => {
       if (message.type === "inbox") window.__late.lists = text;
       return '{"type":"kept"}';
     }
+    if (message.requestId !== undefined) window.__late.answered.add(message.requestId);
     if (message.type === "inbox") {
       window.__late.sessions = message.sessions.map((each) => each.id);
       window.__late.items = message.workItems.map((each) => each.id);
@@ -62,5 +63,9 @@ export function lateAnswers(app: () => BuiltApp) {
     /** The requests of a type the page sent since the count was last begun. */
     sent: <T = Record<string, unknown>>(type: string): Promise<T[]> => value(`window.__late.sent.filter((message) => message.type === ${JSON.stringify(type)})`),
     countAnew: (): Promise<unknown> => value(`window.__late.sent = []`),
+    /** Waits until the page took an answer to each request of the type it sent since the count was last begun. */
+    quiet: (type: string): Promise<void> => app().until(`window.__late.sent.every((message) => message.type !== ${JSON.stringify(type)} || window.__late.answered.has(message.requestId))`, `every ${type} answered`),
+    /** Keeps back no answer from now on, and hands the page each that was kept. */
+    letGo: (): Promise<unknown> => value(`(() => { window.__late.keep = []; while (window.__late.kept.length > 0) window.__late.hand(window.__late.kept.shift()); })()`),
   };
 }
