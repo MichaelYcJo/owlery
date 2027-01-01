@@ -166,8 +166,9 @@ function inRing(workItem: WorkItem, workItems: readonly WorkItem[]): LiveNode[] 
   const members = ringMembers(workItem, workItems);
   const [work, another] = members.filter(({ ring }) => ring?.[0] === next);
   const named = work === undefined || another !== undefined ? `#${String(next)}` : `“${shortened(work.title, TITLE_DRAWN)}”`;
-  const others = members.some((each) => each.id !== workItem.id && each.ring?.[0] !== next);
-  return [node("ring", "waiting", "Waits for", `${named}, which waits for this${others ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once one of their plans no longer waits for another of them.`, work === undefined || another !== undefined ? null : { workItemId: work.id })];
+  // Another work item of its own issue stands on the ring beside it and not between the two.
+  const through = (workItem.ring?.length ?? 0) > 2;
+  return [node("ring", "waiting", "Waits for", `${named}, which waits for this${through ? " through other work" : ""}`, `${WAIT_FOR_EACH_OTHER}: ${inProse(members.map(({ title }) => `“${title}”`))}. This ends once the plan of one of them waits for none of the others.`, work === undefined || another !== undefined ? null : { workItemId: work.id })];
 }
 
 /** What keeps the work from going on by itself: its request, the work that waits for it in turn, the other work its build is built after, the usage limit, and the stop of its chain, which a merge ends (`work-item-reads.ts#endingMerge`). */

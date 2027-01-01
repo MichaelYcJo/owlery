@@ -64,7 +64,7 @@ export interface PrerequisitesUses {
   store: RepositoryStore;
   /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where its folder is gone, the one `daemon-record.ts#RecordSubject.issueWithoutFolder` gives. */
   recordsRead: ReadonlyMap<number, RecordRead>;
-  /** Every work item as the rings of the lists are judged by it, the one given waiting for the issues its plan names at the head the hold reads, so the hold's sentence names the ring the lists do (`daemon-rings.ts#RingsSubject.items`). */
+  /** Every work item as the rings of the lists are judged by it, the one given waiting for the issues its plan names at the head the hold reads, so the hold's sentence names the ring the lists do, but where GitHub's answer ended it for the hold alone (`daemon-rings.ts#RingsSubject.items`). */
   ringItems: RingsSubject["items"];
   /** The run of each work item's chain that runs, by the work item's id: a promise that settles once the run has ended and left the map (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   chains: ReadonlyMap<number, Promise<void>>;

@@ -30,7 +30,7 @@ afterEach(async () => {
 const two = world(() => storedWorkItemsWorld(["Keep the sort", "Save the filter"]));
 const [SORT, FILTER] = [71, 72];
 /** What is told of the two, whose work items the first's title and a count name. */
-const TOLD = { title: "Keep the sort and 1 more", body: "These work items wait for each other, so none can start: “Keep the sort” and “Save the filter”", opens: "work-item/1" };
+const TOLD = { title: "Keep the sort and 1 more", body: "These work items wait for each other, and none starts while they do: “Keep the sort” and “Save the filter”", opens: "work-item/1" };
 
 /** Commits the frame of the issue's work item in its worktree, whose plan's build is built after the issues given, or after `none`. */
 function framed({ worktree, branch }: Pick<WorkItem, "worktree" | "branch">, issue: number, after: string): void {
