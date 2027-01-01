@@ -60,7 +60,7 @@ unverified: 5
 item: The whole suite and the typecheck over the tree, with the spare slots of the launcher
 answerer: the broad run: the orchestrator
 state: closed
-closure: ran `agentic gate` at `aff076b3f45219ef039da8c7c5c447ad230aaa37`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `aff076b3f45219ef039da8c7c5c447ad230aaa37`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
 ```
 
 ## Not done
