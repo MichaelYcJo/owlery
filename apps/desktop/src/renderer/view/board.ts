@@ -1,11 +1,11 @@
 // The board of a milestone apart from the page that draws it (#1004,
-// `frame/design.md` of #724, H7, S26 to S28): which milestones the person can
+// `frame/design.md` of #724, H7, S26 to S30): which milestones the person can
 // pick, which work items and issues of the one they picked have a lane and in
 // which order, what each lane holds of its work item's path and of what
-// happens now, where a press on a node leads, and the last lane, the
-// release's own steps. A work item's nodes are the strip's (./path), in the
-// short form. Like every module of this folder, it draws nothing and asks for
-// nothing.
+// happens now, where a press on a node leads, what the lanes say of the waits
+// between them (./board-waits), and the last lane, the release's own steps. A
+// work item's nodes are the strip's (./path), in the short form. Like every
+// module of this folder, it draws nothing and asks for nothing.
 import { type LiveBeside, pathLive, TITLE_DRAWN, WAITS_FOR_NODE } from "../../shared/path-live";
 import { inProse, shortened } from "../../shared/path-words";
 import { type ListedRelease, type Milestone, type MilestoneReading, releaseTag } from "../../shared/protocol-release";
@@ -312,19 +312,18 @@ export interface LaneKnown {
 export function boardLanes(picked: Picked, reading: MilestoneReading | null, lists: BoardLists, known: (workItem: WorkItem) => LaneKnown, held: (release: ListedRelease) => string | null): Lane[] {
   const workItems = workItemsOf(picked, reading, lists);
   const made = new Set(workItems.flatMap(({ issue }) => (issue == null ? [] : [issue.number])));
-  const alone = (issues: MilestoneReading["open"] | undefined): IssueOnBoard[] => (issues ?? []).filter(({ number }) => !made.has(number)).map(({ number, title, url }) => ({ key: `issue ${String(number)}`, number, title, url }));
-  const [open, closed] = [alone(reading?.open), alone(reading?.closed)];
+  const alone = (listed: MilestoneReading["open"] | undefined, closed: boolean): IssueOnBoard[] => (listed ?? []).filter(({ number }) => !made.has(number)).map(({ number, title, url }) => ({ key: `issue ${String(number)}`, number, title, url, closed }));
+  const issues = [...alone(reading?.open, false), ...alone(reading?.closed, true)];
   const on = workItems.map((workItem) => {
     const now = known(workItem);
     const path = now.read !== undefined && "path" in now.read ? now.read.path : null;
     return { key: `work ${String(workItem.id)}`, workItem, path, now };
   });
-  const tied: Waits = { waits: laneWaits(on, open), works: on, issues: open };
+  const tied: Waits = { waits: laneWaits(on, issues), works: on, issues };
   const works = on.map((each) => ({ at: each.workItem.issue?.number ?? Number.POSITIVE_INFINITY, lane: workLane(each, each.now, tied) }));
-  const issueLane = ({ key, number, title, url }: IssueOnBoard, says: string): { at: number; lane: Lane } => ({ at: number, lane: { kind: "issue", key, title, issue: `#${String(number)}`, url, says, ...tiedTo(key, tied, null) } });
-  const issues = [...open.map((each) => issueLane(each, NO_WORK_ITEM_SAYS)), ...closed.map((each) => issueLane(each, CLOSED_ISSUE_SAYS))];
+  const lines = issues.map(({ key, number, title, url, closed }): { at: number; lane: Lane } => ({ at: number, lane: { kind: "issue", key, title, issue: `#${String(number)}`, url, says: closed ? CLOSED_ISSUE_SAYS : NO_WORK_ITEM_SAYS, ...tiedTo(key, tied, null) } }));
   // The sort keeps the order of several work items of one issue, and of those with none.
-  const lanes = [...works, ...issues].toSorted((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ lane }): Lane => lane);
+  const lanes = [...works, ...lines].toSorted((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ lane }): Lane => lane);
   return [...lanes, releaseLane(picked, lists.releases, held)];
 }
 

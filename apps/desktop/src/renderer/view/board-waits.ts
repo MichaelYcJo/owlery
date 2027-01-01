@@ -25,12 +25,13 @@ export interface WorkOnBoard {
   path: WorkPath | null;
 }
 
-/** An issue of the board that no work item was made from, open on GitHub. */
+/** An issue of the board that no work item was made from, and whether it is closed on GitHub. */
 export interface IssueOnBoard {
   key: string;
   number: number;
   title: string;
   url: string;
+  closed: boolean;
 }
 
 /** One wait between two lanes: that of the work which merges first, and that of the work item which waits, either with its build or with its merge. */
@@ -61,25 +62,26 @@ const open = (workItem: WorkItem): boolean => workItem.archivedAt === null && !m
 export function laneWaits(works: readonly WorkOnBoard[], issues: readonly IssueOnBoard[]): LaneWait[] {
   const live = works.map(({ workItem }) => workItem).filter(({ archivedAt }) => archivedAt === null);
   const keyOf = (workItem: WorkItem | undefined): string | null => works.find((each) => each.workItem === workItem)?.key ?? null;
-  /** The lane of the work a wait names by its issue, or null where that work merged, and where no lane or no one lane stands for it. */
-  const laneOf = (waited: Pick<WaitedIssue, "issue" | "workItems">, own: WorkItem, archivedToo: boolean): string | null => {
+  /** The lane of the work a wait names by its issue, or null where that work merged, and where no lane or no one lane stands for it. `by` is who names it: the daemon, which holds the build, a plan's block for its build, or a plan's order of two merges. */
+  const laneOf = (waited: Pick<WaitedIssue, "issue" | "workItems">, own: WorkItem, by: "daemon" | "build" | "merge"): string | null => {
     const same = works.filter(({ workItem }) => workItem.issue?.number === waited.issue && sameBase(workItem.baseBranch, own.baseBranch)).map(({ workItem }) => workItem);
     if (same.some(mergedWorkItem)) return null;
     const work = keyOf(workOfIssue(waited, own, live));
     if (work !== null) return work;
     // The daemon reads on the pull request of an archived work item that a build waits for, and of no other.
     const [put, another] = same;
-    if (archivedToo && another === undefined && put !== undefined && put.archivedAt !== null) return keyOf(put);
-    return issues.find(({ number }) => number === waited.issue)?.key ?? null;
+    if (by !== "merge" && another === undefined && put !== undefined && put.archivedAt !== null) return keyOf(put);
+    // A closed issue is work done, unless the daemon says that it still holds the build.
+    return issues.find(({ number, closed }) => number === waited.issue && (by === "daemon" || !closed))?.key ?? null;
   };
   const builds = ({ key, workItem, path }: WorkOnBoard): LaneWait[] => {
     const named = namedByDaemon(workItem);
     const waited = named ?? (path === null || began(workItem, path) ? [] : (path.buildAfter ?? []).map((issue) => ({ issue })));
-    return waited.flatMap((each) => laneOf(each, workItem, true) ?? []).map((first) => ({ first, then: key, of: "build" }));
+    return waited.flatMap((each) => laneOf(each, workItem, named === null ? "build" : "daemon") ?? []).map((first) => ({ first, then: key, of: "build" }));
   };
   const merges = ({ key, workItem, path }: WorkOnBoard): LaneWait[] =>
     (path?.order ?? []).flatMap(({ issue, first }: PathOrder) => {
-      const other = laneOf({ issue }, workItem, false);
+      const other = laneOf({ issue }, workItem, "merge");
       if (other === null) return [];
       if (first === "it") return [{ first: other, then: key, of: "merge" as const }];
       // An issue nobody started has no merge that could wait.

@@ -2,8 +2,10 @@
 // with the release's own steps last (#1004, `frame/design.md` of #724, H7).
 // What it lists and what each lane holds is ./view/board's. This module asks
 // the daemon for the open milestones of each repository and for the issues
-// of the one picked, at each opening of the board and at each pick, and for the path of each lane's work
-// item, and draws what comes.
+// of the one picked, at each opening of the board and at each pick, and for
+// the path of each lane's work item, and draws what comes. The arrows between
+// the lanes are ./board-arrows's to draw, and the record of an archived work
+// item's step is ./board-record's to open.
 //
 // The window asks for two paths at a time, the lanes from the top, and for
 // one again where a list names another head of its branch (./view/path,

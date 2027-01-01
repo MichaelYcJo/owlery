@@ -95,6 +95,9 @@ describe("a wait between two lanes (S29)", () => {
     expect([arrows(shown), tied(shown, "issue 8").waited?.says, waitsIn(tied(shown, "work 2"))]).toEqual([["issue 8 > work 2 build"], "waited for by 1", ["#8"]]);
     expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { view: 2, step: null } });
     expect(arrows(lanes([[work(2), { buildAfter: [9], order: [{ issue: 8, first: "this" }, { issue: 70, first: "it" }] }]], [8], [9]))).toEqual([]);
+    // The daemon can hold a build for a closed issue whose work it finds nowhere.
+    const held = lanes([[work(2, rests({ issue: 9, person: true })), { buildAfter: [9] }]], [], [9]);
+    expect([arrows(held), tied(held, "issue 9").waited?.says]).toEqual([["issue 9 > work 2 build"], "waited for by 1"]);
     const archived = lanes([[work(1, { archivedAt: 5 })], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 1, first: "it" }] }]]);
     expect(arrows(archived)).toEqual(["work 1 > work 2 build"]);
     // It has no view, so the wait names its issue, as it does for work nobody started on, and a press opens the view of the lane's own work item.

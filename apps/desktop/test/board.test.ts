@@ -1,12 +1,13 @@
 // layer: app
 // The board of a milestone in the built app (#1004, #724's `frame/design.md`
-// S26 to S28 and H7). The app starts once, in the background, on a temporary
+// S26 to S30 and H7). The app starts once, in the background, on a temporary
 // repository whose worktrees hold the records the file committed, with a
 // stand-in for GitHub's milestones and their issues as `gh`. The page notes
 // each request it sends and keeps back the answers a case names
 // (./late-answers.ts), so a case holds which paths are asked for and what a
 // person points at while a lane is drawn anew. No agent runs, and no case
-// reaches GitHub. What a lane holds is ./view-board.test.ts's.
+// reaches GitHub. What a lane holds is ./view-board.test.ts's, and which
+// lane waits for which ./view-board-waits.test.ts's.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -656,8 +657,9 @@ describe("the board of a milestone, in the built app", () => {
     await app.click("#step-dialog-steps > li:nth-child(2) > .press");
     await keptBack(1);
     await app.click("#step-dialog-close");
-    // The dialog lets the ask go in the turn that gives the keyboard back, a task after it closed.
-    await app.until(`document.querySelector("dialog[open]") === null && document.activeElement === ${step(old, "Phases 1–4")}`, "the keyboard on the group, with the dialog closed");
+    await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
+    // The page tells the dialog of its close a task later, which two frames see done.
+    await value(FRAMES_PAST);
     await refuse("recordFile", "The branch is gone.");
     await value(FRAMES_PAST);
     expect(await value(`document.getElementById("status").textContent`)).not.toContain("The branch is gone");
