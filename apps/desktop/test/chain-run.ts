@@ -298,7 +298,7 @@ function writeGhStandIn(folder: string): void {
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
       // A call takes its body and its answer before the count lets the case see the call, so an answer the case sets once the count lists the call is for the calls after it. One call takes a held answer, and notes its process id.
       'prev=""',
-      'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
+      'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; elif [ "$prev" = "--head" ]; then printf "%s" "$arg" > "$d/branch"; fi; prev=$arg; done',
       'r="$d/$(readlink "$a" 2>/dev/null || echo none)"',
       'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then taken="$r/held-taken"; touch "$taken"; echo $$ > "$d/held-$n"; fi',
       // The case reads the count without the lock (`GhStandIn#calls`), so the call writes its number to a file of its own and the rename publishes it whole: a write over the count would leave it empty between its truncation and its number, and the case would read no call (#1574). A call ended before the rename leaves the file of its own to the next call's write, and no count names it.
@@ -330,7 +330,7 @@ function writeGhStandIn(folder: string): void {
       `elif [ "$k" = runs ]; then echo '{"total_count":0,"workflow_runs":[]}'`,
       `elif [ "$k" = compare ]; then echo '{"behind_by":0}'`,
       'elif [ "$k" = log ]; then :',
-      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
+      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse "refs/heads/$(cat "$d/branch" 2>/dev/null)" 2>/dev/null || git worktree list --porcelain | sed -n 's/^HEAD //p' | tail -1)"`,
       'elif [ "$k" = merge ]; then :',
       `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}'`,
       `else echo '${PULL_REQUEST_URL}'`,

@@ -307,14 +307,14 @@ describe("what leads git past the rule", () => {
     for (const home of [{}, { HOME: "" }, { HOME: "home" }] as Record<string, string>[]) expect(led({ ...home, PATH: "~/bin:/bin" })).toEqual({ ...home, PATH: "/repo/~/bin:/bin" });
   });
 
-  it("is no `du` of the worktree in such a folder, by which the plan of an archive measures the files", async () => {
+  it("is no `du` of any checkout, by which the plan of an archive measures the files: the system's own starts (#2201)", async () => {
     const on = await item();
     const path = process.env.PATH ?? "";
     for (const [folder, who] of [[on.repo, "main"], [on.worktree, "stage"]] as const) standIn(join(folder, "tools/du"), `echo '${who} du' >> "$OWLERY_CASE_MARKS"\nexec /usr/bin/du "$@"`);
     process.env.PATH = `tools:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
-    await readArchive(on.repo, on.worktree, { store: join(on.base, "store"), sizes: true });
-    expect(on.ran()).toEqual(["main du"]);
+    expect((await readArchive(on.repo, on.worktree, { store: join(on.base, "store"), sizes: true })).freesKilobytes).toBeGreaterThan(0);
+    expect(on.ran()).toEqual([]);
   });
 
   it("is no git that `gh` starts in the worktree: it runs no hook, and the main checkout's programs (S43)", async () => {

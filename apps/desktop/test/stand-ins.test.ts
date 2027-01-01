@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN } from "../scripts/test-in-electron.mjs";
-import { BODY, standIn, standInFrom } from "./stand-ins";
+import { BODY, standIn, standInAsStarted, standInFrom } from "./stand-ins";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -56,6 +56,21 @@ describe("a stand-in", () => {
       const ran = spawnSync(shell, ["prints", "one"], { cwd: here, encoding: "utf8", env: { ...process.env, WORD: "hoot" } });
       expect([ran.stdout, ran.status], shell).toEqual(["prints|one|hoot", 3]);
     }
+  });
+
+  it("named `git` runs its text in the folder that a leading `-C` names, without the two arguments, and ends with 128 where there is none, which a program of another name and one made with `standInAsStarted` do not", () => {
+    const [here, there] = [folder(), folder()];
+    const tells = `printf '%s|' "$(pwd -P)" "$@"`;
+    const run = (file: string, ...args: string[]) => {
+      const ran = spawnSync(file, args, { cwd: here, encoding: "utf8" });
+      return [ran.stdout, ran.status];
+    };
+    const named = standIn(join(here, "git"), tells);
+    expect(run(named, "-C", there, "log", "-C")).toEqual([`${there}|log|-C|`, 0]);
+    expect(run(named, "log", "-C", there)).toEqual([`${here}|log|-C|${there}|`, 0]);
+    expect(run(named, "-C", join(there, "none"), "log")).toEqual(["", 128]);
+    expect(run(standIn(join(here, "gh"), tells), "-C", there)).toEqual([`${here}|-C|${there}|`, 0]);
+    expect(run(standInAsStarted(named, tells), "-C", there, "log")).toEqual([`${here}|-C|${there}|log|`, 0]);
   });
 
   it("is made again over what stood at its path, a script written whole or another stand-in, and writes nothing into the wrapper", () => {

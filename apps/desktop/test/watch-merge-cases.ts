@@ -20,7 +20,7 @@ import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
 import { reviewsIn } from "./reviews-answer";
-import { standIn } from "./stand-ins";
+import { GOES_TO_THE_WORK, standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 export const cleanups: Cleanups = [];
@@ -98,7 +98,8 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
 
 /**
  * A stand-in for the person's `gh`, in a folder of its own under `base`, that
- * notes each call as the name of the folder it runs in and its arguments, and
+ * notes each call as the name of the worktree it is about, where it then runs
+ * (`stand-ins.ts#GOES_TO_THE_WORK`), and its arguments, and
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
@@ -158,6 +159,7 @@ function mergeGh(base: string) {
     [
       `d='${folder}'`,
       `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) echo '${NO_WRITING}'; exit 0 ;; esac; fi`,
+      GOES_TO_THE_WORK,
       // A read's flags are read before the call is noted, so a case that waits for the note and then sets a flag sets it for the next call.
       'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
@@ -216,6 +218,7 @@ export async function delegated(before: (gh: ReturnType<typeof mergeGh>) => void
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
   for (const item of store.repositories[0]!.workItems) {
     const at = head(item.worktree);
+    gh.set(`of-${String(item.id)}`, item.worktree);
     item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });

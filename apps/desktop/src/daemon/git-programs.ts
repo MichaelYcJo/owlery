@@ -35,8 +35,9 @@
 //   `GIT_ASKPASS` and `SSH_ASKPASS` of the environment name. Git tells how to
 //   give an `ssh` its port by the first word of the command, which is told in
 //   `GIT_SSH_VARIANT` as that word stood. A program that stands in for the
-//   remote itself, such as a `remote.<name>.receivepack`, starts where git
-//   starts it (#2086).
+//   remote itself, such as a `remote.<name>.receivepack`, starts in the folder
+//   its git works in, which for a push from a worktree is that worktree, though
+//   git itself starts in the main checkout (`worktree-starts.ts`, #2086).
 // - A command of `core.fsmonitor` does not start: it would answer for the main
 //   checkout's files. Git's own monitor stays as the person set it.
 // - `merge.<driver>.driver` starts in `/` and not in the main checkout, since
@@ -60,7 +61,8 @@
 // Three things of the environment would lead git past the settings, and
 // `leadingNowhere` takes them out: a folder that `PATH` names by a relative
 // path, where git, `gh` and each program named alone are looked for, but for
-// one that opens with `~/`, which `bash` reads as the person's home; and
+// one that opens with `~/`, which `bash` reads as the person's home (one in a
+// linked worktree by a full path is `worktree-starts.ts#outsideWorktrees`'s); and
 // `GIT_CONFIG` and `GIT_CONFIG_PARAMETERS`, the first of which hides the
 // configuration from the listing and the second of which stands over the
 // settings given.
@@ -355,7 +357,7 @@ export const namesProgram = (settings: readonly Setting[], env: NodeJS.ProcessEn
 export const holdsPath = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.some(([, value]) => value?.includes("/") === true) || NAMING.some((name) => env[name]?.includes("/") === true);
 
 /** The variables that name folders where git looks for a program. */
-const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
+export const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
 
 /** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
 export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));

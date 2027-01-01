@@ -553,7 +553,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     let held = { release: () => {}, waiting: () => false };
     await restart(() => {
       git(made.repo, "merge", "--quiet", "--ff-only", merge);
-      held = heldGit(cleanups, made.base, `[ "$3 $4 $5 $6" = "ls-tree -r -z ${tip}" ]`);
+      held = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -r -z ${tip}" ]`);
     });
     await until(() => (held.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held");
     // A close while the turn reads git outside the queue of changes waits for that read.
@@ -572,7 +572,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     let again = { release: () => {}, waiting: () => false };
     let origin = { begun: () => false, release: () => {} };
     const next = await restart(() => {
-      again = heldGit(cleanups, made.base, `[ "$3 $4 $5 $6" = "ls-tree -r -z ${tip}" ] && echo >> '${counted}'`);
+      again = heldGit(cleanups, made.base, `[ "$1 $2 $3 $4" = "ls-tree -r -z ${tip}" ] && echo >> '${counted}'`);
       origin = heldOrigin(made, remote);
     });
     await until(() => (again.waiting() ? true : undefined), "the hold's listing of the first's records at its branch, held again");

@@ -140,8 +140,8 @@ export const PATH_READERS = {
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
-  // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
-  "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
+  // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite, and a case every module of the app, for those that start git by themselves.
+  "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts", "apps/desktop/test/worktree-starts.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check-records.test.ts"],
   // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path, and the lister of the candidates reads it for its imports.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts", "apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],

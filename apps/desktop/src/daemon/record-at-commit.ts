@@ -17,26 +17,28 @@ import { execFile } from "node:child_process";
 import { ROOT } from "../shared/protocol-repository";
 import { commandOf, endedAtClose, gitLimitMs, overdue } from "./bounded-git";
 import { ROUTING_FILE } from "./decision-record";
-import { hookEnvironment } from "./git-hooks";
+import { gitStart } from "./git-hooks";
 import { boundRead } from "./read-bound";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
+import { startFor } from "./worktree-starts";
 
 /** The folder that holds the directories of the work items, from the repository's top. */
 export const THREADS = `${ROOT}/threads`;
 /** The modes git gives a plain file: a link and a submodule are none, as `repositoryFileText` reads no link. */
 const FILE_MODES = ["100644", "100755"];
 
-/** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`): given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks. It is ended at the signal, where one is given, `gitLimitMs` after the reading of the hooks' names began, and by the daemon's stop (`read-bound.ts`). It throws where git fails, cannot start or is ended. */
+/** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`), from `/` for a main checkout: given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks. It is ended at the signal, where one is given, `gitLimitMs` after the reading of the hooks' names began, and by the daemon's stop (`read-bound.ts`). It throws where git fails, cannot start or is ended. */
 async function printed(repo: string, args: string[], input: string, signal?: AbortSignal): Promise<Buffer> {
   signal?.throwIfAborted();
   const [limitMs, began] = [gitLimitMs(), Date.now()];
-  const env = await hookEnvironment(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended: signal });
+  const told = await gitStart(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended: signal });
+  const start = told.first.length > 0 ? told : startFor(repo, "/");
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
     const bound = boundRead(commandOf(args), { limitMs: limitMs - (Date.now() - began), ended: signal });
-    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal: bound.signal, killSignal: "SIGKILL", env }, (error, stdout) => {
+    const child = execFile("git", [...start.first, ...args], { cwd: start.cwd, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal: bound.signal, killSignal: "SIGKILL", env: told.env }, (error, stdout) => {
       bound.over();
       if (error === null) resolve(stdout);
       else reject(bound.by() === "limit" ? new Error(overdue(args, limitMs)) : bound.by() === "close" ? new Error(endedAtClose(args)) : error);

@@ -106,7 +106,7 @@ describe("the facts at the head of a work item whose folder is gone by hand", ()
     await s.d.close();
     const [bin, broken, path] = [join(s.base, "failing-bin"), join(s.base, "broken"), process.env.PATH ?? ""];
     mkdirSync(bin);
-    standIn(join(bin, "git"), `[ "$3" = ls-tree ] && [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; }\nPATH='${path}' exec git "$@"`);
+    standIn(join(bin, "git"), `[ "$1" = ls-tree ] && [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; }\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     writeFileSync(broken, "");

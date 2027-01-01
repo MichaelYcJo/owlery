@@ -29,7 +29,6 @@ import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-w
 import { commitRunner, endedAtClose, execGit, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
-import { pathAt } from "./git-hooks";
 import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
@@ -118,13 +117,15 @@ export interface ArchiveRead extends Omit<ArchivePlan, "chain"> {
 
 const NO_KEPT: ArchiveKept = { changed: 0, deleted: 0, staged: 0, untracked: 0, ignored: 0 };
 
-/** The kilobytes `du -sk` prints for each path, run in `cwd`, by the path as it printed it. A path it could not measure is missing, as is each one it had not measured yet where it was ended: at `gitLimitMs`, since it reads the folders git reads, or by the daemon's stop (`under-way.ts`). */
-function measured(cwd: string, paths: readonly string[]): Promise<Map<string, number>> {
+/** The system's `du`, by its full path, so no folder of `PATH` and no file of the worktree it starts in says which one runs. */
+const DU = "/usr/bin/du";
+
+/** The kilobytes `<du> -sk` prints for each path, run in `cwd`, by the path as it printed it. A path it could not measure is missing, as is each one it had not measured yet where it was ended: at `gitLimitMs`, since it reads the folders git reads, or by the daemon's stop (`under-way.ts`). */
+function measured(cwd: string, paths: readonly string[], du: string): Promise<Map<string, number>> {
   return new Promise((resolve) => {
     if (paths.length === 0) return resolve(new Map());
     // `du` measures what it can and exits with 1 where one path failed, so its output is read either way.
-    // It starts in the worktree, so a folder `PATH` names by a relative path is for it the one it is for git (`git-programs.ts#leadingNowhere`).
-    const child = execFile("du", ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL", env: { ...process.env, PATH: pathAt(cwd, process.env) } }, (_error, stdout) => {
+    const child = execFile(du, ["-sk", "--", ...paths], { cwd, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES, timeout: gitLimitMs(), killSignal: "SIGKILL" }, (_error, stdout) => {
       over();
       const sizes = new Map<string, number>();
       for (const line of String(stdout ?? "").split("\n")) {
@@ -248,14 +249,14 @@ async function heldIn(repo: string, worktree: string): Promise<string | null> {
  * would lack and a removal leaves on the disk with git's entry of the worktree
  * gone. The ignored entries git lists as a folder are left out, the first
  * `LEFT_OUT_LISTED` of them, and an ignored file is kept. With
- * `sizes`, each left-out folder is measured with `du`, and so is the folder,
+ * `sizes`, each left-out folder is measured with `DU`, or with the program `du` names in its place, and so is the folder,
  * less the kept files, for what the removal frees; without it no size is
  * read, which the act of the archive does not need. The stamp is read from
  * why the folder cannot be removed and from `held`: git's lists, the index's
  * staged entries and each kept file's kind, size and time of change, so a
  * file changed in place, or one that appears, moves it, and no size does.
  */
-export async function readArchive(repo: string, worktree: string, options: { store: string | null; sizes: boolean }): Promise<ArchiveRead> {
+export async function readArchive(repo: string, worktree: string, options: { store: string | null; sizes: boolean; du?: string }): Promise<ArchiveRead> {
   const empty = { worktree, head: null, paths: { changed: [], deleted: [], staged: [], intentToAdd: [], untracked: [], ignored: [] }, folders: [], kept: NO_KEPT, leftOut: [], leftOutCount: 0, freesKilobytes: null };
   let listed: string | null;
   try {
@@ -288,7 +289,8 @@ export async function readArchive(repo: string, worktree: string, options: { sto
   let sizes = new Map<string, number>();
   let whole: number | undefined;
   if (options.sizes) {
-    const [ofFolders, ofAll] = await Promise.all([measured(worktree, listedFolders), measured(worktree, ["."])]);
+    const { du = DU } = options;
+    const [ofFolders, ofAll] = await Promise.all([measured(worktree, listedFolders, du), measured(worktree, ["."], du)]);
     sizes = ofFolders;
     whole = ofAll.get(".");
   }

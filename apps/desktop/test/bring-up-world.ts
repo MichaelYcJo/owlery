@@ -18,7 +18,7 @@ import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
-import { standIn } from "./stand-ins";
+import { GOES_TO_THE_WORK, standIn } from "./stand-ins";
 
 /** The work item's base as the clone names it, a branch of its remote `origin`, and as GitHub names it. */
 export const STORED_BASE = "origin/release/x";
@@ -114,7 +114,8 @@ export const urlOf = (number: number): string => `https://github.com/owner/proje
 
 /**
  * A stand-in for the person's `gh`, in a folder of its own under `base`,
- * that notes each call with the name of the folder it runs in, and answers
+ * that notes each call with the name of the worktree it is about, where it
+ * then runs (`stand-ins.ts#GOES_TO_THE_WORK`), and answers
  * for each of the world's pull requests by the number its address ends
  * with, or, for `pr list`, by the number the file `pr-<the folder's name>`
  * holds, and lists none where that file stands not. `pr create` writes that
@@ -146,6 +147,9 @@ export function turnGh(base: string) {
     gh,
     [
       `d='${folder}'`,
+      // The worktree of each pull request's number, by the folder whose name the case gave the number's file.
+      'for of_f in "$d"/pr-* "$d"/opens-*; do [ -e "$of_f" ] || continue; of_n=$(cat "$of_f"); [ ! -e "$d/of-$of_n" ] || continue; of_k=${of_f##*/}; git worktree list --porcelain | sed -n "s|^worktree \\(.*/${of_k#*-}\\)\$|\\1|p" > "$d/of-$of_n.$$"; mv "$d/of-$of_n.$$" "$d/of-$of_n"; done',
+      GOES_TO_THE_WORK,
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'h=$(git ls-remote origin "refs/heads/$(git symbolic-ref --short HEAD)" | cut -f1)',
       'case "$1 $2" in',

@@ -69,7 +69,7 @@ import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
-import { HooksUnread, hookEnvironment } from "./git-hooks";
+import { type GitStart, gitStart, HooksUnread } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
@@ -139,7 +139,7 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, the repository's folder for the calls of its issues and of its dialog of shared workflows, and for a carry's read of an `origin` that SSH reads, a temporary repository whose one remote that is (`origin-repository.ts`). */
+  /** The folder a call is for, whose repository `gh` resolves: a work item's worktree for a pull request's calls, for which `gh` starts in the main checkout (`worktree-starts.ts`), the repository's folder for the calls of its issues and of its dialog of shared workflows, and for a carry's read of an `origin` that SSH reads, a temporary repository whose one remote that is (`origin-repository.ts`). */
   cwd: string;
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
@@ -173,19 +173,19 @@ export interface Ended {
  * the process reads that text on its standard input, which then ends, as the
  * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`) and the
  * opening of an issue its body (`issue-opening.ts`); without
- * it the process's standard input is closed. A git runs in a linked worktree
+ * it the process's standard input is closed. A git for a linked worktree runs
  * with the repository's hooks off (`git-hooks.ts`), but where `hooks` is
  * `kept`, and with the other programs the configuration names as
- * `git-programs.ts` states. Any other command is a `gh`, which starts a git of
- * its own, and is given what a git there is. Where the configuration cannot be
- * read it is given as a command that failed with git's words.
+ * `git-programs.ts` states. Any other command is a `gh`, whose own git is given
+ * the same environment. Each starts where `worktree-starts.ts` says. Where the
+ * configuration cannot be read it is given as one that failed with git's words.
  */
 export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; starts?: () => void; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
   const began = Date.now();
-  let env: NodeJS.ProcessEnv = options.env;
+  let start: GitStart = { cwd: options.cwd, first: [], env: options.env };
   if (options.ended?.aborted !== true) {
     try {
-      env = (await hookEnvironment(options.cwd, options.env, options, { args: command === "git" ? args : [], hooks: options.hooks })) ?? env;
+      start = await gitStart(options.cwd, options.env, options, command === "git" ? { args, hooks: options.hooks } : { gh: true });
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
@@ -201,8 +201,8 @@ export async function runProcess(command: string, args: readonly string[], optio
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const spawned = { cwd: options.cwd, env, detached: true };
-    const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
+    const spawned = { cwd: start.cwd, env: start.env, detached: true };
+    const child = options.input === undefined ? spawn(command, [...start.first, ...args], { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, [...start.first, ...args], { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
     if (options.input !== undefined && child.stdin !== null) {
       // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
       child.stdin.on("error", () => undefined);
