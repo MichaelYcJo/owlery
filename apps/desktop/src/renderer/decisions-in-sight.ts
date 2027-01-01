@@ -21,6 +21,7 @@
 // sends both where nobody touched anything, as when a window or a screen
 // changes under a pointer that rests.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { keepColumn } from "./column-place";
 import { byId, connected, held, send } from "./shared";
 import { LOOK_MS, readsOwed, sameRead, Shown, type ShownRead, type Span, unreadHeavy, withholdsLook } from "./view/sight";
 
@@ -169,6 +170,20 @@ export function viewOpened(): void {
   brought.add(nameOf(first.read));
   first.element.scrollIntoView({ block: "nearest" });
   places.set(first.read.workItemId, scroller.scrollTop);
+}
+
+/** Makes a change of `part`, the strip of the path in the view, that comes on its own, and keeps the place of what the person reads (./column-place). At the column's top nothing holds a place, so the change could push the first unread heavy decision out: it stays in sight where its words stood whole in the column. Where that would move what the pointer rests on, the next opening of the view brings it into sight instead. */
+export function keepInSight(part: HTMLElement, opening: boolean, change: () => void): void {
+  const [first] = waiting();
+  const whole = (): boolean => {
+    const [box, words] = [scroller.getBoundingClientRect(), first === undefined ? null : wordsOf(first.element)];
+    return words !== null && words.top >= box.top && words.bottom <= box.bottom;
+  };
+  const stood = whole();
+  const pointed = keepColumn(scroller, part, opening, change);
+  if (first === undefined || !stood || whole()) return;
+  if (pointed) brought.delete(nameOf(first.read));
+  else first.element.scrollIntoView({ block: "nearest" });
 }
 
 /** Tells the daemon that the person looked at what the window shows, as the window stops being in front of them. The daemon keeps the look. It is not told where a daemon of an earlier build would take the look as a read of a heavy decision nobody saw (./view/sight, `withholdsLook`). */

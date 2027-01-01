@@ -1,103 +1,143 @@
 # Review round 5: 1798667263-a-persons-act-holds-while-owlery-works
 
 ```aicd
-target: 7d36648161040c5a50e85939a54990df07fde997, fixes 99ead66d901eec8bdff8257763e8cef86b23aa4d..7d36648161040c5a50e85939a54990df07fde997
+target: 5aea95491eb5b13019086bb752c6d86e9798ca7e against origin/release/next
 ```
 
-The round verifies the fix pass of round 4, in the part of issue #2198.
+The round covers phase 2 alone, issue #2198: the range 86a6f0dfa..5aea95491, less phase 1's round commits, which the last merge joined. The merge base with `origin/release/next` is e89114ea0.
+
+Rounds 5 to 8 were first committed as rounds 3 to 6, and the messages of their commits and of their fixes call them so. They took these numbers when this branch took the base, which holds phase 1's own rounds 3 and 4.
 
 ## Findings
 
-### 1. A work item that the person archives with its folder kept, while its delete waits, is archived, answered as done, and then deleted
+### 1. A delete or an archive that waits for a commit ends the work item's sessions first, and is then refused because of that commit
+
+```aicd
+severity: should
+kind: frame gap
+location: `apps/desktop/src/daemon/daemon-work-items.ts:630`, `apps/desktop/src/daemon/daemon-archive.ts:367`, `docs/architecture.md:92`, `docs/architecture.ko.md:92`
+evidence: executed `node scripts/test-in-electron.mjs test/probe-r3.test.ts` P1, a delete with a running pane while a hook holds the person's commit
+```
+
+Why it matters: a person deletes a work item, or archives it with its folder removed, while a commit runs there. The daemon reads the loss, ends every session, and only then waits for the turn. The commit lands, the loss is another than the person read, and the delete is refused: "What the delete would remove has changed. Read it again." The probe read the pane alive before the press, ended while the delete still waited, and ended after the refusal, with the folder and the work item still there. The person who then decides to keep the work item has lost a conversation or a running command for nothing.
+
+This is the ordinary course of S9 and no rare one. The first read comes before the commit ends, so any commit that lands during the wait changes the loss. Probe P4 shows that a push does it too, though the delete then loses less. At the base the same refusal existed, but only for a change within the moment between the two reads. The wait of up to 5 minutes is new.
+
+Nothing says it. The refusal names the loss alone, and the changelog says that the delete "removes nothing". `frame/plan.md` weighs the wait for a commit that hangs, and not the refusal that follows one.
+
+The fix waits for what is under way before the first read. The first read then refuses while the sessions still run. The sessions still end before the turn that removes, as the frame wants. What stays is a commit that begins between the first wait and the second, which needs a chain of the daemon at that very step.
+
+```ts
+// apps/desktop/src/daemon/daemon-work-items.ts, `deleteOne`, in place of its last lines from `await read();` on
+    const inTurn = <T>(holdsWords: boolean, act: () => Promise<T>): Promise<T> =>
+      this.word.onWorkItem(worktree, "Nothing was deleted: the daemon closed before the delete's turn came.", holdsWords, act).catch((error: unknown) => {
+        this.saidAtClose(id, error instanceof Error ? error.message : String(error));
+        throw error;
+      });
+    // What is under way ends first, so a loss it changes refuses the delete while the sessions still run.
+    await inTurn(false, () => Promise.resolve());
+    await read();
+    await this.endSessions(new Set([id]), told, "ended when a delete of its work item began", "A session did not end in time, so nothing was deleted. Try again.");
+    return inTurn(true, remove);
+
+// apps/desktop/src/daemon/daemon-archive.ts, `removing`, before its first `await read();`
+    // What is under way ends first, so a plan it changes refuses the archive while the sessions still run.
+    await this.word.onWorkItem(worktree, "Nothing was archived: the daemon closed before the archive's turn came.", false, () => Promise.resolve());
+```
+
+```md
+<!-- docs/architecture.md, in place of "A delete and such an archive take it once the work item's sessions have ended." -->
+A delete and such an archive first wait for what is under way there and read what they decide by, so where that refuses them the sessions run on, and take the turn once the work item's sessions have ended.
+
+<!-- docs/architecture.ko.md, in place of "삭제와 폴더를 지우는 보관은 작업의 세션이 끝난 뒤에 잡습니다." -->
+삭제와 폴더를 지우는 보관은 먼저 그 워크트리에서 하던 일이 끝나기를 기다려 판단에 쓸 것을 읽으므로, 거기서 거절되면 세션은 그대로 돌고, 차례는 작업의 세션이 끝난 뒤에 잡습니다.
+```
+
+The round ran this code in its clone. P1 then read the pane alive during the wait and after the refusal, and the five cases of S9 and S10 for a delete and an archive passed. A case for each of the two acts is owed: a work item with a running pane, the commit or push held, the act sent with that pane in `running`, and after the refusal the pane still alive. Without the added wait it reads the pane ended.
+
+```aicd
+verdict: fixed beedc2501
+answer: The record's fix, in both acts: each waits for what is under way in the worktree before its first read, reads, ends the sessions, and waits once more before the read that removes. The removal of a repository that deletes its work items goes through the same `deleteOne`. The rule in both editions says so in two sentences in place of the paste-ready one. The cases that hold the race are "lets a pane run on while a delete waits for the person's commit under way" in `daemon-work-items-archive-panes.test.ts`, where a `pre-commit` hook holds the commit in the turn, and "lets a pane run on while the archive waits for the person's push under way" in `daemon-archive-panes.test.ts`, the pane case the round did not run, where a `pre-push` hook holds the push. Against the code before the fix both read the pane ended during the wait. The second wait was held by cases that now pass on the first one, so each act has a second new case, "waits, once ... ended the sessions, for what began in the worktree while they ended". Four breaks, each act's first wait and each act's second taken out, turned a case red each. The limit left, what begins while the sessions end, stands in `gaps.md` *Not done*, with a second one: an act pressed on what no longer holds is refused once the wait is over, and not at once. A delete that comes while the chain's own stage pushes now waits for that push, where the round's probe read it ended. Sentences of `phase-2.md` that say that a delete and an archive wait after the sessions have ended name the second of the two waits. Cases that drive another program: `daemon-work-items-archive-panes.test.ts` and `daemon-archive-panes.test.ts`, "lets a pane run on": the act stands on the commit or the push being in the turn, shown reached by the file its hook writes; the reads of the pane during the wait stand on the act's place in the turn, shown by `sentBehind`, and those after it on the answer; the hook's end stands on a file moved into its place whole; the same two files, "waits, once": the act the case puts into the turn stands on the sessions being ended, shown reached by what the pane prints at the hangup; the pane's end stands on the two lines it is handed; the read before the let-go stands on `sentBehind`; `daemon-work-items-archive.test.ts` and `daemon-archive.test.ts`: only the hook moved, into the helper `daemon-work-items-cases.ts#heldHook`, with the conditions the round lists for them; none in `daemon-work-items-cases.ts`, a helper whose callers are above.
+location: `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/src/daemon/daemon-archive.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/gaps.md`
+```
+
+### 2. In a dialog taller than the window the words that it waits stand out of sight
 
 ```aicd
 severity: should
 kind: unforeseen defect
-location: `apps/desktop/src/daemon/daemon-work-items.ts:473`
-evidence: executed `node scripts/test-in-electron.mjs test/test_tmp_kept.test.ts -t K1`, an archive that keeps the folder, made while a delete waits for the person's commit
-regression: round-4#1
+location: `apps/desktop/src/renderer/dialog.ts:117`, `apps/desktop/test/dialog-wait-app.test.ts:123`
+evidence: executed `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/probe-r3-app.test.ts -t A2`, the removal's dialog with 12 loose files in a window 600 high
 ```
 
-Why it matters: the delete now holds the work item only once its wait is over (`daemon-work-items.ts:473-474`). `archive-delete.ts#archiveTaken` refuses an archive only while the delete holds the work item, and an archive that keeps the folder does not wait behind the delete (`daemon-archive.ts`, the end of `archiveWorkItem`). In the probe the archive answered `done`. The commit then ended without changing anything, and the delete answered `done` too: the folder was gone, the branch with a commit that was pushed nowhere was gone, and the work item stood in no list. With the hold put back to the press, as at 99ead66d9, the archive was not carried out.
+Why it matters: the delete, archive and removal dialogs list files, commits and sessions, so they grow taller than a small window, and the buttons then stay at the window's foot while the rest scrolls behind them. Pressed at its top, such a dialog shows a button that went off and nothing else. The probe read the words at 818 to 891 points in a window of 600, below the buttons at 536. That is the state #2198 asks to end: a person who does not know whether anything happens, for up to 5 minutes, and who may take "Cancel" for a way back.
 
-Who meets it: a person who presses "Delete", sees that it waits, thinks again and presses "Cancel". The dialog said that "Cancel" does not take the delete back. The work item still stands in the list, so the person archives it and keeps the folder, which is the one act the window offers that keeps the work. Owlery answers that it is archived, and seconds or minutes later deletes it. What it costs is the commits and the files that stood only there, and nothing brings them back. It is rare: it takes a wait, which a commit with slow hooks or a push gives, and a change of mind within it. The loss is one the person read and confirmed before, so it is no `must`.
-
-An archive that removes the folder already looks again after its wait and gives way to such an archive (`daemon-archive.ts`, the second `take()`), and a rename gives way to an archive made meanwhile. The delete is the one act that does not. The fix is two lines. It reads the state at the press, so it holds for a delete that waits behind another change of the repository too. A delete of a work item that was archived before the press goes on as today.
+A refusal is brought into sight for just this case (`dialog.ts#refusalsInSight`, `docs/design.md`, the row "A dialog"). The new place is not among what it watches.
 
 ```ts
-// apps/desktop/src/daemon/daemon-work-items.ts, the first line of `deleteWorkItem`
-    const archivedAt = this.store.workItem(message.id)?.item.archivedAt;
-
-// the same method, between `await this.deleteAsked(id, stamp, force);` and `this.deleting.add(id);`
-        // An archive that keeps the folder does not wait behind this delete, and the person who made it meanwhile was answered that the work item is kept.
-        if (this.store.workItem(id)?.item.archivedAt !== archivedAt) throw new Error("The work item was archived since you asked for its delete, so nothing was deleted.");
-
-// apps/desktop/test/daemon-work-items-archive.test.ts, before "deletes nothing where the daemon closes while the delete waits"
-  it("deletes nothing where the person archived the work item and kept its folder while the delete waited (#2198, round 5)", async () => {
-    const { c, daemon: d, made, workItem, ends } = await committing();
-    expect(await sentBehind(d, c, workItem.worktree, deletes(2, workItem.id, (await lossOf(c, workItem.id)).stamp))).toBe("waits");
-    c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
-    await c.message("done", (m) => m.requestId === 3);
-    ends(1);
-    expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 2))).toEqual({ type: "error", requestId: 2, message: "The work item was archived since you asked for its delete, so nothing was deleted." });
-    expect([existsSync(workItem.worktree), git(made.repo, "branch", "--list", "--format=%(refname:short)", "owlery/*").trim(), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, branchOf(workItem), expect.any(Number)]);
-  });
+// apps/desktop/src/renderer/dialog.ts, in `refusalsInSight`; its doc comment then names the words of a wait too
+  for (const refusal of document.querySelectorAll<HTMLElement>('dialog [role="alert"], dialog .ends > .says')) {
 ```
 
-The case is red at the target and green with the two lines, and the rest of its file stays green. A removal of the repository that deletes its work items is left out: it names each of them, archived ones too, so an archive meanwhile does not say that the person wants one kept.
+The round ran this in its clone: the words then stand at 455 to 528, above the buttons. The case that is owed beside those of S11 sets the window 600 high, opens the removal with losses, scrolls the dialog to its top, presses, and reads that the words' lower edge is above the button's upper edge.
 
 ```aicd
-verdict: fixed f1a12105f
-answer: The delete is refused with the round's sentence, and the rule stands once, in `answered-meanwhile.ts`: an act that waited does not undo what the person was answered of the work item after its press. The paste-ready comparison of `archivedAt` was not taken, since an archive and its restore meanwhile leave it as it was at the press: the archives that keep the folder and the restores of such ones, the two that wait for nothing, are noted as they are answered, and each waiting act asks what was noted since its press. A delete, an archive that removes the folder and both kinds of removal of a repository ask it. The round left the removal out, and the orchestrator asked for it: it is refused at the work item, by its name, and the repository stays. An archive that removes the folder still answers as done where the work item is archived then. A restore asked for while a delete holds the work item is refused now, as an archive was: before, it was answered as done and the work item deleted. The rule in both editions, the changelog and the row of `frame/design.md` *Rule changes* say so, and "In that turn", which stood behind the sentence of round 4, reads "In its turn". The nit is taken: the row of *Not done* names a commit the person asks for while the act waits. Cases: "what the person was answered while an act on the work item waited" in `daemon-work-items-archive.test.ts`, one in `daemon-archive.test.ts` and two in `daemon-repositories-panes.test.ts`. Against the code of 7d3664816 the cases that expect a refusal fail; the delete of a work item archived before the press goes on in both. Six breaks: the question of each kind of removal, of the archive, of a restore under a delete, and the note of a restore. Five turned a case red at once. The removal's question before it ends the sessions survived, since it asks once more after them, and is red with the second case of that file, "ends no session", committed after the fix. Cases that drive another program: `daemon-work-items-archive.test.ts`: the act stands on the commit in the turn, shown reached by its hook's file, and on its own place behind it, shown by `sentBehind`, the archive and the restore on the act standing there, and the commit's end on their answers; "that restore is refused": the restore stands on the delete holding the work item, read from the daemon, and the delete's last turn on the restore's answer; `daemon-archive.test.ts`: the push in place of the commit, with the same conditions; `daemon-repositories-panes.test.ts`, "keeps the repository": the archive stands on the first pane's hangup, shown reached by what it prints, the first pane's end on the archive's answer; "ends no session": the archive stands on the delete and the removal in the queue, shown by `sentBehind` for the delete and by the order of the messages for the removal, and the turn's end on the archive's answer.
-location: `apps/desktop/src/daemon/answered-meanwhile.ts`, `apps/desktop/src/daemon/daemon-work-items.ts`, `apps/desktop/src/daemon/daemon-archive.ts`, `apps/desktop/src/daemon/daemon-repositories.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/changelog.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/gaps.md`, `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/frame/design.md`
+verdict: fixed d61e5be38
+answer: The place of the words and of the refusal stands in the foot of the four dialogs, so neither can scroll away, in place of the paste-ready selector, which would have scrolled the dialog under the person. What the replaced place handled, and what holds each part: the words and the refusal in one place, S11's four cases; the room kept from the opening on, so that the buttons do not move, the same cases, which now read where the dialog and both buttons stand before the words, with them and after a refusal of one line; a refusal of any length, which had pushed the buttons, now grows to a greatest height and scrolls inside, held by the two new cases; a refusal brought into sight by a scroll (`refusalsInSight`) is dropped for these four, since it is in sight where it stands, and the new cases read that the scroll stays. While the place is empty its room stands over the foot and not in it, so a list that goes on shows down to the buttons; a first form of the fix covered it. The dialog keeps the place's height out of a focused field's room (`roomOfEnds`), and only while it holds words, since a press on a box that stood in that room scrolled it from under the pointer. The room at rest is three lines in place of four, since the words are shorter. The two new cases, for the delete and for the removal, open the dialog in a window 600 high with 12 loose files, press at the top of the scroll and read the words and then the refusal between the dialog's upper edge and its button. Against the code before the fix both read them out of sight. A refusal after "Cancel" now stands in the status line as `The delete of "<name>": <refusal>`, for a removal with the repository's name, held by S11's four cases. Two breaks survived at first: the rule that keeps the place's height out of the focus' room, and the exclusion in `refusalsInSight`. The new cases were sharpened (8888da18a) and turn both red. The ten other breaks turned a case red at once. Not broken: the two lines that forget a request's name once it is answered, since no request's id comes twice and nobody reads the difference. The sentence of `phase-2.md` *The room of the words* that each dialog keeps room for four lines above its buttons is false of HEAD, which keeps three, and so are the words of S11 where that record quotes them. Cases that drive another program: `dialog-wait-app.test.ts`, "keeps the words that the act waits, and its refusal, in sight": the press stands on the losses being drawn and the button being on, shown reached by the wait on both; the reads stand on the words or the refusal being in the page, and after a refusal on the losses being drawn again; the window's size stands on the page having it; the four cases of S11: the reads of the boxes stand on the button being on and on the words, as the presses do; none in `dialog-wait.test.ts`, a unit.
+location: `apps/desktop/src/renderer/index.html`, `apps/desktop/src/renderer/dialog.ts`, `apps/desktop/src/renderer/dialog-wait.ts`, `apps/desktop/src/renderer/renderer.ts`, `docs/design.md`, `docs/design.ko.md`
 ```
 
 ## Confirmations
 
 ```aicd
-confirms: round-4#1
+confirms: round-2#1
 ```
-What holds: both editions of the rule, the changelog and the row of `frame/design.md` *Rule changes* say that the stage which opens the chain's pull request takes no turn, and that a delete or an archive waits for none of its pushes. The bold opening names the commits and what a person asks for. The row of phase 4 in `frame/plan.md` leaves open whether the stage takes the turn. Read again in both editions: they say the same, and nothing there claims more than the code does.
+What holds: `docs/architecture.md` cites the rule on a removal by the words that rule opens with at this target. The round compared every citation of that form with the openings, and none misses its rule.
 
-What matched: a refused act leaves the chain going. With the hold of a delete put before its wait, the case of `chain-act-refused.test.ts` for the delete read the chain `stopped`, and the two others stayed green.
+What matched: the order of the locks. The round read every taker of a worktree's turn: a try of a word's commit, the stages, merge, marks and put-back of a chain, the commit of a route, a batch of line comments, the hand-made commits and pushes, the press that opens a pull request, the files of a cut stage, a carry, and the three new acts. Each act that needs the repository's order takes it first, then the worktree's turn, then the order of the person's words. None waits for the repository's order, a base's merge turn, a person or an agent while it holds the worktree's turn. `BranchFollow` does wait for the repository's order, and only the watch calls it, outside a turn. Probe P3 sent twelve acts and a chain's start on one repository while a rename waited behind a held commit. Each was answered once the commit ended, nine of the acts and the chain's start with a refusal on their own ground. A merge and a tag of a release, a settle and a restore were read and not run there.
 
-What matched: what the hold kept out before, asked for while a delete and an archive that removes the folder wait for a commit. Each was sent to a daemon with the act shown waiting:
+What matched: what is read before the turn and acted on after it. One break at a time put a read back before the turn: archived or not, the plan of the name, the loss of a delete, the plan of an archive, the branch of a batch, the branch of a word. Each turned one case red, and only the one meant for it. A seventh break took only the running chain out of the second read, and no case turned red. It is the same call that the first break moved whole, so no case is asked for it.
 
-- A session: it starts, and the act is refused with "A session started since you looked", with the session alive and the folder there. A resume starts through the same check (`daemon-resume.ts:227`).
-- A word: it is written at once, and the act is refused, since what would be lost changed.
-- A rename of the name alone: done at once, and the act follows. A rename of the branch, a chain started by hand, the same act a second time and a removal of the repository wait behind the act, and each is answered in its turn: the first three with "no work item 1", or that it is archived, and the removal with `done`. No two acts ran at once.
-- An archive that keeps the folder: finding 1 for the delete. The archive that removes the folder gives way to it.
-- A commit the person asks for meanwhile: it runs, and the act is refused where it changed something. The first nit is what that costs.
-- A merge the watch finds, read and not run: `daemon-pull-request.ts:855` asks whether something starts in the work item, so the merge the person handed to Owlery can now be made during the wait. It removes nothing, and it is the merge that would have been made had the person pressed a moment later.
-- The repository's settings: `setRepository` read no hold before and reads none now.
+What matched: what a person loses. A word sent during a delete is refused after it, one sent during an archive at once. A refusal after "Cancel" stands in the status line, as the dialog says. A second press after the dialog was closed is judged after the first. A daemon that ends drops the act, and `gaps.md` says so. The sentences of the four dialogs are true in each state the round read, but for finding 1's.
 
-What matched: no wait stands in a ring. `deleteAsked` takes the worktree's turn inside the repository's order, does nothing in it and gives it back before it reads. It takes no order of a person's words. The work item it holds from before the wait is the store's own object (`repositories.ts#setWorkItem` writes into it), so a branch the daemon followed meanwhile is the one it reads.
+What matched: the crafter's choices. An archived work item's branch keeps its name, in the words other acts have for that state, and the window offers no rename there. A name taken meanwhile gives `-2`, as a rename with no wait gives it. The four rewritten cases still hold the take-back and the try they held, now through a rename in a terminal that Owlery follows, and the window's rename beside a commit is held by the cases of S7.
 
-What matched: the archive asks a second time whether it is taken. With that taken out, its case read the folder removed. What the person of the first press reads: the dialog closes as done, the work item is archived and its folder stands. "Done" is short of true, since the folder that was to go is still there. It is that person's own later choice, nothing is lost, and the archived work item can still be deleted, so it is no finding.
+What matched: the look. At rest, about 100 points stand between the last words and the buttons in each of the four dialogs. It reads as a roomy dialog and not as a fault: the buttons stand at the foot with the usual margin, and nothing looks missing. It is most visible in the rename dialog, which has the least text. The words of the wait fill the place with four lines, in both committed shots, and nothing moves.
 
-What matched: the removal of a repository. A session cannot start between the second check and the delete of a later work item in any that its first pass allowed, since all of those are held by then. It can start in one that the first pass refused. The second pass then refuses that one again for its loss, or, where the loss allows it by then, for the session. With the second check taken out, its case turned red. The work items before the refused one are gone, as before this work item, and the refusal names the one it stopped at. The cost of the change is one more read of each loss.
+What matched: the documents. Both editions of `docs/architecture` and `docs/design` say the same. `user-flow.md` follows what the code does.
 
-What matched: `closedSays`. An answer the open dialog takes now drops the entry, `done` drops it, and a refusal that finds the dialog closed takes it out as it is used. Read, not run: the map was never seen by a person, and it held a few bytes for each refusal until the window reloads.
+Carried from rounds 1 and 2, not established again: round 1's findings and their fixes.
 
-What matched: the row of `gaps.md` *Not done* on a chain that reaches its next step while the act ends the sessions. The sentences are the ones `work-item-start.ts#whyNothingStarts` gives. It takes a chain between two stages in the seconds in which the act ends sessions, and then a refusal, by a pane that does not end or by a commit that began meanwhile. A person will hardly meet it, and starting the chain again is one press.
+`node apps/desktop/scripts/case-candidates.mjs --new origin/release/next` printed three lines:
 
-Carried, not established again: the place of the words in the foot, the status line and the crafter's choices, from rounds 1 to 4.
+- `paired`, `daemon-line-comments.test.ts:218` with `daemon-word.test.ts:191`: both stand. A batch and a reversal read the branch in two functions, and a break of each turned its own case red alone.
+- `paired`, `daemon-archive.test.ts:152` with `daemon-work-items-archive.test.ts:316`: both stand. An archive and a delete at the daemon's close are two acts with two sentences and two places that log.
+- `unreached`, `VIEWS` of `apps/desktop/test/screenshots.ts:13`: it stands. The file reads it itself, as before the change, which added one name to it.
 
-`node apps/desktop/scripts/case-candidates.mjs --new origin/release/next` printed the four lines the earlier rounds judged and no other: three `paired`, each of which holds its own act in another function, and `unreached` for `VIEWS` of `screenshots.ts`, which the screenshot run reads.
+One subject: `apps/desktop/src/daemon/daemon-word.ts` holds the turn of a worktree and the words written in it, and `onWorkItem` is one more way into that turn.
 
-One subject: `apps/desktop/src/daemon/daemon-work-items.ts` grew by the first read of a delete, which is its subject as the earlier rounds name it. The other paths of the notice did not grow in this range.
+One subject: `apps/desktop/src/daemon/daemon-work-items.ts` holds what is done to a work item, the rename and the delete among them.
+
+One subject: `apps/desktop/src/renderer/index.html` holds the page's markup and styles; the words of a wait went to `dialog-wait.ts`.
+
+One subject: `apps/desktop/test/screenshots-views.ts` holds the list of the run's views; the new view went to `screenshots-rename-waits.ts`.
 
 Cases that drive another program:
 
-- `apps/desktop/test/chain-act-refused.test.ts`: the act stands on the chain's commit in the turn, shown reached by the file the held git writes, and on the act standing behind it, shown by `sentBehind`. The chain's end is read from the lists while the act's own read is held by the case. The refusal is read from the act's answer.
-- `apps/desktop/test/daemon-archive.test.ts`, "keeps the folder and answers as done": the second archive stands on the push in the turn, shown reached by its hook, and the release on the second archive's answer.
-- `apps/desktop/test/daemon-repositories-panes.test.ts`, "holds no work item": the start stands on the first pane having said that it was hung up, and the pane's end on the lines it is handed. "deletes none of the work items": the start stands on the removal in the turn, shown by `sentBehind`, and the release on the start's answer.
+- `apps/desktop/test/daemon-branch-rename.test.ts`, the cases of "while Owlery works in its worktree": the rename stands on a commit under way, shown reached by the held git's own note; what is done meanwhile stands on the rename being in the turn, shown reached by `sentBehind`; the reads after it stand on the answer and on `commitsEnded`. The two pauses of 500 ms give an act that would not wait the time to end, and a slow machine makes them pass and not fail.
+- `apps/desktop/test/daemon-work-items-archive.test.ts` and `apps/desktop/test/daemon-archive.test.ts`: the act stands on a hook that holds the commit or the push, shown reached by the file the hook writes; the hook's end stands on a file moved into its place whole, or on its being there; the reads stand on the answer or on the awaited close.
+- `apps/desktop/test/daemon-word.test.ts` and `apps/desktop/test/daemon-line-comments.test.ts`: the word or the batch stands on the held `git branch -m` or `git worktree remove`, shown reached by its note, and on its own place in the order behind it, shown reached by the change of that order's last entry.
+- `apps/desktop/test/daemon-route-commit.test.ts` and `apps/desktop/test/daemon-branch-name.test.ts`: the let-go of the held commit stands on Owlery having followed the rename in a terminal, shown reached by the `inbox` that carries the new name.
+- `apps/desktop/test/dialog-wait-app.test.ts`: a refusal stands on the request having been kept by the page, shown reached by the words of the wait or the page's own list of what it sent; the rename in the last case stands on the commit's hook, shown reached by the file it writes.
+- `apps/desktop/test/screenshots-rename-waits.ts`: the shot stands on the words of the wait and on the button being off, shown reached by the wait on both.
+- none in `apps/desktop/test/dialog-wait.test.ts`, `apps/desktop/test/work-item-setting.test.ts`, `apps/desktop/test/screenshot-command.test.ts`, `apps/desktop/test/screenshots.test.ts`, `apps/desktop/test/screenshots.ts`, `apps/desktop/test/screenshots-views.ts`, `apps/desktop/test/daemon-run.ts`, `apps/desktop/test/daemon-work-items.test.ts`: units, lists, a helper whose callers are above, or a case that only lost a step.
 
 ## Nits
 
 | What differs | Location |
 |---|---|
-| A commit that the person asks for while the delete waits begins before the delete ends the sessions and not "while the sessions end". It is made, the delete is refused for it, and the sessions are ended by then (probe K2). The person resumes them. Before the range that commit was refused, since the work item was being deleted | `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/gaps.md` *Not done* |
+| "The log says so" holds for an act that waits for the worktree's turn. One that still waits behind another change of the repository is dropped with no line (probe P2) | `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/gaps.md` *Not done*, the first row of phase 2 |
+| S9 names `daemon-work-items.test.ts`; the cases stand in `daemon-work-items-archive.test.ts` | `agentory/threads/1798667263-a-persons-act-holds-while-owlery-works/frame/design.md` *User scenarios & acceptance* |
 
 ## Not judged
 
@@ -109,9 +149,8 @@ Cases that drive another program:
 
 | Command | Result |
 |---|---|
-| `node scripts/test-in-electron.mjs test/test_tmp_window.test.ts` in `apps/desktop`, a scratch file of the clone: nine requests, one at a time, while a delete and while an archive that removes the folder waits for a commit that is then refused | As the confirmations list them. No second act ran beside the first, and every request was answered |
-| `node scripts/test-in-electron.mjs test/test_tmp_kept.test.ts -t K1`: a commit pushed nowhere, a delete that waits, and an archive that keeps the folder | At the target both answered `done`, and the folder, the branch and the work item were gone. With the hold put back to the press, the archive got no `done`. With the fix, the delete was refused and all three stood |
-| `node scripts/test-in-electron.mjs test/test_tmp_kept.test.ts -t K2`: a delete that waits for one commit, and a second one asked for meanwhile, with a pane open | The second commit was made, the delete was refused, the folder stood, and the pane was ended |
-| `node scripts/test-in-electron.mjs test/daemon-work-items-archive.test.ts` with the case of finding 1 | Red at the target, and 17 of 17 green with the fix |
-| Three breaks, one at a time: the hold of a delete before its wait, the archive's second question, the removal's second check of the sessions | Each turned its case red |
-| `git merge-tree --write-tree` of the target with the release branch at e0c95e242, and of the target with a squash of the first part on that commit | The first merges clean. The second conflicts in the work item's own records alone |
+| `node scripts/test-in-electron.mjs test/probe-r3.test.ts` in `apps/desktop`, a scratch file of the clone | 5 passed. P1: the pane ended during the wait, and the delete was then refused. P2: the log names the rename that held the turn, and neither of the two acts behind it. P3: every act answered. P4: a delete behind a push is refused though it loses less. P5: the plan said `owlery/third-name`, the branch became `owlery/third-name-2`, and the answer said nothing |
+| `node scripts/test-in-electron.mjs test/probe-r3-push.test.ts`, a delete while the chain's own pull request stage holds a push that has not begun to send | The delete ended the stage and was carried out. The remote got no branch, and `gh` was not called |
+| `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/probe-r3-app.test.ts`, the four dialogs at rest and the tall removal | The four shots at rest, and finding 2's positions |
+| Seven breaks of the reads, one at a time, each over the files of its cases with `-t "2198\|rename"` | Six turned one case red each; the one named above turned none |
+| Both proposed fixes in the clone, over P1, the cases of S9 and S10 for a delete and an archive, and the tall removal | 6 passed, and the words of the wait stood in sight. The clone's sources were put back |

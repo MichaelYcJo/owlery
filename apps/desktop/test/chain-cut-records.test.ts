@@ -20,6 +20,7 @@ import { SESSION_TEXTS_FOLDER } from "../src/daemon/session-texts-kept";
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { REVIEW_ALONE, fixes, noted, roles } from "./chain-roles";
 import { client } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, status, write } from "./chain-work-item";
 import { CUTS, DECISIONS, cutStages, recorded, readsHead, under } from "./cut-stages";
 import { git } from "./repositories";
@@ -78,7 +79,7 @@ async function cutOff(role: "crafter" | "proofer", meanwhile: (c: Awaited<Return
     const daemon = await of.start({ roleAdapter: { ...adapter, start: (session, onEvent) => (met.push([session.role?.role ?? "", readsHead(worktree, DECISIONS), existsSync(join(worktree, INSPECTION))]), adapter.start(session, onEvent)) } });
     const c = await client(daemon, cleanups);
     await c.message("ready");
-    return { c, met, rests: () => c.until(() => (c.workItem(1)?.chain?.atEnd === true ? c.workItem(1)?.chain : undefined)) };
+    return { c, met, rests: () => chainEnds(c, 1, "rested", (chain) => chain.atEnd === true) };
   };
   return { ...of, next };
 }

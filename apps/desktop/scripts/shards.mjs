@@ -2,7 +2,8 @@
 // `.github/workflows/check.yml` runs it with `--deal`: it reads the times
 // records (`test-times.mjs`) that the `unit` jobs of the earlier run of
 // `check` of the highest id kept as artifacts, one for each of that run's
-// shards, found through the repository's list of artifacts
+// shards, and those of each newer run that kept some of its shards' alone,
+// found through the repository's list of artifacts
 // (`artifact-runs.mjs`) and not among a count of the newest runs, since only
 // a run into `main` keeps records, and deals the
 // test files of the layers before the built app at the head into the
@@ -81,9 +82,10 @@ export function deal(/** @type {FilesByLayer} */ files, /** @type {Map<string, {
   return shards;
 }
 
-/** The lines the deal prints: the run it dealt by, then each shard's sum for the matrix's count `count`, for one shard fewer and for one more. */
-export function dealtLines(/** @type {FilesByLayer} */ files, /** @type {Map<string, { layer: string, ms: number }>} */ times, /** @type {number} */ count, /** @type {number} */ run) {
-  const lines = [`The files of the layers before the built app are dealt by their times in run ${run} of check, each longest first into the shard whose files' times sum least:`];
+/** The lines the deal prints: the run it dealt by, with the newer runs `partial` whose times of the files they ran came first, then each shard's sum for the matrix's count `count`, for one shard fewer and for one more. */
+export function dealtLines(/** @type {FilesByLayer} */ files, /** @type {Map<string, { layer: string, ms: number }>} */ times, /** @type {number} */ count, /** @type {number} */ run, /** @type {readonly number[]} */ partial = []) {
+  const newer = partial.length === 0 ? "" : `, and by run ${partial.join(", then run ")} for each file whose shard kept its times there`;
+  const lines = [`The files of the layers before the built app are dealt by their times in run ${run} of check${newer}, each longest first into the shard whose files' times sum least:`];
   for (const shards of [count, count - 1, count + 1].filter((one) => one >= 1)) {
     const sums = (deal(files, times, shards) ?? []).map(({ sumMs }) => seconds(sumMs));
     lines.push(`  into ${shards} ${shards === 1 ? "shard" : "shards"}${shards === count ? ", the matrix's count" : ""}: ${sums.join(", ")}`);
@@ -95,36 +97,61 @@ export function dealtLines(/** @type {FilesByLayer} */ files, /** @type {Map<str
 const linesOf = (/** @type {string} */ text) => text.split("\n").filter((line) => line !== "");
 
 /**
- * The times records of the run of the highest id, other than the run
- * `runId`, among the runs the repository's list of artifacts names, that kept
- * an artifact `test-times-unit-<shard>-<attempt>` for each of its jobs
- * `unit (<shard>)`, of each shard the latest attempt's, with the run's id, as
- * `found`, or null where no such run stands; and `cut`, whether the list
- * holds more pages than were read. `gh` runs GitHub's command line with the
- * words it is given and gives what it printed; each record is downloaded into
- * `dir`.
+ * The times records the deal goes by: those of the run of the highest id,
+ * other than the run `runId`, among the runs the repository's list of
+ * artifacts names, that kept an artifact `test-times-unit-<shard>-<attempt>`
+ * for each of its jobs `unit (<shard>)`, of each shard the latest attempt's,
+ * with the run's id as `run`; and, after them, those of each newer run that
+ * kept some of its shards' alone, whose ids `partial` names, newest first. A
+ * shard cancelled at its job's limit keeps no record, so without the newer
+ * runs the next deal would give that shard the same files again (issue
+ * #2073). A newer run only corrects the complete run's times, so one that
+ * cannot be read is left out, and `unread` names it. The records stand oldest
+ * first, so `timesOf` takes the newest time of each file. `found` is null where no run kept a record for each of its shards,
+ * and `cut` says whether the list holds more pages than were read. `gh` runs
+ * GitHub's command line with the words it is given and gives what it printed;
+ * each record is downloaded into a folder of its run's under `dir`.
  */
 export function newestRecords(/** @type {{ gh: (args: string[]) => string, repo: string, runId: number, dir: string }} */ { gh, repo, runId, dir }) {
   const { runs, cut } = artifactRuns({ call: gh, repo, runId });
+  /** @type {{ run: number, names: string[] }[]} */
+  const partial = [];
   for (const { run, names } of runs) {
     if (!names.some((name) => name.startsWith("test-times-unit-"))) continue;
     const shards = linesOf(gh(["api", `repos/${repo}/actions/runs/${run}/jobs`, "--paginate", "--jq=.jobs[].name"]))
       .map((name) => /^unit \(([0-9]+)\)$/u.exec(name)?.[1])
       .filter((shard) => shard !== undefined);
     if (shards.length === 0) continue;
-    /** The latest attempt's artifact of each shard. */
-    const latest = shards.map((shard) => {
+    /** The latest attempt's artifact of each shard that kept one. */
+    const latest = shards.flatMap((shard) => {
       const attempts = names.map((name) => new RegExp(`^test-times-unit-${shard}-([0-9]+)$`, "u").exec(name)).filter((match) => match !== null);
-      return attempts.sort((a, b) => Number(b[1]) - Number(a[1]))[0]?.[0];
+      return attempts.sort((a, b) => Number(b[1]) - Number(a[1]))[0]?.[0] ?? [];
     });
-    if (latest.some((name) => name === undefined)) continue;
-    const records = /** @type {string[]} */ (latest).map((name) => {
-      const into = join(dir, name);
-      gh(["run", "download", String(run), `--repo=${repo}`, `--name=${name}`, `--dir=${into}`]);
-      const file = readdirSync(into).find((entry) => entry.endsWith(".json"));
-      return /** @type {TimesRecord} */ (JSON.parse(readFileSync(join(into, file ?? ""), "utf8")));
-    });
-    return { found: { run, records }, cut };
+    if (latest.length < shards.length) {
+      partial.push({ run, names: latest });
+      continue;
+    }
+    const read = (/** @type {{ run: number, names: string[] }} */ one) =>
+      one.names.map((name) => {
+        const into = join(dir, String(one.run), name);
+        gh(["run", "download", String(one.run), `--repo=${repo}`, `--name=${name}`, `--dir=${into}`]);
+        const file = readdirSync(into).find((entry) => entry.endsWith(".json"));
+        return /** @type {TimesRecord} */ (JSON.parse(readFileSync(join(into, file ?? ""), "utf8")));
+      });
+    const records = read({ run, names: latest });
+    /** @type {number[]} */
+    const taken = [];
+    /** @type {number[]} */
+    const unread = [];
+    for (const one of partial.toReversed()) {
+      try {
+        records.push(...read(one));
+        taken.unshift(one.run);
+      } catch {
+        unread.unshift(one.run);
+      }
+    }
+    return { found: { run, partial: taken, unread, records }, cut };
   }
   return { found: null, cut };
 }
@@ -140,7 +167,7 @@ const SLICES = "so each unit job runs vitest's slice of the files.";
 /**
  * The command. `--deal --count=<n> --records=<dir> --out=<file> --root=<app>
  * --repo=<owner/name> --run=<id>` deals the files of the tree at `<app>` into
- * `<n>` shards by the records of the earlier run of the highest id, prints the deal's lines
+ * `<n>` shards by the records `newestRecords` gives, prints the deal's lines
  * and appends `shards=<lists by shard as JSON>` to `<file>`, the step's
  * output, or `shards=` and the line that says why where it deals none.
  * `--pick=<shard> --root=<app>` prints each file `SHARDS` of `env` dealt to
@@ -166,7 +193,8 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
     if (found === null) write(`No run of check the list of artifacts names kept a times record for each of its shards, ${SLICES}`);
     else if (shards === null) write(`The times records of run ${found.run} of check hold no file of the layers before the built app, ${SLICES}`);
     else {
-      for (const line of dealtLines(files, times, count, found.run)) write(line);
+      if (found.unread.length > 0) write(`The times that run ${found.unread.join(", run ")} kept could not be read, so the deal goes without them.`);
+      for (const line of dealtLines(files, times, count, found.run, found.partial)) write(line);
       lists = JSON.stringify(Object.fromEntries(shards.map(({ files: dealt }, at) => [at + 1, dealt])));
     }
   } catch (error) {
@@ -178,6 +206,7 @@ export function main(/** @type {readonly string[]} */ words, /** @type {{ env: R
 
 // The workflow runs this module as a script, and a test file imports it.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+  // Each call ends after 30 s, so one that stalls leaves the step's 2 minutes time to deal.
+  const gh = (/** @type {string[]} */ args) => execFileSync("gh", args, { timeout: 30_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
   process.exit(main(process.argv.slice(2), { env: process.env, gh, write: (line) => process.stdout.write(`${line}\n`) }));
 }

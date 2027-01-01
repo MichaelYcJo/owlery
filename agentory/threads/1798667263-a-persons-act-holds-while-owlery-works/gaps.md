@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite over this phase's change, the repository-wide lint among it: of the test files whose imports reach a path the phase changed, the phase ran the logic layer's and those of the daemon, process and app layers that read a release, a removal of a repository or the reach to GitHub
 answerer: the broad run: the broad gate of the work item, once its rounds end
-state: open
+state: closed
+closure: ran `agentic gate` at `6c04aa7a9dc8fc76d9a385c341c54af3bc8e43a0`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd

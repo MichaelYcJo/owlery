@@ -386,7 +386,12 @@ the work where a case of it failed, then hand back one close block for the
 failure: `fixed <commit>` with one `case:` line for each failing case the
 fix answers, each a text the run printed or its notes hold as written, or
 `rejected` with an `answer:` line where no change of the work answers the
-failure, such as a case that fails at the base too. Owlery commits the
+failure, such as a case that fails at the base too. The check ran in the
+work item's worktree and loaded the files there that git ignores, such as an
+installed package, as they stood, and no commit holds one and no diff shows
+one. So where nothing in the tree explains the failure, read whether such a
+file does before you change the tree: where one is the cause and no commit
+can mend it, close the failure `rejected` and name the file. Owlery commits the
 close under the record, with each record of the work item's directory you
 corrected and each shot of its `screenshots/` folder you took again, left
 uncommitted. Owlery refuses a

@@ -138,7 +138,7 @@
   --approval-edge: none;
   --approval-box-edge: none;
 
-  /* A state's mark, as paths on a square of 16 units: `--shape-<state>` is drawn as a line and `--shape-<state>-fill` is filled, and the working state has the faint line under the part that turns and the part that turns. `none` draws nothing. */
+  /* A state's mark, as paths on a square of 16 units: `--shape-<state>` is drawn as a line and `--shape-<state>-fill` is filled, and the working state has the faint line under the part that turns and the part that turns. `none` draws nothing. A question, a return and a group of steps on a work item's path have a mark of their own. */
   --shape-waiting: path("M2.4 8a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0-11.2 0z");
   --shape-waiting-fill: path("M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z");
   --shape-working: path("M2.4 8a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0-11.2 0z");
@@ -153,6 +153,12 @@
   --shape-failed-fill: path("M8 2.3l6 10.5H2z");
   --shape-skipped: path("M2.4 8h11.2");
   --shape-skipped-fill: none;
+  --shape-question: none;
+  --shape-question-fill: path("M8 1.7l6.3 6.3L8 14.3 1.7 8z");
+  --shape-return: path("M13 13V9.4a3.2 3.2 0 0 0-3.2-3.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M7.6 2.6a4.7 4.7 0 0 1 5.8 5.8");
+  --shape-stack-fill: path("M1.7 9.4a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0-9.8 0z");
 }
 
 /* Night watch, light: the same two turned over, with the yellow darkened for words and kept bright for a mark's fill. A failure's triangle has a line of the darkened yellow around its fill, which alone does not stand apart from the ground. */
@@ -274,6 +280,12 @@
   --shape-failed-fill: path("M8 2.3l6 10.5H2z");
   --shape-skipped: path("M2.4 8h11.2");
   --shape-skipped-fill: none;
+  --shape-question: none;
+  --shape-question-fill: path("M8 1.7l6.3 6.3L8 14.3 1.7 8z");
+  --shape-return: path("M13 13V9.4a3.2 3.2 0 0 0-3.2-3.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M7.6 2.6a4.7 4.7 0 0 1 5.8 5.8");
+  --shape-stack-fill: path("M1.7 9.4a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0-9.8 0z");
 }
 
 /* Register, dark: a ruled book of records. Square corners, a rule under each line, a button drawn by its edge, and every fact a person compares down a list in the fixed-width face. */
@@ -395,6 +407,12 @@
   --shape-failed-fill: none;
   --shape-skipped: path("M3 3h10v10H3zM5.5 8h5");
   --shape-skipped-fill: none;
+  --shape-question: path("M8 2l6 6-6 6-6-6z");
+  --shape-question-fill: none;
+  --shape-return: path("M13 13V6.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M2.6 5.4h8v8h-8zM5.4 5.4V2.6h8v8h-2.8");
+  --shape-stack-fill: none;
 }
 
 /* Register, light: the ruled book on paper, with the main button in the ink. */
@@ -516,6 +534,12 @@
   --shape-failed-fill: none;
   --shape-skipped: path("M3 3h10v10H3zM5.5 8h5");
   --shape-skipped-fill: none;
+  --shape-question: path("M8 2l6 6-6 6-6-6z");
+  --shape-question-fill: none;
+  --shape-return: path("M13 13V6.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M2.6 5.4h8v8h-8zM5.4 5.4V2.6h8v8h-2.8");
+  --shape-stack-fill: none;
 }
 
 /* Desk, dark: a warm desk at night, the window as it stood before it had themes. */
@@ -637,6 +661,12 @@
   --shape-failed-fill: none;
   --shape-skipped: path("M2.4 8h11.2");
   --shape-skipped-fill: none;
+  --shape-question: path("M7.2 2.6a1.2 1.2 0 0 1 1.6 0l4.6 4.6a1.2 1.2 0 0 1 0 1.6l-4.6 4.6a1.2 1.2 0 0 1-1.6 0L2.6 8.8a1.2 1.2 0 0 1 0-1.6z");
+  --shape-question-fill: none;
+  --shape-return: path("M13 13V9.4a3.2 3.2 0 0 0-3.2-3.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M2.2 9.6a4.4 4.4 0 1 0 8.8 0a4.4 4.4 0 1 0-8.8 0zM7.4 2.9a4.4 4.4 0 0 1 5.8 5.6");
+  --shape-stack-fill: none;
 }
 
 /* Desk, light: a sheet of letter paper. The serif sets the titles, and the main button is ink blue. */
@@ -758,4 +788,10 @@
   --shape-failed-fill: none;
   --shape-skipped: path("M2.4 8h11.2");
   --shape-skipped-fill: none;
+  --shape-question: path("M7.2 2.6a1.2 1.2 0 0 1 1.6 0l4.6 4.6a1.2 1.2 0 0 1 0 1.6l-4.6 4.6a1.2 1.2 0 0 1-1.6 0L2.6 8.8a1.2 1.2 0 0 1 0-1.6z");
+  --shape-question-fill: none;
+  --shape-return: path("M13 13V9.4a3.2 3.2 0 0 0-3.2-3.2H3M6.2 3 3 6.2l3.2 3.2");
+  --shape-return-fill: none;
+  --shape-stack: path("M2.2 9.6a4.4 4.4 0 1 0 8.8 0a4.4 4.4 0 1 0-8.8 0zM7.4 2.9a4.4 4.4 0 0 1 5.8 5.6");
+  --shape-stack-fill: none;
 }

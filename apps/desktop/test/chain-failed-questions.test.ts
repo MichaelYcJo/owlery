@@ -20,11 +20,11 @@ import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-
 import { FAILED_STAGE_SUBJECT } from "../src/daemon/stage-outcome";
 import { asksInRoundOne, askBlock, builds, clean, fixes, framedForBuild, noted, planOf, roles, type CrafterWork } from "./chain-roles";
 import { client, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { git } from "./repositories";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -74,8 +74,8 @@ const alone = (worktree: string): string[][] => commitsAfterMain(worktree).filte
 type Client = Awaited<ReturnType<typeof client>>;
 /** The kinds of the stages the chain ran once it no longer runs, after the first `from` of them. */
 const next = async (c: Client, from: number): Promise<string[]> => {
-  await c.until(() => ((c.workItem(1)?.chain?.stages.length ?? 0) > from ? true : undefined));
-  return (await ended(c)).stages.slice(from).map(({ kind, state }) => `${kind} ${state}`);
+  const chain = await chainEnds(c, 1, undefined, ({ stages }) => stages.length > from);
+  return chain.stages.slice(from).map(({ kind, state }) => `${kind} ${state}`);
 };
 
 describe("the questions of a stage that failed (#2009)", () => {
@@ -126,32 +126,33 @@ describe("the questions of a stage that failed (#2009)", () => {
     expect([alone(worktree), asked(worktree), ruled(worktree), status(worktree)]).toEqual([[], [STORE], ["1"], []]);
   });
 
-  it("stand in the worktree's record where a signing program refuses their commit, with the stage's own sentence and a line of the log, and in the next commit of the record; a build's next start is refused over that file until the person commits it (S6)", async () => {
+  // The build's code stands from its first session, so the next one adds to it.
+  const more: CrafterWork = (cwd) => (write(cwd, "src/more.ts", "export {};\n"), void commitAll(cwd, "feat: add to part 1"));
+  it.each<[string, Cut]>([
+    ["a fix pass's stand in the worktree's record where a signing program refuses their commit, with the stage's own sentence and a line of the log, and in the next commit of the record", passes(inTurn(leavesLoose(fixes), fixes))],
+    ["a build's stand so too, and its next start is refused over that file until the person commits it", buildsWith(inTurn(leavesLoose(builds), more))],
+  ])("%s (S6)", async (_which, cut) => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    // The build's code stands from its first session, so the next one adds to it.
-    const more: CrafterWork = (cwd) => (write(cwd, "src/more.ts", "export {};\n"), void commitAll(cwd, "feat: add to part 1"));
-    for (const cut of [passes(inTurn(leavesLoose(fixes), fixes)), buildsWith(inTurn(leavesLoose(builds), more))]) {
-      const { c, runDir, worktree, starts } = await upTo(cut);
-      refuseOnce(worktree, STAGE_QUESTIONS_SUBJECT);
-      await starts();
-      const stopped = await c.chain(1, "stopped");
-      expect(stopped.says).toBe(`${cut.is === "build" ? "The build of phase 1" : "The fix pass of round 1"} failed: ${OUTSIDE}.`);
-      expect([alone(worktree), askedIn(loose(worktree)), existsSync(keptAt(runDir))]).toEqual([[], [STORE], false]);
-      expect(logged).toHaveBeenLastCalledWith(expect.stringMatching(/^what a failed stage of work item 1 left for the person, asked or changed on the machine was not committed to its record: .*error: the signer refuses/u));
-      rmSync(join(worktree, LOOSE));
+    const { c, runDir, worktree, starts } = await upTo(cut);
+    refuseOnce(worktree, STAGE_QUESTIONS_SUBJECT);
+    await starts();
+    const stopped = await c.chain(1, "stopped");
+    expect(stopped.says).toBe(`${cut.is === "build" ? "The build of phase 1" : "The fix pass of round 1"} failed: ${OUTSIDE}.`);
+    expect([alone(worktree), askedIn(loose(worktree)), existsSync(keptAt(runDir))]).toEqual([[], [STORE], false]);
+    expect(logged).toHaveBeenLastCalledWith(expect.stringMatching(/^what a failed stage of work item 1 left for the person, asked or changed on the machine was not committed to its record: .*error: the signer refuses/u));
+    rmSync(join(worktree, LOOSE));
+    expect(await c.startChain(1)).toBe("done");
+    let from = stopped.stages.length;
+    if (cut.is === "build") {
+      const refused = `the worktree holds a change no commit holds to a record the build does not write, at ${DECISIONS}`;
+      await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && c.workItem(1)?.chain?.says.includes(refused) ? true : undefined));
+      expect(c.workItem(1)?.chain?.stages).toHaveLength(from);
+      commitAll(worktree, "docs: keep the question");
       expect(await c.startChain(1)).toBe("done");
-      let from = stopped.stages.length;
-      if (cut.is === "build") {
-        const refused = `the worktree holds a change no commit holds to a record the build does not write, at ${DECISIONS}`;
-        await c.until(() => (c.workItem(1)?.chain?.state === "stopped" && c.workItem(1)?.chain?.says.includes(refused) ? true : undefined));
-        expect(c.workItem(1)?.chain?.stages).toHaveLength(from);
-        commitAll(worktree, "docs: keep the question");
-        expect(await c.startChain(1)).toBe("done");
-      } else from += 1;
-      // The person's commit of the record refuses no later build of the phase (#2037).
-      expect((await next(c, from)).slice(0, 2)).toEqual(["ruling finished", cut.is === "build" ? "build finished" : "round finished"]);
-      expect([asked(worktree), ruled(worktree), status(worktree)]).toEqual([[STORE], ["1"], []]);
-    }
+    } else from += 1;
+    // The person's commit of the record refuses no later build of the phase (#2037).
+    expect((await next(c, from)).slice(0, 2)).toEqual(["ruling finished", cut.is === "build" ? "build finished" : "round finished"]);
+    expect([asked(worktree), ruled(worktree), status(worktree)]).toEqual([[STORE], ["1"], []]);
   });
 
   it("stay kept where the worktree stands on another branch as the stage ends, and are committed by the next start, which rules on them and goes on, whatever became of the worktree's record (S6)", async () => {
@@ -223,7 +224,7 @@ describe("the questions of a stage that failed (#2009)", () => {
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await c.until(() => (hold.held().length === 2 ? true : undefined));
     // The stage is not said to have failed while its questions are uncommitted.
     expect(c.workItem(1)?.chain?.stages.map(({ state }) => state)).toEqual(["working"]);
     await d.close();
@@ -239,14 +240,14 @@ describe("the questions of a stage that failed (#2009)", () => {
     const tasks: CrafterWork = (cwd) => (write(cwd, ".vscode/tasks.json", "{}\n"), "The pass is done.");
     const both: CrafterWork = (cwd, prompt) => `${tasks(cwd, prompt) ?? ""}\n${ASKS}`;
     for (const [work, subject, file, questions, marks] of [[leavesLoose(fixes), STAGE_QUESTIONS_SUBJECT, LOOSE, [STORE], 0], [both, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [STORE], 1], [tasks, FAILED_STAGE_SUBJECT, ".vscode/tasks.json", [], 1]] as const) {
-      const { d, runDir, worktree, starts, next: again } = await upTo(passes(work), { options: { commitCloseWaitMs: 0 } });
+      const { c: before, d, runDir, worktree, starts, next: again } = await upTo(passes(work), { options: { commitCloseWaitMs: 0 } });
       const hold = holdsCommitOf(worktree, subject);
       cleanups.push(async () => {
         hold.release();
         await hold.over();
       });
       await starts();
-      await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+      await before.until(() => (hold.held().length === 2 ? true : undefined));
       await d.close();
       await hold.over();
       hold.release();
@@ -264,14 +265,14 @@ describe("the questions of a stage that failed (#2009)", () => {
   it("leaves the commit of a pass the usage limit ended unkept, so the next daemon rests the chain on that limit in place of a stop, where the first one closed while git held it", async () => {
     const reached = { status: "reached" as const, used: 1, resetsAt: NOW + 2 * 3_600_000, window: "five_hour" };
     const limited = () => noted(roles({ crafter: (cwd) => write(cwd, ".vscode/tasks.json", "{}\n") }, { limitEnd: (_prompt, role) => (role?.role === "crafter" ? reached : null) }));
-    const { d, runDir, start, worktree, starts } = await upTo(CUTS["fix-pass"], { options: { commitCloseWaitMs: 0, roleAdapter: limited().adapter } });
+    const { c: before, d, runDir, start, worktree, starts } = await upTo(CUTS["fix-pass"], { options: { commitCloseWaitMs: 0, roleAdapter: limited().adapter } });
     const hold = holdsCommitOf(worktree, FAILED_STAGE_SUBJECT);
     cleanups.push(async () => {
       hold.release();
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await before.until(() => (hold.held().length === 2 ? true : undefined));
     expect(existsSync(keptAt(runDir))).toBe(false);
     await d.close();
     await hold.over();

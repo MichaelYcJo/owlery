@@ -20,8 +20,9 @@ import type { MachineReader } from "../src/daemon/machine";
 import { LAST_WRITE_MS, RESUMED_INSPECTION_LINE, resumedRoundLine } from "../src/daemon/session-resume";
 import { noBudgets } from "../src/shared/budgets";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
-import { clean, fixes, givenInspection, givenRound, type Roles, roles, roundRecord, runSection } from "./chain-roles";
+import { REVIEW_ALONE, WHOLE_TO_BRANCH, clean, fixes, givenInspection, givenRound, type Roles, roles, roundRecord, runSection } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, commitAll, DIRECTORY, NOW, write } from "./chain-work-item";
 import { temporaryFolder } from "./claude-adapter-cases";
 import { BUNDLE } from "./daemon-role-sessions-cases";
@@ -41,8 +42,12 @@ const HOUR = 3_600_000;
 const USED: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 2, cacheReadTokens: 1000, cacheWriteTokens: 40, costUsd: 0.25 }] };
 
 describe("a verifying round and an inspection that go on from the stage before them", () => {
-  /** The work item `Cleared work`, built once for the file. */
-  const builtWork = world(() => stageWorld("built"));
+  /** The work item `Cleared work` under the review alone, built once for the file: whose session a round goes on from ends with the rounds. */
+  const reviewWork = world(() => stageWorld("built", undefined, { route: REVIEW_ALONE }));
+  /** That work item under the whole chain up to the branch, whose inspection starts after the rounds. */
+  const wholeWork = world(() => stageWorld("built", undefined, { route: WHOLE_TO_BRANCH }));
+  /** That work item under that route with round 1 and the broad gate passed, so its chain owes the inspection. */
+  const gatedWork = world(() => stageWorld("gated", undefined, { route: WHOLE_TO_BRANCH }));
 
   /** Writes the conversation's transcript in a login's folder, last written at the time given. */
   function written(login: string, conversation: string, at: number): void {
@@ -70,10 +75,8 @@ describe("a verifying round and an inspection that go on from the stage before t
     }) as FakeAdapter;
   /** The starts of an adapter's proofers. */
   const rounds = (adapter: FakeAdapter) => adapter.starts.filter(({ role }) => role?.role === "proofer");
-  /** Waits for the start of each round up to `last`, one after another, so no wait of a case spans a whole chain of rounds. */
-  async function started(adapter: FakeAdapter, last: number): Promise<void> {
-    for (let round = 1; round <= last; round += 1) await until(() => (rounds(adapter).length >= round ? true : undefined), `the start of round ${String(round)}`);
-  }
+  /** Waits for the start of the round `last`, by the steps of the chain at the client. */
+  const started = (c: Awaited<ReturnType<typeof client>>, adapter: FakeAdapter, last: number): Promise<true> => c.until(() => (rounds(adapter).length >= last ? true : undefined));
   /** The entries the daemon's ledger holds of the work item's rounds. */
   async function entriesOf(c: Awaited<ReturnType<typeof client>>, workItemId: number): Promise<LedgerEntry[]> {
     const answer = await c.asked({ type: "readLedger", requestId: 900, workItemId });
@@ -83,7 +86,7 @@ describe("a verifying round and an inspection that go on from the stage before t
 
   it("starts rounds 2 and 3 on round 1's conversation, each with what the conversation's starts before it used and with the line that says so, starts round 1 and the inspection on new ones, and names in each round's entry the conversation, the usage and how the session stood (S1, S2, S3)", async () => {
     const adapter = reviewed(loginKeeping("round-1", "round-2"), { proofer: ({ round, heading, target }) => roundRecord(heading, target, round < 3 ? [1] : [], round === 1 ? [] : [`round-${String(round - 1)}#1`]) });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: wholeWork, roleAdapter: adapter });
     const { id } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
     await c.chain(id, "rested");
@@ -97,7 +100,7 @@ describe("a verifying round and an inspection that go on from the stage before t
 
   it("fails round 2 with the agent's own error where the agent lost the conversation, names the conversation in its entry with no session, and starts round 2 on a new one at the next start (S5)", async () => {
     const adapter = reviewed(loginKeeping("round-1"), {}, { lost: (conversation) => `No conversation found with session ID: ${conversation}` });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const { id } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
     expect((await c.chain(id, "stopped")).says).toBe("Review round 2 failed: No conversation found with session ID: round-1.");
@@ -121,7 +124,7 @@ describe("a verifying round and an inspection that go on from the stage before t
         return { of: "conversation", usage: whole };
       },
     });
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const { id } = workItems[0]!;
     const none = noBudgets();
     expect(await c.asked({ type: "setBudgets", requestId: 1, budgets: { ...none, stages: { ...none.stages, round: { tokens: 3000, usd: null } } } })).toMatchObject({ type: "done" });
@@ -138,7 +141,7 @@ describe("a verifying round and an inspection that go on from the stage before t
   it("starts round 2 on a new conversation where the account's folder keeps round 1's no more, and through an adapter that names no rules before a start (S12)", async () => {
     const { rulesOf: _, ...unnamed } = reviewed(loginKeeping("round-1"));
     for (const adapter of [reviewed(loginKeeping("another")), unnamed]) {
-      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
       const { id } = workItems[0]!;
       expect(await c.startChain(id)).toBe("done");
       await c.chain(id, "rested");
@@ -172,10 +175,10 @@ describe("a verifying round and an inspection that go on from the stage before t
         },
       },
     );
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const { id } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
-    await started(adapter, 6);
+    await started(c, adapter, 6);
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ resume }) => resume?.conversation)).toEqual([undefined, undefined, undefined, undefined, undefined, "round-5"]);
     expect(rounds(adapter).map(({ prompt }) => prompt.includes("- This session ran round"))).toEqual([false, false, false, false, false, true]);
@@ -198,7 +201,7 @@ describe("a verifying round and an inspection that go on from the stage before t
       },
     });
     const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
-    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, machine });
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter, machine });
     const { id, worktree } = workItems[0]!;
     // An agent of no work item holds the one place from the fix pass on, so round 2 waits for the machine.
     take = async () => {
@@ -237,7 +240,7 @@ describe("a verifying round and an inspection that go on from the stage before t
         },
       },
     );
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, now: () => now });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter, now: () => now });
     const { id } = workItems[0]!;
     let requestId = 1;
     const set = async (message: object): Promise<void> => expect(await c.asked({ ...message, requestId: requestId++ } as Parameters<typeof c.asked>[0])).toMatchObject({ type: "done" });
@@ -251,7 +254,7 @@ describe("a verifying round and an inspection that go on from the stage before t
       if (next === 5) now += HOUR;
     };
     expect(await c.startChain(id)).toBe("done");
-    await started(adapter, 5);
+    await started(c, adapter, 5);
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ model, accountDir, resume }) => [model, accountDir, resume?.conversation])).toEqual([
       ["sonnet", work, undefined],
@@ -266,7 +269,7 @@ describe("a verifying round and an inspection that go on from the stage before t
 
   it("starts a round whose stage runs a definition of the repository's own on a new conversation, since the rule the line cites stands in the bundle's (S17)", async () => {
     const adapter = reviewed(loginKeeping("round-1"));
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter, bundleDir: BUNDLE });
     const { id, worktree } = workItems[0]!;
     const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
     write(worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, agent: "./agents/reviewer.md" } } }));
@@ -289,7 +292,7 @@ describe("a verifying round and an inspection that go on from the stage before t
         usage: (_prompt, role) => (role?.role === "inspector" ? USED : null),
       },
     );
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: adapter });
     const { id, worktree } = workItems[0]!;
     const inspections = () => adapter.starts.filter(({ role }) => role?.role === "inspector");
     /** Commits a changelog, which lapses an inspection and owes no round and no gate, and starts the chain again. */
@@ -310,7 +313,7 @@ describe("a verifying round and an inspection that go on from the stage before t
 
     written(login, "inspection-1", NOW + LAST_WRITE_MS + 1);
     await repair("# Changelog, again");
-    await c.until(() => (inspections().length === 3 && c.workItem(id)?.chain?.state === "rested" ? true : undefined));
+    await chainEnds(c, id, "rested", () => inspections().length === 3);
     expect(inspections()[2]!.resume).toBeUndefined();
     expect(inspections()[2]!.prompt).not.toContain(RESUMED_INSPECTION_LINE);
     const answer = await c.asked({ type: "readLedger", requestId: 900, workItemId: id });
@@ -322,7 +325,7 @@ describe("a verifying round and an inspection that go on from the stage before t
   it("goes on with round 1's conversation in a daemon that started after round 1 ran, from the ledger and the records, and waits first for the adapter's look for its agent, which names the default login's folder (S15)", async () => {
     const login = loginKeeping("round-1");
     const cut = reviewed(login);
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: { ...cut, start: (given, listener) => (given.role?.role === "crafter" ? Promise.reject(new Error("the fix pass was cut")) : cut.start(given, listener)) } });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: { ...cut, start: (given, listener) => (given.role?.role === "crafter" ? Promise.reject(new Error("the fix pass was cut")) : cut.start(given, listener)) } });
     const { id } = stood.workItems[0]!;
     expect(await stood.c.startChain(id)).toBe("done");
     await stood.c.chain(id, "stopped");

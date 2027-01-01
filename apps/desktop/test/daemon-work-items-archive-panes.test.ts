@@ -361,7 +361,7 @@ describe("what a person sets on a work item", () => {
     expect([inbox.archived.map((w) => w.id), existsSync(join(workItem.worktree, "README.md")), git(made.repo, "branch", "--list", branchOf(workItem)).trim()]).toEqual([[workItem.id], true, `+ ${workItem.branch}`]);
   });
 
-  it("lets a pane run on while a delete waits for the person's commit under way, and after that commit refuses the delete (#2198, round 3 finding 1)", async () => {
+  it("lets a pane run on while a delete waits for the person's commit under way, and after that commit refuses the delete (#2198, round 5 finding 1)", async () => {
     const made = repository();
     const { daemon: d, c, url, workItem, session } = await withWorkItem(made);
     writeFileSync(join(workItem.worktree, "by-hand.txt"), "By hand\n");

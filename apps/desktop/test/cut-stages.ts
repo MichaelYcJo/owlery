@@ -12,11 +12,13 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { expect } from "vitest";
 import { readRefusals } from "../src/daemon/chain/answers";
-import { routingText } from "../src/daemon/chain/routing";
+import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
+import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { REVIEW_ALONE, type Roles, clean, closesBlock, commitFix, fixes, leavesBlock, leavesInRoundOne, noted, roles } from "./chain-roles";
 import { GATE_GIVEN, type Stage, client, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
@@ -79,6 +81,12 @@ export const CUTS: Record<"round" | "fix-pass" | "comments" | "failure", Cut> = 
 /** The one step each of those answers leaves, once `state` stands on it. */
 export const STEP = (state: "left" | "taken" = "left"): [string, string][] => [["Publish the page.", state]];
 
+/** What the record of decisions holds of a `.env` file that git ignores and that the fix pass of round 1 made: the mark of the pass, and the line of the broad gate's run after it, whose words a check's record says too (H5 of #2028). */
+export const ENV_MADE = [
+  "The fix pass of round 1 ended with `.env` made since Owlery read the worktree before it; git ignores it, so no commit carries it.",
+  `${RAN_IN_WORKTREE} While a stage whose session may write ran, files git ignores changed: in no folder that git ignores whole, \`.env\` new. Owlery compared each file's times, size and number, not its text, so this does not say who wrote a file or whether its text differs.`,
+] as const;
+
 export const readsHead = (worktree: string, path: string, commit = "HEAD"): string => git(worktree, "show", `${commit}:${path}`);
 export const recorded = (worktree: string) => readDecisionRecord(readsHead(worktree, DECISIONS));
 export const steps = (worktree: string) => recorded(worktree).steps.map(({ does, state }) => [does, state]);
@@ -95,10 +103,17 @@ export const readsKept = (runDir: string): Kept => JSON.parse(readFileSync(keptA
 type Client = Awaited<ReturnType<typeof client>>;
 /** The chain once it runs no more. */
 export const ended = (c: Client) =>
-  c.until(() => {
-    const chain = c.workItem(1)?.chain;
-    return chain != null && chain.state !== "running" ? chain : undefined;
-  });
+  chainEnds(c, 1);
+
+/**
+ * The chain of a work item the store held as running, once the daemon that
+ * loaded it has started it again and it runs no more, or refused that start.
+ * The daemon's first lists give such a chain as stopped, with the sentence
+ * "The daemon ended while …", and the start comes after them in the queue of
+ * changes, so a case that waits for `stopped` alone can act before it (#2206).
+ */
+export const ownStartEnded = (c: Client, id: number) =>
+  chainEnds(c, id, undefined, (chain) => !chain.says.startsWith("The daemon ended while "));
 
 /** Changes the text of the worktree's record of decisions, as a person's word leaves it. */
 export const rewrites = (change: (text: string) => string) => (worktree: string): void => writeFileSync(join(worktree, DECISIONS), change(readFileSync(join(worktree, DECISIONS), "utf8")));
@@ -116,12 +131,12 @@ export function standsOf(worktree: string, runDir: string, cut: Pick<Cut, "subje
 /** `standsOf` of a stage's one commit, which holds the paths given with the record of decisions and of refused calls, and the one step the stage left. */
 export const committedOnce = (cut: Cut, paths: readonly string[]): ReturnType<typeof standsOf> => ({ commits: [[[...paths, DECISIONS, `${DIRECTORY}/trail/refusals.md`].sort(), [TRAILER, ...(cut.built === undefined ? [] : [`AICD-Built-By: ${cut.built}`])]]], steps: STEP(), refused: 1, kept: false, loose: [] });
 
-/** The runs of one file's cases up to a stage's commit, on worlds built once for the file, whose body calls it: the one with nothing recorded, and one for each other stage of the world given. */
-export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settled"]) {
+/** The runs of one file's cases up to a stage's commit, on worlds built once for the file, whose body calls it: the one with nothing recorded, and one for each other stage of the world given. `routes` gives the route a world's work item takes, by the world's stage, so its chains end where the file's facts do (`chain-run.ts#BuildOptions`); a stage it names none for takes the route the chain's start writes. */
+export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settled"], routes: Partial<Record<Stage, RouteAnswer>> = {}) {
   /** The work item `Cleared work` as `standing` builds it, built once for the file. */
-  const builtWork = world(() => stageWorld("built"));
+  const builtWork = world(() => stageWorld("built", undefined, { route: routes.built }));
   /** That work item at each other stage, whose broad gate runs the command a case gives, and passes where it gives none. */
-  const worlds = new Map(others.map((stage) => [stage, world(() => stageWorld(stage, ["Cleared work"], { gate: GATE_GIVEN }))]));
+  const worlds = new Map(others.map((stage) => [stage, world(() => stageWorld(stage, ["Cleared work"], { gate: GATE_GIVEN, route: routes[stage] }))]));
 
   /** A copy of the stage's world with its daemon, whose chain then runs up to the stage's commit: `before` changes the world first. */
   async function upTo(cut: Cut, more: { before?: (worktree: string) => void; refusing?: true; options?: Partial<Parameters<typeof standing>[2]> } = {}) {
@@ -130,7 +145,7 @@ export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settl
     const adapter = () => noted(roles(cut.given, { session: () => ({ id: `fake-${String((sessions += 1))}`, model: "fake" }), ...(more.refusing ? { asks: (_prompt, role) => (role?.role === (cut.role ?? "crafter") ? [OUTSIDE] : []) } : {}) }));
     const stood = await standing(cleanups, ["Cleared work"], { world: worlds.get(cut.world ?? "built") ?? builtWork, ...(cut.is === "failure" ? { gateCommand: GATE } : {}), roleAdapter: adapter().adapter, request: cut.request, ...more.options });
     const a = stood.workItems[0]!;
-    if (cut.is === "comments") {
+    if (cut.is === "comments" && routes.built !== REVIEW_ALONE) {
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
       commitAll(a.worktree, "chore: declare the work item's routing");
     }
