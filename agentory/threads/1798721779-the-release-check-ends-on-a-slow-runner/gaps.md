@@ -34,9 +34,25 @@ state: closed
 closure: recorded in `trail/rounds/round-6.md`: each case that lost an assertion failed under a break of its own fact
 ```
 
+```aicd
+unverified: 5
+item: The broad gate over phase 3's tree with the base merged in: the whole suite, the repository-wide lint and the typecheck
+answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
+state: open
+```
+
+```aicd
+unverified: 6
+item: That the cases which now start from a shared world still fail on their own facts, read and not broken: the eleven cases of chain-pull-request-merge that start from clearedWithNoGh, openedToMerge or openedByThePane, and the eleven of daemon-prerequisites that start from handedWork. None lost an assertion but the start that the world's build now makes. A break has to leave the world's own build passing, so it stands in what the daemon does after its start: the watch's merge and its holds, and the turn of the prerequisites' hold
+answerer: before the preflight: the proofer of the phase's round, with -t over the cases one break should fail
+state: open
+```
+
 ## Not done
 
 - `small-change.ts` reads `agentory/config.json` of a whole commit by a git of its own at each call, and `commit-reads.ts#blobIdAt` asks for an object's id by one. Both could be answered from the list that is kept. Scope item 1 names the four readers of a commit's files, so neither was changed.
 - What two whole commit ids say of each other, such as whether one holds the other, still starts a git at each read, as `frame/design.md` *What the daemon could do beyond the issue* leaves it.
 - A commit that a person replaces with `git replace` after the daemon first read its records is answered as it was read first, for as long as the answer stays in memory: until the daemon starts again, or until answers asked for later push it out of the 8 MB. At the base the next read gave the replacement. Seeing the replacement would take a git at each read, which is the cost this phase takes away.
 - `chain-stage-questions` and `chain-handover` have no reading of before and after under one load, and the other five files have one each (phase 2). The machine's line was too long for more, and phase 4 reads the saving on GitHub's runner.
+- `chain-pull-request`, `chain-session-away`, `chain-usage-hold`, `test-runner-merge` and `chain-act-refused` stay as they were (phase 3). `trail/phases/phase-3.md` says for each what a change would save and why it was left.
+- Ten of the fourteen files that phase 3 changed have one pair of readings, before and after in one run, and no second pair. A second pair of each would take about ten minutes on the Mac, and phase 4 reads the saving on GitHub's runner.
