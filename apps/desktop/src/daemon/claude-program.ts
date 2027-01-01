@@ -123,6 +123,16 @@ function isFile(path: string): boolean {
   }
 }
 
+/** Where the path in an argument begins: after the `=` of an option that holds its value, and at the start of any other. */
+const pathIn = (arg: string): number => (arg.startsWith("-") ? arg.indexOf("=") + 1 : 0);
+
+/** An argument a shim gave, with the file of the main checkout where it names one from the folder of the look, since it would name one of the worktree there. */
+function ofMain(arg: string, main: string): string {
+  const at = pathIn(arg);
+  const file = resolve(main, arg.slice(at));
+  return isFile(file) ? arg.slice(0, at) + file : arg;
+}
+
 /** The program that took the launch's arguments among the processes of a look: the one that holds them and none of whose children does. Null where none or more than one is so. `main` is the folder the look started in, and `given` its environment. */
 export function programIn(tree: ReadonlyMap<number, number>, processes: ReadonlyMap<number, Process>, launch: readonly string[], main: string, given: Readonly<Record<string, string>>): Program | null {
   const held = [...processes].filter(([, { args }]) => launchAt(args, launch) >= 0);
@@ -135,9 +145,8 @@ export function programIn(tree: ReadonlyMap<number, number>, processes: Readonly
   return {
     file: resolve(main, file),
     argv0: args[0]!,
-    // An argument that names a file from the folder of the look would name one of the worktree there.
-    before: args.slice(1, at).map((arg) => (isFile(resolve(main, arg)) ? resolve(main, arg) : arg)),
-    after: args.slice(at + launch.length),
+    before: args.slice(1, at).map((arg) => ofMain(arg, main)),
+    after: args.slice(at + launch.length).map((arg) => ofMain(arg, main)),
     env: Object.fromEntries(Object.entries(env).filter(([name]) => !(name in given) && !OF_A_SHELL.includes(name))),
     path: folders(env.PATH).filter((folder) => !before.includes(folder)).map((folder) => resolve(main, folder)),
   };
@@ -207,7 +216,7 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
     if (program === null) throw new NotRead("macOS shows no one program of it that took Owlery's arguments");
     // Its arguments and its answer are what a shim can hold too; its signature is not.
     if (!(await isClaudeCode(program.file, signature))) throw new NotRead(`macOS did not name ${program.file}, the program that took Owlery's arguments, as Claude Code's own`);
-    for (const path of [program.file, ...program.before]) if (path.startsWith("/") && (await fileOutside(path)) !== path) throw new NotRead(`it starts ${path}, which stands in a linked git worktree`);
+    for (const path of [program.file, ...[...program.before, ...program.after].map((arg) => arg.slice(pathIn(arg)))]) if (path.startsWith("/") && (await fileOutside(path)) !== path) throw new NotRead(`it ${path === program.file ? "starts" : "names"} ${path}, which stands in a linked git worktree`);
     return program;
   } finally {
     clearTimeout(limit);

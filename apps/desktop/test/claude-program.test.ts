@@ -136,12 +136,15 @@ describe("the claude of a session in a linked worktree", () => {
   it("is the main checkout's file where a shim names it from the folder it starts in", async () => {
     const { base, repo, worktree, log } = picked();
     for (const [folder, name] of [[repo, "one"], [worktree, "two"]] as const) claudeProgram(join(folder, "tools", "claude.js"), log, name);
-    await session(base, worktree, script(base, "claude", `exec node tools/claude.js "$@"`), PATH);
+    await session(base, worktree, script(base, "claude", `exec node tools/claude.js --settings=.picked --named=nothing "$@" --last .picked`), PATH);
     expect(startsIn(log).map(({ cwd, turn, args }) => [cwd, turn, args[0]])).toEqual([
       [repo, false, "one"],
       [worktree, false, "one"],
       [worktree, true, "one"],
     ]);
+    // So is each file an argument of the shim names, in an option's value too, and what names none stays as it is.
+    const { args } = startsIn(log).at(-1)!;
+    expect([args.slice(1, 3), args.slice(-2)]).toEqual([[`--settings=${join(repo, ".picked")}`, "--named=nothing"], ["--last", join(repo, ".picked")]]);
   });
 
   it("starts with no look where the session stands in no linked worktree", async () => {
@@ -232,6 +235,8 @@ describe("the claude of a session in a linked worktree", () => {
     const { base, worktree, log } = picked();
     const inside = claudeProgram(join(worktree, "claude"), log, "inside");
     await expect(programFor(script(base, "claude", `exec '${inside}' "$@"`), base, lookAt(base), { signature })).rejects.toThrow(`it starts ${inside}, which stands in a linked git worktree`);
+    const one = claudeProgram(join(base, "one"), log, "one");
+    await expect(programFor(script(base, "given", `exec '${one}' "$@" --settings='${inside}'`), base, lookAt(base), { signature })).rejects.toThrow(`it names ${inside}, which stands in a linked git worktree`);
   });
 });
 
