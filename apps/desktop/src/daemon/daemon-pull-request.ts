@@ -1,9 +1,8 @@
 // The pull request, one subject of the daemon: the watch
 // that reads it again from GitHub, and the merge Owlery makes where the
 // person delegated it, with the environment and the person's `gh` these run
-// with. The chain's stage that opens
-// a work item's pull request or carries its head to the one open stands in
-// `daemon-pull-request-stage.ts`, which this subject makes and holds. The watch's decisions from what it read, which work items it reads,
+// with. The chain's stage that opens a work item's pull request or carries
+// its head to the one open stands in `daemon-pull-request-stage.ts`, which this subject makes and holds. The watch's decisions from what it read, which work items it reads,
 // whether it rewrites a body, the sentence it stores where that rewrite did
 // not go, and what a merge does around
 // `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`, and
