@@ -68,9 +68,10 @@ export class PullRequestStage {
    * (`pull-request-send.ts#workItemsOwn`), so it neither edits nor stores a
    * stranger's fork pull request of the branch's name (#1510). Where it
    * keeps one, the stage replaces that body's inspection
-   * section, its section of the screenshots' links and its back's section,
+   * section, its section of the screenshots' links, its back's section and
+   * its path's section (`github.ts#withSections`),
    * putting the back's after the inspection section where the body holds
-   * none and the links after the back's, taking the links out where the
+   * none, the links after the back's and the path below them, taking the links out where the
    * work item's `screenshots/` holds no file, and sends the body with `gh pr
    * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
    * the title `github.ts#pullRequestTitle` makes of the work item's, its base
@@ -141,7 +142,7 @@ export class PullRequestStage {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.uses.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.uses.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.uses.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), runner, this.uses.unreadOf(item.id)) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.uses.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.uses.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), runner, this.uses.unreadOf(item.id), item) });
       const { read, ofRuns } = await this.uses.runs.reader(cli, item.id).among(viewed);
       if (this.uses.isClosed()) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
