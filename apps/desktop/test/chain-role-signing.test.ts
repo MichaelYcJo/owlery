@@ -15,7 +15,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { UNSIGNED_DECIDED, UNSIGNED_GROUNDS, UNSIGNED_HEAVY } from "../src/daemon/role-signing";
-import { type CrafterWork, builds, closesBlock, fixes, framedForBuild, givenFix, linedRecord, planOf, roundRecord } from "./chain-roles";
+import { type CrafterWork, REVIEW_ALONE, builds, closesBlock, fixes, framedForBuild, givenFix, linedRecord, planOf, roundRecord } from "./chain-roles";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, recorded, under } from "./cut-stages";
 import { ready } from "./planted-repositories";
@@ -30,7 +30,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const { upTo } = cutStages(cleanups, []);
+const { upTo } = cutStages(cleanups, [], { built: REVIEW_ALONE });
 const { subject: PASS } = CUTS["fix-pass"];
 /** The subject of the commit that records what a failed stage changed. */
 const FAILED = "chore: record what a failed stage changed on the machine";
