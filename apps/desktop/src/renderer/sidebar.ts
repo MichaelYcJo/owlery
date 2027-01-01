@@ -1,5 +1,5 @@
 // The sidebar, which stands at the left of every screen: the search field,
-// the four screens it opens, the repositories the daemon keeps with their
+// the screens it opens, the repositories the daemon keeps with their
 // work items, the button that says how many repositories are hidden, and
 // the status line at its foot.
 import type { WorkItem } from "../shared/protocol-work-item";
@@ -15,11 +15,15 @@ import { checkButton, earlierButton } from "./view/records";
 import { bellSays, summaryCount } from "./view/summary";
 import { ageOf } from "./view/words";
 
-/** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens four of them, and marks none while a work item's view or a repository's archived work items are in front. */
-export type Front = "summary" | "inbox" | "questions" | "history" | "archived" | "view" | null;
+/** The screen in front, or null before the daemon's `ready`. The sidebar's navigation opens those of `NAV_SCREENS`, and marks none while a work item's view or a repository's archived work items are in front. */
+export type Front = NavScreen | "archived" | "view" | null;
+
+/** The screens the sidebar's navigation opens, from its top. */
+const NAV_SCREENS = ["inbox", "questions", "board", "summary", "history"] as const;
+export type NavScreen = (typeof NAV_SCREENS)[number];
 
 export interface SidebarActions {
-  openScreen(screen: "summary" | "inbox" | "questions" | "history"): void;
+  openScreen(screen: NavScreen): void;
   openView(workItemId: number): void;
   /** Opens the "New work item" form, with `folder` as its repository where one is given. It does not open before the daemon's `ready`. */
   openForm(folder?: string): void;
@@ -45,7 +49,7 @@ export interface SidebarActions {
 const searchField = byId<HTMLInputElement>("search-field");
 const searchCount = byId("search-count");
 const searchKey = byId("search-key");
-const navOf = { inbox: byId("nav-inbox"), questions: byId("nav-questions"), summary: byId("nav-summary"), history: byId("nav-history") };
+const navOf = { inbox: byId("nav-inbox"), questions: byId("nav-questions"), board: byId("nav-board"), summary: byId("nav-summary"), history: byId("nav-history") };
 const inboxCount = byId("nav-inbox-count");
 const questionsWaiting = byId("nav-questions-count");
 const summaryNew = byId("nav-summary-count");
@@ -66,7 +70,7 @@ let actions: SidebarActions;
 export function initSidebar(given: SidebarActions, mac: boolean): void {
   actions = given;
   searchKey.textContent = mac ? "⌘K" : "Ctrl K";
-  for (const screen of ["inbox", "questions", "summary", "history"] as const) navOf[screen].addEventListener("click", () => actions.openScreen(screen));
+  for (const screen of NAV_SCREENS) navOf[screen].addEventListener("click", () => actions.openScreen(screen));
   searchField.addEventListener("input", () => actions.search(searchField.value));
   searchField.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -208,7 +212,7 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
  */
 export function showSidebar(inFront: Front = front): void {
   front = inFront;
-  for (const screen of ["inbox", "questions", "summary", "history"] as const) {
+  for (const screen of NAV_SCREENS) {
     if (screen === front) navOf[screen].setAttribute("aria-current", "page");
     else navOf[screen].removeAttribute("aria-current");
   }

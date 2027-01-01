@@ -17,7 +17,8 @@ import { RECORD_FILE, workItemDirectory } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { READ_SAYS } from "../src/renderer/view/decisions";
 import { SHOWN_MS } from "../src/renderer/view/sight";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
+import { LATE, lateAnswers } from "./late-answers";
 import { expectInPlace, holdRows, letRowsIn, readingNow } from "./reading-place";
 import { pressRefresh } from "./refresh-press";
 import { git } from "./repositories";
@@ -110,6 +111,17 @@ const stands = (app: BuiltApp): Promise<"above" | "below" | "cut" | "in"> =>
     const item = document.querySelector("#view-detail [data-heavy]");
     const [top, bottom] = [item.querySelector(".what").getBoundingClientRect().top, item.querySelector(".heavy").getBoundingClientRect().bottom];
     return bottom <= box.top ? "above" : top >= box.bottom ? "below" : top < box.top || bottom > Math.min(box.bottom, innerHeight) ? "cut" : "in";
+  })()`);
+
+const scrollTop = (app: BuiltApp): Promise<number> => app.evaluate(`document.getElementById("view-scroll").scrollTop`);
+/** Hands the page the kept answer to its last ask for a path and presses "Inbox", in one task, so the page tells of no scroll between the two, and gives where the column stood as the view was left. */
+const pathInAndLeft = (app: BuiltApp): Promise<number> =>
+  app.evaluate(`(() => {
+    const asked = window.__late.sent.findLast(({ type }) => type === "readPath").requestId;
+    window.__late.hand(window.__late.kept.find((text) => JSON.parse(text).requestId === asked));
+    const { scrollTop } = document.getElementById("view-scroll");
+    document.getElementById("nav-inbox").click();
+    return scrollTop;
   })()`);
 
 /** Scrolls the column to where the first heavy decision drawn does not stand whole in sight. */
@@ -427,5 +439,66 @@ describe("a heavy decision the person is shown in the built app", () => {
     await open(app, 1);
     await expectInPlace(app, read, "once the person came back to the view");
     expect([await stands(app), await keyboard()]).toEqual(["above", false]);
+  }, 180_000);
+
+  it("stands in sight still as the person comes back to a view whose path came in the moment they left it", async () => {
+    const { app } = await scene(["The drafts go to a file."]);
+    const { keep, answerKept } = lateAnswers(() => app);
+    await app.evaluate(LATE);
+    await focus(app, false);
+    await keep("path");
+    await open(app, 1);
+    await answerKept("readPath");
+    expect(await stands(app)).toBe("in");
+    const before = await scrollTop(app);
+    expect(await pathInAndLeft(app), "the column, scrolled as the path came").toBeGreaterThan(before);
+    await open(app, 1);
+    expect(await app.evaluate(`document.querySelectorAll("#view-detail .path-node").length > 0`), "the path it came with").toBe(true);
+    expect(await stands(app)).toBe("in");
+  }, 180_000);
+
+  it("lets the person come back to what they read, which the column moved for as the path came in above it the moment they left", async () => {
+    const { app } = await scene(Array.from({ length: 12 }, (_, at) => `Decision ${String(at)}.`));
+    const { keep, answerKept } = lateAnswers(() => app);
+    await app.evaluate(LATE);
+    await height(app, 420);
+    await focus(app, false);
+    await keep("path");
+    await open(app, 1);
+    await answerKept("readPath");
+    await outOfSight(app);
+    await app.evaluate(`[...document.querySelectorAll("#view-detail .decision button[data-keyboard]")].at(-1).focus()`);
+    await app.evaluate(FRAMES_PAST);
+    const before = await scrollTop(app);
+    const left = await pathInAndLeft(app);
+    expect(left, "the column, moved as the path came").toBeGreaterThan(before);
+    await open(app, 1);
+    expect(await scrollTop(app)).toBe(left);
+  }, 180_000);
+
+  it("stands in sight still as the person comes back to a view that grew above it while they were away, and stays out of sight where they scrolled it out", async () => {
+    const { app } = await scene(Array.from({ length: 12 }, (_, at) => `Decision ${String(at)}.`));
+    await height(app, 420);
+    await focus(app, false);
+    const column = (is: string) => app.evaluate<number>(`document.getElementById("view-scroll").${is}`);
+    /** Leaves the view, has what stands over the decision take the height given, and comes back. */
+    const growsAway = async (px: number): Promise<void> => {
+      await inbox(app);
+      await app.evaluate(`document.getElementById("view-facts-title").style.paddingBottom = "${String(px)}px"`);
+      await open(app, 1);
+    };
+    await open(app, 1);
+    await app.until(`document.querySelector("#view-detail .path-node") !== null`, "the path in the view");
+    expect(await stands(app)).toBe("in");
+    const held = await column("scrollHeight");
+    await growsAway(200);
+    expect(await column("scrollHeight"), "the column, grown").toBeGreaterThan(held);
+    expect(await stands(app), "where it stood in sight").toBe("in");
+
+    await outOfSight(app);
+    await app.evaluate(FRAMES_PAST);
+    const left = await column("scrollTop");
+    await growsAway(300);
+    expect([await column("scrollTop"), await stands(app)], "where the person scrolled it out").toEqual([left, "above"]);
   }, 180_000);
 });

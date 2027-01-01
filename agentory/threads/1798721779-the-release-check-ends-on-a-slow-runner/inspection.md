@@ -2,40 +2,57 @@
 
 ## Claims re-run
 
-`<scratch>` is the inspector's scratch folder outside the repository. Each command ran from `apps/desktop` of a clone, or from the clone's top for `agentic`.
+The rows are of phase 4, whose change is one record of measurements, both editions of one policy document and the work item's records. Each figure was worked out again at aa922a709, which the gate's record and the close of row 7 of `gaps.md` alone follow, from the sources and not from a script of a round: `<jobs>` is a script over `gh api "repos/MichaelYcJo/owlery/actions/runs/<run>/jobs?filter=all&per_page=100"`, `<sums>` one over the `test-times-unit-*` artifacts of the runs, and `<logs>` the jobs' logs by `gh api`. The phase claims no case seen red and no mutation.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| One chain with a clean round started 318 git processes and starts 208, and one with a fix pass and a second round 477 and 322, with the counts of `show`, `ls-tree` and `cat-file` beside them | `apps/desktop/measurements/daemon-git.md`, *The records of a commit, issue #2073*; `changelog.md` | a probe of the layer `daemon`, not committed: `standing`, `startChain`, `chainPasses`, the daemon's close, counted by `repositories.ts#traced`, with the module as it is and with a stand-in that runs each reader's own command | holds at 8113f327b, whose `src` is HEAD's: each count of the table came out the same |
-| S1's case was seen red before the change | `trail/phases/phase-1.md`, *S1 seen red* | `agentic red --timeout 0 --from b900a071a --tests "sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs --project daemon test/daemon-commit-files.test.ts'" apps/desktop/src/daemon/commit-files.ts apps/desktop/src/daemon/commit-reads.ts` | holds: red at the case's own line 52, where no list of the head's records was noted, and exit 0 at 8113f327b |
-| The whole-id check of `commit-files.ts` is held by a case | `trail/phases/phase-1.md`, *Mutations* | `agentic mutate` of `if (!WHOLE_ID.test(commit)) return null;` over `test/commit-files.test.ts --bail 1` | holds: red |
-| The modification time of a worktree's `.git` file is held by a case | the same | `agentic mutate` of `...(is.isFile() ? [is.mtimeNs] : [])` over the same file | holds: red at "fails as git does while nothing stands at its path" |
-| The bound on joining another reader's git is held by a case | the same | `agentic mutate` of `performance.now() - under.began < JOIN_MS` to `true` over the same file | holds: red at "wait for no git that another reader started a while before" |
-| A file's text and a commit's list stand under keys of their own | `trail/rounds/round-1.md`, finding 3 | `agentic mutate` of the `blob\0` in the key over the same file, at d10a5e6e4 | holds: red at "is given for the id of a file named as a commit" |
-| The end of a git that was ended is given and starts no second git | `trail/rounds/round-1.md`, finding 4 | `agentic mutate` of the check of `ended` over the same file, at d10a5e6e4 | holds: red at "is no answer where it hung to its limit" |
-| Each reader gives what git prints for the same path (S2) | `frame/design.md` S2 | a probe of the layer `process`, not committed: random trees with links, submodules, tabs, line breaks and odd names, each path read by the four readers and by the commands of the base | holds for 3,487 of 3,488 answers. The one that differs is the first row of *Notes*, which no caller meets |
-| The new case of the workflow fails while the typecheck stands in `unit` | `trail/rounds/round-3.md`, *Probes* | `node scripts/test-in-electron.mjs --project logic test/check-workflow.test.ts` at de8dd87b6, and again with 8113f327b's `check.yml` | holds: 14 passed, then the new case alone failed with "job app holds no step named typecheck" |
-| In the runs of 2026-12-31 `app` ended in 14 and 17 minutes, and three of the four shards ran out their limit | `docs/testing.md`, *`check` on GitHub*, the row `app`; `.github/workflows/check.yml`, the comment on the typecheck | `gh api "repos/MichaelYcJo/owlery/actions/runs/<run>/jobs?filter=all&per_page=100"` for runs 52954191084 and 52996508655 | holds: `app` took 16 min 50 s and 14 min 4 s, and the shards 1, 2 and 4 were each cancelled at 30 minutes in one of the two runs or in both |
+| Each shard's minutes, its cancelled attempts, the typecheck of 72 s and 26 s, and the move of the typecheck to `app` | `apps/desktop/measurements/suite-times.md`, *The runs of the check* | `<jobs>` over runs 52478716764, 52954191084, 52996508655, 53024113339 and 53175482826 | holds: every cell. In run 53175482826 `unit (3)` and `unit (4)` got no runner in the first attempt |
+| The files, sums and cores of each run: 848, 904 and 929 files, 12,281, 11,591 and 12,013 s, 3 cores but `unit (1)` of run 52954191084 | the same table | `<sums>` | holds |
+| `app` failed in both attempts of run 53175482826 in the same case | the same section; `trail/phases/phase-4.md` | `<logs>` of both `app` jobs | holds: one case of `heavy-decision-view`, the same one |
+| The 21 files took 2,694, 2,202 and 1,699 s, the 223 others 6,093, 5,589 and 5,977 s, the 604 of other names 3,493, 3,066 and 3,288 s, the added ones 734 and 1,048 s | `suite-times.md`, *What the files took*; `changelog.md` | `<sums>`, the 21 files taken from the commits of #2252 and #2264 | holds, with the ratios 0.77 and 1.07 of the last step, and 821 and 879 s for the two parts of the 21, as `gaps.md` has them |
+| Other work changed some of the 21 files in each step | the same section; `changelog.md` | `git log 55d84ef6..d5be11cad` and `git log d5be11cad..317cb60c3` over the 21 files | holds: #2242 and #2262 stand in the second step, and nine commits in the first |
+| The 13,355 s is the sum of a deal, with 54 files at their layers' means, which took 776 s later | the same section; `frame/design.md`, *What the sum has to fall to* | `<logs>` of `changes` in run 52954191084; `<sums>` | holds: 3337.8, 3338.1, 3341.4 and 3337.8 s, 1,074 s past the 12,281 s |
+| The files both runs hold sum to 11,066, 10,865 or 11,584 s by three readings of the speed, and all files to 12,129, 11,904 or 12,697 s | `suite-times.md`, *What the runners' speed does to the figure*; both editions of `docs/testing.md` | `<sums>`, the 474 files by their blobs in both trees | holds: a room of 1.15, 1.17 and 1.10, and 1,739, 1,514 and 2,307 s past 10,390 s |
+| The cancelled attempts of run 52954191084 ran at 1.06, 1.15, 1.16 and 1.34 of release 0.22.0's times | `suite-times.md`, *How slow a runner may be*; both editions of `docs/testing.md` | `<logs>` of the four attempts, the files they ended against the artifacts | holds: 1.061, 1.147, 1.156 and 1.344 |
+| A shard has 1.27, 1.08, 1.07 and 1.20 left, and 1.15 dealt evenly, at about 26 minutes | the same section | `<jobs>` and `<sums>`, 1,800 s less the job's rest over the step | holds. The deal gave 2,964 to 2,976 s, as the log of `changes` prints it |
+| In release 0.23.0's check three shards ran to the limit three times each, and the check passed about nine hours after its first start | `frame/plan.md`, *Judgments of the run* | `<jobs>` | holds: `unit (2)` of run 52954191084, and `unit (1)` and `unit (4)` of run 52996508655; 11:12 to 20:19 UTC |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| The matrix, the deal's `--count` and the fallback's `--shard` read 4 | `.github/workflows/check.yml` | holds at the base, and the diff leaves it so |
-| Both editions of `docs/testing.md` say when the count grows for the job's limit, and that a suite five macOS jobs no longer hold needs less work and not another shard | `docs/testing.md` and `docs/testing.ko.md`, *`check` on GitHub* | holds at the base. The diff adds no shard and lengthens no limit |
-| The release's pull request passes its `unit` jobs with that count | `frame/plan.md`, *Overlap with the release*, which cut phase 1 from the rest before the build's first commit; `changelog.md`, "Part of #2073" | not delivered by this part and not claimed by it: the release's own run answers it, and the issue stays open |
-| The files of the layers before the built app take less time in all, with the figures of a release's run before and after (the comment of 2026-12-31) | `apps/desktop/src/daemon/commit-files.ts`; `apps/desktop/measurements/daemon-git.md`; `frame/plan.md`, phases 2 to 4 | delivered in part: a chain starts about a third fewer git processes, and the typecheck leaves the first shard. The figures of a release's run are phase 4's, which the plan keeps for a later part, and the issue stays open |
-| A chain never gets a stale, a missing or another commit's record (the title's change does what it did before) | `apps/desktop/src/daemon/commit-files.ts` | holds: an answer is kept for a whole id alone, under the folder and its `.git`, and none of a git that failed or was ended. The one exception, `git replace` after a first read, is stated in the module's header and in `gaps.md` |
-| The policy's text | `docs/architecture.md:893` and `docs/architecture.ko.md:893` | holds: the paragraph speaks for the readers of `commit-reads.ts` and names the code that asks git itself |
-| The release note | `changelog.md` | holds against HEAD and the issue |
+| The figures of a release's run before and after | `apps/desktop/measurements/suite-times.md`, *The release's check, before and after issue #2073* | holds: releases 0.22.0 and 0.23.0 before, one run on a draft pull request into `main` after |
+| The files of the layers before the built app take less time in all | the same section | holds for the files the runs hold, 12,281 to 10,964 s as run, on runners of unlike speed. All the files take 268 s less than in release 0.22.0's run and 422 s more than in release 0.23.0's, and the section, the changelog and both editions say what the figure is worth |
+| A shard on a slow runner ends within the 30 minutes | `docs/testing.md`, *`check` on GitHub*; `frame/questions.md`, Q1 | not delivered, and not claimed: the documents and the changelog say that a shard can still be cancelled, Q1 reads **Short**, the part is `Part of #2073`, and the issue stays open |
+| The matrix, the deal's `--count` and the fallback's `--shard` read 4, and no fifth shard and no longer limit answers the time | `.github/workflows/check.yml`; `docs/testing.md`; `frame/plan.md`, *Judgments of the run* | holds: the diff leaves the first as it is, and the judgment keeps the rule |
+| Both editions of `docs/testing.md` say when the count grows, and that a suite five macOS jobs no longer hold needs less work | both editions, *`check` on GitHub* | holds at the base. The sentences the diff adds say the same in both editions, figure by figure |
+| The release note | `changelog.md` | holds against HEAD, the sources and the issue |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `frame/design.md` S2, "each gives what it gives at the base" | `filesAt` asked for a folder and, beside it, for a path deeper inside that same folder gives the name of the folder between them, where git's command of the base gives that folder's files. The one caller that asks for a path beside a folder is `apps/desktop/src/daemon/chain/standing.ts#frameAt`, whose two do not nest |
+| `trail/phases/phase-4.md`, *What this phase found*: S8 asks 10,390 s at most of the files two trees share, and `frame/design.md` states that the files hold 13,355 s | `frame/design.md` has asked it of all the files the four shards hold, and has given 12,281 s, since 43e27addf. Neither sum is under 10,390 s, so the answer **Short** stands either way |
 
 ```aicd
 target: 97ce4871eb0644df8044c8ee38142eb61d746fa0 against b900a071a4f358978d6c0f5caba7fbaec6aa044a
+Verdict: cleared
+```
+
+```aicd
+target: 878eed38ebd20550a8f8e4f7b204f682b4ca3e09 against 3be446e8ee7124181d544bbf73133ddf621df424
+confirms: round-6#1
+confirms: round-6#2
+Verdict: cleared
+```
+
+```aicd
+target: e90da066b92471214dfee542d6ee552dfb2df4a8 against 921685c462d47dcffbf81b57bafdca3f8a6b388a
+confirms: round-7#1
+Verdict: cleared
+```
+
+```aicd
+target: f83c8bb6fe3a419ee30a855c156ccc052cbe6ae8 against e95ec13dc8da0d4e972ee825cf560e2409b7bd75
 Verdict: cleared
 ```

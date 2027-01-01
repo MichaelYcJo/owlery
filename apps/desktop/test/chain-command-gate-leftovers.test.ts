@@ -328,9 +328,10 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const { on, send, raised } = await toSignalledGate(LEAVES_DEAF, out);
     const before = head(on.repo);
     let ended = false;
-    // It gives the turn at once and answers the run's end with nothing.
+    // It says that no route is stored and gives the turn at once, and answers the run's end with nothing.
     const silent = createServer((socket) => {
       socket.setEncoding("utf8").on("data", (text: string) => {
+        if (text.includes('"is":"route"')) socket.end(`${JSON.stringify({ is: "route", stands: null })}\n`);
         if (text.includes('"is":"ask"')) socket.write(`${JSON.stringify({ is: "turn", load: null })}\n`);
         if (text.includes('"is":"ended"')) ended = true;
       });

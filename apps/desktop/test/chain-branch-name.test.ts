@@ -24,7 +24,7 @@ import type { RouteAnswer } from "../src/daemon/chain/routing";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { onOwlChain } from "./chain-delegated";
-import { clean, judgesRoute, noted, roles } from "./chain-roles";
+import { REVIEW_ALONE, clean, judgesRoute, noted, roles } from "./chain-roles";
 import { client, heldGit, stageWorld, standing } from "./chain-run";
 import { chainEnds } from "./chain-stages";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -67,7 +67,8 @@ const subjects = (worktree: string): string[] => commitsAfterMain(worktree).map(
 const atHead = (worktree: string, path: string): string => git(worktree, "show", `HEAD:${path}`);
 
 const DECLARED = "chore: declare the work item's routing";
-const TO_THE_VERDICT = ["chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"];
+const ROUND_1 = "chore: record review round 1";
+const TO_THE_VERDICT = [ROUND_1, "chore: record the broad gate's run", "chore: record the inspector's verdict"];
 
 /** The prompt of a session of the work item that is none of its chain's. */
 const WORKS = "Work until the case ends you.";
@@ -104,7 +105,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
   });
 
   it("stops the chain with git's reason before any stage where the program that signs commits still refuses it, the lists go on saying that the name waits, and a later start commits it (#1959, C2)", async () => {
-    const { c, id, repo, worktree, started, gh } = await declared();
+    const { c, id, repo, worktree, started, gh } = await declared({}, REVIEW_ALONE);
     const gone = refusing(repo);
     await renamed(c, id);
     expect(await c.startChain(id)).toBe("done");
@@ -115,7 +116,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     c.messages.length = 0;
     expect(await c.startChain(id)).toBe("done");
     await c.chain(id, "rested");
-    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ROUND_1]);
   });
 
   it("stops the chain before any stage where the routing holds a change Owlery did not write beside the name, naming the file, with nothing of it committed (#2037 S18)", async () => {
@@ -209,7 +210,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
   });
 
   it("is committed without a word of the person's that waits beside it, which the next stage's commit carries (#1959, C3)", async () => {
-    const { c, id, repo, worktree } = await declared();
+    const { c, id, repo, worktree } = await declared({}, REVIEW_ALONE);
     write(worktree, RECORD, withReversal(withDecision("", { kind: "default", decided: "Start from main.", grounds: "The default base." }), 1, "Start from the release branch."));
     const gone = refusing(repo);
     expect(await c.asked({ type: "renameWorkItem", requestId: 70, id, title: "Second name", branch: true })).toEqual({ type: "done", requestId: 70 });
@@ -229,7 +230,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     onOwlChain(repo);
     const gone = refusing(repo);
     await renamed(c, id);
-    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "stop" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
     await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
     gone();
     expect(await c.startChain(id)).toBe("done");
@@ -240,7 +241,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
   });
 
   it("waits for a session that began to work once the chain's turn had opened, with no stage started, and is committed before the first one once that session has ended (#1959, C6)", async () => {
-    const { c, d, id, made, repo, worktree, started, end } = await declared();
+    const { c, d, id, made, repo, worktree, started, end } = await declared({}, REVIEW_ALONE);
     const gone = refusing(repo);
     await renamed(c, id);
     gone();
@@ -255,7 +256,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     end();
     await c.chain(id, "rested");
     expect(started[0]).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT]);
-    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ROUND_1]);
   });
 
   it("holds a change of the route for a session that began to work once the chain's turn had opened, with no stage started, and commits it before the first one once that session has ended (#2037)", async () => {
@@ -263,7 +264,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     const { c, d, id, made, repo, worktree, started, end } = await declared({ wordPassMs: 60_000 });
     onOwlChain(repo);
     const gone = refusing(repo);
-    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "pull-request" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
+    expect(await c.asked({ type: "changeRoute", requestId: 71, workItemId: id, route: { route: "inspection", destination: "stop" }, grounds: "One heading changes." })).toEqual({ type: "done", requestId: 71 });
     await c.until(() => (c.workItem(id)?.routeOwed?.waits === "retry" ? true : undefined));
     gone();
     // The chain is held where it reads the head's routing for the change, after the turn's check of the sessions.
@@ -282,7 +283,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
   });
 
   it("is committed by the chain of the next daemon where the first one ended during that commit, before any read of the lists there and with no failed try counted (#1959, C7)", async () => {
-    const { c, d, id, repo, worktree, started, start } = await declared({ commitCloseWaitMs: 50 });
+    const { c, d, id, repo, worktree, started, start } = await declared({ commitCloseWaitMs: 50 }, REVIEW_ALONE);
     const gone = refusing(repo);
     await renamed(c, id);
     gone();
@@ -298,7 +299,7 @@ describe("a branch's new name that no commit holds, once the work item's chain s
     const { store } = (await start()).d["parts"];
     // The wait reads the store and starts no git, since each git it starts holds the thread the chain runs on.
     await chainEnds({ workItem: (of) => store.workItem(of)?.item }, id, "rested", (chain) => chain.atEnd === true);
-    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ...TO_THE_VERDICT]);
+    expect(subjects(worktree)).toEqual(["feat: greet", DECLARED, RENAMED_ROUTING_SUBJECT, ROUND_1]);
   });
 
   it("is committed at a cleared head whose pull request stage a person starts again, which owes the inspection again, so the chain rests and opens no pull request (#1959, C8)", async () => {

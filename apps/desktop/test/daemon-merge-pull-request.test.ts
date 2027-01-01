@@ -14,7 +14,7 @@ import { DRAFT_SAYS, STAGE_STOPPED_SAYS, UNINSPECTED_SAYS, bodyStaleSays } from 
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
-import { COMMENTS_CALL, PULL_REQUEST_URL, callKind } from "./chain-run";
+import { COMMENTS_CALL, PULL_REQUEST_URL, callKind, ranTwice } from "./chain-run";
 import { DIRECTORY, NOW, commitAll, head, write } from "./chain-work-item";
 import { messageArgs } from "./merge-message-answer";
 import { pressing } from "./merge-pull-request-cases";
@@ -350,6 +350,26 @@ describe("the press of Merge", () => {
     p.gh.answer("merge", { err: "GraphQL: Pull Request is not mergeable (mergePullRequest)", exit: 1 });
     expect(await p.press(1)).toMatchObject({ type: "error", requestId: 1 });
     await p.c.until(() => (checks() === "pending" ? true : undefined));
+  });
+
+  it("stores how often GitHub ran a workflow again, asked once more after the merge, as for a check that ran again while the press waited, and what it read before where GitHub gives nothing after, beside the count of an earlier head (H6 of #724)", async () => {
+    const earlier = { head: "e".repeat(40), workflow: "check", count: 5 };
+    for (const after of [ranTwice, { err: "HTTP 502: Bad Gateway", exit: 1 }]) {
+      const p = await pressing(() => ({ attempts: [earlier] }));
+      const attempts = () => p.c.workItem(p.a.id)?.pullRequest?.attempts;
+      const thrice = { out: ranTwice.out!.replace('"run_attempt":2', '"run_attempt":3') };
+      p.gh.answer("runs", after === ranTwice ? { out: ranTwice.out!.replace('"run_attempt":2', '"run_attempt":1') } : thrice);
+      p.gh.answer("merge", { held: true });
+      const reads = p.gh.runReads().length;
+      const answer = p.press(1);
+      await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+      p.gh.answer("runs", after);
+      p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z" }));
+      p.gh.release("merge");
+      expect(await answer).toMatchObject({ type: "pullRequestMerged" });
+      await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+      expect([attempts(), p.gh.runReads().length - reads]).toEqual([[earlier, { head: p.at, workflow: "check", count: after === ranTwice ? 2 : 3 }], 2]);
+    }
   });
 
   it("keeps what a press read while a read of the watch asked gh, and the watch reads the pull request again no sooner than its wait after that read, which it does not store", async () => {

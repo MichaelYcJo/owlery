@@ -12,7 +12,7 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { expect } from "vitest";
 import { readRefusals } from "../src/daemon/chain/answers";
-import { routingText } from "../src/daemon/chain/routing";
+import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
 import { reviewedSays } from "../src/daemon/chain/says";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { RAN_IN_WORKTREE } from "../src/daemon/gate-where";
@@ -131,12 +131,12 @@ export function standsOf(worktree: string, runDir: string, cut: Pick<Cut, "subje
 /** `standsOf` of a stage's one commit, which holds the paths given with the record of decisions and of refused calls, and the one step the stage left. */
 export const committedOnce = (cut: Cut, paths: readonly string[]): ReturnType<typeof standsOf> => ({ commits: [[[...paths, DECISIONS, `${DIRECTORY}/trail/refusals.md`].sort(), [TRAILER, ...(cut.built === undefined ? [] : [`AICD-Built-By: ${cut.built}`])]]], steps: STEP(), refused: 1, kept: false, loose: [] });
 
-/** The runs of one file's cases up to a stage's commit, on worlds built once for the file, whose body calls it: the one with nothing recorded, and one for each other stage of the world given. */
-export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settled"]) {
+/** The runs of one file's cases up to a stage's commit, on worlds built once for the file, whose body calls it: the one with nothing recorded, and one for each other stage of the world given. `routes` gives the route a world's work item takes, by the world's stage, so its chains end where the file's facts do (`chain-run.ts#BuildOptions`); a stage it names none for takes the route the chain's start writes. */
+export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settled"], routes: Partial<Record<Stage, RouteAnswer>> = {}) {
   /** The work item `Cleared work` as `standing` builds it, built once for the file. */
-  const builtWork = world(() => stageWorld("built"));
+  const builtWork = world(() => stageWorld("built", undefined, { route: routes.built }));
   /** That work item at each other stage, whose broad gate runs the command a case gives, and passes where it gives none. */
-  const worlds = new Map(others.map((stage) => [stage, world(() => stageWorld(stage, ["Cleared work"], { gate: GATE_GIVEN }))]));
+  const worlds = new Map(others.map((stage) => [stage, world(() => stageWorld(stage, ["Cleared work"], { gate: GATE_GIVEN, route: routes[stage] }))]));
 
   /** A copy of the stage's world with its daemon, whose chain then runs up to the stage's commit: `before` changes the world first. */
   async function upTo(cut: Cut, more: { before?: (worktree: string) => void; refusing?: true; options?: Partial<Parameters<typeof standing>[2]> } = {}) {
@@ -145,7 +145,7 @@ export function cutStages(cleanups: Cleanups, others: readonly Stage[] = ["settl
     const adapter = () => noted(roles(cut.given, { session: () => ({ id: `fake-${String((sessions += 1))}`, model: "fake" }), ...(more.refusing ? { asks: (_prompt, role) => (role?.role === (cut.role ?? "crafter") ? [OUTSIDE] : []) } : {}) }));
     const stood = await standing(cleanups, ["Cleared work"], { world: worlds.get(cut.world ?? "built") ?? builtWork, ...(cut.is === "failure" ? { gateCommand: GATE } : {}), roleAdapter: adapter().adapter, request: cut.request, ...more.options });
     const a = stood.workItems[0]!;
-    if (cut.is === "comments") {
+    if (cut.is === "comments" && routes.built !== REVIEW_ALONE) {
       write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
       commitAll(a.worktree, "chore: declare the work item's routing");
     }

@@ -15,7 +15,7 @@ import { changedInView, dayOf, routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withAnswer, withBatchQuestion } from "../src/daemon/decision-record-text";
 import type { RouteChange, StoredRoute } from "../src/daemon/repositories";
 import { declaredBranch, routeRows, withBranch, withRouteJudgment } from "../src/daemon/routing-declaration";
-import { type ChangeReads, type ChangedHeld, type RoutedItem, type TurnReads, changeTaken, commitPlan, commitTurn, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute, takenBack } from "../src/daemon/route-change";
+import { type ChangeReads, type ChangedHeld, type RoutedItem, type RunsBeside, type TurnReads, changeTaken, commitPlan, commitTurn, heldSays, noRouteKeptSays, paneAnswerTaken, routeOwed, sameRoute, takenBack } from "../src/daemon/route-change";
 import type { WhatRuns } from "../src/daemon/word-tries";
 
 const NOW = Date.UTC(2026, 10, 30, 12);
@@ -137,6 +137,14 @@ describe("whether the person's change of the route in the work item's view is ta
     expect(changeTaken(toMerge, changeReads([], { text: merging }))).toMatchObject({ route: { destination: "merge" } });
     // Where the run opens the pull request, a `Merge` row the routing holds otherwise is a change, whatever the stored route grants.
     expect(changeTaken(toMerge, changeReads([], { item: { route: { ...WHOLE, destination: "merge" } } }))).toMatchObject({ route: { destination: "merge" } });
+  });
+
+  it("takes a choice the routing holds already while an earlier change waits for its commit, as where the person takes that change back, since the commit would write the change over it (issue #2200)", () => {
+    const waiting = { route: { ...WHOLE, ...INSPECTION }, routeChange: CHANGE };
+    expect(changeTaken(message({ route: "whole", destination: "pull-request" }, "No, the whole chain."), changeReads([], { item: waiting }))).toMatchObject({ route: { route: "whole", destination: "pull-request" }, said: "No, the whole chain." });
+    // With no directory the stored route is compared, which is the change that waits.
+    expect(changeTaken(message({ route: "whole", destination: "pull-request" }), changeReads([], { directories: [], item: waiting }))).toMatchObject({ route: { route: "whole" } });
+    expect(changeTaken(message(INSPECTION), changeReads([], { directories: [], item: waiting }))).toEqual({ refused: 'The work item\'s route is already "Inspection only" and "Open the pull request".' });
   });
 
   it("refuses where no directory stands a choice the stored route holds already, the direct route named by its label alone, and takes the same route with another destination", () => {
@@ -353,5 +361,34 @@ describe("what a change of the route waits for, as the lists carry it", () => {
     expect(routeOwed(owed, () => ({ ...IDLE, chain: true }))).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
     expect(routeOwed(refused, () => IDLE)).toEqual({ waits: "retry", why: "the hook says no" });
     expect(routeOwed(owed, () => IDLE)).toBeNull();
+  });
+});
+
+describe("what the session of a pane that asks for the commit is told holds it", () => {
+  const IDLE: RunsBeside = { chain: false, works: false, paneStage: null, own: false };
+  const stage = (kind: "gate" | "round") => ({ paneStage: { kind, round: 1, since: 0 } });
+
+  it("is the first of what holds the commit, in whole sentences: why nothing runs, the daemon's chain, an agent of the session's own with what the session does, another session, the gate, another pane's stage, records left unfinished, and the reason the last try failed for (issue #2200, S15, S16)", () => {
+    expect([
+      heldSays("its folder is gone. ", { ...IDLE, chain: true }, null),
+      heldSays(null, { ...IDLE, chain: true, works: true, own: true }, null),
+      heldSays(null, { ...IDLE, works: true, own: true, ...stage("gate") }, null),
+      heldSays(null, { ...IDLE, works: true, ...stage("gate") }, null),
+      heldSays(null, { ...IDLE, ...stage("gate"), recordsLeft: true }, null),
+      heldSays(null, { ...IDLE, ...stage("round"), recordsLeft: true }, null),
+      heldSays(null, { ...IDLE, recordsLeft: true }, "the hook says no"),
+      heldSays(null, IDLE, "the hook says no.\n"),
+      heldSays(null, IDLE, null),
+    ]).toEqual([
+      "Nothing runs in the work item now: its folder is gone.",
+      "Owlery itself runs a stage of the work item's chain, outside your session.",
+      "An agent that your session started has not ended. Wait until it has, and record its answer first where it is a stage's.",
+      "Another session of the work item, or an agent it started, is working.",
+      "The worktree's broad gate is running or waits for its turn.",
+      "Another pane of the work item runs a stage of its chain.",
+      "The last stage of the chain that Owlery runs itself left the work item's records unfinished, and Owlery puts them right first, once the person starts that chain again in Owlery.",
+      "The commit failed: the hook says no.",
+      "Owlery could not commit it, and tries again by itself.",
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 // The records of a work item's path, committed on its branch as the work
 // goes on, for the cases and the views that draw the strip of it in the
-// built app: ./path-strip.test.ts and ./screenshots-path.ts. Each step stands
+// built app: ./path-strip.test.ts, ./path-strip-now.test.ts and the screenshot
+// run's (./screenshots-app.ts, ./screenshots-path.ts). Each step stands
 // in a commit of its own, through the forms the daemon reads.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +17,8 @@ interface AskedInFrame {
   answer: string | null;
 }
 
-const questionsText = (questions: readonly AskedInFrame[]): string =>
+/** The frame's table of questions with a row for each given. */
+export const questionsText = (questions: readonly AskedInFrame[]): string =>
   ["# Questions", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", ...questions.map(({ asks, answer }, at) => `| Q${String(at + 1)} | ${asks} | ${asks} | a person | **On hover**: hides it. **Always**: it stands. | **Always**: as today. | ${answer === null ? "open" : `answered ${TODAY} by the owner: **${answer}**`} |`), ""].join("\n");
 
 /** The acts that carry a work item's path on by a step each, in the worktree `folder` of its branch. */

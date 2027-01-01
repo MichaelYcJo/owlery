@@ -18,15 +18,16 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
 import { git } from "./repositories";
-import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, heldGit, itemOf, logged, withDirectory } from "./daemon-run";
+import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, heldGit, itemOf, logged, sentBehind, withDirectory } from "./daemon-run";
 import { until } from "./waits";
 import { standIn } from "./stand-ins";
-import { lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
+import { heldHook, lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
 import { answerTo, archivePlanOf, archiveRemoving, filesOf, gitSays, issueNamed, issueText, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
 
 describe("the archive that removes a work item's folder and its restore", () => {
@@ -117,6 +118,62 @@ describe("the archive that removes a work item's folder and its restore", () => 
     held.release();
     expect(await answered).toMatchObject({ type: "done" });
     expect(await decisions(1)).toEqual(["Leave the phone out."]);
+  });
+
+  /** A work item whose push of the person's is under way, which a hook of the repository holds until `release`, with the plan of its archive read. */
+  async function pushing(options: Parameters<typeof withWorkItem>[1] = {}) {
+    const made = repositoryWithSetup();
+    const stood = await withWorkItem(made, options, null);
+    const { c, daemon: d, workItem } = stood;
+    git(made.repo, "init", "--quiet", "--bare", join(made.base, "remote.git"));
+    git(made.repo, "remote", "add", "origin", join(made.base, "remote.git"));
+    const hook = heldHook(made, "pre-push");
+    c.send({ type: "pushWorkItem", requestId: 1, workItemId: workItem.id });
+    await hook.reached();
+    const { stamp } = await archivePlanOf(c, workItem.id);
+    const waits = await sentBehind(d, c, workItem.worktree, { type: "archiveWorkItem", requestId: 2, id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp, keep: [] } });
+    return { ...stood, waits, release: () => hook.ends(0) };
+  }
+
+  it("waits for the person's push under way before the archive reads again what it keeps, and refuses where a file came to stand there meanwhile, with the folder whole and no store; an archive of what then stands is made (#2198 S9)", async () => {
+    const { c, daemon: d, runDir, workItem, release, waits } = await pushing();
+    expect([waits, existsSync(workItem.worktree)]).toEqual(["waits", true]);
+    writeFileSync(join(workItem.worktree, "meanwhile.txt"), "written while the archive waited\n");
+    release();
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: ARCHIVE_CHANGED });
+    expect(await c.message("pushed", (m) => m.requestId === 1)).toMatchObject({ workItemId: workItem.id });
+    expect([existsSync(join(workItem.worktree, "meanwhile.txt")), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, null]);
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
+    expect([existsSync(workItem.worktree), d["parts"].store.workItem(workItem.id)?.item.ports]).toEqual([false, null]);
+  });
+
+  it("keeps the folder and answers as done where an archive that keeps it was made while the one that removes it waited for the person's push (#2198, round 6)", async () => {
+    const { c, daemon: d, runDir, workItem, release } = await pushing();
+    c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 3);
+    release();
+    await c.message("done", (m) => m.requestId === 2);
+    expect([existsSync(workItem.worktree), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, expect.any(Number)]);
+  });
+
+  it("archives nothing where the person archived the work item with its folder kept and restored it while the archive waited for their push (#2198, round 7)", async () => {
+    const { c, daemon: d, workItem, release } = await pushing();
+    c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
+    await c.message("done", (m) => m.requestId === 3);
+    c.send({ type: "restoreWorkItem", requestId: 4, id: workItem.id });
+    await c.message("done", (m) => m.requestId === 4);
+    release();
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: "The work item was restored since you asked for its archive, so nothing was archived." });
+    expect([existsSync(workItem.worktree), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, null]);
+  });
+
+  it("archives nothing where the daemon closes while the archive waits for the person's push, and the log says so (#2198 S10)", async () => {
+    const said = logged();
+    const { daemon: d, runDir, workItem, waits } = await pushing({ commitCloseWaitMs: 100 });
+    expect(waits).toBe("waits");
+    await d.close();
+    expect([existsSync(workItem.worktree), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, null]);
+    expect(said).toContainEqual(`work item ${String(workItem.id)}, at the daemon's close: Nothing was archived: the daemon closed before the archive's turn came.`);
   });
 
   it("names a running chain in the plan, refuses an archive that does not say the person was told of it with nothing ended, and archives with it", async () => {

@@ -18,6 +18,7 @@ import { runnerBrought, runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
+import { PrerequisitesUnread, readPrerequisites } from "../prerequisites-record";
 import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, heldCommit, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceFork, readsAt, sharedCommit, takenWork } from "../commit-reads";
 import { closingIn, lapsesSince } from "../left-steps";
 import { mergesAfter, owingRound } from "../round-commits";
@@ -144,9 +145,12 @@ async function roundsAt(worktree: string, head: string, directory: string): Prom
   return roundsIn(await filesAt(worktree, head, join(directory, ROUNDS_FOLDER)));
 }
 
+/** The text of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds none. */
+const planAt = (worktree: string, head: string, directory: string): Promise<string | null> => fileAt(worktree, head, join(directory, FRAME_FOLDER, PLAN_FILE));
+
 /** The phases of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds no plan. It throws `PhasesUnread` where the plan does not read. */
 async function phasesAt(worktree: string, head: string, directory: string): Promise<Phase[] | null> {
-  const plan = await fileAt(worktree, head, join(directory, FRAME_FOLDER, PLAN_FILE));
+  const plan = await planAt(worktree, head, directory);
   return plan === null ? null : readPhases(plan);
 }
 
@@ -158,20 +162,35 @@ async function phasesAt(worktree: string, head: string, directory: string): Prom
  * (`step.ts#stepOwed`): the head holds no round record, and its
  * `frame/plan.md` holds an open phase (`roundsIn` and `phasesAt`, which
  * `standingOf` reads them by). True as well where the plan does not read, so
- * a start of the chain says what the reader refuses. One read lists the frame
- * with the rounds. `directory` is the work item's, a folder of
- * `worktree`. It throws git's words.
+ * a start of the chain says what the reader refuses. `buildAfter` is the
+ * issues the plan names as the work that build waits for
+ * (`prerequisites-record.ts#readPrerequisites`): none where no build is owed,
+ * and none where the plan's block does not read, which the hold of the build
+ * says. One read lists the frame with the rounds. `directory` is the work
+ * item's, a folder of `worktree`. It throws git's words.
  */
-export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean }> {
+export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean; buildAfter: number[] }> {
   const from = relative(worktree, directory);
   const design = join(from, FRAME_FOLDER, DESIGN_FILE);
   const held = await filesAt(worktree, head, join(from, ROUNDS_FOLDER), design);
   const framed = held.includes(design);
-  if (roundsIn(held).length > 0) return { framed, buildOwed: false };
+  const plan = roundsIn(held).length > 0 ? null : await planAt(worktree, head, from);
+  if (plan === null) return { framed, buildOwed: false, buildAfter: [] };
   try {
-    return { framed, buildOwed: (await phasesAt(worktree, head, from))?.some((phase) => phase.open) ?? false };
+    if (!readPhases(plan).some((phase) => phase.open)) return { framed, buildOwed: false, buildAfter: [] };
   } catch (error) {
-    if (error instanceof PhasesUnread) return { framed, buildOwed: true };
+    // A plan that does not read owes its build all the same.
+    if (!(error instanceof PhasesUnread)) throw error;
+  }
+  return { framed, buildOwed: true, buildAfter: builtAfter(plan) };
+}
+
+/** The issues a plan names as the work its build waits for, and none where its block does not read. */
+function builtAfter(plan: string): number[] {
+  try {
+    return readPrerequisites(plan);
+  } catch (error) {
+    if (error instanceof PrerequisitesUnread) return [];
     throw error;
   }
 }
