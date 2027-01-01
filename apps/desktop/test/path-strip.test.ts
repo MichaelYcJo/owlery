@@ -786,21 +786,26 @@ describe("the path of a work item under its approval line, in the built app", ()
         await rest(at.x, at.y);
         expect(await openings(preview), `a preview: ${String(preview)}, the pointer in it`).toEqual(still);
       }
-      // Nor does a work item whose path the strip kept take anything of the one before to its place.
+      // Nor does a work item whose path the strip kept take the place from the one before it.
       await letGo();
       await rest(1, 1);
-      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 760, deviceScaleFactor: 0, mobile: false });
-      for (const each of [LONG, KOREAN]) {
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 820, deviceScaleFactor: 0, mobile: false });
+      const [column, next] = [`document.getElementById("view-scroll")`, `document.querySelector("#view-detail > .approval").nextElementSibling.getBoundingClientRect().top`];
+      const tops: number[] = [];
+      for (const each of [KOREAN, SHORT]) {
         await openView(each);
         await app.until(`document.querySelector("${NODES}")`, "the strip");
+        await quiet("readPath");
+        await value(`${column}.scrollTop = 10`);
+        tops.push(await value<number>(next));
       }
-      await quiet("readPath");
-      await value(`document.getElementById("view-scroll").scrollTop = 10`);
-      for (const each of [LONG, KOREAN]) {
+      for (const [at, each] of [KOREAN, SHORT].entries()) {
         await open(each, false);
         await value(FRAMES_PAST);
-        expect(await value(`document.getElementById("view-scroll").scrollTop`), each.title).toBe(10);
+        expect(await value(`[${column}.scrollTop, ${next}]`), each.title).toEqual([10, tops[at]]);
       }
+      // What follows the strip stands in sight in both, and lower in one than in the other.
+      expect([Math.max(...tops) < (await value<number>(`${column}.getBoundingClientRect().bottom`)), tops[0] === tops[1]], tops.join(", ")).toEqual([true, false]);
       // A path the strip kept stands with the view, and the answer that makes it longer is the opening's too.
       await letGo();
       await rest(1, 1);
