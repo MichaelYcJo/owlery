@@ -51,7 +51,7 @@ Phase 8 merged into this branch after the fixes of round 35. What was decided th
 - **The arrows of a ring get no words.** To end it a person changes the plan of one of the work items. The ring's node says in both lanes, with the mark of a wait for the person, that the other waits in turn, its whole sentence says what ends it, and a press leads to the other work item where the node names it by its title. An arrow leads nowhere, so words on it would only say the same again. Judged against `docs/design.md` *Components and their states*.
 - **A ring that ends needs no code of its own.** The daemon's next lists carry no ring, and the lane says the plan's wait again where it still stands.
 
-One line that phase 7 had taken out of `gaps.md` came back with the merge, the limit on a sidebar that hides every repository, and is out again. Every other sentence of the files both parents changed stands as often as the two parents give it, in the documents and in the records, by a count over both parents of the merge.
+One line that phase 7 had taken out of `gaps.md` came back with the merge, the limit on a sidebar that hides every repository, and is out again. In the six documents the merge holds each change of either parent once and nothing else, by a comparison with both parents. In the records only the sentences of `routing.md` and `pr.md` on which part this is were written anew.
 
 ### The statements of R2
 
@@ -64,6 +64,8 @@ The launcher ran these files of `apps/desktop/test`, all green at the last run o
 The screenshot run drew its views in the theme `night-watch` green, the last time at `dbcc3a701`. Its view `board` holds an arrow of each kind now, and the phase read its two shots. No shot is committed.
 
 The real paths of `plan.md` row 7 are cases of `board.test.ts`, in the built app with the built daemon over records the case committed with git: "draws an arrow for each wait two plans name" and "opens the record of a step of an archived work item". GitHub's answers are a stand-in's, and the lists that say that a chain stopped and that a pull request merged are handed to the page.
+
+At the join with phase 8, 222 cases passed in `view-board-waits`, `view-board`, `path-live`, `view-path`, `citations`, `documents-check`, `page-documents`, `file-sizes`, `layers` and `record-blocks-text` with the files whose names hold one of these, and 85 in `board`, `path-strip` and the files so named, the built app's among them. The type check passed.
 
 ### Two defects of the earlier phases, given to this one
 
@@ -180,6 +182,13 @@ The 2nd survived because the case scrolled the board to its end, where the page 
 ```
 agentic mutate src/renderer/board-scroll.ts --tests 'node scripts/test-in-electron.mjs --bail 1 test/board.test.ts' --out <scratch>/m-scroll3 --replace 'Math.max(0, at - room)' 'at'
 red: the cases failed against the mutation (exit 1) (75.2s)
+```
+
+The join with phase 8, at `1813c6265`:
+
+```
+agentic mutate src/renderer/view/board.ts --tests 'node scripts/test-in-electron.mjs --bail 1 view-board-waits' --out <scratch>/m1 --replace 'shown.some(({ id }) => id === RING_NODE) ? workItem.ring?.[1] : undefined' 'undefined as number | undefined' --replace 'shown.some(({ id }) => id === RING_NODE) ? workItem.ring?.[1] : undefined' 'workItem.ring?.[1]' --replace ' && wait.issue !== ringed)' ')' --replace ' && !ringNames(wait.first))' ' && (of === "merge" || !ringNames(wait.first)))' --replace ' && !ringNames(wait.first))' ' && ringed === undefined)' --replace 'ringed !== undefined && tied' 'tied'
+agentic mutate: 6 mutants, 6 red, 0 SURVIVED, 0 with no verdict (17.8s)
 ```
 
 ### What the cases drive
