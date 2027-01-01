@@ -43,7 +43,7 @@ const builtWork = world(() => stageWorld("built"));
 const ROUTING = `${DIRECTORY}/routing.md`;
 const RECORD = `${DIRECTORY}/decisions.md`;
 const ISSUE = { number: 7, url: "https://github.com/owner/project/issues/7", title: "Cleared work", state: "open" as const, labels: [], assignees: [], updatedAt: "", body: "Greet the person.", author: null, createdAt: "2026-11-20T09:00:00Z", comments: [] };
-const LEFT = { route: "left", destination: "pull-request", answered: TODAY } as const;
+const LEFT = { route: "left", destination: "stop", answered: TODAY } as const;
 /** A question the crafter's fix pass before any round asked, which the orchestrator rules on. */
 const STAGE_ASKS: NewStageQuestion = { asks: "Which store holds the drafts?", grounds: "The frame names none.", by: "crafter", at: { stage: "fix-pass", number: 0 }, options: [], default: null };
 /** A pass over the work items' records every 50 ms, so a case waits for no interval. */
@@ -88,12 +88,12 @@ async function asked(c: Client, id: number): Promise<number> {
   return request;
 }
 
-/** Answers the work item's question of the route, whose judgment is `inspection`, with the whole Owl Chain, as the question screen sends it, and waits until the answer and the route it chose stand at the head, in the request the question took. */
+/** Answers the work item's question of the route, whose judgment is `inspection`, with the review alone, as the question screen sends it, and waits until the answer and the route it chose stand at the head, in the request the question took. */
 async function answers(c: Client, id: number, worktree: string, request: number): Promise<void> {
   expect(atHead(worktree, ROUTING)).not.toContain("| Review | through the review chain |");
-  expect(await c.asked({ type: "answerBatch", requestId: 90, request, answers: [{ workItemId: id, questionId: 1, answer: "Whole Owl Chain" }] })).toEqual({ type: "done", requestId: 90 });
+  expect(await c.asked({ type: "answerBatch", requestId: 90, request, answers: [{ workItemId: id, questionId: 1, answer: "Review only" }] })).toEqual({ type: "done", requestId: 90 });
   await c.until(() => (atHead(worktree, ROUTING).includes("| Review | through the review chain |") ? true : undefined));
-  expect(readDecisionRecord(atHead(worktree, RECORD)).questions.find((question) => question.id === 1)?.state).toEqual({ is: "answered", answer: "Whole Owl Chain" });
+  expect(readDecisionRecord(atHead(worktree, RECORD)).questions.find((question) => question.id === 1)?.state).toEqual({ is: "answered", answer: "Review only" });
   expect(c.workItem(id)?.request).toBe(request);
 }
 
@@ -103,7 +103,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     const { adapter, started } = noted(roles({ orchestrator: () => judges }));
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, ...READS });
     const { id, worktree } = workItems[0]!;
-    carries(worktree, branchOf(workItems[0]!));
+    carries(worktree, branchOf(workItems[0]!), routingText(NAME, branchOf(workItems[0]!), TODAY, null, { ...LEFT, destination: "pull-request" }));
     expect(await c.startChain(id)).toBe("done");
     await chainEnds(c, id);
     expect([c.workItem(id)?.chain?.state, c.workItem(id)?.pullRequest?.number]).toEqual(["rested", 1]);
@@ -120,7 +120,7 @@ describe("the chain of a work item in no request, whose branch holds an issue's 
     commitAll(worktree, "chore: record the questions a stage asked");
     expect(await c.startChain(id)).toBe("done");
     const chain = await chainEnds(c, id);
-    expect([chain?.state, chain?.stages.map(({ kind }) => kind).slice(0, 2), c.workItem(id)?.pullRequest?.number]).toEqual(["rested", ["ruling", "route"], 1]);
+    expect([chain?.state, chain?.stages.map(({ kind }) => kind)]).toEqual(["rested", ["ruling", "route", "gate", "inspection"]]);
     const record = readDecisionRecord(atHead(worktree, RECORD));
     expect([record.stageQuestions.length, record.questions, record.noBatch, record.decisions[0]?.grounds.startsWith("On question 1: ")]).toEqual([1, [], null, true]);
     const sent = listed(c).flatMap((list) => list.workItems.filter((item) => item.id === id));
@@ -194,7 +194,7 @@ describe("a work item in no request whose record holds an open question of the b
     expect(lists.filter((item) => (item.request ?? null) !== null).map((item) => item.id)).toEqual([id]);
     await answers(c, id, worktree, request);
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round"]);
   });
 
   it("takes one from a daemon in a process of its own that starts over a stored work item whose branch carries the question, before the first list that carries it, and its answer starts the parked chain", async () => {
@@ -208,7 +208,7 @@ describe("a work item in no request whose record holds an open question of the b
     const request = await asked(c, id);
     expect(c.workItem(id)?.chain?.state).toBe("parked");
     await answers(c, id, worktree, request);
-    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round"]);
   });
 
   it("takes one for that question alone where the record holds a question a stage asked too, whose ruling is the first stage once the person answered (#1969)", async () => {
@@ -222,7 +222,7 @@ describe("a work item in no request whose record holds an open question of the b
     expect(await c.startChain(id)).toBe("The work item waits for the answers of its batch, on the question screen.");
     await answers(c, id, worktree, request);
     expect(await c.startChain(id)).toBe("done");
-    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["ruling", "round", "gate", "inspection", "pull-request"]);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["ruling", "round"]);
   });
 
   it("takes one while changes of its repository and of another do not end, and its answer starts the parked chain once its own repository's has ended, whatever the other's does (#1981)", async () => {
@@ -241,7 +241,7 @@ describe("a work item in no request whose record holds an open question of the b
     // The request's turn is queued before the answer is given, and waits behind its repository's change.
     expect([c.workItem(id)?.chain?.state, d["parts"].chainStart["turnsQueued"].size, ends.length]).toEqual(["parked", 1, 2]);
     ends[0]!();
-    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round"]);
     expect(d["changes"]["orders"].size).toBe(1);
   });
 
@@ -265,7 +265,7 @@ describe("a work item in no request whose record holds an open question of the b
     // Each step waited in the order of the work item's repository, the start the answer asked for among them (#1981).
     expect(new Set(placed.mock.calls.map(([order]) => order))).toEqual(new Set(["PROJECT"]));
     await answers(c, id, worktree, request);
-    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+    expect((await c.chain(id, "rested")).stages.map(({ kind }) => kind)).toEqual(["round"]);
   });
 
   it("takes one where a pane's chain command wrote the question, whose answer rewrites the routing", async () => {
