@@ -30,6 +30,11 @@ With the lines below in the clone, the same delay passes.
     expect([kinds(held), held.state]).toEqual([["frame", "build"], "running"]);
 ```
 
+```aicd
+verdict: fixed 18ee6b4ab
+answer: The case waits until the second chain lists its build, and reads its stages and state from that, as the finding's lines have it. The case passed in one run of `test/chain-handover.test.ts` with `-t`; the delay of 12 s was not run again. Cases that drive another program: `apps/desktop/test/chain-handover.test.ts` "starts the work item that rested on the hold": the second's frame stands on the first waiting for the request, shown reached by the `until` at line 331; the read of the second's stages at line 340 stands on its build being listed, shown reached by the `until` at line 336; the build's release at line 341 stands on the first's end and on that build, shown reached by the waits at lines 334 and 336
+```
+
 ### 2. Three sentences of the records still have phases 2 to 4 merge as one part
 
 ```aicd
@@ -50,6 +55,11 @@ Phase 1 merges on its own before `v0.23.0` is tagged, phase 2 on its own after i
 
 frame/plan.md:53, in place of the sentence that opens "Phases 2 and 3 follow"
 Phase 2 follows as a second, and phases 3 and 4 after it
+```
+
+```aicd
+verdict: fixed 06289845d
+answer: The three sentences say that phase 2 merges alone and that phases 3 and 4 follow, in the finding's words. The command was run again. In `routing.md`, line 24 stands, since phases 2 to 4 do merge after `v0.23.0` is tagged, and line 26 is the new text. In `frame/plan.md`, lines 14, 16, 27, 36, 37 and 39 stand, since they say what a phase changes, reads or waits for and not how it merges; lines 42 and 53 are the new text, and lines 54 and 55 say that this pull request holds phase 2 alone. In `frame/design.md` lines 11, 50, 68 and 69, `frame/questions.md` line 12 and `frame/grounding.md` lines 41 and 68 stand, since each names a phase's files, its run or its record. The nit on `gaps.md` is taken too: the row names `stage-outcome.ts#envDecision`
 ```
 
 ## Confirmations
