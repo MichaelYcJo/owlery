@@ -50,6 +50,11 @@ The window cannot know which of the two comes, so its words name both. The fix b
 +  - The dialog that offers to end a process that does not answer now says who starts a new one if you press "Cancel" instead. A connected window does it by itself. In one that is not connected, you quit Owlery and open it again if your work items do not appear.
 ```
 
+```aicd
+verdict: fixed e4aa7b917
+answer: the record's sentence, in the source, its two cases and `changelog.md`; `test/view-removal.test.ts` is red with the earlier sentence put back (`agentic mutate`). `user-flow.md` said after "Cancel" only that the process stops by itself and led back to the question what it does; it now parts the process that connects the window before it stops, after which a new one starts by itself, from the one that stops without (351149bbe). Each way into `daemonSilent` and what follows it: a connected window, whose words name the new process, held by both cases; a window whose connection waits on the held process, and one that has none, which share the other words, held for the words by both cases, and for what follows by the round's two probes, round 1 part B and this round's. The word `chosen` decides the button alone, held by `test/view-removal.test.ts`. The search for the earlier sentence over `apps` and `docs` prints none. Cases that drive another program: `apps/desktop/test/window-without-daemon-app.test.ts` "connects by itself once the daemon goes on": the read of the offer, whose expected words alone changed, stands on the daemon that did not hear, shown reached by the `app.until` on the button's words; none in `apps/desktop/test/view-removal.test.ts`: the words of the dialog alone
+```
+
 ## Confirmations
 
 ```aicd
