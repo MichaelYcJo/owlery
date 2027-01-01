@@ -27,6 +27,8 @@ describe("the ring a work item stands on (#1004)", () => {
   it("is the one straight back where the work it waits for waits for it and for other work of a ring too, whichever issue is lower", () => {
     expect(rings(item(1, [20]), item(2, [10, 30]), item(3, [10]))).toEqual({ 1: [10, 20], 2: [20, 10], 3: [30, 10, 20] });
     expect(rings(item(3, [20]), item(2, [10, 30]), item(1, [30]))).toEqual({ 3: [30, 20], 2: [20, 10, 30], 1: [10, 30, 20] });
+    // Of two rings it stands on, the lower issue's is the one named, in whichever order the plan names them.
+    for (const named of [[20, 30], [30, 20]]) expect(rings(item(1, named), item(2, [10]), item(3, [10]))[1]).toEqual([10, 20]);
   });
 
   it("is none for a work item that waits for a ring and is waited for by nobody on it, for a wait in one direction, and for an issue Owlery holds no work item of", () => {
