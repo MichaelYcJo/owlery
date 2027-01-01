@@ -409,7 +409,7 @@ export async function remoteBranchHead(cli: Pick<GitHubCli, "cwd" | "env" | "lim
 
 /** Brings a commit the remote's branch stands at into the clone with the person's git, under the bounds of `pushCommit`, and writes no ref. It throws, with the second half of a sentence, where git did not end well. */
 export async function fetchCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, commit: string): Promise<void> {
-  const ended = await runProcess("git", ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", "--refmap=", remote, commit], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess("git", ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head", remote, commit], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`git fetch from ${remote}`, ended, cli.limitMs);
   if (why !== null) throw new Error(why);
 }

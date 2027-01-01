@@ -156,7 +156,7 @@ export async function unreadWork(of: WorkToRead, said: IgnoredSaid, asks: Remote
   const changed = (await differing(worktree, from)).filter(counts);
   const base = changed.length === 0 ? { commit: null, unread: "" } : await remoteBase(of, asks);
   const fromBase = base.commit === null ? null : new Set(await differing(worktree, base.commit));
-  const paths = new Set([...changed.filter((path) => fromBase?.has(path) ?? true), ...(await insideSubmodules(worktree)).filter(counts)]);
+  const paths = new Set([...changed.filter((path) => fromBase?.has(path) ?? true), ...(await insideSubmodules(worktree))]);
   return {
     paths: [...paths].sort(),
     since: read?.by ?? null,

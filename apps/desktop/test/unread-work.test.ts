@@ -154,6 +154,7 @@ describe("what no review read of a worktree", () => {
       expect((await on.unread()).paths).toContain("later.txt");
       // And once more, by a commit the clone does not hold. It is fetched, and no ref is written.
       if (pushed) git(remote, "update-ref", "refs/heads/main", git(remote, "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit-tree", "-p", "main", "-m", "elsewhere", "main^{tree}").trim());
+      if (pushed) git(remote, "tag", "elsewhere", "main");
       const refs = git(on.repo, "for-each-ref");
       expect(await on.unread()).toMatchObject({ paths: pushed ? ["a.txt", "b.txt", "later.txt"] : ["a.txt", "b.txt", "later.txt", "other.txt"], baseUnread: "" });
       expect([git(on.repo, "for-each-ref"), existsSync(join(on.repo, ".git/worktrees/item/FETCH_HEAD"))]).toEqual([refs, false]);
@@ -164,11 +165,13 @@ describe("what no review read of a worktree", () => {
     const on = item();
     bareRemote(on.base, on.repo);
     git(on.repo, "push", "--quiet", "origin", "main");
-    write(on.worktree, "b.txt", "a session's\n");
+    const changed = ["b.txt", "local/added.sh"];
+    for (const name of changed) write(on.worktree, name, "a session's\n");
+    git(on.worktree, "add", "--force", "local/added.sh");
     const planted = commitAll(on.worktree, "feat: a session's");
-    expect(await on.unread()).toMatchObject({ paths: ["b.txt"], baseUnread: "" });
+    expect(await on.unread()).toMatchObject({ paths: changed, baseUnread: "" });
     git(on.worktree, "update-ref", "refs/remotes/origin/main", planted);
-    expect((await on.unread()).paths).toEqual(["b.txt"]);
+    expect((await on.unread()).paths).toEqual(changed);
     // A replacement has git take another commit for the one it names: the one the review read, the base's the branch holds, and a later one of the base, whose history then holds the session's commit.
     const held = head(on.repo);
     write(on.repo, "later.txt", "later\n");
@@ -177,7 +180,7 @@ describe("what no review read of a worktree", () => {
     for (const [replaced, ...parent] of [[String(on.read)], [held], [later, "-p", planted]] as [string, ...string[]][]) {
       git(on.worktree, "replace", replaced, git(on.worktree, "commit-tree", ...parent, "-m", "planted", `${planted}^{tree}`).trim());
       expect(git(on.worktree, "show", `${replaced}:b.txt`)).toBe("a session's\n");
-      expect((await on.unread()).paths).toEqual(["b.txt"]);
+      expect((await on.unread()).paths).toEqual(changed);
       git(on.worktree, "replace", "-d", replaced);
     }
   });
