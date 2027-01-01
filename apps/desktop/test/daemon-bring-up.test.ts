@@ -738,9 +738,12 @@ describe("the turn of a base among the delegated work items that wait on its tip
    * broad gate's command is the one given, whose watch reads each pull request
    * at its start and again only after a minute, or at a `readLists`; and a
    * client of that daemon. `stored`, where given, changes the clone and the
-   * work items the store holds before that daemon starts.
+   * work items the store holds before that daemon starts. Where `takes` is the
+   * second, that daemon finds the first's pushed branch holding the moved base
+   * already and its check failed, so its first read gives the turn to the
+   * second, with no bring-up of the first before it.
    */
-  async function waiting(gateCommand: string, files: Record<string, string>, stored: (made: { repo: string }, remote: string, items: { baseBranch: string }[]) => void = () => undefined) {
+  async function waiting(gateCommand: string, files: Record<string, string>, stored: (made: { repo: string }, remote: string, items: { baseBranch: string }[]) => void = () => undefined, takes: "first" | "second" = "first") {
     const stood = await standing(cleanups, TWO, { world: twoWork, gateCommand });
     await stood.d.close();
     const [first, second] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }, (typeof stood.workItems)[number] & { branch: string }];
@@ -754,9 +757,17 @@ describe("the turn of a base among the delegated work items that wait on its tip
       item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
     }
     stored(stood.made, stood.remote, store.repositories[0]!.workItems);
+    const moved = baseMoved(stood.made, stood.remote, files);
+    if (takes === "second") {
+      git(first.worktree, "fetch", "--quiet", "origin");
+      git(first.worktree, "merge", "--quiet", "-m", `Merge branch '${STORED_BASE}' into ${first.branch}\n\n${ROUTING_TRAILER}: ${basename(dirname(routingOf(first.worktree)))}`, moved);
+      git(first.worktree, "push", "--quiet", "origin", "HEAD");
+      const { pullRequest } = store.repositories[0]!.workItems.find(({ id }) => id === first.id)!;
+      Object.assign(pullRequest!, { head: head(first.worktree), pushed: head(first.worktree), checks: "failed" });
+      gh.set("failing-1");
+    }
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     const at = { first: head(first.worktree), second: head(second.worktree) };
-    const moved = baseMoved(stood.made, stood.remote, files);
     const c = await client(await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
     await c.message("ready");
     /** The commit the remote holds for the branch of the work item given. */
@@ -806,12 +817,8 @@ describe("the turn of a base among the delegated work items that wait on its tip
   });
 
   it("starts no second bring-up of the work item that holds the base's turn itself while no read says what became of the merge of another, says why on its pull request, and brings it up once a read has answered (#1641, *Scope* item 3)", async () => {
-    const w = await waiting("false", { "other.txt": "Other work\n" });
-    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
-    await w.c.chain(w.first.id, "rested");
-    // The first's failed check frees the turn, which the second takes with its bring-up and keeps while its own check runs.
-    w.gh.set("failing-1");
-    w.c.send({ type: "readLists", requestId: 7 });
+    // The first's failed check leaves the turn to the second, which takes it with its bring-up and keeps it while its own check runs.
+    const w = await waiting("false", { "other.txt": "Other work\n" }, undefined, "second");
     await w.c.until(() => w.merged(w.second));
     w.gh.set("pending-2");
     await w.c.chain(w.second.id, "rested");

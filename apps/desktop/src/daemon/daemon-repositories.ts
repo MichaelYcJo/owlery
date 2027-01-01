@@ -17,6 +17,7 @@ import type { QueueChange } from "./change-queue";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { FailingCasesSubject } from "./daemon-failing-cases";
+import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
 import { cutText } from "./daemon-text";
@@ -25,6 +26,7 @@ import { refusedAt } from "./inspection-state";
 import { mergeIntoBase } from "./merge-into-base";
 import { earlierRootOf, migrateRecords, planMigration } from "./records-migration";
 import { type ReadyKeeper, keepReadySetting } from "./ready-worktree";
+import type { ReleaseRemovals } from "./release-removal";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositorySettings } from "./repository-settings";
@@ -68,6 +70,10 @@ export interface RepositoriesUses {
   releaseProposal: Pick<ReleaseProposalSubject, "dropped">;
   /** The number a release takes at its close, whose judgment for a repository its removal stops (`daemon-release-number.ts#ReleaseNumberSubject.dropped`, #1673's N12). */
   releaseNumber: Pick<ReleaseNumberSubject, "dropped">;
+  /** The releases' close, which stops the settler's session of a removed repository's releases and says what the removal leaves of each (`daemon-release-close.ts#ReleaseCloseSubject.dropped`, #2194). */
+  releaseClose: Pick<ReleaseCloseSubject, "dropped">;
+  /** The writes of a release that a removal excludes, from its press to its end (`release-removal.ts#ReleaseRemovals.removal`). */
+  releaseRemovals: Pick<ReleaseRemovals, "removal">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting" | "settingHeld">;
   /** Sends one client a message. */
@@ -104,6 +110,8 @@ export class RepositoriesSubject {
   private readonly failingCases: RepositoriesUses["failingCases"];
   private readonly releaseProposal: RepositoriesUses["releaseProposal"];
   private readonly releaseNumber: RepositoriesUses["releaseNumber"];
+  private readonly releaseClose: RepositoriesUses["releaseClose"];
+  private readonly releaseRemovals: RepositoriesUses["releaseRemovals"];
   private readonly send: RepositoriesUses["send"];
   private readonly broadcastInbox: RepositoriesUses["broadcastInbox"];
   private readonly checkIdle: RepositoriesUses["checkIdle"];
@@ -126,6 +134,8 @@ export class RepositoriesSubject {
     this.failingCases = uses.failingCases;
     this.releaseProposal = uses.releaseProposal;
     this.releaseNumber = uses.releaseNumber;
+    this.releaseClose = uses.releaseClose;
+    this.releaseRemovals = uses.releaseRemovals;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -206,13 +216,19 @@ export class RepositoriesSubject {
     void set();
   }
 
-  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. */
+  /** Removes a repository at a client's `removeRepository`, and ends or deletes its work items as it asks, and answers it. While it holds them nothing starts in them (`work-item-start.ts#whyNothingStarts`) and the lists offer no resume of their ended panes (`conversation-start.ts#resumeOffer`), so one that held them and was then refused sends the lists after its refusal. From the press to its end no write of a release's opening, take-on of issues, settle or close starts for the repository, and one pressed while a release's merge or tag is under way is refused at once, before any session ends (`release-removal.ts`, #2194). Its answer names each release that has not closed, with what is left of it and what the person does. */
   removeRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "removeRepository" }>): void {
     // How many of the repository's work items this removal deleted from disk before it ended, as it was asked or at a refusal.
     let deleted = 0;
     // Whether this removal held the repository's work items, as being deleted or as being removed.
     let begun = false;
-    // The answer, with what git left of each branch's removal where it did not end well.
+    let ends: () => void;
+    try {
+      ends = this.releaseRemovals.removal(message.id);
+    } catch (error) {
+      return this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+    }
+    // The answer, with what git left of each branch's removal where it did not end well, and what is left of each release.
     const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
     const remove = async (): Promise<void> => {
       try {
@@ -270,6 +286,9 @@ export class RepositoriesSubject {
         this.releaseProposal.dropped(repository.id);
         // A judgment of a release's number for the repository stops its session, and keeps nothing.
         this.releaseNumber.dropped(repository.id);
+        // A settler's session of the repository's releases stops too, and the answer says what becomes of each release.
+        const left = this.releaseClose.dropped(repository.id);
+        if (left.length > 0) done.said = [...(done.said === undefined ? [] : [done.said]), ...left].join(" ");
         // A repository the daemon no longer keeps keeps no worktree ready.
         this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.
@@ -283,7 +302,7 @@ export class RepositoriesSubject {
         if (deleted > 0) this.checkIdle();
       }
     };
-    void this.queueChange({ repository: message.id }, remove);
+    void this.queueChange({ repository: message.id }, remove).finally(ends);
   }
 
   /** Answers a client's `planRecords` with the plan of a repository's records place, or of the move of its records. */

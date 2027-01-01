@@ -26,7 +26,7 @@ import { withDecision } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answered, builds, clean, givenInspection, judges, noted, planOf, runSection, workedAnswers } from "./chain-roles";
-import { chainEnds } from "./chain-stages";
+import { chainEnds, untilStored } from "./chain-stages";
 import { issueText } from "./daemon-archive-cases";
 import { HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, write } from "./chain-work-item";
@@ -264,7 +264,7 @@ async function archive(c: Awaited<ReturnType<typeof handing>>["c"], id: number, 
 describe("a build waits for the work it is built after, and starts once that work has merged (#917, Scope items 5 and 6)", () => {
   it("rests each of two work items built after the first before its build, with no session, and, with no client connected after the daemon's start, starts each build with no person's act once the watch reads the first's pull request merged with a merge commit the base holds (P3, P4, P17, P18, H4)", async () => {
     const { adapter, started } = noted(framesAfterFirst());
-    const { c, gh, made, runDir, handMany, restart } = await handing(adapter);
+    const { c, daemon, gh, made, runDir, handMany, restart } = await handing(adapter);
     const [first = 0, second = 0, third = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number, THIRD.number]);
     const waits = "The build waits for the work it is built after: #7 (First work) has not merged into `main`.";
     const [rested, restedThird] = await Promise.all([restsOn(c, second, waits), restsOn(c, third, waits)]);
@@ -280,7 +280,7 @@ describe("a build waits for the work it is built after, and starts once that wor
       const chain = storedChain(runDir, id);
       return kinds(chain).includes("build") && chain?.state !== "running";
     };
-    await until(() => (built(second) && built(third) ? true : undefined), "the builds of the second and the third, ended, in the store");
+    await untilStored(daemon(), () => (built(second) && built(third) ? true : undefined), "the builds of the second and the third, ended, in the store");
     // Each starts its build once: a later turn of the hold starts nothing the first turn started.
     const next = await restart();
     expect(next.workItem(first)?.pullRequest).toMatchObject({ state: "merged", mergeCommit: merge });
@@ -334,7 +334,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     } else clock.now += at === "the last read at the limit" ? STAY_LIMIT_MS : 0;
     gh.answer("view", merge);
     await until(() => (kinds(storedChain(runDir, second)).includes("build") ? true : undefined), "the build of the second, in the store");
-    await until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+    await untilStored(daemon(), () => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
     // The exit came only once the run was over, and not for the limit.
     expect([exits, daemon()["chains"].size, storedChain(runDir, second)?.state]).toEqual([["idle"], 0, "rested"]);
   });
@@ -770,7 +770,7 @@ describe("a build waits for the work it is built after, and starts once that wor
     let held = { release: () => {}, waiting: () => false };
     frames = () => (held = heldGit(cleanups, made.base, `[ "$1 $4" = 'rev-parse refs/heads/side^{commit}' ]`));
     const [second = 0] = await handMany("inspection", "stop", [SECOND.number], "side");
-    await until(() => (held.waiting() ? true : undefined), "the read of the base's commit by the hold the second's run reads, held");
+    await c().until(() => (held.waiting() ? true : undefined));
     // The first is archived after the second's run read it and before that run has stored its rest.
     await archive(c, first, false);
     held.release();

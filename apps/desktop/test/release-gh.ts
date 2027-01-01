@@ -27,8 +27,9 @@ export const viewed = (number: number, title: string) => ({ number, title, url: 
  * `milestone-issues.json`, or none where it does not stand. A call of a kind
  * `fail` names fails once with its code and words, and one `hold` names notes
  * its process id and stands until a signal ends it. Once `gate` is called, the next list of the
- * milestones reads the list as it stands, then waits until `open` before it
- * answers with what it read. Any other call exits 97. Each file a case or a
+ * milestones, or the next call of the kind it names, reads the file it answers
+ * from as it stands, then waits until `open` before it answers with what it
+ * read. Any other call exits 97. Each file a case or a
  * call writes stands whole by one rename (`stand-in-answers.ts`), and a call
  * takes its fail, its hold, its gate and the file it answers from before it
  * notes itself, so what a case sets once `calls` lists a call is for the
@@ -54,7 +55,7 @@ export function releaseGh(base: string) {
       '  "issue view") case "$*" in *"--json milestone") key=milestone ;; *) key=view ;; esac ;;',
       "esac",
       // A fail is spent by its rename away from its name, which one call alone wins, and it holds its code on its first line and its words after it.
-      'f=""; h=""; g=""; if mv "$d/fail-$key" "$d/spent-$$" 2>/dev/null; then f="$d/spent-$$"; elif [ -e "$d/hold-$key" ]; then h=1; elif [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then g=1; fi',
+      'f=""; h=""; g=""; if mv "$d/fail-$key" "$d/spent-$$" 2>/dev/null; then f="$d/spent-$$"; elif [ -e "$d/hold-$key" ]; then h=1; elif mv "$d/gate-$key" "$d/gated-$$" 2>/dev/null; then g=1; fi',
       // The call opens the file it answers from before its note: each file is replaced whole by a rename and never written in place, so what it opened stays the answer it took.
       'file=""; case $key in list) file=milestones.json ;; make|describe|read) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; milestone-issues) file=milestone-issues.json ;; esac',
       'o=""; if [ -n "$file" ] && [ -e "$d/$file" ]; then exec 3< "$d/$file"; o=1; fi',
@@ -88,7 +89,7 @@ export function releaseGh(base: string) {
     fail: (key: string, code: number, words: string) => publishFile(join(folder, `fail-${key}`), `${String(code)}\n${words}\n`),
     hold: (key: string, on: boolean) => (on ? publishFile(join(folder, `hold-${key}`), "") : rmSync(join(folder, `hold-${key}`), { force: true })),
     moved: (number: number) => existsSync(join(folder, `in-${String(number)}`)),
-    gate: () => writeFileSync(join(folder, "gate-list"), ""),
+    gate: (key = "list") => writeFileSync(join(folder, `gate-${key}`), ""),
     gated: () => readdirSync(folder).filter((name) => name.startsWith("gated-")),
     open: () => {
       for (const name of readdirSync(folder).filter((entry) => entry.startsWith("gated-"))) rmSync(join(folder, name), { force: true });

@@ -91,7 +91,7 @@ describe("a daemon with no client and a merge whose hold the person ended while 
     await pause(NO_EXIT, "no exit while GitHub does not answer");
     expect([w.exits, waits(w.run), pullRequests(w.run)[0]?.personHold]).toEqual([[], STAYS, by]);
     w.answers();
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run)]).toEqual([["idle"], ["merged", "open"]]);
   });
 
@@ -99,7 +99,7 @@ describe("a daemon with no client and a merge whose hold the person ended while 
     const w = await held(HEAVY, "read", "hold");
     await w.reverses();
     await w.leaves();
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run), git(w.first.worktree, "status", "--porcelain")]).toEqual([["idle"], ["open", "open"], ""]);
   });
 
@@ -109,7 +109,7 @@ describe("a daemon with no client and a merge whose hold the person ended while 
     await w.takes();
     await w.c.until(() => (w.shown()?.personHold === "commit" ? true : undefined));
     await w.leaves();
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run), pullRequests(w.run)[0]?.personHold]).toEqual([["idle"], ["open", "open"], "step"]);
   });
 });
@@ -129,7 +129,7 @@ describe("a merge beside a word of the person's that git refused the commit of, 
     await pause(NO_EXIT, "no exit while GitHub does not answer");
     expect([w.exits, waits(w.run)]).toEqual([[], STAYS]);
     w.answers();
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run)]).toEqual([["idle"], ["merged", "open"]]);
   });
 
@@ -145,7 +145,7 @@ describe("a merge beside a word of the person's that git refused the commit of, 
     await w.waitsFor("your mark of 1 step as taken", false);
     expect([w.shown()?.personHold, w.shown()?.heldForPerson]).toEqual(["commit", true]);
     await w.leaves();
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run)]).toEqual([["idle"], ["open", "open"]]);
   });
 
