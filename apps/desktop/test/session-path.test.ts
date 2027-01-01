@@ -5,13 +5,14 @@
 // for the folder it was called in, and macOS's own `security`. A session
 // that stands in the main checkout is given none.
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { namesIn, OF_MACOS } from "../src/daemon/session-path";
 import { cleanups } from "./claude-adapter-cases";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standInAsStarted } from "./stand-ins";
+import { STATE_MS } from "./waits";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -38,13 +39,16 @@ function shimmed() {
 
 describe("the names first on a session's `PATH`", () => {
   it("start git in the main checkout for the folder it was called in, with the rest of the `PATH`", () => {
-    const { repo, worktree, shims, noted, folder } = shimmed();
+    const { base, repo, worktree, shims, noted, folder } = shimmed();
     const names = namesIn(folder, repo);
-    const path = `${names}:${shims}:/usr/bin:/a *:/bin`;
+    // A folder is no pattern, though one of its name could match another.
+    const path = `${names}:${shims}:/usr/bin:/b*n:/bin`;
     const within = join(worktree, "a folder");
-    const ran = (...args: string[]): string => execFileSync("/bin/sh", ["-c", 'git "$@"', "sh", ...args], { cwd: within, env: { PATH: path }, encoding: "utf8" });
+    const link = join(base, "link");
+    symlinkSync(within, link);
+    const ran = (...args: string[]): string => execFileSync("/bin/sh", ["-c", 'git "$@"', "sh", ...args], { cwd: link, env: { PATH: path, PWD: link }, encoding: "utf8", timeout: STATE_MS });
     expect(ran("rev-parse", "--show-toplevel", "--show-prefix")).toBe(`${worktree}\na folder/\n`);
-    expect(readFileSync(noted, "utf8").split("\n")).toEqual(["main", repo, `${shims}:/usr/bin:/a *:/bin`, "-C", within, "rev-parse", "--show-toplevel", "--show-prefix", ""]);
+    expect(readFileSync(noted, "utf8").split("\n")).toEqual(["main", repo, `${shims}:/usr/bin:/b*n:/bin`, "-C", within, "rev-parse", "--show-toplevel", "--show-prefix", ""]);
     // An argument that holds a space or a star stays one, and a git that fails says so by its exit code.
     expect(ran("rev-parse", "--sq-quote", "a  b", "*")).toBe(" 'a  b' '*'\n");
     expect(() => ran("rev-parse", "--verify", "--quiet", "nothing")).toThrow(expect.objectContaining({ status: 1 }) as Error);
@@ -69,7 +73,7 @@ describe("the names first on a session's `PATH`", () => {
     expect([statSync(file).ino, stood[1]]).toEqual([stood[0], 0o700]);
     writeFileSync(file, "#!/bin/sh\nexit 3\n");
     rmSync(join(names, "security"));
-    writeFileSync(join(names, "security"), "");
+    symlinkSync("/bin/ls", join(names, "security"));
     namesIn(folder, repo);
     expect([readFileSync(file, "utf8"), readlinkSync(join(names, "security"))]).toEqual([kept, "/usr/bin/security"]);
     chmodSync(file, 0o600);

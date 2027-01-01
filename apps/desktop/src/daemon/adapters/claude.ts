@@ -112,7 +112,8 @@ function firstOf(text: string): string {
  * start, by `includeGitInstructions` here and by the variable `start` gives
  * beside it: that git is Claude Code's own, outside the sandbox, and runs a
  * filter of git's configuration as the worktree holds it. A refresh of an account's usage, which has no role, holds no tool at
- * all, takes one turn and writes no transcript. No other launch is made: a
+ * all, takes one turn and writes no transcript. The look at the program a
+ * `claude` starts is given its arguments (`../claude-program.ts`). No other launch is made: a
  * session with neither a role nor a refresh would keep Claude Code's
  * default tools, with no grant to answer its calls.
  */
@@ -202,7 +203,8 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * The environment of a headless session: five names, and the config folder
  * where one is given, and nothing else of the daemon's, so no plugin, setting
  * or token comes in through a variable. `path` is the PATH of the user's
- * login shell, in which `start` names a relative folder as the main checkout's.
+ * login shell, in which `start` names a relative folder as the main checkout's,
+ * after the folder of names a session of a linked worktree is given.
  * `configDir` is the folder of the session's account, or under
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps

@@ -24,8 +24,9 @@ export function claudeProgram(file: string, log: string, name: string): string {
 const { appendFileSync } = require("node:fs");
 const noted = (turn) => appendFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: process.pid, cwd: process.cwd(), args: [${JSON.stringify(name)}, ...process.argv.slice(2)], env: process.env, turn }) + "\\n");
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
-// It ends by no request, as a program that is busy does.
+// It ends by no request and by no end of its input, as a program that is busy does.
 process.on("SIGTERM", () => {});
+setInterval(() => {}, 1000);
 noted(false);
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const asked = JSON.parse(line);

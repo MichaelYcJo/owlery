@@ -256,5 +256,5 @@ export async function programFor(file: string, main: string | null, asks: Look, 
 export async function claudeFile(named: string): Promise<string> {
   const file = await fileOutside(named);
   if (file === named || (file !== null && isFile(file))) return file;
-  throw new Error(`Owlery does not start ${named}, the claude of the login shell, since it leads into a linked git worktree and no main checkout of Owlery's holds it. ${WAY_ON}`);
+  throw new Error(`Owlery does not start ${named}, the claude of the login shell, since it leads into a linked git worktree and no claude stands at its place in the main checkout. ${WAY_ON}`);
 }

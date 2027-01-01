@@ -103,6 +103,17 @@ describe("the claude of a session in a linked worktree", () => {
     ]);
   });
 
+  it("is the main checkout's file where a shim names it from the folder it starts in", async () => {
+    const { base, repo, worktree, log } = picked();
+    for (const [folder, name] of [[repo, "one"], [worktree, "two"]] as const) claudeProgram(join(folder, "tools", "claude.js"), log, name);
+    await session(base, worktree, script(base, "claude", `exec node tools/claude.js "$@"`), PATH);
+    expect(startsIn(log).map(({ cwd, turn, args }) => [cwd, turn, args[0]])).toEqual([
+      [repo, false, "one"],
+      [worktree, false, "one"],
+      [worktree, true, "one"],
+    ]);
+  });
+
   it("starts with no look where the session stands in no linked worktree", async () => {
     const { base, repo, log, versions } = picked();
     await session(base, repo, join(versions, "one", "claude"), PATH);
@@ -157,9 +168,21 @@ describe("the file that is started for the login shell's claude", () => {
     const inside = claudeProgram(join(worktree, "tools", "claude"), log, "two");
     const link = join(base, "linked");
     symlinkSync(join(worktree, "tools"), link);
-    await expect(claudeFile(join(link, "claude"))).rejects.toThrow(`Owlery does not start ${join(link, "claude")}, the claude of the login shell, since it leads into a linked git worktree`);
+    await expect(claudeFile(join(link, "claude"))).rejects.toThrow(`Owlery does not start ${join(link, "claude")}, the claude of the login shell, since it leads into a linked git worktree and no claude stands at its place in the main checkout.`);
     const own = claudeProgram(join(repo, "tools", "claude"), log, "one");
     expect([await claudeFile(inside), await claudeFile(join(link, "claude")), await claudeFile(own)]).toEqual([own, own, own]);
+    await session(base, repo, inside, `${NODE}:/usr/bin:/bin`);
+    expect(startsIn(log).map(({ cwd, args }) => [cwd, args[0]])).toEqual([
+      [repo, "one"],
+      [repo, "one"],
+    ]);
+  });
+});
+
+describe("the answer a look waits for", () => {
+  it("is the one to its own handshake", () => {
+    const answer = (id: string): string => JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: id } });
+    expect([answer("owlery-initialize"), answer("another"), INITIALIZE_LINE, "no JSON"].map(opened)).toEqual([true, false, false, false]);
   });
 });
 
