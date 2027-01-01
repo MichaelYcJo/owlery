@@ -118,6 +118,9 @@ describe("a program of a linked worktree, at a git that is to start none", () =>
     renameSync(join(on.repo, ".git"), store);
     writeFileSync(join(on.worktree, ".git"), `gitdir: ${join(store, "worktrees", "item")}\n`);
     git(on.worktree, "config", "core.sshCommand", `${on.worktree}/tools/prog`);
+    // What stands at the same place below git's folder is no file of a checkout.
+    mkdirSync(join(store, "tools"));
+    standIn(join(store, "tools", "prog"), `echo "git's folder" >> "$OWLERY_CASE_MARKS"`);
     const place = await ownPlace(on.worktree, on.env);
     expect(place.is).toBe("the git directory");
     expect([await on.ran(REACHES, place.folder, on.env), await on.ran(REACHES, place.folder, await apartFrom(place, on.env))]).toEqual([["stage"], []]);
