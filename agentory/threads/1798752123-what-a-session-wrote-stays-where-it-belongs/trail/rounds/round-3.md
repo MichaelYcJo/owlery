@@ -105,6 +105,12 @@ The diff refuses both, and `test/claude-program.test.ts` passes with it. Claude 
      throw new Error(`Owlery could not read which program ${file} starts, so it starts none in the worktree, where a file of the worktree could choose it: ${error.message}. ${WAY_ON}`);
 ```
 
+```aicd
+verdict: fixed 775ef1a37
+answer: The record's fix is a sketch this goes past. What has to be true, read from macOS alone: the file of the program is Claude Code's own by its signature, the condition S46 already sets for the login shell's file. Every other program is refused, whatever it holds or answers, and so is a look whose `ps` gave no list; the end of such a look ends the group of its first process. A third way closes with the two: a script that loads Claude Code into itself holds the arguments, answers, and starts no process, so the record's condition on a program with a child would have taken it. What the old code handled: the last holder of the arguments and two beside each other are still read so and held by the unit cases, a program of macOS that started another is now refused by its signature and held by the stand-in `apart`, and the limit, the early end, a file in a linked worktree and the end of each process keep their cases. The cases "does not start where a script that no shell runs" (two) and "does not start where macOS gives no list" were red with the signature not asked and with the missing list read as an empty one; 6 breaks of `claude-program.ts`, 6 red. A file that macOS did not name is asked about anew, so a `codesign` that passed its time is not kept. c20fb2159 makes the main checkout's each file that an argument of the script names, after the launch's arguments and after an `=` too. The suite's stand-ins carry no signature of Anthropic's, so the daemon takes another signature from `OWLERY_CLAUDE_SIGNATURE` at its start and out of its environment; `test/role-bundle-app.test.ts` is red where `main.ts` does not hand it on. e4d48eeca repairs `test/role-stand-in.ts`, which refused a look from the main checkout. H8 and a row of *Judgments of the run* hold the condition and its cost. In `phase-2.md` the departure "Where a program's environment is hidden" is no longer true of HEAD. Cases that drive another program: `test/claude-program.test.ts` "does not start where a script that no shell runs" and "does not start where macOS gives no list": the read that the program ended stands on the look's kill, shown reached by the wait on its process id; none in `test/claude-role-launch.test.ts`, `test/daemon-role-sessions.test.ts`, `test/daemon-files-app.test.ts`, `test/role-bundle-app.test.ts`, `test/role-session.test.ts`, `test/role-session-resume.test.ts`, `test/built-app.ts`, `test/claude-look-cases.ts` and `test/role-stand-in.ts`, whose changed lines are a signature, an import or a stand-in's text.
+location: `apps/desktop/src/daemon/claude-program.ts`, `apps/desktop/src/daemon/main.ts`, `apps/desktop/src/daemon/adapters/claude.ts`, `apps/desktop/test/claude-program.test.ts`, `apps/desktop/test/claude-look-cases.ts`, `apps/desktop/test/built-app.ts`, `apps/desktop/test/role-stand-in.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/plan.md`
+```
+
 ### 2. The way on at a refusal does nothing until Owlery's background process starts anew
 
 ```aicd
@@ -126,6 +132,12 @@ Why it matters: S49 has the reason give the way on, and the sentence says "put o
 +        found = undefined;
 +        throw error;
 +      });
+```
+
+```aicd
+verdict: fixed 5cf2c9c9f
+answer: The adapter lets go of the login shell's answer after every refusal of the look, so the next start asks again. The case "asks the login shell again after a refusal" holds S49 whole: refused, another `claude` put first, and the next session of the same adapter runs. It was red without the line. S49's sentence on a look that ran out of its time now says what was seen, no answer in 30 seconds to the handshake that opens a session, and names no cause. Cases that drive another program: `test/claude-program.test.ts` "asks the login shell again after a refusal": the read of the notes stands on the session ended, shown reached by the wait for its `exit` event in `ran`.
+location: `apps/desktop/src/daemon/adapters/claude.ts`, `apps/desktop/test/claude-program.test.ts`
 ```
 
 ### 3. What a person's own wrapper does beside starting Claude Code is missing from the session, and no text says so
@@ -158,6 +170,12 @@ Row 3 is a sentence that says more than the code does: a process that left both 
    new:  그때 띄운 프로세스를 끝냅니다. 부모와 그룹을 모두 떠난 프로세스는 남습니다.
 ```
 
+```aicd
+verdict: fixed 0a4b2eb5d
+answer: Both editions and the changelog say it in the record's words, checked against the code: the session starts the program alone, the look ends each process that it still finds by its parent or its group, and a name of the session's environment wins over the script's. With the new condition, the changelog also says that a `claude` that ends in a program Anthropic did not sign starts no session in a worktree, and that no restart is needed after a refusal. The changelog's lines stand in e7bbe57a0 and 3ff63c63a. Both nits on `gaps.md` are taken there; the one on a relative name is about `BUN_OPTIONS` now, since a Claude Code that runs on Node is refused. No case holds a sentence.
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`
+```
+
 ### 4. The case "does not start where no one program could be read" passes only where a shell is faster than the look
 
 ```aicd
@@ -175,6 +193,12 @@ Why it matters: the stand-in `apart` answers the handshake through a pipe and st
 @@ "does not start where no one program could be read, and the reason names the file and the way on"
 -    expect(await refusal("apart", `read -r asked; printf '%s\\n' "$asked" | sed 's/.*/{"type":"control_response","response":{"request_id":"owlery-initialize"}}/'; sleep 30; :`)).toBe(says(none));
 +    expect(await refusal("apart", `sleep 30 & read -r asked; printf '%s\\n' "$asked" | sed 's/.*/{"type":"control_response","response":{"request_id":"owlery-initialize"}}/'; wait`)).toBe(says(none));
+```
+
+```aicd
+verdict: fixed 775ef1a37
+answer: The stand-in `apart` no longer answers by itself before it starts its child. It starts the program with an argument put between Owlery's, and that program gives the answer, so the child runs at every answer. The refusal no longer turns on the child either, since the shell is refused by its signature. The stand-in program now ends by itself after two minutes, where a broken look leaves it, and the file runs by the plain command of `docs/testing.md` too, without the package manager's name for Node: 18 passed both ways. Cases that drive another program: `test/claude-program.test.ts` "does not start where no one program could be read": the answer stands on the program started, shown reached by the program's own answer to the handshake.
+location: `apps/desktop/test/claude-program.test.ts`, `apps/desktop/test/claude-look-cases.ts`
 ```
 
 ## Confirmations
