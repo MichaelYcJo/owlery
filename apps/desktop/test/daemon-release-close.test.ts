@@ -572,11 +572,11 @@ describe("the daemon's close of a release", () => {
     const w = await closing([releaseOf(1, "0.8.0", "person", CLOSING)], {
       unsettled: true,
       before: (gh, base) => {
-        const [repo, remote] = [join(base, "repo"), join(base, "remote.git")];
+        const remote = join(base, "remote.git");
         const head = git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim();
         git(remote, "update-ref", "refs/heads/release/merged", head);
         const empty = git(remote, "rev-parse", "refs/heads/main^{tree}").trim();
-        git(remote, "update-ref", "refs/heads/release/v0.8.0", git(repo, "commit-tree", empty, "-p", head, "-m", "docs: settle it").trim());
+        git(remote, "update-ref", "refs/heads/release/v0.8.0", git(remote, "-c", "user.name=Ada", "-c", "user.email=ada@example.com", "commit-tree", empty, "-p", head, "-m", "docs: settle it").trim());
         gh.set("branch-80", "release/merged");
         gh.set("merged-80", head);
       },
