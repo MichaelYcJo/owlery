@@ -58,6 +58,11 @@ The rings of the other work items name the waits that are lost, so no new field 
 // the rings told, with no branch read, are the ones it gives once all three were read.
 ```
 
+```aicd
+verdict: fixed 47c9d203a
+answer: A work item whose plan is not known keeps each wait the rings gave it (`RingsSubject.waitedBefore`): over every ring of its repository and base that goes through its issue, the issue after it. That keeps what the replaced line handled, the wait on its own ring and no wait for a work item that stood on none. The round's code put the own ring first. Tried over 150,608 random states, that order gave another ring in 288 where several rings share work items, so `prerequisite-rings.ts#ringOf` now follows the lowest issue at each step, and the same states gave none. Seen red, in `prerequisite-rings.test.ts`: the waits limited to the own ring, the sort taken out, and, since `a352f67a7`, the repository and the base each taken out of `waitedBefore`. The round's D1, run again over a running daemon with `readyWaitMs: 0`, told nothing at three later starts. The evidence's `git grep -n -F 'keeps the wait' -- docs apps/desktop/src`, run again at `e9ec22d67`, prints nothing (exit 1). Both editions of the rule say "each wait the rings gave it". The row of `trail/phases/phase-8.md` *How a ring is judged* on a read git failed still says the one wait. Cases that drive another program: none in `prerequisite-rings.test.ts`, whose calls are made in the case's own process.
+```
+
 ### 2. A work item whose build a pane's session makes is named on a ring, though nothing holds that build
 
 ```aicd
@@ -86,6 +91,12 @@ With the two lines below the probe gave no ring there, and the cases of `daemon-
 
 // gaps.md:
 // - A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
+```
+
+```aicd
+verdict: fixed 47c9d203a
+answer: `RingsSubject.itemOf` has a work item wait for nothing while the routing at its branch's head gives the build to `the session`, and counts one with no answer as before. A work item created without a hand-over carries that routing, so it stands on no ring until its routing names a crafter. The case of `daemon-prerequisites.test.ts` that commits the second frame by hand had expected the ring under that routing: it now holds that there is none, then commits the row `crafter` and reads the ring. Both editions of the rule, `changelog.md` and the limit in `gaps.md` say so, with one limit more: git that gives the plan and fails at the routing in the same read. The line taken out was red in `prerequisite-rings.test.ts` and, over a running daemon, in that case, which then read the ring [7, 8]. In `trail/phases/phase-8.md`, the limit on a build a pane's session runs by hand now holds only where the routing does not give it the build. Cases that drive another program: `apps/desktop/test/daemon-prerequisites.test.ts` "names the ring of a frame the chain committed and one committed by hand": each read of a ring stands on the daemon's read of the commit, shown reached by the `until` for `branchHead`, and each sentence on the turn of the hold, shown reached by `restsOn`.
+location: `apps/desktop/src/daemon/daemon-rings.ts`, `apps/desktop/test/prerequisite-rings.test.ts`, `apps/desktop/test/daemon-prerequisites.test.ts`
 ```
 
 ### 3. No case fails where a merge or a started build no longer ends a ring
@@ -122,6 +133,12 @@ The case below was red against each of the two breaks, and against finding 2's l
     s.branches.set(2, { buildAfter: [10], roles: { implementation: "the session" } });
     expect(s.now()).toEqual({});
   });
+```
+
+```aicd
+verdict: fixed 47c9d203a
+answer: The round's case stands in `prerequisite-rings.test.ts`, "names none once the chain of one started its build, its pull request merged, or its routing gives the build to the session, and one again under a routing that names a crafter". The round's two breaks were run again over the new code, the chain handed on as `null` and the merged state as `false`, and both are red. No source changed for this finding. Cases that drive another program: none, the calls are made in the case's own process.
+location: `apps/desktop/test/prerequisite-rings.test.ts`
 ```
 
 ## Confirmations
