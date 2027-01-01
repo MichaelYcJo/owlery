@@ -38,14 +38,16 @@ closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on how G
 unverified: 5
 item: The whole suite of apps/desktop at the end of phase 4: the phase ran the files it changed and the files that read a pull request, its checks or its merge through the changed units, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `3c87f70b3eb3c5bd3aa64fb4a9e86a72788ab584`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 6
 item: The whole suite of apps/desktop at the end of phase 5: the phase ran the files it changed and the files that read the path, the approval line, the words of a pull request or the redrawn column, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `3c87f70b3eb3c5bd3aa64fb4a9e86a72788ab584`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
