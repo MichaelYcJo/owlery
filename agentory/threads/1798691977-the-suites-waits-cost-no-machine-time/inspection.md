@@ -1,38 +1,51 @@
 # Inspection: 1798691977-the-suites-waits-cost-no-machine-time
 
-This inspection covers phases 1 and 2, #2221. The runs stood in a clone of `dbc9903ee`, one break at a time in `apps/desktop`; those of a file that starts a daemon took one turn of the launcher. After that commit come the gate's record and the row of `gaps.md` it closes. The slowed runs were read and not taken again.
+This inspection covers phase 3, the last part of #2223, and reads the issue as a whole, since this part closes it. The first two verdict blocks below are those of #2221 and of phase 4, whose tables stand in the merged commits of their pull requests. The runs stood in clones of `d48dd14e5`, one break at a time in `apps/desktop`. After that commit come the gate's record, the rows it closes in `gaps.md` and the sentence of the issue that Q1 and *Judgments of the run* now hold.
 
 ## Claims re-run
 
+`<cases>` is `node scripts/test-in-electron.mjs test/suite-spare.test.ts test/suite-turn-slots.test.ts test/suite-line.test.ts --reporter=verbose`. The measured scenes ran `takeSlots` in processes of their own, at the launcher's own times, on ports outside the machine's and, for the first scene, outside those of the suite's cases.
+
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The cases of the steps, of the rest and of the bounds pass as they stand | `trail/phases/phase-1.md`, `trail/phases/phase-2.md` | `node scripts/test-in-electron.mjs test/chain-run-steps.test.ts test/waits-calls.test.ts test/chain-run-bounds.test.ts` | holds: 26 passed |
-| One bound over the whole wait is red | `trail/phases/phase-1.md`, the breaks of `chain-stages.ts` | `acrossSteps` that sees no step, over `chain-run-steps.test.ts` | holds: 4 of 6 red, for both clients, `chainEnds` and `untilStored` |
-| A bound the caller names holds for the whole wait, and the message names the chain waited for | `trail/phases/phase-1.md`, the breaks of `chain-run.ts`, whose lines stand in `chain-stages.ts#listWaits` now | A named bound counted anew at each step, then the waited chain left out of the message, over `chain-run-steps.test.ts` | holds: 1 red, then 2 red |
-| The rest after a read is red where it is none, where it runs past the bound, and where a step loses it | `trail/phases/phase-2.md`, the breaks of `waits.ts` and of the seam to `acrossSteps` | One break at a time, over `waits-calls.test.ts` with `-t "the rest of a wait"` | holds: 3, 1 and 1 red, the last with 0.5 ms between two reads where 159 ms are owed |
-| A chain longer than one bound passes under one wait, with a client and with none | `trail/rounds/round-1.md` finding 1 and its close | `STATE_MS` at 2 s and the case's limit at 60 s, over two cases of `chain-no-request.test.ts` and "goes on with no client connected" of `chain-start.test.ts`, as they stand and with `acrossSteps` that sees no step | holds: 3 pass, and all 3 run out at 2 s with no step seen |
-| No direct call of `until` that is left spans more than one stage | `trail/rounds/round-1.md`, the close of finding 1 | The stages the daemon begins under each direct call noted, over `chain-start-beside`, `chain-session-records`, `daemon-merge-pass-left`, `chain-judgment-cut`, `chain-word-during-build` and `daemon-prerequisites` | holds for these, a sample: of 86 calls, 74 saw no stage begin, 11 saw one, and `chain-word-during-build.test.ts:334` once saw two, where the count takes in the daemon of the loop's turn before, as that close says |
+| Small runs no longer wait behind a wide run that waits, and the wide run starts as before | `trail/phases/phase-3.md`, the first table | One run of 7 slots for 30 s, a second that asks 7, then five runs of one slot and one of two, with the modules of `786e80b0d`, of `ea8d1cbcf` and of this part | holds: the small runs waited 18.2 to 27.8 s, 17.8 to 27.7 s and 0.0 to 0.2 s, and the second wide run 29.5, 29.5 and 29.6 s |
+| A wide run can wait longer than before, inside its bound | `trail/phases/phase-3.md`, the second table | Four runs of one slot that end after 8, 16, 24 and 32 s, a run that asks 7, then three of one slot, with the modules of `ea8d1cbcf` and of this part | holds: 6.6 s before and 22.6 s now, with the last of the four gone 30.5 s after the wide run came. The three small runs waited 8.0 to 8.2 s before and not at all now |
+| Nobody passes a run that waits and asks every slot | `trail/phases/phase-3.md`, the field `asked` | A run of 7, a second that asks 7, one that asks all 10, then one of one slot | holds: they started in that order |
+| Each check of the list of spare slots, and the order of what is kept, is red where it is broken | `trail/phases/phase-3.md`, the breaks of `suite-spare.mjs` | `agentic mutate scripts/suite-spare.mjs` with seven `--replace`, over `test/suite-spare.test.ts` | holds: 7 of 7 red |
+| The second question before a run keeps a spare slot, the line it does not know whole, a run ahead that asks every slot, and the wide run's own try are each watched | `trail/phases/phase-3.md`, the breaks of `suite-turn.mjs` and `suite-line.mjs` | `agentic mutate` with one `--replace` each, over `<cases> --bail 1`, and the substitute for a suspended holder's slot over `-t S12` | holds: each red. A first form of the last break had no verdict, since it left the run without a rest, and it was written anew |
+| The wide run's bound is held by the case of S9 | `frame/design.md` S9 | The slots it keeps cut to none and to three, over `-t 'S9 of'`; a later run that takes any free slot, over the whole file | holds: the first two red by that case, the third by the case on a run that names its spare slots only later. One kept slot less passes that case and is red by the case of H1 |
+| A run that the system is too short to give a port waits, and for 2 minutes in all | `trail/rounds/round-7.md`, the close of finding 2 | No wait at the turn, and no end of it, in `suite-turn.mjs` | holds: 2 of 2 red |
+| The cases no longer fail on their own timing | `trail/rounds/round-7.md`, the close of finding 1 | `<cases>`, 12 times | holds: 91 passed each time. One earlier run failed a case while a probe of this inspection asked ports in the range the cases use, which is how that failure is read |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| *Done when* 1: no call of `c.chain` gives one bound to a whole chain, a wait that runs out names the step that did not come, and no limit is raised | `apps/desktop/test/chain-stages.ts#listWaits` and `#acrossSteps`, `apps/desktop/test/chain-run.ts#client`, with the breaks above | holds: the one call that names a bound is `chain-run-bounds.test.ts:78`, whose fact is that bound. The message names the last step, after which nothing came. `STATE_MS` and `CASE_MS` stand as they were, and no line the change adds under `apps/desktop/test` raises a limit |
-| *Done when* 2, the nine files of item 2 | The nine files at HEAD, their waits through the client and their direct calls of `until` | holds: the waits over several stages go through the client or `untilStored`, and each direct call left waits for what one stage or none brings |
-| *Done when* 2, the five files of item 3 | `apps/desktop/test/waits.ts#polled`, `REST_RATIO` | holds: each of their waits goes through `until`, which rests four times as long as the read held the thread |
-| *Done when* 3: the 48 files pass slowed beside other work | `gaps.md` row 2, `frame/questions.md` Q2, and the cases `40f56259c` and `9364addb3` split or shorten | holds: no wait gave up in eleven parts, and the six cases that came to their own limit of 60 s have shorter chains and passed slowed after it. Each fact they held stands in a case of the same file |
-| What this pull request leaves: the order of the suite's runs, #2223 | `routing.md`, *Judgments of the run* of `frame/plan.md` | holds: no file of `apps/desktop/scripts` changed, and neither `changelog.md` nor `docs/testing.md` promises what #2223 asks |
-| The title's `test:` | `git diff --name-only` from the base | holds: no path outside `apps/desktop/test`, `docs/testing.md`, its Korean edition and the work item's directory |
-| `docs/testing.md` and `docs/testing.ko.md`, on the rest of a wait and on a wait over a course of stages | `waits.ts`, `chain-stages.ts`, `chain-run.ts`, `daemon-run.ts` | holds, and the two say the same |
-| `changelog.md`, as a promise to whoever writes a test | The waits at HEAD, `trail/phases/phase-2.md` *Before and after*, `frame/questions.md` Q2 | holds: what a step is, which waits count it, what a named bound does, and what a longer rest can miss |
+| *Done when* 1: the wait of a one-file run beside a wide run is measured before and after, on the same mix of runs | `trail/phases/phase-3.md`, with the first scene above | holds |
+| *Done when* 2, its first half: a run that fits the free slots no longer waits for a wide run that cannot start yet | `apps/desktop/scripts/suite-spare.mjs`, `suite-turn.mjs#takeSlots`, and the case of S8, which is red where no slot is named | holds. It waits on behind a run that asks every slot, and behind a launcher that does not hold this work, as `docs/testing.md` and `changelog.md` say |
+| *Done when* 2, its second half: the wide run's own wait keeps a bound a case holds | The case of S9, with the breaks above | holds: it starts at the latest as the runs end that held slots as it got the turn |
+| The comment of 2026-12-31 on the line's connections | `suite-line.mjs#joinLine`, `suite-turn.mjs`, where a waiting run follows the turn | holds: of the line it asks the nearest run alone, and beside it the run with the turn |
+| The comment of 2026-12-31 that a small run on spare slots "must not add to that wait" | *Done when* 2, `frame/questions.md` Q1, *Judgments of the run* of `frame/plan.md` | the change can add to it, inside the bound. The body asks for a bound and for small runs that do not wait beside free slots, and the two cannot both hold with nothing added. The body is what this is judged by. Q1 puts the sentence and the figures before the owner, who can still answer otherwise |
+| `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item* | The modules at HEAD | holds, and the two say the same |
+| `changelog.md`, whole, as one text for the three parts | The tree at HEAD, the phase records, and the file at the base | holds: #2221's two sections are the base's, and in the one on the line each bullet is true of the code, the longer wait of a wide run among them |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `gaps.md` row 1, that the suite over each test file that reads a changed helper is closed by the gate | `trail/gate.md` names 18 test files the run skipped whole, which a person runs. The row does not name them |
+| `gaps.md` row 4, closed by the run on the machine's own slots | The row asks that the small run's cases run before the second wide run prints a file, and its closure says that this was not read. That the small run started first, about 21 s before, was |
 
 ```aicd
 target: 7d3941142ab17c3786a1b10399fefe8bcdf6893d against ae2677538994053b57f936d803ceeafbc6b9350e
+Verdict: cleared
+```
+
+```aicd
+target: c27f6d613f9d33d6e6550d2a3f9372d5c4324a01 against de02328f058b092c94161974fbdc39cfe678dc14
+Verdict: cleared
+```
+
+```aicd
+target: 0a57b05e0befc96d5aa7ed81f20bb43f94fed901 against ea8d1cbcf6f9f7e38a72376d4fefbfe0783b6d43
 Verdict: cleared
 ```

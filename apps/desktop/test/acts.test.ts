@@ -56,7 +56,7 @@ describe("the acts under way", () => {
 
   it("hold no message whose work serves the window alone, none that carries no id, and none that the lists alone answer", () => {
     const acts = actsOf();
-    for (const kind of ["readLists", "listIssues", "planWorkItem", "answerReleaseMerge", "answerReleaseNumber"]) acts.pressed(socket(), asks(kind, 1));
+    for (const kind of ["readLists", "readPath", "listIssues", "planWorkItem", "answerReleaseMerge", "answerReleaseNumber"]) acts.pressed(socket(), asks(kind, 1));
     acts.pressed(socket(), asks("input"));
     expect(acts.changing()).toBeUndefined();
   });
