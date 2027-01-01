@@ -24,6 +24,20 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 4
+item: The whole suite, the lint and the typecheck of the repository at phase 3's tree, among them the built-app files that draw a work item's pull request section
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 5
+item: The screenshot run at phase 3, over the view `merge-left`, whose pull request section now holds the line that says where the repository's push hook ran (S52)
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
+state: open
+```
+
 ## Not done
 
 Phase 1:
@@ -41,3 +55,13 @@ Phase 2:
 - **The look does what each start of Claude Code does, and sends no request of a model.** Claude Code 2.1.358 opens a connection to the host of the model's API with one `HEAD` request. With a login it also renews one that expired, reads the account's profile and settings, sends the events it counts, and writes its state file and the events it could not send into the config folder. A session of its own does all of that at its start too.
 - **Which programs Claude Code starts by name was read from Claude Code 2.1.358 alone, in runs that reach no model.** They were `git`, `security` and the person's shell. The shell starts in an empty folder of macOS's, so no file of a worktree picks it. A later version can start another one in the worktree, and `apps/desktop/scripts/role-shims.mjs` shows it once a person runs it.
 - **A `git` that git itself starts through an alias or a command of its configuration is found by git's own search and not by Owlery's script.** Git puts the folder of its own programs first, so it finds itself there.
+
+Phase 3:
+
+- **A session in a pane can change a file that git ignores, and no read sees it.** Owlery compares those files around a stage of its own chain alone, so a push after a pane's work counts such a file as read, and the worktree's hook can run it. The pane's session is the person's own, and its changes of files git does not ignore are seen. No read was added, since Owlery does not know when a pane's work starts and ends.
+- **A worktree can change between the read and the push.** What the person writes there in that time is not read. No session of Owlery's runs in the worktree then.
+- **A main checkout that stands inside another repository's linked worktree runs its hooks there.** Owlery's sessions could write that folder where the other repository has work items. `gh` starts in the same place since phase 1.
+- **The address of a remote that is a relative path is read from the main checkout, or from git's folder.** Git's own folder has no such neighbours, so a repository with no main checkout and such an address does not push while something is unread. It says that git found no repository there.
+- **The read runs each file through its clean filter once.** The comparison keeps no index, because a session can write the worktree's own. It took 0.28 s over the 2,472 files of this repository. A repository with many large files behind a filter, as `git-lfs` sets one, waits longer at each push that Owlery makes.
+- **The sentence in the view waits for the first read of the pull request's head.** GitHub can give the head before the push for a moment, and the sentence stands once a read gives the pushed commit.
+- **The person's push after Owlery's gives the hook no refs.** Git runs the hook at a push with nothing to send and hands it an empty list. A hook that checks the files of its folder then checks the branch's, and one that reads the commits from the list checks none. The sentence in the view goes either way, and a push made from a terminal leaves it standing.

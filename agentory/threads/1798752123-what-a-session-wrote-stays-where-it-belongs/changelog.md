@@ -1,6 +1,8 @@
-# Changelog: a file an agent wrote no longer chooses the `git`, the `gh` or the `claude` that Owlery runs
+# Changelog: a file an agent wrote no longer chooses the `git`, the `gh` or the `claude` that Owlery runs, and no push for a pull request runs one that nobody read
 
 Issue #2201. Version managers such as asdf and mise let a file of a folder say which version of a program runs there. Agents write the files of a work item's worktree. So where such a tool picks your `git`, your `gh` or your `claude`, a file an agent wrote could choose the program Owlery runs there, outside the agent's sandbox and before any review read the file. Owlery now takes each of them from your own checkout.
+
+Issue #2086, first part. A repository can have git run a program at each push, its push hook. Owlery kept that hook when it pushed a work item's branch for a pull request, and git ran it in the work item's worktree. So the hook could run a file an agent had changed after the last review. Owlery now runs the hook there only if a review read everything that stands there, and in your main checkout otherwise.
 
 ## What is different
 
@@ -10,6 +12,9 @@ Issue #2201. Version managers such as asdf and mise let a file of a folder say w
 - **Owlery no longer searches a folder of a worktree on your `PATH` for these programs.** It looks in the folder at the same place in your main checkout instead, whatever an agent moved or linked into the worktree. This also holds for the `PATH` an agent's session gets.
 - **Owlery asks your login shell, reads the version of `claude` and signs accounts in from your home folder.** The folder you started the app in no longer plays a part.
 - **The sizes in the archive dialog come from the system's `du`.** One that stands earlier on your `PATH` is not used.
+- **When Owlery pushes a branch for a pull request, your push hook runs nothing that no review read.** If something in the worktree is unread, the hook of your main checkout runs there, once, and still uploads what it uploads, such as large files. If a review read everything, the hook runs in the worktree and checks the branch's files, as before. The same holds when Owlery pushes the steps and decisions you marked.
+- **The work item says when its branch's files were not checked.** The view's pull request section then says that the hook ran in your main checkout, and names what was unread.
+- **If the hook refuses the push, Owlery says which folder it ran in and what it printed.** Push the branch yourself from the Changes tab, where the hook runs in the worktree, and then have Owlery go on. It sees that the branch is there, pushes nothing and runs no hook again.
 
 ## What to know
 
@@ -20,3 +25,5 @@ Issue #2201. Version managers such as asdf and mise let a file of a folder say w
 - If your `claude` stands in a worktree, or a link leads from it into one, Owlery starts the one at the same place in your main checkout. If there is none, as where you keep your settings in a repository without a main checkout, no session starts, and Owlery names the file and says why.
 - If you made the repository with its git folder somewhere else (`git init --separate-git-dir`), Owlery finds your checkout by the folder you added to it. If that folder is gone, no `gh` starts for a worktree, and `claude` is looked at in your home folder.
 - If a folder on your `PATH` holds a `git` or a `gh` that is a link into a worktree, Owlery leaves the whole folder out. A program beside it there is then not found, by `git` or in an agent's session. Where your only `gh` stands in such a folder, Owlery names it and says why it does not start it.
+- Unread is a file that differs from what the newest review round or the inspection read, and a file that git ignores, such as an installed package, that changed while an agent worked. In a repository whose agents install packages or build in the worktree, that is the usual state. Your push hook then checks the files of your main checkout at Owlery's push, and not the branch's. To have it check the branch before the pull request opens, push from the Changes tab first.
+- If your push hook needs something that only the worktree has, it can refuse Owlery's push from the main checkout. Your own push from the Changes tab is the way on.
