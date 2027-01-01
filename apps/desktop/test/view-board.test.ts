@@ -147,8 +147,8 @@ describe("the release's lane (S28)", () => {
     for (const releases of [two, two.toReversed()]) expect(releaseLane(PICKED, releases, () => null).title).toBe("Release 0.8.1");
   });
 
-  it("names the milestone and guesses nothing where Owlery did not open its release", () => {
-    expect(releaseLane(PICKED, [release({ milestone: null }), release({ repositoryId: 2 })], () => null)).toEqual({ kind: "release", key: "release", title: "release: 0.8.0", says: "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are.", nodes: [] });
+  it("names the milestone and guesses nothing where Owlery opened no release for it", () => {
+    expect(releaseLane(PICKED, [release({ milestone: null }), release({ repositoryId: 2 })], () => null)).toEqual({ kind: "release", key: "release", title: "release: 0.8.0", says: "Owlery opened no release for this milestone, so it has no settle, pull request or tag to show.", nodes: [] });
   });
 
   it("holds no step begun before the close read anything, and the close's own sentence at the first step that has not ended", () => {

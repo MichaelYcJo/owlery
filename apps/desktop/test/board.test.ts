@@ -295,14 +295,14 @@ describe("the board of a milestone, in the built app", () => {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
     }
   };
-  it("turns to another milestone at a pick, and says of a release Owlery did not open that it knows none of its steps (S28)", async () => {
+  it("turns to another milestone at a pick, and says of a milestone Owlery opened no release for that it has none of its steps to show (S28)", async () => {
     await openLanes();
     await countAnew();
     await pick(34);
     await app.until(`document.querySelectorAll("#board-lanes > .lane").length === 2 && document.querySelector('${lane("work 4")} .path-node')`, "the lanes of the other milestone");
     expect(await value(LANES)).toEqual([
       [OTHER.title, "#50", "Plan 1 phase", "Phase 1"],
-      ["Goal: the export", "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are."],
+      ["Goal: the export", "Owlery opened no release for this milestone, so it has no settle, pull request or tag to show."],
     ]);
     expect(await asked()).toEqual([4]);
     // The sentence stands beside the milestone's title, where the steps of a release Owlery opened stand.
@@ -485,6 +485,18 @@ describe("the board of a milestone, in the built app", () => {
     await handLists(`{ ...lists, repositories: [], workItems: [], archived: [], releases: [] }`);
     await app.until(lanesAre(0), "no lane of the repository that was removed");
     expect(await value(`[document.getElementById("board-milestone").value, document.getElementById("board-notes").textContent]`)).toEqual(["", "Add a repository first. The board then shows the work of one of its milestones on GitHub."]);
+    await listsBack();
+    await openLanes();
+  });
+
+  it("lets go of the milestone of a repository removed while another screen is in front", async () => {
+    await openLanes();
+    await leave();
+    await keep("inbox");
+    await handLists(`{ ...lists, repositories: [], workItems: [], archived: [], releases: [] }`);
+    await app.click("#nav-board");
+    await app.until(lanesAre(0), "no lane of the repository that was removed");
+    expect(await value(`document.getElementById("board-milestone").selectedOptions[0]?.textContent`)).toBe("Pick a milestone");
     await listsBack();
     await openLanes();
   });

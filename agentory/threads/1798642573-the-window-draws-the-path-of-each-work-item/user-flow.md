@@ -60,7 +60,7 @@ flowchart TD
     noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
     lanepress["You press a title, a step, a group or the pull request. Of an archived work item the pull request alone opens"]
     release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
-    unopened["Where Owlery did not open the release, that lane says so and nothing more"]
+    unopened["Where Owlery opened no release for the milestone, that lane says so and nothing more"]
 
     where -->|"a list"| preview --> whole
     where -->|"beside the other work of its milestone"| board --> milestones
@@ -70,7 +70,7 @@ flowchart TD
     issues -->|"yes"| lanes
     issues -->|"yes"| noitem
     issues -->|"yes"| release
-    release -->|"Owlery did not open it"| unopened
+    release -->|"Owlery opened none for it"| unopened
     lanes --> lanepress
     lanes --> whole
     lanepress -->|"a title or a group"| view

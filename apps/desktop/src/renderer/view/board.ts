@@ -221,13 +221,14 @@ function releaseSteps(release: ListedRelease, says: string | null): LaneNode[] {
  * The last lane: the steps of the release Owlery opened for the milestone,
  * with the sentence of what its close waits for. `held` is what the window
  * says in its place where the disk holds back the session the close waits for
- * (./machine, `stageDiskSays`). Where Owlery opened none, it knows none of
- * these steps, and the lane says so.
+ * (./machine, `stageDiskSays`). Where Owlery opened none, the milestone may be
+ * a release it knows nothing of or no release at all, and the lane says only
+ * that it opened none.
  */
 export function releaseLane(picked: Picked, releases: readonly ListedRelease[], held: (release: ListedRelease) => string | null): Lane {
   const release = releaseOfMilestone(picked, releases);
   const lane = { kind: "release", key: "release" } as const;
-  if (release === null) return { ...lane, title: picked.title, says: "Owlery did not open this release, so it does not know whether its records are settled, or how far its pull request and its tag are.", nodes: [] };
+  if (release === null) return { ...lane, title: picked.title, says: "Owlery opened no release for this milestone, so it has no settle, pull request or tag to show.", nodes: [] };
   const title = `Release ${release.version}`;
   const { state, stopped } = release;
   if (state === "opening") return { ...lane, title, says: stopped === null ? "Owlery is opening this release." : `The opening of this release stopped: ${stopped.says.replace(/[.]?$/u, ".")}`, nodes: releaseSteps({ ...release, close: null }, null) };
