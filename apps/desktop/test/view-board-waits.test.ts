@@ -96,15 +96,15 @@ describe("a wait between two lanes (S29)", () => {
   it("starts at an open issue nobody started on, and ends at none, and an archived work item holds a build and no merge", () => {
     const shown = lanes([[work(2), { buildAfter: [8] }]], [8], [9]);
     expect([arrows(shown), tied(shown, "issue 8").waited?.says, waitsIn(tied(shown, "work 2"))]).toEqual([["issue 8 > work 2 build"], "waited for by 1", ["#8"]]);
-    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { view: 2, step: null } });
+    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { url: issue(8).url } });
     expect(arrows(lanes([[work(2), { buildAfter: [9], order: [{ issue: 8, first: "this" }, { issue: 70, first: "it" }] }]], [8], [9]))).toEqual([]);
     // The daemon can hold a build for a closed issue whose work it finds nowhere.
     const held = lanes([[work(2, rests({ issue: 9, person: true })), { buildAfter: [9] }]], [], [9]);
     expect([arrows(held), tied(held, "issue 9").waited?.says]).toEqual([["issue 9 > work 2 build"], "waited for by 1"]);
     const archived = lanes([[work(1, { archivedAt: 5 })], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 1, first: "it" }] }]]);
     expect(arrows(archived)).toEqual(["work 1 > work 2 build"]);
-    // It has no view, so the wait names its issue, as it does for work nobody started on, and a press opens the view of the lane's own work item.
-    expect((tied(archived, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ note: "#1", whole: "The plan has this work built after “Work 1” (#1).", opens: { view: 2, step: null } });
+    // It has no view, so the wait names its issue, as it does for work nobody started on, and a press opens that issue.
+    expect((tied(archived, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ note: "#1", whole: "The plan has this work built after “Work 1” (#1).", opens: { url: issue(1).url } });
     // One archived for another branch is not the work the build waits for, and neither is one of two.
     expect(arrows(lanes([[work(1, { archivedAt: 5, baseBranch: "release/x" })], [work(2), { buildAfter: [1] }]]))).toEqual([]);
     expect(arrows(lanes([[work(1, { archivedAt: 5 })], [work(5, { issue: issue(1), archivedAt: 6 })], [work(2), { buildAfter: [1] }]]))).toEqual([]);
@@ -152,11 +152,37 @@ describe("a wait between two lanes (S29)", () => {
     expect(words({ ...build, ...merge }, { archivedAt: 5 }, ...two)).toEqual([]);
   });
 
-  it("says in a sentence what the plan has and why no lane is named, and a press opens the view of the lane's own work item", () => {
+  it("names an order of two merges once where the plan of one of several work items of the issue states it too", () => {
+    const shown = lanes([[work(1), { order: [{ issue: 2, first: "this" }] }], [work(5, { issue: issue(1) })], [work(2), { order: [{ issue: 1, first: "it" }] }]]);
+    expect([arrows(shown), wordsIn(shown, "work 2")]).toEqual([["work 1 > work 2 merge"], ["Waits for the merge of “Work 1”"]]);
+    // The build of one of them that the plan names is another wait, and so is an order with other work.
+    const other = lanes([[work(1), { order: [{ issue: 2, first: "this" }] }], [work(5, { issue: issue(1) })], [work(3)], [work(6, { issue: issue(3) })], [work(2), { buildAfter: [1], order: [{ issue: 3, first: "it" }] }]]);
+    expect(wordsIn(other, "work 2")).toEqual(["Waits for the merge of “Work 1”", "Builds after #1", "Waits for the merge of #3"]);
+  });
+
+  it("opens the issue on GitHub at a press where it names one by its number and the board knows its address, and else the view of the lane's own work item", () => {
+    const two: [WorkItem][] = [[work(1)], [work(5, { issue: issue(1) })]];
+    const opens = (more: Partial<WorkItem>, of: Partial<WorkPath> = {}, others: [WorkItem][] = two): unknown[] => (tied(lanes([...others, [work(2, more), of]], [], [9]), "work 2") as Extract<Lane, { kind: "work" }>).nodes.filter(({ steps }) => steps.length === 0).map((each) => each.opens);
+    const [one, own] = [{ url: issue(1).url }, { view: 2, step: null }];
+    expect(opens(rests({ issue: 1 }))).toEqual([one]);
+    expect(opens(rests({ issue: 70 }, { issue: 9, person: true }))).toEqual([{ url: issue(9).url }]);
+    expect(opens(rests({ issue: 70 }))).toEqual([own]);
+    expect(opens(rests({ issue: 1, workItems: [5] }))).toEqual([{ view: 5, step: null }]);
+    const ring = two.map(([each]): [WorkItem] => [{ ...each, ring: [1, 2] }]);
+    expect(opens({ ring: [2, 1] }, {}, ring)).toEqual([one]);
+    expect(opens({ ring: [2, 1] }, {}, ring.slice(1))).toEqual([{ view: 5, step: null }]);
+    // The milestone holds neither issue, and the work items of its release give the address.
+    const [first, then] = [work(1, { archivedAt: 5, baseBranch: "release/x" }), work(2, { baseBranch: "release/x" })];
+    const known = ({ id }: WorkItem): LaneKnown => ({ state: null, read: { path: plan(id === 2 ? { buildAfter: [1] } : {}) }, beside: { workItems: [then], turn: null, now: 0 } });
+    const away = boardLanes(PICKED, { open: [], closed: [], cut: false, readAt: 1 }, { workItems: [then], archived: [first], releases: [OWN] }, known, () => null);
+    expect((tied(away, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ note: "#1", opens: one });
+  });
+
+  it("says in a sentence what the plan has and why no lane is named", () => {
     const nodes = (tied(lanes([[work(1, { baseBranch: "release/x" })], [work(3, { baseBranch: "release/x" })], [work(2), { buildAfter: [70, 71], order: [{ issue: 1, first: "it" }, { issue: 3, first: "it" }] }]]), "work 2") as Extract<Lane, { kind: "work" }>).nodes.slice(-2);
     expect(nodes).toMatchObject([
       { mark: "no-agent", keyword: "Builds after", note: "#70 and 1 more", whole: "The plan has this work built after #70 and #71. On the branch this work merges into, the board has no lane for that work, or more than one.", opens: { view: 2, step: null } },
-      { mark: "no-agent", keyword: "Waits for", note: "the merge of #1 and 1 more", whole: "The plan has #1 and #3 merge before this work. On the branch this work merges into, the board has no lane for that work, or more than one. Owlery holds nothing back for that order.", opens: { view: 2, step: null } },
+      { mark: "no-agent", keyword: "Waits for", note: "the merge of #1 and 1 more", whole: "The plan has #1 and #3 merge before this work. On the branch this work merges into, the board has no lane for that work, or more than one. Owlery holds nothing back for that order.", opens: { url: issue(1).url } },
     ]);
   });
 

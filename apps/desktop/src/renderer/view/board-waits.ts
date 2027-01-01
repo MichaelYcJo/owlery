@@ -117,7 +117,10 @@ export function laneWaits(works: readonly WorkOnBoard[], issues: readonly IssueO
     const pair = JSON.stringify([wait.first, wait.then]);
     if (!made.has(pair)) made.set(pair, wait);
   }
-  return { waits: [...made.values()], noLane };
+  const waits = [...made.values()];
+  // An order that the plan of one of several work items of the issue states too is named in the lane already, as the arrow's from that work item.
+  const byArrow = ({ then, issue, of }: WaitWithNoLane): boolean => of === "merge" && waits.some((wait) => wait.then === then && works.some(({ key, workItem }) => key === wait.first && workItem.issue?.number === issue));
+  return { waits, noLane: noLane.filter((each) => !byArrow(each)) };
 }
 
 /** The lanes that wait for the one given, directly or through others, each once and never the lane itself. */
