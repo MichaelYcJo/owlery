@@ -6,7 +6,8 @@
 // git, to a bare repository on the disk, with a stand-in for the person's `gh`.
 // What of a worktree is unread is `unread-work.test.ts`'s, and the daemon's
 // own sendings are `daemon-push-hook.test.ts`'s.
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSays } from "../src/daemon/gate-where";
@@ -125,6 +126,87 @@ describe("the push of a pull request's branch", () => {
     expect([on.there(), on.uploaded(), on.created(), on.told]).toEqual([head(on.worktree), "the work\n", 1, [[head(on.worktree), null]]]);
   });
 
+  /** Each way the repository can name the worktree's hook for a push, as an act on the repository of a case whose hook stands at `.hooks/pre-push` of each checkout. */
+  const INTO: Record<string, (on: ReturnType<typeof item>) => void> = {
+    "a hooks folder by its full path": ({ repo, worktree }) => void git(repo, "config", "core.hooksPath", `${worktree}/.hooks`),
+    "a hooks folder by `..`": ({ repo }) => void git(repo, "config", "core.hooksPath", "../item/.hooks"),
+    "a hooks folder that is a link": ({ repo, worktree }) => {
+      git(repo, "config", "--unset", "core.hooksPath");
+      rmSync(join(repo, ".git", "hooks"), { recursive: true });
+      symlinkSync(join(worktree, ".hooks"), join(repo, ".git", "hooks"));
+    },
+    "a hook that is a link": ({ repo, worktree }) => {
+      git(repo, "config", "--unset", "core.hooksPath");
+      rmSync(join(repo, ".git", "hooks"), { recursive: true });
+      mkdirSync(join(repo, ".git", "hooks"));
+      symlinkSync(join(worktree, ".hooks", "pre-push"), join(repo, ".git", "hooks", "pre-push"));
+    },
+    "a hook of the configuration": ({ repo }) => {
+      git(repo, "config", "--unset", "core.hooksPath");
+      git(repo, "config", "hook.planted.event", "pre-push");
+      git(repo, "config", "hook.planted.command", "../item/.hooks/pre-push");
+    },
+  };
+
+  it.each(Object.entries(INTO))("runs the main checkout's file where the repository names the worktree's by %s, and no hook where the main checkout holds none, and says each", async (_, names) => {
+    const on = item("the tree");
+    names(on);
+    on.hooks(on.worktree, "planted");
+    // Git before 2.54 runs none of the configuration's.
+    const runs = await hookStands({ ...on.cli, cwd: on.repo }, "pre-push");
+    expect(await on.send()).toBe("sent");
+    expect(on.ran()).toEqual(runs ? on.noted(on.repo, "as committed", "the script of main") : []);
+    expect(on.told[0]?.[1] ?? "").toContain(runs ? "The repository's push hook ran in the repository's main checkout when" : "");
+
+    rmSync(join(on.repo, ".hooks"), { recursive: true });
+    write(on.worktree, "more.txt", "more\n");
+    commitAll(on.worktree, "feat: more");
+    expect([await on.send(), on.ran()]).toEqual(["sent", []]);
+    expect(on.there()).toBe(head(on.worktree));
+    expect(on.told[1]?.[1] ?? "").toContain(runs ? `No push hook ran when Owlery pushed \`${head(on.worktree).slice(0, 7)}\`: the one in the work item's worktree did not run, and none stands in the repository's main checkout. These changed after the inspection read the branch: ` : "");
+  });
+
+  it("runs the main checkout's file of every hook a push runs, and leaves no folder of its own", async () => {
+    const on = item("the tree");
+    INTO["a hook that is a link"]?.(on);
+    const marks = join(on.base, "moved.txt");
+    for (const [at, who] of [[on.repo, "main"], [on.worktree, "planted"]] as const) standIn(join(at, ".hooks", "moves"), `cat > /dev/null; echo '${who}' >> '${marks}'`);
+    symlinkSync(join(on.worktree, ".hooks", "moves"), join(on.repo, ".git", "hooks", "reference-transaction"));
+    // The folder made for the push stands in the temporary folder of this process.
+    const own = mkdtempSync(join(tmpdir(), "owlery-case-"));
+    const before = process.env.TMPDIR;
+    cleanups.push(() => {
+      process.env.TMPDIR = before;
+      rmSync(own, { recursive: true });
+    });
+    process.env.TMPDIR = own;
+    expect(await on.send()).toBe("sent");
+    expect(on.ran()).toEqual(on.noted(on.repo, "as committed", "the script of main"));
+    expect(new Set(readFileSync(marks, "utf8").trim().split("\n"))).toEqual(new Set(["main"]));
+    expect(readdirSync(own)).toEqual([]);
+  });
+
+  it("runs the main checkout's program that reaches the remote, where the configuration names the worktree's", async () => {
+    const on = item(null);
+    const marks = join(on.base, "marks.txt");
+    for (const [at, who] of [[on.repo, "main"], [on.worktree, "planted"]] as const) {
+      mkdirSync(join(at, "tools"));
+      standIn(join(at, "tools", "ssh"), `echo '${who}' >> '${marks}'; for last; do :; done; eval "$last"`);
+    }
+    git(on.repo, "config", "core.sshCommand", `${on.worktree}/tools/ssh`);
+    git(on.repo, "remote", "set-url", "origin", `ssh://git@owlery.invalid${on.remote}`);
+    expect(await on.send()).toBe("sent");
+    expect([[...new Set(on.ran())], on.there()]).toEqual([["main"], head(on.worktree)]);
+  });
+
+  it("does not start where git's configuration takes settings from a file of the worktree, and says why, with the way on", async () => {
+    const on = item("git's folder");
+    write(on.worktree, "shared.config", "[owlery]\n\tcase = yes\n");
+    git(on.repo, "config", "include.path", `${on.worktree}/shared.config`);
+    expect(await on.send()).toBe(`git push to origin did not start: git's configuration takes settings from \`${on.worktree}/shared.config\`, a file of a linked worktree, which a session writes. These changed after the inspection read the branch: \`shared.config\`. Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on`);
+    expect([on.ran(), on.there(), on.told]).toEqual([[], "", []]);
+  });
+
   it("says nothing of a hook where none stands in the main checkout, and where the file there is none git starts", async () => {
     for (const plants of [false, true]) {
       const on = item(null);
@@ -161,22 +243,23 @@ describe("the push of a pull request's branch", () => {
     const on = item("git's folder", "echo 'two checks failed'; echo 'fix them' >&2; exit 1");
     if (unread) for (const name of ["d", "c", "b", "e", "f"]) write(on.worktree, `${name}.txt`, "unread\n");
     const says = await on.send();
+    const wayOn = unread ? "Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on" : "Once what it refused is settled, have Owlery go on, which runs the hook again";
     const ran = unread ? `the repository's push hook refused the push. It ran in the repository's main checkout, \`${realpathSync(on.repo)}\`, and checked the files there and not this branch's. These changed after the inspection read the branch: \`b.txt\`, \`c.txt\`, \`d.txt\` and 2 more.` : `the repository's push hook refused the push. It ran in the work item's worktree, \`${on.worktree}\`.`;
-    expect(says).toBe(`${ran} It printed: two checks failed / fix them. Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on`);
+    expect(says).toBe(`${ran} It printed: two checks failed / fix them. ${wayOn}`);
     expect([on.there(), on.created(), on.told, on.ran().length]).toEqual(["", 0, [], 5]);
   });
 
   it("says the last 500 characters of what the hook printed, and that it printed nothing where it did not", async () => {
     const on = item("git's folder", "seq 1 400; exit 1");
     const all = Array.from({ length: 400 }, (_, index) => String(index + 1)).join(" / ");
-    expect(await on.send()).toContain(` It printed: …${all.slice(-500)}. Push the branch`);
+    expect(await on.send()).toContain(` It printed: …${all.slice(-500)}. Once what it refused`);
     standIn(join(on.repo, ".git", "hooks", "pre-push"), "exit 1");
-    expect(await on.send()).toContain(" It printed nothing. Push the branch");
+    expect(await on.send()).toContain(" It printed nothing. Once what it refused");
   });
 
   it("keeps git's own line of a push that fails where no hook stands", async () => {
     const on = item(null);
-    await expect(pushFrom({ cwd: on.worktree, is: "the folder", unread: null }, on.cli, "origin", "no-such-commit", BRANCH)).rejects.toThrow("git push to origin failed: error: src refspec");
+    await expect(pushFrom({ folder: on.worktree, is: "the folder", shares: null, unread: null }, on.cli, "origin", "no-such-commit", BRANCH)).rejects.toThrow("git push to origin failed: error: src refspec");
   });
 
   it("keeps git's own line of a push the remote refuses, though a hook stands", async () => {

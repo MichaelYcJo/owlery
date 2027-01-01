@@ -1,9 +1,9 @@
 // What the daemon reads of the submodules that stand in a worktree, and runs
 // nothing a submodule's configuration names: what changed inside each
 // (`lookInside`), the same with what a removal of the folder needs
-// (`lookWhole`), which of them are initialized (`initializedIn`), the
-// submodules' repositories a worktree's git directory holds (`modulesOf`),
-// and the commits only such a repository holds (`commitsHeld`).
+// (`lookWhole`), what git ignores inside each (`ignoredInside`), which of them
+// are initialized (`initializedIn`), the submodules' repositories a worktree's
+// git directory holds (`modulesOf`), and the commits only such a repository holds (`commitsHeld`).
 //
 // A git that runs inside a submodule reads the submodule's configuration, and
 // runs what it names, `core.fsmonitor` and a filter among it (#470). A role
@@ -226,9 +226,9 @@ function written(settings: ReadonlyMap<string, string>): string {
   return `[core]\n\trepositoryformatversion = ${lines.some((line) => line.startsWith("[extensions]")) ? "1" : "0"}\n\tbare = false\n${lines.join("")}`;
 }
 
-/** What a removal's look asks beside the changes: `whole` for the rest of `WholeLook`, and the paths `skips` whose submodules are not looked into. */
+/** What a look asks: `whole` for the rest of `WholeLook` beside the changes, or `ignored` for the files git ignores and no change, and the paths `skips` whose submodules are not looked into. */
 interface Asks {
-  whole: boolean;
+  whole: boolean | "ignored";
   skips: ReadonlySet<string>;
 }
 
@@ -310,14 +310,14 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
     into.places.push({ path, place });
     if (asks.skips.has(path)) return;
     const inner = await onRepository(place, async (look) => {
-      const changes = changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
+      const changes = asks.whole === "ignored" ? [] : changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
       const apart = await unfiltered(look, changes.filter(({ bytes }) => bytes).map((change) => change.path));
       for (const { bytes: _bytes, ...change } of changes) {
         const filter = apart.get(change.path);
         if (filter === undefined) into.changes.push({ ...change, path: under(change.path) });
         else into.unread.push(`Owlery could not compare ${under(change.path)}: your git configuration names no filter ${filter}, and Owlery runs none that a submodule's configuration names.`);
       }
-      if (asks.whole) {
+      if (asks.whole !== false) {
         const { stdout, stderr } = await look.run(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { env: { LC_ALL: "C" } });
         into.ignored.push(...nul(stdout).map(under));
         into.unread.push(...unopened(stderr, under));
@@ -375,6 +375,14 @@ export async function lookInside(worktree: string, folder: string | null = null)
 /** What `lookInside` reads with the rest a removal of the worktree's folder needs, but for the submodules at `skips`, and each folder of a submodule with no `.git` that holds anything, by its path and a slash. */
 export function lookWhole(worktree: string, skips: ReadonlySet<string>): Promise<{ looked: WholeLook[]; filled: string[] }> {
   return readAll(worktree, null, { whole: true, skips });
+}
+
+/** What git ignores inside the initialized submodules of a worktree, each by its path from the worktree's top, a folder ignored whole as one that ends in a slash. It throws why where one of them, or a folder of one, could not be read. */
+export async function ignoredInside(worktree: string): Promise<string[]> {
+  const { looked } = await readAll(worktree, null, { whole: "ignored", skips: new Set() });
+  const [why] = looked.flatMap(({ unread }) => unread);
+  if (why !== undefined) throw new Error(why);
+  return looked.flatMap(({ ignored }) => ignored);
 }
 
 /** What the folder `modules` of a git directory holds: each submodule's repository by its name, which can hold a slash, and each folder that holds a file and is no repository, with why it is not read. */

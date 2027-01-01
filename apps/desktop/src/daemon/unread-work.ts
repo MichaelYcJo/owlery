@@ -14,13 +14,14 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { changesFrom } from "./branch-since-base";
 import { ROUNDS_FOLDER, roundNumber } from "./chain/record-names";
-import { fileAt, filesAt, heldCommit, holdsCommit } from "./commit-reads";
+import { commitNamed, fileAt, filesAt, heldCommit, holdsCommit, sharedCommit } from "./commit-reads";
 import { pastFailedFilters } from "./failed-filters";
 import { ignoredSays } from "./gate-where";
+import { pushTarget } from "./github";
 import type { IgnoredSaid } from "./ignored-reads";
 import { verdictAt } from "./inspection-state";
 import { readRoundRecord } from "./round-record";
-import { lookInside } from "./submodule-look";
+import { lookWhole } from "./submodule-look";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** The worktree that is read, and what says which commit a review read last: the work item's directory there, a folder of the worktree, or null where it has none, the branch's head, and the base the work item stores. */
@@ -101,18 +102,28 @@ async function differing(worktree: string, commit: string): Promise<string[]> {
   return [...listed.filter((path) => !gone.has(path) || !leftOut.includes(path)), ...indexed];
 }
 
-/** The paths of what changed inside the worktree's submodules, and of each submodule that could not be looked into, since what it holds is then not known. */
+/** The paths of what changed inside the worktree's submodules, of each folder of one that is not initialized and holds anything all the same, which git names nowhere, and of each submodule that could not be looked into, since what it holds is then not known. */
 async function insideSubmodules(worktree: string): Promise<string[]> {
-  return (await lookInside(worktree)).flatMap(({ path, changes, unread }) => [...changes.map((change) => change.path), ...(unread.length > 0 ? [path] : [])]);
+  const { looked, filled } = await lookWhole(worktree, new Set());
+  return [...filled, ...looked.flatMap((look) => [...look.changes.map((change) => change.path), ...look.filled, ...(look.unread.length > 0 ? [look.path] : [])])];
+}
+
+/** The commit of the base branch that the head holds, as the remote has that branch by what the clone fetched or pushed last, or null where the remote has none: the base then exists here alone, as a branch nobody pushed does. */
+async function remoteBase(worktree: string, head: string, baseBranch: string | null): Promise<string | null> {
+  const { remote, base } = await pushTarget(worktree, baseBranch).catch(() => ({ remote: "", base: null }));
+  const tip = base === null ? null : await commitNamed(worktree, `refs/remotes/${remote}/${base}`);
+  return tip === null ? null : sharedCommit(worktree, head, tip);
 }
 
 /**
  * What stands in the worktree that no review read, `said` being what the
  * daemon's reads of the files git ignores came to. The Markdown files of the
  * work item's own records are none of it, since Owlery commits some after each
- * review, as the review's own record and a person's marks. A base
- * merged since the review is, as the review read the branch without it. It
- * throws why where that cannot be told.
+ * review, as the review's own record and a person's marks. Nor is a file that
+ * stands as the remote's base branch holds it at the commit the head holds of
+ * it (`remoteBase`), as after a merge of a base that moved since the review:
+ * the remote has that file already. A base that exists here alone can hold what
+ * nobody read, so its files count. It throws why where that cannot be told.
  */
 export async function unreadWork(of: WorkToRead, said: IgnoredSaid): Promise<UnreadWork> {
   const { worktree, directory, head, baseBranch, baseCommit } = of;
@@ -120,7 +131,10 @@ export async function unreadWork(of: WorkToRead, said: IgnoredSaid): Promise<Unr
   const from = read?.commit ?? (baseCommit === null ? null : await changesFrom(worktree, baseCommit, baseBranch, head));
   if (from === null) throw new Error("no round and no inspection read the branch, and no commit is recorded that it started from");
   const records = directory === null ? null : `${relative(worktree, directory)}/`;
-  const paths = new Set([...(await differing(worktree, from)), ...(await insideSubmodules(worktree))]);
+  const changed = await differing(worktree, from);
+  const base = changed.length === 0 ? null : await remoteBase(worktree, head, baseBranch);
+  const fromBase = base === null ? null : new Set(await differing(worktree, base));
+  const paths = new Set([...changed.filter((path) => fromBase?.has(path) ?? true), ...(await insideSubmodules(worktree))]);
   return {
     paths: [...paths].filter((path) => records === null || !path.startsWith(records) || !path.endsWith(".md")).sort(),
     since: read?.by ?? null,

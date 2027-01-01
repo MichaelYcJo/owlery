@@ -4,7 +4,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { type Ended, type GitHubCli, runProcess } from "./github";
 
 /** Whether a file stands at the path that git would start: a file the person may run. */
-function runs(path: string): boolean {
+export function runs(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
     return statSync(path).isFile();

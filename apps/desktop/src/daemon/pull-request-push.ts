@@ -4,12 +4,18 @@
 // uploads, so the hook runs at each push. Where a review read everything that
 // stands in the worktree, the push starts there, and the hook checks the
 // branch's files. Where something is unread, it starts in the repository's main
-// checkout, which no session writes, so nothing of the worktree runs, and the
-// work item says so. Both sendings of `pull-request-send.ts` push through it.
+// checkout, which no session writes, and the work item says so. A hook there, or
+// a program of git's configuration, can be named by a path that leads into the
+// worktree all the same, and the main checkout's file then stands for it
+// (`apart`). Both sendings of `pull-request-send.ts` push through this module.
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { listedWords } from "./chain/says";
-import { type OwnPlace, ownPlace } from "./git-hooks";
-import { type Ended, type GitHubCli, PushFailed, pushCommit } from "./github";
-import { hookStands } from "./hook-stands";
+import { ConfigurationLed, HooksUnread, type OwnPlace, apartFrom, ledFrom, ownPlace, withSetting } from "./git-hooks";
+import { quoted } from "./git-programs";
+import { type Ended, type GitHubCli, PushFailed, pushCommit, runProcess } from "./github";
+import { hookStands, runs } from "./hook-stands";
 import { type IgnoredReads, writingStages } from "./ignored-reads";
 import type { Held, RepositoryStore } from "./repositories";
 import { pathSaid } from "./taken-back-copies";
@@ -52,9 +58,7 @@ export function hookShown({ hookRan, pullRequest }: Pick<Held["item"], "hookRan"
 }
 
 /** Where a push starts, and, where that is not the worktree since something there is unread, the sentences on what is. */
-export interface PushPlace {
-  cwd: string;
-  is: OwnPlace["is"];
+export interface PushPlace extends OwnPlace {
   unread: string | null;
 }
 
@@ -71,13 +75,13 @@ export async function pushPlace(cli: GitHubCli, unread: PushHooks["unread"]): Pr
   let says: string;
   try {
     const found = await unread();
-    if (allRead(found)) return { cwd: cli.cwd, is: "the folder", unread: null };
+    if (allRead(found)) return { folder: cli.cwd, is: "the folder", shares: null, unread: null };
     says = unreadSays(found);
   } catch (error) {
     says = `Owlery could not tell what of the worktree a review read: ${closed(error instanceof Error ? error.message : String(error))}`;
   }
-  const { folder, is } = await ownPlace(cli.cwd, cli.env, { limitMs: cli.limitMs, ended: cli.ended });
-  return { cwd: folder, is, unread: is === "the folder" ? null : says };
+  const at = await ownPlace(cli.cwd, cli.env, { limitMs: cli.limitMs, ended: cli.ended });
+  return { ...at, unread: at.is === "the folder" ? null : says };
 }
 
 /** The place as a sentence names it. */
@@ -96,30 +100,96 @@ function printedBy({ out, err }: Ended): string {
 /** Whether a push ended before git asked the remote to take the commit, as where its hook failed: git exits with 1 there as where the remote refuses, and prints a line of the branch's own only for the second. */
 const endedBefore = ({ code, err }: Ended): boolean => code === 1 && !/^ ! \[/mu.test(err);
 
-/** Why no push went where the hook refused it, as the second half of a sentence: where it ran, what it printed, and the way on. */
+/** The way on after a push that did not go from outside the worktree. */
+const BY_HAND = "Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on";
+
+/** Why no push went where the hook refused it, as the second half of a sentence: where it ran, what it printed, and the way on. Where it refused in the worktree, a push from the Changes tab would meet it again. */
 function refusedSays(place: PushPlace, ended: Ended): string {
   const printed = printedBy(ended);
-  const ran = `the repository's push hook refused the push. It ran in ${placeSaid(place)}, \`${place.cwd}\`${place.unread === null ? "" : `, and ${ELSEWHERE}. ${place.unread.replace(/\.$/u, "")}`}`;
-  return `${ran}. ${printed === "" ? "It printed nothing" : `It printed: ${closed(printed)}`.replace(/\.$/u, "")}. Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on`;
+  const ran = `the repository's push hook refused the push. It ran in ${placeSaid(place)}, \`${place.folder}\`${place.unread === null ? "" : `, and ${ELSEWHERE}. ${place.unread.replace(/\.$/u, "")}`}`;
+  return `${ran}. ${printed === "" ? "It printed nothing" : `It printed: ${closed(printed)}`.replace(/\.$/u, "")}. ${place.unread === null ? "Once what it refused is settled, have Owlery go on, which runs the hook again" : BY_HAND}`;
+}
+
+/** What a push from outside the worktree starts with, and what takes away the folder made for it. */
+interface Apart {
+  env: Record<string, string>;
+  over: () => void;
+}
+
+/**
+ * The environment of a push from outside the worktree: `apartFrom`'s, with the
+ * hooks of the hooks folder read by the same rule. Where that folder comes to
+ * a linked worktree, it is the main checkout's folder at that place. Where a
+ * hook in it does, by a link, git is given a folder made for this push, in
+ * which each hook starts the main checkout's file by its own path. A hook whose
+ * place the main checkout does not hold is then none. All hooks are read so,
+ * since a push runs `reference-transaction` beside `pre-push`.
+ */
+async function apart(place: PushPlace, cli: GitHubCli): Promise<Apart> {
+  const bounds = { limitMs: cli.limitMs, ended: cli.ended };
+  const env = (await apartFrom(place, cli.env, bounds)) as Record<string, string>;
+  const asked = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-path", "hooks"], { hooks: "kept", cwd: place.folder, env, ...bounds });
+  if (asked.code !== 0) throw new HooksUnread(`git did not say where its hooks stand: ${asked.error ?? asked.err}`, asked.code);
+  const named = asked.out.replace(/\n$/u, "");
+  const there = (await ledFrom(place, [named], bounds)).get(named);
+  const folder = there === undefined ? named : there;
+  const hooks = folder === null ? [] : namesAt(folder).map((name) => ({ name, file: `${folder}/${name}` }));
+  const led = await ledFrom(place, hooks.map(({ file }) => file), bounds);
+  const over = (): void => undefined;
+  if (led.size === 0) return { env: there === undefined ? env : withSetting(env, "core.hooksPath", folder ?? "/dev/null"), over };
+  const made = mkdtempSync(join(tmpdir(), "owlery-hooks-"));
+  for (const { name, file } of hooks) {
+    const at = led.has(file) ? led.get(file) : file;
+    if (typeof at === "string" && runs(at)) writeFileSync(join(made, name), `#!/bin/sh\nexec ${quoted(at)} "$@"\n`, { mode: 0o700 });
+  }
+  return { env: withSetting(env, "core.hooksPath", made), over: () => rmSync(made, { recursive: true, force: true }) };
+}
+
+/** The names in a folder, none where it cannot be read. */
+function namesAt(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+}
+
+/** What `apart` gives, or a throw of why the push did not start, as the second half of a sentence. */
+async function startsApart(place: PushPlace, cli: GitHubCli, remote: string): Promise<Apart> {
+  try {
+    return await apart(place, cli);
+  } catch (error) {
+    const why = closed(error instanceof Error ? error.message : String(error)).replace(/\.$/u, "");
+    throw new Error(`git push to ${remote} did not start: ${why}${error instanceof ConfigurationLed ? `. ${(place.unread ?? "").replace(/\.$/u, "")}. ${BY_HAND}` : ""}`);
+  }
 }
 
 /**
  * Pushes the commit to the branch `as` of the remote from the place, and gives
  * what the work item says of the push: that the hook ran outside the worktree
- * and checked the files there, with what was unread, or null where the push
- * started in the worktree or no hook stands. It throws as
+ * and checked the files there, or that none ran where the worktree alone holds
+ * one, each with what was unread. It is null where the push started in the
+ * worktree and where no hook stands in either. It throws as
  * `github.ts#pushCommit` does, and a sentence of its own where the hook refused
- * the push (`refusedSays`).
+ * the push (`refusedSays`) and where the push could not start apart from the
+ * worktree (`startsApart`).
  */
 export async function pushFrom(place: PushPlace, cli: GitHubCli, remote: string, commit: string, as: string): Promise<string | null> {
   // `starts` is asked for the push alone: what is read of the hook after it writes nothing.
-  const { starts: _, ...here } = { ...cli, cwd: place.cwd };
+  const { starts, ...inWorktree } = cli;
+  const { env, over } = place.unread === null ? { env: cli.env, over: () => undefined } : await startsApart(place, cli, remote);
+  const here = { ...inWorktree, cwd: place.folder, env };
   try {
-    await pushCommit({ ...here, starts: cli.starts }, remote, commit, as);
-  } catch (error) {
-    if (!(error instanceof PushFailed) || !endedBefore(error.ended) || !(await hookStands(here, PUSH_HOOK))) throw error;
-    throw new Error(refusedSays(place, error.ended));
+    await pushCommit({ ...here, starts }, remote, commit, as).catch(async (error: unknown) => {
+      if (!(error instanceof PushFailed) || !endedBefore(error.ended) || !(await hookStands(here, PUSH_HOOK))) throw error;
+      throw new Error(refusedSays(place, error.ended));
+    });
+    if (place.unread === null) return null;
+    const sent = `Owlery pushed \`${commit.slice(0, 7)}\``;
+    const further = `${place.unread} To have it check this branch's files, push from the Changes tab, where the hook runs in the worktree.`;
+    if (await hookStands(here, PUSH_HOOK)) return `The repository's push hook ran in ${placeSaid(place)} when ${sent}, and ${ELSEWHERE}. ${further}`;
+    return (await hookStands(inWorktree, PUSH_HOOK)) ? `No push hook ran when ${sent}: the one in the work item's worktree did not run, and none stands in ${placeSaid(place)}. ${further}` : null;
+  } finally {
+    over();
   }
-  if (place.unread === null || !(await hookStands(here, PUSH_HOOK))) return null;
-  return `The repository's push hook ran in ${placeSaid(place)} when Owlery pushed \`${commit.slice(0, 7)}\`, and ${ELSEWHERE}. ${place.unread} To have it check this branch's files, push from the Changes tab, where the hook runs in the worktree.`;
 }

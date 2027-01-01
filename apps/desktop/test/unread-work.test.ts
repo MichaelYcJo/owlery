@@ -95,6 +95,36 @@ describe("what no review read of a worktree", () => {
     expect((await on.unread()).paths).toEqual([`${SUB}/new.txt`]);
   });
 
+  it("is what a session put into the folder of a submodule that is not initialized, which git names nowhere", async () => {
+    const from = library(cleanups);
+    const on = item({ before: (repo) => adds(repo, from) });
+    write(join(on.worktree, SUB), "hook.sh", "inside\n");
+    expect(git(on.worktree, "status", "--porcelain")).toBe("");
+    expect((await on.unread()).paths).toEqual([`${SUB}/`]);
+  });
+
+  it("is no file that stands as the remote's base branch holds it once a base that moved was merged after the review, and each such file of a base that exists here alone", async () => {
+    for (const pushed of [true, false]) {
+      const on = item();
+      git(on.repo, "remote", "add", "origin", on.repo);
+      for (const name of ["b.txt", "other.txt"]) write(on.repo, name, "another work item's\n");
+      commitAll(on.repo, "feat: another work item");
+      if (pushed) git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
+      git(on.worktree, "merge", "--quiet", "--no-edit", "main");
+      expect((await on.unread()).paths).toEqual(pushed ? [] : ["b.txt", "other.txt"]);
+      // What changed after the merge counts, also in a file of the base.
+      write(on.worktree, "b.txt", "a session's\n");
+      write(on.worktree, "a.txt", "a session's\n");
+      expect((await on.unread()).paths).toEqual(pushed ? ["a.txt", "b.txt"] : ["a.txt", "b.txt", "other.txt"]);
+      // The base moved again, and the branch does not hold that.
+      write(on.repo, "later.txt", "later\n");
+      commitAll(on.repo, "feat: later");
+      if (pushed) git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
+      write(on.worktree, "later.txt", "later\n");
+      expect((await on.unread()).paths).toContain("later.txt");
+    }
+  });
+
   it("is what the daemon says of the files git ignores that changed while a stage ran, and of a stage it did not read", async () => {
     const on = item();
     const changed: IgnoredSaid = { folders: [{ folder: "local", counts: { new: 0, changed: 1, gone: 0 }, paths: [["local/mine.txt", "changed"]] }], unread: [], read: true };

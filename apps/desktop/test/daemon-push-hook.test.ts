@@ -73,7 +73,7 @@ describe("the push hook of a repository whose pull request the chain opens", () 
     hook.refuses(true);
     expect(await c.startChain(a.id)).toBe("done");
     const stopped = await c.chain(a.id, "stopped");
-    expect(stopped.says).toBe(`The pull request stage failed: the repository's push hook refused the push. It ran in the work item's worktree, \`${a.worktree}\`. It printed: a check failed. Push the branch from the Changes tab, where the hook runs in the worktree, and then have Owlery go on.`);
+    expect(stopped.says).toBe(`The pull request stage failed: the repository's push hook refused the push. It ran in the work item's worktree, \`${a.worktree}\`. It printed: a check failed. Once what it refused is settled, have Owlery go on, which runs the hook again.`);
     expect([hook.ran(), gh.calls().filter((call) => call[1] === "create"), c.workItem(a.id)?.pullRequest]).toEqual([[realpathSync(a.worktree)], [], null]);
     hook.refuses(false);
     expect(await c.asked({ type: "pushWorkItem", requestId: 1, workItemId: a.id })).toMatchObject({ type: "pushed", upToDate: false });
