@@ -60,6 +60,12 @@ else resolve([...stdout.split("\0").filter((path) => path !== ""), ...shutIn(std
 
 One smaller thing stands in the same function, at line 103. A tracked file that a session deleted and marked `skip-worktree` counts as no change, since git marks so what a checkout in part leaves out. No unread file runs by it, but a hook that passes over a missing check passes, and the view says nothing. A line in `gaps.md` is enough: "**A tracked file that a session deleted and marked `skip-worktree` does not count.** Git marks so what a checkout in part leaves out, and Owlery does not tell the two apart."
 
+```aicd
+verdict: fixed 459177abe
+answer: The read that missed the folder is gone, and with it the choice that stood on it. Owlery's push for a pull request and of a person's marks starts in the main checkout at each push, with the hooks that stand there, so nothing a session hides in the worktree decides whose hook runs. `unread-work.ts` is removed, and `ignored-reads.ts` and `submodule-look.ts` stand as `origin/release/next` has them. The `skip-worktree` deletion of the same function goes the same way. The class is any input of that comparison, the table at the head of this record: each fell with it, and `git grep -n "unread-work\.\|unreadWork(\|baseUnread\|PushHooks" -- apps docs` prints nothing. The shut folder itself is still missed by the record of a check's ignored files, which is as the base has it: `frame/plan.md` *Overlap with the release* gives it to #2220. Cases in `test/pull-request-push.test.ts`: "runs the main checkout's hook of %s once, in the main checkout, and no file of the worktree". The phase record states what was cut. Cases that drive another program: as the phase record's own line gives them for the two files of the push
+location: `apps/desktop/src/daemon/unread-work.ts`, `apps/desktop/src/daemon/ignored-reads.ts`, `apps/desktop/src/daemon/submodule-look.ts`, `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/test/pull-request-push.test.ts`, `apps/desktop/test/daemon-push-hook.test.ts`
+```
+
 ### 2. A session can write what git's objects and its commit graph say, and its own file then counts as read
 
 ```aicd
@@ -107,6 +113,12 @@ return { commit, unread: "" };
 
 These statements stand on the old fact: the comment of `AS_MADE` ("git reads every commit, tree and file as it was made"), the head of `unread-work.ts` and of `submodule-look.ts` ("each read as it was made"), and in `frame/plan.md` *Judgments of the run* the last row, "`worktree-git.ts#AS_MADE` closes that for the push alone". Phase 4 takes that constant over for every read, so its row needs the objects and the graph beside the refs and the grafts. I found them with `git grep -n -i "as it was made\|as they were made\|AS_MADE"`, which misses a statement in other words.
 
+```aicd
+verdict: fixed 459177abe
+answer: By the same cut. No object, commit graph, ref or index of git's is read to choose the place of the push, so none that a session writes can choose it. `github.ts#fetchCommit` and the remote's base that it fetched are gone, and `commit-reads.ts#sharedCommit` and `base-adds-nothing.ts` stand as the base has them, `AS_MADE` among them. Of the three statements the finding names, the head of `unread-work.ts` went with the file, and the other two stand on the base's text. The frame names the constant no more, and phase 12 has replacements and grafts for every read. The push itself sends the objects as they are: a forged object cannot change what the remote takes under its name (`frame/grounding.md` F30). Cases that drive another program: as at finding 1
+location: `apps/desktop/src/daemon/unread-work.ts`, `apps/desktop/src/daemon/github.ts`, `apps/desktop/src/daemon/commit-reads.ts`, `apps/desktop/src/daemon/base-adds-nothing.ts`, `apps/desktop/src/daemon/worktree-git.ts`
+```
+
 ### 3. What Owlery asks the remote before the push runs the worktree's unread program
 
 ```aicd
@@ -144,6 +156,12 @@ const place = (await asks.catch(() => null)) === head ? null : await pushPlace(c
 ```
 
 Three sentences then name the asks beside the push: `docs/architecture.md:171`, "At the push for a pull request that starts in the main checkout, so is one that leads there", becomes "At the push for a pull request that starts in the main checkout, and where Owlery asks the remote before it, so is one that leads there"; `docs/architecture.ko.md:171` the same; and the head of `git-programs.ts`, which says "but at one git".
+
+```aicd
+verdict: fixed 459177abe
+answer: Each ask of the remote before the push takes the place and the environment of the push. `pull-request-push.ts#pushPlace` gives both once, and `sendHead` and `sendMarks` hand them to `remoteBranchHead` and then to the push. The third ask the finding names, `remoteBase`, went with the cut. Where git's configuration takes settings from a file of a linked worktree, no ask is made and nothing is pushed, and the person is told the file and when Owlery can go on. That goes past the lines of the finding in one thing: such a configuration ends the sending also where the head stands on the remote already, since only the ask could say so. The class is each git that reaches the remote around that push: `git grep -n "remoteBranchHead(" -- apps/desktop/src` prints the unit and those two calls. The fetch of a base is no ask of the push and starts as it did, which `gaps.md` states. The sentences are the finding's three, and `remote.<name>.uploadpack` stands beside `receivepack` in both editions. Cases in `test/pull-request-push.test.ts`: "starts the main checkout's program that reaches the remote where the configuration names the worktree's by %s, at each ask of the remote and at the push", over the full path, `..` and a link, for the head and for marks; "asks the remote nothing and pushes nothing where git's configuration takes settings from a file of the worktree"; and "asks the remote from the main checkout before each push", which 9e3612bdb adds, since a break of the place alone had survived. Each was seen red, as `trail/phases/phase-3.md` holds. A stand-in of `test/chain-pull-request.test.ts` took the push to start in the worktree, which e6bb52d51 and 1d715f6b9 mend. The nits: the lines of `gaps.md` and `changelog.md` say what the record gives for them, and the one on a forged record is gone with what it spoke of. Cases that drive another program: as at finding 1
+location: `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/src/daemon/pull-request-send.ts`, `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/test/pull-request-push.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
 
 ## Confirmations
 
