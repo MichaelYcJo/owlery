@@ -44,9 +44,10 @@ describe("the ring a work item stands on (#1004)", () => {
     expect(rings(item(1, [20]), ...others)).toEqual({});
   });
 
-  it("takes a base with its remote's name for the same base, and two work items of one issue that both wait as on one ring", () => {
+  it("takes a base with its remote's name for the same base, and two work items of one issue that both wait as on one ring, where an archived one of that issue neither stands on it nor ends it", () => {
     expect(rings(item(1, [20], { baseBranch: "origin/main" }), item(2, [10]))).toEqual({ 1: [10, 20], 2: [20, 10] });
     expect(rings(item(1, [20]), item(2, [10]), item(3, [10], { issue: 20 }))).toEqual({ 1: [10, 20], 2: [20, 10], 3: [20, 10] });
+    expect(rings(item(1, [20]), item(2, [10]), item(3, [10], { issue: 20, archived: true }))).toEqual({ 1: [10, 20], 2: [20, 10] });
   });
 });
 
@@ -123,6 +124,12 @@ describe("the notification of a ring (#1004)", () => {
     const elsewhere = [listed(3, [10, 20], { repoId: 9 }), listed(4, [20, 10], { repoId: 9 })];
     const onBase = [listed(5, [10, 20], { baseBranch: "release/x" }), listed(6, [20, 10], { baseBranch: "release/x" })];
     expect(ringNotifications(NONE, [A, B, ...elsewhere, ...onBase]).map(({ ring }) => ring)).toEqual([[1, 2], [3, 4], [5, 6]]);
+  });
+
+  it("names the work items of its own ring where an issue has others on another, and the one both rings go through where the first is built after two", () => {
+    const named = (...workItems: WorkItem[]) => ringNotifications(NONE, workItems).map(({ ring }) => ring);
+    expect(named(A, B, listed(3, [10, 30]), listed(4, [30, 10]))).toEqual([[1, 2], [3, 4]]);
+    expect(named(A, B, listed(3, [30, 10]))).toEqual([[1, 2], [3, 1]]);
   });
 
   it("opens the first work item that is not muted, and is none where each is", () => {
