@@ -30,7 +30,7 @@ import { alive, BuiltApp, START_STOP_MS, untilGone } from "./built-app";
 import { buildInto, runAppDist } from "./run-app";
 import { CASE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
-import { ANSWERS_A_LOOK } from "./claude-look-cases";
+import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -107,7 +107,7 @@ describe("the built app's role bundle", () => {
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     writeRun?.(runDir);
     const daemon = spawn(process.execPath, [join(runAppDist(), "daemon.js")], {
-      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
+      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, OWLERY_CLAUDE_SIGNATURE: SHELL_SIGNATURE, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
       stdio: "ignore",
     });
     const pid = daemon.pid!;

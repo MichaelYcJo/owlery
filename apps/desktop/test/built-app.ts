@@ -10,6 +10,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { SHELL_SIGNATURE } from "./claude-look-cases";
 import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
@@ -555,8 +556,8 @@ export class BuiltApp {
       throw error;
     };
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
-    // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
-    const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
+    // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another, and takes a shell stand-in for Claude Code.
+    const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), OWLERY_CLAUDE_SIGNATURE: SHELL_SIGNATURE, ...env };
     try {
       if (writeRun) {
         const runDir = join(userData, "run");

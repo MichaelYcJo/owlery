@@ -20,7 +20,7 @@ import { commandPlaces } from "../src/daemon/role-grants";
 import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
 import type { Usage } from "../src/shared/protocol-ledger";
-import { ANSWERS_A_LOOK } from "./claude-look-cases";
+import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, client, daemon, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
@@ -552,7 +552,7 @@ describe("headless sessions", () => {
     cleanups.push(() => removeFolder(kept));
     const cli = standIn(join(kept, "cli"), `${ANSWERS_A_LOOK}\nkill -KILL $$`);
     const shell = standIn(join(kept, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
-    const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: claudeAdapter({ SHELL: shell, HOME: kept }, { bundleDir: BUNDLE, rulesDir: join(kept, "roles") }) });
+    const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: claudeAdapter({ SHELL: shell, HOME: kept }, { bundleDir: BUNDLE, rulesDir: join(kept, "roles"), signature: SHELL_SIGNATURE }) });
     await d.startRoleSession(workItem.id, "Q", PROOFER);
     const { headless } = await c.message("headless", (m) => m.headless.state !== "working");
     expect(headless).toMatchObject({ state: "failed", answer: "", error: "the signal SIGKILL ended the session before it gave a result" });

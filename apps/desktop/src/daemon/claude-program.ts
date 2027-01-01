@@ -13,6 +13,12 @@
 //   the session starts that one: with the arguments it had before and after
 //   them, and with the names of the environment the shim added.
 //
+// Both ways end in one condition: what starts in the worktree is a file that
+// macOS names as Claude Code's own. A shim can be written in any language,
+// change the arguments, or load what it picked into itself, and no list of its
+// processes shows that. So a program is no Claude Code for what it holds or
+// answers, and each other one is refused.
+//
 // A session in no linked worktree starts the file itself, since no session
 // writes there (`worktree-starts.ts`).
 import { execFile, spawn } from "node:child_process";
@@ -71,6 +77,13 @@ export function processOf(kept: Buffer): Process | null {
 /** Prints, for each process id given, the id and what `KERN_PROCARGS2` gives of the process, in hexadecimal. It is the system's Perl, since `/bin/ps` parts the arguments by spaces, which a path can hold. */
 const PROCESS_SCRIPT = 'for my $pid (@ARGV) { my ($size, $kept) = (pack("Q", 1048576), "\\0" x 1048576); syscall(202, pack("iii", 1, 49, $pid + 0), 3, $kept, $size, 0, 0) == 0 and print "$pid ", unpack("H*", substr($kept, 0, unpack("Q", $size))), "\\n" }';
 
+/** What `OWLERY_CLAUDE_SIGNATURE` holds in the place of `OWN_SIGNATURE`, or undefined where it holds none, and takes the variable out of `env`, so that no process started from it sees it. The suite's stand-ins for Claude Code are no files of Anthropic's. It is read from the environment the daemon was started with, which also names the login shell that names `claude`, and which no session writes. */
+export function takeSignature(env: NodeJS.ProcessEnv): string | undefined {
+  const signature = env.OWLERY_CLAUDE_SIGNATURE;
+  delete env.OWLERY_CLAUDE_SIGNATURE;
+  return signature ? signature : undefined;
+}
+
 /** What a program of the system's printed, or null where it failed or did not end in its time. */
 function printed(program: string, args: readonly string[]): Promise<string | null> {
   return new Promise((done) => {
@@ -78,9 +91,11 @@ function printed(program: string, args: readonly string[]): Promise<string | nul
   });
 }
 
-/** The process `first` and every one it started that runs now, each with its parent's id. */
-async function treeOf(first: number): Promise<Map<number, number>> {
-  const parents = new Map(((await printed("/bin/ps", ["-axo", "pid=,ppid="])) ?? "").split("\n").map((line): [number, number] => line.trim().split(/\s+/).map(Number) as [number, number]));
+/** The process `first` and every one it started that runs now, each with its parent's id, or null where the system gave no list. */
+async function treeOf(first: number): Promise<Map<number, number> | null> {
+  const listed = await printed("/bin/ps", ["-axo", "pid=,ppid="]);
+  if (listed === null) return null;
+  const parents = new Map(listed.split("\n").map((line): [number, number] => line.trim().split(/\s+/).map(Number) as [number, number]));
   const tree = new Map([[first, parents.get(first) ?? 0]]);
   // A process can stand before the one that started it in the list, so it is gone through until it gives no other.
   for (let before = 0; before < tree.size; ) {
@@ -108,14 +123,12 @@ function isFile(path: string): boolean {
   }
 }
 
-/** The program that took the launch's arguments among the processes of a look: the one that holds them and none of whose children does. Null where none or more than one is so, and where that one is a program of macOS that started another, such as a script whose child is given the arguments in another way. `main` is the folder the look started in, and `given` its environment. */
+/** The program that took the launch's arguments among the processes of a look: the one that holds them and none of whose children does. Null where none or more than one is so. `main` is the folder the look started in, and `given` its environment. */
 export function programIn(tree: ReadonlyMap<number, number>, processes: ReadonlyMap<number, Process>, launch: readonly string[], main: string, given: Readonly<Record<string, string>>): Program | null {
   const held = [...processes].filter(([, { args }]) => launchAt(args, launch) >= 0);
   const last = held.filter(([pid]) => !held.some(([other]) => tree.get(other) === pid));
   if (last.length !== 1) return null;
-  const [id, { file, args, env }] = last[0]!;
-  // The system shows no environment of a program of its own, and a look always gives one.
-  if (Object.keys(env).length === 0 && [...tree.values()].includes(id)) return null;
+  const [, { file, args, env }] = last[0]!;
   const at = launchAt(args, launch);
   const folders = (path: string | undefined): string[] => (path ?? "").split(":").filter((folder) => folder !== "");
   const before = folders(given.PATH);
@@ -130,9 +143,9 @@ export function programIn(tree: ReadonlyMap<number, number>, processes: Readonly
   };
 }
 
-/** Ends every process of a look: each is asked to end, and what still runs after the grace is killed. `ended` says whether the first one did already, whose id can then be another's. */
+/** Ends every process of a look: each is asked to end, and what still runs after the grace is killed. Where the system gives no list of them, the group of the first one is ended. `ended` says whether the first one did already, whose id can then be another's. */
 async function endLook(first: number, ended: boolean): Promise<void> {
-  const tree = await treeOf(first);
+  const tree = (await treeOf(first)) ?? new Map([[first, 0]]);
   if (ended) tree.delete(first);
   const signalled = (signal: NodeJS.Signals | 0): boolean => {
     let any = false;
@@ -162,8 +175,8 @@ export interface Look {
 /** Why a look read no program. */
 class NotRead extends Error {}
 
-/** Starts the file in `main` and reads the program it became, once it answers. It throws a `NotRead` that says why it read none. */
-async function look(file: string, main: string, { args, env, opens, answers }: Look, limitMs: number): Promise<Program> {
+/** Starts the file in `main` and reads the program it became, once it answers. It throws a `NotRead` that says why it read none that macOS names by `signature`. */
+async function look(file: string, main: string, { args, env, opens, answers }: Look, limitMs: number, signature: string): Promise<Program> {
   const child = spawn(file, args, { cwd: main, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   // A process that ended early closes its input; its exit says so.
   child.stdin.on("error", () => {});
@@ -173,7 +186,7 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
   try {
     await new Promise<void>((done, refuse) => {
       const last = (): string => said.trim().split("\n").pop() ?? "";
-      limit = setTimeout(() => refuse(new NotRead(`it did not answer in ${String(limitMs / 1000)} seconds`)), limitMs);
+      limit = setTimeout(() => refuse(new NotRead(`it gave no answer in ${String(limitMs / 1000)} seconds to the handshake that opens a session`)), limitMs);
       child.once("error", (error) => refuse(new NotRead(`it did not start: ${error.message}`)));
       // The streams have ended at a `close`, so the last line it wrote is read.
       child.once("close", () => refuse(new NotRead(`it ended before it answered${last() === "" ? "" : `: ${last()}`}`)));
@@ -183,6 +196,7 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
       child.stdin.write(opens);
     });
     const tree = await treeOf(child.pid!);
+    if (tree === null) throw new NotRead("macOS gave no list of the processes it started");
     const processes = new Map<number, Process>();
     for (const line of ((await printed("/usr/bin/perl", ["-e", PROCESS_SCRIPT, ...[...tree.keys()].map(String)])) ?? "").split("\n")) {
       const [pid, kept] = line.split(" ");
@@ -191,6 +205,8 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
     }
     const program = programIn(tree, processes, args, main, env);
     if (program === null) throw new NotRead("macOS shows no one program of it that took Owlery's arguments");
+    // Its arguments and its answer are what a shim can hold too; its signature is not.
+    if (!(await isClaudeCode(program.file, signature))) throw new NotRead(`macOS did not name ${program.file}, the program that took Owlery's arguments, as Claude Code's own`);
     for (const path of [program.file, ...program.before]) if (path.startsWith("/") && (await fileOutside(path)) !== path) throw new NotRead(`it starts ${path}, which stands in a linked git worktree`);
     return program;
   } finally {
@@ -202,8 +218,8 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
   }
 }
 
-/** Whether each file looked at is Claude Code's own, by what the disk says of the file, so a file is checked again once it changed. */
-const signed = new Map<string, boolean>();
+/** Each file macOS named as Claude Code's own, by what the disk says of the file, so a file is checked again once it changed. One it did not name is asked about anew, since a check that did not end in its time says nothing of the file. */
+const signed = new Set<string>();
 
 /** Whether macOS names the file as Claude Code's own by its signature. */
 export async function isClaudeCode(file: string, signature = OWN_SIGNATURE): Promise<boolean> {
@@ -214,11 +230,8 @@ export async function isClaudeCode(file: string, signature = OWN_SIGNATURE): Pro
   } catch {
     return false;
   }
-  const known = signed.get(key);
-  if (known !== undefined) return known;
-  const is = (await printed("/usr/bin/codesign", ["--verify", `-R=${signature}`, file])) !== null;
-  signed.set(key, is);
-  return is;
+  if (!signed.has(key) && (await printed("/usr/bin/codesign", ["--verify", `-R=${signature}`, file])) !== null) signed.add(key);
+  return signed.has(key);
 }
 
 /** What a person is told of a `claude` Owlery starts only as Claude Code's own file, and of how they give it one. */
@@ -240,7 +253,7 @@ export async function lookedFrom(cwd: string, env: NodeJS.ProcessEnv): Promise<s
 export async function programFor(file: string, main: string | null, asks: Look, { limitMs = LOOK_LIMIT_MS, signature = OWN_SIGNATURE }: { limitMs?: number; signature?: string } = {}): Promise<Program> {
   if (main === null || (await isClaudeCode(file, signature))) return asItIs(file);
   try {
-    return await look(file, main, asks, limitMs);
+    return await look(file, main, asks, limitMs, signature);
   } catch (error) {
     if (!(error instanceof NotRead)) throw error;
     throw new Error(`Owlery could not read which program ${file} starts, so it starts none in the worktree, where a file of the worktree could choose it: ${error.message}. ${WAY_ON}`);

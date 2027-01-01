@@ -15,6 +15,9 @@ export interface Started {
   turn: boolean;
 }
 
+/** How long the program runs where nothing ends it, in milliseconds, longer than any case waits: a run that breaks the end of a look leaves it behind. */
+const OWN_END_MS = 120_000;
+
 /** Writes the program at `file`. Each run adds a line to `log` when it starts and one when a turn is asked of it. */
 export function claudeProgram(file: string, log: string, name: string): string {
   mkdirSync(dirname(file), { recursive: true });
@@ -24,9 +27,9 @@ export function claudeProgram(file: string, log: string, name: string): string {
 const { appendFileSync } = require("node:fs");
 const noted = (turn) => appendFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: process.pid, cwd: process.cwd(), args: [${JSON.stringify(name)}, ...process.argv.slice(2)], env: process.env, turn }) + "\\n");
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
-// It ends by no request and by no end of its input, as a program that is busy does.
+// It ends by no request and by no end of its input, as a program that is busy does. Where nothing kills it, it ends by itself.
 process.on("SIGTERM", () => {});
-setInterval(() => {}, 1000);
+setTimeout(() => process.exit(1), ${String(OWN_END_MS)});
 noted(false);
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const asked = JSON.parse(line);
@@ -55,6 +58,10 @@ export const startsIn = (log: string): Started[] =>
  * What a shell stand-in for `claude` does before its own text where its
  * session runs in a linked worktree: at a look, which is the one launch with
  * no transcript and no role, it answers the handshake and waits to be ended, with no program
- * of its own, so the look reads the stand-in as the program.
+ * of its own, so the look reads the stand-in as the program. Its daemon or its
+ * adapter is given `SHELL_SIGNATURE`.
  */
 export const ANSWERS_A_LOOK = `case " $* " in *" --no-session-persistence "*) if read -r asked; then printf '%s\\n' '{"type":"control_response","response":{"subtype":"success","request_id":"owlery-initialize","response":{}}}'; while read -r asked; do :; done; fi; exit 0 ;; esac`;
+
+/** What the program of a shell stand-in satisfies, in the place of Claude Code's own signature: it is macOS's shell. */
+export const SHELL_SIGNATURE = "anchor apple";

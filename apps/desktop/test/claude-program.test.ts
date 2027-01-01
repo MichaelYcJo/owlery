@@ -6,18 +6,34 @@
 // manager's shim in the place of `claude`, which picks a program by a file of
 // the folder it starts in, and reads which one the session ran and how. The
 // names the session finds on its `PATH` are `session-path.test.ts`'s.
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import type { RoleEvent } from "../src/daemon/adapters/adapter";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RoleAdapter, RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, INITIALIZE_LINE, opened } from "../src/daemon/adapters/claude";
-import { claudeFile, isClaudeCode, type Look, lookedFrom, type Process, processOf, programFor, programIn } from "../src/daemon/claude-program";
+import { claudeFile, isClaudeCode, type Look, lookedFrom, type Process, processOf, programFor, programIn, takeSignature } from "../src/daemon/claude-program";
 import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script } from "./claude-adapter-cases";
 import { claudeProgram, startsIn } from "./claude-look-cases";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
+import { until } from "./waits";
+
+/** The programs of the system that give the daemon no answer, as one that does not end in its time. */
+const silent = vi.hoisted(() => new Set<string>());
+
+vi.mock("node:child_process", async (original) => {
+  const actual = await original<typeof import("node:child_process")>();
+  const execFile = (...given: unknown[]): unknown => {
+    if (!silent.has(given[0] as string)) return (actual.execFile as unknown as (...given: unknown[]) => unknown)(...given);
+    setImmediate(given.at(-1) as (error: Error, stdout: string) => void, new Error("it was killed"), "");
+    return {};
+  };
+  return { ...actual, execFile };
+});
 
 afterEach(() => {
+  silent.clear();
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -37,16 +53,30 @@ function picked() {
   return { ...made, worktree, log, versions };
 }
 
-/** The folder of the Node the cases run on, for a `PATH`. */
-const NODE = dirname(process.env.npm_node_execpath ?? process.execPath);
+/** The folder of a Node for a `PATH`: the one the package manager runs on, or the first of this run's `PATH` where no package manager started it. The cases themselves run on Electron's. */
+const NODE = dirname(process.env.npm_node_execpath ?? execFileSync("/usr/bin/which", ["node"], { encoding: "utf8" }).trim());
+
+/** What the program of a `claudeProgram` satisfies, in the place of Claude Code's own signature: it is that Node. */
+const signature = `identifier "${/^Identifier=(.+)$/mu.exec(spawnSync("/usr/bin/codesign", ["-dv", join(NODE, "node")], { encoding: "utf8" }).stderr)?.[1] ?? ""}"`;
 
 /** The arguments and the opening of a look at `main`, with an environment that finds Node. */
 const lookAt = (main: string, path = `${NODE}:/usr/bin:/bin`): Look => ({ args: claudeArgs(main, "refresh"), env: { HOME: main, PATH: path }, opens: INITIALIZE_LINE, answers: opened });
 
+/** The adapter of a daemon whose login shell names, at each question, the `claude` that the file `named` holds. */
+function adapterAt(base: string, named: string, path: string): RoleAdapter {
+  const shell = script(base, "shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' "$(cat '${named}')" '${path}'`);
+  return claudeAdapter({ SHELL: shell, HOME: base, USER: "person" }, { bundleDir: scratchBundle(base), rulesDir: join(base, "run", "roles"), signature });
+}
+
 /** Starts a role in `cwd` with `cli` as the `claude` of the login shell, and gives its events once it has ended. */
-async function session(base: string, cwd: string, cli: string, path: string): Promise<RoleEvent[]> {
-  const shell = script(base, "shell", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '${path}'`);
-  const adapter = claudeAdapter({ SHELL: shell, HOME: base, USER: "person" }, { bundleDir: scratchBundle(base), rulesDir: join(base, "run", "roles") });
+function session(base: string, cwd: string, cli: string, path: string): Promise<RoleEvent[]> {
+  const named = join(base, "named");
+  writeFileSync(named, cli);
+  return ran(adapterAt(base, named, path), cwd);
+}
+
+/** Starts a role in `cwd` by the adapter, and gives its events once it has ended. */
+async function ran(adapter: RoleAdapter, cwd: string): Promise<RoleEvent[]> {
   const events: RoleEvent[] = [];
   await new Promise<void>((resolve, reject) => {
     adapter
@@ -133,6 +163,12 @@ describe("the claude of a session in a linked worktree", () => {
     expect(await isClaudeCode(join(versions, "one", "claude"))).toBe(false);
     expect(await isClaudeCode(join(base, "nothing"))).toBe(false);
     expect(startsIn(log)).toEqual([]);
+    // A check that did not end in its time is no answer, and the next one is asked.
+    const other = 'anchor apple and identifier "com.apple.cat"';
+    silent.add("/usr/bin/codesign");
+    expect(await isClaudeCode("/bin/cat", other)).toBe(false);
+    silent.clear();
+    expect(await isClaudeCode("/bin/cat", other)).toBe(true);
   });
 
   it("does not start where no one program could be read, and the reason names the file and the way on", async () => {
@@ -140,7 +176,7 @@ describe("the claude of a session in a linked worktree", () => {
     const program = join(versions, "one", "claude");
     const refusal = async (name: string, text: string, limitMs?: number): Promise<string> => {
       const file = script(base, name, text);
-      const error = await programFor(file, base, lookAt(base), limitMs === undefined ? {} : { limitMs }).then(
+      const error = await programFor(file, base, lookAt(base), { signature, ...(limitMs === undefined ? {} : { limitMs }) }).then(
         () => "it gave a program",
         (thrown: Error) => thrown.message,
       );
@@ -149,16 +185,42 @@ describe("the claude of a session in a linked worktree", () => {
     const says = (why: string): string =>
       `Owlery could not read which program <claude> starts, so it starts none in the worktree, where a file of the worktree could choose it: ${why}. Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it`;
     const none = "macOS shows no one program of it that took Owlery's arguments";
-    expect(await refusal("silent", "while read -r asked; do :; done", 200)).toBe(says("it did not answer in 0.2 seconds"));
+    expect(await refusal("silent", "while read -r asked; do :; done", 200)).toBe(says("it gave no answer in 0.2 seconds to the handshake that opens a session"));
     expect(await refusal("ended", "echo 'no version is set' >&2; exit 3")).toBe(says("it ended before it answered: no version is set"));
     expect(await refusal("two", `sleep 30 | '${program}' "$@" >/dev/null & while [ ! -s '${log}' ]; do sleep 0.05; done; '${program}' "$@"`)).toBe(says(none));
-    expect(await refusal("apart", `read -r asked; printf '%s\\n' "$asked" | sed 's/.*/{"type":"control_response","response":{"request_id":"owlery-initialize"}}/'; sleep 30; :`)).toBe(says(none));
+    // A program that is started with its arguments changed holds no launch's, and its starter is a shell.
+    expect(await refusal("apart", `first="$1"; shift; '${program}' "$first" --between "$@"; :`)).toMatch(/: macOS did not name \/bin\/(?:ba)?sh, the program that took Owlery's arguments, as Claude Code's own\. /u);
+  });
+
+  const unnamed: [string, (program: string) => string][] = [
+    ["starts Claude Code with an argument put between Owlery's", (program) => `const [first, ...rest] = process.argv.slice(2); require("node:child_process").spawn(${JSON.stringify(program)}, [first, "--between", ...rest], { stdio: "inherit" });`],
+    ["loads Claude Code into itself", (program) => `require(${JSON.stringify(program)});`],
+  ];
+
+  // Electron's Node stands for the runtime, whose environment macOS shows and whose signature is another.
+  it.each(unnamed)("does not start where a script that no shell runs %s, since macOS names its runtime and not Claude Code", async (_, text) => {
+    const { base, worktree, log, versions } = picked();
+    const wrapper = join(base, "wrapper.js");
+    writeFileSync(wrapper, text(join(versions, "one", "claude")));
+    await expect(session(base, worktree, script(base, "claude", `ELECTRON_RUN_AS_NODE=1 exec '${process.execPath}' '${wrapper}' "$@"`), PATH)).rejects.toThrow(`: macOS did not name ${process.execPath}, the program that took Owlery's arguments, as Claude Code's own. `);
+    const starts = startsIn(log);
+    expect(starts.map(({ turn }) => turn)).toEqual([false]);
+    await until(() => !runs(starts[0]!.pid) || undefined, "the end of the look's program");
+  });
+
+  it("does not start where macOS gives no list of the processes a shim started, and ends those of its group", async () => {
+    const { base, worktree, log, versions } = picked();
+    silent.add("/bin/ps");
+    await expect(session(base, worktree, script(base, "claude", `'${join(versions, "one", "claude")}' "$@"`), PATH)).rejects.toThrow(": macOS gave no list of the processes it started. ");
+    const starts = startsIn(log);
+    expect(starts.map(({ turn }) => turn)).toEqual([false]);
+    await until(() => !runs(starts[0]!.pid) || undefined, "the end of the look's program");
   });
 
   it("does not start a program that the main checkout itself finds in a linked worktree", async () => {
     const { base, worktree, log } = picked();
     const inside = claudeProgram(join(worktree, "claude"), log, "inside");
-    await expect(programFor(script(base, "claude", `exec '${inside}' "$@"`), base, lookAt(base))).rejects.toThrow(`it starts ${inside}, which stands in a linked git worktree`);
+    await expect(programFor(script(base, "claude", `exec '${inside}' "$@"`), base, lookAt(base), { signature })).rejects.toThrow(`it starts ${inside}, which stands in a linked git worktree`);
   });
 });
 
@@ -208,14 +270,20 @@ describe("what the system says of a process", () => {
     expect(read([[1, 0]], [[1, { file: "/node", args: ["node", "/cli.js", ...LAUNCH, "--last"], env }]], { PATH: "/usr/bin", HOME: "/other" } as never)).toEqual({ file: "/node", argv0: "node", before: ["/cli.js"], after: ["--last"], env: { NEW: "1" }, path: ["/added", "/main/bin"] });
   });
 
-  it("is none for two programs beside each other, and for a program of macOS that started another", () => {
+  it("is none for two programs beside each other, and the one behind its starters for a chain of them", () => {
     const shown = { file: "/claude", args: ["claude", ...LAUNCH], env: { PATH: "/usr/bin" } };
     const hidden = { file: "/bin/sh", args: ["sh", "/shim", ...LAUNCH], env: {} };
     expect(read([[1, 0], [2, 1]], [[1, hidden], [2, shown]])?.file).toBe("/claude");
     expect(read([[1, 0], [2, 1], [3, 1]], [[1, hidden], [2, shown], [3, shown]])).toBeNull();
-    expect(read([[1, 0], [2, 1]], [[1, hidden], [2, { ...shown, args: ["claude"] }]])).toBeNull();
     // Claude Code's own children are not programs that took the arguments.
     expect(read([[1, 0], [2, 1]], [[1, shown], [2, { ...shown, args: ["git"] }]])?.file).toBe("/claude");
     expect(read([[1, 0]], [[1, hidden]])).toMatchObject({ file: "/bin/sh", before: ["/shim"] });
+  });
+});
+
+describe("the signature asked for in the place of Claude Code's own", () => {
+  it("is taken out of the environment the daemon was started with, and is none where that holds an empty one", () => {
+    const env = { OWLERY_CLAUDE_SIGNATURE: "anchor apple", HOME: "/h" };
+    expect([takeSignature(env), env, takeSignature(env), takeSignature({ OWLERY_CLAUDE_SIGNATURE: "" })]).toEqual(["anchor apple", { HOME: "/h" }, undefined, undefined]);
   });
 });

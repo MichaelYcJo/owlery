@@ -24,7 +24,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
-import { ANSWERS_A_LOOK } from "./claude-look-cases";
+import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { standIn } from "./stand-ins";
@@ -119,7 +119,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     copy = dirname(script);
 
     const daemon = spawn(process.execPath, [script], {
-      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
+      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, OWLERY_CLAUDE_SIGNATURE: SHELL_SIGNATURE, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
       stdio: "ignore",
     });
     const pid = daemon.pid!;

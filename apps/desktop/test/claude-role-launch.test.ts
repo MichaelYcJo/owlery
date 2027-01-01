@@ -17,7 +17,7 @@ import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemo
 import { repositoryWorkflowOf } from "../src/daemon/workflow-repository";
 import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script, stageOf, temporaryFolder } from "./claude-adapter-cases";
-import { ANSWERS_A_LOOK } from "./claude-look-cases";
+import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
 import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
 import { STATE_MS, until } from "./waits";
@@ -222,7 +222,7 @@ describe("the Claude adapter's role launch", () => {
     appendFileSync(join(repo, ".git", "config"), "[broken\n");
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT], "exit 0", ['printf "%s" "$PATH" > "$HOME/path"', ANSWERS_A_LOOK]);
     const shell = script(folder, "shell-with-relative-folders", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${join(folder, "cli")}' './bin:/usr/bin::~/bin:/bin'`);
-    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir }), worktree, PROOFER);
+    await run(claudeAdapter({ ...env, SHELL: shell }, { bundleDir, rulesDir, signature: SHELL_SIGNATURE }), worktree, PROOFER);
     expect(readFileSync(join(folder, "path"), "utf8")).toBe([namesIn(join(rulesDir, "programs"), repo), join(repo, "bin"), "/usr/bin", repo, join(env.HOME ?? "", "bin"), "/bin"].join(":"));
   });
 

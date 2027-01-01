@@ -190,6 +190,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
+import { SHELL_SIGNATURE } from "./claude-look-cases";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
@@ -305,7 +306,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       token: TOKEN,
       runDir: run,
       paneKinds: PANE_KINDS,
-      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell, ...(config === null ? {} : { HOME: homeIn(kept) }) }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
+      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell, ...(config === null ? {} : { HOME: homeIn(kept) }) }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0", signature: SHELL_SIGNATURE }),
       // The home whose credential places the launch refuses, the case's own as the session's is.
       ...(config === null ? {} : { homeFolder: homeIn(kept) }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
@@ -656,7 +657,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const bundleDir = join(runAppDist(), "bundle");
       // The person's own CLI and config folder, as the daemon's lookup finds them, with a copy of the session's stream kept.
       const { shell, stream } = copyingShell(kept, found, "", found.configDir);
-      const real = claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") });
+      const real = claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles"), signature: SHELL_SIGNATURE });
       // The round's proofer is the one session the run starts: a fix pass, a judgment or an inspection the chain owes after it is refused, which stops the chain.
       const refusedAfter: (RoleStage | null)[] = [];
       const adapter: RoleAdapter = {

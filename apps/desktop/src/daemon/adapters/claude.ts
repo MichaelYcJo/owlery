@@ -620,8 +620,10 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * neither launches no role, and so only the refresh of an account's usage.
  * `version` is Owlery's, which the digest of a launch's rules covers
  * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.
+ * `signature` stands in the place of Claude Code's own
+ * (`../claude-program.ts#takeSignature`).
  */
-export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string } = {}): RoleAdapter {
+export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string; signature?: string } = {}): RoleAdapter {
   type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
   // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again.
   let found: Promise<Lookup> | undefined;
@@ -713,7 +715,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
       const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
       const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) };
-      const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened });
+      const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened }, { signature: options.signature });
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(program.file, [...program.before, ...claudeArgs(cwd, launch), ...program.after], { cwd, ...(program.argv0 === undefined ? {} : { argv0: program.argv0 }), env: { ...program.env, ...given, PATH: [...paths, ...program.path].join(":") }, stdio: ["pipe", "pipe", "pipe"], detached: true });
