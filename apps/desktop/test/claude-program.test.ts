@@ -217,6 +217,17 @@ describe("the claude of a session in a linked worktree", () => {
     await until(() => !runs(starts[0]!.pid) || undefined, "the end of the look's program");
   });
 
+  it("asks the login shell again after a refusal, so a `claude` the person put first then starts", async () => {
+    const { base, worktree, log, versions } = picked();
+    const named = join(base, "named");
+    writeFileSync(named, script(base, "claude", "echo 'no version is set' >&2; exit 3"));
+    const adapter = adapterAt(base, named, PATH);
+    await expect(ran(adapter, worktree)).rejects.toThrow("no version is set");
+    writeFileSync(named, join(versions, "one", "claude"));
+    expect((await ran(adapter, worktree)).map(({ type }) => type)).toEqual(["result", "exit"]);
+    expect(startsIn(log).at(-1)).toMatchObject({ cwd: worktree, turn: true });
+  });
+
   it("does not start a program that the main checkout itself finds in a linked worktree", async () => {
     const { base, worktree, log } = picked();
     const inside = claudeProgram(join(worktree, "claude"), log, "inside");
