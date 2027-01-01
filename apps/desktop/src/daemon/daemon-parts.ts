@@ -80,6 +80,7 @@ import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
+import type { RingsSubject } from "./daemon-rings";
 import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { WaitWordSubject } from "./daemon-wait-word";
@@ -229,7 +230,9 @@ export interface DaemonParts {
   ignored: IgnoredReads;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
+  /** The rings of work items that wait for each other, which the lists carry and the hold of a build names. */
+  rings: RingsSubject;
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, once a ring of its repository came or went, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;

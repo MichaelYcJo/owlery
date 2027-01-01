@@ -1,8 +1,8 @@
 // The hold of a work item's build on the work it is built after, one subject
 // of the daemon: what the hold's judgment (`prerequisite-hold.ts`) takes, read
 // from the plan and the issue record at a head, from the store's work items of
-// the same repository and base, their issue records, plans and routings, their
-// stored pull requests, from git's answer of whether the base holds each
+// the same repository and base, their issue records and routings, their
+// stored pull requests, from what the rings of the lists are judged by (`daemon-rings.ts#RingsSubject.items`), from git's answer of whether the base holds each
 // merge commit, after a fetch of a remote's base where it does not
 // (`take-base.ts#baseHoldsRead`), and from GitHub's answer for each issue that
 // still holds the build (`issue-done-reads.ts#IssueDoneReads`); the read a chain's turn takes at the step
@@ -39,6 +39,7 @@ import { IssueDoneReads } from "./issue-done-reads";
 import type { Wait } from "./stay";
 import { commitNamed, fileAt, holdsCommit, worktreeHead } from "./commit-reads";
 import type { RecordRead } from "./daemon-record";
+import type { RingsSubject } from "./daemon-rings";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { type Hold, type HoldBase, type Prerequisite, besideOn, prerequisiteHold, restsOnWork } from "./prerequisite-hold";
@@ -63,6 +64,8 @@ export interface PrerequisitesUses {
   store: RepositoryStore;
   /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where its folder is gone, the one `daemon-record.ts#RecordSubject.issueWithoutFolder` gives. */
   recordsRead: ReadonlyMap<number, RecordRead>;
+  /** Every work item as the rings of the lists are judged by it, the one given waiting for the issues that still hold its build, so the hold's sentence names the ring the lists do (`daemon-rings.ts#RingsSubject.items`). */
+  ringItems: RingsSubject["items"];
   /** The run of each work item's chain that runs, by the work item's id: a promise that settles once the run has ended and left the map (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   chains: ReadonlyMap<number, Promise<void>>;
   /** Whether the daemon closed. */
@@ -104,6 +107,7 @@ export class PrerequisitesSubject {
   private readonly closing = new AbortController();
   private readonly store: PrerequisitesUses["store"];
   private readonly recordsRead: PrerequisitesUses["recordsRead"];
+  private readonly ringItems: PrerequisitesUses["ringItems"];
   private readonly chains: PrerequisitesUses["chains"];
   private readonly isClosed: PrerequisitesUses["isClosed"];
   private readonly queueChange: PrerequisitesUses["queueChange"];
@@ -119,6 +123,7 @@ export class PrerequisitesSubject {
   ) {
     this.store = uses.store;
     this.recordsRead = uses.recordsRead;
+    this.ringItems = uses.ringItems;
     this.chains = uses.chains;
     this.isClosed = uses.isClosed;
     this.queueChange = uses.queueChange;
@@ -277,7 +282,7 @@ export class PrerequisitesSubject {
     await Promise.all([...repositories].map((id) => this.queueChange({ repository: id }, async () => undefined).then(() => this.turns.get(id))));
   }
 
-  /** Has the hold of each chain of one repository that rests on it read again, after a commit that can change the block of a plan, which no write of the store tells of: the commit of a person's word (`daemon-wait-word.ts#WaitWordSubject.startWithout`), or one the read of a branch found as its new head (`daemon-reads.ts#ReadsSubject.readBranch`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */
+  /** Has the hold of each chain of one repository that rests on it read again, after a commit that can change the block of a plan, which no write of the store tells of: the commit of a person's word (`daemon-wait-word.ts#WaitWordSubject.startWithout`), or one the read of a branch found as its new head (`daemon-reads.ts#ReadsSubject.readBranch`), and once a ring of the repository came or went in the lists (`daemon-rings.ts#RingsSubject.now`): one turn of the repository (`turnSoon`), which starts the chain where the hold passes, so a merge that ended the wait beside the commit starts it once. */
   readAgain(repositoryId: number): void {
     this.turnSoon(repositoryId);
   }
@@ -395,9 +400,9 @@ export class PrerequisitesSubject {
    * throws a `ChainStop` with `planUnreadSays` and what the person does; a head that holds no plan, and
    * a plan that names none, hold nothing. Otherwise each issue is looked up
    * among the work items `prerequisite-hold.ts#besideOn` gives, by the issue its record names
-   * (`issueOf`), and each is read as `prerequisiteOf` reads it,
-   * those of an issue the block does not name among them, since a ring of plans
-   * can pass through them. The base is the work item's stored
+   * (`issueOf`), and each is read as `prerequisiteOf` reads it. What a ring is
+   * judged by is what the lists judge it by (`PrerequisitesUses.ringItems`), and no plan
+   * of another work item is read here. The base is the work item's stored
    * base branch, local where git reads that name as a local branch
    * (`worktree-bases.ts#baseRef`), and one whose name git reads as no branch
    * holds no merge commit. Whether the base holds a merge commit is asked
@@ -433,14 +438,13 @@ export class PrerequisitesSubject {
     const found = new Map<number, Prerequisite[]>();
     for (const other of besideOn({ item, repository }, this.store.workItems())) {
       const { issue: its, inside: within } = await this.issueOf(other);
-      if (its === null) continue;
-      found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
+      if (its !== null && named.includes(its.number)) found.set(its.number, [...(found.get(its.number) ?? []), await this.prerequisiteOf(other, its, within, holds)]);
     }
     const done = new Map<number, IssueDone>();
     let hold: Hold;
     for (;;) {
       const failure = read === null ? null : await read.fetchFailed();
-      hold = prerequisiteHold(named, own, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? [], done);
+      hold = prerequisiteHold(named, item.id, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? [], (holding) => this.ringItems({ id: item.id, holding }), done);
       const asks = hold.waits ? hold.asks.filter((number) => !done.has(number)) : [];
       if (asks.length === 0) break;
       for (const [number, gave] of await Promise.all(asks.map(async (number) => [number, await this.issues.read(repository, number, holds)] as const))) done.set(number, gave);
@@ -520,9 +524,7 @@ export class PrerequisitesSubject {
    * id, its issue's title, whether it is archived, its chain and its stored pull
    * request as the store holds them; whether the base holds the pull
    * request's merge commit, asked through `holds` only for one that reads
-   * `merged` and names one; the issues its own plan
-   * names, read only where its pull request has not merged, and none where
-   * the plan names none or does not read; and whether its route opens a pull
+   * `merged` and names one; and whether its route opens a pull
    * request, read from its routing's `Destination` row only where its chain
    * rests at the end of its route, the one state that reads it. Its records
    * are read at its branch through the clone's git, whether or not its
@@ -533,17 +535,10 @@ export class PrerequisitesSubject {
     const { chain, pullRequest, branch } = item;
     const at = async (file: string): Promise<string | null> => (inside === null || branch === null ? null : fileAt(repository.folder, branch, `${inside}/${file}`));
     const merged = pullRequest?.state === "merged";
-    let after: number[] = [];
-    try {
-      const plan = merged ? null : await at(`${FRAME_FOLDER}/${PLAN_FILE}`);
-      after = plan === null ? [] : readPrerequisites(plan, issue.number);
-    } catch {
-      after = [];
-    }
     const ended = chain?.state === "rested" && chain.atEnd === true;
     const routing = ended ? await at(ROUTING_FILE) : null;
     const commit = merged ? pullRequest.mergeCommit : undefined;
     const baseHolds = commit !== undefined && (await holds(commit));
-    return { id: item.id, title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
+    return { id: item.id, title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds };
   }
 }

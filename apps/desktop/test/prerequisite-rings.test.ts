@@ -63,16 +63,17 @@ describe("what the rings are read from (#1004)", () => {
     expect(stillWaited([20, 30], chain({ stages: [stage("frame"), stage("build"), stage("judgment")] }))).toEqual([]);
   });
 
-  /** The daemon's two work items whose plans name each other, and what it holds of them. `told` is the rings its store holds as told. */
-  const held = (told: Record<number, number[]> = {}) => {
-    const items = [1, 2].map((id) => ({ id, branch: `w-${String(id)}`, baseBranch: "main", archivedAt: null, chain: null, pullRequest: null, ...(told[id] === undefined ? {} : { ringTold: told[id] }) }));
-    const branches = new Map<number, { buildAfter: number[] | null }>();
+  /** The work items the daemon holds, two where no other count is given, each of the issue ten times its id, and what it holds of them. `told` is the rings its store holds as told, and `moved` the repositories whose hold it had read again. */
+  const held = (told: Record<number, readonly number[]> = {}, count = 2) => {
+    const items = Array.from({ length: count }, (_, at) => at + 1).map((id) => ({ id, branch: `w-${String(id)}`, baseBranch: "main", archivedAt: null, chain: null as Chain | null, pullRequest: null as { state: string } | null, ...(told[id] === undefined ? {} : { ringTold: told[id] }) }));
+    const branches = new Map<number, { buildAfter: number[] | null; roles: { implementation: string } | null }>();
     const recordsRead = new Map<number, { issue: { number: number } | null }>();
     const gone = new Set<number>();
-    const uses = { store: { workItems: () => items.map((each) => ({ item: each, repository: { id: 1 } })) }, branches, recordsRead, branchFollow: { isGone: ({ id }: { id: number }) => gone.has(id) } };
+    const moved: number[] = [];
+    const uses = { store: { workItems: () => items.map((each) => ({ item: each, repository: { id: 1 } })) }, branches, recordsRead, branchFollow: { isGone: ({ id }: { id: number }) => gone.has(id) }, moved: (repositoryId: number) => void moved.push(repositoryId) };
     const subject = new RingsSubject(uses as unknown as RingsUses);
-    const read = (id: number, buildAfter: number[] | null, issue: number | null = id * 10) => (branches.set(id, { buildAfter }), recordsRead.set(id, { issue: issue === null ? null : { number: issue } }));
-    return { now: () => Object.fromEntries(subject.now()), read, unread: (id: number) => branches.delete(id), gone };
+    const read = (id: number, buildAfter: number[] | null, issue: number | null = id * 10, implementation: string | null = null) => (branches.set(id, { buildAfter, roles: implementation === null ? null : { implementation } }), recordsRead.set(id, { issue: issue === null ? null : { number: issue } }));
+    return { now: () => Object.fromEntries(subject.now()), items: subject.items.bind(subject), set: (id: number, fields: Partial<(typeof items)[number]>) => void Object.assign(items[id - 1] ?? {}, fields), read, unread: (id: number) => branches.delete(id), gone, moved };
   };
 
   it("names a ring once both plans were read, keeps it over a read git failed, and ends it where the branch is gone", () => {
@@ -87,6 +88,66 @@ describe("what the rings are read from (#1004)", () => {
     expect(s.now()).toEqual({ 1: [10, 20], 2: [20, 10] });
     s.gone.add(2);
     expect(s.now()).toEqual({});
+  });
+
+  it("names none once the chain of one started its build, its pull request merged, or its routing gives the build to the session, and one again under a routing that names a crafter", () => {
+    const both = { 1: [10, 20], 2: [20, 10] };
+    const s = held();
+    s.read(1, [20]);
+    s.read(2, [10]);
+    for (const [ends, goesOn] of [
+      [{ chain: chain({ state: "running", stages: [stage("frame"), stage("build")] }) }, { chain: null }],
+      [{ pullRequest: { state: "merged" } }, { pullRequest: { state: "open" } }],
+    ]) {
+      expect(s.now()).toEqual(both);
+      s.set(2, ends ?? {});
+      expect(s.now()).toEqual({});
+      s.set(2, goesOn ?? {});
+    }
+    expect(s.now()).toEqual(both);
+    s.read(2, [10], 20, "the session");
+    expect(s.now()).toEqual({});
+    s.read(2, [10], 20, "crafter");
+    expect(s.now()).toEqual(both);
+  });
+
+  it.each<[string, Record<number, number[]>]>([
+    ["two rings", { 1: [20, 30], 2: [10], 3: [10] }],
+    ["a ring of three one of whose plans names the work before it too", { 1: [20], 2: [10, 30], 3: [10] }],
+    ["several rings whose plans name more than one of them, in no order of their issues", { 1: [40, 30], 2: [30], 3: [50, 10], 4: [50, 30, 20], 5: [10] }],
+  ])("keeps each ring of work items on %s over a start and over a read git failed, whichever branches are not read", (_rings, plans) => {
+    const ids = Object.keys(plans).map(Number);
+    const before = held({}, ids.length);
+    for (const id of ids) before.read(id, plans[id] ?? []);
+    const all = before.now();
+    expect(Object.keys(all)).toEqual(ids.map(String));
+    for (let unread = 1; unread < 1 << ids.length; unread += 1) {
+      const gone = ids.filter((id) => (unread & (1 << (id - 1))) !== 0);
+      const started = held(all, ids.length);
+      for (const id of ids) if (!gone.includes(id)) started.read(id, plans[id] ?? []);
+      expect(started.now(), `not read: ${gone.join(", ")}`).toEqual(all);
+      for (const id of ids) started.read(id, plans[id] ?? []);
+      expect(started.now()).toEqual(all);
+      for (const id of gone) started.read(id, null);
+      expect(started.now(), `failed: ${gone.join(", ")}`).toEqual(all);
+    }
+  });
+
+  it("has the hold of the repository read again where a ring came, went or changed, and not where the lists hold the same rings, and gives the hold each work item as the rings are judged by it, its own waiting for the issues given", () => {
+    const s = held();
+    s.read(1, [20]);
+    s.now();
+    expect(s.moved).toEqual([]);
+    s.read(2, [10]);
+    s.now();
+    s.now();
+    expect(s.moved).toEqual([1]);
+    s.read(2, []);
+    s.now();
+    expect(s.moved).toEqual([1, 1]);
+    const waits = (items: readonly RingItem[]) => items.map(({ waitsFor }) => waitsFor);
+    expect(waits(s.items())).toEqual([[20], []]);
+    expect(waits(s.items({ id: 2, holding: [70] }))).toEqual([[20], [70]]);
   });
 
   it("holds the ring told before a start until a branch read since says otherwise, and takes no plan that names its own issue", () => {

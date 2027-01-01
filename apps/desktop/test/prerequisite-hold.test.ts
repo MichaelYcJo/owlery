@@ -4,6 +4,8 @@
 // its plan's block names and what the daemon holds of each issue's work items.
 // Each case calls the judgment with values (scenarios P3 and P5 to P9, P16 and
 // P19 of #917), and of what GitHub gave of an issue (S4 to S7 of #2017).
+// Where a ring stands is `prerequisite-rings.test.ts`'s, and the hold is given
+// the work items it is judged by as `daemon-rings.ts` gives them.
 import { describe, expect, it } from "vitest";
 import type { IssueDone } from "../src/daemon/issue-done";
 import { type HoldBase, type Prerequisite, besideOn, notStartedSays, prerequisiteHold, restsOnWork } from "../src/daemon/prerequisite-hold";
@@ -12,16 +14,26 @@ const REMOTE: HoldBase = { name: "origin/main", local: false };
 const LOCAL: HoldBase = { name: "main", local: true };
 const MERGE = "0123456789abcdef0123456789abcdef01234567";
 
-/** A work item of an issue whose chain runs and whose pull request is not open yet, with the facts given in place. */
-function item(title: string, facts: Partial<Prerequisite> = {}): Prerequisite {
-  return { id: 1, title, archived: false, chain: { state: "running", says: "Round 1 runs." }, opensPullRequest: true, pullRequest: null, baseHolds: false, after: [], ...facts };
+/** A work item of an issue, with the issues its build waits for. */
+type Planned = Prerequisite & { after: readonly number[] };
+/** The id of the work item whose hold is judged, and the last one given to another. */
+const OWN = 900;
+let lastId = OWN;
+
+/** A work item of an issue whose chain runs and whose pull request is not open yet, with the facts given in place, and an id of its own. */
+function item(title: string, facts: Partial<Planned> = {}): Planned {
+  return { id: (lastId += 1), title, archived: false, chain: { state: "running", says: "Round 1 runs." }, opensPullRequest: true, pullRequest: null, baseHolds: false, after: [], ...facts };
 }
 
-const merged = (facts: Partial<Prerequisite> = {}): Partial<Prerequisite> => ({ pullRequest: { number: 40, state: "merged", mergeCommit: MERGE }, baseHolds: true, chain: { state: "rested", says: "Cleared.", atEnd: true }, ...facts });
+const merged = (facts: Partial<Planned> = {}): Partial<Planned> => ({ pullRequest: { number: 40, state: "merged", mergeCommit: MERGE }, baseHolds: true, chain: { state: "rested", says: "Cleared.", atEnd: true }, ...facts });
 
 /** The judgment of a work item of issue #917 over the work items each issue holds. */
-function hold(named: readonly number[], items: Record<number, readonly Prerequisite[]>, base: HoldBase = REMOTE, own: number | null = 917, done: Record<number, IssueDone> = {}): ReturnType<typeof prerequisiteHold> {
-  return prerequisiteHold(named, own, base, (issue) => items[issue] ?? [], new Map(Object.entries(done).map(([issue, gave]) => [Number(issue), gave])));
+function hold(named: readonly number[], items: Record<number, readonly Planned[]>, base: HoldBase = REMOTE, own: number | null = 917, done: Record<number, IssueDone> = {}): ReturnType<typeof prerequisiteHold> {
+  const rings = (holding: readonly number[]) => [
+    { id: OWN, repoId: 1, issue: own, baseBranch: "main", archived: false, merged: false, waitsFor: own === null ? [] : holding },
+    ...Object.entries(items).flatMap(([issue, its]) => its.map(({ id, archived, pullRequest, after }) => ({ id, repoId: 1, issue: Number(issue), baseBranch: "main", archived, merged: pullRequest?.state === "merged", waitsFor: after }))),
+  ];
+  return prerequisiteHold(named, OWN, base, (issue) => items[issue] ?? [], rings, new Map(Object.entries(done).map(([issue, gave]) => [Number(issue), gave])));
 }
 
 /** The sentence of a wait, or the commits of a start. */
@@ -31,7 +43,7 @@ function says(judged: ReturnType<typeof prerequisiteHold>): string | string[] {
 
 describe("the hold of a build on the work it is built after", () => {
   it("starts a build whose plan names no issue, and reads no work item for it (P9)", () => {
-    expect(prerequisiteHold([], 917, REMOTE, () => expect.unreachable())).toEqual({ waits: false, commits: [], unnamed: false });
+    expect(prerequisiteHold([], OWN, REMOTE, () => expect.unreachable(), () => expect.unreachable())).toEqual({ waits: false, commits: [], unnamed: false });
   });
 
   it("holds a build whose prerequisite has not merged, naming its issue, its title and the base, whatever its chain and its open pull request read, and starts it with the merge commit once the base holds it (P3, P4)", () => {
@@ -56,14 +68,14 @@ describe("the hold of a build on the work it is built after", () => {
 
   it("names the open pull request of an archived work item it speaks of, says that Owlery knows of no merged one where that one stores none open, and speaks of the first archived one of several (#1884, M6)", () => {
     const open = item("Read the plan", { archived: true, pullRequest: { number: 40, state: "open" } });
-    const said = (items: Prerequisite[]) => says(hold([12], { 12: items }));
+    const said = (items: Planned[]) => says(hold([12], { 12: items }));
     expect(said([open])).toBe("The build waits for the work it is built after: #12 (Read the plan) was archived, and its pull request #40 is still open.");
     expect(said([item("Old try", { archived: true }), open])).toBe("The build waits for the work it is built after: #12 (Old try) was archived, and Owlery knows of no merged pull request of it.");
     expect(said([open, item("New try")])).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
   });
 
   it("gives the work items a wait is for: of each named issue that has not merged, one on a ring among them, each one, archived or not, that stores no merged pull request, and none of an issue whose other work item merged (#1884, M3; #2013, S27)", () => {
-    const archived = (id: number, facts: Partial<Prerequisite> = {}) => item("Old try", { id, archived: true, ...facts });
+    const archived = (id: number, facts: Partial<Planned> = {}) => item("Old try", { id, archived: true, ...facts });
     const items = {
       3: [archived(31, { after: [917] })],
       12: [archived(121), item("New try", merged())],
@@ -97,6 +109,11 @@ describe("the hold of a build on the work it is built after", () => {
     expect(says(hold([12], { ...longer, 34: [item("Second", merged({ after: [917] }))] }))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
     // #12 and #34 wait for each other, and this work item waits for #12 without standing on their ring.
     expect(says(hold([12], { 12: [item("First", { after: [34] })], 34: [item("Second", { after: [12] })] }))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
+    // A ring closes nowhere where another work item of an issue on it can start, or where the one that waits for this one was archived (round 31 of #724).
+    const waitsForIt = item("First", { after: [917] });
+    for (const its of [[waitsForIt, item("Free")], [item("First", { after: [917], archived: true })]]) expect(says(hold([12], { 12: its }))).not.toContain("can start");
+    expect(hold([12], { 12: [waitsForIt, item("Free", { id: 2 })] })).toMatchObject({ waitsFor: [{ issue: 12, workItems: [waitsForIt.id, 2] }] });
+    expect(hold([12], { 12: [waitsForIt], 917: [item("Beside", { id: 3 })] })).toMatchObject({ waitsFor: [{ issue: 12, workItems: [waitsForIt.id] }] });
     // A work item made from its name alone stands on no ring, since no plan can name it.
     expect(says(hold([12], { 12: [item("First", { after: [917] })] }, REMOTE, null))).toBe("The build waits for the work it is built after: #12 (First) has not merged into `origin/main`.");
   });
@@ -173,7 +190,7 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
   const listed = (judged: ReturnType<typeof prerequisiteHold>) => (judged.waits ? judged.waitsFor : null);
 
   it("lists each issue that holds the build in the block's order with what the wait says of it, one on a ring among them, and none that merged", () => {
-    const items = { 3: [item("Third")], 12: [item("Merged", merged())], 5: [item("Ring", { after: [917] })] };
+    const items = { 3: [item("Third", { id: 1 })], 12: [item("Merged", merged())], 5: [item("Ring", { after: [917] })] };
     const judged = hold([5, 12, 34, 3], items);
     expect(listed(judged)).toEqual([
       { issue: 5, says: "#5 (Ring) has not merged into `origin/main`", person: true },
@@ -196,8 +213,8 @@ describe("the issues a wait is for (#1248, H1, S1)", () => {
     const ended = { state: "rested" as const, says: "Reviewed.", atEnd: true as const };
     const theirs: Partial<Prerequisite>[] = [{ archived: true }, { archived: true, pullRequest: { number: 40, state: "open" } }, { pullRequest: { number: 40, state: "closed" } }, { chain: { state: "stopped", says: "It failed." } }, { chain: ended, opensPullRequest: false }, merged({ baseHolds: false })];
     for (const facts of theirs) expect(persons(hold([12], { 12: [item("First", facts)] })), JSON.stringify(facts)).toEqual([12]);
-    const theirLines: Partial<Prerequisite>[] = [{}, { chain: null }, { chain: { state: "parked", says: "Asks." } }, { chain: ended }, { chain: { state: "rested", says: "The build waits." }, after: [34] }];
-    for (const facts of theirLines) expect(listed(hold([12, 34], { 12: [item("First", facts)] })), JSON.stringify(facts)).toMatchObject([{ issue: 12, workItems: [1] }, { issue: 34, person: true }]);
+    const theirLines: Partial<Planned>[] = [{}, { chain: null }, { chain: { state: "parked", says: "Asks." } }, { chain: ended }, { chain: { state: "rested", says: "The build waits." }, after: [34] }];
+    for (const facts of theirLines) expect(listed(hold([12, 34], { 12: [item("First", { id: 1, ...facts })] })), JSON.stringify(facts)).toMatchObject([{ issue: 12, workItems: [1] }, { issue: 34, person: true }]);
     const [first] = listed(hold([12], { 12: [item("Old try", { archived: true }), item("New try", { id: 2 }), item("Another", { id: 3 })] })) ?? [];
     expect(first).toEqual({ issue: 12, says: "#12 (New try) has not merged into `origin/main`", workItems: [2, 3] });
     // A mark leaves no work item to ask, on a ring among them.

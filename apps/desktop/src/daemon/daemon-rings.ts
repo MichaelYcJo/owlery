@@ -5,16 +5,20 @@
 // each branch's head names (`daemon-reads.ts#ReadsSubject.readBranch`), the
 // issue of each work item's record, its base, its chain and its pull request.
 // So it starts no process, and a ring ends in the lists that carry the merge,
-// the archive or the commit that ended it. The root (`daemon.ts#Daemon`)
-// builds it once.
+// the archive or the commit that ended it. The hold of a build reads the same
+// work items (`items`) and judges them by the same function, and is read again
+// once a ring of its repository came or went, so the sentence of a chain that
+// waits and the ring of the lists say one thing. The root
+// (`daemon.ts#Daemon`) builds it once.
 //
-// A work item whose plan is not known keeps the wait its ring gave before: at
-// the daemon's start, where the store holds the ring a person was told of last
-// (`repositories.ts#StoredWorkItem.ringTold`), until its branch was read, and
-// where git failed at that read. One whose record names no issue keeps the
-// ring's. So neither ends a ring, and the same ring is told once
+// A work item whose plan is not known keeps each wait the rings gave it
+// before: at the daemon's start, where the store holds the ring a person was
+// told of last (`repositories.ts#StoredWorkItem.ringTold`), until its branch
+// was read, and where git failed at that read. One whose record names no issue
+// keeps the ring's. So neither ends a ring, and the same ring is told once
 // (`daemon-notices.ts#NoticesSubject`).
 import type { Chain } from "../shared/protocol-chain";
+import { sameBase } from "../shared/protocol-release";
 import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { RecordRead } from "./daemon-record";
 import type { BranchReading } from "./daemon-work-items";
@@ -25,11 +29,13 @@ import type { Held, RepositoryStore } from "./repositories";
 export interface RingsUses {
   store: Pick<RepositoryStore, "workItems">;
   /** What was last read of each work item's branch, by the work item's id. */
-  branches: ReadonlyMap<number, Pick<BranchReading, "buildAfter">>;
+  branches: ReadonlyMap<number, Pick<BranchReading, "buildAfter" | "roles">>;
   /** What the lists carry of each work item's record, by the work item's id. */
   recordsRead: ReadonlyMap<number, Pick<RecordRead, "issue">>;
   /** Whether the work item's branch is gone, and not only unread (`daemon-branch-follow.ts#BranchFollowSubject.isGone`). */
   branchFollow: Pick<BranchFollowSubject, "isGone">;
+  /** Has the hold of a repository's chains that wait for other work read again, where a ring of it came or went (`daemon-prerequisites.ts#PrerequisitesSubject.readAgain`). */
+  moved: (repositoryId: number) => void;
 }
 
 /**
@@ -56,20 +62,38 @@ export class RingsSubject {
 
   /** The ring each work item stands on now, by its id, which the lists about to be sent carry. */
   now(): ReadonlyMap<number, readonly number[]> {
-    this.held = ringsOf(this.uses.store.workItems().map((held) => this.itemOf(held)));
+    const before = this.held;
+    this.held = ringsOf(this.items());
+    const moved = this.uses.store.workItems().filter(({ item: { id } }) => before.get(id)?.join() !== this.held.get(id)?.join());
+    for (const id of new Set(moved.map(({ repository }) => repository.id))) this.uses.moved(id);
     return this.held;
   }
 
-  private itemOf({ item, repository }: Held): RingItem {
+  /** Every work item as the rings are judged by it (`prerequisite-rings.ts#ringsOf`). The hold of a build gives the work item it reads, whose issues that still hold the build stand for what its plan names. */
+  items(reads?: { id: number; holding: readonly number[] }): RingItem[] {
+    const all = this.uses.store.workItems();
+    return all.map((held) => this.itemOf(held, all, held.item.id === reads?.id ? reads.holding : undefined));
+  }
+
+  private itemOf(held: Held, all: readonly Held[], holding?: readonly number[]): RingItem {
+    const { item, repository } = held;
     const { id, baseBranch, chain, pullRequest } = item;
-    const [ownBefore = null, waitedBefore] = this.held.get(id) ?? [];
     const reading = this.uses.branches.get(id);
     const read = reading === undefined ? (this.uses.branchFollow.isGone(item) ? [] : null) : reading.buildAfter;
     // The issue a work item was picked from never changes, and a record that could not be read names none.
-    const issue = this.uses.recordsRead.get(id)?.issue?.number ?? ownBefore;
-    const named = read ?? (waitedBefore === undefined ? [] : [waitedBefore]);
+    const issue = this.uses.recordsRead.get(id)?.issue?.number ?? this.held.get(id)?.[0] ?? null;
+    const waits = holding ?? stillWaited(read ?? this.waitedBefore(held, all), chain);
+    // No hold stands before a build the routing gives to the session: the person starts it in a pane at any time.
+    const bySession = reading?.roles?.implementation === "the session";
     // A plan that names its own issue does not read, which the hold of its build says.
-    const waitsFor = issue === null || named.includes(issue) ? [] : stillWaited(named, chain);
+    const waitsFor = issue === null || bySession || waits.includes(issue) ? [] : waits;
     return { id, repoId: repository.id, issue, baseBranch, archived: item.archivedAt !== null, merged: pullRequest?.state === "merged", waitsFor };
+  }
+
+  /** The issues the rings held before have the work item wait for: on each ring of its repository and base that goes through its issue, the issue after it, since a ring of another work item can go through it beside its own. None where it stood on no ring. */
+  private waitedBefore({ item, repository }: Held, all: readonly Held[]): number[] {
+    const own = this.held.get(item.id)?.[0];
+    const beside = own === undefined ? [] : all.filter((other) => other.repository.id === repository.id && sameBase(other.item.baseBranch, item.baseBranch));
+    return beside.flatMap((other) => (this.held.get(other.item.id) ?? []).filter((_issue, at, ring) => ring.at(at - 1) === own));
   }
 }

@@ -7,7 +7,6 @@ import type { Wiring } from "./daemon-parts";
 import { handlerTable } from "./daemon-handlers";
 import { ClientsSubject } from "./daemon-clients";
 import { NoticesSubject } from "./daemon-notices";
-import { RingsSubject } from "./daemon-rings";
 import { runNotifier } from "./notifier";
 import { storeNoticeOf } from "./state-file";
 
@@ -71,6 +70,6 @@ export function wireClients(root: Wiring): void {
     releases: parts.releases,
     releaseClose: parts.releaseClose,
     notices: parts.notices,
-    rings: new RingsSubject({ store: parts.store, branches: root.branches, recordsRead: root.recordsRead, branchFollow: parts.branchFollow }),
+    rings: parts.rings,
   });
 }

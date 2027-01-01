@@ -2,8 +2,9 @@
 // `frame/design.md`): which work items stand on one, decided from values
 // alone, so a ring is named once the plan that closes it is read and not
 // first at the step of a build. The hold of a build
-// (`prerequisite-hold.ts#prerequisiteHold`) walks a ring by the same walk. It
-// reads no file and starts nothing: `daemon-rings.ts` gives it what the
+// (`prerequisite-hold.ts#prerequisiteHold`) names a ring by the same judgment,
+// so its sentence says that work items wait for each other where the lists do.
+// It reads no file and starts nothing: `daemon-rings.ts` gives it what the
 // daemon holds.
 import { sameBase } from "../shared/protocol-release";
 
@@ -18,11 +19,11 @@ export interface RingItem {
   waitsFor: readonly number[];
 }
 
-/** The issues of a ring of plans the issue given stands on, from it through the issues each is built after back to it, or null where it stands on none. `after` gives the issues the plans of an issue's work items name. */
-export function ringOf(issue: number, after: (issue: number) => readonly number[]): number[] | null {
+/** The issues of a ring of plans the issue given stands on, from it through the issues each is built after back to it, or null where it stands on none. `after` gives the issues the work items of an issue wait for. Where it stands on several, the ring is the one the lowest issue at each step leads to, so a plan's order, and a wait that stands on no ring, change no ring. */
+function ringOf(issue: number, after: (issue: number) => readonly number[]): number[] | null {
   const seen = new Set<number>();
   const walk = (at: number, path: readonly number[]): number[] | null => {
-    for (const next of after(at)) {
+    for (const next of [...after(at)].sort((a, b) => a - b)) {
       if (next === issue) return [...path];
       if (seen.has(next)) continue;
       seen.add(next);
