@@ -13,9 +13,11 @@ import { ignoredSays } from "../src/daemon/gate-where";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { hookStands } from "../src/daemon/hook-stands";
 import type { IgnoredSaid } from "../src/daemon/ignored-reads";
-import { hookShown, pushFrom } from "../src/daemon/pull-request-push";
+import { hookShown, pushFrom, pushHooks } from "../src/daemon/pull-request-push";
 import { sendHead } from "../src/daemon/pull-request-send";
+import type { Held } from "../src/daemon/repositories";
 import { unreadWork } from "../src/daemon/unread-work";
+import type { ChainStage } from "../src/shared/protocol-chain";
 import { commitInspection } from "./chain-roles";
 import { bareRemote, ghStandIn } from "./chain-run";
 import { type Cleanups, commitAll, DIRECTORY, head, NAME, write } from "./chain-work-item";
@@ -212,6 +214,22 @@ describe("the push of a pull request's branch", () => {
     expect(await on.send()).toContain("gh pr list did not start: Owlery finds no main checkout");
     expect([on.ran(), on.there()]).toEqual([[realpathSync(store)], head(on.worktree)]);
     expect(on.told[0]?.[1]).toContain("ran in the repository's git folder when");
+  });
+});
+
+describe("what a push asks of the daemon", () => {
+  it("is what the reads of the ignored files came to round each stage of the chain that may write, and it keeps what the push told", async () => {
+    const on = item(null);
+    const stage = (kind: string) => ({ kind, round: 1 }) as ChainStage;
+    const held = { id: 1, createdAt: 0, worktree: on.worktree, baseBranch: "main", baseCommit: git(on.repo, "rev-parse", "main").trim(), chain: { stages: [stage("round"), stage("fix-pass")] } } as Held["item"];
+    const asked: unknown[] = [];
+    const kept: unknown[] = [];
+    const hooks = pushHooks({ store: { workItem: () => ({ item: held }) as Held, hookRan: (...told) => void kept.push(told) }, ignored: { said: (of, stages) => (asked.push([of, stages]), Promise.resolve(CHANGED)) } }, held, join(on.worktree, DIRECTORY), head(on.worktree));
+    expect(await hooks.unread()).toEqual({ paths: [], since: "the inspection", ignored: ignoredSays(CHANGED, on.worktree) });
+    expect(asked).toEqual([[{ id: 1, createdAt: 0, worktree: on.worktree }, ["The fix pass of round 1"]]]);
+    hooks.pushed("a", "says");
+    hooks.pushed("b", null);
+    expect(kept).toEqual([[1, { commit: "a", says: "says" }], [1, null]]);
   });
 });
 
