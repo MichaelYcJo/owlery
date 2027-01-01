@@ -101,7 +101,8 @@ state: open
 unverified: 13
 item: The shots of the view board in each theme and appearance, which hold an arrow of each kind since phase 7 and stand in screenshots/ as phase 6 drew them
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
-state: open
+state: closed
+closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `b1c3fdb56`: every view passed in the three themes and both appearances, and the six shots of the board in `screenshots/` are that run's. What followed that commit changes where a press leads and no line of this view
 ```
 
 ## Not done

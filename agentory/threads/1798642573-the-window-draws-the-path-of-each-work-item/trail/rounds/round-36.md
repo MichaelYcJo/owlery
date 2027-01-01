@@ -74,6 +74,11 @@ The changelog, in place of `or "Waits for #12, which waits for this" where Owler
 or, where Owlery names the two as waiting for each other, "Waits for #12, which waits for this", with the title for the number where Owlery holds one work item for it
 ```
 
+```aicd
+verdict: fixed c98f25d5c
+answer: The five sentences are corrected in both editions of `docs/product.md`, `user-flow.md` and the changelog. Three of the round's texts would have been false in a state of their own, so the pass claims less there. "And then no arrow comes from that work" is out of `docs/product.md` and of `user-flow.md`: once the daemon holds the build for the closed issue, an arrow stands. "`Waits for` with that number" is out of `user-flow.md`: for work of another milestone the daemon's hold gives the title. "Which work waits for it in turn" names one such work, since a work item on several rings names one. `docs/product.md` also gave the number "until the build begins", which the daemon's hold ends before, and says so now. Of the four places that only left a case out, one clause each makes whole: the arrow each way, the whole arrow that goes as the build begins, and the closed issue whose work the base lacks, in `gaps.md`. The ring through a closed issue or through several work items takes no clause of its own.
+```
+
 ### 2. A lane names one merge order twice, by title and by number, where the plan of one of several work items of the issue states it too
 
 ```aicd
@@ -124,6 +129,12 @@ index 0412f08f3..59938c66f 100644
 ```
 
 Two likenesses of it stand and are no finding. "Builds after #5" beside "Waits for the merge of “Work 6”", or the daemon's "Waits for #5" beside it, where work 6 is one of several of #5, are two facts of two plans: the build waits for any one of them, and work 6 merges first. Where "the merge of “Work 3” and 1 more" counts two work items of one issue, both plans state it.
+
+```aicd
+verdict: fixed 1e198c5e8
+answer: The round's fix, with its case, and two more beside it: a build of the same issue and an order with other work are still named, and an arrow from that work item to another lane takes nothing out of this one. Each part of the condition is red under `agentic mutate`, one of them after the second case came. The sentences that give the number "while an open work item of that issue has a lane" except this state now (`c98f25d5c`).
+location: `docs/product.md:108`, `docs/product.ko.md:108`, `docs/design.md:504`, `docs/design.ko.md:504`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/user-flow.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/changelog.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/gaps.md`
+```
 
 ## Confirmations
 
