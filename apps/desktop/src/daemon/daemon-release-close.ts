@@ -89,7 +89,7 @@ import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { closingCommits } from "./closing-commits";
 import type { MergeReads } from "./chain/pull-request";
-import { type CloseMergeOwed, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
+import { type CloseMergeOwed, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf, versionHolds } from "./release-close";
 import { type CloseWait, type Learnt, closeWait, stopOver, waitOf } from "./release-close-stops";
 import { type HoldEnds, type HoldMove, heldBack, holdingRelease, holds, liftsHold } from "./release-hold";
 import { mayLeaveOut } from "./release-left-out";
@@ -629,6 +629,8 @@ export class ReleaseCloseSubject {
     // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     if (stopsHere) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
+    const left = waitsFor.length > 0 || versionHolds(version);
+    if (asRead.state === "closing") this.keepUnsettled(release.id, !left ? undefined : settle !== null || personMerges === null ? "holds" : "stands");
     if (settle !== null) {
       this.waits(release.id, settle, learnt);
       return null;
@@ -687,6 +689,8 @@ export class ReleaseCloseSubject {
     let viewed = await viewPullRequest(cli, stored.url);
     this.calls.answered(stored.url);
     learnt.head = viewed.head;
+    if (viewed.state === "closed") await this.readUnsettled(release, reach);
+    else if (viewed.state === "merged" && release.close?.mergeCommit == null) await this.readUnsettled(release, reach, viewed.head);
     if (viewed.state === "closed") return this.keep(release.id, { ...closeWait(closeSays.closed(stored.number), "held", viewed.head), holdsSince: null, liftedBy: "release" });
     if (viewed.state === "open") {
       // A hold that something else than the release's own closed pull request lifted stays lifted here, but where the person kept the release's merge and Owlery settles no release of the repository: no later read then asks whether the close is owed, and the release's pull request stands open.
@@ -695,6 +699,7 @@ export class ReleaseCloseSubject {
         // A work item made later for the release may have merged into its branch after the release's pull request opened, so where the repository's setting asks for it the settle is read again before the person's merge, as `merge` reads it before Owlery's (#239, A13); where it keeps a sentence, the release keeps that one, which goes on to this sentence where it names the directories the settle keeps.
         const personMerges = closeSays.personMerges(stored.number, release.defaultBranch, name);
         if (reach.settles && (await this.openClose(release, reach, personMerges)) === null) return;
+        if (!reach.settles) await this.readUnsettled(release, reach);
         return this.keep(release.id, { says: personMerges, heldForPerson: true });
       }
       const merged = await this.merge(release, viewed, reach, opened);
@@ -790,6 +795,31 @@ export class ReleaseCloseSubject {
       if (settle?.state === "closed") return this.keep(release.id, { liftedBy: "settle" });
     }
     this.hold(release.id);
+  }
+
+  /**
+   * Reads whether something is left to settle where the close goes on without
+   * a settle, so that no read of `openClose` says it: at the tip of the
+   * release's branch while its pull request is open for the person in a
+   * repository whose releases Owlery does not settle, or stands closed, and at
+   * that pull request's head `merged` once it merged. Where git cannot say it,
+   * as where the branch is gone, what the last read found stands, and the
+   * close goes on all the same.
+   */
+  private async readUnsettled(release: Release, { folder, git }: Reach, merged?: string): Promise<void> {
+    try {
+      const tip = await fetchTip(git, release.remote, release.branch);
+      const at = merged ?? tip;
+      const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, at), versionAt(folder, at, release.version)]);
+      this.keepUnsettled(release.id, unsettled.length > 0 || versionHolds(version) ? "stands" : undefined);
+    } catch {
+      if (this.uses.releases.release(release.id)?.close?.unsettled !== undefined) this.keepUnsettled(release.id, "stands");
+    }
+  }
+
+  /** Keeps whether something is left to settle beside the release's pull request (`ReleaseClose.unsettled`), where that changed. */
+  private keepUnsettled(id: number, unsettled: NonNullable<Release["close"]>["unsettled"]): void {
+    if (this.uses.releases.release(id)?.close?.unsettled !== unsettled) this.keep(id, { unsettled });
   }
 
   /** Begins the release's hold on the merges into its branch at the daemon's clock, where no number of an earlier read stands, forgets which pull request lifted it before, and stores both before it returns (`ReleaseClose.holdsSince` and `liftedBy`, #1739's H1). */

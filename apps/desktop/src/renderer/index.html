@@ -877,6 +877,43 @@
       #questions-screen .work-item-title .issue { margin-left: var(--space-3); font-family: var(--font-fact); color: var(--ink-faint); }
       #questions-screen .foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-4); }
       #questions-screen .foot .refusal { flex: 1 0 100%; }
+      /* The board: its head with the menu of milestones, then one lane for each work item, which scrolls in itself. A lane is a line of one height, its title at the left and its steps after it, so a lane that is read moves none under it. */
+      #board-screen { display: flex; flex-direction: column; min-width: 0; }
+      #board-head { flex: none; display: flex; align-items: center; gap: var(--space-5); box-sizing: border-box; min-height: var(--head-height); padding: var(--space-4) var(--space-7); border-bottom: 1px solid var(--rule); }
+      #board-head select { flex: 0 1 auto; min-width: 0; max-width: 50%; height: var(--control-height); font-size: var(--size-second); }
+      #board-head .hint { margin-left: auto; white-space: nowrap; color: var(--ink-muted); }
+      #board-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+      #board-content { position: relative; }
+      #board-notes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-6) var(--space-7); color: var(--ink-muted); }
+      #board-notes:empty { display: none; }
+      .board-note { overflow-wrap: anywhere; user-select: text; }
+      #board-lanes { margin: 0; padding: var(--space-3) var(--space-7) var(--space-8); list-style: none; }
+      .lane { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr); align-items: center; column-gap: var(--space-6); min-height: var(--line-height); border-bottom: 1px solid var(--rule); }
+      .lane:last-child { border-bottom: 0; }
+      .lane-head { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+      .lane-no-mark { flex: none; width: var(--icon); }
+      .lane-words { display: flex; flex-direction: column; min-width: 0; }
+      .lane-title { overflow: hidden; max-width: 100%; padding: 0 var(--space-2); border-radius: var(--radius-control); color: var(--ink-strong); font-weight: 500; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+      button.lane-title:hover { background: var(--hover); transition: background-color var(--motion); }
+      button.lane-title:active { background: var(--pressed); }
+      .lane-facts { overflow: hidden; padding: 0 var(--space-2); font-size: var(--size-caption); color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
+      /* A lane's steps stand in one line that scrolls sideways, with a thin line at the end where more of them stand. */
+      .lane-steps { box-sizing: border-box; overflow-x: auto; overflow-y: hidden; border: solid transparent; border-width: 0 1px; scrollbar-width: none; font-size: var(--size-second); }
+      .lane-steps.more-before { border-left-color: var(--ink-faint); }
+      .lane-steps.more-after { border-right-color: var(--ink-faint); }
+      .lane-inside { display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: max-content; }
+      .lane .path-nodes { flex: none; flex-wrap: nowrap; }
+      .lane .path-node { flex: none; max-width: none; }
+      .lane .path-says { display: block; max-width: 280px; text-overflow: ellipsis; white-space: nowrap; }
+      .lane .path-unread { flex: none; white-space: nowrap; }
+      /* A sentence in place of the steps keeps the lane's height: it wraps to two lines at most, and stands whole in its tooltip. Beside what happens now it stands in one line and scrolls with it. */
+      .lane-says { flex: none; color: var(--ink-muted); white-space: nowrap; user-select: text; }
+      .lane-inside:not(:has(> .path-nodes)) { width: auto; }
+      .lane-inside:not(:has(> .path-nodes)) > .lane-says { flex: 0 1 auto; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; white-space: normal; }
+      /* What the close of a release waits for stands whole under the release's steps, and in their place where the lane holds none. */
+      .lane-steps:has(> .lane-inside:empty) { display: none; }
+      .lane-under { grid-column: 2; padding: var(--space-4) 0; font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      .lane-under[hidden] { display: none; }
       #view-inspection { flex: none; display: flex; align-items: center; gap: 14px; padding: var(--space-5) var(--space-6); border-top: 1px solid var(--rule); }
       #view-inspection .words { display: flex; flex-direction: column; gap: var(--space-1); }
       #view-inspection .note { font-size: var(--size-second); line-height: 1.4; color: var(--ink-muted); }
@@ -1357,6 +1394,9 @@
           <button id="nav-questions" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.4 1.5c-.5.3-.8.6-.8 1.2v.3" /><path d="M8 11.2v.3" /></svg><span class="word">Questions</span><span id="nav-questions-count" class="count"></span></button>
         </li>
         <li>
+          <button id="nav-board" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h6M2.5 8h11M2.5 12h8" /><path d="M8.5 2.8v2.4M13.5 6.8v2.4M10.5 10.8v2.4" /></svg><span class="word">Board</span></button>
+        </li>
+        <li>
           <button id="nav-summary" class="side-item"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" /></svg><span class="word">Summary</span><span id="nav-summary-count" class="count"></span></button>
         </li>
         <li>
@@ -1435,6 +1475,20 @@
       <div id="questions-requests"></div>
       <div id="questions-empty" hidden>
         <button id="questions-inbox" class="primary" type="button">Go to the inbox</button>
+      </div>
+    </main>
+    <!-- The board: the work items of a milestone, one lane each, and the release's own steps last (./board.ts). -->
+    <main id="board-screen" class="screen" hidden>
+      <div id="board-head">
+        <h1 class="head">Board</h1>
+        <select id="board-milestone" class="filter" aria-label="The milestone whose work items the board shows"></select>
+        <p id="board-count" class="hint"></p>
+      </div>
+      <div id="board-scroll">
+        <div id="board-content">
+          <div id="board-notes"></div>
+          <ul id="board-lanes" aria-label="The work items of the milestone, one line each"></ul>
+        </div>
       </div>
     </main>
     <!-- The inbox screen, the history screen and the screen of a repository's archived work items are each a copy of the list screen below, whose parts take the screen's name before their own as their ids. -->

@@ -45,7 +45,7 @@ import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
-import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, readMilestone, setIssueMilestone } from "./milestones";
+import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, readMilestone, readMilestoneIssues, setIssueMilestone } from "./milestones";
 import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/release-members";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
@@ -94,6 +94,12 @@ export function releaseRemoteOf(names: readonly string[]): string {
   if (names.includes("origin")) return "origin";
   if (names.length === 0) throw new Error("The repository has no remote, so Owlery has nowhere to push the release branch: add the remote on GitHub to the clone first");
   throw new Error(`The repository has the remotes ${names.join(", ")}, and none of them is named origin, so Owlery cannot tell which one to push the release branch to`);
+}
+
+/** The milestone's number a client's message names, which a client can send as anything. It throws a sentence where it is none. */
+function milestoneNumber({ milestone }: { milestone?: unknown }): number {
+  if (typeof milestone !== "number" || !Number.isSafeInteger(milestone) || milestone < 1) throw new Error(`a milestone's issues are listed by its number, and ${JSON.stringify(milestone) ?? "nothing"} is none`);
+  return milestone;
 }
 
 /** The options of the daemon the releases read, each as `daemon.ts#DaemonOptions` states it. */
@@ -182,10 +188,10 @@ export class ReleasesSubject {
     return aside === null ? {} : { releasesNotice: aside.says };
   }
 
-  /** Answers a client's `listMilestones` with the open milestones of the repository. */
+  /** Answers a client's `listMilestones` with the open milestones of the repository. What the person does again after a `gh auth login` is where they asked: on the board, or in the dialog. */
   listMilestones(socket: WebSocket, message: Extract<ClientMessage, { type: "listMilestones" }>): void {
     this.answer(socket, message.requestId, async () => {
-      const listed = await listMilestones(await this.cli(await this.checkout(message.repo), "list the milestones"));
+      const listed = await listMilestones(await this.cli(await this.checkout(message.repo), "list the milestones"), message.for === "board" ? "open the board again" : undefined);
       this.uses.send(socket, { type: "milestones", requestId: message.requestId, ...listed });
     });
   }
@@ -193,10 +199,18 @@ export class ReleasesSubject {
   /** Answers a client's `listMilestoneIssues` with the open issues of the milestone it names by number. */
   listMilestoneIssues(socket: WebSocket, message: Extract<ClientMessage, { type: "listMilestoneIssues" }>): void {
     this.answer(socket, message.requestId, async () => {
-      const { milestone } = message as { milestone?: unknown };
-      if (typeof milestone !== "number" || !Number.isSafeInteger(milestone) || milestone < 1) throw new Error(`a milestone's issues are listed by its number, and ${JSON.stringify(milestone) ?? "nothing"} is none`);
+      const milestone = milestoneNumber(message);
       const listed = await listMilestoneIssues(await this.cli(await this.checkout(message.repo), "list the milestones"), milestone);
       this.uses.send(socket, { type: "milestoneIssues", requestId: message.requestId, milestone, ...listed });
+    });
+  }
+
+  /** Answers a client's `readMilestone` with the issues of the milestone it names by number, open and closed, as the board draws them (#1004). Nothing of the answer is kept. */
+  readMilestone(socket: WebSocket, message: Extract<ClientMessage, { type: "readMilestone" }>): void {
+    this.answer(socket, message.requestId, async () => {
+      const milestone = milestoneNumber(message);
+      const read = await readMilestoneIssues(await this.cli(await this.checkout(message.repo), "list the milestones"), milestone, "the milestone");
+      this.uses.send(socket, { type: "milestoneRead", requestId: message.requestId, milestone, issues: { ...read, readAt: (this.options.now ?? Date.now)() } });
     });
   }
 
