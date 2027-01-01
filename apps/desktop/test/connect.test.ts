@@ -2,7 +2,7 @@
 // The page's connection to the daemon (`src/renderer/connect.ts`), with the
 // main process's answers, the connections and the clock stood in for: the one
 // connection of a load, and the look after a start that failed. The look in the
-// built app stands in `held-daemon-app.test.ts`.
+// built app stands in `window-without-daemon-app.test.ts`.
 import { describe, expect, it } from "vitest";
 import { connect, LOAD_AGAIN_MS, LOOK_MS, SAME_ADDRESS_MS } from "../src/renderer/connect";
 import type { DaemonConnection, DaemonFailure } from "../src/shared/ipc";

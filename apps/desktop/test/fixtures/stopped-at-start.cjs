@@ -4,7 +4,7 @@
 // stands that the system gives no time. It holds the run folder then and listens
 // there, and answers nobody until the case sends it SIGCONT. The app and its
 // other processes run no `daemon.js`, and the preload does nothing there. Read
-// by `test/held-daemon-app.test.ts`.
+// by `test/window-without-daemon-app.test.ts`.
 const fs = require("node:fs");
 const { basename } = require("node:path");
 
