@@ -1035,8 +1035,8 @@
       dialog .ends-room { height: calc(4.2em + var(--space-4)); }
       dialog .ends-room:has(+ .row.end > .ends > :not(:empty)) { display: none; }
       dialog .ends-room:not(:has(+ .row.end > .ends > :not(:empty))) + .row.end:last-child { padding-top: 0; }
-      /* A field the focus reaches comes to stand over the place as tall as it is then (`--ends`, ./dialog.ts#roomOfEnds). */
-      dialog:has(.ends > :not(:empty)) { scroll-padding-bottom: calc(var(--ends, 4.2em) + 2 * var(--space-4) + var(--control-height) + var(--space-7)); }
+      /* A field the focus reaches comes to stand over the place as tall as it is then: `--ends`, its least height until ./dialog.ts#roomOfEnds sets the height it has on the dialog itself. */
+      dialog:has(.ends > :not(:empty)) { --ends: 4.2em; scroll-padding-bottom: calc(var(--ends) + 2 * var(--space-4) + var(--control-height) + var(--space-7)); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
       #delete-says { font-size: var(--size-text); color: var(--ink); }
       /* So are the archive dialog's and the restore dialog's: what the archive does for the choice that holds, and the folder the worktree comes back to, in the fixed-width face, or why the restore cannot run. */
