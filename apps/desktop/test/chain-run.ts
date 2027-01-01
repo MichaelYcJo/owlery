@@ -330,7 +330,7 @@ function writeGhStandIn(folder: string): void {
       `elif [ "$k" = runs ]; then echo '{"total_count":0,"workflow_runs":[]}'`,
       `elif [ "$k" = compare ]; then echo '{"behind_by":0}'`,
       'elif [ "$k" = log ]; then :',
-      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse "refs/heads/$(cat "$d/branch" 2>/dev/null)" 2>/dev/null || git worktree list --porcelain | sed -n 's/^HEAD //p' | tail -1)"`,
+      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse --verify --quiet "refs/heads/$(cat "$d/branch" 2>/dev/null)" || git worktree list --porcelain | sed -n 's/^HEAD //p' | tail -1)"`,
       'elif [ "$k" = merge ]; then :',
       `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}'`,
       `else echo '${PULL_REQUEST_URL}'`,

@@ -158,9 +158,13 @@ describe("a `git` that starts the program a file of its folder names", () => {
     expect((await gitText(on.worktree, ["rev-parse", "--show-toplevel"])).trim()).toBe(on.worktree);
     checkoutsFrom(() => [on.repo]);
     expect(await gitStart(on.worktree)).toMatchObject({ cwd: on.repo, first: ["-C", on.worktree] });
-    // A checkout that Owlery keeps and that is gone is none.
+    // A checkout that Owlery keeps and that is gone is none, and so is a gone one that the repository's configuration names.
     renameSync(on.repo, join(on.base, "moved"));
     expect(await gitStart(on.worktree)).toMatchObject({ cwd: "/" });
+    git(on.worktree, "config", "core.worktree", on.repo);
+    checkoutsFrom(() => [join(on.base, "moved")]);
+    expect(await gitStart(on.worktree)).toMatchObject({ cwd: join(on.base, "moved") });
+    git(on.worktree, "config", "--unset", "core.worktree");
     expect((await gitText(on.worktree, ["rev-parse", "--show-toplevel"])).trim()).toBe(on.worktree);
   });
 
@@ -211,6 +215,8 @@ describe("a `gh` that starts the program a file of its folder names", () => {
     const beside = join(on.base, "beside");
     git(inner, "worktree", "add", "--quiet", "--detach", beside);
     on.picks(inner, "inner");
+    // A git there starts outside the outer worktree, where a session could have made the inner repository.
+    expect(await gitStart(beside)).toMatchObject({ cwd: on.repo, first: ["-C", beside] });
     for (const folder of [inner, beside]) {
       rmSync(told, { force: true });
       await repositoryFacts(cliOf(on, folder)).catch(() => undefined);

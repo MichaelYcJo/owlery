@@ -58,15 +58,15 @@ describe("a stand-in", () => {
     }
   });
 
-  it("named `git` runs its text in the folder that a leading `-C` names, without the two arguments, and ends with 128 where there is none, which a program of another name and one made with `standInAsStarted` do not", () => {
+  it("named `git` runs its text in the folder that a leading `-C` names, without the two arguments and with the folder in `$TOLD`, and ends with 128 where there is none, which a program of another name and one made with `standInAsStarted` do not", () => {
     const [here, there] = [folder(), folder()];
-    const tells = `printf '%s|' "$(pwd -P)" "$@"`;
+    const tells = `printf '%s|' "$(pwd -P)" "$@"; printf '%s' "$TOLD"`;
     const run = (file: string, ...args: string[]) => {
       const ran = spawnSync(file, args, { cwd: here, encoding: "utf8" });
       return [ran.stdout, ran.status];
     };
     const named = standIn(join(here, "git"), tells);
-    expect(run(named, "-C", there, "log", "-C")).toEqual([`${there}|log|-C|`, 0]);
+    expect(run(named, "-C", there, "log", "-C")).toEqual([`${there}|log|-C|${there}`, 0]);
     expect(run(named, "log", "-C", there)).toEqual([`${here}|log|-C|${there}|`, 0]);
     expect(run(named, "-C", join(there, "none"), "log")).toEqual(["", 128]);
     expect(run(standIn(join(here, "gh"), tells), "-C", there)).toEqual([`${here}|-C|${there}|`, 0]);

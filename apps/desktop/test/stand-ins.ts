@@ -11,8 +11,8 @@ import { basename } from "node:path";
 /** What a stand-in's text is read from: the file of its own path with this after it. */
 export const BODY = ".body";
 
-/** What a stand-in for `git` does first: a git of Owlery's for a linked worktree starts in the main checkout with `-C` and the worktree before its command (`src/daemon/worktree-starts.ts`), so the stand-in goes there and takes the two away, and its text finds the command as its first argument. */
-const GOES = `[ "$1" != -C ] || { cd "$2" && shift 2 || exit 128; }`;
+/** What a stand-in for `git` does first: a git of Owlery's for a linked worktree starts in the main checkout with `-C` and the worktree before its command (`src/daemon/worktree-starts.ts`), so the stand-in goes there and takes the two away, and its text finds the command as its first argument. `$TOLD` is the folder that `-C` named, and empty for a git given none. */
+const GOES = `TOLD=; [ "$1" != -C ] || { TOLD=$2; cd "$2" && shift 2 || exit 128; }`;
 
 /**
  * Makes a stand-in as `standInAsStarted` does. One whose file is named `git`
@@ -66,7 +66,8 @@ export const GOES_TO_THE_WORK = [
   'for of_a in "$@"; do [ "$of_p" != --head ] || of_b=$of_a; of_p=$of_a; case "$of_a" in https://*/pull/*) of_n=${of_a##*/} ;; number=*) of_n=${of_a#number=} ;; esac; done',
   // The first word of forty hexadecimal digits in the path of a call of the API.
   'if [ "$1" = api ]; then of_c=$(printf "%s" "$2" | tr -c "0-9a-f" "\\n" | while IFS= read -r of_l || [ -n "$of_l" ]; do if [ ${#of_l} = 40 ]; then echo "$of_l"; break; fi; done); fi',
-  'if [ -n "$of_b$of_c" ]; then of_w=$(git worktree list --porcelain | while IFS= read -r of_l; do case "$of_l" in "worktree "*) of_t=${of_l#worktree } ;; "HEAD $of_c"|"branch refs/heads/$of_b") echo "$of_t"; break ;; esac; done); fi',
+  // The shell of macOS reads a `case` inside `$( )` only with both parentheses of each pattern.
+  'if [ -n "$of_b$of_c" ]; then of_w=$(git worktree list --porcelain | while IFS= read -r of_l; do case "$of_l" in ("worktree "*) of_t=${of_l#worktree } ;; ("HEAD $of_c"|"branch refs/heads/$of_b") echo "$of_t"; break ;; esac; done); fi',
   'if [ -z "$of_w" ] && [ -n "$of_n" ] && [ -e "$d/of-$of_n" ]; then of_w=$(cat "$d/of-$of_n"); fi',
   'case "$of_w $1 $2" in " repo view"|" api "*/rules/branches/*|" api "*[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) [ ! -e "$d/of-last" ] || of_w=$(cat "$d/of-last") ;; esac',
   '[ -z "$of_w" ] || { cd "$of_w" || exit 1; printf "%s" "$of_w" > "$d/of-last.$$" && mv "$d/of-last.$$" "$d/of-last"; }',
