@@ -192,7 +192,7 @@ describe("the reads of the daemon's start", () => {
     const said = logged();
     const other = temporaryRepository();
     git(other.repo, "fetch", "--quiet", made.repo, `${BRANCH}:${BRANCH}`);
-    const held = heldGit(other.base, `[ "$(pwd -P)" = '${made.repo}' ]`);
+    const held = heldGit(other.base, `[ "$TOLD" = '${made.repo}' ]`);
     try {
       const branches = [made.repo, made.repo, other.repo].map((repo) => ({ repo, branch: BRANCH }));
       expect(await started([store("cut-store")], branches, 2_000)).toEqual({ records: [{ record: null, issue: null }], issues: [null, null, issueNamed(7)] });
