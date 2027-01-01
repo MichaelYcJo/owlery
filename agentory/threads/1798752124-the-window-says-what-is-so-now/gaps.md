@@ -13,14 +13,16 @@ state: open
 unverified: 2
 item: window-without-daemon-app.test.ts, its read that the look starts no program and sends no signal (S8), was not shown red
 answerer: before the preflight: the proofer: the break is the handler of daemonAgain in main.ts asking control.daemon() before it answers with look.again()
-state: open
+state: closed
+closure: recorded in `trail/rounds/round-1.md`: shown red under the named break: the case fails on the list of started programs. The half on signals reads the same list at the same line, and was read and not broken
 ```
 
 ```aicd
 unverified: 3
 item: daemon-client.test.ts, its read of which process the rejection of a start names, was not shown red
 answerer: before the preflight: the proofer: the break is ensureDaemon in daemon-client.ts rejecting with new DaemonStands(…, undefined)
-state: open
+state: closed
+closure: recorded in `trail/rounds/round-1.md`: shown red under the named break
 ```
 
 ## Not done
