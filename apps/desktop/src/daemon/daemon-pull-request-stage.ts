@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import type { ChainStage } from "../shared/protocol-chain";
 import type { BringUpSubject } from "./daemon-bring-up";
 import { OPEN_PULL_REQUEST, pullRequestOwed } from "./chain/pull-request";
-import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
+import { ChainStop, StageStopped, actWaitSays, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
 import { type ChainBase, recordedRead } from "./chain/standing";
 import type { Standing, Step } from "./chain/step";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
@@ -20,11 +20,12 @@ import { ROUTING_FILE } from "./decision-record";
 import { PR_POLL_MS } from "./github";
 import type { MergedMeanwhile } from "./merged-meanwhile";
 import { earlierOf } from "./pull-request-find";
-import { clearedBody, sendHead } from "./pull-request-send";
+import { SendKept, clearedBody, sendHead } from "./pull-request-send";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import { testRunnerAt } from "./test-runner";
 import type { WatchWaits } from "./watch-waits";
+import type { ItemWrite, WorkItemWrites } from "./work-item-writes";
 
 /** What the stage takes of the daemon and of the pull request's subject, each by name, as `daemon-pull-request.ts` states each. */
 export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "ledger" | "isClosed" | "chainSet" | "pullRequestDue" | "workItems">, Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "pullRequestBodyFile" | "runs" | "unreadOf" | "storeRead"> {
@@ -33,6 +34,8 @@ export interface PullRequestStageUses extends Pick<PullRequestUses, "store" | "l
   replaced: PullRequestCommentsSubject["replaced"];
   bringUp: Pick<BringUpSubject, "onStage">;
   waits: Pick<WatchWaits, "sent">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "begins" | "held" | "over" | "settled">;
 }
 
 export class PullRequestStage {
@@ -111,8 +114,20 @@ export class PullRequestStage {
    * takes its base's turn once the stage left its pull request open
    * (`daemon-bring-up.ts#BringUpSubject.onStage`); one that failed takes no
    * turn.
+   *
+   * Right before the push and right before `gh pr create` the stage looks
+   * whether a change of the route waits for its commit and whether the work
+   * item still takes writes (`begins`). Where one keeps it back, nothing more
+   * is sent, a branch pushed before stays on the remote, and the stage is
+   * taken off the chain's stages, so none stands as failed. Where an act was
+   * asked for and does not hold the work item yet (`whyNoRun`), the chain's
+   * sentence says what it waits for. It gives undefined
+   * once a delete, an archive or a removal of the repository that was asked
+   * for has its answer, and the chain's next turn then commits the change of
+   * the route, stops for a work item that is gone or archived, or runs the
+   * stage again where the act was refused.
    */
-  async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null> {
+  async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null | undefined> {
     const { item } = held;
     const { worktree, title } = item;
     const branch = chainBranch(item);
@@ -135,6 +150,7 @@ export class PullRequestStage {
     this.uses.chainSet(item.id, { ...before, says: runningSays("pull-request", step.round), stages: [...before.stages, working].slice(-CHAIN_STAGES_KEPT) });
     let body: { file: string; remove: () => void } | undefined;
     let failure: string | null = null;
+    let kept = false;
     let says = "";
     try {
       const cli = this.uses.githubCli(env, worktree, "open the pull request");
@@ -142,7 +158,7 @@ export class PullRequestStage {
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.uses.pullRequestBodyFile(item.id);
       // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.uses.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.uses.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), runner, this.uses.unreadOf(item.id), item) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.uses.mergedMeanwhile.beforeCreate(item.id, sent), begins: (write) => this.begins(item.id, write), baseBranch: base.branch, baseCommit: base.commit, earlier: earlierOf(held, this.uses.store.workItems()), title, testRunner: await testRunnerAt(worktree, [await recordedRead(worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: async (runner) => clearedBody(worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), runner, this.uses.unreadOf(item.id), item) });
       const { read, ofRuns } = await this.uses.runs.reader(cli, item.id).among(viewed);
       if (this.uses.isClosed()) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
@@ -154,9 +170,18 @@ export class PullRequestStage {
       says = opened ? pullRequestOpenSays(viewed.number) : pullRequestCarriesSays(viewed.number, step.at);
     } catch (error) {
       if (this.uses.isClosed()) throw new ChainStop("the daemon closed");
+      kept = error instanceof SendKept;
       failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
     } finally {
       body?.remove();
+      this.uses.writes.over(item.id, "stage");
+    }
+    if (kept) {
+      const left = this.uses.store.workItem(item.id)?.item.chain;
+      const act = this.uses.workItems.whyNoRun(item.id) === null ? this.uses.writes.held(item.id) : null;
+      if (left) this.uses.chainSet(item.id, { ...left, says: act === null ? before.says : actWaitSays(step.round, act), stages: left.stages.filter((stage) => stage !== working) });
+      await this.uses.writes.settled(item.id);
+      return undefined;
     }
     const ended: ChainStage = { ...working, state: failure === null ? "finished" : "failed", failure, endedAt: now() };
     const chain = this.uses.store.workItem(item.id)?.item.chain;
@@ -165,5 +190,11 @@ export class PullRequestStage {
     // A work item whose merge Owlery owes takes its base's turn once the stage left its pull request open, so no other is brought up beside it while its checks run (H2 of #1081). A stage that failed takes none.
     await this.uses.bringUp.onStage(held, { merge: rows?.merge ?? null, destination });
     return says;
+  }
+
+  /** Notes a write of the stage's that starts in this step, or gives why it may not: the person changed the route, whose commit comes before anything the chain does, or the work item takes no write (`work-item-writes.ts#WorkItemWrites.begins`). */
+  private begins(id: number, write: ItemWrite): string | null {
+    if (this.uses.store.workItem(id)?.item.routeChange != null) return `your change of the route of work item ${String(id)} waits for its commit`;
+    return this.uses.writes.begins(id, "stage", write);
   }
 }

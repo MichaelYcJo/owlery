@@ -145,7 +145,7 @@ export interface GitHubCli {
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
-  /** What the writes of a release's close and opening have asked right before their process starts (`release-removal.ts`), by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
+  /** What the writes of a release's close and opening (`release-removal.ts`), and the merge, the push and the opening of a work item's pull request (`write-look.ts`), have asked right before their process starts, by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
   starts?: () => void;
 }
 

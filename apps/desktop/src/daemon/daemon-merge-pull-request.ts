@@ -53,6 +53,7 @@ import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
 import type { Counted, RunsKept } from "./run-checks";
 import { type BaseTestRunner, baseTestRunner } from "./test-runner";
+import type { WorkItemWrites } from "./work-item-writes";
 import { withAttempts } from "./workflow-attempts";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -68,8 +69,10 @@ export interface MergePullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
   branches: ReadonlyMap<number, { head: string; reviewed: string | null }>;
-  /** Why nothing starts in a work item now, the stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf" | "workItemOf">;
+  /** The stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
+  workItems: Pick<WorkItemsSubject, "paneStageOf" | "workItemOf">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "held" | "begins" | "over">;
   /** The inspection a head of the work item's branch holds (`daemon-reads.ts#ReadsSubject.inspectionOf`). */
   inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
@@ -125,6 +128,8 @@ export class MergePullRequestSubject {
         this.uses.broadcastInbox();
       } catch (error) {
         this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : sentence(error instanceof Error ? error.message : String(error)) });
+      } finally {
+        this.uses.writes.over(workItemId, "merge press");
       }
     });
     this.lastPress.set(workItemId, running);
@@ -144,7 +149,7 @@ export class MergePullRequestSubject {
   /**
    * The press itself: it refuses, with a sentence and before any `gh` is
    * called, where the daemon lists no such work item, it cannot run in it
-   * (`whyNoRun`), it has no branch, its chain runs or a pane's stage stands,
+   * (`work-item-writes.ts#WorkItemWrites.held`), it has no branch, its chain runs or a pane's stage stands,
    * it stores no pull request or a merged or closed one, the branch is gone,
    * or the offer read at the branch's head with the stored pull request, whose
    * head on GitHub is read again below, is not to merge, whose sentence names the commit that lapsed the inspection
@@ -260,6 +265,10 @@ export class MergePullRequestSubject {
           this.refuseOffer({ ...now, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
           return now.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
         },
+        begins: () => {
+          const gone = this.uses.writes.begins(item.id, "merge press", { is: "merge", number: read.number, base });
+          return gone === null ? null : `Owlery does not merge the pull request: ${gone}.`;
+        },
       });
       if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);
       if (end.is === "in-the-way") throw new Refused(end.by);
@@ -290,7 +299,7 @@ export class MergePullRequestSubject {
 
   /** The work item, where a press can run in it now: listed, not archived, not being deleted, in a repository not being removed, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
   private runnable(workItemId: number): Held & { item: { branch: string } } {
-    const gone = this.uses.workItems.whyNoRun(workItemId);
+    const gone = this.uses.writes.held(workItemId);
     if (gone !== null) throw new Refused(`Owlery does not merge the pull request: ${gone}.`);
     const held = this.uses.store.workItem(workItemId) as Held;
     const { item } = held;

@@ -3,10 +3,10 @@
 ```mermaid
 flowchart TD
     press["You press Remove in the dialog that removes a repository"]
-    now{"Is Owlery at that moment merging or tagging a release of it, or merging the pull request that settles one?"}
-    refused["Owlery removes nothing, and says what it does to which release and that you press Remove again afterwards"]
-    over["The merge or the tag ends within ten minutes, as a rule within seconds"]
-    holds["Owlery starts no further step of a release of the repository"]
+    now{"Is Owlery at that moment merging or tagging a release of it, merging the pull request that settles one, or merging or opening the pull request of one of its work items?"}
+    refused["Owlery removes nothing, and says what it is doing to which release or work item and that you press Remove again afterwards"]
+    over["That ends within ten minutes, as a rule within seconds"]
+    holds["Owlery starts no further step of a release of the repository, and merges and opens no pull request of its work items"]
     turn{"Is Owlery changing something else in the repository, such as making a work item?"}
     waits["The removal waits for that, and after one second the dialog says so. The row of the release keeps what it said"]
     ground{"Does something else stop the removal, such as a session that does not end or a work item you were not shown?"}
@@ -50,6 +50,8 @@ flowchart TD
     act["You rename a work item together with its branch, delete it, or archive it and remove its folder"]
     chain{"Is it a rename, and does Owlery's chain run for the work item?"}
     later["Owlery renames nothing and says that the chain runs"]
+    writes{"Is it a delete or an archive, and is Owlery merging or opening the work item's pull request at that moment?"}
+    begun["Owlery refuses the act at once, changes nothing, and says what it is doing and what to press afterwards"]
     busy{"Is Owlery doing something in its folder that the act waits for, such as your commit or your push, or changing something else in the repository?"}
     says["The act waits for that. After one second the dialog says so, and that the act then follows. While it stays open, its button takes no second press"]
     close{"Do you close the dialog?"}
@@ -57,13 +59,16 @@ flowchart TD
     stands["The dialog waits on"]
     ended["What it waited for ends, at the latest at its time limit: five minutes for a commit or a push, ten for another git command"]
     still{"Does what Owlery then reads again still allow the act, as where the commit it waited for is one you had read of?"}
-    done["The work item is renamed, deleted or archived, and an open dialog closes"]
+    done["The work item is renamed, deleted or archived, and an open dialog closes. Where Owlery was pushing the branch of a work item you deleted or archived to open its pull request, the status line names the branch that can stand on GitHub"]
     not["Nothing is renamed or removed, and the sessions of the work item run on, unless Owlery had ended them by then. The dialog says why, or the status line where you closed it"]
     again["You press again, after you read what the dialog now shows"]
 
     act --> chain
     chain -->|"Yes"| later
-    chain -->|"No"| busy
+    chain -->|"No"| writes
+    writes -->|"Yes"| begun
+    begun --> again
+    writes -->|"No"| busy
     busy -->|"No"| still
     busy -->|"Yes"| says
     says --> close
