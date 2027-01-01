@@ -64,7 +64,7 @@ export interface PrerequisitesUses {
   store: RepositoryStore;
   /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where its folder is gone, the one `daemon-record.ts#RecordSubject.issueWithoutFolder` gives. */
   recordsRead: ReadonlyMap<number, RecordRead>;
-  /** Every work item as the rings of the lists are judged by it, the one given waiting for the issues that still hold its build, so the hold's sentence names the ring the lists do (`daemon-rings.ts#RingsSubject.items`). */
+  /** Every work item as the rings of the lists are judged by it, the one given waiting for the issues its plan names at the head the hold reads, so the hold's sentence names the ring the lists do (`daemon-rings.ts#RingsSubject.items`). */
   ringItems: RingsSubject["items"];
   /** The run of each work item's chain that runs, by the work item's id: a promise that settles once the run has ended and left the map (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   chains: ReadonlyMap<number, Promise<void>>;
@@ -444,7 +444,7 @@ export class PrerequisitesSubject {
     let hold: Hold;
     for (;;) {
       const failure = read === null ? null : await read.fetchFailed();
-      hold = prerequisiteHold(named, item.id, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? [], (holding) => this.ringItems({ id: item.id, holding }), done);
+      hold = prerequisiteHold(named, item.id, failure === null ? base : { ...base, fetchFailed: failure }, (number) => found.get(number) ?? [], this.ringItems({ id: item.id, named }), done);
       const asks = hold.waits ? hold.asks.filter((number) => !done.has(number)) : [];
       if (asks.length === 0) break;
       for (const [number, gave] of await Promise.all(asks.map(async (number) => [number, await this.issues.read(repository, number, holds)] as const))) done.set(number, gave);

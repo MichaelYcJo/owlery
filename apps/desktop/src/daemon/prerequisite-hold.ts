@@ -141,8 +141,7 @@ export function notStartedSays(why: string): string {
  * plan's block names in their order, `id`, the work item's own, its base,
  * `held`, the work items of a named issue as the caller looked them up,
  * `items`, every work item as the rings of the lists are judged by it
- * (`daemon-rings.ts#RingsSubject.items`), this one waiting for the issues
- * given, and `done`,
+ * (`daemon-rings.ts#RingsSubject.items`), this one waiting for `named`, and `done`,
  * what GitHub gave of each issue the caller asked it of. The build
  * starts where every named issue has merged, one whose work item's pull
  * request did or one of which the base holds a commit that closes it on
@@ -172,7 +171,7 @@ export function notStartedSays(why: string): string {
  * nothing on this machine ends its wait. An issue that
  * is done by GitHub's answer breaks a ring, as one whose work item merged does.
  */
-export function prerequisiteHold(named: readonly number[], id: number, base: HoldBase, held: (issue: number) => readonly Prerequisite[], items: (holding: readonly number[]) => readonly RingItem[], done: ReadonlyMap<number, IssueDone> = new Map()): Hold {
+export function prerequisiteHold(named: readonly number[], id: number, base: HoldBase, held: (issue: number) => readonly Prerequisite[], items: readonly RingItem[], done: ReadonlyMap<number, IssueDone> = new Map()): Hold {
   const commits: string[] = [];
   let unnamed = false;
   const holding: { issue: number; found: ReturnType<typeof chosen> }[] = [];
@@ -187,7 +186,7 @@ export function prerequisiteHold(named: readonly number[], id: number, base: Hol
     } else holding.push({ issue, found });
   }
   if (holding.length === 0) return { waits: false, commits, unnamed };
-  const rings = ringsOf(items(holding.map(({ issue }) => issue)).map((item) => (item.issue !== null && done.get(item.issue)?.is === "done" ? { ...item, merged: true } : item)));
+  const rings = ringsOf(items.map((item) => (item.issue !== null && done.get(item.issue)?.is === "done" ? { ...item, merged: true } : item)));
   const ring = rings.get(id) ?? null;
   // An issue a work item here can still end the wait for is the person's on a ring; any other that holds the build is the person's whatever its plan names.
   const theirs = new Map(holding.flatMap(({ issue, found }) => (found?.standing === "waiting" ? [[issue, held(issue).flatMap((item) => rings.get(item.id) ?? [])] as const] : [])));

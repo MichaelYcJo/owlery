@@ -69,20 +69,20 @@ export class RingsSubject {
     return this.held;
   }
 
-  /** Every work item as the rings are judged by it (`prerequisite-rings.ts#ringsOf`). The hold of a build gives the work item it reads, whose issues that still hold the build stand for what its plan names. */
-  items(reads?: { id: number; holding: readonly number[] }): RingItem[] {
+  /** Every work item as the rings are judged by it (`prerequisite-rings.ts#ringsOf`). The hold of a build gives the work item it reads, with the issues its plan names at the head it read, which then stand for what was read of its branch. */
+  items(reads?: { id: number; named: readonly number[] }): RingItem[] {
     const all = this.uses.store.workItems();
-    return all.map((held) => this.itemOf(held, all, held.item.id === reads?.id ? reads.holding : undefined));
+    return all.map((held) => this.itemOf(held, all, held.item.id === reads?.id ? reads.named : undefined));
   }
 
-  private itemOf(held: Held, all: readonly Held[], holding?: readonly number[]): RingItem {
+  private itemOf(held: Held, all: readonly Held[], named?: readonly number[]): RingItem {
     const { item, repository } = held;
     const { id, baseBranch, chain, pullRequest } = item;
     const reading = this.uses.branches.get(id);
     const read = reading === undefined ? (this.uses.branchFollow.isGone(item) ? [] : null) : reading.buildAfter;
     // The issue a work item was picked from never changes, and a record that could not be read names none.
     const issue = this.uses.recordsRead.get(id)?.issue?.number ?? this.held.get(id)?.[0] ?? null;
-    const waits = holding ?? stillWaited(read ?? this.waitedBefore(held, all), chain);
+    const waits = named ?? stillWaited(read ?? this.waitedBefore(held, all), chain);
     // No hold stands before a build the routing gives to the session: the person starts it in a pane at any time.
     const bySession = reading?.roles?.implementation === "the session";
     // A plan that names its own issue does not read, which the hold of its build says.

@@ -29,8 +29,8 @@ const merged = (facts: Partial<Planned> = {}): Partial<Planned> => ({ pullReques
 
 /** The judgment of a work item of issue #917 over the work items each issue holds. */
 function hold(named: readonly number[], items: Record<number, readonly Planned[]>, base: HoldBase = REMOTE, own: number | null = 917, done: Record<number, IssueDone> = {}): ReturnType<typeof prerequisiteHold> {
-  const rings = (holding: readonly number[]) => [
-    { id: OWN, repoId: 1, issue: own, baseBranch: "main", archived: false, merged: false, waitsFor: own === null ? [] : holding },
+  const rings = [
+    { id: OWN, repoId: 1, issue: own, baseBranch: "main", archived: false, merged: false, waitsFor: own === null ? [] : named },
     ...Object.entries(items).flatMap(([issue, its]) => its.map(({ id, archived, pullRequest, after }) => ({ id, repoId: 1, issue: Number(issue), baseBranch: "main", archived, merged: pullRequest?.state === "merged", waitsFor: after }))),
   ];
   return prerequisiteHold(named, OWN, base, (issue) => items[issue] ?? [], rings, new Map(Object.entries(done).map(([issue, gave]) => [Number(issue), gave])));
@@ -43,7 +43,7 @@ function says(judged: ReturnType<typeof prerequisiteHold>): string | string[] {
 
 describe("the hold of a build on the work it is built after", () => {
   it("starts a build whose plan names no issue, and reads no work item for it (P9)", () => {
-    expect(prerequisiteHold([], OWN, REMOTE, () => expect.unreachable(), () => expect.unreachable())).toEqual({ waits: false, commits: [], unnamed: false });
+    expect(prerequisiteHold([], OWN, REMOTE, () => expect.unreachable(), [])).toEqual({ waits: false, commits: [], unnamed: false });
   });
 
   it("holds a build whose prerequisite has not merged, naming its issue, its title and the base, whatever its chain and its open pull request read, and starts it with the merge commit once the base holds it (P3, P4)", () => {
@@ -182,6 +182,9 @@ describe("the hold with what GitHub gives of an issue (#2017)", () => {
     const items = { 3: [item("Third")], 5: [item("Ring", { after: [6] })], 6: [item("Behind", { after: [917] })], 12: [item("Merged", merged())] };
     const judged = hold([3, 12, 5, 34], items);
     expect(judged.waits ? judged.asks : null).toEqual([3, 5, 34, 6]);
+    // One whose work item stopped is the person's wherever it stands, and the ring it stands on is asked of all the same.
+    const stopped = hold([5], { ...items, 5: [item("Ring", { after: [6], chain: { state: "stopped", says: "It failed." } })] });
+    expect(stopped.waits ? stopped.asks : null).toEqual([5, 6]);
   });
 });
 

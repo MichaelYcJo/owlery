@@ -65,12 +65,12 @@ describe("what the rings are read from (#1004)", () => {
 
   /** The work items the daemon holds, two where no other count is given, each of the issue ten times its id, and what it holds of them. `told` is the rings its store holds as told, and `moved` the repositories whose hold it had read again. */
   const held = (told: Record<number, readonly number[]> = {}, count = 2) => {
-    const items = Array.from({ length: count }, (_, at) => at + 1).map((id) => ({ id, branch: `w-${String(id)}`, baseBranch: "main", archivedAt: null, chain: null as Chain | null, pullRequest: null as { state: string } | null, ...(told[id] === undefined ? {} : { ringTold: told[id] }) }));
+    const items = Array.from({ length: count }, (_, at) => at + 1).map((id) => ({ id, branch: `w-${String(id)}`, repo: 1, baseBranch: "main", archivedAt: null, chain: null as Chain | null, pullRequest: null as { state: string } | null, ...(told[id] === undefined ? {} : { ringTold: told[id] }) }));
     const branches = new Map<number, { buildAfter: number[] | null; roles: { implementation: string } | null }>();
     const recordsRead = new Map<number, { issue: { number: number } | null }>();
     const gone = new Set<number>();
     const moved: number[] = [];
-    const uses = { store: { workItems: () => items.map((each) => ({ item: each, repository: { id: 1 } })) }, branches, recordsRead, branchFollow: { isGone: ({ id }: { id: number }) => gone.has(id) }, moved: (repositoryId: number) => void moved.push(repositoryId) };
+    const uses = { store: { workItems: () => items.map((each) => ({ item: each, repository: { id: each.repo } })) }, branches, recordsRead, branchFollow: { isGone: ({ id }: { id: number }) => gone.has(id) }, moved: (repositoryId: number) => void moved.push(repositoryId) };
     const subject = new RingsSubject(uses as unknown as RingsUses);
     const read = (id: number, buildAfter: number[] | null, issue: number | null = id * 10, implementation: string | null = null) => (branches.set(id, { buildAfter, roles: implementation === null ? null : { implementation } }), recordsRead.set(id, { issue: issue === null ? null : { number: issue } }));
     return { now: () => Object.fromEntries(subject.now()), items: subject.items.bind(subject), set: (id: number, fields: Partial<(typeof items)[number]>) => void Object.assign(items[id - 1] ?? {}, fields), read, unread: (id: number) => branches.delete(id), gone, moved };
@@ -133,6 +133,21 @@ describe("what the rings are read from (#1004)", () => {
     }
   });
 
+  it.each([["in another repository", { repo: 2 }], ["on another base", { baseBranch: "release/next" }]])("gives a work item whose branch is not read no wait of a ring of the same issues %s", (_where, place) => {
+    const s = held({}, 5);
+    s.read(1, [20]);
+    s.read(2, [30]);
+    s.read(3, [10]);
+    for (const [id, issue, after] of [[4, 10, 20], [5, 20, 10]] as const) {
+      s.set(id, place);
+      s.read(id, [after], issue);
+    }
+    const all = s.now();
+    expect([all[2], all[5]]).toEqual([[20, 30, 10], [20, 10]]);
+    s.unread(2);
+    expect(s.now()).toEqual(all);
+  });
+
   it("has the hold of the repository read again where a ring came, went or changed, and not where the lists hold the same rings, and gives the hold each work item as the rings are judged by it, its own waiting for the issues given", () => {
     const s = held();
     s.read(1, [20]);
@@ -147,7 +162,7 @@ describe("what the rings are read from (#1004)", () => {
     expect(s.moved).toEqual([1, 1]);
     const waits = (items: readonly RingItem[]) => items.map(({ waitsFor }) => waitsFor);
     expect(waits(s.items())).toEqual([[20], []]);
-    expect(waits(s.items({ id: 2, holding: [70] }))).toEqual([[20], [70]]);
+    expect(waits(s.items({ id: 2, named: [70] }))).toEqual([[20], [70]]);
   });
 
   it("holds the ring told before a start until a branch read since says otherwise, and takes no plan that names its own issue", () => {
