@@ -100,6 +100,24 @@ describe("what no review read of a worktree", () => {
     expect((await on.unread()).paths).toEqual([`${SUB}/new.txt`]);
   });
 
+  it("is a file of a submodule whose change its index or a ref of it hides, and none a checkout in part leaves out", async () => {
+    const from = library(cleanups);
+    const on = item({ before: (repo) => adds(repo, from) });
+    initializes(on.worktree);
+    const sub = join(on.worktree, SUB);
+    git(sub, "sparse-checkout", "set", "--no-cone", "/*", "!/filtered.txt");
+    expect((await on.unread()).paths).toEqual([]);
+    write(sub, "a.txt", "inside\n");
+    git(sub, "update-index", "--assume-unchanged", "a.txt");
+    expect(git(sub, "status", "--porcelain")).toBe("");
+    expect((await on.unread()).paths).toEqual([`${SUB}/a.txt`]);
+    git(sub, "update-index", "--no-assume-unchanged", "a.txt");
+    git(sub, "add", "a.txt");
+    git(sub, "replace", "HEAD", git(sub, "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit-tree", "-m", "planted", git(sub, "write-tree").trim()).trim());
+    expect(git(sub, "status", "--porcelain")).toBe("");
+    expect((await on.unread()).paths).toEqual([`${SUB}/a.txt`]);
+  });
+
   it("is what a session put into the folder of a submodule that is not initialized, which git names nowhere, also where it stands in another", async () => {
     const [from, inner] = [library(cleanups), library(cleanups)];
     adds(from, inner, "inner");

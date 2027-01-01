@@ -23,7 +23,7 @@ import { type GitHubCli, NoRemoteNamed, fetchCommit, pushTarget, remoteBranchHea
 import type { IgnoredSaid } from "./ignored-reads";
 import { verdictAt } from "./inspection-state";
 import { readRoundRecord } from "./round-record";
-import { lookWhole } from "./submodule-look";
+import { lookPastIndex } from "./submodule-look";
 import { AS_MADE, BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 
 /** The worktree that is read, and what says which commit a review read last: the work item's directory there, a folder of the worktree, or null where it has none, the branch's head, and the base and the commit the branch started from, as the daemon stores them. */
@@ -107,7 +107,7 @@ async function differing(worktree: string, commit: string): Promise<string[]> {
 
 /** The paths of what changed inside the worktree's submodules, of each folder of one that is not initialized and holds anything all the same, which git names nowhere, and of each submodule that could not be looked into, since what it holds is then not known. */
 async function insideSubmodules(worktree: string): Promise<string[]> {
-  const { looked, filled } = await lookWhole(worktree, new Set());
+  const { looked, filled } = await lookPastIndex(worktree);
   return [...filled, ...looked.flatMap((look) => [...look.changes.map((change) => change.path), ...look.filled, ...(look.unread.length > 0 ? [look.path] : [])])];
 }
 
