@@ -1,4 +1,4 @@
-# Review round 34: 1798642573-the-window-draws-the-path-of-each-work-item
+# Review round 35: 1798642573-the-window-draws-the-path-of-each-work-item
 
 ```aicd
 target: 67a725af58226e066e9908cfe5203d1f078eb987 against origin/release/next
@@ -78,6 +78,11 @@ The helper `lanes` of the test lists the issue of every work item as open, so it
 ```
 
 Both editions of `docs/product.md` take the sentence "No arrow stands for an issue that is closed on GitHub, unless the daemon still holds the build for it." It stands in its place in the text of finding 5.
+
+```aicd
+verdict: fixed cfe6b7b33
+answer: The board counts an issue of the milestone that is closed on GitHub as work done, whatever its work item here came to, unless the daemon names it as what holds the build. The pass took one step past the round's fix: an order of two merges goes where either issue is closed, since the round's code drew one that the closed side's own plan states, or that the closed side's work merges first. A build whose own issue is closed keeps its arrow, since the daemon holds that build as any other, and `gaps.md` says so. Cases, each red at the code before: "is none for work whose issue is closed on GitHub…" and "is none for an order of two merges where either issue is closed on GitHub…". Each part of the condition is red under `agentic mutate`. `trail/phases/phase-7.md` gives an arrow to one open work item on the same base with no word of its issue, which HEAD gives only where that issue is not closed. Cases that drive another program: none in `apps/desktop/test/view-board-waits.test.ts`: calls in the case's own process
+```
 
 ### 2. A lane says nothing of a wait its plan names where several work items were made from the issue, or its work goes to another branch
 
@@ -211,6 +216,12 @@ In `gaps.md`, *Limits that phase 7 leaves*, the second bullet reads:
 - A wait for work that no one lane of the milestone stands for gives no arrow. The lane that waits names the issue, as "Built after #12". Of a merge order with work that has no open work item in the milestone it says nothing.
 ```
 
+```aicd
+verdict: fixed cfe6b7b33
+answer: The code fix, of about 45 added lines of source. The lane whose own plan names the wait gives the issue's number where no one lane stands for the work. Three things differ from the round's fix. The words are "Builds after #12" and not "Built after #12", which beside the steps of a lane reads as done. Work the plan names for both the build and the merge is said once, as the build's, as the arrow is. The whole sentence says that the board has no lane for the work on that branch, or more than one. Where a plan has its own work merge before an issue that several open work items were made from, nothing says it in their lanes, and `gaps.md` names that limit. Cases: "is in the words of the lane whose plan names it…" and "says in a sentence what the plan has and why no lane is named…", both red at the code before. Two mutants survived the first run, the one that took work of which one part merged for work with no one lane and the one that gave a lane the words of another, and each is red since a724f67f7. Cases that drive another program: none in `apps/desktop/test/view-board-waits.test.ts`: calls in the case's own process
+location: `docs/design.md:504`, `docs/design.ko.md:504`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/user-flow.md`
+```
+
 ### 3. No case holds that an arrow follows the work item the daemon names among several of one issue
 
 ```aicd
@@ -227,6 +238,11 @@ Why it matters: where two open work items were made from the issue and the first
     const held = lanes([[work(1)], [work(5, { issue: issue(1) })], [work(2, rests({ issue: 1, workItems: [5] })), { buildAfter: [1] }]]);
     expect([arrows(held), waitsIn(tied(held, "work 2"))]).toEqual([["work 5 > work 2 build"], ["“Work 5”"]]);
   });
+```
+
+```aicd
+verdict: fixed cfe6b7b33
+answer: The round's case stands as "leads from the one the daemon says goes on, where several work items were made from the issue", and `agentic mutate` of `workOfIssue(waited, own, live)` to one that drops `workItems` is red. The lists the cases give as what stands beside a work item hold the live ones alone now, as the window's do. Cases that drive another program: none in `apps/desktop/test/view-board-waits.test.ts`: calls in the case's own process
 ```
 
 ### 4. No case holds that the thin lines at a lane's ends follow the window's width
@@ -247,6 +263,11 @@ Why it matters: `docs/design.md:504` has the thin line stand at an end of a lane
         await value(FRAMES_PAST);
         expect([await edges(), await value(`${LONG_STEPS}.scrollWidth > ${LONG_STEPS}.clientWidth`)], `the window ${String(width)} wide`).toEqual([[more, false], more]);
       }
+```
+
+```aicd
+verdict: fixed a1404045e
+answer: The round's lines stand in "shows a lane's end at every width", and `agentic mutate` that empties the `ResizeObserver` of `initBoard` is red. Cases that drive another program: `apps/desktop/test/board.test.ts` "shows a lane's end at every width": the reads at 4000px and at 1230px stand on the window's new size, shown reached by the two frames after each, and the read of whether the lane scrolls beside them says that the size took; `apps/desktop/test/board.test.ts` "shows the whole sentence of the words at a lane's end to the keyboard": the keys stand on the five lanes with their paths, shown reached by `openWaits`, and each read after a key on the page's handler of it, which has ended as the key's call returns; the read of the count that changed, by the `until` for "2 wait for it", and the keyboard on the title, by the `until` for no count; `apps/desktop/test/board.test.ts` "gives the keyboard, once the record is closed": each press on the board stands on the lane with that step, shown reached by `openWaits` or the `until` for it, and the close on the record's text, by its `until`; the crafted path and each refusal on the daemon's own answer, kept back, shown reached by `answerKept`; the keyboard after each close on no open dialog and two frames, and the last on the `until` for the lane without the merge; `apps/desktop/test/board.test.ts` "opens the record of a step of an archived work item": as the phase's record has it, with its first press in a helper two cases share
 ```
 
 ### 5. Five sentences of the documents and the changelog say what the code does not do
@@ -318,6 +339,12 @@ The changelog's bullet, its first two sentences:
 
 ```text
 - **The first heavy decision you have not read is still there when you come back.** If it stood in sight in a work item's view and you leave the view and return, it is in sight again, also where the path or something else came in above it meanwhile.
+```
+
+```aicd
+verdict: fixed 20d3c86a1
+answer: The five are reworded in both editions for what the code does after finding 2, in the pass's own words, since the round's text did not hold in each state: it let the daemon's hold bring an arrow for a closed issue whose merge is known, it had every lane that waits name its wait, also where the other work's plan alone states the order, and it gave an issue outside the milestone as known to be closed. The window's own sentence said of an order not read that the plan states it in words, which `#12` in bold is not. It says "in a form Owlery does not read" now. In the same reading the pass mended the number that stands for work with more than one work item, which stands only where the daemon does not say which goes on (`docs/design.md`, `docs/design.ko.md`, the changelog, `user-flow.md`), and the press on a wait that names an issue's number, which opens the lane's own work item. The round's search prints three places still: the row on a terminal's tabs of the two editions of `docs/design.md`, and no sentence of this fact, and the row on the path in `docs/design.md`, which says now that the first unread heavy decision alone is held. Cases that drive another program: none in `apps/desktop/test/view-board-waits.test.ts`: calls in the case's own process
+location: `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/user-flow.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/gaps.md`, `apps/desktop/src/renderer/view/board-waits.ts`
 ```
 
 ## Confirmations
