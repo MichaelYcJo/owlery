@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { copyHash, DIST_MEMBERS, wholeCopy } from "../src/main/daemon-files";
+import { couldHaveWritten } from "../src/main/held-daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
@@ -181,6 +182,10 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     expect(written.script).toBe(join(copy, "daemon.js"));
     expect(written.build).toBe(createHash("sha256").update(readFileSync(join(runAppDist(), "daemon.js"))).digest("hex"));
     expect(dirname(copy)).toBe(join(runDir, "builds"));
+  });
+
+  it("runs with a command line the app knows for a daemon's, as it asks before it signals one that does not answer", async () => {
+    expect(await couldHaveWritten(discovery(runDir).pid, Date.now())).toBe(true);
   });
 
   it("opens a pane through the copy's node-pty that prints its line, launches a role session with the copy's role bundle, and runs the copy's chain command through its launcher, once the app's folder is removed, and again once a folder of another build stands at its path", async () => {

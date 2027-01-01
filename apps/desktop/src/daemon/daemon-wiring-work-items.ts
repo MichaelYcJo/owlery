@@ -24,6 +24,8 @@ import { CreationSubject } from "./daemon-creation";
 import { ReleasesSubject } from "./daemon-releases";
 import { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import { ReleaseProposalSubject } from "./daemon-release-proposal";
+import { ReleaseRemovals } from "./release-removal";
+import { AnsweredMeanwhile } from "./answered-meanwhile";
 import { BranchFollowSubject } from "./daemon-branch-follow";
 import { ReadsSubject } from "./daemon-reads";
 import { LedgerExportSubject } from "./daemon-ledger-export";
@@ -37,7 +39,9 @@ export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
   parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, placeOf: (held) => parts.record.placeOf(held) });
   parts.sinceMerge = new SinceMergeSubject(options.now ?? Date.now);
+  parts.answered = new AnsweredMeanwhile();
   parts.workItems = new WorkItemsSubject(options, {
+    answered: parts.answered,
     store: parts.store,
     ledger: parts.ledger,
     sessions: root.sessions,
@@ -86,6 +90,7 @@ export function wireWorkItems(root: Wiring): void {
   });
   parts.heldTold = new HeldTold((held, folderStands) => parts.workItems.handHeldNow(held, folderStands));
   parts.archive = new ArchiveSubject(options, {
+    answered: parts.answered,
     store: parts.store,
     archiving: root.archiving,
     deleting: root.deleting,
@@ -97,6 +102,8 @@ export function wireWorkItems(root: Wiring): void {
     branchesReadAtStart: () => parts.chainStart.branchesReadAtStart(),
     startRequest: (request) => parts.chainStart.startRequest(request),
     turns: parts.turns,
+    word: parts.word,
+    isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     ending: root.ending,
@@ -110,11 +117,15 @@ export function wireWorkItems(root: Wiring): void {
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.publishDraft = new PublishDraftSubject({ store: parts.store, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), send: (socket, message) => parts.clientsSubject.send(socket, message), readDraftsNow: (repositoryId) => void parts.drafts.readNow(repositoryId) });
   parts.failingCases = new FailingCasesSubject(options, { store: parts.store, clients: root.clients, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.releaseRemovals = new ReleaseRemovals((repositoryId) => parts.store.repository(repositoryId) !== undefined);
   parts.repositories = new RepositoriesSubject(options, {
+    answered: parts.answered,
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseProposal: { dropped: (repositoryId) => parts.releaseProposal.dropped(repositoryId) },
     releaseNumber: { dropped: (repositoryId) => parts.releaseNumber?.dropped(repositoryId) },
+    releaseClose: { dropped: (repositoryId) => parts.releaseClose.dropped(repositoryId) },
+    releaseRemovals: parts.releaseRemovals,
     store: parts.store,
     branches: root.branches,
     archiving: root.archiving,
@@ -129,6 +140,7 @@ export function wireWorkItems(root: Wiring): void {
     dropWorkItems: (ids) => parts.workItems.dropWorkItems(ids),
     archivingSays: (id) => parts.workItems.archivingSays(id),
     runningTold: (workItemIds, told) => parts.workItems.runningTold(workItemIds, told),
+    deleteAsked: (id, stamp, force) => parts.workItems.deleteAsked(id, stamp, force),
     deleteOne: (id, stamp, force, told) => parts.workItems.deleteOne(id, stamp, force, told),
     ready: parts.ready,
   });
@@ -170,7 +182,7 @@ export function wireWorkItems(root: Wiring): void {
     takenPath: (folder) => parts.archive.holdsPath(folder),
     folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
   });
-  parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given), milestoneShown: (release) => parts.releaseMilestones.shown(release), issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held), readMilestoneNow: (id) => void parts.releaseMilestones.readNow(id) });
+  parts.releases = new ReleasesSubject(options, { store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), personMergesOf: (folder) => parts.repositories.personMergesOf(folder), handOverFrom: (socket, given) => parts.creation.handOverFrom(socket, given), stands: (repositoryId) => parts.releaseRemovals.stands(repositoryId), milestoneShown: (release) => parts.releaseMilestones.shown(release), issueWithoutFolder: (held) => parts.record.issueWithoutFolder(held), readMilestoneNow: (id) => void parts.releaseMilestones.readNow(id) });
   parts.releaseMilestones = new ReleaseMilestonesSubject(options, { store: parts.store, releases: () => parts.releases.releases.releases(), clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.releaseProposal = new ReleaseProposalSubject({ store: parts.store, ledger: parts.ledger, releases: () => parts.releases.releases.releases(), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), roleSessions: parts.roleSessions, send: (socket, message) => parts.clientsSubject.send(socket, message) });
   parts.branchFollow = new BranchFollowSubject({

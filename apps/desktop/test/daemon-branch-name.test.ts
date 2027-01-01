@@ -48,6 +48,11 @@ describe("the commit of a renamed branch's new name", () => {
   }
   /** Has the program that signs the repository's commits refuse every one, and gives what turns the signing off. */
   const refusing = (repo: string): (() => void) => signsThrough(repo, REFUSES);
+  /** Renames the branch in a terminal to the name the window's rename gives it, and waits until Owlery followed it. A rename in the window waits for the commit of a word, and this one does not. */
+  const renamedInTerminal = async (c: Client, { id, worktree }: { id: number; worktree: string }): Promise<void> => {
+    git(worktree, "branch", "-m", NEW);
+    await c.message("inbox", (m) => m.workItems.some((item) => item.id === id && item.branch === NEW));
+  };
   const rename = async (c: Client, id: number, title = "Second name"): Promise<void> => {
     c.send({ type: "renameWorkItem", requestId: 1, id, title, branch: true });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
@@ -151,13 +156,13 @@ describe("the commit of a renamed branch's new name", () => {
     await rests(c, a.id, null);
   });
 
-  it("is made by the rename's own try where a commit of a word that read the routing before the rename is under way, with no turn of the pass between them", async () => {
-    const { c, made, a, directory } = await standing({ wordPassMs: 600_000 });
+  it("is made by the try of a rename in a terminal that Owlery followed, where a commit of a word that read the routing before the rename is under way, with no turn of the pass between them", async () => {
+    const { c, made, a, directory } = await standing({ wordPassMs: 600_000, commitPollMs: 30 });
     writeFileSync(join(directory, RECORD_FILE), withDecision("", { kind: "default", decided: DEFAULT.says, grounds: DEFAULT.grounds }));
     const held = heldGit(cleanups, made.base, '[ "$1" = commit ]');
     await reversal(c, 2, a.id, 1);
     await c.until(() => (held.waiting() ? true : undefined));
-    await rename(c, a.id);
+    await renamedInTerminal(c, a);
     held.release();
     await committed(a.worktree, ["chore: record the person's reversal of decision 1", RENAMED_ROUTING_SUBJECT]);
     expect([newest(a.worktree).paths, git(a.worktree, "show", "--name-only", "--format=", "HEAD~1").trim()]).toEqual([[ROUTING], RECORD]);

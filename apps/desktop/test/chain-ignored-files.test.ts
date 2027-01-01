@@ -46,8 +46,8 @@ const onPath = async (c: Parameters<typeof ended>[0]): Promise<(string | null | 
   return answer.type !== "path" || answer.path === null ? [] : answer.path.steps.filter(({ kind }) => kind === "tests").map((step) => [stepWords(step)?.note, stepWords(step)?.whole]);
 };
 const PASSED = "The broad gate, the run of all the tests, passed.";
-const CHANGED = `${PASSED} Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where.`;
-const UNREAD = `${PASSED} Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them.`;
+const CHANGED = `${PASSED} Files that git ignores, such as installed packages and build output, changed while an agent worked, so the run may have used one that no review saw. Its record says where.`;
+const UNREAD = `${PASSED} Owlery did not check the files that git ignores, such as installed packages and build output, before and after every stage that could change them, so some may have changed unseen.`;
 const decided = (worktree: string) => (git(worktree, "ls-tree", "--name-only", "HEAD", DECISIONS) === "" ? [] : recorded(worktree).decisions.filter(({ kind }) => kind === "local"));
 
 it("names in the gate's record the dependency file a fix pass wrote again and the count of its build's output, and holds the same words as one decision that no merge waits for, which the work item's view shows, names nothing that another program changed between two stages, and keeps no read once the work item is deleted (S27 and H5 of #2028)", async () => {

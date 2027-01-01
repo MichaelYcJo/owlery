@@ -85,7 +85,7 @@ describe("a pull request a person opened and merged while the daemon looked for 
       gh.answer("merged", { out: JSON.stringify([by.pull]), held: true });
     };
     expect(await c.startChain(a.id)).toBe("done");
-    await until(() => (kindsOf(gh.calls()).includes("merged") ? true : undefined), "the stage's list of the merged pull requests");
+    await c.until(() => (kindsOf(gh.calls()).includes("merged") ? true : undefined));
     const { at, merge } = by!;
     gh.answer("view", viewed(7, "MERGED", at, merge));
     gh.release("merged");

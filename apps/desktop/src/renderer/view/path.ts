@@ -8,7 +8,7 @@
 import type { Back, StageLine } from "../../shared/inspection-sheet";
 import { type LiveBeside, type LiveMark, type LiveTo, pathLive } from "../../shared/path-live";
 import { everyNode, isLong, type PathNode, shortNodes } from "../../shared/path-short";
-import { counted, shortened, stepWords } from "../../shared/path-words";
+import { counted, failedRun, shortened, stepWords } from "../../shared/path-words";
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
 import type { Machine } from "../../shared/protocol-machine";
@@ -112,7 +112,7 @@ export function markOf(step: PathStep): PathMark {
     case "plan-changed":
       return "return";
     case "tests":
-      return step.outcome === "failed" && !step.onBase ? "failed" : "finished";
+      return failedRun(step) ? "failed" : "finished";
     case "inspection":
       return ({ cleared: "finished", withheld: "failed", undecided: "waiting" } as const)[step.outcome];
     default:

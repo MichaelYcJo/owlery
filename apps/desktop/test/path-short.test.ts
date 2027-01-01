@@ -2,7 +2,9 @@
 // The nodes the path is drawn as (`src/shared/path-short.ts`, #724's
 // `frame/design.md` H3): every step, and the short form of a path of more
 // than twelve, which keeps the plan, the newest steps, each inspection that
-// did not clear and each change of the plan, and joins what stands between.
+// did not clear and each change of the plan, and joins what stands between
+// under a note that names the open questions and the failed runs in it. Past
+// fourteen nodes the oldest become one, the kept ones among them.
 import { describe, expect, it } from "vitest";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import { type PathNode, everyNode, isLong, rangesOf, shortNodes } from "../src/shared/path-short";
@@ -18,6 +20,9 @@ const inspection = (outcome: "cleared" | "withheld" | "undecided"): PathStep => 
 const plan = (count: number): PathStep => ({ kind: "plan", record, phases: count });
 const changed = (round: number): PathStep => ({ kind: "plan-changed", record, round });
 const question = (asks: string): PathStep => ({ kind: "question", record, asks, answer: "Yes", fallback: null, others: [] });
+const OPEN: PathStep = { ...question("Open?"), answer: null } as PathStep;
+const FAILED = testsStep({ outcome: "failed" });
+const AS_BASE = testsStep({ outcome: "failed", onBase: true });
 const ROUTE: PathStep = { kind: "route", record, label: "Whole Owl Chain" };
 const path = (steps: PathStep[], more: Partial<WorkPath> = {}): WorkPath => ({ head: "", steps, earlier: [], unplaced: [], unread: [], phases: [], unverified: null, buildAfter: null, order: [], orderInWords: 0, ...more });
 /** The nodes as they read, each joined one after a mark. */
@@ -36,6 +41,55 @@ describe("every step", () => {
   it("puts a question of the frame's table that stands on the branch after the part that merged, since it was asked later", () => {
     const late = { ...question("Late?"), record: "frame/questions.md" };
     expect(drawn(everyNode(path([plan(2), question("Two?"), late, phase(2)], { earlier: [phase(1)] })))).toEqual(["Plan: 2 phases", "Two?: Yes", "▣ Earlier part: merged", "Late?: Yes", "Phase 2"]);
+  });
+
+  describe("where the branch was cut from a part before that part was done", () => {
+    const own = [plan(3), phase(1), review(1, 2), fixes(1, 2), review(2), phase(3), review(5, 1), fixes(5, 1)];
+    const upToReview2 = ["Plan: 3 phases", "Phase 1", "Review 1: 2 problems", "Fixes: 2 fixed", "Review 2: no problem"];
+    const PART = "▣ Earlier part: merged";
+
+    it("puts the part after the reviews that are older than its last, and before the newer ones and the phases between", () => {
+      expect(drawn(everyNode(path(own, { earlier: [phase(2), review(3), review(4), inspection("cleared")] })))).toEqual([...upToReview2, PART, "Phase 3", "Review 5: 1 problem", "Fixes: 1 fixed"]);
+      expect(drawn(everyNode(path(own.slice(0, 5), { earlier: [review(3)] })))).toEqual([...upToReview2, PART]);
+      // Two parts that merged stand in one group, which the later of them places.
+      expect(drawn(everyNode(path(own, { earlier: [review(0), review(20)] }))).at(-1)).toBe(PART);
+    });
+
+    it("keeps with the last older review its fixes, the change of the plan and the questions after it, and no fixes made after a newer review or after one the part holds", () => {
+      const late = { ...question("Late?"), record: "frame/questions.md" };
+      const after = (...steps: PathStep[]): string[] => drawn(everyNode(path([plan(1), review(2, 1), ...steps], { earlier: [review(3)] })));
+      expect(after(phase(2), fixes(2, 1), changed(2), question("Go?"), late, phase(4)).slice(2)).toEqual(["Phase 2", "Fixes: 1 fixed", "Plan changed: after review 2", "Go?: Yes", PART, "Late?: Yes", "Phase 4"]);
+      expect(after(review(5, 1), fixes(2, 1), fixes(5, 1)).slice(2)).toEqual([PART, "Review 5: 1 problem", "Fixes: 1 fixed", "Fixes: 1 fixed"]);
+      expect(after(fixes(3, 1)).slice(2)).toEqual([PART, "Fixes: 1 fixed"]);
+      expect(after(fixesStep(1, 1, { answers: "tests" })).slice(2)).toEqual([PART, "Fixes: 1 fixed"]);
+    });
+
+    it("puts a part that holds no review after the review its fixes answer, and after the plan where it holds no such fixes either", () => {
+      expect(drawn(everyNode(path(own, { earlier: [fixes(2, 1), TESTS, inspection("cleared")] }))).indexOf(PART)).toBe(5);
+      expect(drawn(everyNode(path(own, { earlier: [phase(2), TESTS, inspection("cleared")] }))).indexOf(PART)).toBe(1);
+      expect(drawn(everyNode(path(own, { earlier: [fixesStep(9, 1, { answers: "tests" })] }))).indexOf(PART)).toBe(1);
+    });
+
+    it("puts the part there in the short form too, and joins no step before it with one after it", () => {
+      const more = [6, 7, 8, 9, 10, 11, 12].map((number) => review(number));
+      const shown = (steps: PathStep[], last: number): PathNode[] => shortNodes(path(steps, { earlier: [review(last)] }));
+      expect(drawn(shown([...own, ...more], 4)).slice(0, 6)).toEqual(["Plan: 3 phases", "Phase 1", "▣ Reviews 1–2: 2 problems", PART, "Phase 3", "▣ Reviews 5–6: 1 problem"]);
+      expect(drawn(shown([...own, ...more], 20)).slice(-2)).toEqual(["Review 12: no problem", PART]);
+      // A kind this build does not know stands in no node and moves no place.
+      expect(drawn(shown([plan(3), { kind: "a later one", record } as never, ...own.slice(1), ...more], 4)).slice(0, 5)).toEqual(["Plan: 3 phases", "Phase 1", "▣ Reviews 1–2: 2 problems", PART, "Phase 3"]);
+    });
+
+    it("makes one node of the oldest before the part, and one of the oldest after it where too many are left still", () => {
+      const parts = (count: number): PathStep[] => Array.from({ length: count }, (_, at) => [phase(at + 4), inspection("withheld")]).flat();
+      const shown = (count: number): PathNode[] => shortNodes(path([...own.slice(0, 5), ...parts(count)], { earlier: [review(3)] }));
+      expect([5, 6, 9].map((count) => shown(count).length)).toEqual([14, 14, 14]);
+      expect(drawn(shown(5)).slice(0, 4)).toEqual(["Plan: 3 phases", "Phase 1", "▣ Reviews 1–2: 2 problems", PART]);
+      expect(drawn(shown(6)).slice(0, 5)).toEqual(["Plan: 3 phases", "▣ Earlier steps: 4 steps", PART, "▣ Earlier steps: 2 steps", "Phase 5"]);
+      const nodes = shown(9);
+      expect(drawn(nodes).slice(0, 5)).toEqual(["Plan: 3 phases", "▣ Earlier steps: 4 steps", PART, "▣ Earlier steps: 8 steps", "Phase 8"]);
+      expect([nodes[1]?.whole, nodes[3]?.whole]).toEqual([expect.stringMatching(/^The oldest 4 steps after the plan, with phases 1 and reviews 1–2\. /u), expect.stringMatching(/^The oldest 8 steps after the part that merged, with phases 4–7\. /u)]);
+      expect(held(nodes)).toEqual([...own.slice(0, 5), review(3), ...parts(9)]);
+    });
   });
 
   it("reads a run whose failures the base has too as no new failure, beside the inspection that cleared after it, and still says that it failed (S36)", () => {
@@ -105,6 +159,30 @@ describe("the short form", () => {
   it("takes the words of the last step where no review stands among those it joins", () => {
     const given = path([plan(1), TESTS, inspection("cleared"), changed(1), ...phases(5), ...[1, 2, 3, 4, 5, 6].map((number) => review(number))]);
     expect(drawn(shortNodes(given)).slice(0, 3)).toEqual(["Plan: 1 phase", "▣ Inspection: cleared", "Plan changed: after review 1"]);
+  });
+
+  it("names in a group's note the questions nobody answered and the runs that failed, and neither an answered question nor a run that failed as the base does", () => {
+    const after = [11, 12, 13, 14, 15, 16].map((number) => review(number));
+    const shown = (...between: PathStep[]): string[] => drawn(shortNodes(path([plan(4), ...phases(4), ...between, changed(1), ...after]))).slice(1, -7);
+    expect(shown(OPEN, question("Two?"), review(1, 7), review(2))).toEqual(["▣ Phases 1–4: 1 question open", "▣ Reviews 1–2: 7 problems"]);
+    expect(shown(OPEN, OPEN, review(1), FAILED, AS_BASE)).toEqual(["▣ Phases 1–4: 2 questions open", "▣ Review 1: no problem, 1 run failed"]);
+    expect(shown(review(1, 1), AS_BASE, FAILED, FAILED)).toEqual(["▣ Phases 1–4", "▣ Review 1: 1 problem, 2 runs failed"]);
+    // Where no phase stands among them, a question joins the reviews.
+    expect(shown(changed(1), OPEN, review(1, 7), FAILED).at(-1)).toBe("▣ Review 1: 7 problems, 1 question open, 1 run failed");
+  });
+
+  it("counts the last step once where a group takes its words from it", () => {
+    const after = [1, 2, 3, 4, 5, 6].map((number) => review(number));
+    const shown = (...between: PathStep[]): string | undefined => drawn(shortNodes(path([plan(1), ...between, changed(1), ...phases(5), ...after])))[1];
+    expect(shown(FAILED, FAILED)).toBe("▣ Tests: 2 runs failed");
+    expect(shown(FAILED, OPEN)).toBe("▣ Open?: 1 question open, 1 run failed");
+    expect(shown(FAILED, TESTS)).toBe("▣ Tests: passed, 1 run failed");
+  });
+
+  it("names them in the oldest steps, in the part that merged and in the steps of no known order too", () => {
+    const parts = Array.from({ length: 9 }, (_, at) => [phase(at + 1), inspection("withheld")]).flat();
+    const given = path([plan(9), OPEN, ...parts.slice(0, 2), FAILED, ...parts.slice(2)], { earlier: [phase(1), OPEN], unplaced: [FAILED, FAILED] });
+    expect(drawn(shortNodes(given)).filter((node) => node.startsWith("▣"))).toEqual(["▣ Earlier part: merged, 1 question open", expect.stringMatching(/^▣ Earlier steps: \d+ steps, 1 question open, 1 run failed$/u), "▣ Order unknown: 2 steps, 2 runs failed"]);
   });
 
   it("makes one node of the oldest where more than fourteen are left, and holds each step once", () => {

@@ -54,7 +54,7 @@ describe("a read of the watch that ends while the work item's chain runs", () =>
     write(worktree, "feature.txt", "A greeting, edited\n");
     commitAll(worktree, "feat: edit the greeting");
     expect(await c.startChain(id)).toBe("done");
-    await until(() => (existsSync(join(out, "runs")) ? true : undefined), "the broad gate of the second run");
+    await c.until(() => (existsSync(join(out, "runs")) ? true : undefined));
     // The read under way ends while the gate runs, and what it gave is not stored.
     const pushed = c.workItem(id)?.pullRequest?.pushed ?? "";
     gh.answer("view", viewAt(pushed, {}, ["dropped"]));

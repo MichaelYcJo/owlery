@@ -103,8 +103,9 @@ jobs:
       # Where the suite runs, the test files of the layers before the built
       # app are dealt into the matrix's shards of `unit` by their times in the
       # newest earlier run of `check` that kept a times record for each of its
-      # shards, longest first into the shard whose times sum least
-      # (`apps/desktop/scripts/shards.mjs`). Its log names the run and each
+      # shards, and first by those of a newer run that kept some of its
+      # shards' alone, longest first into the shard whose times sum least
+      # (`apps/desktop/scripts/shards.mjs`). Its log names the runs and each
       # shard's sum for the matrix's count, one fewer and one more. Where no
       # run's records can be read it says so and deals none, and each shard
       # runs vitest's slice. Its count is the matrix's. The output `shards` is
@@ -161,10 +162,6 @@ jobs:
       - name: install
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
-
-      - name: typecheck
-        if: matrix.shard == 1
-        run: pnpm --filter @owlery/desktop run typecheck
 
       - name: the layers before the built app, shard ${{ matrix.shard }} of 4
         env:
@@ -225,6 +222,16 @@ jobs:
       - name: install
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
+
+      # The typecheck stands here and not in a shard of `unit`: in release
+      # 0.23.0's runs of 2026-12-31 this job took about half its limit, and
+      # three of the four shards ran out theirs (issue #2073).
+      # The app's types need about 2.5 GB, and Node takes 2 GB by itself on this
+      # runner of 7 GB (issue #2231).
+      - name: typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm --filter @owlery/desktop run typecheck
 
       - name: the built-app files
         env:
@@ -297,8 +304,10 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
+      # As in `app`, the typecheck needs more memory than Node takes by itself.
       - name: the typecheck and the test files that read the change
         env:
+          NODE_OPTIONS: --max-old-space-size=4096
           BASE: ${{ github.base_ref }}
         run: node scripts/gate.mjs --reading --base "origin/$BASE"
 

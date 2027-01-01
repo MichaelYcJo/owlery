@@ -1,26 +1,39 @@
 # User flow: 1798642573-the-window-draws-the-path-of-each-work-item
 
+The lanes of a milestone come in a later part of this work.
+
 ```mermaid
 flowchart TD
     where{"Where do you look at a work item?"}
     preview["In the inbox, in the history or among the archived work items. The preview shows the same path under the approval line, and you cannot press its nodes there"]
-    whole["You point at a node and read it as a whole sentence"]
+    whole["You point at a node and read it as a whole sentence. In the view a node you reach with Tab shows it too"]
     view["In its view. The path stands under the four places of the approval line"]
+    pull{"Does the description Owlery wrote hold the path?"}
+    folded["One line says how many phases and reviews the work took, how many problems the reviews found and how the last inspection ended"]
+    drawing["You open the line and see the steps as a drawing. Past 60 steps, older ones stand together in groups"]
+    source["You read the same steps as lines of text"]
+    without["The description goes without the path"]
+    before{"Did you look at it lately in this window?"}
+    kept["The path stands at once as you left it, with the steps you opened. Where the branch moved since, Owlery reads it again"]
+    late["The rest of the view stands first, and the path comes in with its answer. What you point at then stays under the pointer, where the column can scroll"]
     reads{"What do its committed records give?"}
     none["No record yet, and the work has not ended: no path stands, and the four places say how far it came"]
     gone["The records cannot be read, or the work ended and left none: a sentence stands in place of the path and says so"]
+    older["Owlery's background process is of an earlier build and does not know the path: no path stands and no error"]
     part["Some records did not read: the path stands, and a line under it says how many. Point at it for their names"]
     long{"Are there more than 12 steps?"}
-    every["Every step stands, and those whose order is not known as one group you can press"]
-    short["Phases and reviews that follow each other stand together, such as #quot;Phases 1–4#quot;"]
+    every["Every step stands. Those of a part that merged before stand as one group you can press, and so do those whose order is not known"]
+    short["The plan and the last steps stand, and older ones stand together in groups, such as #quot;Phases 1–4#quot;. A group says how many of its questions are open and how many of its runs of the tests failed"]
     all["You press #quot;Show every step#quot;, and #quot;Show fewer steps#quot; takes you back"]
     group["You press one group, and its steps stand under it until you press it again"]
     step["You press a step"]
     line{"Has the step a line on the inspection sheet?"}
     sheet["The sheet comes in front at that line, with the step's record open"]
     top["The record opens at the top of the sheet, as for a question. #quot;Hide the record#quot; takes you back to the step"]
+    refused["The sheet comes in front and says why it cannot read the records"]
+    text["You read the record's text, or its first part where it is very long, or why it cannot be read"]
     ends{"What does the path end in now?"}
-    step2["Its last step. Nothing happens now"]
+    last["Its last step. Nothing stands after it"]
     unread["#quot;Fixes not read yet#quot; or #quot;Inspection lapsed#quot;, beside whatever else happens now"]
     works["The stage at work, such as #quot;Building phase 2#quot;, also while it waits for the machine"]
     needs["#quot;Needs you#quot; with the question, or with what else waits for you"]
@@ -31,32 +44,43 @@ flowchart TD
     number["The number of its issue stands there, and it is no button"]
     others["#quot;Usage limit#quot; with when the work goes on, or #quot;Waits for#quot; the rest of its request. It goes on by itself, or once the questions of its request are answered"]
     stopped["#quot;Stopped#quot; with where it stopped. You start the chain again with the button at the foot of the view, where one stands"]
-    pull["The pull request, how often GitHub ran the same run of a workflow there, its checks, and what holds the merge"]
+    request["The pull request, how often GitHub ran the same run of a workflow there, its checks, and what holds the merge"]
     github["You press one of them, and the pull request opens on GitHub"]
     merged["#quot;Merged#quot;"]
     archived["The work item is archived. Its path stands while its branch does, and of what happens now the pull request alone"]
-    moves["The work goes on. What happens now changes with the work item's line, and the path is read again once the branch has a new commit"]
+    moves["The work goes on. What happens now changes with the work item's line, and the path is read again once the branch has a new commit. Until the answer comes its steps stand as they were, and you can press them"]
 
     where -->|"a list"| preview --> whole
-    where -->|"you open it"| view --> reads
+    where -->|"you open it"| view --> before
     preview -->|"you open it"| view
+    where -->|"its pull request on GitHub, once the inspection cleared"| pull
+    pull -->|"yes"| folded
+    pull -->|"no, since it would be too long for GitHub or the records could not be read"| without
+    folded -->|"GitHub draws it"| drawing
+    folded -->|"no drawing is shown, as in a mail"| source
+    before -->|"yes"| kept --> reads
+    before -->|"no"| late --> reads
     reads -->|"none yet"| none --> moves
     reads -->|"none that can be read"| gone
+    reads -->|"nothing, since an earlier build answers"| older
     reads -->|"some"| part --> long
     reads -->|"all"| long
+    gone -->|"the read was refused, and you come back later"| reads
     long -->|"no"| every
     long -->|"yes"| short
     short --> all --> step
     short --> group --> step
     short --> step
+    every --> group
     every --> step
     view --> whole
     step --> line
-    line -->|"yes"| sheet
-    line -->|"no"| top
+    line -->|"yes"| sheet --> text
+    line -->|"no"| top --> text
+    line -->|"the sheet has no records to show"| refused
     every --> ends
     short --> ends
-    ends -->|"nothing"| step2
+    ends -->|"nothing of these"| last
     ends -->|"a lapsed inspection, or fixes no review read"| unread --> moves
     ends -->|"an agent or a run of the tests"| works --> moves
     ends -->|"you"| needs --> act --> moves
@@ -65,7 +89,8 @@ flowchart TD
     known -->|"no, or more than one"| number --> moves
     ends -->|"time, or its request"| others --> moves
     ends -->|"a chain that stopped"| stopped --> moves
-    ends -->|"a pull request"| pull --> github --> moves
-    pull -->|"it merges"| merged -->|"you archive it"| archived
+    ends -->|"a pull request"| request --> github --> moves
+    request -->|"it merges"| merged -->|"you archive it"| archived
     moves --> reads
+    moves -->|"you archive it"| archived
 ```

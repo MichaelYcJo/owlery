@@ -1,6 +1,7 @@
 // The words of the path: how a step of `protocol-path.ts#PathStep` is named to
-// a person, once for the window, the pull request's body and a release's
-// board. A step has a keyword and a short note, which its node shows, and one
+// a person, once for whatever shows the path: the strip in a work item's view
+// and in the previews of the lists, and the drawing in a pull request's body.
+// A step has a keyword and a short note, which its node shows, and one
 // whole line, which the pointer, a screen reader and the keyboard's focus get.
 //
 // A person reads them who does not know the method. So a keyword and a note
@@ -111,9 +112,12 @@ function sentBackSays(step: SentBackStep): Pick<StepWords, "note" | "whole"> {
 
 /** What the record of a run names of the files git ignores, a sentence or two, or none. The whole line alone says it: most work changes such files, by its own runs of the tests, and a note on most runs would tell nothing and hide the ones that do. */
 function ignoredSaid({ ignoredChanged, ignoredUnread }: TestsStep): string[] {
-  if (ignoredChanged) return ["Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where.", ...(ignoredUnread ? ["Owlery did not read those files around all of the work, so others may have changed."] : [])];
-  return ignoredUnread ? ["Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them."] : [];
+  if (ignoredChanged) return ["Files that git ignores, such as installed packages and build output, changed while an agent worked, so the run may have used one that no review saw. Its record says where.", ...(ignoredUnread ? ["Owlery did not check those files before and after every stage that could change them, so others may have changed unseen."] : [])];
+  return ignoredUnread ? ["Owlery did not check the files that git ignores, such as installed packages and build output, before and after every stage that could change them, so some may have changed unseen."] : [];
 }
+
+/** Whether a run of the tests failed on this work's account, and not only where the base fails too. */
+export const failedRun = ({ outcome, onBase }: TestsStep): boolean => outcome === "failed" && !onBase;
 
 /** How a run of the tests is said. */
 function testsSay(step: TestsStep): Pick<StepWords, "note" | "whole"> {

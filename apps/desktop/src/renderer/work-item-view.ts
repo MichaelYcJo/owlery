@@ -71,7 +71,7 @@ const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
 /** The strip of the path of the view on screen. */
-const path = pathStrip(() => {
+const path = pathStrip(keepInSight, () => {
   const entry = entryShown();
   if (entry !== undefined) drawApproval(approvalSection(entry, path.phases(), pickPlace, picked), path.element);
 });
@@ -223,7 +223,7 @@ export function showView(): void {
   if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
-  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, open: openAnother, holding: keepInSight });
+  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, open: openAnother });
   const parts = detail(entry, 0, { phases: path.phases(), reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
   keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
   stripWorktree.textContent = workItem.worktree;

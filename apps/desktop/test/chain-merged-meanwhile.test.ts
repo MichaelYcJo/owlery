@@ -149,7 +149,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     // A folder where the daemon keeps what a failed run left refuses the write, so the next turn runs the check in place of the lost output.
     if (next === "pass") mkdirSync(join(runDir, "gate-output", `${String(a.id)}-failure.json`), { recursive: true });
     expect(await c.startChain(a.id)).toBe("done");
-    await until(() => (existsSync(join(out, "held")) ? true : undefined), "the check's run that waits for the case");
+    await c.until(() => (existsSync(join(out, "held")) ? true : undefined));
     gh.answer("view", viewed("MERGED", at));
     writeFileSync(join(out, "go"), "");
     const chain = await c.chain(a.id, "stopped");

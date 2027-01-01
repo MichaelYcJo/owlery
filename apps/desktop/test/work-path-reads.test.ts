@@ -8,6 +8,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pathSectionAt } from "../src/daemon/path-section";
 import { pathSent, readWorkPath } from "../src/daemon/work-path-reads";
 import type { WorkPath } from "../src/shared/protocol-path";
 import { gateRecord } from "./chain-roles";
@@ -341,6 +342,25 @@ describe("the path of a work item as git holds it", () => {
     record(repo, { "inspection.md": "x".repeat(5 * 1024 * 1024) });
     const path = await read();
     expect([shown(path!.steps), path!.unread]).toEqual([PART_ONE.slice(0, -1), ["inspection.md"]]);
+  });
+});
+
+describe("the path a pull request's body carries", () => {
+  it("is read at the commit the body is for, though the branch stands at another by then (#724, H4)", async () => {
+    const { repo, from } = await given();
+    const [at, place] = [head(repo), { folder: repo, directory: join(repo, DIRECTORY) }];
+    record(repo, inspectionsOf([at, "withheld reason: the greeting has no end"]));
+    const drawn = (commit: string): Promise<string | null> => pathSectionAt({ baseBranch: "main", baseCommit: from }, place, commit);
+    expect(await drawn(at)).toContain("1 phase, 1 review, 1 problem found, inspection cleared</summary>");
+    expect(await drawn(head(repo))).toContain("inspection withheld</summary>");
+  });
+
+  it("is none, with why in the log, where git does not answer, so the pull request opens without the drawing", async () => {
+    const { repo } = await given();
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await pathSectionAt({ baseBranch: "main", baseCommit: null }, { folder: repo, directory: join(repo, DIRECTORY) }, "0123456789")).toBeNull();
+    expect(said.mock.calls.flat().join("\n")).toContain("the path of the work at 0123456 was not read for a pull request's body: ");
+    said.mockRestore();
   });
 });
 

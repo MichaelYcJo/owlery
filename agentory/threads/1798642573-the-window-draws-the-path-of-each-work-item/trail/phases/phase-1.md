@@ -479,9 +479,9 @@ Release/next at `e0c95e242` came in, with #2028 and #2206. #2028 has Owlery's ow
 |---|---|---|
 | It says where the check ran and nothing more, as where no stage wrote | "passed" | nothing |
 | It says that no file git ignores was new, changed or gone | "passed" | nothing |
-| It names files git ignores that changed | "passed" | "Files that git ignores changed while an agent worked, so the run may have loaded one that no review saw. Its record says where." |
-| It names stages that were not read | "passed" | "Owlery did not read the files that git ignores around all of the work, so some may have changed, and no review saw them." |
-| It names both | "passed" | the sentences of the changed files, and "Owlery did not read those files around all of the work, so others may have changed." |
+| It names files git ignores that changed | "passed" | "Files that git ignores, such as installed packages and build output, changed while an agent worked, so the run may have used one that no review saw. Its record says where." |
+| It names stages that were not read | "passed" | "Owlery did not check the files that git ignores, such as installed packages and build output, before and after every stage that could change them, so some may have changed unseen." |
+| It names both | "passed" | the sentences of the changed files, and "Owlery did not check those files before and after every stage that could change them, so others may have changed unseen." |
 
 - `gate-where.ts#whereTold` reads the line from the constants its writer uses, so the two change together. One case holds the words as they are committed today: a change of a word on the writer's side turns it red, since a record committed before the change must still be read.
 - The note stays "passed", as `frame/plan.md` *Judgments of the run* rules, and a rerun or words in no form keep the notes they had. The whole line says each.
@@ -495,3 +495,9 @@ Mutations, in a clone at `3f4862a66` and `17655c506`: 23 over `gate-where.ts`, `
 Cases that drive another program:
 
 - `apps/desktop/test/chain-ignored-files.test.ts`, the three cases that read the path: each `readPath` stands on the gate's record committed, shown reached by the wait for the chain's rest, `rests` or `until`; the answer is read through `c.asked`, which waits for the message of its request
+
+### The base taken in at `cdda80125`
+
+Release/next at `ae2677538` came in, with #2173 and the settle of 0.23.0. The five files whose text conflicted hold both sides' insertions: the views `path` and `path-every` of this work and `daemon-waits` and `daemon-silent` of #2173, each with its place in the lists and in the comments that name the views. A run of every theme takes 708 shots, the last 18 of them those of a release's proposal, as `apps/desktop/test/screenshot-command.test.ts` holds.
+
+The sentences of round 9 were read against `ignored-reads.ts` and `gate-where.ts` of #2028, which writes both notes. The one of the changed files stands as offered. The one of the stages not read says "every stage that could change them", since the reads stand around the stages whose session may write and no other, so a review is never among the stages the line names.

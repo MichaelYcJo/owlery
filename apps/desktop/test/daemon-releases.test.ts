@@ -7,14 +7,16 @@
 // milestone through a stand-in for `gh`, moves the picked issues and hands
 // them over as one request, the refusals before anything is made, a step
 // that fails and the press that continues it, two presses at once, and the
-// daemon's end during a step, and what each work item a release hands over
+// daemon's end during a step, the removal of the repository before the release
+// is kept, between two steps and before the hand-over (#2194, S5), and what each work item a release hands over
 // reads of it in its routing and its frame stage's prompt, the proposal a
 // press carries (#1677, A10 to A12), and the read of its milestone at once
 // when its opening ends (#1238, S5); and the press that takes issues of an
 // open release's milestone on (#1238, T1 to T8): the line it adds to the
 // milestone's description, its hand-over from the release branch, the
 // refusals before anything is written, a step that fails and the same press
-// again, two presses at once and the daemon's close. Every daemon runs on the
+// again, two presses at once, the removal of the repository and the daemon's
+// close. Every daemon runs on the
 // fake adapter, on a
 // temporary repository whose remote is a bare repository beside it, and no
 // case reaches GitHub. The decisions these cases see the daemon act on are
@@ -24,7 +26,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
@@ -37,7 +39,7 @@ import { type Release, releaseMergeWords } from "../src/shared/protocol-release"
 import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
-import { approveSetup, cleanups, client, daemon } from "./daemon-run";
+import { NONE_RUNNING, approveSetup, cleanups, client, daemon, heldGit } from "./daemon-run";
 import { hangingProgram } from "./hanging-hook";
 import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
@@ -228,10 +230,10 @@ describe("a release opened from a milestone's issues", () => {
     expect(routingSays(release, 8)).toContain(versionMoveSays("0.8.0"));
     expect(routingOf(7)).not.toContain(versionMoveSays("0.8.0"));
     // Each work item's chain reaches its frame stage, whose prompt names the version's move in the work item of issue 8 alone.
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 2 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     const line = `- The version: ${versionMoveSays("0.8.0")}`;
     const ofIssue = (number: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number)?.worktree === options.cwd);
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
@@ -264,10 +266,10 @@ describe("a release opened from a milestone's issues", () => {
       [8, NOW - DAY],
       [8, NOW],
     ]);
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 3 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     const promptOf = (number: number, createdAt: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number && item.createdAt === createdAt)?.worktree === options.cwd)?.prompt;
     expect(promptOf(8, NOW)).toContain(`- The version: ${versionMoveSays("0.8.0")}`);
     expect(promptOf(8, NOW)).toContain("This work item is one of release 0.8.0's");
@@ -301,10 +303,10 @@ describe("a release opened from a milestone's issues", () => {
     // The release keeps the description the milestone held before the opening's paragraph, and each framer is handed it quoted in the paragraph of the release's order.
     const release = lists.releases?.[0] as Release;
     expect(release.milestone?.description).toBe("Goals of the release.");
-    const framers = await until(() => {
+    const framers = await c.until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 2 ? prompts : undefined;
-    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    });
     for (const options of framers) expect(options.prompt).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
     expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
   });
@@ -653,6 +655,79 @@ describe("a release opened from a milestone's issues", () => {
   });
 });
 
+/** Has the changes of the daemon wait, as behind a long change, until `goes`. */
+function changesWait(d: Awaited<ReturnType<typeof releasing>>["d"]): { goes: () => void } {
+  let goes = (): void => undefined;
+  void d["changes"].queue({ repository: 1 }, () => new Promise<void>((resolve) => (goes = resolve)));
+  return { goes: () => goes() };
+}
+
+describe("a removal of the repository while a release of it opens (#2194, S5)", () => {
+  const REMOVED = "The repository was removed from Owlery, or is being removed, so ";
+  const STOPPED = `${REMOVED}the opening of release 0.8.0 stopped, and what it has made so far stays`;
+  const remove = (requestId: number, workItems: number[] = []) => ({ type: "removeRepository", requestId, id: 1, workItems, running: NONE_RUNNING });
+
+  it("opens no release where it came while the press was read, and pushes no branch", async () => {
+    const { repo, remote, gh, d, c } = await releasing();
+    gh.gate();
+    c.send(press(repo, 1));
+    await c.until(() => (gh.gated().length === 1 ? true : undefined));
+    c.send(remove(2));
+    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
+    gh.open();
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(`${REMOVED}release 0.8.0 was not opened`);
+    expect([d["parts"].releases.releases.releases(), remoteAt(remote, "release/next")]).toEqual([[], null]);
+  });
+
+  it("pushes no branch where it came while the opening fetched what the branch is cut from", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-held-fetch-"));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    // The daemon's fetch asks for no tags, which tells it from the world's own.
+    const held = heldGit(folder, '[ "$1 $2" = "fetch --no-tags" ]');
+    const { repo, remote, c } = await releasing();
+    c.send(press(repo, 1));
+    await c.until(() => (held.waiting() ? true : undefined));
+    c.send(remove(2));
+    await c.message("done", (m) => m.requestId === 2);
+    held.release();
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(STOPPED);
+    expect(remoteAt(remote, "release/next")).toBeNull();
+  });
+
+  it("runs no step after the push of the release's branch under way, says what stays, and leaves the repository off the lists", async () => {
+    const { base, repo, remote, gh, d, c } = await releasing();
+    // The remote takes the push once the case lets it, or once the case's folder is gone.
+    const [arrived, goes] = [join(base, "push-arrived"), join(base, "push-goes")];
+    standIn(join(remote, "hooks", "pre-receive"), `touch '${arrived}'; while [ ! -e '${goes}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    c.send(press(repo, 1));
+    await c.until(() => (existsSync(arrived) ? true : undefined));
+    c.send(remove(2));
+    expect((await c.message("done", (m) => m.requestId === 2)).said).toBe('Owlery does not go on opening release 0.8.0. What it has made for it so far stays on GitHub: look there for the branch release/next and the milestone "release: 0.8.0".');
+    writeFileSync(goes, "");
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(STOPPED);
+    expect(remoteAt(remote, "release/next")).not.toBeNull();
+    expect(gh.calls().filter((call) => !call.startsWith("api repos/{owner}/{repo}/milestones?state=all"))).toEqual([]);
+    expect(d["parts"].store.repositories()).toEqual([]);
+  });
+
+  it("hands no issue over where it was pressed while the hand-over waited for its turn, and the repository does not come back to the lists", async () => {
+    const { repo, gh, d, c } = await releasing();
+    const { goes } = changesWait(d);
+    const queued = vi.spyOn(d["parts"].creation, "handOverFrom");
+    c.send(press(repo, 1));
+    await c.until(() => (queued.mock.calls.length === 1 ? true : undefined));
+    c.send(remove(2));
+    // The daemon takes a client's messages in their order, so it has the press of the removal once it refuses what came after it.
+    c.send({ type: "answerReleaseMerge", requestId: 4, release: 9, releaseMerge: "person", words: "" });
+    await c.message("error", (m) => m.requestId === 4);
+    goes();
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(STOPPED);
+    await c.message("done", (m) => m.requestId === 2);
+    expect(d["parts"].store.repositories()).toEqual([]);
+    expect(gh.calls().filter((call) => call.includes("--json number,"))).toEqual([]);
+  });
+});
+
 describe("issues an open release takes on (#1238)", () => {
   /** A daemon that opened release 0.8.0 from issues 7 and 8, as `releasing` makes it, once each work item's chain started, with issues 9, 10 and 11 in the release's milestone on the stand-in for `gh`, each with a text to read, and how many calls of `gh` the opening made. */
   async function opened(more: Partial<DaemonOptions> = {}) {
@@ -868,6 +943,27 @@ describe("issues an open release takes on (#1238)", () => {
     // Its place among the presses would be read from the store and from git, and this subject holds no store.
     subject.openRelease({} as WebSocket, press("/none", 4) as unknown as Parameters<ReleasesSubject["openRelease"]>[1]);
     expect(await until(() => sent[1], "the answer of an opening after the close")).toEqual({ type: "error", requestId: 4, message: "The daemon is closing, so the release was not opened" });
+  });
+
+  it.each([
+    ["writes nothing", "its reads were under way", 0],
+    ["hands nothing over", "its hand-over waited for its turn", 1],
+  ])("%s for a take-on where the person pressed the removal of the repository while %s, and says so (#2194)", async (_does, _moment, described) => {
+    const { gh, d, c, from } = await opened();
+    const { goes } = changesWait(d);
+    const queued = vi.spyOn(d["parts"].creation, "handOverFrom");
+    if (described === 0) gh.gate("read");
+    c.send(takeOn(2, [9]));
+    await c.until(() => (gh.gated().length + queued.mock.calls.length === 1 ? true : undefined));
+    c.send({ type: "removeRepository", requestId: 3, id: 1, workItems: [1, 2], running: NONE_RUNNING });
+    c.send({ type: "answerReleaseMerge", requestId: 4, release: 9, releaseMerge: "person", words: "" });
+    await c.message("error", (m) => m.requestId === 4);
+    if (described === 0) gh.open();
+    else goes();
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toContain("The repository was removed from Owlery, or is being removed, so the issues were not handed over");
+    const calls = takeOnCalls(gh.calls(), from, [9]);
+    expect([calls.filter((call) => call.includes("-X PATCH")).length, calls.filter((call) => call.includes("--json number,"))]).toEqual([described, []]);
+    goes();
   });
 
   it("reads the release's milestone at once when a take-on ends, whether it handed over or was refused, in a daemon that follows the open releases' milestones (S5)", async () => {

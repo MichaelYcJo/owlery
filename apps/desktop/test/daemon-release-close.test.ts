@@ -863,10 +863,10 @@ describe("the daemon's close of a release on a branch an earlier release closed 
 });
 
 describe("which work items the closes wait for", () => {
-  it("are each that is not archived of each release that reads open or closing, and none of a closed release, nor any in a daemon that runs no close (#2013, S28)", async () => {
-    const releases = [releaseOf(1, "0.8.0", "owlery"), releaseOf(2, "0.9.0", "owlery", { state: "closing" }), releaseOf(3, "0.7.0", "owlery", { state: "closed" })];
-    const work = (id: number, version: string, archivedAt: number | null = null) => ({ repository: { id: 1 }, item: { id, baseBranch: `origin/release/v${version}`, createdAt: NOW, archivedAt, pullRequest: null } });
-    const uses = { store: { workItems: () => [work(1, "0.8.0"), work(2, "0.8.0", NOW), work(3, "0.9.0"), work(4, "0.7.0"), work(5, "0.6.0")] }, releases: { releases: () => releases } } as unknown as ReleaseCloseUses;
+  it("are each that is not archived of each release that reads open or closing, and none of a closed release, nor any in a daemon that runs no close (#2013, S28), and none of a repository the daemon no longer keeps (#2194)", async () => {
+    const releases = [releaseOf(1, "0.8.0", "owlery"), releaseOf(2, "0.9.0", "owlery", { state: "closing" }), releaseOf(3, "0.7.0", "owlery", { state: "closed" }), releaseOf(4, "0.5.0", "owlery", { repositoryId: 2 })];
+    const work = (id: number, version: string, archivedAt: number | null = null, repository = 1) => ({ repository: { id: repository }, item: { id, baseBranch: `origin/release/v${version}`, createdAt: NOW, archivedAt, pullRequest: null } });
+    const uses = { store: { repositories: () => [{ id: 1 }], workItems: () => [work(1, "0.8.0"), work(2, "0.8.0", NOW), work(3, "0.9.0"), work(4, "0.7.0"), work(5, "0.6.0"), work(6, "0.5.0", null, 2)] }, releases: { releases: () => releases } } as unknown as ReleaseCloseUses;
     const waited = (releaseClose: boolean): number[] => [...new ReleaseCloseSubject({ releaseClose }, uses).waitedFor()];
     expect([waited(true), waited(false)]).toEqual([[1, 3], []]);
   });

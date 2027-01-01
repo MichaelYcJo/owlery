@@ -6,17 +6,17 @@
 // itself. The cases of runs in processes of their own, one of them killed
 // while it waits, stand in `apps/desktop/test/suite-turn.test.ts`.
 import { createServer, type Server, type Socket } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PLACES, READ_AGAIN_MS } from "../scripts/suite-line.mjs";
-import { ask, LINE_AGAIN_MS, LINE_WAIT_MS } from "../scripts/suite-port.mjs";
+import { ask, LINE_AGAIN_MS, LINE_WAIT_MS, UNASKED_MS } from "../scripts/suite-port.mjs";
 import { takeSlots, TURN_PORT } from "../scripts/suite-turn.mjs";
-import { APP_DIR, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
+import { APP_DIR, cannotAsk, cleanups, connecting, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A time between two readings of the line longer than a case may take, so a run goes on only where it hears that another left. */
+/** A time between two questions to one run longer than a case may take, so a run goes on only where it hears that another left. */
 const NOT_AGAIN = { readAgainMs: 3_600_000 };
 
 type Options = Partial<Omit<Parameters<typeof takeSlots>[0], "port" | "holder" | "say">>;
@@ -301,7 +301,7 @@ describe("the line of the runs that wait", () => {
     expect(said.run).toEqual([]);
   });
 
-  it("gives each connection the run's line with its turn and the time it took its place, which stays, and holds no place once the run holds its slots (S6 and H1 of #2105)", async () => {
+  it("gives each connection the run's line with its turn, how many slots it asks and the time it took its place, which stays, and holds no place once the run holds its slots (S6 and H1 of #2105)", async () => {
     const port = await freePorts(1);
     const { take, said } = world(port, 1);
     const holder = await holdTurn(port, "holder");
@@ -309,7 +309,7 @@ describe("the line of the runs that wait", () => {
     const taking = take("run", { keep: true, pid: 7, readAgainMs: 20 });
     await waitsNow(said, "run");
     const line = await lineOn(port + 2);
-    expect(line).toEqual({ is: "suite-turn", pid: 7, folder: APP_DIR, words: ["run"], since: expect.any(Number), turn: port });
+    expect(line).toEqual({ is: "suite-turn", pid: 7, folder: APP_DIR, words: ["run"], since: expect.any(Number), turn: port, asked: 1 });
     const { since } = line as { since: number };
     expect([since >= from, since <= Date.now(), await lineOn(port + 2)]).toEqual([true, true, line]);
     await holder.close();
@@ -376,18 +376,300 @@ describe("the line of the runs that wait", () => {
     const silent = await occupy(port + 6);
     expect((await take("run", { lineWaitMs: 100 })).held).toBe(1);
     expect(said.run).toEqual([]);
-    // Two runs before it leave one after the other, each of which has it read the line again, and the silent place is asked once.
+    // Two runs before it leave one after the other, so it reads the line again, and the silent place is asked once.
     const before = silent.connections();
     const first = await occupy(port + 7, (socket) => socket.write(lineOf("first", 1, port, 1)));
     const second = await occupy(port + 8, (socket) => socket.write(lineOf("second", 2, port, 2)));
     const taking = take("behind", { lineWaitMs: 100 });
     await waitsNow(said, "behind");
-    const asked = second.connections();
     await first.close();
-    await until(() => (second.connections() > asked ? true : undefined));
     await second.close();
     await taking;
     expect([silent.connections() - before, said.behind?.[0]]).toEqual([1, expect.stringMatching(waitsForNext("behind", "first", 2))]);
+  });
+
+  /** Three runs of the case's own that wait before the case's run, `one` the first of them and `three` the nearest, each on its place after the slot of the turn's port `port`. Each answers a connection while `answers` gives true for its name and how many it had. */
+  const threeBefore = async (port: number, answers: (name: string, connections: number) => boolean = () => true): Promise<{ held: Awaited<ReturnType<typeof occupy>>[]; asked: () => number[] }> => {
+    const held: Awaited<ReturnType<typeof occupy>>[] = [];
+    for (const [at, name] of ["one", "two", "three"].entries()) {
+      let connections = 0;
+      held.push(await occupy(port + 2 + at, (socket) => (answers(name, ++connections) ? socket.write(lineOf(name, at + 1, port, at + 1)) : undefined)));
+    }
+    return { held, asked: () => held.map((run) => run.connections()) };
+  };
+
+  it("opens no connection as a run before it leaves that is not the nearest, one to the next nearest as the nearest leaves, and reads the line again once none is left (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    const [one, two, three] = held;
+    // A run that came later, which only a reading of the whole line asks.
+    const later = await occupy(port + 10, (socket) => socket.write(lineOf("later", Date.now() + 3_600_000, port)));
+    const taking = take("run", NOT_AGAIN);
+    await waitsNow(said, "run");
+    expect([asked(), later.connections()]).toEqual([[1, 1, 1], 1]);
+    // The case hears of the second run's end on a connection of its own, and then asks each of the others itself, so a question the run had put to one of them would be counted by then.
+    const heard = await ask(port + 3, Date.now() + LINE_WAIT_MS);
+    if (heard.kind !== "holder") throw new Error(`The case read ${heard.kind}.`);
+    await two?.close();
+    await heard.closed;
+    await lineOn(port + 2);
+    await lineOn(port + 4);
+    await lineOn(port + 10);
+    expect([asked(), later.connections()]).toEqual([[2, 2, 2], 2]);
+    // The nearest leaves, so the first is the nearest and is asked, with no wait for the next question's time.
+    await three?.close();
+    await until(() => ((one?.connections() ?? 0) > 2 ? true : undefined));
+    expect([asked(), later.connections(), order]).toEqual([[3, 2, 2], 2, []]);
+    await one?.close();
+    expect((await taking).held).toBe(1);
+    expect(later.connections()).toBe(3);
+  });
+
+  it("asks the nearest run before it again and again, and no other (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    const taking = take("run", { readAgainMs: 50 });
+    await waitsNow(said, "run");
+    await until(() => ((held[2]?.connections() ?? 0) > 4 ? true : undefined));
+    expect([asked().slice(0, 2), order]).toEqual([[1, 1], []]);
+    for (const run of held.reverse()) await run.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("passes suspended runs one after the other, each as it is the nearest, and stands behind them again once they go on (S16 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    let resumed = false;
+    // The first two answer their first connection alone until they go on. The third answers until it leaves.
+    const { held, asked } = await threeBefore(port, (name, connections) => name === "three" || resumed || connections === 1);
+    const passing = take("passes", { lineWaitMs: 500, ...NOT_AGAIN });
+    await waitsNow(said, "passes");
+    expect(asked()).toEqual([1, 1, 1]);
+    await held[2]?.close();
+    expect((await passing).held).toBe(1);
+    // The second was asked as it became the nearest, and the first as the second was passed.
+    expect([asked().slice(0, 2), order]).toEqual([[2, 2], ["passes"]]);
+    resumed = true;
+    const behind = take("behind", { readAgainMs: 50 });
+    await until(() => ((asked()[1] ?? 0) > 5 ? true : undefined));
+    expect([asked()[0], order]).toEqual([3, ["passes"]]);
+    await held[1]?.close();
+    await until(() => ((asked()[0] ?? 0) > 5 ? true : undefined));
+    expect(order).toEqual(["passes"]);
+    await held[0]?.close();
+    expect((await behind).held).toBe(1);
+  });
+
+  it("stands behind a run that gave no line and goes on while it waits behind another (S16 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const sockets: Socket[] = [];
+    let resumed = false;
+    const suspended = await occupy(port + 2, (socket) => {
+      sockets.push(socket);
+      if (resumed) socket.write(lineOf("suspended", 1, port));
+    });
+    const nearest = await occupy(port + 3, (socket) => socket.write(lineOf("nearest", 2, port)));
+    const taking = take("run", { lineWaitMs: 500, ...NOT_AGAIN });
+    await waitsNow(said, "run");
+    resumed = true;
+    sockets[0]?.write(lineOf("suspended", 1, port));
+    // The run closes that connection once it has read the line.
+    await until(() => (sockets[0]?.destroyed ? true : undefined));
+    await nearest.close();
+    await until(() => (suspended.connections() > 1 ? true : undefined));
+    // The reading of the line has asked it, so the run puts no question to it beside that one, and the case's three are the others.
+    for (let times = 0; times < 3; times++) await lineOn(port + 2);
+    expect([suspended.connections(), order]).toEqual([5, []]);
+    await suspended.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("goes on where every run before it leaves between the reading of the line and the watch of the nearest, and where all leave at once (S15 of #2223)", async () => {
+    for (const between of [true, false]) {
+      const port = await freePorts(1);
+      const { take, said, order } = world(port, 1);
+      const { held } = await threeBefore(port);
+      const closeAll = (): Promise<unknown> => Promise.all(held.map((run) => run.close()));
+      // The run asks who holds the turn once it has read the line, and watches the nearest after the answer.
+      const turn = await occupy(port, (socket) => {
+        const answer = (): unknown => socket.write(lineOf("holder", Date.now()));
+        if (between) void closeAll().then(answer);
+        else answer();
+      });
+      const taking = take("run", NOT_AGAIN);
+      await waitsNow(said, "run");
+      await closeAll();
+      await turn.close();
+      expect([(await taking).held, order]).toEqual([1, ["run"]]);
+    }
+  });
+
+  it("asks the runs that hold every place once while it has none (S15 of #2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const { held, asked } = await threeBefore(port);
+    // The run tries the first place again at each reading.
+    let tries = 0;
+    const listen = (server: Server, at: number): void => {
+      if (at === port + 2) tries++;
+      server.listen({ port: at, host: "127.0.0.1", exclusive: true });
+    };
+    const taking = take("run", { places: 3, readAgainMs: 50, listen });
+    await waitsNow(said, "run");
+    await until(() => (tries > 4 ? true : undefined));
+    expect([asked(), order]).toEqual([[1, 1, 1], []]);
+    for (const run of held) await run.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("waits for a held place it cannot ask while the machine has no port left, says so once, and stands behind the run there once it can ask (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const ahead = await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port)));
+    let used = true;
+    const { connect, tries } = connecting(() => (used ? "EADDRNOTAVAIL" : undefined));
+    const taking = take("run", { connect, readAgainMs: 50 });
+    await until(() => (tries(port + 2) > 4 ? true : undefined));
+    const cannot = cannotAsk("run", port + 2, "EADDRNOTAVAIL", 50, UNASKED_MS);
+    // The places nobody holds are not asked again.
+    expect([said.run, order, tries(port + 9)]).toEqual([[cannot], [], 1]);
+    used = false;
+    await until(() => (ahead.connections() > 2 ? true : undefined));
+    expect([said.run, order]).toEqual([[cannot, expect.stringMatching(waitsForNext("run", "ahead"))], []]);
+    await ahead.close();
+    expect((await taking).held).toBe(1);
+    expect(said.run?.slice(2)).toEqual([expect.stringMatching(starts("run"))]);
+  });
+
+  /** Has the clock of the case's process stand an hour later from now on. */
+  const hourLater = (): void => {
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+    cleanups.push(() => void vi.restoreAllMocks());
+  };
+
+  it("counts the time it cannot ask a place anew once the runs that stood before it have left (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const unaskable = await occupy(port + 2, (socket) => socket.write(lineOf("unaskable", 1, port, 1)));
+    const nearest = await occupy(port + 3, (socket) => socket.write(lineOf("nearest", 2, port, 2)));
+    const { connect, tries } = connecting((at) => (at === port + 2 ? "EADDRNOTAVAIL" : undefined));
+    const taking = take("run", { connect, readAgainMs: 50 });
+    // It said that it cannot ask the one, and then that it waits behind the other.
+    await until(() => ((said.run?.length ?? 0) > 1 ? true : undefined));
+    // The nearest run leaves an hour after the one question to the other place.
+    hourLater();
+    const asked = tries(port + 2);
+    await nearest.close();
+    await until(() => (tries(port + 2) > asked + 3 || order.length > 0 ? true : undefined));
+    expect([asked, order]).toEqual([1, []]);
+    await unaskable.close();
+    expect((await taking).held).toBe(1);
+  });
+
+  it("gives the holder of the turn, and of a slot, its whole time to answer after the run waited in the line again, where a question before that had no answer (#2223)", async () => {
+    for (const of of ["turn", "slot"]) {
+      const port = await freePorts(1);
+      const { take, said, order } = world(port, 1);
+      const at = of === "turn" ? port : port + 1;
+      let left = false;
+      let answered = 0;
+      const holder = await occupy(at, (socket) => {
+        setTimeout(() => {
+          answered++;
+          socket.write(lineOf("holder", 1));
+        }, 100);
+      });
+      // Where the slot is asked, a program that gives another line holds the turn, which the run goes past.
+      if (of === "slot") await occupy(port, (socket) => socket.write("hello\n"));
+      // A run that is suspended until the run was reset at the port once.
+      const sockets: Socket[] = [];
+      const earlier = await occupy(port + 2, (socket) => {
+        sockets.push(socket);
+        if (sockets.length > 1) socket.write(lineOf("earlier", 1, port));
+      });
+      const { connect } = connecting((asked) => {
+        if (asked !== at || left) return undefined;
+        if (sockets.length === 1) sockets[0]?.write(lineOf("earlier", 1, port));
+        return "ECONNRESET";
+      });
+      const taking = take("run", { connect, lineWaitMs: 1_500, ...NOT_AGAIN });
+      // It stands behind the earlier run, which leaves an hour later.
+      await waitsNow(said, "run");
+      hourLater();
+      left = true;
+      await earlier.close();
+      await until(() => (answered > 0 || order.length > 0 ? true : undefined));
+      // The case's own question comes after the run read that answer.
+      await lineOn(at);
+      expect([of, order]).toEqual([of, []]);
+      await holder.close();
+      expect([of, (await taking).held]).toEqual([of, 1]);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("waits for no place that nobody holds where it can ask none, nor for its own (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said } = world(port, 1);
+    const { connect } = connecting(() => "EADDRNOTAVAIL");
+    expect((await take("run", { connect, keep: true, ...NOT_AGAIN })).held).toBe(1);
+    expect(said.run).toEqual([]);
+    // Each place it tried is free again.
+    await free(...Array.from({ length: PLACES }, (_, at) => port + 2 + at));
+  });
+
+  it("goes past a held place that no question reaches for as long as it has for one, so an error that stays holds it up no longer (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said } = world(port, 1);
+    await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port)));
+    const { connect, tries } = connecting(() => "EPERM");
+    const from = Date.now();
+    // It asks for longer than the break after which its time would begin anew, which is half a second here.
+    expect((await take("run", { connect, readAgainMs: 50, lineWaitMs: 400, unaskedMs: 1_000 })).held).toBe(1);
+    expect([Date.now() - from >= 1_000, tries(port + 2) > 1, said.run]).toEqual([true, true, [cannotAsk("run", port + 2, "EPERM", 50, 1_000), expect.stringMatching(starts("run"))]]);
+  });
+
+  it("goes past a place whose connection is reset, as a run that is ending gives, with no wait (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said } = world(port, 1);
+    await occupy(port + 2, (socket) => socket.write(lineOf("ending", 1, port)));
+    const { connect } = connecting((at) => (at === port + 2 ? "ECONNRESET" : undefined));
+    expect((await take("run", { connect, ...NOT_AGAIN })).held).toBe(1);
+    expect(said.run).toEqual([]);
+  });
+
+  it("goes on waiting for the nearest run it can ask no more, whose connection stands, until that run leaves (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const ahead = await occupy(port + 2, (socket) => socket.write(lineOf("ahead", 1, port)));
+    let used = false;
+    const { connect, tries } = connecting(() => (used ? "EADDRNOTAVAIL" : undefined));
+    // The time a run waits for a port it cannot ask is out at the first such answer.
+    const taking = take("run", { connect, readAgainMs: 50, unaskedMs: 0 });
+    await waitsNow(said, "run");
+    used = true;
+    const asked = tries(port + 2);
+    await until(() => (tries(port + 2) > asked + 4 ? true : undefined));
+    expect(order).toEqual([]);
+    await ahead.close();
+    expect((await taking).held).toBe(1);
+    expect(said.run).toEqual([expect.stringMatching(waitsForNext("run", "ahead")), expect.stringMatching(starts("run"))]);
+  });
+
+  it("takes a place that frees while it can ask none of those that are held (#2223)", async () => {
+    const port = await freePorts(1);
+    const { take, said, order } = world(port, 1);
+    const one = await occupy(port + 2, (socket) => socket.write(lineOf("one", 1, port)));
+    const { connect, tries } = connecting(() => "EADDRNOTAVAIL");
+    const taking = take("run", { connect, places: 1, readAgainMs: 50 });
+    await until(() => (tries(port + 2) > 2 ? true : undefined));
+    expect([said.run, order]).toEqual([[cannotAsk("run", port + 2, "EADDRNOTAVAIL", 50, UNASKED_MS)], []]);
+    await one.close();
+    expect((await taking).held).toBe(1);
   });
 
   it("holds no place once it starts without its slots, so the runs behind it go on (S8 of #2105)", async () => {

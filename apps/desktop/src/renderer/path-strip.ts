@@ -14,9 +14,11 @@
 // the pointer stay. A strip keeps the path it last drew of a work item, and
 // what the person opened in it, for when they come back: the strip then
 // stands with the view or the preview, and nothing below it moves as an
-// answer comes. Where the lists name no head, as for an archived work item,
-// nothing tells that the branch moved or went, so a path that was kept is
-// asked for again as the person comes back.
+// answer brings the same path. An answer that brings the strip in or makes
+// it longer is drawn with its column held (./column-place). Where the lists
+// name no head, as for an archived work item, nothing tells that the branch
+// moved or went, so a path that was kept is asked for again as the person
+// comes back.
 //
 // What stands after the last step, who has the work now and what it waits for,
 // is read at each drawing from the lists and from the path the strip holds
@@ -25,6 +27,7 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { PathPhase, PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { columnOpened } from "./column-place";
 import { keepKeyboard } from "./keyboard";
 import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
@@ -38,8 +41,6 @@ export interface InView {
   press: StepPress | null;
   /** Opens the view of another work item, which this one waits for. */
   open: (workItemId: number) => void;
-  /** Makes the change of the strip that an answer brings, with the view held where the person reads it. */
-  holding: (change: () => void) => void;
 }
 
 export interface PathStrip {
@@ -129,8 +130,8 @@ document.addEventListener("click", (event) => {
   event.stopImmediatePropagation();
 }, true);
 
-/** Makes a strip, which the window holds from its load on. `counted` draws the approval line over the strip anew (`drawApproval`), and is called where an answer changed the phases of the plan, which that line counts. */
-export function pathStrip(counted: () => void): PathStrip {
+/** Makes a strip, which the window holds from its load on. `holding` makes the change of the strip that an answer brings, with its column held where the person reads it, and is told whether the answer is the one the opening of the work item waited for. `counted` draws the approval line over the strip anew (`drawApproval`), as a part of that change, and is called where the answer changed the phases of the plan, which that line counts. */
+export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change: () => void) => void, counted: () => void): PathStrip {
   const element = document.createElement("div");
   element.className = "path-strip";
   element.hidden = true;
@@ -139,6 +140,8 @@ export function pathStrip(counted: () => void): PathStrip {
   let choice = FEWEST;
   /** The read under way. It outlives a change of the work item, and the next one waits for its answer. */
   let asked: { requestId: number; workItemId: number; key: string; hold: HoldAtAsk } | null = null;
+  /** Whether an answer that the opening of the work item shown waits for is still to come. */
+  let opening = false;
   /** The last answer for the work item shown. */
   let held: Held | null = null;
   /** What the strip keeps of the work items it drew, by their ids, the one looked at last behind the others. */
@@ -303,6 +306,7 @@ export function pathStrip(counted: () => void): PathStrip {
   takers.push((requestId, read) => {
     if (asked?.requestId !== requestId) return false;
     const { workItemId, key, hold } = asked;
+    const first = opening;
     asked = null;
     // An answer for a head the branch has left is still the newest known of this work item, and the next one is asked for.
     const before = JSON.stringify(phases());
@@ -311,12 +315,12 @@ export function pathStrip(counted: () => void): PathStrip {
       keep();
     }
     ask();
-    const change = (): void => {
+    // With no read under way the opening waits for nothing more, also where the answer was another work item's and this one's path is the newest already.
+    if (asked === null) opening = false;
+    holding(element, first, () => {
       draw();
       if (JSON.stringify(phases()) !== before) counted();
-    };
-    if (view === null) change();
-    else view.holding(change);
+    });
     return true;
   });
 
@@ -332,8 +336,10 @@ export function pathStrip(counted: () => void): PathStrip {
         // No list gives an empty key, so the kept path stands and `ask` reads it again.
         if (held !== null && shown.branchHead === undefined) held = { ...held, key: "" };
         keep();
+        columnOpened();
       }
       ask();
+      if (another) opening = asked !== null;
       draw();
     },
     drop() {

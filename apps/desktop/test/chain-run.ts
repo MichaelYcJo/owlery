@@ -26,15 +26,16 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { createWorktree } from "../src/daemon/worktrees";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import type { WorkItem } from "../src/shared/protocol-work-item";
-import { NOW, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChangeKey } from "./chain-work-item";
+import { type RouteAnswer, routingText } from "../src/daemon/chain/routing";
+import { NOW, TODAY, VERSION, WORLD_BOUND, type Cleanups, write, commitAll, smallChangeKey } from "./chain-work-item";
 import { clean, roles } from "./chain-roles";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
-import { described, STATE_MS, until } from "./waits";
+import { listWaits } from "./chain-stages";
+import { described } from "./waits";
 
 /** The token the cases' daemons take. */
 export const TOKEN = "t".repeat(64);
@@ -51,28 +52,19 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
   });
   socket.send(JSON.stringify({ type: "hello", token: TOKEN, ...(isWindow ? {} : { window: false }) }));
   cleanups.push(() => socket.close());
-  // Each wait of the client is a wait of `waits.ts` for a state, whose message names the messages the client held but the sessions' `headless` ones.
-  const waited = <T>(find: () => T | undefined, what: string, ms = STATE_MS): Promise<T> => until(find, what, { ms, read: () => messages.filter((m) => m.type !== "headless") });
-  /** The work item as the newest `inbox` or `ready` lists it. */
-  const workItem = (id: number): WorkItem | undefined => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (message?.type === "inbox" || message?.type === "ready") return [...message.workItems, ...message.archived].find((item) => item.id === id);
-    }
-    return undefined;
-  };
-  // Each wait below takes the bound its caller names, `state-bound.mjs#STATE_MS` where it names none, in every layer (issue #977).
+  // Each wait of the client is one over the steps of a chain (`chain-stages.ts#listWaits`), whose message names the messages the client held but the sessions' `headless` ones.
+  const { workItem, waited } = listWaits(messages, () => messages.filter((m) => m.type !== "headless"));
   return {
     socket,
     messages,
     send: (message: object) => socket.send(JSON.stringify(message)),
     /** Waits until the find gives something, and names the find's source where it never does. */
-    until: <T>(find: () => T | undefined, ms = STATE_MS): Promise<T> => waited(find, described(find), ms),
+    until: <T>(find: () => T | undefined, ms?: number): Promise<T> => waited(find, described(find), ms),
     workItem,
-    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms = STATE_MS) =>
+    message: <K extends ServerMessage["type"]>(type: K, where: (m: Extract<ServerMessage, { type: K }>) => boolean = () => true, ms?: number) =>
       waited(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\` that ${described(where)} takes`, ms),
-    /** The work item's chain once it is in the state, as the newest lists carry it. */
-    chain: (id: number, state: Chain["state"], ms = STATE_MS) =>
+    /** The work item's chain once it is in the state, as the newest lists carry it. A case that names no bound can wait once for the end of a chain of several stages: each step has the bound, and the whole has the case's limit alone. */
+    chain: (id: number, state: Chain["state"], ms?: number) =>
       waited(
         () => {
           const chain = workItem(id)?.chain;
@@ -80,14 +72,15 @@ export async function client(at: string | { url: string; d: Daemon }, cleanups: 
         },
         `work item ${id}'s chain ${state}`,
         ms,
+        id,
       ),
     /** The first message that answers a request: the one the daemon sends with the request's id. */
-    asked: async (message: Extract<ClientMessage, { requestId: number }>, ms = STATE_MS): Promise<Extract<ServerMessage, { requestId: number }>> => {
+    asked: async (message: Extract<ClientMessage, { requestId: number }>, ms?: number): Promise<Extract<ServerMessage, { requestId: number }>> => {
       socket.send(JSON.stringify(message));
       return waited(() => messages.find((m): m is Extract<ServerMessage, { requestId: number }> => "requestId" in m && m.requestId === message.requestId), `the answer to the request ${message.requestId}, a \`${message.type}\``, ms);
     },
     /** Starts the work item's chain at the daemon, as a person's word does (`Daemon#startChain`): `done` once it has started and this client holds the lists the start sent, which carry the chain as running, or the sentence the daemon refused the start with. The case holds the daemon and starts the chain with no press, as the daemon's own pass over the chains does: the press of the control that starts the chain, `startInspection`, and the press of "Retry pull request", `startPullRequestStage`, start only a chain the work item offers (`shared/new-inspection.ts`, `shared/pull-request-retry.ts`). The call returns in the case's own process before the socket delivers those lists, and a list sent before the start may still arrive after it, so the client waits for the start's own. */
-    startChain: async (id: number, ms = STATE_MS): Promise<string> => {
+    startChain: async (id: number, ms?: number): Promise<string> => {
       if (d === undefined) throw new Error("this client was given no daemon to start a chain at");
       const from = messages.length;
       try {
@@ -469,8 +462,8 @@ export function bareRemote(base: string, repo: string, name = "origin"): string 
  * where none is given.
  */
 export async function standing(cleanups: Cleanups, titles: string[], options: Partial<DaemonOptions> & BuildOptions & { world?: { copy(cleanups: Cleanups): Promise<StandingWorld> }; gateCommand?: string; readyMs?: number; request?: number } = {}) {
-  const { root, gate, apart, linked, branchless, bound, world: from, gateCommand, readyMs, request, ...daemonOptions } = options;
-  const building: BuildOptions = { root, gate, apart, linked, branchless, bound };
+  const { root, gate, apart, linked, branchless, bound, route, world: from, gateCommand, readyMs, request, ...daemonOptions } = options;
+  const building: BuildOptions = { root, gate, apart, linked, branchless, bound, route };
   let built: StandingWorld;
   if (from === undefined) {
     if (gateCommand !== undefined) throw new Error("A case that builds its own world gives its broad gate's command as `gate`, which its config.json then names, and `gateCommand` only on a copy of a world.");
@@ -525,7 +518,7 @@ export const GATE_GIVEN_VARIABLE = "OWLERY_CASE_GATE";
 /** The broad gate's command of a world whose cases give their own on a copy: it runs the text `GATE_GIVEN_VARIABLE` holds in the gate's environment, in the gate's own shell, and `true` where the variable holds none. */
 export const GATE_GIVEN = `eval "\${${GATE_GIVEN_VARIABLE}:-true}"`;
 
-/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. `keys` are further keys its `config.json` sets, after the others. */
+/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. `keys` are further keys its `config.json` sets, after the others. `route` is the person's answer on the route of each work item, which its worktree then holds in a routing the way the daemon commits one at a chain's start, so the chain started on it makes no such commit and ends where that route ends; where none is given, the chain's start writes the routing, whose route is the whole chain up to the pull request. */
 export interface BuildOptions {
   root?: boolean;
   gate?: string | null;
@@ -534,6 +527,14 @@ export interface BuildOptions {
   branchless?: boolean;
   bound?: number | null;
   keys?: Record<string, unknown>;
+  route?: RouteAnswer;
+}
+
+/** Commits the routing of the route given in a worktree, in the directory, the subject and the trailer `stages-before-build.ts#declaredDirectory` commits one with at a chain's start. */
+function declareRoute(worktree: string, branch: string, route: RouteAnswer): void {
+  const name = `${String(Math.floor(NOW / 1000))}-${branch.slice(branch.lastIndexOf("/") + 1)}`;
+  write(worktree, `agentory/threads/${name}/routing.md`, routingText(name, branch, TODAY, null, route));
+  commitAll(worktree, `chore: declare the work item's routing\n\nAICD-Routing: ${name}`);
 }
 
 /** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
@@ -548,7 +549,8 @@ export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
  * folder of its own inside it. It removes what it made where it throws.
  */
 export async function standingWorld(titles: string[], options: BuildOptions = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND, keys = {} } = options;
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND, keys = {}, route } = options;
+  if (branchless && route !== undefined) throw new Error("A routing names its work item's branch, and a world with `branchless` has none.");
   let base: string | undefined;
   try {
     const repository = (at?: string): { base: string; repo: string; root: string } => {
@@ -573,6 +575,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
       const place = branchless ? await createWorktree({ folder: own.repo, title, root: own.root }) : await branchedWorktree({ folder: own.repo, title, root: own.root });
       write(place.worktree, "feature.txt", "A greeting\n");
       commitAll(place.worktree, "feat: greet");
+      if (route !== undefined && place.branch !== null) declareRoute(place.worktree, place.branch, route);
       const link = join(own.base, `linked-${String(index + 1)}`);
       if (linked) symlinkSync(place.worktree, link);
       // The tag keeps a read from making the branch of a work item with no branch yet at its commit.
@@ -596,7 +599,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
 export type Stage = "built" | "settled" | "gated" | "cleared";
 
 /** The subject of the last commit of each worktree of a world at the stage. */
-const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "chore: record review round 1", gated: "chore: record the broad gate's run", cleared: "chore: record the inspector's verdict" };
+const STAGE_SUBJECTS: Record<Exclude<Stage, "built">, string> = { settled: "chore: record review round 1", gated: "chore: record the broad gate's run", cleared: "chore: record the inspector's verdict" };
 
 /**
  * The world `standingWorld` builds, with one work item for each title, at a
@@ -608,12 +611,15 @@ const STAGE_SUBJECTS: Record<Stage, string> = { built: "feat: greet", settled: "
  * build runs once and stops at the stage: at the gate, which waits for the
  * machine's turn the build holds while it stops the gate; at the inspection,
  * whose inspector answers with no section; or at the pull request stage,
- * which finds no `gh` on its `PATH`, before anything is pushed. The run
- * folder then holds what `standingWorld` wrote and nothing else, so a case's
- * daemon starts with no chain and no ledger, and reads the chain's place
- * from the records. It throws where a worktree's last commit is not the
- * stage's or a worktree holds a change. `building` is what `standingWorld`
- * is given, a broad gate that passes on the build's run among it.
+ * which finds no `gh` on its `PATH`, before anything is pushed. Under a
+ * `route` of `building` that ends at the branch, the chain of a `cleared`
+ * world rests at the inspector's verdict, and where that route is the review
+ * alone, the chain of a `settled` one rests at round 1's record, with no gate
+ * to stop. The run folder then holds what `standingWorld` wrote and nothing
+ * else, so a case's daemon starts with no chain and no ledger, and reads the
+ * chain's place from the records. It throws where a worktree's last commit is
+ * not the stage's or a worktree holds a change. `building` is what
+ * `standingWorld` is given, a broad gate that passes on the build's run among it.
  */
 export async function stageWorld(stage: Stage, titles = ["Cleared work"], building: BuildOptions = {}): Promise<StandingWorld> {
   const built = await standingWorld(titles, building);
@@ -621,6 +627,9 @@ export async function stageWorld(stage: Stage, titles = ["Cleared work"], buildi
     if (stage === "built") return built;
     const kept = new Map(readdirSync(built.runDir).map((name) => [name, readFileSync(join(built.runDir, name))]));
     const cleanups: Cleanups = [];
+    const reviewAlone = building.route?.route === "review";
+    /** Whether the chain ends by itself at the stage or before it, where its route ends. */
+    const rests = reviewAlone || (stage === "cleared" && building.route?.destination === "stop");
     try {
       const d = new Daemon({
         token: TOKEN,
@@ -638,15 +647,15 @@ export async function stageWorld(stage: Stage, titles = ["Cleared work"], buildi
       cleanups.push(() => d.close());
       const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, cleanups);
       await c.message("ready");
-      const turn = stage === "settled" ? await d.turnGiver().ask({ folder: built.base, name: "the build of a world", place: "build", alone: false }).turn : undefined;
+      const turn = stage === "settled" && !rests ? await d.turnGiver().ask({ folder: built.base, name: "the build of a world", place: "build", alone: false }).turn : undefined;
       for (const [index, { id }] of built.workItems.entries()) {
         const started = await c.startChain(id);
         if (started !== "done") throw new Error(`The chain of the world's work item ${String(id)} did not start: ${started}`);
-        if (stage === "settled") {
+        if (turn !== undefined) {
           await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.gate?.waits === true ? true : undefined));
           await c.asked({ type: "stopGate", requestId: index + 1, workItemId: id });
         }
-        await c.chain(id, "stopped");
+        await c.chain(id, rests ? "rested" : "stopped");
       }
       turn?.end();
     } finally {

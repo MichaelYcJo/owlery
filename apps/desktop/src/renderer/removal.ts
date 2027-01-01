@@ -6,15 +6,17 @@
 // chain the archive ends, its delete with the dialog that names what would
 // be lost, and the dialog that asks before the daemon ends, for a restart or
 // for a complete quit, at a choice of the application menu, whose press
-// hands each unsaved edit to the daemon before the end. What each says is
+// hands each unsaved edit to the daemon before the end, and which offers the
+// daemon's end by force once the daemon did not hear it. What each says is
 // ./view/removal's.
 import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
-import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
+import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, silentBehindDialog, type Removal } from "./view/removal";
+import { type Asking, repositoryOf, waiting, opened, ask, workItemName } from "./dialog";
+import { WAITING_ACTS, dialogWait } from "./dialog-wait";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
@@ -26,9 +28,9 @@ const deleteForce = byId<HTMLInputElement>("delete-force");
 const removeDelete = byId<HTMLInputElement>("remove-delete");
 const removeForce = byId<HTMLInputElement>("remove-force");
 const removeTrash = byId<HTMLInputElement>("remove-trash");
-const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit") };
-const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
-const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
+const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit"), waits: dialogWait(byId("remove-waits"), WAITING_ACTS.remove) };
+const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit"), waits: dialogWait(byId("sessions-waits"), WAITING_ACTS.archive) };
+const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit"), waits: dialogWait(byId("delete-waits"), WAITING_ACTS.delete) };
 // The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
 const DAEMON: Asking = { dialog: daemonDialog, error: byId("daemon-error"), button: byId<HTMLButtonElement>("daemon-submit") };
 // The repository the removal's dialog is open on.
@@ -56,6 +58,10 @@ let deleteLossRequest: number | undefined;
 let deletion: ReturnType<typeof archivalOf> | undefined;
 // What the dialog that asks before the daemon ends is open for: a restart, or a complete quit.
 let ending: DaemonEnd | undefined;
+// The process of a daemon that did not hear the end the dialog asked for, which the dialog then offers to end by force.
+let silent: number | undefined;
+// How often the dialog was opened, so an answer to a press of an earlier opening changes nothing in a later one.
+let openings = 0;
 
 /**
  * Draws what the removal's dialog names, from the daemon's lists as they are
@@ -173,15 +179,16 @@ export function openRemove(repositoryId: number): void {
 function remove(): void {
   const told = removal;
   const id = removing;
-  const folder = repositoryOf(id)?.folder;
-  if (told === undefined || id === undefined || folder === undefined) return;
+  const repository = repositoryOf(id);
+  if (told === undefined || id === undefined || repository === undefined) return;
+  const { folder, name } = repository;
   const workItems = told.workItems.map((workItem) => workItem.id);
   const chosen = removeDelete.checked && workItems.length > 0 ? { delete: deletionOf(workItems, removeLosses, removeForce.checked) } : {};
   const trash = removeTrash.checked && !removeTrash.disabled;
   ask(REMOVE, (requestId) => {
     trashing = trash ? { requestId, folder } : undefined;
     return { type: "removeRepository", requestId, id, workItems, running: told.running, ...chosen };
-  });
+  }, name);
 }
 
 /** Takes the daemon's `done` of a request: where it answers the removal whose folder goes to the Trash, the folder goes there now. */
@@ -270,7 +277,7 @@ function deleteNamed(): void {
   const loss = deleteLoss;
   if (told === undefined || id === undefined || loss === null) return;
   const force = deleteChoice(loss, deleteForce.checked).forceShown && deleteForce.checked;
-  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
+  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }), workItemName(id));
 }
 
 /** A row of the ignored folders the archive dialog leaves out: the folder's path, its size, and its box "Keep", whose change keeps the folder or leaves it out again. */
@@ -442,15 +449,17 @@ function archiveNamed(): void {
   const id = archiving;
   const plan = archivePlan;
   if (told === undefined || id === undefined || plan === null) return;
-  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }));
+  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }), workItemName(id));
 }
 
-/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
+/** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, or for a daemon that did not hear either, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
 export function showDaemonEnding(): void {
   if (ending === undefined) return;
-  const words = daemonEnding(ending);
+  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent);
   byId("daemon-head").textContent = words.head;
   byId("daemon-says").textContent = words.says;
+  byId("daemon-loses").textContent = words.loses;
+  byId("daemon-loses").hidden = words.loses === "";
   DAEMON.button.textContent = words.button;
   drawSessions("daemon-sessions", runningSessions(held.workItems, held.archived, held.sessions, held.headless, held.paneKinds));
 }
@@ -464,31 +473,53 @@ export function showDaemonEnding(): void {
 function openDaemonEnding(chosen: DaemonEnd): void {
   if (!opened(DAEMON)) return;
   ending = chosen;
+  silent = undefined;
+  openings += 1;
+  byId("daemon-waits").textContent = "";
   showDaemonEnding();
   byId("daemon-cancel").focus();
 }
 
 /**
  * Asks the main process to end the daemon, at the press of the dialog's
- * button, which stays off until the answer, once the daemon answered the
+ * button, which stays off until the answer while the dialog says that Owlery
+ * waits, once the daemon answered the
  * hand-over of each unsaved edit the page holds, or the wait for it passed
  * (./file-edit, `handedOverBeforeEnd`). A refusal is shown in the
  * dialog. After a restart the window reloads at once: the load finds no
  * daemon and starts the one of the running build. After a complete quit the
  * app quits, and the window with it.
+ *
+ * Where the daemon did not hear the end, the dialog says so and offers the end
+ * by force, with the keyboard back on the button that ends nothing, and the
+ * next press asks for that. It hands no edit over again: the daemon was sent
+ * each at the first press. Where the person closed the dialog meanwhile, or
+ * opened it again since, the status line says what came of the press, and
+ * nothing is offered.
  */
 function endDaemon(): void {
-  const then = ending;
+  const [then, by, opening] = [ending, silent, openings];
   if (then === undefined) return;
   DAEMON.error.textContent = "";
   DAEMON.button.disabled = true;
-  void handedOverBeforeEnd().then(async () => {
-    const refusal = await window.owlery.endDaemon(then);
-    if (refusal === null) {
+  byId("daemon-waits").textContent = daemonWaits(by !== undefined);
+  void (by === undefined ? handedOverBeforeEnd() : Promise.resolve()).then(async () => {
+    const answer = await window.owlery.endDaemon(then, by);
+    if (answer === null) {
       if (then === "restart") window.location.reload();
       return;
     }
-    DAEMON.error.textContent = refusal;
+    if (opening !== openings || !daemonDialog.open) {
+      tell(typeof answer === "string" ? answer : silentBehindDialog(then, answer.held));
+      return;
+    }
+    byId("daemon-waits").textContent = "";
+    if (typeof answer === "string") DAEMON.error.textContent = answer;
+    else {
+      silent = answer.held;
+      showDaemonEnding();
+      byId("daemon-cancel").focus();
+    }
     DAEMON.button.disabled = false;
   });
 }

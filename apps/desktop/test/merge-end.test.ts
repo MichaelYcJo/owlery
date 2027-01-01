@@ -77,6 +77,21 @@ describe("what became of a merge Owlery asked for (#1641)", () => {
     expect(calls.letGo(url, "unread")).toBe(false);
   });
 
+  it("may have merged a pull request, or merge it yet, where no read answered since the call or GitHub took the call, and not once GitHub refused it or let it go, nor where none was asked (#2194's H1)", () => {
+    const calls = new MergeCalls();
+    const url = view().url;
+    const said = [calls.mayMerge(url)];
+    calls.keep(url, { asks: "at", took: false, unread: "Owlery does not know." });
+    said.push(calls.mayMerge(url));
+    calls.answered(url);
+    said.push(calls.mayMerge(url));
+    calls.keep(url, { asks: "at", took: true, unread: null });
+    said.push(calls.mayMerge(url));
+    calls.letGo(url, "let-go");
+    said.push(calls.mayMerge(url));
+    expect(said).toEqual([false, true, false, true, false]);
+  });
+
   it("tells the holds that follow a merge Owlery asked for, one GitHub took and one whose end no read gave, over a later failure and the hour, from every other (#2016, H7)", async () => {
     const unread = await mergeBecame(() => Promise.reject(new Error("HTTP 502")), call(), WATCH_ASKS_AGAIN);
     if (unread.is !== "unread") throw new Error("The read after the call failed.");
