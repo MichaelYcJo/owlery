@@ -6,10 +6,10 @@
 // a person's typed run does, under its variable. The cases of the case's own
 // functions stand in `korean-pane.test.ts`, and those of the programs it
 // starts outside the app in `korean-receiver.test.ts`.
-import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { appKinds } from "./app-kind";
 import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { STATE_MS } from "./waits";
 import {
@@ -96,10 +96,7 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
 
   it("stays in the background: no Dock icon, and no focus of the system's", () => {
     // `UIElement` is the system's type for an app with no Dock icon, which a start does not bring to the front.
-    // `lsappinfo` prints it as `"ApplicationType"="UIElement"` where `-only` holds, and from macOS 27.3,
-    // which prints the whole block in its place, as the block's field `type="UIElement"`.
-    const info = execFileSync("lsappinfo", ["info", "-only", "ApplicationType", String(app.pid)], { encoding: "utf8" });
-    expect([...info.matchAll(/(?:"ApplicationType"|\btype)="([A-Za-z]+)"/g)].map((match) => match[1])).toEqual(["UIElement"]);
+    expect(appKinds(app.pid)).toEqual(["UIElement"]);
     expect(app.focusedAtStart).toBe(false);
   });
 

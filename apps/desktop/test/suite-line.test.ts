@@ -301,7 +301,7 @@ describe("the line of the runs that wait", () => {
     expect(said.run).toEqual([]);
   });
 
-  it("gives each connection the run's line with its turn and the time it took its place, which stays, and holds no place once the run holds its slots (S6 and H1 of #2105)", async () => {
+  it("gives each connection the run's line with its turn, how many slots it asks and the time it took its place, which stays, and holds no place once the run holds its slots (S6 and H1 of #2105)", async () => {
     const port = await freePorts(1);
     const { take, said } = world(port, 1);
     const holder = await holdTurn(port, "holder");
@@ -309,7 +309,7 @@ describe("the line of the runs that wait", () => {
     const taking = take("run", { keep: true, pid: 7, readAgainMs: 20 });
     await waitsNow(said, "run");
     const line = await lineOn(port + 2);
-    expect(line).toEqual({ is: "suite-turn", pid: 7, folder: APP_DIR, words: ["run"], since: expect.any(Number), turn: port });
+    expect(line).toEqual({ is: "suite-turn", pid: 7, folder: APP_DIR, words: ["run"], since: expect.any(Number), turn: port, asked: 1 });
     const { since } = line as { since: number };
     expect([since >= from, since <= Date.now(), await lineOn(port + 2)]).toEqual([true, true, line]);
     await holder.close();
