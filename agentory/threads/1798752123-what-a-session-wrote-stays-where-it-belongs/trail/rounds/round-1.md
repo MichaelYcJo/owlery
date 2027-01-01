@@ -86,6 +86,11 @@ What the replaced lines handle, all kept: a look that fails is named in the log 
 +  });
 ```
 
+```aicd
+verdict: fixed f657d4ce0
+answer: The looks are kept by the repository's folder, and a making waits for its own repository's alone. The case "begins for one repository while git does not answer the start's look in another" is red where a making waits for every look. The case "is not taken for an earlier daemon's" passed without any wait for the look in a run of this pass, since its held listing ended after 1.5 s. Commit f7398cc3f has the case let the listing go itself, and it is now red without the wait. Cases that drive another program: `apps/desktop/test/judgment-worktree.test.ts` "begins for one repository": the begin stands on the look git does not answer, shown reached by the wait for the hung program; the last read stands on `subject.close`; `apps/desktop/test/judgment-worktree.test.ts` "is not taken for an earlier daemon's": the begin stands on the held listing, shown reached by the wait for the folder `listed`; the reads stand on the look's end, shown reached by `looked`, and on `subject.close`
+```
+
 ### 2. No case holds that a worktree is removed where the daemon's close ends its reads during the removal
 
 ```aicd
@@ -115,6 +120,11 @@ import { closeEnded, endReads, namesUnderWay } from "../src/daemon/under-way";
   });
 ```
 
+```aicd
+verdict: fixed f657d4ce0
+answer: The case "is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off" is added as given. It is red without `hooks: "none"` in `removeSessionWorktree` and passes with it, which closes row 5 of `gaps.md`. Cases that drive another program: `apps/desktop/test/judgment-worktree.test.ts` "is removed also where the daemon's close ends its reads": the end of the reads stands on the reading under way, shown reached by `namesUnderWay` in the same turn; the read stands on the removal the case awaits
+```
+
 ### 3. The release note and the policy say the session has the committed files alone, and git there still gives the repository's stashes and other commits
 
 ```aicd
@@ -138,6 +148,11 @@ Git's store is the repository's own, so a command there can still read its other
 
 docs/architecture.ko.md, line 694, after "아직 커밋하지 않은 변경도 없습니다.":
 다만 git의 저장 공간은 저장소의 것이므로, 거기서 돌리는 명령도 스태시를 포함한 다른 커밋은 읽을 수 있습니다.
+```
+
+```aicd
+verdict: fixed f657d4ce0
+answer: The release note's title says what does not stand in the folder, and one more item says that git there still reads the history, the other branches and the stashes. Both editions of the policy say the same after the sentence on what the worktree holds. `git grep -n -i "no uncommitted change\|커밋하지 않은 변경도" -- docs` prints those two lines alone, each now followed by that sentence. The cure is #2247.
 ```
 
 ## Confirmations
