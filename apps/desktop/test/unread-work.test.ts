@@ -160,7 +160,8 @@ describe("what no review read of a worktree", () => {
       write(on.worktree, "later.txt", "later\n");
       git(on.worktree, "add", "later.txt");
       expect((await on.unread()).paths).toContain("later.txt");
-      // And once more, by a commit the clone does not hold. It is fetched, and no ref is written.
+      // And once more, by a commit the clone does not hold. It is fetched, and no ref is written, also where the person has a fetch bring every tag.
+      git(on.repo, "config", "remote.origin.tagOpt", "--tags");
       if (pushed) git(remote, "update-ref", "refs/heads/main", git(remote, "-c", "user.name=Owl", "-c", "user.email=owl@owlery.invalid", "commit-tree", "-p", "main", "-m", "elsewhere", "main^{tree}").trim());
       if (pushed) git(remote, "tag", "elsewhere", "main");
       const refs = git(on.repo, "for-each-ref");
@@ -214,7 +215,8 @@ describe("what no review read of a worktree", () => {
     const on = repository();
     bareRemote(on.base, on.repo);
     const hangs = join(on.base, "upload-pack");
-    standIn(hangs, 'while [ -e "$0" ]; do sleep 0.1; done');
+    // It ends by itself later than the limit, and a fetch that waited for it would fail by another sentence.
+    standIn(hangs, 'for _ in $(seq 80); do [ -e "$0" ] && sleep 0.1; done; exit 1');
     git(on.repo, "config", "remote.origin.uploadpack", hangs);
     await expect(fetchCommit({ cwd: on.repo, env: ASKS.env, limitMs: 1000 }, "origin", "c".repeat(40))).rejects.toThrow("git fetch from origin did not end within 1 seconds and was stopped");
   });
