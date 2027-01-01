@@ -228,6 +228,11 @@ location: `apps/desktop/src/shared/path-live.ts`, `docs/design.md`, `docs/design
 
 No finding was handed to this round to answer: round 9 left none open.
 
+```aicd
+confirms: round-18#1
+```
+This line stands here because the record was round 10 of this branch until the base brought its rounds 10 to 18, and round 21 read the close: its *Confirmations* say what holds.
+
 **Now, beside the line.** What matched: 52,272 combinations of a pull request, a chain, a pane, questions, a request, an inspection and a wait for the machine were given to `lineState`, `lineText`, `approvalPlaces` and `pathLive` at once. In none does the line say that it waits for the person while the path asks nothing of them. The line gives one thing, and the path several: a check that failed while a stage works, a question while an agent in a pane works. Both are true then. Where the two part otherwise:
 
 - A command in a pane outside a stage waits for the machine. The line says "Waiting for the machine (2 ahead)" and the path has no node to say it on. It leaves something out and says nothing false.
