@@ -30,7 +30,8 @@ import type { PathPhase, PathStep } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { columnOpened } from "./column-place";
 import { keepKeyboard } from "./keyboard";
-import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, iconOf, item, part, request, send } from "./shared";
+import { nodeClass, nodeFace } from "./path-node";
+import { asksAgain, held as lists, type HoldAtAsk, holdAtAsk, item, part, request, send } from "./shared";
 import { NOT_ANSWERED_SAYS } from "./view/connection";
 import { asksPath, besideOf, keepLast, PATH_NAME, type PathChoice, pathKey, type PathRead, pathShown, type StripNode, type StripShown } from "./view/path";
 
@@ -186,27 +187,16 @@ export function pathStrip(holding: (strip: HTMLElement, opening: boolean, change
   /** One node: its mark, its keyword and its note, or the answer of a question on the joint after it. A step opens its record, a group its steps, and a node of what happens now the place it leads to, in a view alone. */
   function nodeElement(node: StripNode): HTMLElement {
     const presses = view !== null && (node.group !== null || node.to !== null || (node.steps.length > 0 && view.press !== null));
-    const face = document.createElement(presses ? "button" : "span");
-    const says = part("path-says", "");
-    says.append(part("keyword", node.keyword), ...(node.note === null ? [] : [" ", part("note", node.note)]), ...(node.answer === null ? [] : [" ", part("answer", node.answer)]));
-    // A lapsed inspection draws the mark of a wait for the person, as the line of a work item does.
-    face.append(iconOf(node.mark === "lapsed" ? "waiting" : node.mark, null), says);
-    face.setAttribute("aria-label", node.whole);
-    face.title = node.whole;
+    const face = nodeFace(node, presses);
     const address = addressOf(node);
     nodes.set(address, node);
     if (face instanceof HTMLButtonElement) {
-      face.type = "button";
-      face.className = "press";
       face.dataset.keyboard = address;
       if (node.group !== null) face.setAttribute("aria-expanded", String(node.group.open));
       face.addEventListener("click", () => pressed(node));
-    } else {
-      face.className = "face";
-      face.setAttribute("role", "img");
     }
     const open = view !== null && node.group?.open === true;
-    const list = item(`path-node ${node.mark}${node.mark === "question" && node.answer === null ? " unanswered" : ""}${open ? " open" : ""}`, face);
+    const list = item(`${nodeClass(node)}${open ? " open" : ""}`, face);
     if (open && node.group !== null) list.append(nodeList(node.group.inside, node.keyword, node.group.ordered));
     return list;
   }

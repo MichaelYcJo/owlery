@@ -51,7 +51,7 @@ import type { OpenPullRequest, PullRequestOpened } from "./protocol-open-pull-re
 import type { ComposeReleaseNote, DraftReleasePublished, PublishDraftRelease, ReleaseNoteComposed } from "./protocol-publish-draft";
 import type { ProposeRelease, ReleaseProposal, WithdrawProposal } from "./protocol-release-proposal";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
-import type { AnswerReleaseMerge, AnswerReleaseNumber, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
+import type { AnswerReleaseMerge, AnswerReleaseNumber, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, MilestoneRead, Milestones, OpenRelease, PlanRelease, ReadMilestone, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
 import type { EndSettleRow, SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
@@ -210,6 +210,7 @@ export type ClientMessage =
   // The dialog "Open a release" of a repository (#919, `protocol-release.ts`): the reads of its open milestones and of a milestone's open issues, the plan of an opening, the press that opens a release, the press that continues an opening that stopped, the answer again on who merges a release that asks it (#1107), and the press that hands over issues of an open release's milestone (#1238) (`daemon/daemon-releases.ts`), and the person's word on a release's number (#1699, `daemon/daemon-release-number.ts`). A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
   | ListMilestones
   | ListMilestoneIssues
+  | ReadMilestone
   | PlanRelease
   | OpenRelease
   | ContinueRelease
@@ -242,6 +243,8 @@ export type ClientMessage =
   | { type: "readBackRecords"; requestId: number; workItemId: number }
   // Asks for the path of one work item, archived or not: each step its committed records give, in the order the work took (`protocol-path.ts#WorkPath`), read at the commit a `readBackRecords` reads at and kept nowhere. The daemon answers with a `path`, and with an `error` where it refuses a `readBackRecords`. A daemon of an earlier build answers with an `error` whose `unknown` is true, and a client then draws no path.
   | { type: "readPath"; requestId: number; workItemId: number }
+  // Asks for the same path for a lane of the board (#1004), and is answered alike. The daemon reads two of these at a time over every window, in the order they came, and keeps none (`daemon/daemon-board.ts`).
+  | { type: "readBoardPath"; requestId: number; workItemId: number }
   // Asks for the text of one record a stage left, by its path from the work item's directory, as `protocol-back-records.ts#BackRecords.left` names it, read at the commit a `readBackRecords` reads at. The daemon answers with a `recordFile`, and with an `error` whose sentence says why for an id it lists no work item under, a path outside the directory or with a `..` part, a work item whose worktree stands and holds no directory of its own, one whose worktree's folder is gone as `readBackRecords` refuses it, a head it cannot read and a path the head holds no file at. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | { type: "readRecordFile"; requestId: number; workItemId: number; path: string }
   // Asks for the files one source of a work item's Changes tab changed (`protocol-diff.ts#DiffSource`), read from git in the work item's worktree when asked, with the two sides they were read between, and each untracked file of the source `unstaged` read from disk. The daemon writes no file of the worktree, and the one git that writes it runs for a read is the snapshot of the worktree a running turn of the source `turn` is read to (`src/daemon/worktree-snapshot.ts`), which writes objects no ref holds. Where no turn of the work item was seen since the daemon started, the source `turn` answers no file, between the worktree and itself. It answers with a `diffFiles`, and with an `error` whose sentence says why for an id it lists no work item under, a source that is none of the kinds, a worktree that is gone, a branch with no base commit recorded or whose head it cannot read, a commit's name that is no hash, a hash git reads no commit at or a name git reads as a branch's or a tag's, a turn whose snapshot failed or that git has since removed, and a source that changed more files than `DIFF_FILES_LISTED` of `src/daemon/diff-reads.ts`. A daemon of an earlier build answers with an `error` whose `unknown` is true.
@@ -307,6 +310,7 @@ export type ServerMessage =
   // The answers of the dialog "Open a release" (`protocol-release.ts`): a `releaseOpened` comes after the lists that carry the release `open`.
   | Milestones
   | MilestoneIssues
+  | MilestoneRead
   | ReleasePlan
   | ReleaseOpened
   // The answers of the dialog that publishes a draft release (`protocol-publish-draft.ts`): a `draftReleasePublished` comes before the read of the repository's drafts that takes the row away.
@@ -351,7 +355,7 @@ export type ServerMessage =
   | { type: "conversations"; requestId: number; conversations: ListedConversation[]; unread: number }
   // Answers a `readBackRecords`. A daemon of an earlier build answers a `readBackRecords` with nothing.
   | { type: "backRecords"; requestId: number; workItemId: number; records: BackRecords }
-  // Answers a `readPath`: the work item's path, or null where the head holds no directory of the work item, as for a work item with no branch yet. The daemon keeps none of it.
+  // Answers a `readPath` and a `readBoardPath`: the work item's path, or null where the head holds no directory of the work item, as for a work item with no branch yet. The daemon keeps none of it.
   | { type: "path"; requestId: number; path: WorkPath | null }
   // Answers a `readRecordFile`: the record's text from its start, as many characters of it as the gate's output keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`), and whether the record is longer, so the text ends before the record does. The daemon keeps none of it.
   | { type: "recordFile"; requestId: number; workItemId: number; path: string; text: string; cut: boolean }

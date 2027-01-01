@@ -715,8 +715,8 @@ export class ReadsSubject {
     void answer();
   }
 
-  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. A refusal names the head first where that is what cannot be read. */
-  readPath(socket: WebSocket, message: Extract<ClientMessage, { type: "readPath" }>): void {
+  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. A refusal names the head first where that is what cannot be read. It settles once it answered, which a board's next read waits for (`daemon-board.ts`). */
+  readPath(socket: WebSocket, message: Pick<Extract<ClientMessage, { type: "readPath" }>, "requestId" | "workItemId">): Promise<void> {
     const answer = async (): Promise<void> => {
       try {
         const held = this.store.workItem(message.workItemId);
@@ -736,7 +736,7 @@ export class ReadsSubject {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }
     };
-    void answer();
+    return answer();
   }
 
   /** Sends a client the text of one file of a work item's directory, read at its head in the place of its records (`atRecords`), at its `readRecordFile`. */
