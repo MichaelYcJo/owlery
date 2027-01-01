@@ -7,7 +7,7 @@ unverified: 1
 item: the whole suite, the built app's files (`run test:app`) among it, the repository-wide lint and the typecheck of the whole project
 answerer: the broad run: the orchestrator's broad gate, which runs every file at its first run, beside the ones `trail/phases/phase-2.md` says it ran
 state: closed
-closure: ran `agentic gate` at `63c8ea477d867e65a6a1d42bdcb411d56fb9bd50`: exit 0, as `trail/gate.md` says
+closure: ran `agentic gate` at `63c8ea477d867e65a6a1d42bdcb411d56fb9bd50`: exit 0, as `trail/gate.md` says: every test file ran at `a32f902d2`, where one case of `plan-parts.test.ts` failed, and that file passed here once the case was corrected. The record names the 18 files the whole run skipped, each with the command that runs it
 ```
 
 ## Not done
