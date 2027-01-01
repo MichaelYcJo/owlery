@@ -300,7 +300,7 @@ describe("the board of a milestone, in the built app", () => {
   /** Whether the lane holds more steps than it shows and shows the last, read from where its steps stand. */
   const atEnd = `((lane, steps) => steps.left < lane.left - 1 && steps.right <= lane.right + 1)(${LONG_STEPS}.getBoundingClientRect(), ${LONG_STEPS}.firstElementChild.getBoundingClientRect())`;
   /** Whether the thin lines at the lane's start and at its end say that more steps stand there. */
-  const edges = (): Promise<boolean[]> => value(`["more-before", "more-after"].map((each) => ${LONG_STEPS}.classList.contains(each))`);
+  const edges = (of = LONG_LANE): Promise<boolean[]> => value(`["more-before", "more-after"].map((each) => document.querySelector('${of} .lane-steps').classList.contains(each))`);
   const narrow = async (run: () => Promise<void>, height = 800): Promise<void> => {
     await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1230, height, deviceScaleFactor: 0, mobile: false });
     try {
@@ -351,6 +351,7 @@ describe("the board of a milestone, in the built app", () => {
       expect(await value(atEnd)).toBe(true);
       await nextReview();
       expect([await value(atEnd), await edges()], "nobody in the lane").toEqual([true, [true, false]]);
+      expect(await edges(SHORT_LANE), "a lane that shows every step").toEqual([false, false]);
 
       expect(await value(`getComputedStyle(${step(LONG_LANE, "Inspection lapsed")}.querySelector(".line")).d !== "none"`), "the mark of a lapsed inspection").toBe(true);
       const tests = step(LONG_LANE, "Tests passed");
@@ -379,6 +380,7 @@ describe("the board of a milestone, in the built app", () => {
       await value(`${LONG_STEPS}.scrollBy(-9999, 0)`);
       await value(FRAMES_PAST);
       expect(await edges(), "at the lane's first step").toEqual([false, true]);
+      expect(await value(`${LONG_STEPS}.querySelector(".path-node .state-icon").getBoundingClientRect().left - ${LONG_STEPS}.getBoundingClientRect().left`), "the room before the first step").toBeLessThan(12);
 
       await value(`${LONG_STEPS}.scrollBy(9999, 0)`);
       await value(FRAMES_PAST);

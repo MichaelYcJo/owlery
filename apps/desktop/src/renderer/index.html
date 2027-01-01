@@ -910,8 +910,11 @@
       .lane-steps.more-before { border-left-color: var(--ink-faint); }
       .lane-steps.more-after { border-right-color: var(--ink-faint); }
       .lane-inside { direction: ltr; display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: max-content; margin-right: auto; }
-      .lane .path-nodes { flex: none; flex-wrap: nowrap; }
+      /* A lane is one row, so its first step has no line before it and hangs nothing over the lane's start, which would count as more steps there. */
+      .lane .path-nodes { flex: none; flex-wrap: nowrap; margin-left: 0; clip-path: none; }
       .lane .path-node { flex: none; max-width: none; }
+      .lane .path-node:first-child { padding-left: 0; }
+      .lane .path-node:first-child::before { content: none; }
       .lane .path-says { display: block; max-width: 280px; text-overflow: ellipsis; white-space: nowrap; }
       .lane .path-unread { flex: none; white-space: nowrap; }
       /* A sentence in place of the steps keeps the lane's height: it wraps to two lines at most, and stands whole in its tooltip. Beside what happens now it stands in one line and scrolls with it. */
