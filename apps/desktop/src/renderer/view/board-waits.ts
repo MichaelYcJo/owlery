@@ -6,7 +6,8 @@
 // (`WorkPath.order`), which holds nothing and is read for this picture alone.
 //
 // A wait stands until the work it is for has merged, and it is of an open work
-// item: one that merged or was archived waits for nothing. Whether a build
+// item: one that merged or was archived waits for nothing. An issue closed on
+// GitHub is work done, whatever its work item here came to. Whether a build
 // still waits is the daemon's to say once its chain rests on the wait
 // (`Chain.waitsFor`), which also knows of work done outside Owlery. Before
 // that the plan says it, until the build begins.
@@ -41,6 +42,13 @@ export interface LaneWait {
   of: "build" | "merge";
 }
 
+/** A wait a plan names for work that no one lane of the board stands for: the lane that waits, the issue of that work, and whether its build or its merge waits. */
+export interface WaitWithNoLane {
+  then: string;
+  issue: number;
+  of: LaneWait["of"];
+}
+
 /** The stages that come before a build. Any other says that the build began. */
 const BEFORE_BUILD: ReadonlySet<ChainStageKind> = new Set(["route", "frame", "judgment", "ruling"]);
 
@@ -58,42 +66,58 @@ function began(workItem: WorkItem, { phases }: WorkPath): boolean {
 
 const open = (workItem: WorkItem): boolean => workItem.archivedAt === null && !mergedWorkItem(workItem);
 
-/** The waits between the lanes of a milestone, each pair of lanes once. Where a build waits for the work that its plan also has merge first, the build's wait says both. */
-export function laneWaits(works: readonly WorkOnBoard[], issues: readonly IssueOnBoard[]): LaneWait[] {
+/** The waits between the lanes of a milestone, each pair of lanes once, and those a lane's own plan names for work no one lane stands for. `closed` holds the numbers of the milestone's issues that are closed on GitHub. Where a build waits for the work that its plan also has merge first, the build's wait says both. */
+export function laneWaits(works: readonly WorkOnBoard[], issues: readonly IssueOnBoard[], closed: ReadonlySet<number>): { waits: LaneWait[]; noLane: WaitWithNoLane[] } {
   const live = works.map(({ workItem }) => workItem).filter(({ archivedAt }) => archivedAt === null);
   const keyOf = (workItem: WorkItem | undefined): string | null => works.find((each) => each.workItem === workItem)?.key ?? null;
-  /** The lane of the work a wait names by its issue, or null where that work merged, and where no lane or no one lane stands for it. `by` is who names it: the daemon, which holds the build, a plan's block for its build, or a plan's order of two merges. */
-  const laneOf = (waited: Pick<WaitedIssue, "issue" | "workItems">, own: WorkItem, by: "daemon" | "build" | "merge"): string | null => {
+  /** The lane of the work a wait names by its issue, null where nothing waits for it, since it merged or its issue is closed, and undefined where no lane or no one lane stands for it. `by` is who names it: the daemon, which holds the build, a plan's block for its build, or a plan's order of two merges. */
+  const laneOf = (waited: Pick<WaitedIssue, "issue" | "workItems">, own: WorkItem, by: "daemon" | "build" | "merge"): string | null | undefined => {
     const same = works.filter(({ workItem }) => workItem.issue?.number === waited.issue && sameBase(workItem.baseBranch, own.baseBranch)).map(({ workItem }) => workItem);
-    if (same.some(mergedWorkItem)) return null;
+    // The daemon can hold a build for a closed issue, as where the base lacks the commit that closed it.
+    if (same.some(mergedWorkItem) || (by !== "daemon" && closed.has(waited.issue))) return null;
     const work = keyOf(workOfIssue(waited, own, live));
     if (work !== null) return work;
     // The daemon reads on the pull request of an archived work item that a build waits for, and of no other.
     const [put, another] = same;
     if (by !== "merge" && another === undefined && put !== undefined && put.archivedAt !== null) return keyOf(put);
-    // A closed issue is work done, unless the daemon says that it still holds the build.
-    return issues.find(({ number, closed }) => number === waited.issue && (by === "daemon" || !closed))?.key ?? null;
+    return issues.find(({ number }) => number === waited.issue)?.key;
   };
-  const builds = ({ key, workItem, path }: WorkOnBoard): LaneWait[] => {
+  /** What the build of a work item waits for, and whether the daemon is who says so. */
+  const builtAfter = ({ workItem, path }: WorkOnBoard): { waited: readonly Pick<WaitedIssue, "issue" | "workItems">[]; held: boolean } => {
     const named = namedByDaemon(workItem);
-    const waited = named ?? (path === null || began(workItem, path) ? [] : (path.buildAfter ?? []).map((issue) => ({ issue })));
-    return waited.flatMap((each) => laneOf(each, workItem, named === null ? "build" : "daemon") ?? []).map((first) => ({ first, then: key, of: "build" }));
+    return { waited: named ?? (path === null || began(workItem, path) ? [] : (path.buildAfter ?? []).map((issue) => ({ issue }))), held: named !== null };
   };
-  const merges = ({ key, workItem, path }: WorkOnBoard): LaneWait[] =>
-    (path?.order ?? []).flatMap(({ issue, first }: PathOrder) => {
-      const other = laneOf({ issue }, workItem, "merge");
-      if (other === null) return [];
-      if (first === "it") return [{ first: other, then: key, of: "merge" as const }];
-      // An issue nobody started has no merge that could wait.
-      return works.some((each) => each.key === other) ? [{ first: key, then: other, of: "merge" as const }] : [];
+  const noLane: WaitWithNoLane[] = [];
+  const builds = (on: WorkOnBoard): LaneWait[] => {
+    const { waited, held } = builtAfter(on);
+    return waited.flatMap((each): LaneWait[] => {
+      const first = laneOf(each, on.workItem, held ? "daemon" : "build");
+      // What the daemon names stands in the lane already, in the node of what happens now.
+      if (first === undefined && !held) noLane.push({ then: on.key, issue: each.issue, of: "build" });
+      return first == null ? [] : [{ first, then: on.key, of: "build" }];
     });
+  };
+  const merges = (on: WorkOnBoard): LaneWait[] => {
+    const { key, workItem, path } = on;
+    if (workItem.issue != null && closed.has(workItem.issue.number)) return [];
+    return (path?.order ?? []).flatMap(({ issue, first }: PathOrder): LaneWait[] => {
+      const other = laneOf({ issue }, workItem, "merge");
+      // Of work with no open work item on the board, nothing here says whether it merged.
+      const stillToMerge = works.some((each) => each.workItem.issue?.number === issue && open(each.workItem));
+      if (other === undefined && first === "it" && stillToMerge && !builtAfter(on).waited.some((each) => each.issue === issue)) noLane.push({ then: key, issue, of: "merge" });
+      if (other == null) return [];
+      if (first === "it") return [{ first: other, then: key, of: "merge" }];
+      // An issue nobody started has no merge that could wait.
+      return works.some((each) => each.key === other) ? [{ first: key, then: other, of: "merge" }] : [];
+    });
+  };
   const waiting = works.filter(({ workItem }) => open(workItem));
   const made = new Map<string, LaneWait>();
   for (const wait of [...waiting.flatMap(builds), ...waiting.flatMap(merges)]) {
     const pair = JSON.stringify([wait.first, wait.then]);
     if (!made.has(pair)) made.set(pair, wait);
   }
-  return [...made.values()];
+  return { waits: [...made.values()], noLane };
 }
 
 /** The lanes that wait for the one given, directly or through others, each once and never the lane itself. */
@@ -138,5 +162,5 @@ export function ordersNotRead({ workItem, path }: WorkOnBoard): { says: string; 
   const count = path?.orderInWords ?? 0;
   if (count === 0 || !open(workItem)) return null;
   const [it, orders] = count === 1 ? ["it", "order"] : ["them", "orders"];
-  return { says: `${String(count)} merge ${orders} not read`, whole: `The plan states ${String(count)} merge ${orders} in words, or in two rows that disagree, so no arrow stands for ${it}. Read ${it} in the plan, under “Overlap with the release”.` };
+  return { says: `${String(count)} merge ${orders} not read`, whole: `The plan states ${String(count)} merge ${orders} in a form Owlery does not read, or in two rows that disagree, so no arrow stands for ${it}. Read ${it} in the plan, under “Overlap with the release”.` };
 }

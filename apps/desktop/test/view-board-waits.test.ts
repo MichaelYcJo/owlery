@@ -27,16 +27,19 @@ const chain = (state: Chain["state"], more: Partial<Chain> = {}): { chain: Chain
 const stage = (kind: string, state = "finished") => ({ kind, round: 1, state, failure: null, startedAt: 0, endedAt: null, headlessId: null }) as unknown as Chain["stages"][number];
 const rests = (...waitsFor: unknown[]): { chain: Chain } => chain("rested", { waits: "prerequisites", ...(waitsFor.length === 0 ? {} : { waitsFor: waitsFor as NonNullable<Chain["waitsFor"]> }) });
 
-/** The lanes of the work items given, each with its plan, beside the issues that have none, with the open ones first. */
+/** The lanes of the work items given, each with its plan, beside the issues that have none. `closed` names the issues that are closed on GitHub, those of a work item among them. */
 const lanes = (items: readonly [WorkItem, Partial<WorkPath>?][], open: number[] = [], closed: number[] = [], lists: Partial<BoardLists> = {}): Lane[] => {
   const workItems = items.map(([workItem]) => workItem);
-  const known = (workItem: WorkItem): LaneKnown => ({ state: null, read: { path: plan(items.find(([each]) => each.id === workItem.id)?.[1]) }, beside: { workItems, turn: null, now: 0 } });
-  const all = { workItems: workItems.filter(({ archivedAt }) => archivedAt === null), archived: workItems.filter(({ archivedAt }) => archivedAt !== null), releases: [], ...lists };
-  return boardLanes(PICKED, { open: [...open, ...workItems.map(({ id }) => id)].map(issue), closed: closed.map(issue), cut: false, readAt: 1 }, all, known, () => null);
+  const live = workItems.filter(({ archivedAt }) => archivedAt === null);
+  const known = (workItem: WorkItem): LaneKnown => ({ state: null, read: { path: plan(items.find(([each]) => each.id === workItem.id)?.[1]) }, beside: { workItems: live, turn: null, now: 0 } });
+  const all = { workItems: live, archived: workItems.filter(({ archivedAt }) => archivedAt !== null), releases: [], ...lists };
+  return boardLanes(PICKED, { open: [...open, ...workItems.map(({ id }) => id).filter((id) => !closed.includes(id))].map(issue), closed: closed.map(issue), cut: false, readAt: 1 }, all, known, () => null);
 };
 /** Each arrow of the lanes, as `from > to` and what waits. */
 const arrows = (shown: readonly Lane[]): string[] => shown.flatMap((lane) => (lane.kind === "release" ? [] : lane.arrows.map(({ to, of }) => `${lane.key} > ${to} ${of}`)));
 const tied = (shown: readonly Lane[], key: string) => shown.find((lane) => lane.key === key) as Exclude<Lane, { kind: "release" }>;
+/** The words of a lane's last nodes, which say what it waits for. */
+const wordsIn = (shown: readonly Lane[], key: string): string[] => (tied(shown, key) as Extract<Lane, { kind: "work" }>).nodes.filter(({ steps }) => steps.length === 0).map(({ keyword, note }) => `${keyword} ${String(note)}`);
 const waitsIn = (lane: Lane): (string | null)[] => (lane.kind === "issue" ? [] : lane.nodes.filter(({ keyword }) => keyword === "Waits for").map(({ note }) => note));
 
 describe("a wait between two lanes (S29)", () => {
@@ -107,10 +110,58 @@ describe("a wait between two lanes (S29)", () => {
     expect(arrows(lanes([[work(1, { archivedAt: 5 })], [work(5, { issue: issue(1), archivedAt: 6 })], [work(2), { buildAfter: [1] }]]))).toEqual([]);
   });
 
+  it("is none for work whose issue is closed on GitHub, whatever its work item here came to, unless the daemon says that it still holds the build", () => {
+    const first = { buildAfter: [1], order: [{ issue: 1, first: "it" as const }] };
+    for (const more of [{}, pull("open"), pull("closed"), { archivedAt: 5 }, { archivedAt: 5, ...pull("open") }]) {
+      const shown = lanes([[work(1, more)], [work(2), first]], [], [1]);
+      expect([arrows(shown), wordsIn(shown, "work 2"), tied(shown, "work 1").waited]).toEqual([[], [], null]);
+    }
+    const held = lanes([[work(1, { archivedAt: 5, ...pull("open") })], [work(2, rests({ issue: 1 })), first]], [], [1]);
+    expect([arrows(held), wordsIn(held, "work 2")]).toEqual([["work 1 > work 2 build"], ["Waits for #1"]]);
+  });
+
+  it("is none for an order of two merges where either issue is closed on GitHub, whichever plan states it, and is still that of a build whose own issue is closed", () => {
+    for (const closed of [[1], [2]]) for (const plans of [[{ order: [{ issue: 2, first: "this" as const }] }, {}], [{}, { order: [{ issue: 1, first: "it" as const }] }]]) expect(arrows(lanes([[work(1), plans[0]], [work(2), plans[1]]], [], closed)), JSON.stringify([closed, plans])).toEqual([]);
+    expect(arrows(lanes([[work(1)], [work(2), { buildAfter: [1] }]], [], [2]))).toEqual(["work 1 > work 2 build"]);
+  });
+
+  it("leads from the one the daemon says goes on, where several work items were made from the issue", () => {
+    const held = lanes([[work(1)], [work(5, { issue: issue(1) })], [work(2, rests({ issue: 1, workItems: [5] })), { buildAfter: [1] }]]);
+    expect([arrows(held), wordsIn(held, "work 2")]).toEqual([["work 5 > work 2 build"], ["Waits for “Work 5”"]]);
+  });
+
+  it("is in the words of the lane whose plan names it, by the issue's number, where no one lane stands for the work", () => {
+    const two = [work(1), work(5, { issue: issue(1) })];
+    const elsewhere = (more: Partial<WorkItem> = {}): WorkItem => work(1, { baseBranch: "release/x", ...more });
+    const words = (of: Partial<WorkPath>, more: Partial<WorkItem>, ...others: WorkItem[]): string[] => wordsIn(lanes([...others.map((each): [WorkItem] => [each]), [work(2, more), of]]), "work 2");
+    const build = { buildAfter: [1] };
+    for (const others of [two, two.map((each) => ({ ...each, archivedAt: 5 })), [elsewhere()], [elsewhere(pull("merged"))], []]) expect(words(build, {}, ...others)).toEqual(["Builds after #1"]);
+    expect(words(build, {}, work(1, pull("merged")))).toEqual([]);
+    // An order of two merges is said where the board holds open work that is still to merge.
+    const merge = { order: [{ issue: 1, first: "it" as const }] };
+    for (const others of [two, [elsewhere()]]) expect(words(merge, {}, ...others)).toEqual(["Waits for the merge of #1"]);
+    for (const others of [[work(1, { archivedAt: 5 })], [elsewhere(pull("merged"))], [], [work(3)]]) expect(words(merge, {}, ...others)).toEqual([]);
+    expect(words({ order: [{ issue: 1, first: "this" }] }, {}, ...two)).toEqual([]);
+    // One that the plan names for both is said as a build's, until the build began, and one the daemon names is said as the daemon's alone.
+    expect(words({ ...build, ...merge }, {}, ...two)).toEqual(["Builds after #1"]);
+    expect(words({ ...build, ...merge }, chain("running", { stages: [stage("build", "working")] }), ...two)).toEqual(["Building phase 1", "Waits for the merge of #1"]);
+    expect(words({ ...build, ...merge }, rests({ issue: 1 }), ...two)).toEqual(["Waits for #1"]);
+    // An archived work item waits for nothing.
+    expect(words({ ...build, ...merge }, { archivedAt: 5 }, ...two)).toEqual([]);
+  });
+
+  it("says in a sentence what the plan has and why no lane is named, and a press opens the view of the lane's own work item", () => {
+    const nodes = (tied(lanes([[work(1, { baseBranch: "release/x" })], [work(3, { baseBranch: "release/x" })], [work(2), { buildAfter: [70, 71], order: [{ issue: 1, first: "it" }, { issue: 3, first: "it" }] }]]), "work 2") as Extract<Lane, { kind: "work" }>).nodes.slice(-2);
+    expect(nodes).toMatchObject([
+      { mark: "no-agent", keyword: "Builds after", note: "#70 and 1 more", whole: "The plan has this work built after #70 and #71. On the branch this work merges into, the board has no lane for that work, or more than one.", opens: { view: 2, step: null } },
+      { mark: "no-agent", keyword: "Waits for", note: "the merge of #1 and 1 more", whole: "The plan has #1 and #3 merge before this work. On the branch this work merges into, the board has no lane for that work, or more than one. Owlery holds nothing back for that order.", opens: { view: 2, step: null } },
+    ]);
+  });
+
   it("says how many orders of an open plan no arrow stands for", () => {
     const says = (count: number, more: Partial<WorkItem> = {}) => (tied(lanes([[work(1, more), { orderInWords: count }]]), "work 1") as Extract<Lane, { kind: "work" }>).ordersNotRead;
     expect([says(0), says(1)?.says, says(2, pull("merged"))]).toEqual([null, "1 merge order not read", null]);
-    expect(says(2)).toEqual({ says: "2 merge orders not read", whole: "The plan states 2 merge orders in words, or in two rows that disagree, so no arrow stands for them. Read them in the plan, under “Overlap with the release”." });
+    expect(says(2)).toEqual({ says: "2 merge orders not read", whole: "The plan states 2 merge orders in a form Owlery does not read, or in two rows that disagree, so no arrow stands for them. Read them in the plan, under “Overlap with the release”." });
   });
 });
 
