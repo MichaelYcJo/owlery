@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { BACK_CLOSE } from "../src/daemon/github";
+import { PATH_CLOSE, PATH_OPEN } from "../src/daemon/path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, linkPath, unlinkedShots } from "../src/daemon/shot-links";
 import { clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, stageWorld, standing } from "./chain-run";
@@ -98,7 +99,9 @@ describe("the screenshots' links in the pull request stage's bodies", () => {
     const later = head(a.worktree);
     expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "pr list", "pr edit", "pr view"]);
     const edited = gh.bodies()[before + 2] ?? "";
-    expect(edited).toBe(`${edited.slice(0, edited.indexOf(`${BACK_CLOSE}\n`))}${BACK_CLOSE}\n\n${sectionAt(later, [board, view])}\n\nA person's line below.\n`);
+    const path = edited.slice(edited.indexOf(PATH_OPEN), edited.indexOf(PATH_CLOSE) + PATH_CLOSE.length);
+    expect(path).toContain("<summary>The path of this work: 2 reviews, no problem found, inspection cleared</summary>");
+    expect(edited).toBe(`${edited.slice(0, edited.indexOf(`${BACK_CLOSE}\n`))}${BACK_CLOSE}\n\n${sectionAt(later, [board, view])}\n\n${path}\n\nA person's line below.\n`);
     expect(await unlinkedShots(a.worktree, later, DIRECTORY, edited)).toEqual([]);
   });
 });

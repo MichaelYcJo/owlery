@@ -43,6 +43,7 @@ export function wireWord(root: Wiring): void {
     whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
     works: (workItemId) => parts.workItems.works(workItemId),
     paneStageOf: (item) => parts.workItems.paneStageOf(item),
+    runsBeside: (item, pane) => parts.workItems.runsBeside(item, pane),
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
     goneByHand: (held) => parts.record.goneByHand(held),
     mergeBase: (repo, asked, naming) => parts.repositories.mergeBase(repo, asked, naming),

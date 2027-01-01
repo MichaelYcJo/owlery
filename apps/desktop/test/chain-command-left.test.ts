@@ -143,7 +143,7 @@ describe("the steps a role's answer leaves in a pane (#2022)", () => {
     const answer = on.answer("inspection.md", `${ACT}\n${runSection(givenInspection(read(inspection.prompt)))}\n${FOUND}`);
     expect(await on.said(["inspect", answer, "--inspected-by", "agent-inspector", "--model", "owl-large"])).toMatchObject({ recorded: "inspection", verdict: "cleared", commit: inspection.commit, left: [PUBLISH, FILES] });
     expect([stepsAt(on), changedAt(on), status(on.repo)]).toEqual([stepsBy("inspector"), [DECISIONS, `${DIRECTORY}/inspection.md`], []]);
-    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: inspection.commit });
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: inspection.commit, destination: "pull-request" });
     const checked = check({ base: on.folder, repo: on.repo }, "ready", false, false);
     expect(checked.exit, checked.output).toBe(0);
   });

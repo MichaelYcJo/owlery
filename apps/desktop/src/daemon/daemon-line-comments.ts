@@ -343,10 +343,12 @@ export class LineCommentsSubject {
    * batch's number and the commit.
    */
   private async commitBatch(held: Held, comments: readonly (BatchComment | HandedComment | HandedCheck)[]): Promise<{ batch: number; commit: string }> {
-    const { worktree, branch } = held.item;
-    const directory = workItemDirectory(worktree, branch);
-    if (directory === null || branch === null) throw new Error(NO_RECORDS);
+    const { worktree } = held.item;
     return this.uses.inWorktree(worktree, async () => {
+      // The branch is read in the turn, since a rename the send waited for gave it another name.
+      const { branch } = held.item;
+      const directory = workItemDirectory(worktree, branch);
+      if (directory === null || branch === null) throw new Error(NO_RECORDS);
       // What runs is read again in the worktree's turn, as `daemon-word.ts#WordSubject.commitOwed` reads it, so a chain stored running while the send read git refuses the send.
       const runs = runsSays(this.runsReads(held));
       if (runs !== null) throw new Error(runs);

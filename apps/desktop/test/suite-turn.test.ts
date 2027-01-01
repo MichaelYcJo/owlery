@@ -25,7 +25,7 @@ import { copyLauncher } from "./launcher-tree";
 import { READS_OWN, stillRuns } from "./left-programs";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
-import { APP_DIR, CORES, cleanups, free, freePorts, lineOn, occupy, starts, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
+import { APP_DIR, CORES, cleanups, free, freePorts, lineOn, occupy, starts, takesSpare, until, waits, waitsForNext, waitsForSlots } from "./suite-ports";
 
 const LAUNCHER = realpathSync(ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename));
 
@@ -118,6 +118,9 @@ async function runs(): Promise<{ out: string; dist: string; port: number; marked
   const out = folder();
   return { out, dist: electronStandIn(), port: await freePorts(CORES), marked: (name) => existsSync(join(out, name)) };
 }
+
+/** The process ids of the runs that hold each slot after the turn's port `port`, with undefined for a free one. */
+const holdersOf = (port: number): Promise<(number | undefined)[]> => Promise.all(Array.from({ length: CORES }, (_, at) => lineOn(port + 1 + at).then((line) => (line as { pid: number }).pid, () => undefined)));
 
 describe("the launcher's slots", () => {
   it("holds one slot for a file of `process`, `daemon` or `pty`, lets the turn's port go, and says nothing (R9)", async () => {
@@ -315,7 +318,7 @@ describe("the launcher's slots", () => {
     expect([taken.held, said]).toEqual([1, []]);
   });
 
-  it.skipIf(!ROOM)("starts a run of one file beside a run of the layer's every file, and a second such run says which runs hold the slots it waits for, waits, and starts once enough are free (R10)", async () => {
+  it.skipIf(!ROOM)("starts a run of one file beside a run of the layer's every file, and a second such run says which run holds the slots it waits for, waits, and starts once enough are free (R10)", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;
     const whole = launch(UNIT, { port, dist, out, mark: "a", env: { STATUS: "3" } });
@@ -323,8 +326,9 @@ describe("the launcher's slots", () => {
     const one = launch([pty], { port, dist, out, mark: "b" });
     await until(() => (marked("b.started") ? true : undefined));
     const second = launch(UNIT, { port, dist, out, mark: "c", env: { STATUS: "4" } });
-    await until(() => (second.said().length > 1 ? true : undefined));
-    const waiting = [expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE)), expect.stringMatching(waitsForSlots("--project pty", WHOLE, pty, 1))];
+    await until(() => (second.said().length > 0 ? true : undefined));
+    // It can start without the end of the run of one file, so it does not wait for that one.
+    const waiting = [expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE))];
     expect([one.said(), second.said(), marked("c.started")]).toEqual([[], waiting, false]);
     writeFileSync(join(out, "a.go"), "");
     expect(await whole.exit).toEqual({ code: 3, signal: null });
@@ -335,21 +339,26 @@ describe("the launcher's slots", () => {
     expect([await one.exit, await second.exit, whole.said()]).toEqual([{ code: 0, signal: null }, { code: 4, signal: null }, []]);
   });
 
-  it.skipIf(!ROOM)("holds the turn while it waits for many slots, so a later run of one file waits until it has taken them, and then holds one slot beside them (R11)", async () => {
+  it.skipIf(!ROOM)("holds the turn while it waits for many slots, and a later run of one file starts beside it on a slot it does not need, says so, and where it is killed leaves the slot to the next, while the first takes its own once they free (R11, S8 and S13 of #2223)", async () => {
     const { out, dist, port, marked } = await runs();
     const [pty = ""] = filesByLayer(APP_DIR).pty;
     const first = launch(UNIT, { port, dist, out, mark: "a" });
     await until(() => (marked("a.started") ? true : undefined));
     const second = launch(UNIT, { port, dist, out, mark: "b" });
     await until(() => (second.said().length > 0 ? true : undefined));
+    const killed = launch([pty], { port, dist, out, mark: "k" });
+    await until(() => (marked("k.started") ? true : undefined));
+    expect([second.said(), killed.said(), marked("b.started")]).toEqual([[expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE))], [takesSpare(pty, 1, "--project pty")], false]);
+    const slot = await until(async () => ((await holdersOf(port)).indexOf(killed.child.pid) + 1 || undefined));
+    killed.child.kill("SIGKILL");
+    expect(await killed.exit).toEqual({ code: null, signal: "SIGKILL" });
     const later = launch([pty], { port, dist, out, mark: "c" });
-    await until(() => (later.said().length > 0 ? true : undefined));
-    expect([second.said(), later.said(), marked("c.started")]).toEqual([[expect.stringMatching(waitsForSlots("--project pty", WHOLE, "--project pty", WHOLE))], [expect.stringMatching(waits(pty, "--project pty"))], false]);
-    writeFileSync(join(out, "a.go"), "");
     await until(() => (marked("c.started") ? true : undefined));
-    // Which of the two runs' vitest starts first is no order the launcher keeps. The second run took its slots before it freed the turn, so once the later run has started, the slots stand held by the second run's `WHOLE` and the later run's one.
-    const holders = await Promise.all(Array.from({ length: CORES }, (_, at) => lineOn(port + 1 + at).then((line) => (line as { pid: number }).pid, () => undefined)));
-    expect([holders.filter((pid) => pid === second.child.pid).length, holders.filter((pid) => pid === later.child.pid).length, later.said()]).toEqual([WHOLE, 1, [expect.stringMatching(waits(pty, "--project pty")), expect.stringMatching(starts(pty))]]);
+    expect([(await holdersOf(port))[slot - 1], marked("b.started")]).toEqual([later.child.pid, false]);
+    writeFileSync(join(out, "a.go"), "");
+    await until(() => (marked("b.started") ? true : undefined));
+    const holders = await holdersOf(port);
+    expect([holders.filter((pid) => pid === second.child.pid).length, holders.filter((pid) => pid === later.child.pid).length]).toEqual([WHOLE, 1]);
     for (const mark of ["b", "c"]) writeFileSync(join(out, `${mark}.go`), "");
     expect([await first.exit, await second.exit, await later.exit]).toEqual([
       { code: 0, signal: null },

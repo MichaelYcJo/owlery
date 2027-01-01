@@ -7,9 +7,10 @@
 // stopped, an inspection that lapsed, a pull request, which tells of a check
 // that failed at its head, of a person's writing, of a way back that ended
 // and of a line it made finish, a merge left to the person (`merge-left.ts`),
-// a request whose batch became ready, a draft release of the repository a
-// signed Owlery updates from that was published, and a release whose close
-// stopped for the person (`release-stops.ts`). Like every module of this
+// a request whose batch became ready, work items that wait for each other
+// (`rings.ts`), a draft release of the repository a signed Owlery updates from
+// that was published, and a release whose close stopped for the person
+// (`release-stops.ts`). Like every module of this
 // folder, it draws nothing.
 import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { clearedAgainSays, handMadeLapse, wayBackEnds, writerOf } from "./came-back";
@@ -22,6 +23,7 @@ import type { PaneKindInfo, SessionInfo } from "./protocol-sessions";
 import type { LineWhy, WorkItem } from "./protocol-work-item";
 import { readyRequests } from "./ready-requests";
 import { type NoticeRelease, releaseStopNotifications } from "./release-stops";
+import { ringNotifications, ringsIn } from "./rings";
 import { chainOf, endingMerge, parkedWith, pullRequestOf } from "./work-item-reads";
 import { checkFailedSays, INSPECTION_LAPSED, stateHeading, tabLabel } from "./words";
 
@@ -51,6 +53,8 @@ export interface Notice {
   body: string;
   /** What a click on it opens (`opensText`). */
   opens: string;
+  /** The ids of the work items it names as waiting for each other, where it tells of such a ring (`ringNotices`). No message carries it. */
+  ring?: readonly number[];
 }
 
 /** What the comparison reads of the daemon's lists at one time, as a `ready` or an `inbox` gives them. */
@@ -139,6 +143,11 @@ function sessionNotices({ before, now, paneKinds, inFront }: KindReads): Notice[
   });
 }
 
+/** The notices of the rings of work items that wait for each other made since `before`, the ring each work item stood on then, by its id (`rings.ts#ringNotifications`). A click on one opens the first of them whose notifications are not muted. */
+export function ringNotices(before: ReadonlyMap<number, readonly number[]>, workItems: readonly WorkItem[]): Notice[] {
+  return ringNotifications(before, workItems).map((told) => ({ ...ofWorkItem(told), ring: told.ring }));
+}
+
 /** What the comparison tells of, one entry for each subject, in the order the notices of one comparison are given. */
 const KINDS: readonly ((reads: KindReads) => Notice[])[] = [
   sessionNotices,
@@ -148,11 +157,12 @@ const KINDS: readonly ((reads: KindReads) => Notice[])[] = [
   ({ held, now, looking, paneKinds, endsTold }) => pullRequestNotifications(held, now.workItems, now.sessions, paneKinds, looking, endsTold).map(ofWorkItem),
   ({ held, now, looking, mergesLeftTold }) => mergeLeftNotifications(held, now.workItems, looking, mergesLeftTold).map(ofWorkItem),
   ({ held, now }) => batchNotifications(held, now.workItems).map(({ request, title, body }) => ({ title, body, opens: opensText({ at: "request", request }) })),
+  ({ held, now }) => ringNotices(ringsIn(held), now.workItems),
   ({ before, now }) => publishNotifications(before.repositories, now.repositories).map((told) => ({ ...told, opens: opensText({ at: "window" }) })),
   ({ before, now, inFront, releaseStopsTold }) => releaseStopNotifications(before.releases ?? [], now.releases ?? [], now.repositories, inFront?.release, releaseStopsTold).map(({ release, title, body }) => ({ title, body, opens: opensText({ at: "release", release }) })),
 ];
 
-/** The notices of what changed between two lists, in the order of `KINDS`. A caller's first lists after it starts or connects have no `before`, so it compares none with them and tells nothing of what they hold. */
+/** The notices of what changed between two lists, in the order of `KINDS`. A caller's first lists after it starts or connects have no `before`, so it compares none with them and tells nothing of what they hold, but that the daemon tells of a ring nobody was told of (`ringNotices`). */
 export function noticesBetween(compared: Compared): Notice[] {
   const reads: KindReads = { ...compared, held: [...compared.before.workItems, ...compared.before.archived], looking: compared.inFront?.workItem };
   return KINDS.flatMap((kind) => kind(reads));

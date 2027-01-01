@@ -1,6 +1,8 @@
 // The words of the path: how a step of `protocol-path.ts#PathStep` is named to
 // a person, once for whatever shows the path: the strip in a work item's view
-// and in the previews of the lists. A step has a keyword and a short note, which its node shows, and one
+// and in the previews of the lists, the lanes of the board of a milestone, and
+// the drawing in a pull request's body.
+// A step has a keyword and a short note, which its node shows, and one
 // whole line, which the pointer, a screen reader and the keyboard's focus get.
 //
 // A person reads them who does not know the method. So a keyword and a note
@@ -21,6 +23,9 @@ export interface StepWords {
 
 /** The count with its noun, "1 problem" or "3 problems". */
 export const counted = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
+
+/** How many more questions stand open than the one that is said, as in " (and 2 more questions)", or nothing where there are none. */
+export const moreQuestions = (more: number): string => (more > 0 ? ` (and ${counted(more, "more question")})` : "");
 
 /** Words in prose: joined by commas, with "and" before the last. */
 export const inProse = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`);

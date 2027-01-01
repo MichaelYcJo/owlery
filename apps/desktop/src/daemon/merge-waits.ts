@@ -18,7 +18,7 @@ import type { MergeWords } from "./owed-reads";
 import { type WatchedItem, mergeChosen } from "./pull-request-watch";
 import { THREADS } from "./record-at-commit";
 
-/** What a merge given to Owlery waits for: the chain that runs, the commit of a change of the route, or, as a sentence, why nothing starts in the work item (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
+/** What a merge given to Owlery waits for: the chain that runs, the commit of a change of the route, or, as a sentence, why no merge of the work item starts (`work-item-writes.ts#WorkItemWrites.held`). */
 export type MergeWait = "chain" | "route" | { nothingStarts: string };
 
 /** What the merge of a work item waits for now, or null where nothing here holds it: the chain first, since the commit of a change of the route waits for it too. */
@@ -31,7 +31,7 @@ export function mergeWait(now: { chainRuns: boolean; routeChange: boolean; whyNo
 /** Why the watch asked no merge that was owed on every other condition, as the sentence it stores, which stays true until its next read. */
 export function askedNoneSays(why: MergeWait | "busy" | "moved"): string {
   const since = why === "chain" ? "the work item's chain ran" : why === "route" ? "your change of the work item's route waited for its commit" : why === "busy" ? "something was under way in the worktree, such as a commit" : why === "moved" ? "the branch's head moved while Owlery judged the merge" : null;
-  return since === null ? `Owlery asked for no merge at its last read of the pull request, since nothing starts in the work item: ${(why as { nothingStarts: string }).nothingStarts.replace(/\.+$/u, "")}. It judges the merge again at each read.` : `Owlery asked for no merge at its last read of the pull request, since ${since}. It judges the merge again at its next read.`;
+  return since === null ? `Owlery asked for no merge at its last read of the pull request, since no merge of the work item starts: ${(why as { nothingStarts: string }).nothingStarts.replace(/\.+$/u, "")}. It judges the merge again at each read.` : `Owlery asked for no merge at its last read of the pull request, since ${since}. It judges the merge again at its next read.`;
 }
 
 /** Why Owlery does not merge a pull request the person gave it the merge of where the clone holds no branch of the work item's name, and whose the merge is meanwhile. How the work item has its branch again is the sentence of the work item itself (`renamed-branch.ts#branchGoneSays`), which knows what git's log tells of it. */

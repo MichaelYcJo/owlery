@@ -482,7 +482,12 @@ export class ChainRunSubject {
           continue;
         }
         // The step `cleared` owes the pull request stage where the routing sends the work to one and the stored pull request does not carry the head.
-        if (act.is === "pull request") return rest("rested", (await this.pullRequest.stage.runPullRequest(held, directory, standing, act.step, base)) ?? act.says, { atEnd: true });
+        if (act.is === "pull request") {
+          const sent = await this.pullRequest.stage.runPullRequest(held, directory, standing, act.step, base);
+          // A look right before its push or its opening kept the stage back, and the next turn reads what the person changed.
+          if (sent === undefined) continue;
+          return rest("rested", sent ?? act.says, { atEnd: true });
+        }
         // No gate runs under an inspector module that does not read or that the branch changed.
         if (act.unchanged) await this.inspectorUnchanged(worktree, directory, standing.head, base);
         const { step } = act;

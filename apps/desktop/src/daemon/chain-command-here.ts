@@ -11,6 +11,7 @@
 // It holds too the context a run is given, how a run ends, the usage, the
 // parse of a subcommand's arguments and the refusal a subcommand throws
 // (`Refusal`).
+// Which route a call that hands a step is read at is `chain-command-route.ts`'s.
 // The subcommands stand in `chain-command-setup.ts`,
 // `chain-command-stages.ts`, `chain-command-comments.ts`,
 // `chain-command-drops.ts` and `chain-command-own-ends.ts`, and the table
@@ -45,6 +46,8 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** How long the command waits for the daemon to say whether a change of the route waits, and how long a commit of one runs before it says so, for a case that has no time for `chain-command-route.ts`'s own. */
+  routeWaits?: { askedMs: number; saidMs: number };
   /** The folder the folder of each run of a check and of each heavy command `run` runs is made in, and that each such making removes the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
   /** What an interrupt, `SIGTERM` or `SIGHUP` sent to the command ends while a run of `gate` stands (`chain-command-signals.ts#signalEnds`), which the entry sets on the process; a run given none catches no signal. */
@@ -265,6 +268,12 @@ export async function routedHere(at: Here): Promise<ReadonlyMap<StageName, Model
     if (error instanceof ModelsRowRefusal) throw new Refusal(error.message);
     throw error;
   }
+}
+
+/** The pane `OWLERY_PANE_ID` names, by its id in the daemon's lists, or null where it holds no whole number. */
+export function paneOf(context: CommandContext): number | null {
+  const id = context.env.OWLERY_PANE_ID ?? "";
+  return /^[0-9]+$/u.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null;
 }
 
 /** The daemon's turn socket in the run folder the environment names: in `OWLERY_RUN_DIR`, or by the launcher of the runner in `OWLERY_RUN` or of the chain command in `OWLERY_CHAIN`. Null where it names none. */

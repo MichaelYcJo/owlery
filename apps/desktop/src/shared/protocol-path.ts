@@ -3,7 +3,8 @@
 // and stores none of it. Whatever shows the path draws this one reading,
 // through the words of `path-words.ts` and the short form of
 // `path-short.ts`: the strip under the approval line, in a work item's view
-// and in the previews of the lists.
+// and in the previews of the lists, the lanes of the board of a milestone, and
+// the drawing in a pull request's body.
 //
 // A step holds what its record says and no word of its own: the words stand in
 // `path-words.ts`. A client reads past a kind it does not know, which a daemon
@@ -192,7 +193,7 @@ export interface WorkPath {
   head: string;
   /** The steps whose order is known, in the order the work took. */
   steps: PathStep[];
-  /** The steps of a part of the work that merged before: questions, phases, reviews, tests, inspections and comments sent back, each kind by its number, with no order between two kinds. Fixes among them stand in no step of their own, since the step they answer says what was fixed. */
+  /** The steps of a part of the work that merged before: questions, phases, reviews, tests, inspections and comments sent back, each kind by its number, with no order between two kinds. Fixes that answer one of them are no step there, since that step says what was fixed. */
   earlier: PathStep[];
   /** The steps for which no commit of the branch is found, so no order is known. */
   unplaced: PathStep[];

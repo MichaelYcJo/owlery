@@ -19,7 +19,7 @@ import { UNNAMED_BASE_SAYS } from "./chain/pull-request";
 import { type UnreadCounts, recordHoldOf } from "./chain/says";
 import { commitNamed } from "./commit-reads";
 import type { GhRead } from "./check-output";
-import { pushTarget } from "./github";
+import { NoRemoteNamed, pushTarget } from "./github";
 import { readHeadRuns, saysApproval } from "./head-runs";
 import type { RefusalEnds } from "./chain-start-refusal";
 import type { RecordPlace } from "./record-source";
@@ -181,4 +181,10 @@ export class UnlistedChecks {
   drop(workItemId: number): void {
     this.first.delete(workItemId);
   }
+}
+
+/** The chosen base of a merge where git names no remote to tell its name on GitHub by, as `mergeOwed` takes it. Every other failure is thrown on. */
+export function unnamedBase(error: unknown): { chosenBase: null; unnamedBase: string } {
+  if (error instanceof NoRemoteNamed) return { chosenBase: null, unnamedBase: error.message };
+  throw error;
 }

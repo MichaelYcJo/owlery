@@ -26,6 +26,7 @@ import { ChainStop } from "./chain/says";
 import { type GitHubCli, viewPullRequest } from "./github";
 import { type PrunedName, mergedOfBranch } from "./merged-of-branch";
 import type { Held, RepositoryStore } from "./repositories";
+import type { RunsKept } from "./run-checks";
 import { baseTestRunner } from "./test-runner";
 
 /** What the reads take of the daemon, each by name. */
@@ -33,6 +34,8 @@ export interface MergedMeanwhileUses {
   store: Pick<RepositoryStore, "workItem">;
   /** The person's `gh` for the work item, whose calls the daemon's close ends. It throws where none stands. */
   cli: (held: Held) => Promise<GitHubCli>;
+  /** The workflow runs of each head, asked for where a read found the pull request merged (`run-checks.ts#RunChecks.atMerge`). */
+  runs: Pick<RunsKept, "reader">;
   /** Stores a pull request read for the work item (`daemon-pull-request.ts#PullRequestSubject.storeRead`). */
   storeRead: (workItemId: number, read: PullRequest) => void;
   /** Sends every client the lists, after a merge was stored. */
@@ -151,7 +154,9 @@ export class MergedMeanwhile {
    * Reads the pull request the work item stores, open or closed, from GitHub
    * by its address (`github.ts#viewPullRequest`), and gives it as read. It
    * asks nothing, and gives what is stored, where the work item stores none or
-   * a merged one, and where the daemon closed. A read that gives it merged is
+   * a merged one, and where the daemon closed. Of one merged it also asks how
+   * often the workflows ran again at its head (`run-checks.ts#RunChecks.atMerge`),
+   * whose call may fail with nothing thrown. A read that gives it merged is
    * stored, with the commit last sent as it stands, and the lists are sent,
    * unless the daemon closed, or the work item was archived, deleted or
    * stores another pull request or a merged one by then. It throws where the
@@ -161,7 +166,8 @@ export class MergedMeanwhile {
     const held = this.uses.store.workItem(workItemId);
     const stored = held?.item.pullRequest ?? null;
     if (held === undefined || stored === null || stored.state === "merged" || this.uses.isClosed()) return stored;
-    const { inspected: _, ...viewed } = await viewPullRequest(await this.uses.cli(held), stored.url, (base) => baseTestRunner(held.item, base));
+    const cli = await this.uses.cli(held);
+    const { inspected: _, ...viewed } = await this.uses.runs.reader(cli, workItemId).atMerge(await viewPullRequest(cli, stored.url, (base) => baseTestRunner(held.item, base)));
     const read: PullRequest = { ...viewed, pushed: stored.pushed, readAt: this.uses.now(), failure: null };
     const item = this.uses.store.workItem(workItemId)?.item;
     const current = item?.pullRequest;
@@ -191,7 +197,8 @@ export class MergedMeanwhile {
 
   /**
    * Reads the merged pull request at the address, which a list found of the
-   * work item's branch, from GitHub, stores it with the work item, and answers
+   * work item's branch, from GitHub, with how often the workflows ran again at
+   * its head as `read` asks it, stores it with the work item, and answers
    * whether it did. The commit pushed is the empty string, as the look stores one
    * Owlery sent nothing to, and the stored one's where that is at the same
    * address. It stores nothing where, by then, the daemon closed, the work
@@ -202,7 +209,8 @@ export class MergedMeanwhile {
    */
   private async readFound(held: Held, url: string, stands: () => boolean): Promise<boolean> {
     const { id } = held.item;
-    const { inspected: _, ...viewed } = await viewPullRequest(await this.uses.cli(held), url, (base) => baseTestRunner(held.item, base));
+    const cli = await this.uses.cli(held);
+    const { inspected: _, ...viewed } = await this.uses.runs.reader(cli, id).atMerge(await viewPullRequest(cli, url, (base) => baseTestRunner(held.item, base)));
     if (viewed.state !== "merged") throw new Error(`gh pr view gave it ${viewed.state}`);
     const item = this.uses.store.workItem(id)?.item;
     const current = item?.pullRequest;
