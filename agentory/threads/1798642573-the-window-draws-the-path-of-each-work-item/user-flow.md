@@ -52,13 +52,13 @@ flowchart TD
 
     board["You press #quot;Board#quot; in the sidebar. Owlery asks GitHub for the open milestones of the repositories the sidebar shows"]
     milestones{"Are there milestones to pick?"}
-    nomilestone["The board says that none is open, that there is no repository yet, or why GitHub's answer could not be read"]
-    pick["You pick one in the menu, and Owlery asks for its issues. It stays picked while the window is open"]
+    nomilestone["The board says that none is open, that there is no repository yet, or why GitHub's answer could not be read. It says that last one while a milestone is picked too"]
+    pick["You pick one in the menu, and Owlery asks for its issues. It stays picked while the window is open and Owlery keeps its repository"]
     issues{"Could its issues be read?"}
     again["A sentence says why, with #quot;Read again#quot;. The release's work items stand, where Owlery opened the release"]
     lanes["One lane stands for each work item, by its issue's number, the archived ones too. It shows the path in the short form and ends in what happens now. You scroll it sideways, and the arrow keys move between lanes and along one"]
     noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
-    lanepress["You press a title, a step, a group or the pull request"]
+    lanepress["You press a title, a step, a group or the pull request. Of an archived work item the pull request alone opens"]
     release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
     unopened["Where Owlery did not open the release, that lane says so and nothing more"]
 
