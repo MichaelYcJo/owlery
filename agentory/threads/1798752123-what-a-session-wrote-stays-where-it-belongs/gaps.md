@@ -6,14 +6,16 @@
 unverified: 1
 item: S23 and S24 with Claude Code: `pnpm run role:run:proposal` in `apps/desktop`, with `OWLERY_PROPOSAL_ISSUES` naming open issues, 20 minutes. Its first case holds that a real session quotes the file of the commit and neither the ignored file nor the unknown one, and that a command and a file tool were each refused; its second that the proposal ran in a judgment worktree that is gone after
 answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
-state: open
+state: closed
+closure: ran `pnpm run role:run:proposal` at `b973cbfc1fbbd3ac8e96e0ee12c3ec02e0ff3c5b`: on 2027-01-01 by the orchestrator, over #2247, #2227 and #2239, with a real session: 2 of 2 cases, 74 s. The session quoted the word of the commit's file, and neither the ignored file nor the unknown one, at the worktree's paths or at the main checkout's; its four calls on the main checkout's two files, by a command and by the file tool, were refused. The proposal ran in a judgment worktree where git named no ignored or unknown file, and the worktree was gone after
 ```
 
 ```aicd
 unverified: 2
 item: S23 and S24 with Claude Code for a number: `pnpm run role:run:release-number` in `apps/desktop`, with `OWLERY_NUMBER_BRANCH` and `OWLERY_NUMBER_PLANNED`, 20 minutes. It holds that the judgment ran in a judgment worktree at the main checkout commit, where git names no ignored or unknown file, and that the worktree is gone after
 answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
-state: open
+state: closed
+closure: ran `pnpm run role:run:release-number` at `b973cbfc1fbbd3ac8e96e0ee12c3ec02e0ff3c5b`: on 2027-01-01 by the orchestrator, over release/next and 0.24.0, with a real session: 1 of 1 case, the judgment in 22 s over 5 changes. It ran in a judgment worktree at the main checkout's commit, where git named no ignored or unknown file, and the worktree was gone after
 ```
 
 ```aicd
