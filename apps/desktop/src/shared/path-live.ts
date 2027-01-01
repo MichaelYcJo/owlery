@@ -50,7 +50,7 @@ export interface LiveBeside {
   now: number;
 }
 
-/** The most characters of a question, of a title and of another sentence a node draws. Its whole line holds all of it. */
+/** The most characters of a question and of a title a node draws. Its whole line holds all of it. */
 const QUESTION_DRAWN = 80;
 const TITLE_DRAWN = 60;
 

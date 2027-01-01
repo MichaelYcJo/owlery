@@ -460,6 +460,7 @@ describe("the path of a work item under its approval line, in the built app", ()
     await keptBack(1);
     // The steps stand as they were, and what happens now is already of the head the branch is at.
     await app.until(nodesAre([...SHORT_FORM, LAPSED]), "the strip as it was, with what happens now");
+    expect(await value(`getComputedStyle([...document.querySelectorAll("${NODES}")].at(-1).querySelector(".line")).d !== "none"`), "the mark of a lapsed inspection").toBe(true);
     await app.click(await node("Review 3 1 problem"));
     await app.until(`document.querySelector("#back .stage .record-text")`, "the record of the third review");
     expect(await value(`document.querySelector("#back .record-text").textContent`)).toBe(scene(LONG).text("trail/rounds/round-3.md"));
