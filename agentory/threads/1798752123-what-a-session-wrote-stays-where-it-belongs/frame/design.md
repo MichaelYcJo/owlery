@@ -100,7 +100,7 @@ Out:
 
 ## User flow
 
-The work changes four flows of the person who drives Owlery: a commit, a save and a push from the window, which a dialog can now stop once (S14 to S20), a creation, which the same dialog can stop (S40), and a restore, whose dialog gains a sentence (S11). It owes `user-flow.md`, which phase 4 draws for the restore, phase 5 for the commit and the push, and phase 6 for the save and the creation.
+The work changes four flows of the person who drives Owlery: a commit, a save and a push from the window, which a dialog can now stop once (S14 to S20), a creation, which the same dialog can stop (S40), and a restore, whose dialog gains a sentence (S11). It owes `user-flow.md`, which phase 4 draws for the restore, phase 5 for the commit and the push, and phase 6 for the save and the creation. The other phases change no flow.
 
 ## Data & interfaces
 
@@ -117,6 +117,8 @@ The work changes four flows of the person who drives Owlery: a commit, a save an
 | H8 | The look at `claude`: started in the repository's main checkout, or in the home where none is known, with a session's environment and arguments but the prompt. It is given one `initialize` control request on its input, and is read once that is answered. Its program is the one process of that start whose arguments end in the launch's and none of whose children's do. The system's own list gives its program file, its first argument, its arguments and its environment. The session's start takes the file, the first argument and the arguments before the launch's. It takes each name of the environment that the look was not given, but `PWD`, `OLDPWD`, `SHLVL` and `_`, and puts the folders the shim added to `PATH` after those of the session's own | Phase 2 alone, and the person who reads S49's reason |
 
 ## Rule changes
+
+Each row comes with the phase whose *Scope* states it, in that phase's pull request. The row on the orchestrator's judgment for a repository is phase 7's.
 
 | Rule | Document |
 |---|---|
