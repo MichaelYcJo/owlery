@@ -334,7 +334,7 @@ describe("themes.css", () => {
 
   it("holds a mark for every state in every block: each shape is one state's, and a path or nothing, no state is left with nothing, and no two states of a block share their shapes", () => {
     const states = markedStates();
-    expect(states).toEqual(["waiting", "working", "finished", "no-agent", "failed", "skipped"]);
+    expect(states).toEqual(["waiting", "working", "finished", "no-agent", "failed", "skipped", "question", "return", "stack"]);
     const blocks = themeBlocks().map(({ theme, properties }) => ({ theme, shapes: properties.filter(([name]) => name.startsWith("--shape-")) }));
     for (const { shapes } of blocks) expect(shapes.length).toBeGreaterThan(0);
     const named = blocks.flatMap(({ theme, shapes }) => shapes.map(([name, value]) => ({ name: `${theme} ${name}`, value, state: states.find((state) => shapeOf(state, name)) })));

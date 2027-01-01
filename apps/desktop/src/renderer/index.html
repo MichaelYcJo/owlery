@@ -122,6 +122,10 @@
       .state.no-agent { --state: var(--state-no-agent); --part-line: var(--shape-no-agent); --part-fill: var(--shape-no-agent-fill); }
       .state.failed { --state: var(--state-failed); --part-line: var(--shape-failed); --part-fill: var(--shape-failed-fill); --part-fill-colour: var(--state-failed-fill); }
       .state.skipped { --state: var(--state-no-agent); --part-line: var(--shape-skipped); --part-fill: var(--shape-skipped-fill); }
+      /* The three marks of a work item's path that are no state's: a question, a return to what stands before it, and a group of steps. A question nobody answered takes the colour of a wait, below. */
+      .state.question { --state: var(--state-finished); --part-line: var(--shape-question); --part-fill: var(--shape-question-fill); }
+      .state.return { --state: var(--state-finished); --part-line: var(--shape-return); --part-fill: var(--shape-return-fill); }
+      .state.stack { --state: var(--state-finished); --part-line: var(--shape-stack); --part-fill: var(--shape-stack-fill); }
       .state { color: var(--state, inherit); }
       /* A state's icon. Each part takes its shape from its own state, and a part the state does not name draws nothing. */
       .state-icon { flex: none; display: block; width: var(--icon); height: var(--icon); --part-line: none; --part-fill: none; --part-track: none; --part-turn: none; --part-fill-colour: currentColor; }
@@ -186,6 +190,31 @@
       .place > .press[aria-current]:active { background: var(--pressed); }
       .approval .under { padding-top: var(--space-3); font-size: var(--size-second); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
       .approval .under.failed { color: var(--state-failed); }
+      /* The path of the work item, under the four places: each step a mark, a keyword and a short note, joined by a line to the next. The steps wrap in the section's width, and a step wider than that wraps its own words, to four lines at most. A joint stands before each step, and the one before a row's first step is outside the list's edge, which cuts it, so no row opens or ends with a joint. */
+      .path-strip { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; padding-top: var(--space-4); font-size: var(--size-second); }
+      .path-nodes { display: flex; flex-wrap: wrap; align-self: stretch; margin: 0 0 0 calc(-1 * var(--space-6)); padding: 0; clip-path: inset(0 0 0 var(--space-6)); list-style: none; }
+      .path-node { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; padding-left: var(--space-6); }
+      .path-node::before { content: ""; position: absolute; top: calc(var(--control-height) / 2); left: var(--space-1); width: var(--space-5); height: 1px; background: var(--rule); }
+      .path-node > :is(.press, .face) { display: flex; align-items: flex-start; gap: var(--space-2); box-sizing: border-box; min-width: 0; max-width: 100%; min-height: var(--control-height); padding: var(--space-3) var(--space-2); border-radius: var(--radius-control); line-height: var(--icon); text-align: start; }
+      .path-node > .press:hover { background: var(--hover); transition: background-color var(--motion); }
+      .path-node > .press:active { background: var(--pressed); }
+      .path-node .path-says { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+      .path-node .keyword { font-weight: 500; color: var(--ink); }
+      .path-node .note { color: var(--ink-muted); }
+      /* A question's answer stands on the joint after it, between two short lines. */
+      .path-node .answer { color: var(--ink-strong); }
+      .path-node .answer::before { content: ""; display: inline-block; vertical-align: middle; width: var(--space-4); height: 1px; margin-right: var(--space-2); background: var(--rule); }
+      .path-node.failed .note { color: var(--state-failed); }
+      .path-node.unanswered .state-icon, .path-node.unanswered .note, .path-node.waiting .note { color: var(--state-waiting); }
+      /* An open group takes a row of its own, with its steps in a list under it. Steps whose order is not known are joined by nothing. */
+      .path-node.open { flex: 0 0 100%; }
+      .path-node.open > .path-nodes { margin-left: var(--space-2); }
+      .path-nodes.unordered > .path-node::before { content: none; }
+      .path-instead { color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
+      .path-unread { color: var(--state-failed); overflow-wrap: anywhere; }
+      .path-strip .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      /* The whole line of the step the keyboard stands on, over what follows, so nothing moves. It takes the pointer, since what a pointer reaches through it would count as shown to the person (decisions-in-sight.ts), and a press would land on a button nobody sees. */
+      .path-whole { position: absolute; z-index: 2; left: 0; right: 0; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--ground-raised); box-shadow: var(--card-edge), var(--dialog-shadow); color: var(--ink); overflow-wrap: anywhere; }
       /* The questions an agent asks in its pane, in place of its words: each question in the face of what an agent says, its choices under it as a numbered list in the agent's order, each choice's label in the strong ink and what it leads to in the muted one, and under a question that takes more than one choice the words that say so. No choice is a button and the card holds no field. Each text is plain, with its line breaks kept. */
       .detail .says .asked { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
       .detail .says .asks { font-family: var(--font-said); font-size: var(--size-said); font-weight: var(--weight-said); line-height: 1.35; letter-spacing: var(--tracking-title); color: var(--ink-strong); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -588,6 +617,12 @@
       /* The stages of the picked role, and where the proofer is picked each round's title and findings, take the selected line's ground and edge. The ground reaches into the sheet's margin by the padding it gains, so the edge stands left of the text and the text stays where an unmarked line holds it. Where the role has no stage on the sheet, its sentence stands first. */
       #back .stage.marked, #back .round.marked > .caption, #back .round.marked .finding { margin-left: calc(-1 * var(--space-3)); padding-left: var(--space-3); background: var(--selected); box-shadow: var(--selected-edge); }
       #back .no-stage { margin-bottom: var(--space-7); color: var(--ink); }
+      /* The record of a step of the path that stands at no line of the sheet, above everything else: the step's name with "Hide the record" at the row's end, the record's path and its text, as a stage's record stands under its line. */
+      #back .step-record { margin-bottom: var(--space-8); padding-bottom: var(--space-5); border-bottom: 1px solid var(--rule); font-size: var(--size-second); color: var(--ink-muted); }
+      #back .step-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-3); }
+      #back .step-head .caption { min-width: 0; font-size: var(--size-head); font-weight: 600; color: var(--ink-strong); overflow-wrap: anywhere; }
+      #back .step-record .record-text { display: block; margin-top: var(--space-3); font-family: var(--font-mono); font-size: var(--size-caption); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+      #back .step-record .record-refused { color: var(--state-failed); }
       #back .stage .time .whole { white-space: nowrap; }
       #back .stage .ended { color: var(--ink-muted); }
       #back .stage .ended.failed { color: var(--state-failed); }

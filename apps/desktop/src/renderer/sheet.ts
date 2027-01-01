@@ -17,6 +17,9 @@ import { type Role } from "./view/stages";
 import { viewed, placeInFront, putInFront, showView } from "./screens";
 import { openFinding } from "./diff-view";
 import { findingOpening } from "./view/diff";
+import type { PathStep } from "../shared/protocol-path";
+import { dropStepRecord, openStepRecord, readStepRecordAgain, stepRecordParts, takeStepRecord } from "./step-record";
+import { sheetLines, stepLine } from "./view/path";
 
 // What the back's place last drew, so a list that changes nothing of it draws nothing again and a selection in it stays.
 let backDrawn: string | undefined;
@@ -32,6 +35,9 @@ let scrollOwed = false;
 const recordsShown = new Map<string, RecordShown[]>();
 const recordAsks = new Map<number, { key: string; path: string } | null>();
 export const back = byId("back");
+// The step of the path the person pressed, until the sheet has gone to it (`reachStep`): the step with its node's words and address, and then the line it stands at, with where the sheet was scrolled to it, or null before it was. A press of a place, another step, a pane in front or a left view lets it go.
+let stepOwed: { step: PathStep; keyword: string; from: string } | null = null;
+let stepReached: { step: PathStep; at: number | null } | null = null;
 
 /**
  * Draws the inspection sheet of the view's work item in the back's place
@@ -75,7 +81,7 @@ export function showBack(workItem: WorkItem): void {
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
-    const parts = backParts(shown, place, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) });
+    const parts = [...stepRecordParts(hideStepRecord), ...backParts(shown, place, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) })];
     // A drawing keeps the keyboard on a line's "Show the record" and on a finding's place, as when a record's text arrives.
     keepKeyboard(back, () => back.replaceChildren(...parts));
   }
@@ -84,6 +90,62 @@ export function showBack(workItem: WorkItem): void {
     scrollOwed = false;
     back.querySelector(".marked, .no-stage")?.scrollIntoView({ block: "start" });
   }
+  reachStep(workItem, shown);
+}
+
+/** Draws the sheet again where it is in front, for a change its own parts do not hold. */
+function drawAnew(): void {
+  const workItem = viewed();
+  if (placeInFront !== "back" || workItem === undefined) return;
+  backDrawn = undefined;
+  showBack(workItem);
+}
+
+/** After a press of "Hide the record" at the sheet's top, whose button goes with the record: the keyboard goes back to the node that opened it. */
+function hideStepRecord(from: string): void {
+  drawAnew();
+  document.querySelector<HTMLElement>(`[data-keyboard="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+}
+
+/**
+ * Takes the sheet, drawn from `sheet`, to the step of the path that was
+ * pressed: the step's line comes to the sheet's top with its record open
+ * under it. A sheet with no line for the step, once its answers are in,
+ * holds the step's record at its top instead. While the text of the
+ * line's record is on its way the sheet may be too short for the line to
+ * reach the top, so it is taken there once more with the text, unless the
+ * person scrolled since.
+ */
+function reachStep(workItem: WorkItem, sheet: Back | string): void {
+  // The record at the sheet's top is read again where the sheet's own records were asked for anew.
+  readStepRecordAgain(workItem.id, backAsked?.recordsRequest ?? 0);
+  const answered = backAsked !== undefined && backShown(backAsked) !== BACK_READING;
+  if (stepOwed !== null) {
+    const line = typeof sheet === "string" ? null : stepLine(stepOwed.step, sheet);
+    // A sheet that stands while its answers are asked anew may hold the line once they come.
+    if (line === null && !answered) return;
+    const { step, keyword, from } = stepOwed;
+    stepOwed = null;
+    // A refusal of the sheet says why nothing is read here.
+    if (typeof sheet === "string") return;
+    if (line === null) {
+      openStepRecord(workItem.id, step.record, keyword, from, backAsked?.recordsRequest ?? 0);
+      drawAnew();
+      back.scrollTop = 0;
+      return;
+    }
+    if (!recordsShown.has(stageKey(line))) showRecord(workItem.id, line);
+    stepReached = { step, at: null };
+  }
+  if (stepReached === null || typeof sheet === "string") return;
+  const { step, at } = stepReached;
+  stepReached = null;
+  const line = stepLine(step, sheet);
+  if (line === null || (at !== null && back.scrollTop !== at)) return;
+  // Two runs of the tests in one round share a key, and the page holds the lines in the sheet's order.
+  back.querySelectorAll(".stage")[sheetLines(sheet).indexOf(line)]?.scrollIntoView({ block: "start" });
+  const waits = recordsShown.get(stageKey(line))?.some(({ text, refusal }) => text === null && refusal === null) ?? false;
+  if (waits) stepReached = { step, at: back.scrollTop };
 }
 
 /** Lets go of the records shown under the sheet's lines and of the answers that wait for them. */
@@ -156,6 +218,11 @@ function showRecord(workItemId: number, line: StageLine): void {
 
 /** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown, and the answer to a request its line let go is let go. */
 export function takeRecordFile(requestId: number, answer: { text: string; cut: boolean } | { refusal: string }): boolean {
+  const ofStep = takeStepRecord(requestId, answer);
+  if (ofStep !== null) {
+    if (ofStep) drawAnew();
+    return true;
+  }
   if (!recordAsks.has(requestId)) return false;
   const asked = recordAsks.get(requestId);
   recordAsks.delete(requestId);
@@ -177,9 +244,30 @@ function openPlace(workItemId: number, round: number, finding: number, place: nu
 /** A press of a place of the view's approval line: the sheet comes in front, as the sheet's tab puts it there, with the place's role picked, and scrolls to the role's first stage once it is drawn. The keyboard stays on the place pressed, as `showView` keeps it on a place across each drawing. */
 export function pickPlace(role: Role): void {
   if (held.viewing === undefined) return;
+  forgetStep();
   picked = role;
   putInFront("back");
   scrollOwed = true;
+  showView();
+}
+
+/** Lets go of the step of the path the sheet was to go to. */
+function forgetStep(): void {
+  stepOwed = null;
+  stepReached = null;
+}
+
+/** A press of a step in the strip of the view's path: the sheet comes in front and goes to the step (`reachStep`), and the place of the approval line that was pressed before is picked no more. The keyboard stays on the step pressed, as it does on a place. */
+export function pickStep(workItemId: number, step: PathStep, keyword: string, from: string): void {
+  if (held.viewing !== workItemId) return;
+  dropStepRecord();
+  picked = null;
+  scrollOwed = false;
+  stepReached = null;
+  stepOwed = { step, keyword, from };
+  // The record the last step left at the sheet's top goes with this drawing.
+  backDrawn = undefined;
+  putInFront("back");
   showView();
 }
 
@@ -190,6 +278,8 @@ export function dropBack(): void {
   standing = null;
   scrollOwed = false;
   dropRecords();
+  forgetStep();
+  dropStepRecord();
   delete back.dataset.workItem;
   back.replaceChildren();
 }
