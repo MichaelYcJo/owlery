@@ -3,7 +3,8 @@
 // (`lookInside`), the same with what a removal of the folder needs
 // (`lookWhole`), what git ignores inside each (`ignoredInside`), which of them
 // are initialized (`initializedIn`), the submodules' repositories a worktree's
-// git directory holds (`modulesOf`), and the commits only such a repository holds (`commitsHeld`).
+// git directory holds (`modulesOf`), and the commits only such a repository
+// holds (`commitsHeld`).
 //
 // A git that runs inside a submodule reads the submodule's configuration, and
 // runs what it names, `core.fsmonitor` and a filter among it (#470). A role

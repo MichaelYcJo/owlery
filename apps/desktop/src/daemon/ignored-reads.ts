@@ -1,7 +1,8 @@
 // Which files git ignores changed in a work item's worktree while a stage
 // whose session may write ran (issue #2028, S27 to S31): a read of them
 // before each such stage and one after it (`ignored-files.ts`), of the
-// worktree and of each submodule in it, and what all of them came to, which the record of a check names (`gate-where.ts`).
+// worktree and of each submodule in it, and what all of them came to, which
+// the record of a check names (`gate-where.ts`).
 //
 // The daemon runs git for the list, and a thread of its own reads the disk,
 // so no window and no other work item waits on it, and the thread's memory

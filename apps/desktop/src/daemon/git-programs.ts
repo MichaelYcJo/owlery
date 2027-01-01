@@ -184,10 +184,9 @@ const ENDS_WORD = /[\s;|&()<>]/u;
  * `main`. A part opens where a word or a part of one does (`PARTS`), and where
  * a path opens after an option's letters, as in `-I../lib`. It ends where the
  * part does and, as a second one, where the word does, since a path in quotes
- * can hold a space.
- * The person's home is read as a shell reads it. A part with another variable
- * or a command in it ends at the last folder before that, and one that opens
- * with either is none.
+ * can hold a space. The person's home is read as a shell reads it. A part with
+ * another variable or a command in it ends at the last folder before that, and
+ * one that opens with either is none.
  */
 function pathParts(letters: readonly Letter[], main: string, home: string | undefined): PathPart[] {
   const parts: PathPart[] = [];
