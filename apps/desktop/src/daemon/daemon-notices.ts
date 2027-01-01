@@ -124,7 +124,7 @@ function toTell(gathered: readonly Gathered[]): Notice[] {
 export class NoticesSubject {
   /** What the comparison reads of the last lists, or null before the first. */
   private last: NoticeLists | null = null;
-  /** Whether what the daemon finds with no window connected is told: once a window was sent the lists, which raises what comes after them until it leaves, or once the daemon has read git and the pull requests since its start. What it finds before either happened before it ran. */
+  /** Whether what the daemon finds with no window connected is told: once a window was sent the lists, which raises what comes after them until it leaves, or once the daemon has read git and the pull requests since its start. What it finds before either happened before it ran, but for a ring, which is told all the same. */
   private begun = false;
   private closed = false;
   /** The cleared commit of the last way back's end found for each work item, by its id, whether a window told it or the daemon. */

@@ -35,15 +35,15 @@ export interface RingsUses {
 /**
  * The issues of the plan a build still waits for. A chain that rests on the
  * hold of that build says which hold it, and the others have passed, as one
- * whose work is in the base though its work item here did not merge. A chain
- * whose last stage is a build passed the hold, so it waits for none.
+ * whose work is in the base though its work item here did not merge. Any other
+ * chain that ran a build passed the hold, so it waits for none.
  */
 export function stillWaited(named: readonly number[], chain: Pick<Chain, "state" | "waits" | "waitsFor" | "stages"> | null): readonly number[] {
   if (chain?.state === "rested" && chain.waits === "prerequisites") {
     const { waitsFor } = chain;
     return waitsFor === undefined ? named : named.filter((issue) => waitsFor.some((waited) => waited.issue === issue));
   }
-  return chain?.stages.at(-1)?.kind === "build" ? [] : named;
+  return chain?.stages.some(({ kind }) => kind === "build") ? [] : named;
 }
 
 export class RingsSubject {

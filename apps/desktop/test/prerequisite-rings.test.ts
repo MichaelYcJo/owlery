@@ -60,7 +60,7 @@ describe("what the rings are read from (#1004)", () => {
     expect(stillWaited([20, 30], chain({}))).toEqual([20, 30]);
     expect(stillWaited([20, 30], chain({ waits: "prerequisites", waitsFor: [{ issue: 30, says: "" }] }))).toEqual([30]);
     expect(stillWaited([20, 30], chain({ waits: "prerequisites" }))).toEqual([20, 30]);
-    expect(stillWaited([20, 30], chain({ stages: [stage("frame"), stage("build")] }))).toEqual([]);
+    expect(stillWaited([20, 30], chain({ stages: [stage("frame"), stage("build"), stage("judgment")] }))).toEqual([]);
   });
 
   /** The daemon's two work items whose plans name each other, and what it holds of them. `told` is the rings its store holds as told. */

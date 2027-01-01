@@ -162,7 +162,7 @@ const KINDS: readonly ((reads: KindReads) => Notice[])[] = [
   ({ before, now, inFront, releaseStopsTold }) => releaseStopNotifications(before.releases ?? [], now.releases ?? [], now.repositories, inFront?.release, releaseStopsTold).map(({ release, title, body }) => ({ title, body, opens: opensText({ at: "release", release }) })),
 ];
 
-/** The notices of what changed between two lists, in the order of `KINDS`. A caller's first lists after it starts or connects have no `before`, so it compares none with them and tells nothing of what they hold. */
+/** The notices of what changed between two lists, in the order of `KINDS`. A caller's first lists after it starts or connects have no `before`, so it compares none with them and tells nothing of what they hold, but that the daemon tells of a ring nobody was told of (`ringNotices`). */
 export function noticesBetween(compared: Compared): Notice[] {
   const reads: KindReads = { ...compared, held: [...compared.before.workItems, ...compared.before.archived], looking: compared.inFront?.workItem };
   return KINDS.flatMap((kind) => kind(reads));
