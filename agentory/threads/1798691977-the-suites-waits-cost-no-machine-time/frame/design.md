@@ -4,7 +4,7 @@ The tree as read at `e0c95e242`.
 
 ## Scope
 
-Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 7 are #2223's.
+Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #2221's, items 4 to 8 are #2223's.
 
 1. **A wait of the chain client that names no bound of its own counts its 30 s anew at each step of a chain.** The client is `apps/desktop/test/chain-run.ts`'s, and its `chain`, `until`, `message`, `asked` and `startChain` all wait through one function, which this item changes. A step is the begin or the end of a stage, or another state of the chain, as `apps/desktop/test/chain-stages.ts` counts it for `chainEnds`; that module holds the one statement of a step and of the loop over steps, and `chainEnds` and the client both use it. The item mends every call of `c.chain`, those of the 48 files #2221 counts among them, and the waits #2221 names in its nine other files that go through the same client. No test file is edited for those; the ones that call `until` directly are item 2's.
 2. **The two waits of `apps/desktop/test/chain-stage-refused.test.ts` that call `waits.ts#until` directly over several stages of a chain wait through the client instead, and so does each other wait of the suite that a count of the steps found over more than one stage of a chain.** F4 of `frame/grounding.md` names the two alone, since it parsed the direct waits that read a chain, and a wait can stand over a chain and read something else, such as the daemon's exit or a file. Round 1 found four more by a count of the steps each wait saw pass, and its fix pass counted the other files (`trail/rounds/round-1.md`, the close of finding 1). A case with no client connected waits through `chain-stages.ts#untilStored`, which reads the steps in the daemon's store, and `daemon-run.ts`'s client counts as the chain client does. A wait of the built app's page keeps one wait for each stage, as `docs/testing.md` asks.
@@ -13,6 +13,7 @@ Issues #2221 and #2223, in two pull requests, #2221 first. Items 1 to 3 are #222
 5. **The rule on the spare slots is a subject of its own, in `apps/desktop/scripts/suite-spare.mjs`,** with its cases in `apps/desktop/test/suite-spare.test.ts` and a row in `PATH_READERS` of `scripts/suite-reads.mjs`, as each module the launcher imports has one.
 6. **The wait of a one-file run beside a wide run is measured before and after on one mix of runs,** with the base's modules and the branch's, and the figures stand in the phase's record.
 7. **What a run that waits in the line opens to the other runs no longer grows with the line at each reading.** Today it asks every place each 10 s and again each time a run before it leaves, so a line of 40 runs can use up the ports the Mac gives out, and every program's connections then fail (`frame/grounding.md` F14 to F16). The change stands in `apps/desktop/scripts/suite-line.mjs`, which answers for the line.
+8. **A run that cannot ask who holds a port waits for it, and never reads it as free.** Where the Mac's ports are used up, any failed connection reads as nobody there today, so a run can start beside one that holds the whole machine. Only a refused, a reset or an unanswered closed connection says that nobody is there. Any other error leaves the place held for at most 2 minutes, and the run says the error once. The change stands in `apps/desktop/scripts/suite-port.mjs` and its callers.
 
 Out:
 
@@ -46,7 +47,7 @@ Out:
 | S12 A suspended run | Given a run suspended with slots in its hand, or suspended while it holds the turn, then the runs behind it go on as today. At the base: a holder of slots that gives no line keeps those slots alone, and the first of the line goes past a suspended holder of the turn (`docs/testing.md`, "A run that is suspended while it holds the turn or slots keeps from the runs that wait the slots it holds, and no others"). A suspended holder of the turn gives no line, so nobody reads spare slots from it | The cases of #2170 as they stand, and one in which the suspended run's slots are the ones the holder of the turn does not wait for |
 | S13 A run ended while it passes | Given a run that is killed at any moment of taking spare slots, then the system frees what it held and its place, as today for every port of the launcher | The launcher's case on ended runs, beside a run that passed |
 | S14 Launchers of two builds | Given launchers from before and after this work on one machine, then no slot is taken twice, and a later run waits as today wherever either the holder of the turn or itself is the older one | A case that gives the holder's line without the field; the prototype ran both builds together (F12) |
-| S15 A long line | Given a run that waits in the line with several before it, and that has read the whole line once, when a run that is not the nearest one before it leaves, or 10 s pass, then it opens no connection in the first case and one in the second, to the nearest run before it; it reads every place again only once no run it knows of is left before it, or a place that gave no line gives one | A case whose own servers hold the places and count the connections they are given |
+| S15 A long line | Given a run that waits in the line with several before it, and that has read the whole line once, when a run that is not the nearest one before it leaves, or 10 s pass, then it opens no connection to a run of the line in the first case and one in the second, to the nearest run before it; it reads every place again only once no run it knows of is left before it, or a place that gave no line gives one | A case whose own servers hold the places and count the connections they are given |
 | S16 A suspended run in the line | Given a run suspended in the line at any place before another, then the other passes it within 15 s of the time nobody else stands before it, and stands behind it again once it goes on. At the base: a run that is suspended in the line is passed within 15 seconds and stands in its place again (`docs/testing.md`, "A run that ended while it waited frees its place with its process") | The cases of `suite-line.test.ts` on a suspended run as they stand, and one with two suspended runs one after the other |
 
 ## User flow
@@ -67,6 +68,7 @@ The work changes no flow a user of Owlery follows: it changes the suite's waits 
 | A wait of the chain client that names no bound takes its bound for each step of the chain, so a case that waits once for a chain's end needs no wait for each stage; the client of `daemon-run.ts` and `chain-stages.ts#untilStored`, for a case with no client, do the same, and `until` stands over one stage alone; `chainPasses` and `chainEnds` stay for a case that names the stages or reads another source than the client | `docs/testing.md` and `docs/testing.ko.md`, *Waits*, the rule opening "A wait on a course of several stages waits for each stage" |
 | A wait rests after each read at least four times as long as the read held the thread, so a wait that reads git does not slow what it waits for | `docs/testing.md` and `docs/testing.ko.md`, *Waits*, the rule opening "Every wait of a test file or a helper goes through" |
 | A run that waits takes the slots that the run with the turn does not need, and the run with the turn starts at the latest when the runs that held slots as it got the turn have ended | `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*, the rule opening "A run of the launcher takes as many of the machine's slots" |
+| A run that cannot ask who holds a port waits for it for at most 2 minutes, says why, and does not take it for free | `docs/testing.md` and `docs/testing.ko.md`, *The runs of a work item*, the rule opening "A run of the launcher takes as many of the machine's slots" |
 
 ## Statements of a rewritten fact
 
@@ -144,7 +146,7 @@ git grep -nE 'is asked again every|asks no place|passed within 15|15초 안에|a
 ## Removes
 
 - nothing
-  why: the work replaces a bound over a whole chain and an order without exceptions, each in the unit that holds it, and leaves no unit, case or rule without use; the texts that change are R1 to R3's.
+  why: the work replaces a bound over a whole chain and an order without exceptions, each in the unit that holds it, and leaves no unit, case or rule without use; the texts that change are R1 to R4's and those *Scope* item 8 and *Rule changes* name.
 
 ## What the daemon could do beyond the issue
 
