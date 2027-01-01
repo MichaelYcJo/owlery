@@ -164,6 +164,12 @@ index cde66b079..f4264355a 100644
      throw new Error(refusedSays(place, error.ended));
 ```
 
+```aicd
+verdict: fixed f85b0278b
+answer: The rule is wider than the record's diff, which knows a command by the spelling of a full path alone. At a push that starts outside the worktree, each part of each command and program that git's configuration or environment names is looked up on the disk, and one whose way comes to a linked worktree of the repository, by a link, `..`, the home or another letter's case, is the main checkout's file at that place (`git-hooks.ts#apartFrom`, `worktree-starts.ts#ledInto`). A way that comes to a linked worktree of another repository stays as it is. `core.sshCommand`, `credential.helper` with its form for an address, `core.askPass`, `gpg.program` with its forms and `gpg.ssh.defaultKeyCommand`, and `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_ASKPASS` and `SSH_ASKPASS`: the main checkout's file, a case each in `test/git-apart.test.ts`. `hook.<name>.command`: the same, and the hook is off where the main checkout lacks a file it names, since it would refuse every push. The hooks folder, through `core.hooksPath`, as a link, or with one hook in it that is a link, `reference-transaction` among them: the main checkout's, through a folder made for the push where one hook alone is a link (`pull-request-push.ts#apart`). An `include.path` whose file is a worktree's refuses the push with the way on, since git passes over no one file of its configuration and such a file can hold a command in itself. `receivepack`, `core.gitProxy` and an `ext::` address, also by `pushInsteadOf`, stand for the remote itself and stay the document's exception. `gaps.md` names them, and what a file of the main checkout starts itself, a path a command puts together, `push.recurseSubmodules` and a second push hook that did not run. `core.alternateRefsCommand` follows the rule, and a push starts none. ee54798cc and 690d8622e take a path with words after it in one quote. Each case of `test/git-apart.test.ts` shows git by itself start the worktree's program, and 25 of its 27 failed with the look-up taken out; the two others failed with the refusal and with the early return taken out. Mutants that survived: the end of a part inside a quote, and the choice between two parts of a letter, turned red by "a hook of the configuration" of `test/pull-request-push.test.ts`, the second once 690d8622e made the choice one line; the word `:(optional)`, by the row 8a406839b changed; git's folder as a place for a worktree's file, by 9ed0c6549; a hook that is no link beside one that is, by dc78393ed. Cases that drive another program: none in `apps/desktop/test/git-apart.test.ts`: each awaits the git it starts to its end; `apps/desktop/test/pull-request-push.test.ts`: each awaits the sending, whose git and hooks have ended by then.
+location: `apps/desktop/src/daemon/git-hooks.ts`, `apps/desktop/src/daemon/git-programs.ts`, `apps/desktop/src/daemon/worktree-starts.ts`, `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/src/daemon/hook-stands.ts`, `apps/desktop/test/git-apart.test.ts`, `apps/desktop/test/pull-request-push.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. A file that git ignores inside a submodule counts as read, and the worktree's hook then runs it
 
 ```aicd
@@ -201,6 +207,12 @@ index 477e0337c..ca7fea799 100644
      } catch (error) {
 ```
 
+```aicd
+verdict: fixed f85b0278b
+answer: The reads around a stage list what each submodule ignores too (`submodule-look.ts#ignoredInside`), nested ones among them, and a submodule that could not be read fails the read, so the stage counts as not read. The record's diff called `lookWhole`, which also compares the submodule's files, and a file whose filter the person's configuration does not name would then have failed every read. The new read lists alone and asks for no comparison. It ends at the read's bound while its git still runs. One state beside it is closed with it: git names nothing in the folder of a submodule that is not initialized, so a file a session put there counted as read, and it is unread now. Cases: "hold what a submodule ignores too" and "ends at its bound while the git that looks" in `test/ignored-reads.test.ts`, and "is what a session put into the folder of a submodule" in `test/unread-work.test.ts`, each red with its lines taken out. Mutants that survived: the comparison left in, turned red by the filter dc78393ed puts into the first case; the folder inside another submodule, by the lines dc78393ed adds to the third. Cases that drive another program: `apps/desktop/test/ignored-reads.test.ts` "ends at its bound while the git that looks": the read of the hanging git's process stands on that git started and not ended, shown reached by the end of the read `before`, whose bound of 1 s starts with the read; none in `apps/desktop/test/unread-work.test.ts`: each awaits the git it starts to its end.
+location: `apps/desktop/src/daemon/submodule-look.ts`, `apps/desktop/src/daemon/ignored-reads.ts`, `apps/desktop/src/daemon/unread-work.ts`, `apps/desktop/test/ignored-reads.test.ts`, `apps/desktop/test/unread-work.test.ts`
+```
+
 ### 3. Where the main checkout holds no push hook and the worktree does, no hook runs and nobody is told
 
 ```aicd
@@ -233,6 +245,12 @@ index cde66b079..35e4bdab2 100644
  }
 ```
 
+```aicd
+verdict: fixed f85b0278b
+answer: As the record gives it: where no push hook stands at the place the push started and one stands in the worktree, the work item says that none ran, and what was unread. The same words stand in `docs/design.md` and its Korean edition, in the comments of the field and of the store, and in S52. H7 gives the sentence as S52's, so it stands. The five rows of "runs the main checkout's file where the repository names the worktree's by" hold it in their second half, where the main checkout holds no hook, and failed with the sentence left out and with it said always. Cases that drive another program: none in `apps/desktop/test/pull-request-push.test.ts`: each awaits the sending to its end.
+location: `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/src/daemon/repositories.ts`, `apps/desktop/src/shared/protocol-work-item.ts`, `apps/desktop/test/pull-request-push.test.ts`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`
+```
+
 ### 4. After Owlery merges a base that moved, every push counts the base's files as unread
 
 ```aicd
@@ -255,6 +273,12 @@ The choice, for the orchestrator:
 - Or keep the count, and have the sentence say "the base was merged after the inspection" in the
   place of the three names where each path is such a one. The changelog and `gaps.md` then name
   the state.
+```
+
+```aicd
+verdict: fixed f85b0278b
+answer: The ruling stands in `frame/plan.md` *Judgments of the run*. A path counts as unread where it differs from the commit a review read and from the remote's base branch, at the newest commit of it that the branch holds by the clone's remote-tracking branch. The second comparison runs only where the first gave a path. A base that exists here alone has no such commit, so its files count as unread as before, and the push then starts in the main checkout. One thing follows from the rule: a file that a session put back to what the base holds counts as read too, since the remote has it so. "A base merged after the review makes its files unread" in `trail/phases/phase-3.md` was true of its commit and is false of a remote's base now. The case "is no file that stands as the remote's base branch holds it" holds both bases, a change after the merge and a base that moved again, and failed with the second comparison taken out and with the local branch in the place of the remote's. A mutant that took the base's newest commit in the place of the merged one survived, and the line dc78393ed adds turns it red. Cases that drive another program: none in `apps/desktop/test/unread-work.test.ts`: each awaits the git it starts to its end.
+location: `apps/desktop/src/daemon/unread-work.ts`, `apps/desktop/test/unread-work.test.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/plan.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`, `docs/architecture.md`, `docs/architecture.ko.md`
 ```
 
 ### 5. Three sentences say less than a person meets
@@ -285,6 +309,12 @@ changelog.md, the bullet that opens "Unread is", its first sentence, in its plac
 frame/plan.md, the `chosen` cell of the push, its last words, in the place of "and the chain stops
 for nobody":
 and the chain stops only where the main checkout's hook refuses, with the way on in its reason
+```
+
+```aicd
+verdict: fixed f85b0278b
+answer: The three sentences read as the record gives them. The one on unread files also says what a merge of the base does now, and one more names the hook or the program named by a path into a worktree and the settings file that stops the push. The plan's row says what can stop the chain now: a hook of the main checkout that refuses, and a settings file of a linked worktree, each with the way on. Both nits are done: a refusal in the worktree no longer sends the person to the Changes tab, where the hook would refuse again, but has them settle it and have Owlery go on, in S8 and the changelog too; and `gaps.md` names what a clean filter or `ident` takes out of a file. Cases that drive another program: `apps/desktop/test/daemon-push-hook.test.ts` "stops the stage where it refuses": the read of the chain's words stands on the stage ended, shown reached by the wait for the chain at `stopped`; the reads after the next start stand on the pull request opened, shown reached by the wait for the chain at `rested`.
+location: `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/plan.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`, `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/test/daemon-push-hook.test.ts`
 ```
 
 ## Confirmations
