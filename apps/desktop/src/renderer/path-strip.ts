@@ -84,9 +84,9 @@ function keyboardLeaves(place: HTMLElement, strip: HTMLElement): void {
 /**
  * Draws the approval line over the strip anew, as `approval` holds it
  * (./shared, `approvalSection`), and nothing else of the page. An answer
- * that brings the phases of the plan grows the strip too, and the engine
- * holds the place of what the person reads under it by an element that
- * stays, so the parts under the line are not put anew with it.
+ * that brings the phases of the plan grows the strip too, and the column
+ * holds the place of what the person reads by an element that stays
+ * (./column-place), so the parts under the line are not put anew with it.
  */
 export function drawApproval(approval: HTMLElement | null, strip: HTMLElement): void {
   const stood = strip.parentElement;

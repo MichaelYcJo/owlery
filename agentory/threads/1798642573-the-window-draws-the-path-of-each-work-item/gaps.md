@@ -35,21 +35,21 @@ closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on how G
 ```
 
 ```aicd
-unverified: 3
+unverified: 5
 item: The whole suite of apps/desktop at the end of phase 4: the phase ran the files it changed and the files that read a pull request, its checks or its merge through the changed units, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 4
+unverified: 6
 item: The whole suite of apps/desktop at the end of phase 5: the phase ran the files it changed and the files that read the path, the approval line, the words of a pull request or the redrawn column, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 5
+unverified: 7
 item: The end of the path on a chain with a real agent, read at the end of two stages. The built-app case went through the stages with a stand-in for the agent.
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*: the daemon's chain on one small work item of a scratch repository, read at the end of two stages, within 30 minutes
 state: closed

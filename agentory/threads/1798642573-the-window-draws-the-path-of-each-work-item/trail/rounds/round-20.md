@@ -62,8 +62,8 @@ Cases that drive another program: none in `apps/desktop/test/path-live.test.ts`:
 
 | What | Location | Who answers |
 |---|---|---|
-| The whole suite of `apps/desktop` | `gaps.md` rows 1 to 4 | the broad run |
-| The end of the path on a chain with a real agent | `gaps.md` row 5 | the orchestrator, by its run on the real path |
+| The whole suite of `apps/desktop` | `gaps.md` rows 1, 2, 5 and 6 | the broad run |
+| The end of the path on a chain with a real agent | `gaps.md` row 7 | the orchestrator, by its run on the real path |
 | Where the path stands, and whether the four places stay above it (Q1) | `frame/questions.md` | the owner; the build took the default |
 | The merge of phases 1 and 2 and of the base | the branch after the merge | the short round the orchestrator named for it |
 | Whether GitHub draws the diagram of `user-flow.md` | `user-flow.md` | the orchestrator, by the look at the pull request; the round read its text and had no program that draws it |

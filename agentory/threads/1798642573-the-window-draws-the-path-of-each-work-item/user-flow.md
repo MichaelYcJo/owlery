@@ -81,7 +81,7 @@ flowchart TD
     every --> ends
     short --> ends
     ends -->|"nothing of these"| last
-    ends -->|"a lapsed inspection, or fixes no review read"| unread --> moves
+    ends -->|"a lapsed inspection, or fixes not read yet"| unread --> moves
     ends -->|"an agent or a run of the tests"| works --> moves
     ends -->|"you"| needs --> act --> moves
     ends -->|"other work"| waits --> known

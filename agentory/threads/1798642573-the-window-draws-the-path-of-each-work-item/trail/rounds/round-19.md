@@ -287,8 +287,8 @@ Cases that drive another program:
 
 | What | Location | Who answers |
 |---|---|---|
-| The whole suite of `apps/desktop` | `gaps.md` rows 1 to 4 | the broad run |
-| The end of the path on a chain with a real agent | `gaps.md` row 5 | the orchestrator, by its run on the real path |
+| The whole suite of `apps/desktop` | `gaps.md` rows 1, 2, 5 and 6 | the broad run |
+| The end of the path on a chain with a real agent | `gaps.md` row 7 | the orchestrator, by its run on the real path |
 | `user-flow.md`, which `frame/design.md` *User flow* says the work owes. None of the work item's three branches on `origin` holds it, and no phase of `frame/plan.md` names it. The inspection reads it | `frame/design.md` *User flow* | the orchestrator, before the inspection of the first part that merges |
 | Where the path stands, and whether the four places stay above it (Q1) | `frame/questions.md` | the owner; the build took the default |
 

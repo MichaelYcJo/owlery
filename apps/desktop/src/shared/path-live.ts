@@ -9,7 +9,7 @@
 // The lists' own line says what a work item waits for, by the one row of
 // `line-state.ts#lineState` the daemon sends with it (`WorkItem.state`). A wait
 // is named here from that same row, or from the reading that row is given by,
-// so the path and the line cannot disagree. Each word is for a person who does
+// so the path says it as the line does. Each word is for a person who does
 // not know the method, and the whole line of a node says the rest. Like every
 // module of this folder, it draws nothing.
 import { openInBatch } from "./batch";
