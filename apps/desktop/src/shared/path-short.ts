@@ -4,8 +4,9 @@
 // of the lists takes its nodes from here.
 //
 // The short form keeps what a person asks about: the plan, the newest steps,
-// each inspection that did not clear and each change of the plan. What stands
-// between two kept steps becomes at most two nodes: the phases with the
+// each inspection that did not clear and each change of the plan. Where
+// only questions stand between two kept steps, each keeps a node of its own.
+// Otherwise what stands there becomes one node or two: the phases with the
 // questions among them, and the reviews with the fixes, the runs of the tests,
 // the comments sent back and the inspections that cleared. A question joins
 // the reviews where no phase stands there. Where more than `NODES` are left,
@@ -88,7 +89,7 @@ function reviewsNode(steps: readonly PathStep[]): PathNode[] {
   return joined(steps, `${reviews.length === 1 ? "Review" : "Reviews"} ${rangesOf(reviews.map(({ number }) => number))}`, problems === 0 ? "no problem" : counted(problems, "problem"));
 }
 
-/** What stands between two kept steps, as at most two nodes. A question joins the phases, or the reviews where no phase stands among the steps. */
+/** What stands between two kept steps: each question as a node of its own where only questions stand there, and otherwise one node or two, in which a question joins the phases, or the reviews where no phase stands among the steps. */
 function betweenNodes(steps: readonly PathStep[]): PathNode[] {
   const has = (kind: PathStep["kind"]): boolean => steps.some((step) => step.kind === kind);
   if (steps.every(({ kind }) => kind === "question")) return steps.flatMap(nodeOf);
