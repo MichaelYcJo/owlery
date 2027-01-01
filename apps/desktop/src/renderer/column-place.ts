@@ -1,11 +1,12 @@
 // The place of what a person reads, or is about to press, in a column that
-// scrolls, over a change of one part of it that comes on its own: the strip
-// of a work item's path (./path-strip), which the daemon's answer brings in
-// late or makes longer. The engine holds the first line in sight, so where
-// that stands above the part, everything under the part moves, a button the
-// person is about to press among it. The column keeps its scroll from one work
-// item to the next, so what is held as each opens adds up over the openings:
-// there only what the person points at or has the keyboard on is held.
+// scrolls, over a change that comes on its own: of the strip of a work item's
+// path, which the daemon's answer brings in late and an answer or a list
+// makes longer or shorter, and of the approval line over it (./path-strip).
+// The engine holds the first line in sight, so where that stands above the
+// part, everything under the part moves, a button the person is about to press
+// among it. The column keeps its scroll from one work item to the next, so what
+// is held as each opens adds up over the openings: there only what the person
+// points at or has the keyboard on is held.
 
 /** Whether the pointer moved since a work item was last put into a column. One that lay there before points at nothing of it. */
 let points = false;
@@ -20,7 +21,7 @@ export function columnOpened(): void {
 function stays(scroller: HTMLElement, part: HTMLElement, opening: boolean): { element: Element; pointer: boolean } | null {
   // A box that holds the part changes with it, so it tells no place. The part's own elements are made anew, and the part stands for them.
   const placed = (element: Element | null | undefined): Element | null => (element == null || element.contains(part) ? null : part.contains(element) ? part : element);
-  // What stands above the part in its section can be made anew with it too, as the approval line is where an answer has it count phases (./path-strip, `drawApproval`). The section stays and tells the place of all that stands there.
+  // What stands above the part in its section can be made anew with it too, as the approval line is (./path-strip, `drawApproval`). The section stays and tells the place of all that stands there.
   const section = part.parentElement;
   const told = (element: Element): Element => (section !== null && element !== part && section.contains(element) ? section : element);
   const pointed = points ? placed([...scroller.querySelectorAll(":hover")].at(-1)) : null;

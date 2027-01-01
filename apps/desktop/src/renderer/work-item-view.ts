@@ -19,6 +19,7 @@
 // file of ./file-edit.
 import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import type { PathPhase } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { frontDraws } from "./draws";
 import { keepKeyboard } from "./keyboard";
@@ -32,7 +33,7 @@ import { conversationsChoice, paneCap, paneChoices, sideBySideTitle, stageOf } f
 import { openConversations } from "./conversations-dialog";
 import { paneTabs, repoNameOf } from "./view/work-item";
 import { viewed, front, recent, setFront, broughtToFront, screenOf, initScreens, placeInFront, putInFront } from "./screens";
-import { drawApproval, drawAround, pathStrip } from "./path-strip";
+import { pathStrip } from "./path-strip";
 import { setPicked, pickPlace, picked, pickStep, back, showBack, dropBack, backAsked } from "./sheet";
 import { showQuestions, showBatch, showInspection, showPullRequest, showChainList, initColumn } from "./column";
 import { initLinks } from "./links";
@@ -71,9 +72,9 @@ const viewState = byId("view-state");
 const viewFactList = byId("view-fact-list");
 const viewDetail = byId("view-detail");
 /** The strip of the path of the view on screen. */
-const path = pathStrip(keepInSight, () => {
+const path = pathStrip(keepInSight, (phases) => {
   const entry = entryShown();
-  if (entry !== undefined) drawApproval(approvalSection(entry, path.phases(), pickPlace, picked), path.element);
+  return entry === undefined ? null : approvalSection(entry, phases, pickPlace, picked);
 });
 /** The work items whose list of kept findings the person opened in this window. */
 const keptOpened = new Set<number>();
@@ -223,9 +224,8 @@ export function showView(): void {
   if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
-  path.show(workItem, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, open: openAnother });
-  const parts = detail(entry, 0, { phases: path.phases(), reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
-  keepKeyboard(viewDetail, () => drawAround(viewDetail, parts, path.element));
+  const partsOf = (phases: readonly PathPhase[] | null): HTMLElement[] => detail(entry, 0, { phases, reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), copyIssue, kept: { open: keptOpened.has(workItem.id), toggle: () => toggleKept(workItem.id) }, runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
+  path.show(workItem, viewDetail, partsOf, { press: backed ? (step, keyword, address) => pickStep(workItem.id, step, keyword, address) : null, open: openAnother });
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;

@@ -118,6 +118,16 @@ describe("the path of a work item under its approval line, in the built app", ()
     await app.until(viewOf(LONG.title), "the work item's own title again");
   };
 
+  /** Hands the page the lists it has with a stage of the daemon's chain in a work item, at work or failed, or with none, and waits until the strip under `holder` ends so. */
+  const stageIs = async ({ id }: { id: number }, state: "working" | "failed" | null, holder = "#view-detail"): Promise<void> => {
+    const stage = { kind: "build", round: 1, state, failure: state === "failed" ? "the session ended with no commit" : null, startedAt: 1, endedAt: state === "failed" ? 2 : null, headlessId: null, refusals: 0, gate: null };
+    const chain = state === null ? null : { state: state === "failed" ? "stopped" : "running", says: "", since: 1, stages: [stage] };
+    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(id)} ? { ...each, chain: ${JSON.stringify(chain)} } : each)) }))(JSON.parse(window.__late.lists))))`);
+    const last = `document.querySelector("${holder} .path-strip > .path-nodes > .path-node:last-child .keyword")?.textContent`;
+    await app.until(state === null ? `!/^(Building|Stopped)/.test(${last} ?? "")` : `${last}?.startsWith("${state === "failed" ? "Stopped" : "Building"}")`, `the path that ends with a stage ${String(state)}`);
+    await value(FRAMES_PAST);
+  };
+
   /** Moves the head of the short path's branch, by a commit that changes no record where `by` gives none, and waits until the lists name it: a strip that knows the path asks for it again. */
   const moveShort = async (by = (): unknown => git(join(made.root, SHORT.records), "commit", "--quiet", "--allow-empty", "-m", "chore: move the head")): Promise<void> => {
     by();
@@ -617,6 +627,83 @@ describe("the path of a work item under its approval line, in the built app", ()
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
     }
+  });
+
+  it("stays with what the person reads under it where that was, as a list changes what happens now and what the approval line says, in a view and in a list's preview", async () => {
+    await leaveView();
+    try {
+      for (const preview of [false, true]) {
+        const [column, holder] = preview ? ["#inbox-preview .preview-body", "#inbox-preview-detail"] : ["#view-scroll", "#view-detail"];
+        await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: preview ? 340 : 760, deviceScaleFactor: 0, mobile: false });
+        if (preview) {
+          await app.click("#nav-inbox");
+          await value(`document.querySelector('#inbox-lines button[data-work-item="${String(SHORT.id)}"]').focus({ preventScroll: true })`);
+          await app.until(`document.getElementById("inbox-preview-title").textContent === ${JSON.stringify(SHORT.title)}`, "the preview");
+        } else await openView(SHORT);
+        await app.until(`document.querySelectorAll("${holder} .path-node").length >= 3`, "the steps");
+        await quiet("readPath");
+        const under = `document.querySelector("${holder} > .approval").nextElementSibling`;
+        for (const by of ["the pointer", "the keyboard", "nothing"]) {
+          const told = `a preview: ${String(preview)}, ${by}`;
+          // The preview holds no control under its strip.
+          if (preview && by === "the keyboard") continue;
+          await value(`document.activeElement?.blur()`);
+          await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+          await value(`document.querySelector("${column}").scrollTop = ${by === "nothing" ? "20" : "0"}`);
+          await value(FRAMES_PAST);
+          if (by === "the pointer") await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await value<{ x: number; y: number }>(`(({ x, y }) => ({ x: x + 12, y: y + 8 }))(${under}.getBoundingClientRect())`)) });
+          if (by === "the keyboard") await value(`document.querySelector("${holder} > .approval ~ * button").focus({ preventScroll: true })`);
+          await value(FRAMES_PAST);
+          const stood = await value<number>(`${under}.getBoundingClientRect().top`);
+          const heights: number[] = [];
+          for (const state of ["working", "failed", null] as const) {
+            await stageIs(SHORT, state, holder);
+            heights.push(await value<number>(`document.querySelector("${holder} > .approval").getBoundingClientRect().height`));
+            expect(Math.abs((await value<number>(`${under}.getBoundingClientRect().top`)) - stood), `${told}, a stage ${String(state)}`).toBeLessThan(1);
+          }
+          // The line of the failure makes the section the longest, and it goes again. In a view the stage at work took a row of the strip before.
+          expect([heights[1]! > heights[0]!, preview || heights[0]! > heights[2]!], told).toEqual([true, true]);
+        }
+      }
+    } finally {
+      await value(`window.__late.hand(window.__late.lists)`);
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+    }
+    await leaveView();
+  });
+
+  it("leaves a heavy decision nobody read whole in sight as a list changes what happens now, or brings it there at the next opening where the person points at what would move", async () => {
+    // Behind another window nothing is read, so the decision stays unread.
+    await inFront(false);
+    try {
+      await openView(HEAVY);
+      await app.until(`document.querySelectorAll("${NODES}").length === 2`, "the steps");
+      await quiet("readPath");
+      const column = `document.getElementById("view-scroll")`;
+      const whole = `(() => { const [box, first, last] = [${column}, document.querySelector("#view-detail [data-heavy] .what"), document.querySelector("#view-detail [data-heavy] .heavy")].map((each) => each.getBoundingClientRect()); return first.top >= box.top && last.bottom <= box.bottom; })()`;
+      const line = `(({ x, y }) => ({ x: x + 4, y: y + 4 }))(document.querySelector("#view-detail .approval h3").getBoundingClientRect())`;
+      // The column ends a little under the decision, at the top of what it scrolls: by more than its foot takes of it as the stage fails, and by less than the section of the approval line grows.
+      const over = await value<number>(`(() => { ${column}.scrollTop = 0; return ${column}.getBoundingClientRect().bottom - document.querySelector("#view-detail [data-heavy] .heavy").getBoundingClientRect().bottom - 24; })()`);
+      await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: Math.round((await value<number>("innerHeight")) - over), deviceScaleFactor: 0, mobile: false });
+      for (const points of [false, true]) {
+        await value(`${column}.scrollTop = 0`);
+        const rests = await value<{ x: number; y: number }>(line);
+        await app.rawInput("Input.dispatchMouseEvent", { type: "mouseMoved", ...(points ? rests : { x: 1, y: 1 }) });
+        await value(FRAMES_PAST);
+        expect(await value(whole), `the pointer on the line: ${String(points)}`).toBe(true);
+        await stageIs(HEAVY, "failed");
+        expect([await value(whole), points ? await value(line) : rests], `the pointer on the line: ${String(points)}`).toEqual([!points, rests]);
+        if (!points) await stageIs(HEAVY, null);
+      }
+      await openView(HEAVY);
+      await value(FRAMES_PAST);
+      expect(await value(whole)).toBe(true);
+    } finally {
+      await value(`window.__late.hand(window.__late.lists)`);
+      await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+      await inFront(true);
+    }
+    await leaveView();
   });
 
   it("holds the place of the approval line that the person points at or has the keyboard on, in a scrolled column, where the answer has that line count its phases", async () => {

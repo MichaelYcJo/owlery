@@ -6,7 +6,7 @@ import { keepColumn } from "./column-place";
 import { draftsPart } from "./drafts";
 import { failingPart } from "./failing-cases";
 import { keepKeyboard } from "./keyboard";
-import { drawApproval, drawAround, pathStrip } from "./path-strip";
+import { pathStrip } from "./path-strip";
 import { approvalSection, byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
@@ -70,9 +70,9 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   // So is the strip of the path, whose nodes are marks here.
   const path = pathStrip(
     (strip, opening, change) => void keepColumn(previewDetail.parentElement!, strip, opening, change),
-    () => {
+    (phases) => {
       const entry = previewed();
-      if (entry !== undefined) drawApproval(approvalSection(entry, path.phases()), path.element);
+      return entry === undefined ? null : approvalSection(entry, phases);
     },
   );
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
@@ -126,8 +126,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     drawMark(previewMark, place);
     previewMarkWords.textContent = place.words;
     // The commits the branch gained since the look carry a dot.
-    path.show(entry.workItem);
-    drawAround(previewDetail, detail(entry, gainedSince(entry.workItem, held.lastLook), { phases: path.phases() }), path.element);
+    path.show(entry.workItem, previewDetail, (phases) => detail(entry, gainedSince(entry.workItem, held.lastLook), { phases }));
   }
 
   /** The lines are not drawn again, so the keyboard keeps its place. */
