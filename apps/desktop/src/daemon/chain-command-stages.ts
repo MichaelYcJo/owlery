@@ -38,10 +38,11 @@ import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from 
 import type { SignalHold } from "./chain-command-signals";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { branchClosings } from "./closing-commits";
-import { backSection, bodyRecords, inspectionSection } from "./github";
+import { BODY_LIMIT, backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
+import { pathSectionAt, withPathBelow } from "./path-section";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { whyNoCommandOver } from "./loose-records";
@@ -799,10 +800,11 @@ export async function inspect(context: CommandContext, args: readonly string[]):
 
 /**
  * Writes the sections of a pull request's body the records give at the
- * head, the inspection section, the back's and, where the work item
- * committed screenshots, the section of their links, each between its marker
+ * head, the inspection section, the back's, where the work item committed
+ * screenshots the section of their links, and last, where the body's limit
+ * leaves it room, the section of the work item's path, each between its marker
  * lines (`github.ts#inspectionSection`, `#backSection`,
- * `shot-links.ts#shotsSection`), into a file of the run folder, and gives the
+ * `shot-links.ts#shotsSection`, `path-section.ts#pathSection`), into a file of the run folder, and gives the
  * file's path, for the session to hand to `gh`. The back is composed with no
  * entry of the ledger, since no stage of a pane's chain runs in the daemon,
  * so it says that the stages ran outside the daemon. It refuses, naming each
@@ -834,7 +836,8 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   records = { ...records, testRunner: namedCheck(await testRunnerAt(at.worktree, [runnerBase(base)])) };
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const closings = await branchClosings(at.worktree, base.reads, at.head);
-  const text = `${[inspectionSection(records), backSection(back, records.directory, 0, closings), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
+  const sections = `${[inspectionSection(records), backSection(back, records.directory, 0, closings), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
+  const text = withPathBelow(sections, await pathSectionAt({ baseBranch: base.branch, baseCommit: base.commit }, { folder: at.worktree, directory: at.directory }, at.head), BODY_LIMIT);
   try {
     await refuseUnlinked(at.worktree, at.head, records.directory, text);
   } catch (error) {

@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
+import { pathSection } from "../src/daemon/path-section";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
@@ -168,6 +169,11 @@ describe("the pull request stage of a work item's chain", () => {
     const back = backSection(composeBack(records.records, ledger.entries, ledger.unread), DIRECTORY);
     expect(body.startsWith(`${sectionOf(newestBlock(a.worktree))}\n\n${back}\n\n`)).toBe(true);
     expect(body.split("\n").filter((line) => line === BACK_OPEN || line === BACK_CLOSE)).toEqual([BACK_OPEN, BACK_CLOSE]);
+    // The path of the work stands last, as the window is sent it (#724, H4).
+    const path = await c.asked({ type: "readPath", requestId: 4, workItemId: a.id });
+    const drawn = path.type === "path" ? pathSection(path.path) : null;
+    expect(drawn).toContain("2 reviews, 1 problem found, inspection cleared</summary>");
+    expect(body.endsWith(`\n\n${drawn ?? ""}\n`)).toBe(true);
     // The back the body holds says the chain's two rounds, the fix of round 1's finding, and each stage that ran with its cost.
     const fix = git(a.worktree, "log", "--format=%H", "--grep=^fix: ", "-1").trim().slice(0, 7);
     expect(back).toContain(`\n- 1. The greeting of line 1 misses its full stop. \`feature.txt:1\`. must. Fixed in \`${fix}\`.\n`);
@@ -177,7 +183,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(back).toContain("\nThe chain's stages cost $1.00 converted. A converted cost is the usage priced at API prices, and it is not a charge.\n");
   });
 
-  it("updates the open pull request of a branch cleared again at a later head, and opens no second one: it replaces the inspection section and the back's section of the body gh listed and keeps a person's lines around them, and names the new cleared commit", async () => {
+  it("updates the open pull request of a branch cleared again at a later head, and opens no second one: it replaces the inspection section and the back's section of the body gh listed, adds the path's section below them and keeps a person's lines around them, and names the new cleared commit", async () => {
     const { c, workItems, remote, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
@@ -209,7 +215,11 @@ describe("the pull request stage of a work item's chain", () => {
     const ledger = await c.asked({ type: "readLedger", requestId: 4, workItemId: a.id });
     if (records.type !== "backRecords" || ledger.type !== "ledger") throw new Error(`the daemon answered ${records.type} and ${ledger.type}`);
     const back = backSection(composeBack(records.records, ledger.entries, ledger.unread), DIRECTORY);
-    expect(body).toBe(`A person's line above.\n\n${sectionOf(newestBlock(a.worktree))}\n\n${back}\n\nA person's line below.\n`);
+    // The path is the one the window is sent, and stands below the sheet, since the edited body held none.
+    const path = await c.asked({ type: "readPath", requestId: 5, workItemId: a.id });
+    const drawn = path.type === "path" ? pathSection(path.path) : null;
+    expect(drawn).toContain("2 reviews, ");
+    expect(body).toBe(`A person's line above.\n\n${sectionOf(newestBlock(a.worktree))}\n\n${back}\n\n${drawn ?? ""}\n\nA person's line below.\n`);
     // The new back holds the round run after the first inspection.
     expect(back).toContain("\n### Round 2, on `");
     expect(back).not.toBe(firstBack);

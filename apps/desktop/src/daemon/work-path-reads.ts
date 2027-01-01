@@ -58,10 +58,10 @@ async function rowsAdded(folder: string, head: string, outside: string | null, f
 /** What a client is told of a work item whose head cannot be read, `of` naming the branch or the worktree it would be the head of: no commit stands to read a record at. */
 export const noRecordsSays = (of: string): string => `Owlery has no records to read for this work item, since it cannot read the head of ${of}.`;
 
-/** The path of a work item whose records stand at `place`, read at the head of its branch, or null where that head holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
-export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace): Promise<WorkPath | null> {
+/** The path of a work item whose records stand at `place`, read at the head of its branch, or at the commit `at` where one is given, and null where that holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
+export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace, at?: string): Promise<WorkPath | null> {
   const { folder } = place;
-  const branch = `refs/heads/${item.branch ?? ""}`;
+  const branch = at ?? `refs/heads/${item.branch ?? ""}`;
   // The base is read as the local branch of its name where one stands, and as the remote's otherwise (`worktree-bases.ts#baseRef`), and as the commit the work was made from where neither does.
   const bases = [...(item.baseBranch === null ? [] : basePatterns(item.baseBranch)), ...(item.baseCommit === null ? [] : [item.baseCommit])];
   const named = await commitsNamed(folder, [branch, ...bases]);

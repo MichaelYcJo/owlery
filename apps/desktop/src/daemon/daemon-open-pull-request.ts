@@ -233,7 +233,7 @@ export class OpenPullRequestSubject {
     }
     if (this.cutFiles.holdsTaking(item) && (settled === null || settled.stage !== item.chain?.stages.at(-1)?.startedAt)) return { owes: held };
     const { head, from, under } = sends;
-    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id)));
+    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id), item));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Sent;
     let shown: AmongRuns<Sent["viewed"]>;
