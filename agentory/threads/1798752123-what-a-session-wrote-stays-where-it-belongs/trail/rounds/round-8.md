@@ -33,6 +33,12 @@ In `docs/architecture.ko.md:162`, in place of "데몬의 git은 아래의 훅 �
 데몬의 git은 아래의 훅 규칙이 드는 사람의 세 가지 일에서만 워크트리에서 저장소의 훅을 돌립니다.
 ```
 
+```aicd
+verdict: fixed 9a32b934b
+answer: Both editions say at line 162 that the daemon's git runs the repository's hooks in a worktree only at three acts of the person's and at the making of a worktree, as the rule on hooks says. That goes past the record's text in one thing: the rule on hooks keeps them at the making of a worktree too, where the new worktree's `post-checkout` runs, so "only at the person's three acts" would have been false. The Korean edition did hold the clause on a review, as a sentence of its own after the one the record quotes, and it is out. The class is each statement of the gone decision. It was searched again over `docs`, `apps/desktop/src`, `apps/desktop/test` and the work item's records but the trail, with `git grep -n -i` for "read everything", "a review read", "no review read", "nobody read", "counts as read", "is unread", "everything that stands there", "four acts", and in Korean for a review that read and for the four acts. That is a sample of spellings. What it still prints of the push: "whatever a review read" in the rule on hooks, its twin and the head of `pull-request-push.ts`, which state the rule as it is; the four acts that keep the hooks, in the rule on a configuration's programs and in `git-hooks.ts`, which are true; and in `frame/plan.md` *Judgments of the run* a dated row that says itself that nothing counts so any more. The sentence of `trail/phases/phase-3.md` *The statements of R1* that each `rewritten` row was rewritten was false of this one until this commit. Cases that drive another program: as at finding 2
+location: `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. A settings file of the worktree that gets its first setting while Owlery asks the remote still chooses the program the push starts
 
 ```aicd
@@ -89,6 +95,12 @@ In `apps/desktop/test/pull-request-push.test.ts`, after the case "asks the remot
     expect(await (of === "the head" ? on.send() : on.marks())).toContain("git push to origin did not start: git's configuration takes settings from");
     expect([on.ran(), on.there()]).toEqual([["main"], stood]);
   });
+```
+
+```aicd
+verdict: fixed 9a32b934b
+answer: `pull-request-push.ts#withHooks` reads git's configuration itself, by `apartFrom`, as the first step of the push, and takes the environment of `pushPlace` no more. So the configuration is read right before each of the two gits that reach the remote: in `pushPlace` before the ask, and in `pushFrom` before the push. The place is found once, since a session cannot move the main checkout. The class is those two gits for the head and for a person's marks: `git grep -n "pushPlace(\|pushFrom(\|remoteBranchHead(" -- apps/desktop/src` prints each, and nothing waits between `pushPlace` and its ask. What is left is the time between the read and git's own start, which holds the read of the hooks folder. In `trail/phases/phase-3.md`, that `pushPlace` gives the environment "for a push" was true of its commit: HEAD takes it for the ask alone. Cases in `test/pull-request-push.test.ts`: "pushes nothing where a file of the worktree that the configuration includes gives its first setting while the remote is asked", for the head and for marks, which also turns red where `beforePush` leaves `withHooks`, the break that survived; "gives git's words on one line where git cannot say where its hooks stand", red without the trim of git's line break in `beforePush` and without `beforePush` too; and "names the person's push alone as the way on where the hook refuses a person's marks", red with the head's ending given to the marks, whose sentence `unsent-marks.ts#sendFailedSays` ends with what Owlery does next. Breaks: `agentic mutate` of `pull-request-push.ts` gave 4 mutants, 4 red, and of `pull-request-send.ts` 1 red. Beside the findings: `gaps.md` and `changelog.md` say that a worktree's own settings do not count at Owlery's push and where it then goes, read in a scratch repository with a `pushurl` of `config.worktree`; and the two nits stand as the record gives them. Cases that drive another program: none in `apps/desktop/test/pull-request-push.test.ts`, whose added cases await the sending, and the stand-in that writes the settings file ends before the ask does
+location: `apps/desktop/src/daemon/pull-request-push.ts`, `apps/desktop/src/daemon/pull-request-send.ts`, `apps/desktop/test/pull-request-push.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/trail/phases/phase-3.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`
 ```
 
 ## Confirmations
