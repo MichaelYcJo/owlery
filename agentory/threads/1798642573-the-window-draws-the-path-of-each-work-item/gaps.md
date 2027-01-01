@@ -77,7 +77,8 @@ closure: ran `node scripts/test-in-electron.mjs` at `38adf018f`: over a probe ke
 unverified: 10
 item: The shots of the view board in each theme and appearance, which the screenshot run takes and the work item commits
 answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, by pnpm run screenshots
-state: open
+state: closed
+closure: ran `OWLERY_SCREENSHOT_THEMES=all pnpm run screenshots` at `0f34bdd2d`: 5 passed and 726 shots on 2027-01-02. The board's six, one for each theme in each appearance, stand in `screenshots/`. They show the lanes, the count and the last lane's sentence on a milestone Owlery opened no release for
 ```
 
 ## Not done
