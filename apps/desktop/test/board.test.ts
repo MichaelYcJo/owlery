@@ -427,7 +427,8 @@ describe("the board of a milestone, in the built app", () => {
       await value(FRAMES_PAST);
       expect([await top(), await room()]).toEqual([stood, true]);
 
-      await value(`document.getElementById("board-scroll").scrollTop = 9999`);
+      // Past the room, and not to the end, where the page itself would take the scroll back as the room goes.
+      await value(`document.getElementById("board-scroll").scrollTop = 60`);
       await value(FRAMES_PAST);
       const scrolled = await top();
       expect(scrolled).toBeLessThan(stood - 40);
