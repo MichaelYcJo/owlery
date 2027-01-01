@@ -1021,11 +1021,22 @@
       #settings-ready-command:empty + .field-hint { margin-top: calc(-1 * var(--space-3)); }
       #settings-ready-command + .field-hint { margin-top: 0; }
       #rename-plan { min-height: 1.4em; margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-faint); overflow-wrap: anywhere; }
-      #rename-error, dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
+      dialog .refusal { min-height: 1.4em; margin-bottom: var(--space-4); color: var(--state-failed); overflow-wrap: anywhere; }
       /* What the daemon said of a Save it carried out, in the refusal's place: the colour of what waits on the person, and each line of the person's patterns on a line of its own, its spaces as they wrote them. */
       dialog .refusal.carried-out { color: var(--state-waiting); white-space: pre-wrap; user-select: text; }
       /* What a dialog says before it asks, and the things it names: each on a line, a long one cut at the dialog's edge. */
       dialog .says { margin-bottom: var(--space-5); color: var(--ink-muted); }
+      /* In the foot, over the buttons, one place for what a dialog says while its act waits (./dialog-wait.ts) and for its refusal, so both stand in sight at any scroll of a dialog taller than the window. A longer refusal makes the place taller, and scrolls inside it past its greatest height, which cuts a line in half, so more is seen to follow. */
+      dialog .row.end:has(.ends) { flex-wrap: wrap; }
+      dialog .ends { flex: 0 0 100%; max-height: 7.7em; overflow-y: auto; }
+      dialog .ends > * { min-height: 0; margin-bottom: 0; line-height: 1.4; }
+      dialog .ends:has(> :not(:empty)) { min-height: 4.2em; }
+      /* While the place holds no words, the room of the wait's words stands over the foot (`.ends-room`) and not in it, so the buttons stay where they are as those come, and what scrolls behind the foot shows down to the buttons. That room is the place's least height and the row's gap, which is the foot's padding then. */
+      dialog .ends-room { height: calc(4.2em + var(--space-4)); }
+      dialog .ends-room:has(+ .row.end > .ends > :not(:empty)) { display: none; }
+      dialog .ends-room:not(:has(+ .row.end > .ends > :not(:empty))) + .row.end:last-child { padding-top: 0; }
+      /* A field the focus reaches comes to stand over the place as tall as it is then: `--ends`, its least height until ./dialog.ts#roomOfEnds sets the height it has on the dialog itself. */
+      dialog:has(.ends > :not(:empty)) { --ends: 4.2em; scroll-padding-bottom: calc(var(--ends) + 2 * var(--space-4) + var(--control-height) + var(--space-7)); }
       /* The delete dialog's first sentence says what the delete does or would lose, so it is the dialog's lead, in the ink of what is read, and not a note. */
       #delete-says { font-size: var(--size-text); color: var(--ink); }
       /* So are the archive dialog's and the restore dialog's: what the archive does for the choice that holds, and the folder the worktree comes back to, in the fixed-width face, or why the restore cannot run. */
@@ -1691,8 +1702,12 @@
         </label>
         <label class="check"><input type="checkbox" id="rename-branch" disabled />Rename the branch too</label>
         <p id="rename-plan" aria-live="polite"></p>
-        <p id="rename-error" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="rename-waits" class="says" aria-live="polite"></p>
+            <p id="rename-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="rename-cancel" class="quiet">Cancel</button>
           <button type="submit" id="rename-submit" class="primary">Rename</button>
         </div>
@@ -1988,8 +2003,12 @@
           <label class="check"><input type="radio" name="archive-choice" id="archive-keep" />Keep the folder</label>
         </div>
         <div id="sessions-list" hidden></div>
-        <p id="sessions-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="sessions-waits" class="says" aria-live="polite"></p>
+            <p id="sessions-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="sessions-cancel" class="quiet">Cancel</button>
           <button type="submit" id="sessions-submit" class="primary">Archive</button>
         </div>
@@ -2034,8 +2053,12 @@
         <div id="delete-sessions" hidden></div>
         <p id="delete-remote" class="says">Nothing on a remote is removed.</p>
         <label id="delete-force-label" class="check" hidden><input type="checkbox" id="delete-force" />Force delete</label>
-        <p id="delete-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="delete-waits" class="says" aria-live="polite"></p>
+            <p id="delete-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="delete-cancel" class="quiet">Cancel</button>
           <button type="submit" id="delete-submit" class="primary">Delete</button>
         </div>
@@ -2054,8 +2077,12 @@
         <div id="remove-losses" hidden></div>
         <label id="remove-force-label" class="check" hidden><input type="checkbox" id="remove-force" />Force delete</label>
         <label id="remove-trash-label" class="check"><input type="checkbox" id="remove-trash" />Also move the repository's folder to the Trash</label>
-        <p id="remove-error" class="refusal" role="alert"></p>
+        <div class="ends-room"></div>
         <div class="row end">
+          <div class="ends">
+            <p id="remove-waits" class="says" aria-live="polite"></p>
+            <p id="remove-error" class="refusal" role="alert"></p>
+          </div>
           <button type="button" id="remove-cancel" class="quiet">Cancel</button>
           <button type="submit" id="remove-submit" class="primary">Remove</button>
         </div>
