@@ -161,7 +161,7 @@ A person who uses Owlery saves the settings of a repository, and a person whose 
 
 ## Rule changes
 
-The second, the third and the fourth row are of phases 2 and 7 of `frame/plan.md` *Phases*, which merge together. Each other row comes with its own phase's pull request, and no policy document holds it before that: the first with phase 1, the two on the branches a person merges with phase 3, and the rows on a base with phases 4 to 6.
+The second, the third and the fourth row, and the four before the last, are of phases 2 and 7 of `frame/plan.md` *Phases*, which merge together. Each other row comes with its own phase's pull request, and no policy document holds it before that: the first with phase 1, the two on the branches a person merges with phase 3, the four on a base with phases 4 to 6, and the last with phase 8.
 
 | Rule | Document |
 |---|---|
