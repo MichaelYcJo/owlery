@@ -28,6 +28,11 @@ docs/product.ko.md:108: 기다리는 다른 작업의 제목이 적힌 자리를
 changelog.md:13, for "Press a finished step to open it in the work item's view, what happens now to open that view, or a pull request to open it on GitHub.": Press a finished step to open it in the work item's view. A press on what happens now opens that view too, but a wait that names another work item opens that one, and the pull request, its checks and its merge open on GitHub.
 ```
 
+```aicd
+verdict: fixed a39bdf2b0
+answer: The three sentences read as the round wrote them.
+```
+
 ## Confirmations
 
 ```aicd
