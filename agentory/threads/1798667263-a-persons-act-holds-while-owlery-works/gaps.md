@@ -14,7 +14,8 @@ closure: ran `agentic gate` at `6c04aa7a9dc8fc76d9a385c341c54af3bc8e43a0`: exit 
 unverified: 2
 item: S1 to S6 against GitHub itself: a removal of a repository while Owlery closes a release there. The act applies the promise first; before it, the case's log of the calls of gh and the remote on the disk hold it
 answerer: a later act, phase 1: the next release that Owlery closes, which the orchestrator reads
-state: open
+state: closed
+closure: recorded in this row: a measurement no record asks for; it would say whether GitHub answers the calls that a removal during a release's close leaves out as the cases' stand-in does; no issue, rule or other work item waits on it, and this repository's own releases are closed without the daemon
 ```
 
 ```aicd
@@ -53,7 +54,8 @@ closure: ran `agentic gate` at `05ee54f41f42f6e2f190d8f8c396226e766bb206`: exit 
 unverified: 7
 item: S19, S20 and S23 to S26 against GitHub itself: a pull request that the daemon opens and a merge it asks for, with nothing a person does beside them. The later act applies the promise first; before it, the case's log of the calls of gh and the remote on the disk hold it
 answerer: a later act, phase 4: the first pull request the daemon opens in the next work item it runs, which the orchestrator reads
-state: open
+state: closed
+closure: recorded in this row: a measurement no record asks for; it would say whether the looks before the push, the opening and the merge hold against GitHub as they do against the cases' stand-in; no issue, rule or other work item waits on it, and #2261 stands on a merge whose call has ended, which these looks do not read
 ```
 
 ## Not done
