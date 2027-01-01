@@ -1,6 +1,5 @@
-Closes #1005.
 Part of #1004.
 
-This part holds phase 6: a person picks a milestone and sees its work items beside each other on one board, with the release's own steps last.
+This part holds phase 7: the board shows by arrows which work items wait for which, and a step of an archived work item opens its record.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
