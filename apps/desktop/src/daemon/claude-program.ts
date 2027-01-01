@@ -216,7 +216,7 @@ async function look(file: string, main: string, { args, env, opens, answers }: L
     if (program === null) throw new NotRead("macOS shows no one program of it that took Owlery's arguments");
     // Its arguments and its answer are what a shim can hold too; its signature is not.
     if (!(await isClaudeCode(program.file, signature))) throw new NotRead(`macOS did not name ${program.file}, the program that took Owlery's arguments, as Claude Code's own`);
-    for (const path of [program.file, ...[...program.before, ...program.after].map((arg) => arg.slice(pathIn(arg)))]) if (path.startsWith("/") && (await fileOutside(path)) !== path) throw new NotRead(`it ${path === program.file ? "starts" : "names"} ${path}, which stands in a linked git worktree`);
+    for (const path of [program.file, ...[...program.before, ...program.after].map((arg) => arg.slice(pathIn(arg)))]) if (path.startsWith("/") && (await fileOutside(path)) !== path) throw new NotRead(`it leads to ${path}, which stands in a linked git worktree`);
     return program;
   } finally {
     clearTimeout(limit);

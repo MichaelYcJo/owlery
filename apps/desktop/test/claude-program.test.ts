@@ -234,9 +234,9 @@ describe("the claude of a session in a linked worktree", () => {
   it("does not start a program that the main checkout itself finds in a linked worktree", async () => {
     const { base, worktree, log } = picked();
     const inside = claudeProgram(join(worktree, "claude"), log, "inside");
-    await expect(programFor(script(base, "claude", `exec '${inside}' "$@"`), base, lookAt(base), { signature })).rejects.toThrow(`it starts ${inside}, which stands in a linked git worktree`);
+    await expect(programFor(script(base, "claude", `exec '${inside}' "$@"`), base, lookAt(base), { signature })).rejects.toThrow(`it leads to ${inside}, which stands in a linked git worktree`);
     const one = claudeProgram(join(base, "one"), log, "one");
-    await expect(programFor(script(base, "given", `exec '${one}' "$@" --settings='${inside}'`), base, lookAt(base), { signature })).rejects.toThrow(`it names ${inside}, which stands in a linked git worktree`);
+    await expect(programFor(script(base, "given", `exec '${one}' "$@" --settings='${inside}'`), base, lookAt(base), { signature })).rejects.toThrow(`it leads to ${inside}, which stands in a linked git worktree`);
   });
 });
 
