@@ -45,13 +45,14 @@ const SHELLS = ["sh", "bash", "zsh", "dash"];
  * shell that runs a script of the name `git`, as a person's `PATH` can hold. A
  * program that only names such a command in its arguments is none. The words
  * are parted at spaces, so a command after an option whose value holds one is
- * not found. Owlery gives either of the two such an option only in a main
- * checkout that stands inside a linked worktree (`worktree-starts.ts`).
+ * not found, but for the `-C <folder>` that Owlery gives a git before its
+ * other arguments (`worktree-starts.ts`). Where the folder's name ends is not
+ * known there, so a git that names one of the two anywhere after it counts.
  */
 export function deletesFiles(name: string, command: string): boolean {
   const args = name === "git" ? /^(?:.*?\/)??git (.*)$/su.exec(command)?.[1] : SHELLS.includes(name) ? /^\S+ (?!-)(?:.*?\/)??git (.*)$/su.exec(command)?.[1] : undefined;
   if (args === undefined) return false;
-  const words = args.split(" ");
+  const words = args.replace(/^-C \/.*? (?=worktree (?:remove|add)(?: |$))/su, "").split(" ");
   const at = commandAt(words);
   return words[at] === "worktree" && ["remove", "add"].includes(words[at + 1] ?? "");
 }
