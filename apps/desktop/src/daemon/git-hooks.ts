@@ -69,7 +69,7 @@ import { execFile, spawnSync } from "node:child_process";
 import type { BigIntStats } from "node:fs";
 import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesProgram, namesRelative, ofProgram, pathsNamed, placesLed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
+import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
 import { type EndedBy, boundRead } from "./read-bound";
 import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
 import { checkoutOf, ghFolder, ledInto, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
@@ -378,14 +378,12 @@ function* apartAt(place: OwnPlace, env: NodeJS.ProcessEnv): Steps<NodeJS.Process
   if (file !== undefined) throw new ConfigurationLed(`git's configuration takes settings from \`${file}\`, a file of a linked worktree, which a session writes`);
   const led = yield* ledAt(place, pathsNamed(programs, own, folder));
   if (led.size === 0) return own;
-  const at: ProgramPlace = { main: folder, worktrees: [], led };
-  const places = [...new Set([...led.values()].filter((each) => each !== null))];
-  const stats = yield* take(statsOf(places));
-  const stand = new Set(places.filter((_, index) => stats[index] !== null));
+  const stats = yield* take(statsOf([...led.values()].map((place) => place ?? "")));
+  const at: ProgramPlace = { main: folder, worktrees: [], led: new Map([...led].map(([path, place], index) => [path, { at: place, stands: place !== null && stats[index] !== null }])) };
   // A hook whose file the main checkout does not hold would refuse every push.
   const off = [...new Map(programs)].flatMap(([key, command]): [string, string][] => {
     const name = /^hook\.(.*)\.command$/su.exec(key)?.[1];
-    return name !== undefined && placesLed(command ?? "", at, own.HOME).some((each) => each === null || !stand.has(each)) ? [[`hook.${name}.enabled`, "false"]] : [];
+    return name !== undefined && namesMissing(command ?? "", at, own.HOME) ? [[`hook.${name}.enabled`, "false"]] : [];
   });
   const { settings, variables } = startedAt(programs, at, own);
   return given(own, [...settings, ...off], variables);

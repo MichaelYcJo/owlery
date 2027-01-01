@@ -90,11 +90,17 @@ const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?p
 /** Whether a setting of the key says anything of the programs git starts. */
 export const ofProgram = (key: string): boolean => READS.test(key);
 
-/** Where the programs of one git start: the main checkout, or `/` where none is known, and each linked worktree of the repository, by its full path. `led` is given for a git that is to start nothing of a worktree: of the paths `pathsNamed` gives, each that comes to one, with the place that stands for it in the main checkout, or null where none is known. */
+/** Where the programs of one git start: the main checkout, or `/` where none is known, and each linked worktree of the repository, by its full path. `led` is given for a git that is to start nothing of a worktree: of the paths `pathsNamed` gives, each that comes to one, with what stands for it. */
 export interface ProgramPlace {
   main: string;
   worktrees: readonly string[];
-  led?: ReadonlyMap<string, string | null>;
+  led?: ReadonlyMap<string, Led>;
+}
+
+/** What stands for a path that comes to a linked worktree: its place in the main checkout, or null where none is known, and whether anything stands there. */
+export interface Led {
+  at: string | null;
+  stands: boolean;
 }
 
 /** What git is given so that its programs start as the head of this file states: the settings, and the variables, those the script of `starterOf` reads among them. */
@@ -216,15 +222,18 @@ function pathParts(letters: readonly Letter[], main: string, home: string | unde
 /** A path as it is read in a folder. A `..` in it is left as written, since after a link it goes up from where the link leads. */
 const fullFrom = (folder: string, path: string): string => (isAbsolute(path) ? path : `${folder}/${path}`);
 
-/** The parts of a command that come to a linked worktree (`ProgramPlace.led`), by their first letter: the longest that opens there, but for one over another part that comes to one too. */
-function ledParts(letters: readonly Letter[], { main, led }: ProgramPlace, home: string | undefined): Map<number, PathPart> {
-  const parts = led === undefined ? [] : pathParts(letters, main, home).filter(({ path }) => led.has(path));
-  const alone = parts.filter((part) => !parts.some(({ from }) => from > part.from && from < part.to));
-  return new Map(alone.sort((a, b) => a.to - b.to).map((part) => [part.from, part]));
+/** The parts of a command that come to a linked worktree (`ProgramPlace.led`), by their first letter. Of two that open there, the longer, whose path holds a space, is taken only where something stands at its place, since it can be a path with the words after it. */
+function ledParts(letters: readonly Letter[], { main, led }: ProgramPlace, home: string | undefined): Map<number, PathPart & Led> {
+  const parts = led === undefined ? [] : pathParts(letters, main, home).flatMap((part): (PathPart & Led)[] => {
+    const is = led.get(part.path);
+    return is === undefined ? [] : [{ ...part, ...is }];
+  });
+  // A later one of a letter stands in the place of an earlier.
+  return new Map(parts.sort((a, b) => Number(a.stands) - Number(b.stands) || (a.stands ? a.to - b.to : b.to - a.to)).map((part) => [part.from, part]));
 }
 
-/** The place in the main checkout of each path of a command that comes to a linked worktree (`ProgramPlace.led`), null for one where none is known. */
-export const placesLed = (command: string, place: ProgramPlace, home: string | undefined): (string | null)[] => [...ledParts(lettersOf(command, false), place, home).values()].map(({ path }) => place.led?.get(path) ?? null);
+/** Whether a command names a file of a linked worktree (`ProgramPlace.led`) that the main checkout does not hold. */
+export const namesMissing = (command: string, place: ProgramPlace, home: string | undefined): boolean => [...ledParts(lettersOf(command, false), place, home).values()].some(({ stands }) => !stands);
 
 /** What stands for a path that comes to a linked worktree where no place in the main checkout is known: no program. */
 const NOWHERE = "/dev/null";
@@ -248,7 +257,7 @@ function moved(command: string, place: ProgramPlace, home: string | undefined, p
     const first = letters[at] as Letter;
     const part = led.get(at);
     if (part !== undefined) {
-      puts(first, letters[part.to - 1] as Letter, place.led?.get(part.path) ?? NOWHERE);
+      puts(first, letters[part.to - 1] as Letter, part.at ?? NOWHERE);
       at = part.to - 1;
       continue;
     }
@@ -329,7 +338,7 @@ function booleanOf(value: string | null): boolean | null {
 /** A path with the main checkout's in the place of a linked worktree's it stands in, or comes to as `ProgramPlace.led` says. */
 function inMain(path: string, place: ProgramPlace): string {
   const led = path.includes("/") ? place.led?.get(fullFrom(place.main, path)) : undefined;
-  if (led !== undefined) return led ?? NOWHERE;
+  if (led !== undefined) return led.at ?? NOWHERE;
   const inside = [...place.worktrees].sort((a, b) => b.length - a.length).find((worktree) => path.startsWith(`${worktree}/`));
   return inside === undefined ? path : `${place.main}${path.slice(inside.length)}`;
 }

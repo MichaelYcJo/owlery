@@ -144,7 +144,7 @@ describe("the push of a pull request's branch", () => {
     "a hook of the configuration": ({ repo }) => {
       git(repo, "config", "--unset", "core.hooksPath");
       git(repo, "config", "hook.planted.event", "pre-push");
-      git(repo, "config", "hook.planted.command", "../item/.hooks/pre-push");
+      git(repo, "config", "hook.planted.command", `sh -c '../item/.hooks/pre-push "$@"; :' sh`);
     },
   };
 

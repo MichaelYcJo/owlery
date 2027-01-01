@@ -77,6 +77,7 @@ describe("a program of a linked worktree, at a git that is to start none", () =>
     ["GIT_ASKPASS", { env: { GIT_ASKPASS: PROGRAM }, args: ASKS }],
     ["SSH_ASKPASS", { env: { SSH_ASKPASS: PROGRAM }, args: ASKS }],
     ["gpg.program", { config: ["gpg.program", PROGRAM], args: signs() }],
+    ["gpg.program, as one that need not stand,", { config: ["gpg.program", `:(optional)${PROGRAM}`], args: signs() }],
     ["gpg.x509.program", { config: ["gpg.x509.program", PROGRAM], args: signs("-c", "gpg.format=x509") }],
     ["gpg.ssh.program", { config: ["gpg.ssh.program", PROGRAM], args: signs("-c", "gpg.format=ssh", "-c", "user.signingKey=key::ssh-ed25519 AAAA") }],
     ["gpg.ssh.defaultKeyCommand", { config: ["gpg.ssh.defaultKeyCommand", PROGRAM], args: signs("-c", "gpg.format=ssh") }],
@@ -94,12 +95,21 @@ describe("a program of a linked worktree, at a git that is to start none", () =>
     ["the person's home", () => `sh "$HOME/a link/prog"`],
     ["the home's short form", () => "~/item/tools/prog"],
     ["a folder and a name the command makes", ({ worktree }) => `name=prog; ${worktree}/../item/tools/$name`],
-    ["an option's value", () => `sh -c 'PATH="$1:$PATH"; prog' sh ../item/tools`],
+    ["a path after an option's letters", () => `sh -c 'PATH="\${1#-I}:$PATH"; prog' sh -I../item/tools`],
+    ["a path with words after it in one quote", () => `sh -c '../item/tools/prog ../item/tools -v'`],
     ["other letters' cases", ({ base }) => `${base}/ITEM/Tools/prog`],
   ])("is the main checkout's by %s", async (_, named) => {
     const on = await item();
     git(on.repo, "config", "core.sshCommand", named(on));
     expect(await on.both(REACHES)).toEqual([["stage"], ["main"]]);
+  });
+
+  it("is none where the main checkout's place for it leads back into the worktree", async () => {
+    const on = await item();
+    rmSync(join(on.repo, "tools"), { recursive: true });
+    symlinkSync(join(on.worktree, "tools"), join(on.repo, "tools"));
+    git(on.repo, "config", "core.sshCommand", "./tools/prog");
+    expect(await on.both(REACHES)).toEqual([["stage"], []]);
   });
 
   it("is none where no main checkout is known", async () => {
@@ -119,6 +129,7 @@ describe("what such a git is given", () => {
     const [on, other] = [await item(), await item()];
     git(on.repo, "config", "core.sshCommand", "./tools/prog");
     git(on.repo, "config", "core.askPass", `${other.worktree}/tools/prog`);
+    git(on.repo, "config", "credential.helper", `${on.worktree}/../project/tools/prog`);
     expect(await apartFrom(await ownPlace(on.worktree, on.env), on.env)).toEqual(on.env);
   });
 
