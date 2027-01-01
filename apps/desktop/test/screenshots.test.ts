@@ -276,7 +276,8 @@
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
 // which stands in ./screenshots-wait.ts, those of a work item's path, which
-// stand in ./screenshots-path.ts, those of a submodule whose files
+// stand in ./screenshots-path.ts, that of the board, which stands in
+// ./screenshots-board.ts, those of a submodule whose files
 // changed, which stand in ./screenshots-submodule.ts, that of a filter that
 // failed, which stands in ./screenshots-filter.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
@@ -307,6 +308,7 @@ import { daemonViews } from "./screenshots-daemon";
 import { filterViews } from "./screenshots-filter";
 import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
+import { boardViews } from "./screenshots-board";
 import { pathViews } from "./screenshots-path";
 import { renameWaitsViews } from "./screenshots-rename-waits";
 import { releaseHoldViews } from "./screenshots-release";
@@ -331,8 +333,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     await openMenu(id);
     await pressMenuItem(label);
   });
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...pathViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show, ...renameWaits.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...pathViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave, ...renameWaits.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...pathViews.show, ...boardViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show, ...renameWaits.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...pathViews.leave, ...boardViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave, ...renameWaits.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
@@ -405,6 +407,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const CLOSE_PULLS_READ = "api repos/{owner}/{repo}/pulls?base=";
     /** The daemon's read of the issues of the scene's open release's milestone, which it follows while a window is connected (`src/daemon/milestones.ts#milestoneIssuesArgs`, #1238). */
     const MILESTONE_ISSUES_READ = milestoneIssuesArgs(9).join(" ");
+    /** The read of the issues of the milestone the view `board` picks. */
+    const BOARD_ISSUES_READ = milestoneIssuesArgs(3).join(" ");
     /** The comments read of the stored pull request (`src/daemon/pull-request-comments.ts#readComments`). */
     const COMMENTS_READ = ["api", "graphql", ...commentsArgs(PULL_REQUEST_ADDRESS, 12)].join(" ");
     /** The same read of the pull request the work item of the view `merge-stopped` stores. */
@@ -436,6 +440,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The dialog's row of the open release names the issues of its milestone as the daemon read them (#1238).
     expect(calls.filter((call) => call === MILESTONE_ISSUES_READ).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call === BOARD_ISSUES_READ).length).toBeGreaterThan(0);
     // The view `build-waits` rests on two issues the stand-in answers as open, with nothing that closes them.
     for (const read of ISSUE_READS) expect(calls).toContain(read);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
@@ -450,6 +455,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${MERGE_LEFT_PULL_REQUEST_ADDRESS} `) && !merges.includes(call) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ && call !== LEFT_COMMENTS_READ && !ISSUE_READS.includes(call))).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${MERGE_LEFT_PULL_REQUEST_ADDRESS} `) && !merges.includes(call) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && call !== BOARD_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ && call !== LEFT_COMMENTS_READ && !ISSUE_READS.includes(call))).toEqual([]);
   });
 });
