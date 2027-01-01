@@ -106,10 +106,12 @@ describe("a chain as the store reads it", () => {
     expect(chainRead(chain({ state: "running", says: "Owlery is reading the work item's records." }), 9)).toMatchObject({ state: "stopped", since: 9, says: "The daemon ended while the chain ran.", stages: [stage({ headlessId: null })] });
   });
 
-  it("keeps the process id of the stage the daemon's end cut, so the next daemon can end that process, and reads a process id no build writes as none (#55, Scope item 8)", () => {
-    const working = stage({ kind: "build", round: 1, state: "working", endedAt: null, headlessId: 9, pid: 4321 });
+  it("keeps the process id of the stage the daemon's end cut, so the next daemon can end that process, with the mark of the Mac's start beside it, and reads a process id or a mark no build writes as none (#55, Scope item 8; S2 of #402)", () => {
+    const working = stage({ kind: "build", round: 1, state: "working", endedAt: null, headlessId: 9, pid: 4321, boot: "a start" });
     expect(chainRead(chain({ state: "running", says: "The build of phase 1 is running.", stages: [working] }), 9)?.stages).toEqual([{ ...working, state: "failed", failure: "the daemon ended while the stage ran", headlessId: null }]);
     for (const pid of [0, -1, 2.5, "4321", null]) expect(chainRead(chain({ stages: [{ ...stage(), pid } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(pid)).toEqual(stage({ headlessId: null }));
+    for (const boot of ["", 7, null]) expect(chainRead(chain({ stages: [{ ...stage(), pid: 4321, boot } as unknown as ChainStage] }), 9)?.stages[0], JSON.stringify(boot)).toEqual(stage({ headlessId: null, pid: 4321 }));
+    expect(chainRead(chain({ stages: [stage({ boot: "a start" })] }), 9)?.stages[0]).toEqual(stage({ headlessId: null }));
   });
 
   it("keeps the files the stage the daemon's end cut was allowed to write, reads a value of another form as none, and drops the files an earlier build named beside them as changed (#469, H4; #2031, T14)", () => {

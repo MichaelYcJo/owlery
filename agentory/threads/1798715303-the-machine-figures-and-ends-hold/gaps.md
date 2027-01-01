@@ -27,4 +27,8 @@ state: open
 
 Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
 
+Phase 1, a cut stage: a stage that an earlier build of Owlery started, or for which macOS gave no mark of its start, stores none. Where the Mac then restarts, and another program's process group stands under the stage's id while the process that led it has ended or `/bin/ps` is refused, that group still counts as the stage's. The sentence says that nothing there is the stage's after a restart, which is true, and the start it asks for is refused until that group has ended. Within one run of the Mac, an id can also go to another program's group once the stage's own group has ended and the ids have gone round; no reading tells such a group from the stage's where its leader has ended too.
+
+Phase 1, a cut stage: no run restarted the Mac with a stage at work. The Mac's own log names another mark before its last restart than after it, and the mark after it is the one `kern.bootsessionuuid` gives now, past a sleep of the Mac. The cases play an earlier start by another mark in the store.
+
 Phase 2: no run started a heavy command through the runner, `owl-chain run`, in a sandbox. `footprint` was run by hand in one that forbids nothing, and gave the figure there. A program another user's rights run, and one whose parent ended, are not counted in a command's memory: macOS lets root alone read the first, and `footprint` finds what a command started by the parent of each process.

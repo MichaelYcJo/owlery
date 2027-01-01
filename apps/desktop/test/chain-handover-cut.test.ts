@@ -16,9 +16,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
-import { PARKED_SAYS } from "../src/daemon/chain/says";
+import { PARKED_SAYS, cutStandsSays } from "../src/daemon/chain/says";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
-import { groupStands } from "../src/daemon/cut-stage-end";
+import { groupStands, macStart } from "../src/daemon/cut-stage-end";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
@@ -281,7 +282,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const stood = await handing(cut.adapter, { now: Date.now });
     const id = await stood.hand("inspection");
     const working = await buildWorks(stood, id);
-    expect(working.pid).toBe(cut.pid());
+    expect([working.pid, working.boot]).toEqual([cut.pid(), macStart()]);
     await crash(stood);
     expect(groupRuns(working.pid ?? 0)).toBe(true);
     const noting = noted(handed());
@@ -293,7 +294,8 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const chain = await c.chain(id, "rested");
     expect(groupRuns(working.pid ?? 0)).toBe(false);
     expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "gate", "inspection"], true, "failed", "the daemon ended while the stage ran"]);
-    expect(chain.stages.filter((stage) => stage.pid !== undefined)).toEqual([]);
+    // The next daemon's stages name a process that leads no group, and the mark of the Mac's start goes with its id.
+    expect(chain.stages.filter((stage) => stage.pid !== undefined || stage.boot !== undefined)).toEqual([]);
     expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "inspector"]);
     const entries = entriesOf(stood.runDir, id, "build");
     expect(entries.map(({ startedAt, state, stopped, usage }) => ({ startedAt, state, stopped, usage }))).toEqual([
@@ -479,7 +481,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     cleanups.push(() => said.mockRestore());
     const { adapter, started } = noted(handed());
     const c = await restart(stood, adapter, { cutWaitMs: 300 });
-    const stands = `A program still runs in process group ${String(pid)}, in which the build of phase 1, which the daemon's end cut, ran, and Owlery starts nothing beside it in the worktree. \`pgrep -lg ${String(pid)}\` in a terminal lists what runs there. End what the stage left, and start the chain again.`;
+    const stands = `When Owlery last looked, a program was still running in process group ${String(pid)}, in which the build of phase 1, which the daemon's end cut, ran, and Owlery starts nothing beside it in the worktree. \`pgrep -lg ${String(pid)}\` in a terminal lists what runs there. End what the stage left, and start the chain again. Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.`;
     const chain = await c.until(() => {
       const held = c.workItem(id)?.chain;
       return held?.says === `The chain did not start again after the daemon's end. ${stands}` ? held : undefined;
@@ -499,6 +501,31 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const rested = await c.chain(id, "rested");
     expect([kinds(rested), rested.atEnd, rested.stages.filter((stage) => stage.pid !== undefined)]).toEqual([["frame", "build", "build", "gate", "inspection"], true, []]);
     expect(entriesOf(stood.runDir, id, "build")).toHaveLength(2);
+  });
+
+  it("starts a chain held over a cut stage's process group on the person's word once the Mac has restarted, though another program's group stands under the stage's id by then, which it leaves alone; the sentence kept from before says to end nothing (S2 of #402)", async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const pid = (await buildWorks(stood, id)).pid ?? 0;
+    // The chain as a daemon held it before the restart. The group that stands now plays another program's: the stage stored its id under an earlier start of the Mac.
+    const says = `The chain did not start again after the daemon's end. ${cutStandsSays("The build of phase 1", pid)}`;
+    await crash(stood, (stored) => {
+      const chain = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain;
+      const stage = chain?.stages.at(-1);
+      if (chain && stage) Object.assign(chain, { state: "stopped", says }) && Object.assign(stage, { state: "failed", failure: DAEMON_ENDED, boot: "an earlier start" });
+    });
+    process.kill(pid, "SIGKILL");
+    await until(() => (runs(pid) ? undefined : true), "the end of the process that led the group");
+    const { adapter, started } = noted(handed());
+    const c = await restart(stood, adapter, { cutWaitMs: 300 });
+    await c.until(() => (c.workItem(id)?.inspection === undefined ? undefined : true));
+    expect([c.workItem(id)?.chain?.state, c.workItem(id)?.chain?.says, started.length]).toEqual(["stopped", says, 0]);
+    expect(says).toContain("Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.");
+    expect(await c.chainStart.bringUpRefused(id)).toBeNull();
+    expect(await c.asked({ type: "startInspection", requestId: 1, workItemId: id })).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    const rested = await c.chain(id, "rested");
+    expect([kinds(rested), rested.atEnd, groupStands(pid)]).toEqual([["frame", "build", "build", "gate", "inspection"], true, true]);
   });
 
   it("starts the chain again by itself where nothing of the cut stage's process group stands, though macOS refuses to start `/bin/ps`, and its log says nothing of it (S2 of #402)", async () => {

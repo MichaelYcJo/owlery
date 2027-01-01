@@ -19,6 +19,7 @@ import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
 import { watchMemory } from "./command-memory";
+import { stageProcess } from "./cut-stage-end";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
@@ -447,7 +448,7 @@ export class GateSubject {
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
       const run: GateRun = { command: cutText(command), check, exitCode: null, output: false };
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-      const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
+      const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : stageProcess(started.pid)) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
       this.chainStart.chainSet(item.id, { ...listing, says: withRunnerUnread(gateRunsSays(check, earlier?.again.left ?? null, unread), runner), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
       // The command's process has exited before anything else of the chain happens in the worktree.

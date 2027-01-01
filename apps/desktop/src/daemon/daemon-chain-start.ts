@@ -25,7 +25,7 @@ import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
 import { dropsStood, whyStartStops } from "./planted-gitlinks-kept";
-import { endCut, groupStands } from "./cut-stage-end";
+import { endCut, stageGroupStands } from "./cut-stage-end";
 import { READING_SAYS, cutStandsSays, stageName } from "./chain/says";
 import { type RefusedStart, cutEnded, cutEntry, cutStage, refusalStored, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
@@ -72,13 +72,13 @@ const CUT_WAIT_MS = 10_000;
 /** Why a chain does not start for the merge of the base once the person took back the merge that was held on the base. */
 export const MERGE_TAKEN_BACK = "You took the merge of the pull request back, so Owlery merges nothing into the branch for it.";
 
-/** A stage without its process id and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it names, which no decision names yet (`run-files-kept.ts`). */
+/** A stage without its process id, the mark of the Mac's start beside it and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it names, which no decision names yet (`run-files-kept.ts`). */
 function withoutProcess(stage: ChainStage): ChainStage {
-  const { pid: _pid, session: _session, ...rest } = stage;
+  const { pid: _pid, boot: _boot, session: _session, ...rest } = stage;
   return rest;
 }
 
-/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it names: one that ended. */
+/** A stage without what it holds only while it works, its process id with the mark of the Mac's start, its session and the files another program runs that it names: one that ended. */
 export function withoutLive(stage: ChainStage): ChainStage {
   const { runFiles: _runFiles, ...rest } = withoutProcess(stage);
   return rest;
@@ -607,7 +607,8 @@ export class ChainStartSubject {
   async bringUpRefused(workItemId: number): Promise<RefusalEnds | null> {
     const item = this.store.workItem(workItemId)?.item;
     if (item !== undefined && this.workItems.paneStageOf(item) !== null) return "itself";
-    if (groupStands(cutStage(item?.chain)?.pid ?? 0)) return "person";
+    const cut = cutStage(item?.chain);
+    if (cut?.pid !== undefined && stageGroupStands(cut.pid, cut.boot)) return "person";
     try {
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, false);
       const why = await this.whyNoChain(workItemId);
@@ -744,7 +745,7 @@ export class ChainStartSubject {
     const { id: workItemId, chain, branch, createdAt } = held.item;
     const cut = cutStage(chain);
     if (cut === undefined) return null;
-    const { signalled, stands } = await cutEnded(cut, (pid, startedAt) => endCut(pid, startedAt, { waitMs: this.options.cutWaitMs ?? CUT_WAIT_MS, closed: () => this.closed }));
+    const { signalled, stands } = await cutEnded(cut, (pid, startedAt) => endCut(pid, startedAt, { boot: cut.boot, waitMs: this.options.cutWaitMs ?? CUT_WAIT_MS, closed: () => this.closed }));
     const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch }, { entries: () => this.ledger.read(workItemId, createdAt).entries, ended: signalled, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
     if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
     if (stands !== null) {

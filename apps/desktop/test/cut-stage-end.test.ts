@@ -7,7 +7,7 @@
 // starts again, or does not, by it stands in `chain-handover-cut.test.ts`.
 import { spawn } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { endCut, groupStands } from "../src/daemon/cut-stage-end";
+import { endCut, groupStands, macStart, stageGroupStands, stageProcess } from "../src/daemon/cut-stage-end";
 import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { until } from "./waits";
 
@@ -85,6 +85,25 @@ describe("the process group of a cut stage", () => {
     await until(() => (waited > 1 ? true : undefined), "the wait for the group's end");
     process.kill(-pid, "SIGKILL");
     expect(await end).toEqual({ signalled: false, stands: null });
+  });
+
+  it("is another program's where the stage stored its id under an earlier start of the Mac, and is then neither read, signalled nor told", async () => {
+    const { pid, startedAt } = group();
+    const asked = psStandsIn(cleanups, () => REFUSED);
+    expect([await endCut(pid, startedAt, { ...SOON, boot: "an earlier start" }), asked(), groupStands(pid)]).toEqual([{ signalled: false, stands: null }, 0, true]);
+    // The same group under this start of the Mac is the stage's, which it stored as it does at its own start.
+    const { boot } = stageProcess(pid);
+    expect([boot, stageGroupStands(pid, boot), stageGroupStands(pid, "an earlier start")]).toEqual([macStart(), true, false]);
+    expect(await endCut(pid, startedAt, { ...SOON, boot })).toMatchObject({ stands: expect.any(String) });
+  });
+
+  it("is taken for the stage's where the stage stored no mark of the Mac's start, or macOS gives none now", () => {
+    const { pid } = group();
+    expect([stageGroupStands(pid, undefined), stageGroupStands(pid, "a start", () => null)]).toEqual([true, true]);
+    const refuses = (): never => {
+      throw REFUSED;
+    };
+    expect([macStart(), macStart(refuses), macStart(() => "\n")]).toEqual([expect.stringMatching(/^[0-9A-F-]{36}$/u), null, null]);
   });
 
   it("is waited for no longer once the daemon closes", async () => {

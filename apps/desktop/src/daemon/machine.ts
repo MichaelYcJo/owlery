@@ -16,7 +16,7 @@ const FILE = "limits.json";
 /** The caps in the order the file and the dialog give them, the scrollback after the panes, then the limit on heavy commands and the disk kept free, and the share of a usage limit at which runs are held last. */
 export const CAPS: readonly Cap[] = ["agents", "worktrees", "panes", "scrollback", "heavyCommands", "diskKeptFree", "usageHold"];
 
-/** The program macOS asks for the performance cores. It ships with macOS. */
+/** The program macOS gives its own figures and marks by. It ships with macOS. */
 const SYSCTL = "/usr/sbin/sysctl";
 
 /** The key under which macOS gives the cores of its first performance level, its performance cores. */
@@ -45,11 +45,14 @@ export interface MachineProbes {
   du(folder: string, ended?: AbortSignal): Promise<string>;
 }
 
+/** What macOS gives for `key`, from a program of its own, which a sandbox refuses only where it forbids more than programs with root's rights. It throws where the program exits with an error or cannot start. */
+export const sysctl = (key: string): string => execFileSync(SYSCTL, ["-n", key], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+
 const SYSTEM: MachineProbes = {
   memoryBytes: () => totalmem(),
   cores: () => availableParallelism(),
   load: () => loadavg()[0] ?? 0,
-  sysctl: (key) => execFileSync(SYSCTL, ["-n", key], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }),
+  sysctl,
   statfs: (folder) => {
     const read = statfsSync(folder);
     return { freeBytes: read.bavail * read.bsize, totalBytes: read.blocks * read.bsize };

@@ -121,7 +121,7 @@ function waitsForOf(value: unknown): Pick<Chain, "waitsFor"> {
  * where they are `usage` and a finite number, `waitsFor` beside `waits`
  * `prerequisites` on a `rested` chain where it lists issues (`waitsForOf`),
  * `stoppedByPerson` on a `stopped` chain where it is true, a stage's `pid` where it is a
- * whole number above 0, its `session` where it names one (`sessionOf`), its `runFiles` where
+ * whole number above 0, its `boot` beside that where it is a text, its `session` where it names one (`sessionOf`), its `runFiles` where
  * they are texts, none left out, a stage's `reached` where it is `usage` on a
  * failed stage, and its `recordsLeft` where it is true, and any other value of
  * each is read as none. A chain an earlier build stored
@@ -138,7 +138,7 @@ export function chainOf(chain: WrittenChain): Chain | null {
   return {
     state: chain.state,
     says: chain.says,
-    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, session, runFiles, reached, recordsLeft }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(isPaths(runFiles) ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}), ...(recordsLeft === true ? { recordsLeft } : {}) })),
+    stages: chain.stages.map(({ kind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate, pid, boot, session, runFiles, reached, recordsLeft }) => ({ kind: storedKind(kind) as ChainStageKind, round, state, failure, startedAt, endedAt, headlessId, refusals, gate: gate ? { command: gate.command, exitCode: gate.exitCode, output: gate.output, ...(typeof gate.check === "string" ? { check: gate.check } : {}) } : null, ...(Number.isSafeInteger(pid) && (pid as number) > 0 ? { pid, ...(typeof boot === "string" && boot !== "" ? { boot } : {}) } : {}), ...(sessionOf(session) === undefined ? {} : { session: sessionOf(session) }), ...(isPaths(runFiles) ? { runFiles: [...runFiles] } : {}), ...(reached === "usage" && state === "failed" ? { reached } : {}), ...(recordsLeft === true ? { recordsLeft } : {}) })),
     since: chain.since ?? newest?.endedAt ?? newest?.startedAt ?? 0,
     ...(chain.atEnd === true ? { atEnd: true } : {}),
     ...(chain.waits === "request" || chain.waits === "prerequisites" ? { waits: chain.waits } : {}),

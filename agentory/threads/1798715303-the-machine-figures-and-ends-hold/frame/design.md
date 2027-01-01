@@ -39,7 +39,7 @@ Out:
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
 | S1 a gate where `/bin/ps` is refused | Given a sandbox that lets no set-user-ID program start, when the chain command's `gate` runs there, then the check runs to its end, its record is written, and what the run left is told as not read with the reason | A case that runs the gate under `/usr/bin/sandbox-exec` with a profile that forbids nothing, red at the base |
-| S2 every other reading that is refused | Given `/bin/ps` cannot be started, when Owlery ends a cut stage, a setup's processes, a held process or a scratch folder, or reads an agent's memory, then each goes on as it does today where the reading failed, and no rejection leaves it, but for two that then start a second run in the same folder. A cut stage starts again only where nothing of its process group stands: where something does, the chain stays stopped, the work item names the group and what to do, and a start works once the group has ended. A ready worktree's setup that gave its turn up does not run again, and fails | A case for each caller |
+| S2 every other reading that is refused | Given `/bin/ps` cannot be started, when Owlery ends a cut stage, a setup's processes, a held process or a scratch folder, or reads an agent's memory, then each goes on as it does today where the reading failed, and no rejection leaves it, but for two that then start a second run in the same folder. A cut stage starts again only where nothing of its process group stands: where something does, the chain stays stopped, the work item names the group and what to do, and a start works once the group has ended, or once the Mac has restarted, since a group that then stands under the stage's id is another program's. A ready worktree's setup that gave its turn up does not run again, and fails | A case for each caller |
 | S3 a reading that hangs | Given `/bin/ps` does not end, when any caller reads, then the reading ends at its limit and counts as one that gave nothing | A case on the module |
 | S4 processes that share memory | Given a heavy command whose processes share a block of memory, when it runs, then "most memory" is what macOS counts for them together, with the block counted once | A case with a parent and children that share a block, red at the base |
 | S5 a reading of memory that fails | Given macOS's program cannot be started, gives nothing in time, or prints figures of other processes than the one asked, when a command runs, then the command is not touched, that reading counts for nothing, and a run with no reading says "not read" | Cases on the module |
@@ -57,7 +57,11 @@ Out:
 
 ## User flow
 
-The work changes what a person meets who ends a background process that does not answer: the end can answer that nothing was ended, and the person presses again or restarts the Mac (S8). The work owes `user-flow.md`.
+The work changes what a person meets who ends a background process that does not answer: the end can answer that nothing was ended, and the person presses again or restarts the Mac (S8).
+
+It also changes what a person meets whose chain was cut by the background process's end while a program of its stage still runs: the chain stays stopped, the person reads the sentence, lists the process group, ends what the stage left and starts the chain again, and after a restart of the Mac they only start it (S2).
+
+The work owes `user-flow.md`, which holds both flows.
 
 ## Data & interfaces
 
@@ -76,7 +80,7 @@ The work changes what a person meets who ends a background process that does not
 | Changed: the figure the daemon keeps of a heavy command's memory counts what its processes share once, and the next reading waits at least 20 times as long as the last one took | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Memory design*, the rule on how many heavy commands run at once |
 | Changed: a daemon is ended by force only once Owlery has the list of what it had started; where the list does not come, nothing is ended and the dialog says so | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Overall layout*, the rule on a person who stops the daemon |
 | Changed: what a role session does when its daemon crashes is stated as the run of S11 showed it | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *What a session survives*, the rules on a session's process and on a conversation that comes back |
-| Changed: the daemon starts a cut stage again only where nothing of the stage's process group stands, and the chain stays stopped with what to do where something does | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *What a session survives*, the rule on a conversation that comes back |
+| Changed: the daemon starts a cut stage again only where nothing of the stage's process group stands, and the chain stays stopped with what to do where something does; a stage of an earlier start of the Mac holds nothing | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *What a session survives*, the rule on a conversation that comes back |
 | Changed: a ready worktree's setup that gave its turn up fails where what it had started was not read | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Code runs the order, the orchestrator judges*, the rule on the turn of a ready worktree's setup |
 | Changed: the second dialog before the daemon ends says what an end by force loses and what stays, and answers above the buttons where nothing was ended | `docs/design.md` and `docs/design.ko.md`, the heading *Components and their states*, the row of the dialog before the daemon ends |
 | Added: a gate's limit leaves out the time its command says it only waited for the machine, by the file `OWLERY_GATE_WAITS` names | `docs/architecture.md` and `docs/architecture.ko.md`, the heading *Code runs the order, the orchestrator judges*, the rule on the gate after the rounds settle |

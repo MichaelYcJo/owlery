@@ -4,9 +4,19 @@
 // otherwise. Whether the group still stands is asked with the signal 0, which
 // ends nothing and needs no `ps`. The system gives an id to no new process
 // while a group holds it, so where another program's process has the id,
-// nothing of the stage's group is left.
+// nothing of the stage's group is left. A restart of the Mac ends every group
+// and gives the ids out again, so a stage keeps the mark of the Mac's start it
+// ran in beside its process's id, and nothing of it is left under another. The
+// mark is macOS's own, and no change of the clock moves it, as one would move
+// the time of the start: a stage at work read as older than the Mac's start
+// would have a second agent start beside it.
+import type { ChainStage } from "../shared/protocol-chain";
 import { cutStageRuns } from "./chain/store";
+import { sysctl } from "./machine";
 import { runPs } from "./process-list";
+
+/** The key under which macOS gives the mark of its own start, an id it makes anew at each. */
+const MAC_START = "kern.bootsessionuuid";
 
 /** How often a wait asks whether the group has ended. */
 const CUT_POLL_MS = 50;
@@ -28,18 +38,42 @@ export function groupStands(pid: number): boolean {
   }
 }
 
+/** The mark of the Mac's start this process runs in, or null where macOS gives none. */
+export function macStart(read: (key: string) => string = sysctl): string | null {
+  try {
+    return read(MAC_START).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a stage at work stores of its process, whose id is `pid`: the id, with the mark of the Mac's start where macOS gives it. */
+export function stageProcess(pid: number): Pick<ChainStage, "pid" | "boot"> {
+  const boot = macStart();
+  return { pid, ...(boot === null ? {} : { boot }) };
+}
+
+/** Whether a program stands in the process group of the stage that stored the id `pid` and the mark `boot`. False where the Mac started again since, whose mark is then another, so a group under that id is another program's. Where either mark is not known, the group is taken for the stage's. */
+export function stageGroupStands(pid: number, boot: string | undefined, start: () => string | null = macStart): boolean {
+  if (!groupStands(pid)) return false;
+  const now = boot === undefined ? null : start();
+  return now === null || now === boot;
+}
+
 /**
  * Ends the process group a cut stage stored the id of, where the process
  * that leads it is the stage's own (`chain/store.ts#cutStageRuns`, read from
  * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
- * `waitMs` for the group's end, then `SIGKILL` and the same wait. Where `ps`
+ * `waitMs` for the group's end, then `SIGKILL` and the same wait. Where the
+ * Mac started again since (`boot`, `stageGroupStands`), nothing is read,
+ * signalled or told. Where `ps`
  * names no start of the process, since it ended or was not read, nothing is
  * signalled, and the group has the same wait to end by itself. A group that
  * then stands still is told with why, and nothing may start beside it. A
  * daemon that closes meanwhile (`closed`) waits no longer.
  */
-export async function endCut(pid: number, startedAt: number, { waitMs, closed }: { waitMs: number; closed: () => boolean }): Promise<CutEnd> {
-  if (!groupStands(pid)) return { signalled: false, stands: null };
+export async function endCut(pid: number, startedAt: number, { boot, waitMs, closed }: { boot?: string; waitMs: number; closed: () => boolean }): Promise<CutEnd> {
+  if (!stageGroupStands(pid, boot)) return { signalled: false, stands: null };
   const { error, printed } = await runPs(["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } });
   const own = cutStageRuns(printed, startedAt);
   if (own === false) return { signalled: false, stands: null };
