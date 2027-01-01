@@ -18,7 +18,9 @@ flowchart TD
     heard{"Does the process hear it within some seconds?"}
     offer["The dialog says that the process does not answer, and offers to end it, which cuts the sessions that run in it"]
     choice{"Do you have Owlery end it?"}
-    cancel["Nothing is ended by force. The process stops by itself once it goes on"]
+    cancel["Nothing is ended by force. You eject or disconnect what holds the process up. Once the process goes on, it stops by itself"]
+    after{"What does the process do then?"}
+    fresh["Owlery starts a new background process by itself"]
     gone{"Is the process gone?"}
     refused["Owlery stays open and says that macOS still holds the process"]
     over["Owlery quits"]
@@ -43,7 +45,11 @@ flowchart TD
     offer --> choice
     choice -- "yes" --> gone
     choice -- "no, you press Cancel" --> cancel
-    cancel --> meanwhile
+    cancel --> after
+    after -- "it connects the window before it stops" --> fresh
+    after -- "it stops without connecting the window" --> ended
+    after -- "it still does not answer" --> quit
+    fresh --> connected
     gone -- "yes" --> over
     gone -- "no" --> refused
     refused --> eject
