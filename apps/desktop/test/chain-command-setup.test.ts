@@ -23,7 +23,7 @@ import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { clean, givenRound, proofs } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, status } from "./chain-work-item";
 import { BRANCH, commandOn, commandWorld, writeAlone } from "./chain-command-run";
-import { DIRECTORY, cleanups, read, routesKept, stagesTold } from "./chain-command-cases";
+import { changed, cleanups, DIRECTORY, read, routesKept, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
 import { pause } from "./waits";
@@ -189,7 +189,7 @@ describe("the chain command", () => {
     // With no pane named, `owed` tells no stage it hands: the one line so far is the end `round` told.
     const ended: StageLine = { is: "stage-ended", folder: on.repo };
     expect(await count(1)).toEqual([ended]);
-    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1 });
+    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1, destination: "stop" });
     expect(await count(2)).toEqual([ended, ended]);
     // A wait that measures time on purpose: a stage line an `owed` told with no pane named would have come within it.
     await pause(200, "no stage line with no pane named");
@@ -264,12 +264,13 @@ describe("the chain command", () => {
     expect(read(join(owlChain.repo, DIRECTORY, "routing.md"))).toBe(routingText("1795388700-greet", BRANCH, TODAY));
   });
 
-  it("prints the route that stands and asks nothing: the route the daemon stores with where it was answered, the route `OWLERY_ROUTE` names, and the routing that names the branch over both, a judged direct as direct by its judged words (scenario 3)", async () => {
+  it("prints the route that stands and asks nothing: the route the daemon stores with where it was answered, the route `OWLERY_ROUTE` names where it stores none, and the routing that names the branch over both, a judged direct as direct by its judged words (scenario 3)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const { keeper } = await routesKept(on, { route: "review", destination: "stop", answered: "2026-11-29", in: "pane" });
     expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "review", destination: "stop", from: "pane" } });
     keeper.stored = { route: "direct", destination: null, answered: "2026-11-29", in: "form" };
     expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "direct", destination: null, from: "form" } });
+    keeper.stored = null;
     expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"inspection","destination":"pull-request","answered":"2026-11-29"}' })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "pull-request", from: "form" } });
     expect(await on.said(["choose-route"], { OWLERY_ROUTE: '{"route":"left","destination":"stop","answered":"2026-11-29","in":"pane"}' })).toEqual({ step: "choose-route", stands: { route: "left", destination: "stop", from: "pane" } });
     await on.said(["start"], { OWLERY_ROUTE: '{"route":"inspection","destination":"stop","answered":"2026-11-29"}' });
@@ -295,6 +296,26 @@ describe("the chain command", () => {
     writeFileSync(routing, read(routing).replace(/\n```aicd\nroute: left to the orchestrator\n[\s\S]*?```\n/u, "\n"));
     expect(routeRows(read(routing))).toMatchObject({ left: null, review: "straight to the PR", inspection: "none" });
     expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". The person changes it with "Route…" in the work item\'s menu.\n' });
+  });
+
+  it("reads the route the daemon stores over the one the pane was opened with, so a route the person changed before the first record is the one `choose-route`, `ask` and `start` go by, with the change named as made in the view while it waits for its commit; and the pane's own where no daemon answers, where it stores none and where it refuses (issue #2200, S18)", async () => {
+    const opened = { OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-28"}' };
+    const on = await commandOn(cleanups, { world: greetWork, env: opened });
+    const standing = { step: "choose-route", stands: { route: "whole", destination: "pull-request", from: "form" } };
+    expect(await on.said(["choose-route"])).toEqual(standing);
+    const { keeper } = await routesKept(on);
+    expect(await on.said(["choose-route"])).toEqual(standing);
+    keeper.refuses = "The daemon's own sentence.";
+    expect(await on.said(["choose-route"])).toEqual(standing);
+    keeper.refuses = null;
+    changed(keeper, "left", "stop", "The orchestrator reads the diff.");
+    expect(await on.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "left", destination: "stop", from: "form" } });
+    const question = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Which file?", header: "Choice", options: [{ label: "One", description: "The first." }, { label: "Other", description: "The second." }], multiSelect: false }] } });
+    expect(await on.run(["ask"], {}, question)).toMatchObject({ code: 2 });
+    await on.said(["start"]);
+    const routing = read(join(on.repo, DIRECTORY, "routing.md"));
+    expect(routing).toBe(routingText("1795388700-greet", BRANCH, TODAY, null, { route: "left", destination: "stop", answered: TODAY, in: "view" }));
+    expect(routing).not.toContain("New work item");
   });
 
   it("keeps the labels the person chose as the work item's route through the daemon and prints the route kept: a route and where its run ends in either order, the form's default where none is chosen, the branch under the review alone, and the direct route with the direct head's sentence (scenario 4)", async () => {
@@ -403,7 +424,7 @@ describe("the chain command", () => {
       if (first === "gate") expect(owed.round, label).toBe(0);
       if (label !== "Review only") continue;
       await on.said(["round", on.answer("round-1.md", clean(givenRound(read(owed.prompt))))]);
-      expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1 });
+      expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 1, destination: "stop" });
     }
   });
 });
