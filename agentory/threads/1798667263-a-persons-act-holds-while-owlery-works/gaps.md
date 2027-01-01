@@ -75,3 +75,4 @@ state: open
 - Phase 4: a change of the route that arrives while GitHub already opens the pull request does not keep it from opening. The change is committed after it, and the pull request stays open for the person to close.
 - Phase 4: a push to a pull request that is open already, with which it marks steps as taken, and an edit of its body ask for no look in the step that starts them. A removal pressed in the short wait before one is carried out beside it, and the branch of the open pull request on GitHub gets those commits.
 - Phase 4: an act that waits long, as behind a creation in the same repository, holds the merges and the openings of its work items until it has its answer.
+- Phase 4: an act is not refused over a merge whose call has ended while GitHub still holds it, as in a merge queue, or whose end Owlery could not read, nor over an opening whose call ended with no answer. Its answer does not name the pull request. Issue #2261 takes both.
