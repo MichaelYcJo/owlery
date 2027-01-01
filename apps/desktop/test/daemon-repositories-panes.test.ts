@@ -189,7 +189,7 @@ describe("repositories", () => {
     return { d, c, first, second, removal, startsIn };
   }
 
-  it("holds no work item its removal is refused at while the delete of the one before it is under way (#2198, round 4)", async () => {
+  it("holds no work item its removal is refused at while the delete of the one before it is under way (#2198, round 6)", async () => {
     const { c, first, second, removal, startsIn } = await two(false, (worktree) => writeFileSync(join(worktree, "untracked.txt"), "kept\n"));
     c.send(removal);
     await paneSaid(c, first.pane, "hung up");
@@ -199,7 +199,7 @@ describe("repositories", () => {
     expect([existsSync(first.worktree), existsSync(second.worktree)]).toEqual([false, true]);
   });
 
-  it("keeps the repository where a removal that keeps the work items on disk waited for a pane, and the person archived another work item meanwhile (#2198, round 5)", async () => {
+  it("keeps the repository where a removal that keeps the work items on disk waited for a pane, and the person archived another work item meanwhile (#2198, round 7)", async () => {
     const { d, c, first, second, removal } = await two(true);
     c.send({ ...removal, delete: undefined });
     await paneSaid(c, first.pane, "hung up");
@@ -211,7 +211,7 @@ describe("repositories", () => {
     expect(d["parts"].store.repository(1)?.workItems.map(({ id }) => id)).toEqual([first.id, second.id]);
   });
 
-  it("ends no session where the person archived a work item while the removal waited behind another change of the repository (#2198, round 5)", async () => {
+  it("ends no session where the person archived a work item while the removal waited behind another change of the repository (#2198, round 7)", async () => {
     const { d, c, first, second, removal } = await two(true);
     let ends = (): void => {};
     void d["parts"].word.inWorktree(first.worktree, () => new Promise<void>((resolve) => { ends = resolve; }));
@@ -228,7 +228,7 @@ describe("repositories", () => {
     expect(d["sessions"].get(first.pane)?.ended ?? false).toBe(false);
   });
 
-  it("deletes none of the work items where a session the person was not told of started in one of them while the removal waited (#2198, round 4)", async () => {
+  it("deletes none of the work items where a session the person was not told of started in one of them while the removal waited (#2198, round 6)", async () => {
     const { d, c, first, second, removal, startsIn } = await two(true);
     let ends = (): void => {};
     void d["parts"].word.inWorktree(second.worktree, () => new Promise<void>((resolve) => { ends = resolve; }));

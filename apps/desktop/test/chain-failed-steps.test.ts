@@ -19,7 +19,6 @@ import { standing } from "./chain-run";
 import { type Cleanups, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { holdsCommitOf } from "./cut-daemon-run";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keepsNoCommit, keptAt, recorded, under } from "./cut-stages";
-import { until } from "./waits";
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -101,14 +100,14 @@ describe("the steps of a stage that failed (#2021)", () => {
   });
 
   it("are committed once by the next daemon, with no second session, where the first one closed while git held their commit (S4)", async () => {
-    const { d, runDir, worktree, starts, next } = await upTo(passes(leavesLoose(also(fixes, `${PUBLISH}\n${FOUND}`))), { options: { commitCloseWaitMs: 0 } });
+    const { c, d, runDir, worktree, starts, next } = await upTo(passes(leavesLoose(also(fixes, `${PUBLISH}\n${FOUND}`))), { options: { commitCloseWaitMs: 0 } });
     const hold = holdsCommitOf(worktree, STAGE_STEPS_SUBJECT);
     cleanups.push(async () => {
       hold.release();
       await hold.over();
     });
     await starts();
-    await until(() => (hold.held().length === 2 ? true : undefined), "the signing program that holds the commit");
+    await c.until(() => (hold.held().length === 2 ? true : undefined));
     await d.close();
     await hold.over();
     expect([under(worktree, STAGE_STEPS_SUBJECT).length, existsSync(keptAt(runDir))]).toEqual([0, true]);

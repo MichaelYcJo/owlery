@@ -8,7 +8,8 @@
 // look and the start (`stands`, and `github.ts#GitHubCli.starts` for a `git`
 // or a `gh` whose environment is read before it starts). A merge of the
 // release's or of its settle's pull request, and the making and push of the
-// tag, cannot be taken back, so each is noted here from its look to its end
+// tag as one write, cannot be taken back and can wait between the look and the
+// start, the tag for a signature, so each is noted here from its look to its end
 // (`begins`), and a removal pressed meanwhile is refused before it ends or
 // deletes anything (`removal`). Each of the processes such a write waits for
 // has a limit, a merge and a push that of `github.ts#GITHUB_LIMIT_MS` and a

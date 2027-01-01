@@ -127,6 +127,8 @@ export type UpdateRestart = { kind: "daemonAtWork"; version: string } | { kind: 
 
 /** What follows the daemon's end: the daemon of the running build is started again, or the app quits and starts none. */
 export type DaemonEnd = "restart" | "quit";
+/** What the main process answers to a request to end the daemon: null where it ended, the process id of a daemon that did not hear the stop and runs on, or why it was not ended, as a sentence. */
+export type DaemonEndAnswer = null | string | { held: number };
 
 /** An editor or a terminal the Mac holds, which a menu offers to open a folder in. */
 export interface InstalledApp {
@@ -203,8 +205,8 @@ export interface OwleryApi {
   pathOf(file: File): string;
   /** Asks the main process to bring the window in front of the person, and answers whether it did: an app started in the background brings nothing forward. */
   comeForward(): Promise<boolean>;
-  /** Asks the main process to end the daemon and every session it holds, after the person confirmed it. After `"restart"` the window's next load starts the daemon of the running build, and after `"quit"` the app quits. It answers null, or why the daemon was not ended, as a sentence the window shows as it is. */
-  endDaemon(then: DaemonEnd): Promise<string | null>;
+  /** Asks the main process to end the daemon and every session it holds, after the person confirmed it. After `"restart"` the window's next load starts the daemon of the running build, and after `"quit"` the app quits. It answers null; or `held`, with the process id of a daemon that did not hear the stop, which nothing ended; or why the daemon was not ended, as a sentence the window shows as it is. Given `held`, the process of such an answer, it ends that process by force, which the person chose. */
+  endDaemon(then: DaemonEnd, held?: number): Promise<DaemonEndAnswer>;
   /** Has `listener` called whenever a person chooses "Restart Daemon…" or "Quit Owlery Completely…" in the application menu, with which of the two. */
   onDaemonMenu(listener: (chosen: DaemonEnd) => void): void;
   /** Has `listener` called whenever a person chooses "Accounts…" in the application menu. */

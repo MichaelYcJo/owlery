@@ -628,7 +628,8 @@ describe("a program that is not started", () => {
   });
 
   it("is the one that git's own cleaning asks for the objects to keep, since the cleaning is off, and a repository that names none is cleaned as before (S40)", async () => {
-    const cleans = { "maintenance.auto": "true", "maintenance.autoDetach": "false", "gc.auto": "1", "gc.autoDetach": "false" };
+    // Git before 2.54 cleans by `gc`, due by `gc.auto`; later ones repack by size, which from 2.56 on is due by a count of its own.
+    const cleans = { "maintenance.auto": "true", "maintenance.autoDetach": "false", "gc.auto": "1", "gc.autoDetach": "false", "maintenance.geometric-repack.auto": "1" };
     // Git counts the loose objects by one folder of the 256, so each file here is one that git stores in that folder.
     const loose: string[] = [];
     for (let at = 0; loose.length < 6; at += 1) {

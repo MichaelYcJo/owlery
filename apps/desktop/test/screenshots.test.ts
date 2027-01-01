@@ -66,7 +66,10 @@
 // no pull request on its way back from a failed check it handed, and that
 // work item's sheet once the way back cleared again, which lists the check
 // under its earlier inspection with the commit that fixed it
-// (./screenshots-way-back.ts), each taken back after its shot, and the summary with the status line's notice of a
+// (./screenshots-way-back.ts), each taken back after its shot, the view of the
+// work item at review with the records of a long work on its branch, its path
+// in the short form and with every step (./screenshots-path.ts), the records
+// taken back after the last of them, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
 // and that dialog saying the update's failure, and after every other shot
@@ -271,7 +274,8 @@
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
-// which stands in ./screenshots-wait.ts, those of a submodule whose files
+// which stands in ./screenshots-wait.ts, those of a work item's path, which
+// stand in ./screenshots-path.ts, those of a submodule whose files
 // changed, which stand in ./screenshots-submodule.ts, that of a filter that
 // failed, which stands in ./screenshots-filter.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
@@ -298,9 +302,11 @@ import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure, readsTheInspectionFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
+import { daemonViews } from "./screenshots-daemon";
 import { filterViews } from "./screenshots-filter";
 import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
+import { pathViews } from "./screenshots-path";
 import { renameWaitsViews } from "./screenshots-rename-waits";
 import { releaseHoldViews } from "./screenshots-release";
 import { takenAtRest } from "./screenshots-rest";
@@ -313,9 +319,10 @@ import { leave as leaveViews, openMenu, pressMenuItem, show as showViews } from 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
-  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary. The view `inbox` is ./screenshots-release.ts's, which scrolls the inbox's list to the line whose merge waits for a release.
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's and the dialog of a daemon that does not answer, which stand over the summary. The view `inbox` is ./screenshots-release.ts's, which scrolls the inbox's list to the line whose merge waits for a release.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
+  const daemon = daemonViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
   const renameWaits = renameWaitsViews(async (id, label) => {
@@ -323,8 +330,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     await openMenu(id);
     await pressMenuItem(label);
   });
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show, ...renameWaits.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave, ...renameWaits.leave };
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...pathViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show, ...renameWaits.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...pathViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave, ...renameWaits.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>

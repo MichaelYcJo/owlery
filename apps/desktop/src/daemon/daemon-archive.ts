@@ -354,7 +354,7 @@ export class ArchiveSubject {
         if (begun) this.broadcastInbox();
       }
     };
-    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then for what is under way in its worktree (`asked`).
+    // An archive that keeps the folder takes and gives up no folder, so it does not wait behind the creations. One that removes the folder gives one up, and waits behind its repository's creations, restores and deletes, and then for its worktree's turn (`asked`).
     if (message.removeFolder === undefined) void archive();
     else void this.queueChange({ workItem: message.id }, archive);
   }
@@ -369,9 +369,9 @@ export class ArchiveSubject {
 
   /**
    * What an archive that removes the folder reads before the work item is
-   * held in `archiving`: it waits for what Owlery has under way in the
-   * worktree (`daemon-word.ts#WordSubject.onWorkItem`), such as the person's
-   * own push or the chain's commit, and reads the plan, whose refusals are
+   * held in `archiving`: it waits for the worktree's turn
+   * (`daemon-word.ts#WordSubject.onWorkItem`), as behind the person's own
+   * push or the chain's commit, and reads the plan, whose refusals are
    * `planToRemove`'s. One it refuses ends no session, and stops no chain: a
    * chain that reaches its next step meanwhile finds nothing that holds the
    * work item.
@@ -385,9 +385,9 @@ export class ArchiveSubject {
    * The part of an archive that removes the folder, while the work item is
    * held in `archiving`, so nothing starts in it: it ends the
    * sessions, and refuses where a pane's process outlives the wait; it waits
-   * for the worktree's turn, for what began meanwhile, and holds it
-   * from here on, so no commit and no push or press of a
-   * person's runs in the folder beside what follows, where the stage that
+   * for the worktree's turn once more, since another act can have taken it
+   * meanwhile, and holds it from here on, so nothing else that takes that
+   * turn runs in the folder beside what follows, where the stage that
    * opens the chain's own pull request takes no such turn; it reads
    * the plan once more and refuses in the same ways as before the hold (`asked`); it keeps the work in the
    * store, with the work item's records and the issue the worktree names then, and removes the folder last, which frees the work item's block for

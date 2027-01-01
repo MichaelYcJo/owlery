@@ -147,7 +147,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([existsSync(workItem.worktree), d["parts"].store.workItem(workItem.id)?.item.ports]).toEqual([false, null]);
   });
 
-  it("keeps the folder and answers as done where an archive that keeps it was made while the one that removes it waited for the person's push (#2198, round 4)", async () => {
+  it("keeps the folder and answers as done where an archive that keeps it was made while the one that removes it waited for the person's push (#2198, round 6)", async () => {
     const { c, daemon: d, runDir, workItem, release } = await pushing();
     c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 3);
@@ -156,7 +156,7 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([existsSync(workItem.worktree), existsSync(join(runDir, "archives", String(workItem.id))), d["parts"].store.workItem(workItem.id)?.item.archivedAt]).toEqual([true, false, expect.any(Number)]);
   });
 
-  it("archives nothing where the person archived the work item with its folder kept and restored it while the archive waited for their push (#2198, round 5)", async () => {
+  it("archives nothing where the person archived the work item with its folder kept and restored it while the archive waited for their push (#2198, round 7)", async () => {
     const { c, daemon: d, workItem, release } = await pushing();
     c.send({ type: "archiveWorkItem", requestId: 3, id: workItem.id, running: NONE_RUNNING });
     await c.message("done", (m) => m.requestId === 3);

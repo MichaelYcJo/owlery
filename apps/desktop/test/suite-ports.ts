@@ -2,12 +2,14 @@
 // loopback address of a case's own, a program of the case's own that listens
 // on one, the line whoever holds a port gives, and the sentences a run that
 // waits says. The cases stand in `test/suite-turn.test.ts`,
-// `test/suite-turn-slots.test.ts` and `test/suite-line.test.ts`.
+// `test/suite-turn-slots.test.ts`, `test/suite-line.test.ts` and
+// `test/suite-spare.test.ts`.
 import { realpathSync } from "node:fs";
-import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { createConnection, createServer, type Server, Socket } from "node:net";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { PLACES } from "../scripts/suite-line.mjs";
+import { connectTo } from "../scripts/suite-port.mjs";
 import { described, until as untilState } from "./waits";
 
 /** The folder a run of the cases is started in, which its line and its sentences name. */
@@ -105,6 +107,22 @@ export async function occupy(port: number, answer: (socket: Socket) => void = ()
   return { connections: () => connections, close };
 }
 
+/** A `connect` for a run of a case, whose connection to each port `fails` gives a code for ends with that error as the system's would, and `tries`, how often the run asked a port. */
+export function connecting(fails: (port: number) => string | undefined): { connect: (port: number) => Socket; tries: (port: number) => number } {
+  const asked: number[] = [];
+  return {
+    tries: (port) => asked.filter((other) => other === port).length,
+    connect: (port) => {
+      asked.push(port);
+      const code = fails(port);
+      if (code === undefined) return connectTo(port);
+      const socket = new Socket();
+      process.nextTick(() => socket.destroy(Object.assign(new Error(`connect ${code}`), { code })));
+      return socket;
+    },
+  };
+}
+
 /** Resolves once nothing listens on any of `ports`, each of which the case then binds and lets go. */
 export async function free(...ports: number[]): Promise<void> {
   for (const port of ports) await (await occupy(port)).close();
@@ -140,6 +158,12 @@ export const waitsForNext = (what: string, next: string, count = 1): RegExp => w
 
 /** The sentence a run of `what` that asks `asked` of `slots` slots says when the run of `holder` holds `count` of them. */
 export const waitsForSlots = (what: string, asked: number, holder: string, count: number, slots = CORES): RegExp => withClock(`${what} waits for ${asked} of the machine's ${slots} slots: ${holder} in ${APP_DIR} holds ${count} of them since `, ".");
+
+/** The sentence a run of `what` says once that cannot ask who holds `port`, for the error `code`, where it asks again every `againMs` and gives up after `unaskedMs`. */
+export const cannotAsk = (what: string, port: number, code: string, againMs: number, unaskedMs: number): string => `${what} cannot ask who holds port ${port}, one of the machine's turn, slots and line (${code}): this machine's ports for connections may be used up. It asks again every ${againMs / 1000} s, and takes the holder of a port it could not ask for ${unaskedMs / 1000} s for a suspended run.`;
+
+/** The sentence a run of `what` says that starts on `asked` of `slots` slots which the run of `holder`, which holds the turn, does not need. */
+export const takesSpare = (what: string, asked: number, holder: string, slots = CORES): string => `${what} takes ${asked} of the machine's ${slots} slots that ${holder} in ${APP_DIR} does not need while it waits for its own.`;
 
 /** The sentence a run of `what` says when it starts after a wait. */
 export const starts = (what: string): RegExp => new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} starts after \\d+ s of waiting for the machine\\.$`, "u");

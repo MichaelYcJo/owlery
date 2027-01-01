@@ -71,7 +71,7 @@ export interface DelegatedMerge {
   judge: (reads: MergeReads) => MergeJudged;
   /** What of the commits of the base that the head lacks holds the merge (`Lacked`), or null where they change nothing and the merge goes on over them (`base-adds-nothing.ts#baseChangeSays`). It is asked in the turn, only where GitHub's comparison read and says the head lacks some, with the commit it names as the base's tip, or none where it names none, and never throws. A merge given none is held on any commit the head lacks. */
   lacked?: (tip: string | undefined) => Promise<Lacked | null>;
-  /** Begins the merge where what the caller judged of the store still stands, and gives what ends it, or null where that stands no more. It is asked with nothing awaited between it and the merge, since the turn of the base and GitHub can take minutes to answer. Where it gives null, no merge is asked and no sentence given, and the caller's next read judges anew. Its end comes once the read after the call has ended, or the call where no read follows. */
+  /** Begins the merge where what the caller judged of the store still stands, and gives what ends it, or null where that stands no more. It is asked after the turn of the base and GitHub answered, which can take minutes. Between it and the start of the merge's `gh` only git's configuration is read. Where it gives null, no merge is asked and no sentence given, and the caller's next read judges anew. Its end comes once the read after the call has ended, or the call where no read follows. */
   begins: () => (() => void) | null;
 }
 

@@ -27,6 +27,12 @@ export const FAILED_IN_WORKTREE = " in the work item's worktree, with the files 
 /** What the paragraph says further where each stage whose session may write was read and no such file changed (S29). */
 const NONE_CHANGED = "Owlery read the files git ignores before and after each stage whose session may write, and none was new, changed or gone.";
 
+/** What opens and what ends the sentences of the files that changed, and the sentence of the stages that were not read. The reader of the paragraph (`whereTold`) knows them by these. */
+const CHANGED_OPENS = "While a stage whose session may write ran, files git ignores changed: ";
+const CHANGED_ENDS = ". Owlery compared each file's times, size and number, not its text, so this does not say who wrote a file or whether its text differs.";
+const UNREAD_OPENS = "Owlery did not read the files git ignores before and after ";
+const UNREAD_ENDS = ", so what changed among them then is not known.";
+
 /** The most folders the paragraph names, those with the fewest changed files first, so one rewritten dependency is named beside a folder of build output. The files of the others are counted together. */
 export const FOLDERS_NAMED = 10;
 /** The longest path the paragraph names, in characters. */
@@ -68,8 +74,8 @@ function stagesSaid(stages: readonly string[]): string {
  * in. A failed check's crafter is handed it too (`gate-failure-stages.ts`).
  */
 export function ignoredSays({ folders, unread, read }: IgnoredSaid, worktree: string): string {
-  const changed = folders.length === 0 ? "" : `While a stage whose session may write ran, files git ignores changed: ${foldersSaid(folders, [homedir(), dirname(worktree)])}. Owlery compared each file's times, size and number, not its text, so this does not say who wrote a file or whether its text differs.`;
-  const missed = unread.length === 0 ? "" : `Owlery did not read the files git ignores before and after ${stagesSaid(unread)}, so what changed among them then is not known.`;
+  const changed = folders.length === 0 ? "" : `${CHANGED_OPENS}${foldersSaid(folders, [homedir(), dirname(worktree)])}${CHANGED_ENDS}`;
+  const missed = unread.length === 0 ? "" : `${UNREAD_OPENS}${stagesSaid(unread)}${UNREAD_ENDS}`;
   return [changed, missed].filter((each) => each !== "").join(" ") || (read ? NONE_CHANGED : "");
 }
 
@@ -78,6 +84,22 @@ export const ranWhere = (says: string): string => (says === "" ? RAN_IN_WORKTREE
 
 /** Whether a line of a gate record is the paragraph of where its check ran and names nothing: no file that changed and no stage that was not read. Such a line says the same of every run, so it is no note of a run (`inspection-records.ts#holdsNotes`). */
 export const namesNothing = (line: string): boolean => line === RAN_IN_WORKTREE || line === ranWhere(NONE_CHANGED);
+
+/**
+ * What a line of a gate record tells where it is the paragraph of where its
+ * check ran: whether it names files git ignores that changed, and whether it
+ * names stages that were not read, for the path of the work item
+ * (`gate-lines.ts`). Null for any other line, one that holds the paragraph
+ * and more, or a part of it, among them. The committed records hold these
+ * words, so a build that words the paragraph anew still reads them.
+ */
+export function whereTold(line: string): { changed: boolean; unread: boolean } | null {
+  if (namesNothing(line)) return { changed: false, unread: false };
+  const says = line.startsWith(`${RAN_IN_WORKTREE} `) ? line.slice(RAN_IN_WORKTREE.length + 1) : "";
+  const changed = says.startsWith(CHANGED_OPENS);
+  const unread = says.endsWith(UNREAD_ENDS) && (changed ? says.includes(`${CHANGED_ENDS} ${UNREAD_OPENS}`) : says.startsWith(UNREAD_OPENS));
+  return unread || (changed && says.endsWith(CHANGED_ENDS)) ? { changed, unread } : null;
+}
 
 /** The decision the record of a work item holds of a check's paragraph that names something, the paragraph's own words, with no `heavy:` line, so no merge waits for it. Null where it names nothing. */
 export function whereDecision(line: string, by: string): LocalDecision | null {

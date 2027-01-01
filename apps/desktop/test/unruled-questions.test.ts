@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_RECORDED, lastVerdict } from "../src/daemon/chain-records";
 import { inspectorQuestion, rulingGrounds } from "../src/daemon/chain/inspector-ruling";
 import { routingText } from "../src/daemon/chain/routing";
-import { stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
+import { rulingOn, stageRulingGrounds, unruledQuestions } from "../src/daemon/chain/stage-rulings";
 import { CutStageFilesSubject, type CutStageFilesUses } from "../src/daemon/cut-stage-files";
 import { type NewStageQuestion, addedBlocks, readDecisionRecord, withAnsweredQuestion, withDecision, withStageQuestion, withStep, withStepTaken } from "../src/daemon/decision-record-text";
 import type { Held } from "../src/daemon/repositories";
@@ -54,6 +54,14 @@ describe("the step a question nothing ruled on owes", () => {
     const another = withStep(answered, { does: `${STEP}`, how: "Read it.", grounds: stageRulingGrounds(4, "It asks."), by: "crafter" });
     const first = withStep(another, unruledStep(readDecisionRecord(text).stageQuestions[10]!, MERGED));
     expect([owed(text).length, owed(first)]).toEqual([11, [1, 4, 5, 6, 7, 8, 9, 10]]);
+  });
+
+  it("reads a ruling's words, the person's answer over a decision made before it or after, the later of two decisions, and none for the step the person took without them", () => {
+    const decided = (text: string, words: string): string => withDecision(text, { kind: "chosen", decided: words, grounds: stageRulingGrounds(1, "The frame."), by: "orchestrator" });
+    const says = (text: string) => rulingOn(readDecisionRecord(text), 1);
+    const answer = (text: string): string => withAnsweredQuestion(text, { asks: "Which store holds the drafts?", grounds: stageRulingGrounds(1, "the crafter asked it.") }, "The folder.");
+    expect([says(ASKED), says(decided(decided(ASKED, "The first."), "The second.")), says(decided(answer(ASKED), "The first.")), says(answer(decided(ASKED, "The first.")))]).toEqual([null, { says: "The second." }, { says: "The folder." }, { says: "The folder." }]);
+    expect([says(withUnruledSteps(ASKED, MERGED)), says(withStepTaken(withUnruledSteps(ASKED, MERGED), 2))]).toEqual([null, { says: null }]);
   });
 
   it("ends the question once the person took it, and not while it is left, and another's step in its place ends nothing", () => {

@@ -75,6 +75,7 @@ import { takeCheckOutput, takeCheckOutputRefusal } from "./check-output";
 import { takePullRequestComments, takePullRequestCommentsChanged, takePullRequestCommentsDone, takePullRequestCommentsHanded, takePullRequestCommentsRefusal } from "./pull-request-comments";
 import { takeMerged, takeMergeRefusal } from "./merge-pull-request";
 import { takeOpened, takeOpenRefused } from "./open-pull-request";
+import { takePath, takePathRefusal } from "./path-strip";
 import { takePullRequestRetryDone, takePullRequestRetryRefusal } from "./pull-request-retry";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { drawDialog as drawWithout, takeStopAnswer } from "./wait";
@@ -689,6 +690,8 @@ const HANDLERS: Handlers = {
   },
   // The daemon's word that a text of what others wrote on a work item's pull request changed, which the section then reads again where it shows that work item.
   pullRequestCommentsChanged: takePullRequestCommentsChanged,
+  // The path of a work item, which the strip under its approval line asked for. An answer to a work item no strip shows any more is let go.
+  path: takePath,
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);
@@ -767,6 +770,8 @@ const HANDLERS: Handlers = {
     if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said) || takeStopAnswer(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
+    // So is the refusal of a path the strip's, under the approval line.
+    if (takePathRefusal(message.requestId, message)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
     if (takeRecordFile(message.requestId, { refusal: said })) return;
     // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.

@@ -306,7 +306,7 @@ describe("what a person sets on a work item", () => {
     expect([existsSync(workItem.worktree), git(made.repo, "branch", "--list", "owlery/*").trim(), d["parts"].store.workItem(workItem.id)]).toEqual([false, "", undefined]);
   });
 
-  describe("what the person was answered while an act on the work item waited (#2198, round 5)", () => {
+  describe("what the person was answered while an act on the work item waited (#2198, round 7)", () => {
     const answer = (c: Awaited<ReturnType<typeof committing>>["c"], requestId: number) => c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
     const ARCHIVE = { type: "archiveWorkItem", running: NONE_RUNNING };
     const RESTORE = { type: "restoreWorkItem" };

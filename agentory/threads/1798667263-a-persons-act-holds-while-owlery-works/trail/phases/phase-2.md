@@ -6,9 +6,9 @@
 
 | The act | What it decides by, read in its turn | What the next step rests on |
 |---|---|---|
-| The rename of a branch | The work item stands and is not archived, and its chain does not run (`work-item-setting.ts#renameTaken`); the name git gives, its branches, its upstream and what a remote holds (`worktrees.ts#planBranchRename`); the one `routing.md` that names the branch, and that no other directory names the new one (`renamed-routing.ts#routingFound`) | The turn lasts to the row of `routing.md` and to the store, so no commit, push, press or word of Owlery's falls between. A git a person starts by hand holds no turn |
-| The delete | The sessions the person was told of, before the turn (`archive-delete.ts#untoldSays`); what would be lost, by its stamp, in the turn (`daemon-work-items.ts`, `deleteOne`) | The same turn, to the store's own removal. A word sent meanwhile is refused after it |
-| The archive that removes the folder | The sessions, before the turn; what the archive keeps, by the plan's stamp, in the turn (`daemon-archive.ts`, `removed`) | The same turn, to the removal of the folder. A word is refused at once, as before the change |
+| The rename of a branch | The work item stands and is not archived, and its chain does not run (`work-item-setting.ts#renameTaken`); the name git gives, its branches, its upstream and what a remote holds (`worktrees.ts#planBranchRename`); the one `routing.md` that names the branch, and that no other directory names the new one (`renamed-routing.ts#routingFound`) | The turn lasts to the row of `routing.md` and to the store, so nothing else that takes that turn, and no word the daemon writes for the person, falls between. A git a person starts by hand holds no turn |
+| The delete | The sessions the person was told of, before the turn (`archive-delete.ts#untoldSays`); what would be lost, by its stamp, in the turn (`daemon-work-items.ts`, `deleteOne`) | The same turn, to the store's own removal. No word is written meanwhile |
+| The archive that removes the folder | The sessions, before the turn; what the archive keeps, by the plan's stamp, in the turn (`daemon-archive.ts`, `removed`) | The same turn, to the removal of the folder. A word that comes to be written meanwhile is refused, as before the change |
 | A batch of line comments, a word on a record | The work item's branch, at the write (`daemon-line-comments.ts`, `commitBatch`; `daemon-word.ts#WordSubject.personWrote`) | A rename it waited for has the new name in the store by then |
 | The dialog | One second since the press with no answer (`dialog-wait.ts#WAIT_SAYS_MS`) | The words go at the answer and at the dialog's next opening, whichever comes first |
 
@@ -31,7 +31,7 @@
 **Gaps of the frame filled, for the round to read:**
 
 - A rename of the name alone runs at once, but behind a rename of the branch that was asked for before it and has not ended. That one would otherwise write its older name over the newer one.
-- A word sent during a delete is refused once the delete has ended. Before the change it could be written into the folder being removed and answered as taken.
+- A word sent once a delete holds its last turn is refused once the delete has ended. Before the change it could be written into the folder being removed and answered as taken.
 - The words of a dialog stand also where the act is slow by itself, since the daemon says nothing of its wait. They say "what the rename has to wait for" and name a commit as an example, so they are not false of a rename that waits for another change of the repository.
 
 **Choices taken from `left to the build` rows of `frame/plan.md` *Alternatives considered*:** the words of S11 (`dialog-wait.ts#waitSays`) and the place of the turn's method, `daemon-word.ts#WordSubject.onWorkItem`.

@@ -51,6 +51,7 @@ import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { closed } from "./worktree-git";
+import { noRecordsSays, pathSent, readWorkPath } from "./work-path-reads";
 import { branchName, headStands } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
@@ -67,11 +68,11 @@ export interface ReadsOptions {
   gateOutputChars?: number;
 }
 
-/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
-export async function recordsHead({ item, repository }: Held): Promise<string> {
+/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read, which `says` words, given the branch or the worktree it would be the head of. */
+export async function recordsHead({ item, repository }: Held, says = (of: string): string => `Owlery cannot read the head of ${of}.`): Promise<string> {
   // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
   const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(repository.folder, item.branch);
-  if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
+  if (head === null) throw new Error(says(item.branch === null ? `the worktree ${item.worktree}` : `the branch ${item.branch}`));
   return head;
 }
 
@@ -707,6 +708,30 @@ export class ReadsSubject {
           return backRecordsSent({ ...read, ...(runner === null ? {} : { testRunner: runner }) });
         });
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void answer();
+  }
+
+  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. A refusal names the head first where that is what cannot be read. */
+  readPath(socket: WebSocket, message: Extract<ClientMessage, { type: "readPath" }>): void {
+    const answer = async (): Promise<void> => {
+      try {
+        const held = this.store.workItem(message.workItemId);
+        if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+        const path = await this.atRecords(held, async (place) => {
+          if (place !== null) return readWorkPath(held.item, place);
+          // A head that cannot be read is refused, and is no head with no records.
+          await recordsHead(held, noRecordsSays);
+          return null;
+        }).catch(async (error: unknown) => {
+          // Where the folder is gone and the branch with it, no record is left anywhere, which says more than the folder's end does.
+          await recordsHead(held, noRecordsSays);
+          throw error;
+        });
+        this.send(socket, { type: "path", requestId: message.requestId, path: path === null ? null : pathSent(path) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

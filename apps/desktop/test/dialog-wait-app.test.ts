@@ -5,7 +5,7 @@
 // rename pressed while the person's commit is held by a hook of the
 // repository says that it waits, and is made once the hook ends. In a window
 // shorter than the dialog, the words and a refusal stand in sight over the
-// buttons at the top of the dialog's scroll (round 3, finding 2). The other
+// buttons at the top of the dialog's scroll (round 5, finding 2). The other
 // cases keep the daemon's answers back in the page (./late-answers.ts), so an
 // answer comes when the case hands it over and not at the machine's pace. The
 // app starts once, in the background, on a repository of real git with one
@@ -167,7 +167,7 @@ describe("a dialog whose act the daemon has not answered, in the built app", () 
   }
 
   for (const name of ["delete", "remove"]) {
-    it(`keeps the words that the act waits, and its refusal, in sight over the buttons of the dialog ${name} where it is taller than the window and stands at the top of its scroll, and scrolls a refusal of many lines in its own place (#2198, round 3 finding 2)`, async () => {
+    it(`keeps the words that the act waits, and its refusal, in sight over the buttons of the dialog ${name} where it is taller than the window and stands at the top of its scroll, and scrolls a refusal of many lines in its own place (#2198, round 5 finding 2)`, async () => {
       const dialog = DIALOGS.find((each) => each.name === name)!;
       const contentSize = async (width: number, height: number): Promise<void> => {
         await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(width)}, ${String(height)})`);
