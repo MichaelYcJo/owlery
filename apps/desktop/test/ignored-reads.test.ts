@@ -90,6 +90,9 @@ describe("the reads around a stage whose session may write", () => {
     adds(on.repo, library(cleanups, { ".gitignore": "node_modules/\n" }));
     initializes(on.repo);
     on.put(`${SUB}/node_modules/dep/index.js`, "module.exports = false;\n");
+    // A file whose filter only the submodule names cannot be compared, which is no matter to what git ignores.
+    git(join(on.repo, SUB), "config", "filter.shout.clean", "tr a-z A-Z");
+    on.put(`${SUB}/filtered.txt`, "changed\n");
     const { reads } = on.daemon();
     const first = await reads.before(on.of, []);
     first?.begins(BUILD);

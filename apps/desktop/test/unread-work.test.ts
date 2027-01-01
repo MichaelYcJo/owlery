@@ -95,12 +95,18 @@ describe("what no review read of a worktree", () => {
     expect((await on.unread()).paths).toEqual([`${SUB}/new.txt`]);
   });
 
-  it("is what a session put into the folder of a submodule that is not initialized, which git names nowhere", async () => {
-    const from = library(cleanups);
+  it("is what a session put into the folder of a submodule that is not initialized, which git names nowhere, also where it stands in another", async () => {
+    const [from, inner] = [library(cleanups), library(cleanups)];
+    adds(from, inner, "inner");
     const on = item({ before: (repo) => adds(repo, from) });
     write(join(on.worktree, SUB), "hook.sh", "inside\n");
     expect(git(on.worktree, "status", "--porcelain")).toBe("");
     expect((await on.unread()).paths).toEqual([`${SUB}/`]);
+    rmSync(join(on.worktree, SUB, "hook.sh"));
+    git(on.worktree, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init");
+    write(join(on.worktree, SUB), "inner/hook.sh", "inside\n");
+    expect(git(on.worktree, "status", "--porcelain")).toBe("");
+    expect((await on.unread()).paths).toEqual([`${SUB}/inner/`]);
   });
 
   it("is no file that stands as the remote's base branch holds it once a base that moved was merged after the review, and each such file of a base that exists here alone", async () => {
@@ -121,6 +127,7 @@ describe("what no review read of a worktree", () => {
       commitAll(on.repo, "feat: later");
       if (pushed) git(on.repo, "update-ref", "refs/remotes/origin/main", "main");
       write(on.worktree, "later.txt", "later\n");
+      git(on.worktree, "add", "later.txt");
       expect((await on.unread()).paths).toContain("later.txt");
     }
   });

@@ -167,9 +167,11 @@ describe("the push of a pull request's branch", () => {
     expect(on.told[1]?.[1] ?? "").toContain(runs ? `No push hook ran when Owlery pushed \`${head(on.worktree).slice(0, 7)}\`: the one in the work item's worktree did not run, and none stands in the repository's main checkout. These changed after the inspection read the branch: ` : "");
   });
 
-  it("runs the main checkout's file of every hook a push runs, and leaves no folder of its own", async () => {
+  it("runs the main checkout's file of every hook a push runs, one that is no link beside one that is, and leaves no folder of its own", async () => {
     const on = item("the tree");
     INTO["a hook that is a link"]?.(on);
+    rmSync(join(on.repo, ".git", "hooks"), { recursive: true });
+    cpSync(join(on.repo, ".hooks"), join(on.repo, ".git", "hooks"), { recursive: true });
     const marks = join(on.base, "moved.txt");
     for (const [at, who] of [[on.repo, "main"], [on.worktree, "planted"]] as const) standIn(join(at, ".hooks", "moves"), `cat > /dev/null; echo '${who}' >> '${marks}'`);
     symlinkSync(join(on.worktree, ".hooks", "moves"), join(on.repo, ".git", "hooks", "reference-transaction"));
