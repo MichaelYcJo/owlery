@@ -110,8 +110,8 @@ export const NO_WORK_ITEM = 0;
 
 /**
  * One headless session: an agent asked one prompt with no terminal, in a
- * work item's worktree, or in a repository's main checkout for a session of
- * no work item. Its ids are a count of their own, apart from the panes'.
+ * work item's worktree, or in a worktree the daemon made for it for a session
+ * of no work item. Its ids are a count of their own, apart from the panes'.
  */
 export interface HeadlessInfo {
   id: number;

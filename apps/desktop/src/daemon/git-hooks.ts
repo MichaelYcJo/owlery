@@ -12,8 +12,8 @@
 // `git worktree remove` that is not forced starts a `git status` in the
 // linked worktree, which is that worktree's git, so it runs with the
 // environment one there has (`worktree-loss.ts#removeWorktree`). A
-// `git worktree add` keeps the hooks, but for a settle's worktree, which no
-// person works in: a repository's `post-checkout` prepares a new worktree.
+// `git worktree add` keeps the hooks, but for a worktree made for one session
+// (`session-worktrees.ts`), which no person works in: a repository's `post-checkout` prepares a new worktree.
 // A hook a configuration names by a relative command can then be a file of the
 // commit the worktree is made from. One of a hooks folder named by a relative
 // path is the main checkout's. No other git Owlery starts in a main checkout
@@ -534,11 +534,10 @@ export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefin
 /**
  * The environment of a git that runs no hook wherever its folder stands, for a
  * branch Owlery takes back or puts back in a main checkout, for the making of a
- * settle's worktree, and for the look into a submodule. Where the folder
- * stands in a linked worktree, or `args` make one, the other programs start as
- * at any git there.
- * Where the hooks'
- * names cannot be read, the hooks folder alone is off, and git says itself
+ * worktree for one session (`session-worktrees.ts`), and for the look into a
+ * submodule. Where the folder stands in a linked worktree, or `args` make
+ * one, the other programs start as at any git there. Where the hooks' names
+ * cannot be read, the hooks folder alone is off, and git says itself
  * what it cannot read. The same holds where the daemon's close ended the
  * reading. At the limit and at the caller's signal it throws the
  * `HooksUnread` that says so, and the caller then starts no git.

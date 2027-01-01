@@ -8,18 +8,18 @@
 // release's own pull requests into its branch
 // (`release-close-github.ts#unreleasedOf`) and the remote's tags through the
 // person's git, and begins one session of the orchestrator at its judgment
-// for the repository and no work item
-// (`daemon-role-sessions.ts#RoleSessionsSubject.beginForRepository`), with
+// for the repository and no work item, in a worktree made for it from the main
+// checkout's commit (`judgment-worktree.ts#JudgmentWorktrees.begin`), with
 // the prompt of `release-number.ts#numberPrompt`. The session runs outside
 // the close's read, which keeps the sentence that the orchestrator is
 // proposing the number and waits. Once the session has ended, the release
 // takes the number its answer gives (`release-number.ts#closeNumberOf`) or
 // keeps its planned one with a sentence (`releases.ts#ReleaseStore.takeNumber`),
 // every client is sent the lists, and the release's close is read again. A
-// set with no change and a session the role sessions refuse to begin keep
-// the planned number in the same read, and the close goes on there, as it
-// goes on after a number that reads: to the wait for the person's word where
-// the release waits for it (`protocol-release.ts#waitsForWord`, issue #1699's
+// set with no change, a worktree git cannot make and a session the role
+// sessions refuse to begin keep the planned number in the same read, and the
+// close goes on there, as it goes on after a number that reads: to the wait
+// for the person's word where the release waits for it (`protocol-release.ts#waitsForWord`, issue #1699's
 // W1). Where the
 // release took another number than its planned one and does not wait for the
 // person's word on it (`protocol-release.ts#waitsForWord`, issue #1699), each
@@ -53,6 +53,7 @@ import { type AnswerReleaseNumber, type Release, releaseTag } from "../shared/pr
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { GitHubCli } from "./github";
+import type { Judged, JudgmentWorktrees } from "./judgment-worktree";
 import type { CloseFacts, MergedPullRequest } from "./release-close";
 import { CLOSE_AGAIN, readMilestone, renameMilestone } from "./milestones";
 import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, remoteTagCommit, unreleasedOf } from "./release-close-github";
@@ -79,8 +80,10 @@ export interface ReleaseNumberUses {
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, folder: string, does: "close the release" | "take the word on the release's number") => GitHubCli;
-  /** The role sessions' begin of a session of no work item and their stop of a headless session. */
-  roleSessions: Pick<RoleSessionsSubject, "beginForRepository" | "stopHeadless">;
+  /** The begin of the orchestrator's session in a worktree of its own. */
+  judgments: Pick<JudgmentWorktrees, "begin">;
+  /** The role sessions' stop of a headless session. */
+  roleSessions: Pick<RoleSessionsSubject, "stopHeadless">;
   /** Sends every client the lists, which carry the releases. */
   broadcastInbox: () => void;
   /** Sends one client a message: the refusal of a person's word on a release's number. */
@@ -102,12 +105,12 @@ export type NumberFacts = Pick<CloseFacts, "workItems" | "openPullRequests"> & {
 /** The release as the number reads it. */
 export type NumberRelease = Pick<Release, "id" | "repositoryId" | "version" | "branch" | "remote" | "defaultBranch">;
 
-/** What a judgment is given: the set of changes, the last release's tag or null, the versions of the repository's other releases the daemon holds that are not closed, and the prompt. */
+/** What a judgment is given: the set of changes, the last release's tag or null, the versions of the repository's other releases the daemon holds that are not closed, and the prompt, given the folder the session works in. */
 interface Given {
   changes: Change[];
   lastTag: string | null;
   held: string[];
-  prompt: string;
+  prompt: (checkout: string) => string;
 }
 
 /** What a judgment gave: the number and its grounds, or the sentence of a release that keeps its planned number. */
@@ -163,9 +166,10 @@ export class ReleaseNumberSubject {
    * given (`given`), which throws the call's sentence where a read fails, so
    * the close keeps its sentence of a read that failed and the next read
    * tries again (N10); gives null where the release took a person's word
-   * while those reads ran (issue #1699's W4); keeps the planned number with its sentence where the
-   * set holds no change or the role sessions refuse to begin the session,
-   * and gives null so the close goes on in the same read (N9); and
+   * while those reads ran or the session's worktree was made (issue #1699's
+   * W4); keeps the planned number with its sentence where the set holds no
+   * change, git makes no worktree or the role sessions refuse to begin the
+   * session, and gives null so the close goes on in the same read (N9); and
    * otherwise begins the session, which runs outside the read (`follow`),
    * and gives the sentence of N1.
    */
@@ -178,13 +182,14 @@ export class ReleaseNumberSubject {
     const given = await this.given(release, reach, facts);
     // A person's word taken while those reads ran is the number the release takes, so no session begins for it (issue #1699's W4).
     if (this.uses.releases.release(releaseId)?.numberTaken !== null) return null;
-    const begun = this.begin(release, given);
-    if ("says" in begun) {
-      this.take(release.id, begun);
-      return null;
-    }
-    const judgment: Judgment = { repositoryId: release.repositoryId, session: begun.session, cut: false };
-    this.judging.set(release.id, judgment);
+    // The judgment is kept from the turn its session begins in, so a word or the repository's removal finds the session it stops.
+    const begun = await this.begin(release, reach, given, {
+      owed: () => this.uses.releases.release(releaseId)?.numberTaken === null,
+      begun: (session) => this.judging.set(release.id, { repositoryId: release.repositoryId, session, cut: false }),
+    });
+    if (begun !== null && "says" in begun) this.take(release.id, begun);
+    const judgment = this.judging.get(release.id);
+    if (judgment === undefined) return null;
     const running = this.follow(release, judgment, given).finally(() => {
       this.underWay.delete(running);
       if (this.judging.get(release.id) === judgment) this.judging.delete(release.id);
@@ -212,8 +217,8 @@ export class ReleaseNumberSubject {
     const tip = await fetchTip(reach.git, release.remote, release.branch);
     const given = await this.given(release, reach, { merged: pulls.merged, tip });
     const counted = { changes: given.changes.length, lastTag: given.lastTag };
-    const begun = this.begin(release, given);
-    if ("says" in begun) return { ...counted, taken: null, says: begun.says, session: null };
+    const begun = await this.begin(release, reach, given);
+    if (begun === null || "says" in begun) return { ...counted, taken: null, says: begun?.says ?? null, session: null };
     await Promise.race([begun.session.ended, firedOf(this.closing.signal)]);
     const outcome = await this.outcome(release.version, begun.session, given);
     return { ...counted, taken: "taken" in outcome ? outcome.taken : null, says: "says" in outcome ? outcome.says : null, session: begun.session.info };
@@ -328,7 +333,7 @@ export class ReleaseNumberSubject {
     const lastTag = lastTagOf(await reach.git(["ls-remote", "--tags", release.remote]));
     const held = this.heldBeside(release);
     const changes = closeChangesOf(own);
-    return { changes, lastTag, held, prompt: numberPrompt({ checkout: reach.folder, changes, lastTag, planned: release.version, held }).shown };
+    return { changes, lastTag, held, prompt: (checkout) => numberPrompt({ checkout, changes, lastTag, planned: release.version, held }).shown };
   }
 
   /** The versions of the repository's other releases the daemon holds that are not closed, the release itself left out. */
@@ -378,12 +383,14 @@ export class ReleaseNumberSubject {
     }
   }
 
-  /** The session of the judgment begun, or the sentence of a release that keeps its planned number: where the set holds no change, no session begins (N9), and where the role sessions refuse to begin one, its words are kept. */
-  private begin(release: NumberRelease, given: Given): { session: HeadlessSession } | { says: string } {
+  /** The session of the judgment begun; the sentence of a release that keeps its planned number: where the set holds no change, no session begins (N9), and where git makes no worktree or the role sessions refuse the session, the words of that are kept; or null where the number is not owed any more once the worktree stands. Where the daemon's close ended the making, it throws, as a read the close cut does. */
+  private async begin(release: NumberRelease, reach: NumberReach, given: Given, as: Pick<Judged, "owed" | "begun"> = {}): Promise<{ session: HeadlessSession } | { says: string } | null> {
     if (given.changes.length === 0) return { says: NUMBER_SAYS.noChange(release.version) };
     try {
-      return { session: this.uses.roleSessions.beginForRepository(release.repositoryId, given.prompt, null, release.id) };
+      const session = await this.uses.judgments.begin({ id: release.repositoryId, folder: reach.folder }, { ...as, prompt: given.prompt, releaseId: release.id, env: reach.cli.env, ended: this.closing.signal });
+      return session === null ? null : { session };
     } catch (error) {
+      if (this.closing.signal.aborted) throw error;
       return { says: NUMBER_SAYS.sessionEnded({ error: wordsOf(error), stopped: null }, false, release.version) };
     }
   }
