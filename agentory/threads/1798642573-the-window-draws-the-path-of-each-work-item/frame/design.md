@@ -10,7 +10,7 @@ In:
 
 1. **The path is one reading of the committed records.** A pure module, `apps/desktop/src/daemon/work-path.ts`, composes H1 from the texts of the records at the head commit and from the commits of the branch. `apps/desktop/src/daemon/work-path-reads.ts` makes the git reads and answers a client's request. `apps/desktop/src/daemon/gate-lines.ts` reads the lines the broad gate leaves in its record beside the blocks. The type stands in `apps/desktop/src/shared/protocol-path.ts`.
 2. **The order comes from git, and a step whose place git does not give is set apart.** *The order of the steps* below states the rule.
-3. **Each step has one keyword and one whole line**, from `apps/desktop/src/shared/path-words.ts` (H2). The window, the pull request's body and the board use no other words for a step.
+3. **Each step has one keyword and one whole line**, from `apps/desktop/src/shared/path-words.ts` (H2). The window, the pull request's body and the board use no other words for a step, except that H4 words a question with no answer otherwise in a body.
 4. **A long path has a short form**, from `apps/desktop/src/shared/path-short.ts` (H3).
 5. **The strip under the approval line draws the path**, in a work item's view and in its preview. `apps/desktop/src/renderer/path-strip.ts` draws it and `apps/desktop/src/renderer/view/path.ts` decides what it holds. The four places of the line stay above it and say whose turn it is.
 6. **A press on a node puts the inspection sheet in front at that step's own line, with its record open.** Where the sheet has no line for the step, as for a question, comments sent back or the record of a failed run, the record opens at the top of the sheet under the step's name. In the preview a node is no button.
