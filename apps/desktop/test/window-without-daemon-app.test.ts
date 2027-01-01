@@ -115,7 +115,7 @@ describe("a window that found no daemon", () => {
     await quits(app);
     await app.reload(`${STATUS} === "Owlery is quitting."`, "the refusal of a page loaded under a complete quit");
     await app.until(`${STATUS} === ${JSON.stringify(silentBehindDialog("quit", pid))}`, "how the complete quit ended");
-    expect(await offered(app)).toMatch(/\. Then quit Owlery and open it again to start a new one\.$/u);
+    expect(await offered(app)).toMatch(/\. If your work items do not appear then, quit Owlery and open it again to start a new one\.$/u);
     // A daemon the load started right before it gave up takes the folder of the ended one, and is ended as it is.
     await until(async () => {
       const holder = lookAtHold(runDir)?.pid;

@@ -251,11 +251,11 @@ export function daemonEnding(chosen: DaemonEnd): { head: string; says: string; b
   };
 }
 
-/** The words of the same dialog once the daemon did not hear the end: what does not answer, with its process id and what can hold it, what an end by force loses and what it can leave running, what a person has who presses Cancel instead, and the button that ends it by force. Once the process has stopped, a window that was connected to it loads again, which starts a new one, and one that never was (`connected`) starts none (../connect). */
+/** The words of the same dialog once the daemon did not hear the end: what does not answer, with its process id and what can hold it, what an end by force loses and what it can leave running, what a person has who presses Cancel instead, and the button that ends it by force. Once the process has stopped, a window that was connected to it loads again, which starts a new one (../connect). So does one that was not (`connected`) where the process took its waiting connection before it stopped, and otherwise that one starts none, so its words name both. */
 export function daemonSilent(chosen: DaemonEnd, pid: number, connected: boolean): { head: string; says: string; loses: string; button: string } {
   return {
     head: "Owlery's background process does not answer",
-    says: `Owlery asked its background process, process ${String(pid)}, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too${connected ? ", and Owlery starts a new one" : ". Then quit Owlery and open it again to start a new one"}.`,
+    says: `Owlery asked its background process, process ${String(pid)}, to stop, and got no answer. A disk or a network folder that does not answer can hold the process up. If you know which one it is, press Cancel and eject or disconnect it. The process then stops by itself, which ends the running sessions too${connected ? ", and Owlery starts a new one" : ". If your work items do not appear then, quit Owlery and open it again to start a new one"}.`,
     loses: "You can also end the process now, by force. That cuts the running sessions, though on a Mac too busy to list its programs an agent can go on working unseen. It also cuts whatever Owlery is in the middle of, such as making a work item, and loses any unsaved edit the process did not take. Every other work item, its folder and its branch stay as they are.",
     button: chosen === "restart" ? "End It and Restart" : "End It and Quit",
   };

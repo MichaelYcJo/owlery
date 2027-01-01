@@ -266,7 +266,7 @@ describe("daemonEnding", () => {
 describe("daemonSilent", () => {
   it.each([
     ["restart", "End It and Restart", true, ", and Owlery starts a new one."],
-    ["quit", "End It and Quit", false, ". Then quit Owlery and open it again to start a new one."],
+    ["quit", "End It and Quit", false, ". If your work items do not appear then, quit Owlery and open it again to start a new one."],
   ] as const)("words the dialog once the daemon did not hear a %s: the process, what can hold it, what a person can do instead and who starts a new one then, what an end by force loses, what it can leave running and what stays, and its button (S26)", (chosen, button, connected, after) => {
     expect(daemonSilent(chosen, 4242, connected)).toEqual({
       head: "Owlery's background process does not answer",
