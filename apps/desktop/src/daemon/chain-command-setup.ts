@@ -33,7 +33,7 @@ import { type CommandContext, NO_BRANCH_HERE, Refusal, USAGE, baseHere, gitSays,
 /** The answers `start` takes on `--automation`, which are the ones the pull request check reads in a routing's `Automation` row (`pr-check/lib/routing.py`). */
 const AUTOMATION_ANSWERS = ["yes", "no"] as const;
 
-/** What `start` is refused with where the pane's environment names the direct route, which makes no AICD records. */
+/** What `start` is refused with where the route that stands is the direct one, which makes no AICD records. */
 const DIRECT_ROUTE_SAYS = "This work item's route makes no AICD records, so no chain runs for it.";
 
 /** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
@@ -215,8 +215,7 @@ export async function chooseRoute(context: CommandContext, args: readonly string
  * the work item (`routeStanding`), in the daemon's store or, where it stores
  * none or none answers, in `OWLERY_ROUTE`, the routing holds that
  * route's rows and the person's answer with its day and where it was given,
- * and with none, with no daemon that answers, and where the daemon keeps
- * no work item of the worktree, it holds today's rows. It refuses, with nothing
+ * and with none it holds today's rows. It refuses, with nothing
  * written, what the daemon refuses a start for: a records root whose
  * `config.json` names no broad gate, a change no commit holds, a record
  * of the work item that no commit holds as it stands
