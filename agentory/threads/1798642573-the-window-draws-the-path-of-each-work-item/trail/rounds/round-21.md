@@ -114,6 +114,12 @@ With the fix the part under the pointer moves 0 px in each of those states but t
      try {
 ```
 
+```aicd
+verdict: fixed 0b912b079
+answer: `show` draws the strip and the approval line over it as one change, and a list makes that change with the column held, as an answer does; the approval line's own sentence, which the round left as the base's, is held with it, since it stands in the same section and the same column. Both editions of row 514 and the head of `column-place.ts` say so. Each path into `show`: the strip stands nowhere in the place, drawn with it ("draws each step of a short path"); another work item over the one before, its path asked for or kept, nothing held ("leaves the column where it stood as one work item after the other is opened"); the same work item by a list, in a view and in a preview, held ("stays with what the person reads under it"); the same by a list while the opening's answer is awaited, where only what the person points at or has the keyboard on is held ("leaves the column where it stood as one work item after the other is opened"); a kept path whose work item names no head, asked for again ("draws the path of an archived work item in its preview"); parts with no approval line, which hold no strip (`apps/desktop/test/approval-line.test.ts`). The unread decision is held by "leaves a heavy decision nobody read whole in sight". Each way out is one of those draws. The other callers of `draw` and why each stands: the daemon's answer is held since `8b26bb401`; a person's press on a group or on "Show every step" is their own act; `drop` leaves the view. Broken, each red: the hold taken out, the approval line taken out of the held change, drawn after it, another work item held too, the opening untold, the count after an answer not drawn, and each test of where the strip stands. One of them, another work item held too, survived the first two runs and is turned red by the kept paths added to "leaves the column where it stood" (815125c52). The commands of `evidence:` print no statement that an answer alone moves the column but in the records of rounds 11 and 21. Cases that drive another program: `apps/desktop/test/path-strip.test.ts` "stays with what the person reads under it" and "leaves a heavy decision nobody read": each place is read with the steps drawn and no read under way, shown reached by `quiet`, and again once the last step says the stage, shown reached by the `until` of `stageIs`; `apps/desktop/test/path-strip.test.ts` "leaves the column where it stood": the list comes while the answer to `readPath` is kept back, shown reached by `answerKept`
+location: `apps/desktop/src/renderer/path-strip.ts`, `apps/desktop/src/renderer/column-place.ts`, `apps/desktop/src/renderer/list.ts`, `apps/desktop/src/renderer/work-item-view.ts`, `docs/design.md`, `docs/design.ko.md`, `apps/desktop/test/path-strip.test.ts`
+```
+
 ### 2. A check that ran again and failed again shows no count, so the path hides the rerun where the person looks for it
 
 ```aicd
@@ -170,6 +176,12 @@ With this change the daemon's case is green, and so are the other cases of `test
      ["fails", false],
 ```
 
+```aicd
+verdict: fixed 9d52a0d11
+answer: The daemon asks for the runs of the head where a check GitHub lists failed and none runs, once a read, and the count stands beside the failed check. #2128 left the call out because no word about the checks needs it; the answer changes no such word, and only makes what is kept of the runs truer. Four cases of `run-checks.test.ts` have their new counts: the one named A16 now stands on a check that failed beside one that runs, and the two on a run that failed by the last answer and the one on where the count stands use a check that runs. The rate stands in `apps/desktop/measurements/daemon-stay.md`. Two mutants survived the first run, each a part of the condition that no read of a pull request makes different: `checks === "failed"`, which an open pull request past `owed` with no check that runs always is, and a second test of `open`; 0562e88d4 takes both out. The others are red: the new condition taken out, its test of a check that runs, the one call a read, and the test of `open`. `trail/phases/phase-5.md` says "No count of reruns shows while a listed check runs or has failed" and "S21 says so now", and `trail/phases/phase-4.md` and `frame/grounding.md` say the same of the calls: at HEAD a count is missing while a check runs alone. `user-flow.md` says nothing of it. Cases that drive another program: `apps/desktop/test/watch-workflow-attempts.test.ts` "is stored and sent with GitHub's count": the stored pull request stands on the watch's first read, shown reached by `followed`, and the sent one by the `until` of the client; none in `apps/desktop/test/run-checks.test.ts`: calls in the case's own process
+location: `apps/desktop/src/daemon/run-checks.ts`, `apps/desktop/measurements/daemon-stay.md`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/changelog.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/design.md`, `agentory/threads/1798642573-the-window-draws-the-path-of-each-work-item/frame/plan.md`, `apps/desktop/test/run-checks.test.ts`, `apps/desktop/test/watch-workflow-attempts.test.ts`
+```
+
 ### 3. The policy on the approval line says "Built" of an archived work item whose place says how many phases are built
 
 ```aicd
@@ -190,6 +202,11 @@ Why it matters: this part wrote into the row that a built phase starts the place
 +++ b/docs/design.ko.md
 -보관한 작업처럼 Owlery가 시작한 뒤로 브랜치를 읽지 않은 작업은 리뷰 회차나
 +보관한 작업처럼 Owlery가 시작한 뒤로 브랜치를 읽지 않은 작업은, 계획의 단계 가운데 구현했다고 읽히는 것도 없으면, 리뷰 회차나
+```
+
+```aicd
+verdict: fixed 4397665d8
+answer: The sentence on a work item whose branch was not read opens with "Where no phase of a plan reads built", in both editions, so the count comes first as `buildReached` has it. No case is added: the code stays, and "counts in the crafter's place the phases of the plan that are built" of `apps/desktop/test/view-approval-line.test.ts` holds it, for a work item whose branch was not read too. The command of `evidence:` prints that row, which now says it, and the comment of `inspection` in `protocol-work-item.ts`, which speaks of the inspection and not of the build
 ```
 
 ## Confirmations
