@@ -6,8 +6,8 @@ import { keepColumn } from "./column-place";
 import { draftsPart } from "./drafts";
 import { failingPart } from "./failing-cases";
 import { keepKeyboard } from "./keyboard";
-import { drawAround, pathStrip } from "./path-strip";
-import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
+import { pathStrip } from "./path-strip";
+import { approvalSection, byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
 import { draftGroup } from "./view/drafts";
@@ -68,7 +68,13 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
   // The inspection's place is made once, and drawn again for each work item the preview shows.
   const previewMark = markPlace("preview", inspectionShown(null));
   // So is the strip of the path, whose nodes are marks here.
-  const path = pathStrip((strip, opening, change) => void keepColumn(previewDetail.parentElement!, strip, opening, change));
+  const path = pathStrip(
+    (strip, opening, change) => void keepColumn(previewDetail.parentElement!, strip, opening, change),
+    (phases) => {
+      const entry = previewed();
+      return entry === undefined ? null : approvalSection(entry, phases);
+    },
+  );
   // The work items in the order their lines are displayed, and the one whose line is selected: the preview shows it, and J, K and Enter act on it.
   let displayed: number[] = [];
   // The same work items in their groups, the inbox's states, which ⇧J and ⇧K move between; a screen with no groups is one.
@@ -98,12 +104,15 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     return held.archivedOf === undefined ? [] : workItemEntries(archivedIn(held.archivedOf, held.archived), held.sessions, held.paneKinds);
   }
 
+  /** The work item the preview shows, or undefined where the screen lists it no more. */
+  const previewed = (): Entry | undefined => own().find(({ workItem }) => workItem.id === selected);
+
   function lineButton(workItemId: number): HTMLElement | null {
     return lines.querySelector<HTMLElement>(`button[data-work-item="${workItemId}"]`);
   }
 
   function showPreview(): void {
-    const entry = own().find(({ workItem }) => workItem.id === selected);
+    const entry = previewed();
     previewContent.hidden = !entry;
     if (!entry) return;
     showState(previewState, entry.line.state, entry.line.since);
@@ -117,8 +126,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     drawMark(previewMark, place);
     previewMarkWords.textContent = place.words;
     // The commits the branch gained since the look carry a dot.
-    path.show(entry.workItem);
-    drawAround(previewDetail, detail(entry, gainedSince(entry.workItem, held.lastLook)), path.element);
+    path.show(entry.workItem, previewDetail, (phases) => detail(entry, gainedSince(entry.workItem, held.lastLook), { phases }));
   }
 
   /** The lines are not drawn again, so the keyboard keeps its place. */

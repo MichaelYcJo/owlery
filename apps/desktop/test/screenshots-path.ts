@@ -1,18 +1,21 @@
 // The views of the screenshot run that show the path of a work item under
 // its approval line (#724): `path`, the short form of a long path, and
-// `path-every`, every step of it with one step's record open in the sheet.
-// The work item at review holds no records in the scene. The first of the
-// two views puts a branch with the records of a long work on it
-// (./path-scene.ts, `longPath`), and the last takes it back, so the views
+// `path-every`, every step of it with one step's record open in the sheet,
+// and `path-waits`, a short path with a question, its answer on the joint
+// after it, and what the build waits for now. The last is of the work item
+// whose build waits (./screenshots-wait.ts), whose records the scene holds.
+// The work item at review holds no records in the scene. The first of
+// those two views puts a branch with the records of a long work on it
+// (./path-scene.ts, `longPath`), and `path-every` takes it back, so the views
 // drawn after them find the work item as the scene made it. The commits are
 // made once a run.
 import { longPath, pathScene } from "./path-scene";
 import { branchOf, git } from "./repositories";
-import { app, listed, openLine, place } from "./screenshots-app";
-import { AT_REVIEW, WORK_ITEMS } from "./screenshots-scene";
+import { app, listed, openLine, place, WAITS_ID } from "./screenshots-app";
+import { AT_REVIEW, WAITED_ISSUES, WAITS, WAITS_ASKED, WORK_ITEMS } from "./screenshots-scene";
 
 /** The views this file draws. */
-export type PathView = "path" | "path-every";
+export type PathView = "path" | "path-every" | "path-waits";
 
 const ID = WORK_ITEMS.findIndex(({ title }) => title === AT_REVIEW) + 1;
 const STRIP = "#view-detail .approval .path-strip";
@@ -50,6 +53,12 @@ export const pathViews: { show: Record<PathView, () => Promise<void>>; leave: Pa
       await app.until(nodes(16), `every step of the path of ${AT_REVIEW}`);
       await app.click(`${STRIP} > .path-nodes > .path-node:nth-child(12) > .press`);
       await app.until(`!document.getElementById("back").hidden && document.querySelector("#back .stage .record-text")`, "the record of the third review in the sheet");
+      await app.evaluate(`document.querySelector("#view-detail .approval").scrollIntoView({ block: "start" })`);
+    },
+    "path-waits": async () => {
+      await openLine(WAITS_ID);
+      const drawn = ["Plan 1 phase", `${WAITS_ASKED.asks} ${String(WAITS_ASKED.answer)}`, `Waits for #${String(WAITED_ISSUES[0])} and 1 more`];
+      await app.until(`document.getElementById("view-title").textContent === ${JSON.stringify(WAITS)} && JSON.stringify([...document.querySelectorAll("${STRIP} > .path-nodes > .path-node")].map((node) => node.querySelector(".path-says").textContent)) === ${JSON.stringify(JSON.stringify(drawn))}`, `the path of ${WAITS}, which ends in its wait`);
       await app.evaluate(`document.querySelector("#view-detail .approval").scrollIntoView({ block: "start" })`);
     },
   },

@@ -12,8 +12,11 @@
 // `runUnended` makes the same call to say whether a run of the head has still
 // to end, for a check GitHub does not list (`merge-holds.ts`), and
 // `readRunUnended` for the turn of a base, whose holder lists no check (#1903).
-import type { PullRequestCheck } from "../shared/protocol-github";
+// The answer also says how often GitHub ran each workflow (`workflow-attempts.ts`,
+// H6 of #724).
+import type { PullRequestCheck, WorkflowAttempts } from "../shared/protocol-github";
 import type { GhRead } from "./check-output";
+import { attemptOf, attemptsAt } from "./workflow-attempts";
 
 /** How many runs one page of the answer holds at most. */
 const PAGE = 100;
@@ -62,6 +65,8 @@ interface Run {
   startedAt: string | null;
   /** The run's address on GitHub, or null where GitHub gives none. */
   link: string | null;
+  /** Which attempt of the run the answer gives, its newest, or null where it gives none. */
+  attempt: number | null;
 }
 
 /** A run as the answer gives it, or null where it lacks a field the decision reads. */
@@ -71,7 +76,7 @@ function runOf(entry: unknown): Run | null {
   if (workflow === null || typeof entry.event !== "string") return null;
   const [started = null, created = null] = [entry.run_started_at, entry.created_at].map(timeOf);
   const [repository, from] = [entry.repository, entry.head_repository].map((value) => (isRecord(value) && typeof value.id === "number" ? value.id : null));
-  return { id: entry.id, key: `${workflow} ${entry.event}`, counted: counts({ event: entry.event, path: entry.path }), pulled: entry.event.startsWith("pull_request"), own: from !== null && from === repository, name: typeof entry.name === "string" && entry.name !== "" ? entry.name : `workflow ${workflow}`, status: entry.status, conclusion: typeof entry.conclusion === "string" ? entry.conclusion : null, at: started ?? created ?? 0, created, startedAt: typeof entry.run_started_at === "string" ? entry.run_started_at : null, link: typeof entry.html_url === "string" ? entry.html_url : null };
+  return { id: entry.id, key: `${workflow} ${entry.event}`, counted: counts({ event: entry.event, path: entry.path }), pulled: entry.event.startsWith("pull_request"), own: from !== null && from === repository, name: typeof entry.name === "string" && entry.name !== "" ? entry.name : `workflow ${workflow}`, status: entry.status, conclusion: typeof entry.conclusion === "string" ? entry.conclusion : null, at: started ?? created ?? 0, created, startedAt: typeof entry.run_started_at === "string" ? entry.run_started_at : null, link: typeof entry.html_url === "string" ? entry.html_url : null, attempt: attemptOf(entry.run_attempt) };
 }
 
 /** The events that start a run whose jobs GitHub shows on the commit and leaves out of a pull request's checks: a person's hand, a call of GitHub's API and a schedule. */
@@ -217,6 +222,8 @@ export interface RunsRead {
   replaced: readonly ReplacedRun[];
   /** When GitHub created each run that a pull request's event started, as milliseconds, or null where it gives no time of one; none where the answer did not read. */
   begun: readonly (number | null)[];
+  /** The workflows GitHub ran more than once at the head (`workflow-attempts.ts#attemptsAt`), none where the answer did not read. */
+  attempts: readonly WorkflowAttempts[];
 }
 
 /** Reads the runs of GitHub's Actions on `head` through the person's `gh`, with one call. A call that fails gives a hold with its sentence, and no checks. */
@@ -225,7 +232,7 @@ export async function readRuns(read: GhRead, head: string): Promise<RunsRead> {
   try {
     text = await runsText(read, head);
   } catch (error) {
-    return { runs: unreadSays(error instanceof Error ? error.message : String(error)), checks: null, replaced: [], begun: [] };
+    return { runs: unreadSays(error instanceof Error ? error.message : String(error)), checks: null, replaced: [], begun: [], attempts: [] };
   }
   let answer: unknown;
   try {
@@ -235,7 +242,7 @@ export async function readRuns(read: GhRead, head: string): Promise<RunsRead> {
   }
   const listed = runsIn(answer);
   const runs = typeof listed === "string" ? [] : listed;
-  return { runs: headRunsOf(answer), checks: runChecksOf(answer), replaced: replacedOf(runs), begun: runs.filter(({ pulled }) => pulled).map(({ created }) => created) };
+  return { runs: headRunsOf(answer), checks: runChecksOf(answer), replaced: replacedOf(runs), begun: runs.filter(({ pulled }) => pulled).map(({ created }) => created), attempts: attemptsAt(head, runs) };
 }
 
 /** The runs of `head` as `headRunsOf` judges them, for a read that asks for a wait for an approval and merges nothing. */

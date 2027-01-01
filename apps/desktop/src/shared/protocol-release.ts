@@ -478,3 +478,8 @@ export function releaseMilestoneTitle(version: string): string {
 export function ofRelease(baseBranch: string | null, branch: string): boolean {
   return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);
 }
+
+/** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `ofRelease` reads a base. */
+export function sameBase(one: string | null, other: string | null): boolean {
+  return one !== null && other !== null && (ofRelease(one, other) || ofRelease(other, one));
+}

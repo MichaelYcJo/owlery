@@ -342,6 +342,7 @@ const PULL_REQUEST_FIELDS: Known<PullRequest> = {
   testRunner: { name: true, state: true },
   mergeCommit: true,
   comments: { kind: true, id: true, author: true, bot: true, review: true, place: { path: true, lines: { first: true, last: true }, side: true, commit: true, outdated: true, resolved: true }, url: true, written: true, since: true, words: true, taken: true },
+  attempts: { head: true, workflow: true, count: true },
 };
 const SIZE_FIELDS: Known<WorktreeSize> = { kilobytes: true, measuredAt: true };
 const ROUTE_FIELDS: Known<StoredRoute> = { route: true, destination: true, answeredAt: true, in: true };

@@ -3,8 +3,8 @@
 // the base, one lists the records the head holds, one reads their texts, and
 // one lists the commits of the line. Where a step's commit is not on the line,
 // one git more names the copies the clone holds of the base branch
-// (`worktree-bases.ts#baseCopies`), and one reads those steps' records at each
-// of them: a local base nobody pulled does not hold a part that merged on the
+// (`worktree-bases.ts#baseCopies`), and one reads the records of those steps and
+// of the fixes on the line at each of them: a local base nobody pulled does not hold a part that merged on the
 // remote. Where a step is a question of the frame's table, one git finds the
 // commits that added the table's rows. Nothing is fetched. The count grows with
 // no phase and no review.
@@ -83,11 +83,11 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
 
   const reading = readPath({ head, texts, line });
   const added = reading.asks ? await rowsAdded(folder, head, outside, `${directory}/${QUESTIONS_PATH}`) : undefined;
-  if (reading.offLine.length === 0) return reading.path({ added });
+  if (reading.ofBase.length === 0) return reading.path({ added });
   // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.
   const copies = item.baseBranch === null ? [] : await baseCopies(folder, item.baseBranch);
   // A name with a line's end in it would be two of git's input.
-  const paths = reading.offLine.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`));
+  const paths = reading.ofBase.filter((path) => !/[\r\n]/u.test(`${directory}/${path}`));
   const held = (copies.length > 0 ? copies : base === null ? [] : [base]).map((copy) => paths.map((path) => ({ path, name: `${copy}:${directory}/${path}` })));
   const merged = await bytesOf(folder, held.flat().map(({ name }) => name));
   const onBase = held.map((asked) => new Map(asked.flatMap(({ path, name }) => (merged.get(name) === undefined ? [] : [[path, merged.get(name)?.toString("utf8") ?? null] as const]))));

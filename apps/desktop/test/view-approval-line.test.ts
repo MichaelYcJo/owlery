@@ -7,6 +7,7 @@ import { DIRECT_LINE } from "../src/renderer/view/inspection-words";
 import { workItemEntries } from "../src/renderer/view/line";
 import type { Chain, ChainStage, Inspection, Recorded } from "../src/shared/protocol-chain";
 import type { Question } from "../src/shared/protocol-decisions";
+import type { PathPhase } from "../src/shared/protocol-path";
 import { JUDGED_LABEL, type RouteName } from "../src/shared/protocol-route";
 import type { PaneStage, WorkItem } from "../src/shared/protocol-work-item";
 import { KINDS, LOGIN, session } from "./view-fixtures";
@@ -55,6 +56,36 @@ describe("the approval line", () => {
   const read = (workItem: WorkItem): string[][] | null => approvalPlaces(workItem)?.map((place) => [place.role, place.state, place.note, placeWords(place, NOW)]) ?? null;
   /** The lines of text under the places. */
   const under = (workItem: WorkItem): string[] | null => approvalPlaces(workItem)?.flatMap((place) => (place.under === null ? [] : [place.under])) ?? null;
+
+  it("counts in the crafter's place the phases of the plan that are built, and at work the phase beside how many there are, and says what it says without them where no plan names phases (S25)", () => {
+    const phases = (...states: PathPhase["state"][]): PathPhase[] => states.map((state, at) => ({ number: at + 1, state, says: null }));
+    const crafter = (workItem: WorkItem, plan: PathPhase[] | null): string[] | undefined => approvalPlaces(workItem, plan)?.flatMap((place) => (place.role === "crafter" ? [place.state, place.note, placeWords(place, NOW)] : []));
+    const built = { ...RECORDED, newCommits: 4 };
+    expect(crafter(built, phases("built", "open", "open"))).toEqual(["no-agent", "1 of 3 phases", "Crafter: 1 of 3 phases, not finished"]);
+    expect(crafter(built, phases("built", "built", "built"))).toEqual(["finished", "3 phases", "Crafter: 3 phases"]);
+    expect(crafter(built, phases("built"))).toEqual(["finished", "1 phase", "Crafter: 1 phase"]);
+    // A phase put off to other work is none of this work's.
+    expect(crafter(built, phases("built", "built", "deferred"))).toEqual(["finished", "2 phases", "Crafter: 2 phases"]);
+    for (const none of [null, [], phases("open", "open")]) expect(crafter(built, none)).toEqual(["finished", "4 commits", "Crafter: 4 commits"]);
+    // The base's reading of the branch, where the daemon has not read it, as for an archived work item.
+    const unread = { ...EMPTY, newCommits: null };
+    expect([crafter(unread, null)?.[1], crafter(unread, phases("built", "open"))?.[1]]).toEqual(["Not read", "1 of 2 phases"]);
+    const merged = { ...built, pullRequest: { state: "merged" } as WorkItem["pullRequest"] };
+    expect(crafter(merged, phases("built", "open"))).toEqual(["finished", "1 of 2 phases", "Crafter: 1 of 2 phases"]);
+
+    const building = (round: number, state: ChainStage["state"] = "working"): WorkItem => chained("running", stage({ kind: "build", round, state }));
+    expect(crafter(building(2), phases("built", "open", "open"))).toEqual(["working", "Phase 2 of 3", "Crafter: Building phase 2 of 3, 4 min"]);
+    expect(crafter(building(1), phases("open", "open"))?.[1]).toBe("Phase 1 of 2");
+    expect(crafter(building(2), null)).toEqual(["working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    // A phase alone counts phases: a pass of fixes is numbered by its review.
+    expect(crafter(chained("running", stage({ kind: "fix-pass", round: 2 })), phases("built", "built"))?.[1]).toBe(crafter(chained("running", stage({ kind: "fix-pass", round: 2 })), null)?.[1]);
+    // Where the phases to build are not numbered from 1 on, the number would not say how far the build came.
+    expect([crafter(building(3), phases("built", "deferred", "open"))?.[1], crafter(building(4), phases("built", "open"))?.[1]]).toEqual(["Phase 3", "Phase 4"]);
+    // Between two phases the place says what is built.
+    expect(crafter(building(1, "finished"), phases("built", "open", "open"))?.[1]).toBe("1 of 3 phases");
+    // The other places say what they say without a plan.
+    expect(approvalPlaces(built, phases("built", "open"))?.filter(({ role }) => role !== "crafter")).toEqual(approvalPlaces(built)?.filter(({ role }) => role !== "crafter"));
+  });
 
   it("fills the places of a work item that carries no route, in the order framer, crafter, proofer, inspector, the framer's where its records hold a frame, from what the records say and the branch's commits, and leaves each place of the crafter, the proofer and the inspector not started and the framer's skipped where they say nothing", () => {
     expect(read(RECORDED)).toEqual([

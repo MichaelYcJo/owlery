@@ -19,7 +19,7 @@
 // answer for each issue the judgment asks it of (`Hold.asks`).
 import { type Chain, type WaitedIssue, WAITS_FOR_WORK } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
-import { ofRelease } from "../shared/protocol-release";
+import { sameBase } from "../shared/protocol-release";
 import { joinedWithAnd } from "./daemon-text";
 import type { IssueDone } from "./issue-done";
 
@@ -138,12 +138,7 @@ function ringOf(issue: number, after: (issue: number) => readonly number[]): num
   return walk(issue, [issue]);
 }
 
-/** Whether two work items share a base: both name one, and the two read the same without a remote's name, as `protocol-release.ts#ofRelease` reads a base. */
-export function sameBase(one: string | null, other: string | null): boolean {
-  return one !== null && other !== null && (ofRelease(one, other) || ofRelease(other, one));
-}
-
-/** The work items among `all` that the hold of `held` looks a named issue up in, in their order: each of the same repository, archived or not, but `held` itself, whose base is `held`'s (`sameBase`). */
+/** The work items among `all` that the hold of `held` looks a named issue up in, in their order: each of the same repository, archived or not, but `held` itself, whose base is `held`'s (`protocol-release.ts#sameBase`). */
 export function besideOn<H extends { item: { id: number; baseBranch: string | null }; repository: { id: number } }>(held: H, all: readonly H[]): H[] {
   return all.filter(({ item, repository }) => item.id !== held.item.id && repository.id === held.repository.id && sameBase(item.baseBranch, held.item.baseBranch));
 }
