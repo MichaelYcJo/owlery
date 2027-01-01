@@ -467,6 +467,15 @@ describe("the releases the daemon keeps", () => {
       expect(new ReleaseStore(runDir).release(1)?.close).toEqual({ ...CLOSE, holdsSince: READ });
     });
 
+    it("reads what is left to settle beside the release's pull request as waited for or as standing, and as absent where the file holds none or another text, and forgets it at a write that names none (#1004)", () => {
+      expect(["holds", "stands", "left", true, undefined].map((unsettled) => releaseOf({ ...ADDED, close: { ...CLOSE, unsettled } })?.close?.unsettled)).toEqual(["holds", "stands", undefined, undefined, undefined]);
+      const { runDir, store } = opened();
+      store.setClose(1, { ...CLOSE, unsettled: "holds" });
+      expect(new ReleaseStore(runDir).release(1)?.close?.unsettled).toBe("holds");
+      store.setClose(1, { ...CLOSE, unsettled: undefined });
+      expect(new ReleaseStore(runDir).release(1)?.close).toEqual(CLOSE);
+    });
+
     it("reads the stop of a close back whole through a restart, and as absent, with the rest of the close as it stands, where the file holds none, a kind this build does not know, or a stop of no such form, and in a closed release (#2016, S19)", () => {
       const stop = { is: "check", at: "1".repeat(40) } as const;
       const { runDir, store } = opened();

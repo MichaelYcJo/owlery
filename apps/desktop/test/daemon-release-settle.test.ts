@@ -232,7 +232,8 @@ describe("the settle the daemon starts in a release's close", () => {
     const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work; the directory goes at a settle read on another branch, once ${BRANCH} has merged into that one and no other row keeps the directory), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(said.close?.says).toBe(keeps);
-    expect(said.state).toBe("closing");
+    // The sentence is of the directory first, so it is the settle's (#1004).
+    expect([said.state, said.close?.unsettled]).toEqual(["closing", "holds"]);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(run.said()).toEqual([keeps]);
@@ -278,7 +279,7 @@ describe("the settle the daemon starts in a release's close", () => {
     const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.";
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(said.close?.says).toBe(waits);
-    expect(said.state).toBe("closing");
+    expect([said.state, said.close?.unsettled]).toEqual(["closing", "holds"]);
     // Two more reads keep the settle's sentence in the place of the one that says the release's pull request waits.
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
@@ -289,7 +290,8 @@ describe("the settle the daemon starts in a release's close", () => {
     git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
     w.closePull(91, true);
-    await run.release((release) => release.close?.says === "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    // A read that fetched the tip right before that merge can still say that something is left (#1004), and the next one does not.
+    await run.release((release) => release.close?.says === "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit." && release.close.unsettled === undefined);
     expect(w.opened(w.settle)).toHaveLength(1);
     expect(w.opened(BRANCH)).toEqual([]);
     // The hold on the merges into the release's branch keeps the clock at which it began through each read (#1739's H1).

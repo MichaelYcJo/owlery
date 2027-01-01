@@ -99,7 +99,14 @@ export interface ReleaseStop {
  * itself, or absent where a later read may end it, and in a close an earlier build kept;
  * and `stops`, which stop of the person's `says` names, only where the person
  * gave Owlery the release's merge and the close stopped for them, and never
- * beside a wait that work still to merge, a run or Owlery itself ends. Whether the release holds is `daemon/release-hold.ts#holds`'s.
+ * beside a wait that work still to merge, a run or Owlery itself ends; and
+ * `unsettled`, where the release's branch holds records or a version still to
+ * settle beside the release's pull request, as where work merged into it after
+ * that one opened (#1004): `holds` where `says` is of that settle, or of what
+ * comes before it, and `stands` where the close
+ * goes on without it, as while the person's own merge is all it waits for, or
+ * once the pull request was closed or has merged; absent where a read found
+ * nothing left, and in a close an earlier build kept. Whether the release holds is `daemon/release-hold.ts#holds`'s.
  */
 export interface ReleaseClose {
   pullRequest: { number: number; url: string } | null;
@@ -111,6 +118,7 @@ export interface ReleaseClose {
   liftedBy?: "settle" | "release";
   heldForPerson?: true;
   stops?: ReleaseStop;
+  unsettled?: "holds" | "stands";
 }
 
 /**

@@ -31,6 +31,7 @@ import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
+import { latestRelease } from "./held-release";
 import { answerTo, issueText } from "./daemon-archive-cases";
 import { cleanups, client, daemon, withDirectory } from "./daemon-run";
 import { gitThat } from "./hanging-hook";
@@ -522,6 +523,48 @@ describe("the daemon's close of a release", () => {
     expect(waits.state).toBe("closing");
     expect(waits.close?.says).toBe("Waits for the pull requests open into `release/v0.8.0` to merge or close: #1050 (feat: late work).");
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged") || call.startsWith("pr create") || call.startsWith("pr list"))).toEqual([]);
+  });
+
+  it("says that something is left to settle once records come to the release's branch beside its open pull request, as what the close waits for where Owlery holds the merge, and as what it goes on without while the person's merge is all it waits for, while that pull request stands closed and once it merged (#1004, S28)", async () => {
+    const CLOSING = { state: "closing", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+    const w = await closing([releaseOf(1, "0.8.0", "person", CLOSING)], { everyMs: 200 });
+    const now = (where: (close: NonNullable<Release["close"]>) => boolean, of = w) => of.c.until(() => (latestRelease(of.c.messages)?.close && where(latestRelease(of.c.messages)!.close!) ? latestRelease(of.c.messages)!.close! : undefined));
+    const records = (of: typeof w, bring: boolean): void => {
+      git(of.repo, "switch", "--quiet", "release/v0.8.0");
+      if (bring) {
+        mkdirSync(join(of.repo, "agentory", "threads", "1-a"), { recursive: true });
+        writeFileSync(join(of.repo, "agentory", "README.md"), `${MARKER}\n`);
+        writeFileSync(join(of.repo, "agentory", "threads", "1-a", "routing.md"), "# Routing\n");
+        git(of.repo, "add", "--all");
+      } else git(of.repo, "rm", "--quiet", "-r", "agentory/threads");
+      git(of.repo, "commit", "--quiet", "-m", "feat: what came or went");
+      git(of.repo, "push", "--quiet", "origin", "release/v0.8.0");
+      git(of.repo, "switch", "--quiet", "main");
+    };
+    expect("unsettled" in (await now(({ says }) => says?.includes("waits for your merge") === true))).toBe(false);
+    records(w, true);
+    expect((await now(({ unsettled }) => unsettled !== undefined))).toMatchObject({ unsettled: "stands", says: expect.stringContaining("waits for your merge") });
+    w.gh.set("closed-80");
+    expect((await now(({ liftedBy }) => liftedBy === "release")).unsettled).toBe("stands");
+    records(w, false);
+    await now(({ unsettled }) => unsettled === undefined);
+    w.gh.drop("closed-80");
+    await now(({ says }) => says?.includes("waits for your merge") === true);
+    records(w, true);
+    await now(({ unsettled }) => unsettled === "stands");
+    // The person merges over it, and the branch is gone with the merge.
+    const tip = w.remoteAt("refs/heads/release/v0.8.0");
+    git(w.remote, "update-ref", "refs/heads/main", tip);
+    git(w.remote, "update-ref", "-d", "refs/heads/release/v0.8.0");
+    w.gh.set("merged-80", tip);
+    expect((await now(({ mergeCommit }) => mergeCommit !== null)).unsettled).toBe("stands");
+
+    const owlery = await closing([releaseOf(1, "0.8.0", "owlery", CLOSING)], { everyMs: 200, before: (gh) => gh.set("pending-80") });
+    await now(({ says }) => says?.startsWith("A check") === true, owlery);
+    records(owlery, true);
+    expect(await now(({ says }) => says?.startsWith("Waits for the settle") === true, owlery)).toMatchObject({ unsettled: "holds" });
+    records(owlery, false);
+    expect("unsettled" in (await now(({ says }) => says?.startsWith("A check") === true, owlery))).toBe(false);
   });
 
   it("reads a release's close once the watch stores the merge of its work item's pull request, with no timed read between (A1)", async () => {
