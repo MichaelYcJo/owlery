@@ -1,6 +1,6 @@
 # Inspection: 1798642573-the-window-draws-the-path-of-each-work-item
 
-`<clone>` is the inspector's clone at `66eb44fce`, and `<runner>` is `node scripts/test-in-electron.mjs --bail 1 <test files>`, run in `<clone>/apps/desktop` with the test files the row names. Each command of a row ran there too. A `<probe>` is a case the inspector wrote in `<clone>` and removed, and its row says what it gave. This audit read the work whole, as a first one does, since HEAD does not descend from the commit the verdict before it names.
+`<clone>` is the inspector's clone, at `8bf14fefa` for the rows that name a round after 27 and at `66eb44fce` for the others, between which no file of `apps` or `scripts` changed, and `<runner>` is `node scripts/test-in-electron.mjs --bail 1 <test files>`, run in `<clone>/apps/desktop` with the test files the row names. Each command of a row ran there too. A `<probe>` is a case the inspector wrote in `<clone>` and removed, and its row says what it gave. The audit at `66eb44fce` read the work whole, as a first one does, and the one at `03a81cf2f` what came after it, where this work item's records alone follow `8bf14fefa`.
 
 ## Claims re-run
 
@@ -11,7 +11,8 @@
 | The close says what is left to settle where it goes on without a settle: while the person's merge is all it waits for, while the pull request stands closed, and at the head it merged at | `trail/rounds/round-25.md` finding 1 | `agentic mutate src/daemon/daemon-release-close.ts --tests '<runner> -t "left to settle"'`, `test/daemon-release-close.test.ts`, three breaks | holds: 3 mutants, 3 red, each at the value it waits for |
 | The board lets go of the milestone of a repository removed from another screen, says nowhere a refusal of a milestone turned away from, lets an arrow scroll where no control follows, and stays at its height | `trail/rounds/round-26.md` finding 1, `trail/rounds/round-25.md` findings 5, 6 and 9 | `agentic mutate src/renderer/board.ts --tests '<runner>'`, `test/board.test.ts`, four breaks | holds: 4 mutants, 4 red, each in the case of that fact but the third. Under that break the keyboard's own case failed first, at Enter |
 | A lane shows a work item as the strip of its view does | `trail/rounds/round-26.md`, *The claim of `pr.md` on #1005* | `<probe>` over the built app: each node of the lane and of the strip by its mark, its words and its whole sentence, for a long work item and for one with an open pull request | holds: 9 nodes and 9, 3 nodes and 3, all equal |
-| The window keeps the milestone picked and its issues alone once the board leaves the front | `docs/architecture.ko.md:940` | `<probe>`: the board left and opened again with the daemon's answer on the milestones kept back; `git grep -n milestones -- apps/desktop/src/renderer/board.ts` | does not hold: the menu listed both open milestones with no answer taken. `board.ts:50` keeps the list of each repository, and `leaveBoard` lets none go |
+| The window keeps the milestone picked and its issues once the board leaves the front, and the document denies nothing else it keeps | `docs/architecture.ko.md:940`, `docs/architecture.md:940`, `trail/rounds/round-28.md` *Confirmations* | read against `apps/desktop/src/renderer/board.ts#leaveBoard` and `:50`; a `<probe>` at `66eb44fce` had shown that the lists of milestones stay too | holds: both editions say "keeps" with no "only" |
+| A press on a step that ended opens the view at it, one on what happens now the view alone, a wait that names a work item by its title that one's view, and the pull request, its checks and its merge GitHub | `docs/product.md:108`, `docs/design.md:504`, their Korean editions and `changelog.md:13`, `trail/rounds/round-29.md` finding 1 | `<probe>` over `boardLanes`: a chain that runs, that stopped, that waits for the usage limit, for a work item by its title and by a number, a lapsed inspection, a check that ran again and failed, a merge left to the person or held by a release, and a merged pull request | holds: each leads where the texts say. What holds the merge, the person's word or a release, leads to GitHub too |
 | While the issues are read again "Reading…" stands in place of "Read again" | `docs/design.md:503`, `docs/design.ko.md:503` | `<probe>`: the answer to the second read kept back | holds |
 | Nothing is removed | `frame/design.md` *Removes* | read against the diff | holds |
 
@@ -28,16 +29,15 @@
 | #1004 *Done when* 2 and the rest of 4, and the three items on waits from #1252 | `frame/plan.md` *Phases*, rows 7 and 8 | later parts'. No text of the product promises them now |
 | #1252 in #1004: the view is a view of the screenshot run | `apps/desktop/test/screenshots-board.ts`, `screenshots/` | holds: the six shots show the lanes, the count, the marks of each theme and the last lane's sentence as `docs/design.md` has them |
 | The merge of the base at `2e4500949` | `git show --remerge-diff 2e4500949`, and the paths it names against the base and against `path-node.ts` | holds |
-| The release note | `changelog.md:13` | holds, but for the words of an issue nobody started on: one that is closed on GitHub says otherwise |
-| The documents and comments the diff writes or rewrites | both editions of `docs/architecture`, `docs/design` and `docs/product`, `apps/desktop/measurements/board.md`, and the comments of `apps/desktop/src` in the diff | does not hold in two places, which the verdict names |
-| The broad gate | `trail/gate.md` | no run at HEAD yet: the run over `66eb44fce` was under way |
+| The release note | `changelog.md:13` | holds, in its words on an open issue and on each press too |
+| The documents and comments the diff writes or rewrites | both editions of `docs/architecture`, `docs/design` and `docs/product`, `apps/desktop/measurements/board.md`, and the comments of `apps/desktop/src` in the diff | holds, in the two places of the earlier verdict and in each sentence rounds 28 and 29 had changed |
+| The broad gate | `trail/gate.md` | holds: the newest run is at `8bf14fefa` against the base and passed, over the 9 test files that read the change since the run at `66eb44fce`, which passed over every test file. This work item's records alone follow `8bf14fefa`, and the record names no file that failed in one run of two |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `gaps.md`, *Limits that phase 6 leaves*, the first | An issue added on GitHub shows at the next pick of the milestone too, as both editions of `docs/product` say, and not at a press on "Board" alone |
-| `user-flow.md:55`, "that there is no repository yet" | The board says "Add a repository first." where every repository is hidden in the sidebar too (`view/board.ts#pickSays`) |
+| `user-flow.md:55`, "that there is no repository yet" | The board says "Add a repository first." where every repository is hidden in the sidebar too (`apps/desktop/src/renderer/view/board.ts#pickSays`), which the last limit of `gaps.md` gives to phase 7 |
 
 ```aicd
 target: c18183836a9b76b4b1c2b5f2d1c8d11047b27bc1 against ea8d1cbcf6f9f7e38a72376d4fefbfe0783b6d43
@@ -69,4 +69,9 @@ Verdict: cleared
 ```aicd
 target: 66eb44fced01d34879a393deb911aa976601ddc3 against 921685c462d47dcffbf81b57bafdca3f8a6b388a
 Verdict: withheld reason: no broad run at HEAD, since the run over `66eb44fce` was under way when this was written and the newest run of `trail/gate.md` names `3c87f70b3`, which HEAD does not descend from; and two places say what the code does not do. (1) `docs/architecture.ko.md:940` says that once the board leaves the front the window holds the milestone picked and its issues alone ("고른 마일스톤과 그 이슈만 들고 있습니다"); `apps/desktop/src/renderer/board.ts:50` keeps the list of open milestones of each repository too, which `leaveBoard` does not let go and the menu shows at the next opening before any answer. `docs/architecture.md:940` says "keeps" with no "only" and is true. (2) `docs/design.md:504` and `docs/design.ko.md:504` give "No work item yet" as what stands in the line of an issue; `apps/desktop/src/renderer/view/board.ts:263` says "Closed on GitHub, with no work item in Owlery" in the line of a closed one, as the six shots of the board show. `changelog.md:13` gives the same words for "an issue nobody started on", which is true of an open one alone
+```
+
+```aicd
+target: 03a81cf2fb8182495e5b19ad9caa06337908dc24 against 921685c462d47dcffbf81b57bafdca3f8a6b388a
+Verdict: cleared
 ```
