@@ -533,9 +533,9 @@ export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefin
 
 /**
  * The environment of a git that runs no hook wherever its folder stands, for a
- * branch Owlery takes back or puts back in a main checkout, for the making of a
- * worktree for one session (`session-worktrees.ts`), and for the look into a
- * submodule. Where the folder stands in a linked worktree, or `args` make
+ * branch Owlery takes back or puts back in a main checkout, for the making and
+ * the removal of a worktree for one session (`session-worktrees.ts`), and for
+ * the look into a submodule. Where the folder stands in a linked worktree, or `args` make
  * one, the other programs start as at any git there. Where the hooks' names
  * cannot be read, the hooks folder alone is off, and git says itself
  * what it cannot read. The same holds where the daemon's close ended the
