@@ -61,7 +61,7 @@ The work changes what a person meets who ends a background process that does not
 
 It also changes what a person meets whose chain was cut by the background process's end while a program of its stage still runs: the chain stays stopped, the person reads the sentence, lists the process group, ends what the stage left and starts the chain again, and after a restart of the Mac they only start it (S2).
 
-The work owes `user-flow.md`, which holds both flows.
+The work owes `user-flow.md` for both flows.
 
 ## Data & interfaces
 
