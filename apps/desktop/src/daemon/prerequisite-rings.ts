@@ -7,7 +7,7 @@
 // daemon holds.
 import { sameBase } from "../shared/protocol-release";
 
-/** A work item as the judgment of a ring reads it: its repository, the issue it was picked from, its base, whether it was archived, whether its pull request merged, and the issues its build still waits for by its plan. */
+/** A work item as the judgment of a ring reads it: its repository, the issue it was picked from, its base, whether it was archived, whether its pull request merged, and the issues its build still waits for by its plan, its own issue never among them. */
 export interface RingItem {
   id: number;
   repoId: number;
@@ -54,7 +54,7 @@ export function ringsOf(items: readonly RingItem[]): Map<number, number[]> {
   const holds = (item: RingItem, issue: number): boolean => {
     const its = beside(item, issue);
     const open = its.filter(({ archived }) => !archived);
-    return issue !== item.issue && !its.some(({ merged }) => merged) && open.length > 0 && open.every((other) => stuck.has(other));
+    return !its.some(({ merged }) => merged) && open.length > 0 && open.every((other) => stuck.has(other));
   };
   // A work item that can start frees those that wait for it alone, so the set shrinks until each that is left waits for another that is left.
   for (;;) {
