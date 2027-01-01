@@ -605,7 +605,7 @@ export class WorkItemsSubject {
    *   headless session it stopped says that a delete began, which holds
    *   where the delete is refused after.
    * - It waits for the worktree's turn once more, for what began meanwhile,
-   *   and holds it to its end, so no commit and no push or press of
+   *   and holds it to its end, so no commit of Owlery's and no push or press of
    *   a person's runs in the worktree beside what follows. The stage that
    *   opens the chain's own pull request takes no such turn.
    * - It reads the loss once more and refuses in the same ways, so what a

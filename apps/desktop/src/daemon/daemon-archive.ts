@@ -386,7 +386,7 @@ export class ArchiveSubject {
    * held in `archiving`, so nothing starts in it: it ends the
    * sessions, and refuses where a pane's process outlives the wait; it waits
    * for the worktree's turn, for what began meanwhile, and holds it
-   * from here on, so no commit and no push or press of a
+   * from here on, so no commit of Owlery's and no push or press of a
    * person's runs in the folder beside what follows, where the stage that
    * opens the chain's own pull request takes no such turn; it reads
    * the plan once more and refuses in the same ways as before the hold (`asked`); it keeps the work in the
