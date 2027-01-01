@@ -24,6 +24,9 @@
 // #2023), and `withPhasesDeferred` then writes that issue into the Status cell
 // of each phase this reader names, so the reader names none of them after it.
 //
+// The path of a work item (`path-plan.ts`) takes every phase from this reader
+// too (`plannedPhases`), since it draws a plan a person wrote as well.
+//
 // It reads no file and no git, so a test and the daemon read alike.
 import { FRAME_FOLDER, PLAN_FILE } from "./chain/record-names";
 import { type MemoRow, readClosingMemo } from "./closing-memo";
@@ -35,12 +38,17 @@ import { DELIMITER, PHASES_HEADING, SECTION_END, cellsOf } from "./plan-record";
 /** The file of a work item's directory that holds its plan. */
 export const PLAN_PATH = `${FRAME_FOLDER}/${PLAN_FILE}`;
 
+/** What reads as a commit's id in a Status cell. */
+const COMMIT_ID = /(?<![\w-])(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b)[0-9a-f]{7,64}(?![\w-])/iu;
+/** The issue a Status cell hands its phase to. */
+const DEFERRED = /\bdeferred #\d+\b/iu;
 /** A Status cell that closes its phase. */
-const CLOSES = /(?<![\w-])(?!20\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b)[0-9a-f]{7,64}(?![\w-])|\bdeferred #\d+\b|^done\b/iu;
+const CLOSES = new RegExp(`${COMMIT_ID.source}|${DEFERRED.source}|^done\\b`, "iu");
 
-/** A row of a phase as the plan holds it: its Phase cell, its Status cell's text, empty where the row ends before the cell, the index of its line and of its table's head, the bounds of its Status cell in the line, or null where the row ends before it, and how many cells the row lacks before that cell. */
+/** A row of a phase as the plan holds it: its Phase cell, its Delivers cell's text, or null where the table has no such column or the row holds another count of cells than the head, its Status cell's text, empty where the row ends before the cell, the index of its line and of its table's head, the bounds of its Status cell in the line, or null where the row ends before it, and how many cells the row lacks before that cell. */
 interface PhaseRow {
   name: string;
+  delivers: string | null;
   status: string;
   line: number;
   head: number;
@@ -67,7 +75,7 @@ function phaseRows(plan: string): PhaseRow[] {
     if (SECTION_END.test(live(at))) under = PHASES_HEADING.test(live(at));
     if (!under || !live(at).startsWith("|")) continue;
     const head = cellsOf(live(at)).map(({ text }) => text);
-    const [phase, status] = [head.indexOf("Phase"), head.indexOf("Status")];
+    const [phase, delivers, status] = [head.indexOf("Phase"), head.indexOf("Delivers"), head.indexOf("Status")];
     const read = phase >= 0 && status >= 0 && live(at + 1).startsWith("|") && cellsOf(live(at + 1)).every(({ text }) => DELIMITER.test(text));
     // The table's lines, up to the last that opens with a pipe: the head, the delimiter row and the rows.
     const top = at;
@@ -80,10 +88,26 @@ function phaseRows(plan: string): PhaseRow[] {
       const cell = cells[place];
       // The cells are counted in the line without the white space at its ends.
       const indent = (lines[at] ?? "").indexOf(live(at));
-      phases.push({ name, status: cell?.text ?? "", line: at, head: top, cell: cell === undefined ? null : { start: cell.start + indent, end: cell.end + indent }, lacks: Math.max(0, place - cells.length) });
+      phases.push({ name, delivers: cells.length === head.length ? (cells[delivers]?.text ?? null) : null, status: cell?.text ?? "", line: at, head: top, cell: cell === undefined ? null : { start: cell.start + indent, end: cell.end + indent }, lacks: Math.max(0, place - cells.length) });
     }
   }
   return phases;
+}
+
+/** A phase of the plan as its row says it stands: its Phase and Delivers cells as `PhaseRow` gives them, whether its Status cell says that it was built, handed to an issue or neither, and each commit's id the cell of a built one names, in lower case, in the cell's order, none where it says `done` alone. */
+export interface PlannedPhase {
+  name: string;
+  delivers: string | null;
+  state: "built" | "deferred" | "open";
+  commits: string[];
+}
+
+/** Every phase of the plan, in the order of the rows, whatever its Status cell holds. A cell that names an issue the phase was handed to and a commit too says that the phase was handed on. */
+export function plannedPhases(plan: string): PlannedPhase[] {
+  return phaseRows(plan).map(({ name, delivers, status }) => {
+    const state = DEFERRED.test(status) ? "deferred" : CLOSES.test(status) ? "built" : "open";
+    return { name, delivers, state, commits: state === "built" ? [...status.matchAll(new RegExp(COMMIT_ID.source, "giu"))].map(([id]) => id.toLowerCase()) : [] };
+  });
 }
 
 /** The rows of the open phases of a plan that leaves a part of the work item open: none where no phase is open or every Status cell is empty. */
