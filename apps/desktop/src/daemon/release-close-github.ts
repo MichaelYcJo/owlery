@@ -23,6 +23,7 @@ import { isRecord, json } from "./json-values";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
 import { type CloseWait, closeWait } from "./release-close-stops";
+import { ReleaseLeft } from "./release-removal";
 import { SignatureStop, type SigningStep } from "./release-signature-tries";
 import { namingPointers } from "./submodule-pointers";
 
@@ -218,9 +219,13 @@ export type TagEnd = { tagged: true } | ({ tagged: false } & CloseWait);
  * and git signs it where `tag.gpgSign` is on. Where git could not, or the
  * next try is not due yet, no tag is made or pushed and the close stops with
  * the step's sentence, which a tag that stands on the remote or in the clone
- * by a later read ends.
+ * by a later read ends. Right before the making, or the push where the clone
+ * holds the tag, it asks `begins`, and makes and pushes nothing and throws
+ * `ReleaseLeft` where that gives null, as where the person is removing the
+ * repository. Otherwise what `begins` gave is called once the push or the
+ * step has ended (`release-removal.ts`, #2194).
  */
-export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string; signing: SigningStep }): Promise<TagEnd> {
+export async function tagRelease(git: ReleaseGit, given: { remote: string; defaultBranch: string; version: string; mergeCommit: string; signing: SigningStep; begins: () => (() => void) | null }): Promise<TagEnd> {
   const { name, message } = releaseTagOf(given.version);
   const remote = await remoteTagCommit(git, given.remote, name);
   if (remote === given.mergeCommit) return { tagged: true };
@@ -229,14 +234,16 @@ export async function tagRelease(git: ReleaseGit, given: { remote: string; defau
   const [object = "", peeled = ""] = (await git(["for-each-ref", "--format=%(objectname) %(*objectname)", `refs/tags/${name}`])).trim().split(" ");
   const local = peeled !== "" ? peeled : object;
   if (local !== "" && local !== given.mergeCommit) return { tagged: false, ...closeWait(closeSays.tagElsewhere(name, "in the clone", local, given.mergeCommit), "tag", given.mergeCommit) };
-  if (local === "") {
-    try {
-      await given.signing((sign) => (sign ?? git)(["tag", "-a", name, "-m", message, given.mergeCommit]));
-    } catch (error) {
-      if (error instanceof SignatureStop) return { tagged: false, ...closeWait(error.says, "tag", given.mergeCommit) };
-      throw error;
-    }
+  const ends = given.begins();
+  if (ends === null) throw new ReleaseLeft(`release ${given.version} is not tagged`);
+  try {
+    if (local === "") await given.signing((sign) => (sign ?? git)(["tag", "-a", name, "-m", message, given.mergeCommit]));
+    await git(["push", given.remote, `refs/tags/${name}:refs/tags/${name}`]);
+  } catch (error) {
+    if (error instanceof SignatureStop) return { tagged: false, ...closeWait(error.says, "tag", given.mergeCommit) };
+    throw error;
+  } finally {
+    ends();
   }
-  await git(["push", given.remote, `refs/tags/${name}:refs/tags/${name}`]);
   return { tagged: true };
 }
