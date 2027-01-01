@@ -34,7 +34,8 @@ state: open
 unverified: 5
 item: No case is red without `hooks: "none"` of `apps/desktop/src/daemon/session-worktrees.ts#removeSessionWorktree`. The break is `, env, hooks: "none" })(repo` to `, env })(repo`, and a case that catches it ends the reads in the moment the removal reads where its repository stands
 answerer: before the preflight: the proofer judges whether the change stands without a case
-state: open
+state: closed
+closure: ran `agentic mutate apps/desktop/src/daemon/session-worktrees.ts --replace ', env, hooks: "none" })(repo' ', env })(repo' --cwd apps/desktop --tests 'node scripts/test-in-electron.mjs test/judgment-worktree.test.ts --bail 1'` at `f657d4ce0`: the break is red in the case "is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off (S24)" of `apps/desktop/test/judgment-worktree.test.ts`, which passes without it.
 ```
 
 ## Not done
