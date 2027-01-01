@@ -52,7 +52,9 @@ export interface LiveBeside {
 
 /** The most characters of a question and of a title a node draws. Its whole line holds all of it. */
 const QUESTION_DRAWN = 80;
-const TITLE_DRAWN = 60;
+export const TITLE_DRAWN = 60;
+/** What names the node of the work a build is built after, while the daemon holds the build for it. */
+export const WAITS_FOR_NODE = "now waits-for";
 
 /** The text ended as a sentence. */
 const ended = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`);
@@ -136,7 +138,7 @@ function waitsForYou(workItem: WorkItem, why: string | null): LiveNode[] {
  * (`daemon/prerequisite-hold.ts#besideOn`). Undefined where the lists hold none,
  * and where they hold several, since nothing says which of them ends the wait.
  */
-function workOf({ issue, workItems: ends }: WaitedIssue, { id: own, repoId, baseBranch }: WorkItem, workItems: readonly WorkItem[]): WorkItem | undefined {
+export function workOfIssue({ issue, workItems: ends }: Pick<WaitedIssue, "issue" | "workItems">, { id: own, repoId, baseBranch }: WorkItem, workItems: readonly WorkItem[]): WorkItem | undefined {
   const [work, another] = workItems.filter((each) => (ends === undefined ? each.id !== own && each.repoId === repoId && each.issue?.number === issue && sameBase(each.baseBranch, baseBranch) : ends.includes(each.id)));
   return another === undefined ? work : undefined;
 }
@@ -146,7 +148,7 @@ function waitsForWork(workItem: WorkItem, { waitsFor = [], says }: Chain, workIt
   const issues = [...waitsFor.filter(({ person }) => person === true), ...waitsFor.filter(({ person }) => person !== true)];
   const [first] = issues;
   if (first === undefined) return node("waits-for", "no-agent", "Waits for", "other work", says);
-  const named = issues.map((waited) => ({ waited, work: workOf(waited, workItem, workItems) }));
+  const named = issues.map((waited) => ({ waited, work: workOfIssue(waited, workItem, workItems) }));
   const [work] = named.map((each) => each.work);
   const yours = named.filter(({ waited }) => waited.person === true);
   const saidOf = ({ waited, work: of }: (typeof named)[number]): string => (of === undefined ? `#${String(waited.issue)}` : `“${of.title}” (#${String(waited.issue)})`);

@@ -6,12 +6,15 @@
 // release's own steps. A work item's nodes are the strip's (./path), in the
 // short form. Like every module of this folder, it draws nothing and asks for
 // nothing.
-import { type LiveBeside, pathLive } from "../../shared/path-live";
+import { type LiveBeside, pathLive, TITLE_DRAWN, WAITS_FOR_NODE } from "../../shared/path-live";
+import { inProse, shortened } from "../../shared/path-words";
 import { type ListedRelease, type Milestone, type MilestoneReading, releaseTag } from "../../shared/protocol-release";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
 import type { Repository } from "../../shared/protocol-repository";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
+import { type IssueOnBoard, laneWaits, type LaneWait, ordersNotRead, stoppedSays, type Waited, waitedFor, waitersOf, type WorkOnBoard } from "./board-waits";
+import { hiddenRepositories } from "./lists";
 import { stateCounted } from "./line";
 import { asksPath, type PathRead, pathShown, type StripNode, type StripShown } from "./path";
 import { type Asked, milestoneOptions } from "./release";
@@ -66,10 +69,11 @@ export function listsSay(repositories: readonly Repository[], milestones: Readon
   return [...cut, ...refused];
 }
 
-/** What the board says before a milestone is picked: that it asks, that there is none, or that the person picks one. */
+/** What the board says before a milestone is picked: that there is no repository, or none the sidebar shows, that it asks, that there is none, or that the person picks one. */
 export function pickSays(repositories: readonly Repository[], milestones: ReadonlyMap<number, Asked<Milestone>>): string {
   const shown = boardRepositories(repositories);
-  if (shown.length === 0) return "Add a repository first. The board then shows the work of one of its milestones on GitHub.";
+  if (repositories.length === 0) return "Add a repository first. The board then shows the work of one of its milestones on GitHub.";
+  if (shown.length === 0) return `Every repository is hidden in the sidebar. Press “${hiddenRepositories(repositories).says}” there and show one, and the board lists its open milestones.`;
   const asked = shown.map(({ id }) => milestones.get(id));
   const some = asked.some((answer) => answer?.state === "listed" && answer.entries.length > 0);
   const waits = asked.some((answer) => answer === undefined || answer.state === "asked");
@@ -106,18 +110,29 @@ export function workItemsOf(picked: Picked, reading: MilestoneReading | null, { 
   return [...workItems, ...archived].filter(belongs).toSorted((a, b) => (order(a) === order(b) ? a.id - b.id : order(a) - order(b)));
 }
 
-/** Where a press on a node of the board leads: an address on GitHub, a work item's view, or a step in it. */
-export type NodeOpens = { url: string } | { view: number; step: PathStep | null };
+/** Where a press on a node of the board leads: an address on GitHub, a work item's view, or a step in it, or the records of an archived work item's steps, which has no view. */
+export type NodeOpens = { url: string } | { view: number; step: PathStep | null } | { records: number };
 
 /** A node of a lane: as the strip draws it, with no group open, and where a press leads, or null for a mark. */
 export interface LaneNode extends StripNode {
   opens: NodeOpens | null;
 }
 
+/** The words at a lane's end of its arrows: at the work that merges before another, and at the build that begins after one. */
+export const MERGES_FIRST = "merges first";
+export const AFTER_IT_MERGES = "after it merges";
+
+/** What a lane holds of the waits between lanes: the arrows that leave it, the words of those that leave or reach it, and how many work items wait for it. */
+interface Tied {
+  arrows: { to: string; of: LaneWait["of"] }[];
+  words: string[];
+  waited: Waited | null;
+}
+
 /** One lane. `key` names it from one drawing to the next. */
 export type Lane =
-  | { kind: "work"; key: string; workItemId: number; title: string; issue: string | null; archived: boolean; state: LineIs | null; says: string | null; nodes: LaneNode[]; unread: StripShown["unread"] }
-  | { kind: "issue"; key: string; title: string; issue: string; url: string; says: string }
+  | ({ kind: "work"; key: string; workItemId: number; title: string; issue: string | null; archived: boolean; state: LineIs | null; says: string | null; nodes: LaneNode[]; unread: StripShown["unread"]; ordersNotRead: { says: string; whole: string } | null } & Tied)
+  | ({ kind: "issue"; key: string; title: string; issue: string; url: string; says: string } & Tied)
   | { kind: "release"; key: string; title: string; says: string | null; nodes: LaneNode[] };
 
 /** A path that holds nothing, beside which what happens now is read for a work item with no path. */
@@ -143,20 +158,62 @@ function laneOf(workItem: WorkItem, read: PathRead | undefined, beside: LiveBesi
   return { says: says ?? (shown.length === 0 ? NOTHING_YET_SAYS : null), nodes: shown, unread };
 }
 
-/** Where a press on a node of a work item's lane leads. An archived work item has no view, so its nodes lead to GitHub alone. */
+/** Where a press on a node of a work item's lane leads. An archived work item has no view, so a step and a group of it lead to their records. */
 function opensOf({ id, archivedAt }: WorkItem, { to, group, steps }: StripNode): NodeOpens | null {
   if (to !== null && "url" in to) return { url: to.url };
   if (to !== null) return { view: to.workItemId, step: null };
-  if (archivedAt !== null) return null;
+  if (archivedAt !== null) return steps.length === 0 ? null : { records: id };
   return { view: id, step: group === null ? (steps[0] ?? null) : null };
 }
 
+/** What the waits of a milestone are read from and named by: the waits themselves, its work items, and its issues that have none. */
+interface Waits {
+  waits: readonly LaneWait[];
+  works: readonly WorkOnBoard[];
+  issues: readonly IssueOnBoard[];
+}
+
+/** What a lane says of the waits it stands in. `stopped` says why its work goes no further by itself, or is null where it may. */
+function tiedTo(key: string, { waits, works }: Waits, stopped: string | null): Tied {
+  const arrows = waits.filter(({ first }) => first === key).map(({ then, of }) => ({ to: then, of }));
+  const words = [...(arrows.some(({ of }) => of === "merge") ? [MERGES_FIRST] : []), ...(waits.some(({ then, of }) => then === key && of === "build") ? [AFTER_IT_MERGES] : [])];
+  const titles = waitersOf(key, waits).flatMap((waiter) => works.find((each) => each.key === waiter)?.workItem.title ?? []);
+  return { arrows, words, waited: waitedFor(titles, stopped) };
+}
+
+/** What a wait for the lanes given is called, and where a press on it leads: the first by its title, or by its issue's number where nobody started on it, and how many more there are. */
+function firstNamed(keys: readonly string[], { works, issues }: Waits): { note: string; all: string[]; opens: NodeOpens | null } {
+  const named = keys.flatMap((key): { note: string; whole: string; opens: NodeOpens | null }[] => {
+    const work = works.find((each) => each.key === key)?.workItem;
+    if (work !== undefined) return [{ note: `“${shortened(work.title, TITLE_DRAWN)}”`, whole: `“${work.title}”${work.issue == null ? "" : ` (#${String(work.issue.number)})`}`, opens: work.archivedAt === null ? { view: work.id, step: null } : null }];
+    return issues.filter((each) => each.key === key).map(({ number, title, url }) => ({ note: `#${String(number)}`, whole: `“${title}” (#${String(number)})`, opens: { url } }));
+  });
+  const more = named.length - 1;
+  return { note: `${named[0]?.note ?? ""}${more > 0 ? ` and ${String(more)} more` : ""}`, all: named.map(({ whole }) => whole), opens: named[0]?.opens ?? null };
+}
+
+/** The nodes of the waits of a lane that what happens now does not name: a build's before the daemon holds it, and a merge's, which nothing holds. */
+function waitNodes(key: string, tied: Waits, shown: readonly StripNode[]): LaneNode[] {
+  const firsts = (of: LaneWait["of"]): string[] => tied.waits.filter((wait) => wait.then === key && wait.of === of).map(({ first }) => first);
+  const node = (of: LaneWait["of"], noteOf: (note: string) => string, wholeOf: (all: string) => string): LaneNode[] => {
+    const keys = firsts(of);
+    if (keys.length === 0) return [];
+    const { note, all, opens } = firstNamed(keys, tied);
+    return [{ id: `waits ${of}`, mark: "no-agent", keyword: "Waits for", note: noteOf(note), answer: null, whole: wholeOf(inProse(all)), steps: [], to: null, group: null, opens }];
+  };
+  return [
+    ...(shown.some(({ id }) => id === WAITS_FOR_NODE) ? [] : node("build", (note) => note, (all) => `The plan has this work built after ${all}.`)),
+    ...node("merge", (note) => `the merge of ${note}`, (all) => `By the plans, ${all} ${firsts("merge").length === 1 ? "merges" : "merge"} before this work. Owlery holds nothing back for that.`),
+  ];
+}
+
 /** The lane of a work item. */
-function workLane(workItem: WorkItem, state: LineIs | null, read: PathRead | undefined, beside: LiveBeside): Lane {
+function workLane(on: WorkOnBoard, { state, read, beside }: LaneKnown, tied: Waits): Lane {
+  const { workItem, key } = on;
   const { says, nodes, unread } = laneOf(workItem, read, beside);
   return {
     kind: "work",
-    key: `work ${String(workItem.id)}`,
+    key,
     workItemId: workItem.id,
     title: workItem.title,
     issue: workItem.issue == null ? null : `#${String(workItem.issue.number)}`,
@@ -164,8 +221,10 @@ function workLane(workItem: WorkItem, state: LineIs | null, read: PathRead | und
     state: workItem.archivedAt === null ? state : null,
     says,
     // A group stays closed on the board: its press opens the work item's view, where it opens.
-    nodes: nodes.map((node) => ({ ...node, group: node.group === null ? null : { ...node.group, open: false }, opens: opensOf(workItem, node) })),
+    nodes: [...nodes.map((node) => ({ ...node, group: node.group === null ? null : { ...node.group, open: false }, opens: opensOf(workItem, node) })), ...waitNodes(key, tied, nodes)],
     unread,
+    ordersNotRead: ordersNotRead(on),
+    ...tiedTo(key, tied, stoppedSays(workItem)),
   };
 }
 
@@ -253,14 +312,17 @@ export interface LaneKnown {
 export function boardLanes(picked: Picked, reading: MilestoneReading | null, lists: BoardLists, known: (workItem: WorkItem) => LaneKnown, held: (release: ListedRelease) => string | null): Lane[] {
   const workItems = workItemsOf(picked, reading, lists);
   const made = new Set(workItems.flatMap(({ issue }) => (issue == null ? [] : [issue.number])));
-  const works = workItems.map((workItem) => {
-    const { state, read, beside } = known(workItem);
-    return { at: workItem.issue?.number ?? Number.POSITIVE_INFINITY, lane: workLane(workItem, state, read, beside) };
+  const alone = (issues: MilestoneReading["open"] | undefined): IssueOnBoard[] => (issues ?? []).filter(({ number }) => !made.has(number)).map(({ number, title, url }) => ({ key: `issue ${String(number)}`, number, title, url }));
+  const [open, closed] = [alone(reading?.open), alone(reading?.closed)];
+  const on = workItems.map((workItem) => {
+    const now = known(workItem);
+    const path = now.read !== undefined && "path" in now.read ? now.read.path : null;
+    return { key: `work ${String(workItem.id)}`, workItem, path, now };
   });
-  const open = new Set((reading?.open ?? []).map(({ number }) => number));
-  const issues = [...(reading?.open ?? []), ...(reading?.closed ?? [])]
-    .filter(({ number }) => !made.has(number))
-    .map(({ number, title, url }) => ({ at: number, lane: { kind: "issue", key: `issue ${String(number)}`, title, issue: `#${String(number)}`, url, says: open.has(number) ? NO_WORK_ITEM_SAYS : CLOSED_ISSUE_SAYS } satisfies Lane }));
+  const tied: Waits = { waits: laneWaits(on, open), works: on, issues: open };
+  const works = on.map((each) => ({ at: each.workItem.issue?.number ?? Number.POSITIVE_INFINITY, lane: workLane(each, each.now, tied) }));
+  const issueLane = ({ key, number, title, url }: IssueOnBoard, says: string): { at: number; lane: Lane } => ({ at: number, lane: { kind: "issue", key, title, issue: `#${String(number)}`, url, says, ...tiedTo(key, tied, null) } });
+  const issues = [...open.map((each) => issueLane(each, NO_WORK_ITEM_SAYS)), ...closed.map((each) => issueLane(each, CLOSED_ISSUE_SAYS))];
   // The sort keeps the order of several work items of one issue, and of those with none.
   const lanes = [...works, ...issues].toSorted((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ lane }): Lane => lane);
   return [...lanes, releaseLane(picked, lists.releases, held)];

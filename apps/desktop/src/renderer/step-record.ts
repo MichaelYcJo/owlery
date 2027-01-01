@@ -43,10 +43,16 @@ export function takeStepRecord(requestId: number, answer: { text: string; cut: b
   return changed;
 }
 
+/** The path of a record and its text, or why it could not be read, or that it is read, as the sheet and the board's dialog (./board-record) show one. */
+export function recordBody({ path, text, cut, refusal }: { path: string; text: string | null; cut: boolean; refusal: string | null }): HTMLElement[] {
+  const said = refusal !== null ? [withCode("record-refused", refusal, "p")] : text === null ? [part("record-reading", RECORD_READING)] : [part("record-text", text), ...(cut ? [part("record-cut", recordCutSays(text))] : [])];
+  return [withCode("record-path", `\`${path}\``, "p"), ...said];
+}
+
 /** The record as the sheet holds it at its top, or nothing. `hide` is called at a press of "Hide the record", once the record is let go, with the address of the node that opened it. */
 export function stepRecordParts(hide: (from: string) => void): HTMLElement[] {
   if (open === null) return [];
-  const { keyword, path, text, cut, refusal, from } = open;
+  const { keyword, from } = open;
   const section = document.createElement("section");
   section.className = "step-record";
   const button = document.createElement("button");
@@ -66,9 +72,6 @@ export function stepRecordParts(hide: (from: string) => void): HTMLElement[] {
   name.className = "caption";
   name.textContent = keyword;
   head.append(name, button);
-  section.append(head, withCode("record-path", `\`${path}\``, "p"));
-  if (refusal !== null) section.append(withCode("record-refused", refusal, "p"));
-  else if (text === null) section.append(part("record-reading", RECORD_READING));
-  else section.append(part("record-text", text), ...(cut ? [part("record-cut", recordCutSays(text))] : []));
+  section.append(head, ...recordBody(open));
   return [section];
 }

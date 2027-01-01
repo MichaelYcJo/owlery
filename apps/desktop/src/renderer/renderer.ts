@@ -57,6 +57,7 @@ import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, u
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { joinSignIn, showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
+import { takeBoardRecord } from "./board-record";
 import { initBoard, leaveBoard, redrawBoard, showBoard, takeBoardMilestones, takeBoardPath, takeBoardRefusal, takeMilestoneRead } from "./board";
 import { connect } from "./connection";
 import { initTheme } from "./theme";
@@ -711,8 +712,9 @@ const HANDLERS: Handlers = {
     takeBackRecords(message.requestId, message.records);
   },
   recordFile(message) {
-    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
-    takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
+    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for, or one on a step of an archived work item's lane on the board. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
+    const answer = { text: message.text, cut: message.cut };
+    if (!takeBoardRecord(message.requestId, answer)) takeRecordFile(message.requestId, answer);
   },
   // The answers to the reads of a work item's Changes tab and of a finding's file there. An answer to a read the tab let go is let go.
   diffFiles: takeDiffFiles,
@@ -787,7 +789,7 @@ const HANDLERS: Handlers = {
     // So is the refusal of a path the strip's, under the approval line, or its lane's on the board, whose other refusals it says too.
     if (takeBoardRefusal(message.requestId, said) || takePathRefusal(message.requestId, message)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
-    if (takeRecordFile(message.requestId, { refusal: said })) return;
+    if (takeBoardRecord(message.requestId, { refusal: said }) || takeRecordFile(message.requestId, { refusal: said })) return;
     // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.
     if (takeCheckOutputRefusal(message.requestId, said)) return;
     // So is the refusal of a read of what others wrote on a pull request, under its rows, and of a press of its "Hand to the crafter" or "Set aside", under the buttons.

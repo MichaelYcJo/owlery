@@ -17,7 +17,7 @@ import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app"
 import { KEYS, type KeyStroke } from "./built-app-presses";
 import { closeOf, heldRelease } from "./held-release";
 import { LATE, lateAnswers } from "./late-answers";
-import { longPath, pathScene } from "./path-scene";
+import { LONG_ASKS, longPath, pathScene } from "./path-scene";
 import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -27,11 +27,14 @@ const LONG = { id: 1, issue: 11, title: "Export the history", records: "17954009
 const SHORT = { id: 2, issue: 12, title: "Name the export", records: "1795400902-name-the-export" };
 const ARCHIVED = { id: 3, issue: 13, title: "Keep the columns", records: "1795400903-keep-the-columns" };
 const OTHER = { id: 4, issue: 50, title: "Sum the export", records: "1795400904-sum-the-export" };
+/** The work of the milestone with waits between its lanes: the build of the second waits for the first, the third says that the second merges before it, and the last is archived. */
+const WAITS = { first: { id: 5, issue: 61, title: "Read the sheet", records: "1795400905-read-the-sheet" }, next: { id: 6, issue: 62, title: "Sort the sheet", records: "1795400906-sort-the-sheet" }, last: { id: 7, issue: 63, title: "Print the sheet", records: "1795400907-print-the-sheet" }, old: { id: 8, issue: 64, title: "Open the sheet", records: "1795400908-open-the-sheet" } };
 const PULL = { number: 40, url: "https://github.com/owner/project/pull/40", state: "open", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 10, failure: null };
 const SAYS = "Waits for the work to merge: #11 holds no pull request.";
 
 const issue = (number: number, state: "open" | "closed", title = `Issue ${String(number)}`) => ({ number, title, html_url: `https://github.com/owner/project/issues/${String(number)}`, state });
 const milestone = (number: number, title: string) => ({ number, title, description: "", open_issues: 3, state: "open", html_url: `https://github.com/owner/project/milestone/${String(number)}` });
+const MILESTONES = [milestone(33, "release: 0.8.0"), milestone(34, "Goal: the export"), milestone(35, "Goal: the sheet")];
 const ISSUES = [issue(11, "open", LONG.title), issue(12, "open", SHORT.title), issue(13, "closed", ARCHIVED.title), issue(14, "open"), issue(15, "closed")];
 
 const LONG_FORM = ["Plan 4 phases", "Phases 1–4", "Reviews 1–2 2 problems", "Inspection withheld", "Review 3 1 problem", "Fixes 1 fixed", "Review 4 no problem", "Tests passed", "Inspection cleared"];
@@ -121,21 +124,28 @@ describe("the board of a milestone, in the built app", () => {
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records");
     const base = git(made.repo, "rev-parse", "HEAD").trim();
-    const stored = [LONG, SHORT, ARCHIVED, OTHER].map(({ id, issue: number, title, records }) => {
+    const stored = [LONG, SHORT, ARCHIVED, OTHER, ...Object.values(WAITS)].map(({ id, issue: number, title, records }) => {
       const branch = `owlery/${records}`;
       const worktree = join(made.root, records);
       git(made.repo, "worktree", "add", "--quiet", "-b", branch, worktree);
       mkdirSync(join(worktree, "agentory", "threads", records), { recursive: true });
       writeFileSync(join(worktree, "agentory", "threads", records, ISSUE_FILE), issueRecordText({ number, title, url: `https://github.com/owner/project/issues/${String(number)}`, state: "open", labels: [], assignees: [], updatedAt: "", body: "", author: null, createdAt: "2026-12-14T10:00:00Z", comments: [] }, Date.now()));
       scenes.set(id, pathScene(worktree, { workItem: records, branch, base }));
-      return { id, title, branch, worktree, createdAt: Date.now() - 60 * 60_000 + id, baseCommit: base, baseBranch: "main", pinned: false, muted: false, groupId: null, archivedAt: id === ARCHIVED.id ? Date.now() - 60_000 : null, ...(id === SHORT.id ? { pullRequest: PULL } : {}) };
+      return { id, title, branch, worktree, createdAt: Date.now() - 60 * 60_000 + id, baseCommit: base, baseBranch: "main", pinned: false, muted: false, groupId: null, archivedAt: id === ARCHIVED.id || id === WAITS.old.id ? Date.now() - 60_000 : null, ...(id === SHORT.id ? { pullRequest: PULL } : {}) };
     });
     longPath(scenes.get(LONG.id)!);
     for (const { id } of [SHORT, ARCHIVED, OTHER]) {
       scenes.get(id)!.plan(1);
       scenes.get(id)!.phase(1);
     }
-    github("milestones", [milestone(33, "release: 0.8.0"), milestone(34, "Goal: the export")]);
+    const { first, next, last, old } = WAITS;
+    longPath(scenes.get(old.id)!);
+    for (const { id } of [first, next, last]) scenes.get(id)!.plan(1);
+    const more = (id: number, ...lines: string[]): void => scenes.get(id)!.record("frame/plan.md", [scenes.get(id)!.text("frame/plan.md"), ...lines, ""].join("\n"));
+    more(next.id, "```aicd", `build-after: #${String(first.issue)}`, "```");
+    more(last.id, "## Overlap with the release", "", "| Work item | Where both change | Merges first | Grounds |", "|---|---|---|---|", `| #${String(next.issue)} | the sheet | #${String(next.issue)} | it stands first |`, "| the charts | the sheet | the charts, once they stand | they are larger |");
+    github("milestones", MILESTONES);
+    github("issues-35", [...[first, next, last].map(({ issue: number, title }) => issue(number, "open", title)), issue(old.issue, "closed", old.title)]);
     github("issues-33", ISSUES);
     github("issues-34", [issue(50, "open", OTHER.title)]);
     const gh = standIn(
@@ -159,7 +169,7 @@ describe("the board of a milestone, in the built app", () => {
       {
         gh,
         writeRun: (runDir) => {
-          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 9, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
           writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
         },
       },
@@ -184,7 +194,7 @@ describe("the board of a milestone, in the built app", () => {
 
   it("lists the open milestones, and draws one lane for each work item of the one picked, the archived among them, a line for each issue with none, and the release's steps last (S26)", async () => {
     await openBoard();
-    expect(await value(`[...document.querySelectorAll("#board-milestone option")].map((each) => each.textContent)`)).toEqual(["Pick a milestone", "release: 0.8.0 · 3 open issues", "Goal: the export · 3 open issues"]);
+    expect(await value(`[...document.querySelectorAll("#board-milestone option")].map((each) => each.textContent)`)).toEqual(["Pick a milestone", "release: 0.8.0 · 3 open issues", "Goal: the export · 3 open issues", "Goal: the sheet · 3 open issues"]);
     expect(await value(`document.getElementById("board-notes").textContent`)).toBe("Pick a milestone to see its work items beside each other.");
     expect(await value(`[document.activeElement.id, document.getElementById("nav-board").getAttribute("aria-current")]`)).toEqual(["board-milestone", "page"]);
     await openLanes();
@@ -214,8 +224,8 @@ describe("the board of a milestone, in the built app", () => {
     await app.click(`${lane("issue 14")} .lane-title`);
     await until(() => opened().length === 2 || undefined, "two addresses opened", { read: opened });
     expect(opened()).toEqual([PULL.url, "https://github.com/owner/project/issues/14"]);
-    // An archived work item has no view, so its title and its steps are words.
-    expect(await value(`document.querySelectorAll('${lane("work 3")} button').length`)).toBe(0);
+    // An archived work item has no view, so its title is words.
+    expect(await value(`document.querySelectorAll('${lane("work 3")} button.lane-title').length`)).toBe(0);
   });
 
   it("does nothing of the second press of a double press on a step, which lands on the view the first one opened", async () => {
@@ -286,6 +296,7 @@ describe("the board of a milestone, in the built app", () => {
   const LONG_STEPS = `document.querySelector('${LONG_LANE} .lane-steps')`;
   const atEnd = `${LONG_STEPS}.scrollLeft > 1 && ${LONG_STEPS}.scrollLeft >= ${LONG_STEPS}.scrollWidth - ${LONG_STEPS}.clientWidth - 1`;
   const narrow = async (run: () => Promise<void>, height = 800): Promise<void> => {
+    const wide = await value<number>("innerWidth");
     await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1230, height, deviceScaleFactor: 0, mobile: false });
     try {
       await openLanes();
@@ -293,6 +304,9 @@ describe("the board of a milestone, in the built app", () => {
       await run();
     } finally {
       await app.cdp("Emulation.clearDeviceMetricsOverride", {});
+      // A window that is narrow again before the page drew it wide tells the board of no change of its size.
+      await app.until(`innerWidth === ${String(wide)}`, "the window at its own size again");
+      await value(FRAMES_PAST);
     }
   };
   it("turns to another milestone at a pick, and says of a milestone Owlery opened no release for that it has none of its steps to show (S28)", async () => {
@@ -351,7 +365,7 @@ describe("the board of a milestone, in the built app", () => {
       await away();
       await app.until(atEnd, "the lane's end once the pointer left");
 
-      await value(`${tests}.focus()`);
+      await value(`${tests}.focus({ preventScroll: true })`);
       await value(FRAMES_PAST);
       const focused = await leftOf(tests);
       await nextReview();
@@ -409,8 +423,9 @@ describe("the board of a milestone, in the built app", () => {
       return value(on);
     };
     expect(await by(KEYS.ArrowDown)).toBe(SHORT.title);
-    expect(await by(KEYS.ArrowDown), "past the archived one, which holds no control").toBe("Issue 14");
-    expect(await by(KEYS.ArrowUp, KEYS.ArrowUp)).toBe(LONG.title);
+    expect(await by(KEYS.ArrowDown), "the archived one, whose title is words").toBe("Plan 1 phase");
+    expect(await by(KEYS.ArrowDown)).toBe("Issue 14");
+    expect(await by(KEYS.ArrowUp, KEYS.ArrowUp, KEYS.ArrowUp)).toBe(LONG.title);
     expect(await by(KEYS.ArrowRight)).toBe(LONG_FORM[0]);
     expect(await by(KEYS.ArrowRight, KEYS.ArrowLeft)).toBe(LONG_FORM[0]);
     expect(await value(`(() => { const [card, node] = [document.querySelector("#board-content > .path-whole"), document.activeElement]; return [card.hidden, card.textContent === node.title, card.getBoundingClientRect().top >= node.getBoundingClientRect().bottom - 1]; })()`)).toEqual([false, true, true]);
@@ -467,7 +482,7 @@ describe("the board of a milestone, in the built app", () => {
     await app.click("#nav-board");
     await app.until(`document.getElementById("board-notes").textContent.includes("HTTP 503")`, "the refusal of the list");
     expect(await value(`[document.getElementById("board-notes").childElementCount, document.getElementById("board-milestone").value, document.querySelectorAll("#board-lanes > .lane").length]`)).toEqual([1, "1/33", 6]);
-    github("milestones", [milestone(33, "release: 0.8.0"), milestone(34, "Goal: the export")]);
+    github("milestones", MILESTONES);
     await app.click("#nav-board");
     await app.until(`document.getElementById("board-notes").childElementCount === 0`, "the list read again");
   });
@@ -540,26 +555,119 @@ describe("the board of a milestone, in the built app", () => {
   });
 
   it("scrolls a lane that holds no button with the arrows, and moves the keyboard on from it", async () => {
-    for (const number of [1, 2, 3, 4]) scenes.get(ARCHIVED.id)!.review(number);
-    await leave();
     await openLanes();
-    const steps = `document.querySelector('${lane("work 3")} .lane-steps')`;
+    const steps = `document.querySelector('${lane("release")} .lane-steps')`;
     try {
-      await value(`document.getElementById("board-scroll").style.width = "700px"`);
+      await value(`document.getElementById("board-scroll").style.width = "420px"`);
       await value(FRAMES_PAST);
-      const end = await value<number>(`${steps}.scrollLeft`);
+      const end = await value<number>(`(() => { ${steps}.scrollLeft = 9999; return ${steps}.scrollLeft; })()`);
       expect(end).toBeGreaterThan(40);
       // The steps of such a lane are a stop of Tab themselves, after the lane above.
-      await value(`[...document.querySelectorAll('${SHORT_LANE} button')].at(-1).focus()`);
+      await value(`document.querySelector('${lane("issue 15")} button').focus()`);
       await app.key(":focus", KEYS.Tab);
       expect(await value(`document.activeElement === ${steps}`)).toBe(true);
       await app.key(":focus", KEYS.ArrowLeft);
       await app.until(`${steps}.scrollLeft < ${String(end)}`, "the earlier steps");
-      await app.key(":focus", KEYS.ArrowDown);
-      expect(await value("document.activeElement.textContent")).toBe("Issue 14");
+      await app.key(":focus", KEYS.ArrowUp);
+      expect(await value("document.activeElement.textContent")).toBe("Issue 15");
     } finally {
       await value(`document.getElementById("board-scroll").style.width = ""`);
     }
+  });
+
+  const openWaits = async (): Promise<void> => {
+    await away();
+    await openBoard();
+    await pick(35);
+    await app.until(`${lanesAre(5)} && ["work 5", "work 6", "work 7", "work 8"].every((key) => document.querySelector(\`#board-lanes > .lane[data-lane="\${key}"] .path-node\`))`, "the lanes of the milestone with waits");
+    await quiet("readBoardPath");
+  };
+  const waited = (id: number): string => `document.querySelector('${lane(`work ${String(id)}`)} .lane-waited')`;
+  /** The arrows drawn, each as its kind, the lane it leaves and the lanes its heads stand in. */
+  const ARROWS = `[...document.querySelectorAll("#board-arrows .line")].map((line) => {
+    const head = line.nextElementSibling.getBoundingClientRect();
+    const at = [...document.querySelectorAll("#board-lanes > .lane")].filter((lane) => { const { top, bottom } = lane.getBoundingClientRect(); return head.top > top && head.bottom < bottom; });
+    return [line.classList[0], line.dataset.from, ...at.map((lane) => lane.dataset.lane)];
+  })`;
+  const { first: FIRST, next: NEXT, last: LAST, old: OLD } = WAITS;
+
+  it("draws an arrow for each wait two plans name, whole for a build's and broken for a merge's, and takes one away once the work it is for merged (S29)", async () => {
+    await openWaits();
+    expect(await value(ARROWS)).toEqual([["build", "work 5", "work 6"], ["merge", "work 6", "work 7"]]);
+    expect(await value(`[...document.querySelectorAll("#board-arrows .line")].map((line) => getComputedStyle(line).strokeDasharray)`)).toEqual(["none", "3px, 3px"]);
+    expect(await value(`(${LANES}).slice(0, 3)`)).toEqual([
+      [FIRST.title, "#61", "Plan 1 phase"],
+      [NEXT.title, "#62 · merges first · after it merges", "Plan 1 phase", `Waits for “${FIRST.title}”`],
+      [LAST.title, "#63", "Plan 1 phase", `Waits for the merge of “${NEXT.title}”`],
+    ]);
+    expect(await value(`[...document.querySelectorAll(".lane-waited, .lane-orders")].map((each) => each.textContent)`)).toEqual(["waited for by 2", "waited for by 1", "1 merge order not read"]);
+    await keep("inbox");
+    const firstIs = (more: object): Promise<unknown> => handLists(`{ ...lists, workItems: lists.workItems.map((each) => (each.id === ${String(FIRST.id)} ? { ...each, ...${JSON.stringify(more)} } : each)) }`);
+    // Work that stopped has the count of those behind it in the colour of a wait for the person (S30).
+    await firstIs({ chain: { state: "stopped", says: "The chain stopped.", stages: [], since: 0 } });
+    await app.until(`${waited(FIRST.id)}?.textContent === "2 wait for it"`, "the count of the work behind the one that stopped");
+    expect(await value(`getComputedStyle(${waited(FIRST.id)}).color === getComputedStyle(document.querySelector('${lane("work 5")} .path-node.waiting .note, ${lane("work 5")} .path-node.waiting .state-icon')).color && getComputedStyle(${waited(FIRST.id)}).color !== getComputedStyle(${waited(NEXT.id)}).color`)).toBe(true);
+    await firstIs({ pullRequest: { ...PULL, state: "merged" } });
+    await app.until(`document.querySelectorAll("#board-arrows .line").length === 1`, "one arrow once the first work merged");
+    expect(await value(ARROWS)).toEqual([["merge", "work 6", "work 7"]]);
+    expect(await value(`document.querySelector('${lane("work 6")} .lane-facts').textContent`)).toBe("#62 · merges first");
+    await listsBack();
+    // A milestone with no wait holds no arrow of the one before.
+    await openLanes();
+    expect(await value(`document.querySelectorAll("#board-arrows > *").length`)).toBe(0);
+  });
+
+  const RECORD = `document.querySelector("#step-dialog[open] .record-text")`;
+  it("opens the record of a step of an archived work item in a dialog over the board, a group as its steps with the first one's record, and goes back to the step pressed (S26)", async () => {
+    await openWaits();
+    const old = lane(`work ${String(OLD.id)}`);
+    // The lane stands at its end, and these steps are its first.
+    const pressOld = async (words: string): Promise<void> => {
+      await value(`${step(old, words)}.scrollIntoView({ inline: "nearest" })`);
+      await value(FRAMES_PAST);
+      await app.click(await marked(old, words));
+    };
+    await pressOld("Plan 4 phases");
+    await app.until(`${RECORD}?.textContent.startsWith("# Implementation Plan")`, "the text of the plan");
+    expect(await value(`[document.getElementById("step-dialog-head").textContent, document.querySelector("#step-dialog .record-path").textContent, document.getElementById("step-dialog-steps").checkVisibility(), document.getElementById("board-screen").hidden]`)).toEqual([`Plan: ${OLD.title}`, "frame/plan.md", false, false]);
+    await app.click("#step-dialog-close");
+    await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
+    expect(await value(`document.activeElement === ${step(old, "Plan 4 phases")}`)).toBe(true);
+
+    await pressOld("Phases 1–4");
+    await app.until(`${RECORD}?.textContent.startsWith("# Questions")`, "the record of the group's first step, the question");
+    const steps = `[...document.querySelectorAll("#step-dialog-steps .press")]`;
+    expect(await value(`[${steps}.map((each) => each.querySelector(".path-says").textContent), ${steps}.map((each) => each.getAttribute("aria-current"))]`)).toEqual([[`${LONG_ASKS} On hover`, "Phase 1", "Phase 2", "Phase 3", "Phase 4"], ["true", "false", "false", "false", "false"]]);
+    await keep("recordFile");
+    await app.click("#step-dialog-steps > li:nth-child(3) > .press");
+    await keptBack(1);
+    // The record pressed before is gone while the next is on its way.
+    expect(await value(`[${RECORD}, document.querySelector("#step-dialog .record-path").textContent.endsWith("phase-2.md"), document.activeElement === ${steps}[2]]`)).toEqual([null, true, true]);
+    await refuse("recordFile", "The branch is gone.");
+    await app.until(`document.querySelector("#step-dialog .record-refused")?.textContent === "The branch is gone."`, "the refusal in the dialog");
+    // An answer that comes once the dialog is closed is said nowhere.
+    await app.click("#step-dialog-steps > li:nth-child(2) > .press");
+    await keptBack(1);
+    await app.click("#step-dialog-close");
+    await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
+    await refuse("recordFile", "The branch is gone.");
+    await value(FRAMES_PAST);
+    expect(await value(`document.getElementById("status").textContent`)).not.toContain("The branch is gone");
+  });
+
+  it("asks for the milestones of a repository that is hidden and shown again while the board is in front, and says where to show one while all are hidden", async () => {
+    await openLanes();
+    await quiet("listMilestones");
+    await keep("inbox");
+    await countAnew();
+    const hidden = (is: boolean): Promise<unknown> => handLists(`{ ...lists, repositories: lists.repositories.map((each) => ({ ...each, hidden: ${String(is)} })) }`);
+    await hidden(true);
+    await app.until(`document.querySelectorAll("#board-milestone option").length === 1`, "the picked milestone alone in the menu");
+    expect(await sent("listMilestones")).toEqual([]);
+    await hidden(false);
+    await app.until(`document.querySelectorAll("#board-milestone option").length === 3`, "the repository's milestones in the menu again");
+    expect(await sent("listMilestones")).toHaveLength(1);
+    await listsBack();
   });
 
   it("fits the window at each of its widths: no lane is wider than the board, a title keeps its room and every lane of work is one line of one height", async () => {

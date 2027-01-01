@@ -1,0 +1,135 @@
+// layer: logic
+// Who waits for whom on the board of a milestone (#1004, #724's
+// `frame/design.md` S29 and S30): the waits `src/renderer/view/board-waits.ts`
+// reads from the plans and the chains, what `src/renderer/view/board.ts` says
+// of them in the two lanes, and where `src/renderer/view/board-arrows.ts`
+// places the arrows. The reading of a plan is ./path-plan.test.ts's, and how
+// the page draws the arrows ./board.test.ts's.
+import { describe, expect, it } from "vitest";
+import { boardLanes, type BoardLists, type Lane, type LaneKnown, type Picked } from "../src/renderer/view/board";
+import { arrowLines } from "../src/renderer/view/board-arrows";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { WorkPath } from "../src/shared/protocol-path";
+import type { PullRequest } from "../src/shared/protocol-github";
+import type { WorkItem } from "../src/shared/protocol-work-item";
+import { LOGIN } from "./view-fixtures";
+
+const PICKED: Picked = { repoId: 1, repo: "/work/project", number: 33, title: "release: 0.8.0" };
+const issue = (number: number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}` });
+/** A work item whose id is its issue's number too. */
+const work = (id: number, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work ${String(id)}`, issue: issue(id), baseBranch: "main", branchHead: "a".repeat(40), ...more });
+const plan = (more: Partial<WorkPath> = {}): WorkPath => ({ head: "a", steps: [{ kind: "plan", record: "frame/plan.md", phases: 1 }], earlier: [], unplaced: [], unread: [], phases: [{ name: "1", state: "open" }], unverified: null, buildAfter: null, order: [], orderInWords: 0, ...more }) as WorkPath;
+const pull = (state: "open" | "merged" | "closed"): { pullRequest: PullRequest } => ({ pullRequest: { number: 40, url: "https://github.com/owner/project/pull/40", state, head: "b", pushed: "b", checks: "none", list: [], listCount: 0, readAt: 10, failure: null } as PullRequest });
+const chain = (state: Chain["state"], more: Partial<Chain> = {}): { chain: Chain } => ({ chain: { state, says: "The chain.", stages: [], since: 0, ...more } });
+const stage = (kind: string, state = "finished") => ({ kind, round: 1, state, failure: null, startedAt: 0, endedAt: null, headlessId: null }) as unknown as Chain["stages"][number];
+const rests = (...waitsFor: unknown[]): { chain: Chain } => chain("rested", { waits: "prerequisites", ...(waitsFor.length === 0 ? {} : { waitsFor: waitsFor as NonNullable<Chain["waitsFor"]> }) });
+
+/** The lanes of the work items given, each with its plan, beside the issues that have none, with the open ones first. */
+const lanes = (items: readonly [WorkItem, Partial<WorkPath>?][], open: number[] = [], closed: number[] = [], lists: Partial<BoardLists> = {}): Lane[] => {
+  const workItems = items.map(([workItem]) => workItem);
+  const known = (workItem: WorkItem): LaneKnown => ({ state: null, read: { path: plan(items.find(([each]) => each.id === workItem.id)?.[1]) }, beside: { workItems, turn: null, now: 0 } });
+  const all = { workItems: workItems.filter(({ archivedAt }) => archivedAt === null), archived: workItems.filter(({ archivedAt }) => archivedAt !== null), releases: [], ...lists };
+  return boardLanes(PICKED, { open: [...open, ...workItems.map(({ id }) => id)].map(issue), closed: closed.map(issue), cut: false, readAt: 1 }, all, known, () => null);
+};
+/** Each arrow of the lanes, as `from > to` and what waits. */
+const arrows = (shown: readonly Lane[]): string[] => shown.flatMap((lane) => (lane.kind === "release" ? [] : lane.arrows.map(({ to, of }) => `${lane.key} > ${to} ${of}`)));
+const tied = (shown: readonly Lane[], key: string) => shown.find((lane) => lane.key === key) as Exclude<Lane, { kind: "release" }>;
+const waitsIn = (lane: Lane): (string | null)[] => (lane.kind === "issue" ? [] : lane.nodes.filter(({ keyword }) => keyword === "Waits for").map(({ note }) => note));
+
+describe("a wait between two lanes (S29)", () => {
+  it("is an arrow from the work a build is built after to that build, with the words at both ends, until that work merged", () => {
+    const shown = lanes([[work(1)], [work(2), { buildAfter: [1] }]]);
+    expect(arrows(shown)).toEqual(["work 1 > work 2 build"]);
+    expect([tied(shown, "work 1").words, tied(shown, "work 2").words]).toEqual([[], ["after it merges"]]);
+    expect([tied(shown, "work 1").waited, tied(shown, "work 2").waited]).toEqual([{ says: "waited for by 1", whole: "“Work 2” waits for this work.", stopped: false }, null]);
+    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ mark: "no-agent", keyword: "Waits for", note: "“Work 1”", whole: "The plan has this work built after “Work 1” (#1).", opens: { view: 1, step: null } });
+    const merged = lanes([[work(1, pull("merged"))], [work(2), { buildAfter: [1] }]]);
+    expect([arrows(merged), waitsIn(tied(merged, "work 2")), tied(merged, "work 1").waited]).toEqual([[], [], null]);
+  });
+
+  it("is an arrow between two merges from either of the two plans, which says that Owlery holds nothing back for it", () => {
+    for (const shown of [lanes([[work(1)], [work(2), { order: [{ issue: 1, first: "it" }] }]]), lanes([[work(1), { order: [{ issue: 2, first: "this" }] }], [work(2)]]), lanes([[work(1), { order: [{ issue: 2, first: "this" }] }], [work(2), { order: [{ issue: 1, first: "it" }] }]])]) {
+      expect(arrows(shown)).toEqual(["work 1 > work 2 merge"]);
+      expect([tied(shown, "work 1").words, tied(shown, "work 2").words, tied(shown, "work 1").waited?.says]).toEqual([["merges first"], [], "waited for by 1"]);
+      expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ note: "the merge of “Work 1”", whole: "By the plans, “Work 1” (#1) merges before this work. Owlery holds nothing back for that.", opens: { view: 1, step: null } });
+    }
+  });
+
+  it("is a build's alone where the plan says both of one pair, and names how many more where several are first", () => {
+    expect(arrows(lanes([[work(1)], [work(2), { buildAfter: [1], order: [{ issue: 1, first: "it" }] }]]))).toEqual(["work 1 > work 2 build"]);
+    const two = lanes([[work(1)], [work(2)], [work(3), { order: [{ issue: 1, first: "it" }, { issue: 2, first: "it" }] }]]);
+    expect(waitsIn(tied(two, "work 3"))).toEqual(["the merge of “Work 1” and 1 more"]);
+    expect((tied(two, "work 3") as Extract<Lane, { kind: "work" }>).nodes.at(-1)?.whole).toBe("By the plans, “Work 1” (#1) and “Work 2” (#2) merge before this work. Owlery holds nothing back for that.");
+  });
+
+  it("is what the daemon says once the chain rests on it, in the node the strip has, and the plan's only until the build began", () => {
+    const held = lanes([[work(1)], [work(2)], [work(3, rests({ issue: 2, workItems: [2] })), { buildAfter: [1, 2] }]]);
+    expect([arrows(held), waitsIn(tied(held, "work 3"))]).toEqual([["work 2 > work 3 build"], ["“Work 2”"]]);
+    // An earlier build's daemon names no issue, so the plan does.
+    expect(arrows(lanes([[work(1)], [work(3, rests()), { buildAfter: [1] }]]))).toEqual(["work 1 > work 3 build"]);
+    const after = (more: Partial<WorkItem>, path: Partial<WorkPath> = {}): string[] => arrows(lanes([[work(1)], [work(2, more), { buildAfter: [1], ...path }]]));
+    expect(after(chain("running", { stages: [stage("route"), stage("frame", "working")] }))).toHaveLength(1);
+    expect(after(chain("running", { stages: [stage("frame"), stage("build", "working")] }))).toEqual([]);
+    expect(after({ paneStage: { kind: "round", round: 1, since: 0 } })).toEqual([]);
+    expect(after({}, { phases: [{ name: "1", state: "built" }] as unknown as WorkPath["phases"] })).toEqual([]);
+  });
+
+  it("is none of a work item that merged or was archived, and none for work on another branch or done by several work items", () => {
+    const first = { buildAfter: [1], order: [{ issue: 1, first: "it" as const }] };
+    for (const more of [pull("merged"), { archivedAt: 5 }]) expect(arrows(lanes([[work(1)], [work(2, more), first]]))).toEqual([]);
+    expect(arrows(lanes([[work(1, { baseBranch: "main" })], [work(2, { baseBranch: "release/x" }), first]]))).toEqual([]);
+    expect(arrows(lanes([[work(1)], [work(5, { issue: issue(1) })], [work(2), first]]))).toEqual([]);
+    expect(arrows(lanes([[work(1)], [work(5, { issue: issue(1), ...pull("merged") })], [work(2), first]]))).toEqual([]);
+  });
+
+  it("starts at an open issue nobody started on, and ends at none, and an archived work item holds a build and no merge", () => {
+    const shown = lanes([[work(2), { buildAfter: [8] }]], [8], [9]);
+    expect([arrows(shown), tied(shown, "issue 8").waited?.says, waitsIn(tied(shown, "work 2"))]).toEqual([["issue 8 > work 2 build"], "waited for by 1", ["#8"]]);
+    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { url: issue(8).url } });
+    expect(arrows(lanes([[work(2), { buildAfter: [9], order: [{ issue: 8, first: "this" }, { issue: 70, first: "it" }] }]], [8], [9]))).toEqual([]);
+    const archived = lanes([[work(1, { archivedAt: 5 })], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 1, first: "it" }] }]]);
+    expect([arrows(archived), (tied(archived, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)?.opens]).toEqual([["work 1 > work 2 build"], null]);
+  });
+
+  it("says how many orders of an open plan no arrow stands for", () => {
+    const says = (count: number, more: Partial<WorkItem> = {}) => (tied(lanes([[work(1, more), { orderInWords: count }]]), "work 1") as Extract<Lane, { kind: "work" }>).ordersNotRead;
+    expect([says(0), says(1)?.says, says(2, pull("merged"))]).toEqual([null, "1 merge order not read", null]);
+    expect(says(2)).toEqual({ says: "2 merge orders not read", whole: "The plan states 2 merge orders in words, or in two rows that disagree, so no arrow stands for them. Read them in the plan, under “Overlap with the release”." });
+  });
+});
+
+describe("a work item that stopped (S30)", () => {
+  const behind = (more: Partial<WorkItem>) => tied(lanes([[work(1, more)], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 2, first: "it" }, { issue: 1, first: "it" }] }]]), "work 1").waited;
+
+  it("says how many wait for it, directly or through another, each once, and why it stands", () => {
+    expect(behind(chain("stopped"))).toEqual({ says: "2 wait for it", whole: "This work stopped. “Work 2” and “Work 3” wait for this work, directly or through others.", stopped: true });
+    expect(behind(pull("closed"))).toMatchObject({ whole: expect.stringMatching(/^Its pull request was closed without a merge\. /u) as string, stopped: true });
+    expect(behind(chain("parked"))).toMatchObject({ says: "waited for by 2", stopped: false });
+    expect(tied(lanes([[work(1, chain("stopped"))], [work(2), { buildAfter: [1] }]]), "work 1").waited?.says).toBe("1 waits for it");
+  });
+
+  it("counts no work item as waiting for itself where the plans go round", () => {
+    const round = lanes([[work(1), { buildAfter: [2] }], [work(2), { buildAfter: [1] }]]);
+    expect([tied(round, "work 1").waited?.says, tied(round, "work 2").waited?.says]).toEqual(["waited for by 1", "waited for by 1"]);
+  });
+});
+
+describe("the lines of the arrows", () => {
+  const from = (key: string, ...to: string[]) => ({ key, arrows: to.map((each) => ({ to: each.slice(1), of: each.startsWith("m") ? ("merge" as const) : ("build" as const) })) });
+
+  it("join the arrows that leave a lane with one kind of wait, and stand the nearer to the lanes the shorter they are", () => {
+    expect(arrowLines([from("a", "bd", "bb"), from("b", "mc"), from("c"), from("d")])).toEqual({ columns: 2, lines: [{ from: 1, to: [2], of: "merge", column: 0 }, { from: 0, to: [1, 3], of: "build", column: 1 }] });
+  });
+
+  it("share a column where they pass no lane in common, and stand apart where they meet in one", () => {
+    const columns = (...given: ReturnType<typeof from>[]): number[] => arrowLines(given).lines.map(({ column }) => column);
+    expect(columns(from("a", "bb"), from("b"), from("c", "bd"), from("d"))).toEqual([0, 0]);
+    expect(columns(from("a", "bb"), from("b", "bc"), from("c"))).toEqual([0, 1]);
+    expect(columns(from("a", "bb", "mb"), from("b"))).toEqual([0, 1]);
+  });
+
+  it("lead to no lane that does not stand there, and up as well as down", () => {
+    expect(arrowLines([from("a"), from("b", "ba", "bz")])).toEqual({ columns: 1, lines: [{ from: 1, to: [0], of: "build", column: 0 }] });
+    expect(arrowLines([from("a", "bz")])).toEqual({ columns: 0, lines: [] });
+  });
+});

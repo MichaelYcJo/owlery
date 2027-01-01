@@ -20,6 +20,8 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { Milestone, MilestoneReading } from "../shared/protocol-release";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { drawArrows } from "./board-arrows";
+import { openRecords } from "./board-record";
 import { HeldScroll, type Stays } from "./board-scroll";
 import { keepKeyboard } from "./keyboard";
 import { nodeClass, nodeFace } from "./path-node";
@@ -99,12 +101,17 @@ function showWhole(): void {
   if (!drawing) whole.scrollIntoView({ block: "nearest" });
 }
 
-/** Opens what a node leads to. A step opens in the inspection sheet of its work item's view, where that view has one. */
-function press(node: LaneNode): void {
+/** Opens what a node leads to. A step opens in the inspection sheet of its work item's view, where that view has one, and one of an archived work item in a dialog over the board. */
+function press(node: LaneNode, address: string): void {
   const { opens } = node;
   if (opens === null) return;
   if ("url" in opens) {
     void window.owlery.openLink(opens.url);
+    return;
+  }
+  if ("records" in opens) {
+    const archived = held.archived.find(({ id }) => id === opens.records);
+    if (archived !== undefined) openRecords(archived, node, address);
     return;
   }
   const workItem = held.workItems.find(({ id }) => id === opens.view);
@@ -130,14 +137,30 @@ function titleOf(lane: Lane): HTMLElement {
 
 /** What stands at the left of a lane: its state's mark, its title, and under it its issue and that it is archived. */
 function headOf(lane: Lane): HTMLElement[] {
-  const facts = [lane.kind === "release" ? null : lane.issue, lane.kind === "work" && lane.archived ? "Archived" : null].filter((fact) => fact !== null);
+  const number = lane.kind === "release" || lane.issue === null ? [] : [part("issue", lane.issue)];
+  const facts = [...number, ...(lane.kind === "work" && lane.archived ? ["Archived"] : []), ...(lane.kind === "release" ? [] : lane.words)];
   const words = part("lane-words", "");
-  words.append(titleOf(lane), ...(facts.length === 0 ? [] : [part("lane-facts", facts.join(" · "))]));
+  words.append(titleOf(lane));
+  if (facts.length > 0) {
+    const line = part("lane-facts", "");
+    line.append(...facts.flatMap((fact, at) => (at === 0 ? [fact] : [" · ", fact])));
+    line.title = line.textContent ?? "";
+    words.append(line);
+  }
   const mark = lane.kind === "work" && !lane.archived ? stateIcon(lane.state) : part("lane-no-mark", "");
   return [mark, words];
 }
 
-/** What the scrolled part of a lane holds: the sentence in place of its steps, its steps, and how many records did not read. */
+/** What a lane says after its steps, with its whole sentence. */
+function noteOf(className: string, { says, whole: all }: { says: string; whole: string }): HTMLElement {
+  const note = part(className, says);
+  note.title = all;
+  note.setAttribute("role", "note");
+  note.setAttribute("aria-label", all);
+  return note;
+}
+
+/** What the scrolled part of a lane holds: the sentence in place of its steps, its steps, how many records did not read, how many orders of its plan no arrow stands for, and how many work items wait for it. */
 function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
   const made: HTMLElement[] = [];
   if (lane.kind !== "release" && lane.says !== null) {
@@ -145,8 +168,7 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
     says.title = lane.says;
     made.push(says);
   }
-  if (lane.kind === "issue") return made;
-  if (lane.nodes.length > 0) {
+  if (lane.kind !== "issue" && lane.nodes.length > 0) {
     const steps = document.createElement("ol");
     steps.className = "path-nodes";
     steps.setAttribute("aria-label", lane.kind === "release" ? "The release's own steps, in their order" : PATH_NAME);
@@ -155,7 +177,7 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
       const address = `board ${lane.key} ${node.id}`;
       face.dataset.keyboard = address;
       nodes.set(address, node);
-      if (node.opens !== null) face.addEventListener("click", () => press(node));
+      if (node.opens !== null) face.addEventListener("click", () => press(node, address));
       steps.append(item(nodeClass(node), face));
     }
     made.push(steps);
@@ -165,6 +187,8 @@ function stepsOf(lane: Lane, nodes: Map<string, LaneNode>): HTMLElement[] {
     unread.title = lane.unread.paths.join("\n");
     made.push(unread);
   }
+  if (lane.kind === "work" && lane.ordersNotRead !== null) made.push(noteOf("lane-orders", lane.ordersNotRead));
+  if (lane.kind !== "release" && lane.waited !== null) made.push(noteOf(`lane-waited${lane.waited.stopped ? " stopped" : ""}`, lane.waited));
   return made;
 }
 
@@ -214,12 +238,12 @@ function laneElement(key: string): Drawn {
 
 /** Draws a lane where it says something else than it did, its title and its steps each alone. */
 function drawLane(drawn: Drawn, lane: Lane): void {
-  const head = JSON.stringify([lane.kind, lane.title, lane.kind === "release" ? null : lane.issue, lane.kind === "work" ? [lane.archived, lane.state] : null]);
+  const head = JSON.stringify([lane.kind, lane.title, lane.kind === "release" ? null : [lane.issue, lane.words], lane.kind === "work" ? [lane.archived, lane.state] : null]);
   if (drawn.saidHead !== head) {
     drawn.saidHead = head;
     keepKeyboard(drawn.head, () => drawn.head.replaceChildren(...headOf(lane)), () => drawn.steps.querySelector("button"));
   }
-  const steps = JSON.stringify([lane.says, lane.kind === "issue" ? null : lane.nodes, lane.kind === "work" ? lane.unread : null]);
+  const steps = JSON.stringify([lane.says, lane.kind === "issue" ? null : lane.nodes, lane.kind === "work" ? [lane.unread, lane.ordersNotRead] : null, lane.kind === "release" ? null : lane.waited]);
   if (drawn.saidSteps === steps) return;
   drawn.saidSteps = steps;
   const nodes = new Map<string, LaneNode>();
@@ -347,6 +371,7 @@ function draw(): void {
       if (drawn !== undefined) drawLane(drawn, lane);
     }
   }, laneStays());
+  drawArrows(shown.map((lane) => ({ key: lane.key, arrows: lane.kind === "release" ? [] : lane.arrows })));
   showWhole();
   drawing = false;
 }
@@ -476,10 +501,12 @@ export function showBoard(left: number | undefined): void {
   (lanes.get(`work ${String(left)}`)?.head.querySelector("button") ?? menu).focus();
 }
 
-/** Draws the board in front again as the lists change under it, and asks for what they say is new. */
+/** Draws the board in front again as the lists change under it, and asks for what they say is new: the milestones of a repository that comes to the sidebar, added or shown again, whose earlier list went as it was hidden. */
 export function redrawBoard(): void {
   leaveRemoved();
-  for (const { id } of boardRepositories(held.repositories)) if (!milestones.has(id) && !listsDue.includes(id) && ![...listsAsked.values()].includes(id)) listsDue.push(id);
+  const shown = boardRepositories(held.repositories);
+  for (const id of [...milestones.keys()]) if (!shown.some((each) => each.id === id)) milestones.delete(id);
+  for (const { id } of shown) if (!milestones.has(id) && !listsDue.includes(id) && ![...listsAsked.values()].includes(id)) listsDue.push(id);
   askLists();
   askPaths();
   draw();
