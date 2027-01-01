@@ -3,8 +3,8 @@
 // which asks the folder it starts in which program to run, and a role session
 // writes in linked worktrees. So a program Owlery started in such a worktree
 // could be one that a file of the worktree chose, with nobody having read it.
-// No session writes a repository's main checkout, and nothing tells a shim
-// from a program. So the rule holds at every start, whatever stands there:
+// No session writes the main checkout its worktree was made from, and nothing
+// tells a shim from a program. So the rule holds at every start, whatever stands there:
 //
 // - A `git` for a folder in a linked worktree starts in the main checkout of
 //   the repository, or in `/` where Owlery knows none that stands, and is told
@@ -26,7 +26,8 @@
 // A session can put in its worktree a link that leads out, or a linked worktree
 // of a repository it made elsewhere, whose main checkout it writes. So where a
 // path leads is read one folder at a time, and the first linked worktree on the
-// way decides, not the one the path ends in.
+// way, not the one the path ends in, decides where a `git` starts and what a
+// folder of `PATH` stands for.
 //
 // What a folder is to git is read here, by the files git itself goes by, with
 // no git started. `git-hooks.ts` reads it for a start, gives each start
@@ -111,7 +112,8 @@ type Met = Linked & { rest: readonly string[] };
 /**
  * The first linked worktree the way comes to, or null where it comes to none.
  * A session can change what stands below the top of a worktree, and not the
- * top, so the first one is none it put there. What it can put there is met
+ * top, which its sandbox refuses to have moved away
+ * (`test/role-session-submodules.ts`), so the first one is none it put there. What it can put there is met
  * after: a link that leads out again, or a linked worktree of a repository of
  * its own. A way that turns back at the top by `..` has come to nothing a
  * session writes.

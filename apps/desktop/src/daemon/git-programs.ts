@@ -362,7 +362,7 @@ export const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
 /** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
 export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));
 
-/** The folder that a name in a variable of `FOLDERS` leads to for a program that starts in `from`: a relative one is below `from`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it. */
+/** The folder that a name in a variable of `FOLDERS` is read as for a program that starts in `from`: a relative one is below `from`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it. */
 export function folderNamed(env: NodeJS.ProcessEnv, name: (typeof FOLDERS)[number], folder: string, from: string): string {
   if (isAbsolute(folder)) return folder;
   return name === "PATH" && isAbsolute(env.HOME ?? "") && /^~(?:\/|$)/u.test(folder) ? join(env.HOME ?? "", folder.slice(1)) : resolve(from, folder);

@@ -292,7 +292,7 @@ export interface GitStart extends StartsIn {
   env: NodeJS.ProcessEnv | undefined;
 }
 
-/** The environment in which git and what it starts are found past each folder a session writes: as `leadingNowhere` leaves it with `main`, and as `outsideWorktrees` does. */
+/** The environment in which git and what it starts are found: as `leadingNowhere` leaves it with `main`, and as `outsideWorktrees` does. */
 function* found(env: NodeJS.ProcessEnv, main: string): Steps<NodeJS.ProcessEnv> {
   return yield* outsideWorktrees(leadingNowhere(env, main), main);
 }
@@ -417,8 +417,8 @@ interface StartsAs {
 /**
  * What a git for `folder` starts with, or a `gh`: where, as
  * `worktree-starts.ts` states, and its environment. That is `env`, the
- * daemon's own where none is given, with each folder of `PATH` in a linked
- * worktree read as the main checkout's. Where the folder stands in a linked
+ * daemon's own where none is given, with its `PATH` as
+ * `worktree-starts.ts#outsideWorktrees` gives it. Where the folder stands in a linked
  * worktree, or the git makes one, the repository's hooks are off too, but for
  * an act that keeps them, the other programs the configuration and the
  * environment name start as `git-programs.ts` states, and what of the

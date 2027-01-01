@@ -696,7 +696,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
-      // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree the main checkout's (`worktree-starts.ts#outsideWorktrees`), since Claude Code finds its own git by it, outside the sandbox.
+      // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
       const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { HOME: home, PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
