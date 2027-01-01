@@ -1,0 +1,28 @@
+# Closing memo: 1798752124-the-window-says-what-is-so-now
+
+## Not verified
+
+```aicd
+unverified: 1
+item: the whole suite, the repository-wide lint and the typecheck over the work item, the built-app files that read renderer.ts or main.ts among them
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 2
+item: window-without-daemon-app.test.ts, its read that the look starts no program and sends no signal (S8), was not shown red
+answerer: before the preflight: the proofer: the break is the handler of daemonAgain in main.ts asking control.daemon() before it answers with look.again()
+state: open
+```
+
+```aicd
+unverified: 3
+item: daemon-client.test.ts, its read of which process the rejection of a start names, was not shown red
+answerer: before the preflight: the proofer: the break is ensureDaemon in daemon-client.ts rejecting with new DaemonStands(…, undefined)
+state: open
+```
+
+## Not done
+
+- The look starts no daemon where the process the sentence named has ended, and the sentence names the quit as the way out. "Restart Daemon…" of the Owlery menu would start one as well, and S11 gives the words.
