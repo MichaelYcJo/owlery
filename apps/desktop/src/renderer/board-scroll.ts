@@ -22,8 +22,6 @@ export class HeldScroll {
   private follows: boolean;
   /** Where this module last left the scroll, by which a scroll of the person's is told from its own. */
   private placed = 0;
-  /** How much of its content the box showed then. A box that grows can move its own scroll, and the event of that comes a frame late, which is no scroll of the person's either. */
-  private showed = 0;
 
   /** `content` is the one child of `box` and holds all it shows. `along` says that the box scrolls sideways, counts its scroll from its end, and follows it. */
   constructor(
@@ -33,8 +31,7 @@ export class HeldScroll {
   ) {
     this.follows = along;
     box.addEventListener("scroll", () => {
-      if (this.showed !== this.shows) this.resized();
-      else if (Math.abs(this.at - this.placed) >= 1) {
+      if (Math.abs(this.at - this.placed) >= 1) {
         this.follows = along && this.at >= this.ends[1] - 1;
         this.placed = this.at;
       }
@@ -54,11 +51,6 @@ export class HeldScroll {
     if (this.along) this.box.scrollLeft = to;
     else this.box.scrollTop = to;
     this.placed = this.at;
-    this.showed = this.shows;
-  }
-
-  private get shows(): number {
-    return this.along ? this.box.clientWidth : this.box.clientHeight;
   }
 
   /** The scroll at the start and at the end of what the box holds. */
@@ -117,14 +109,6 @@ export class HeldScroll {
   /** Puts the scroll at `to`, as the board's is once the person comes back to it. */
   back(to: number): void {
     this.at = to;
-    this.edges();
-  }
-
-  /** Takes the scroll as the box's new size left it, and then goes to the end the box follows, as at rest. */
-  resized(): void {
-    this.placed = this.at;
-    this.showed = this.shows;
-    this.rested();
     this.edges();
   }
 

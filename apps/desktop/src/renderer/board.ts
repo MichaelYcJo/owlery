@@ -591,8 +591,8 @@ export function initBoard(given: { openView: (workItemId: number) => void }): vo
   list.addEventListener("keydown", onKey);
   list.addEventListener("focusin", showWhole);
   list.addEventListener("focusout", () => (whole.hidden = true));
-  // A narrower or wider window leaves each lane at the end it follows.
+  // A narrower or wider window leaves each lane at the end it follows, and can hide steps of it or show them all.
   new ResizeObserver(() => {
-    for (const drawn of lanes.values()) drawn.scroll.resized();
+    for (const drawn of lanes.values()) drawn.scroll.rested();
   }).observe(screen);
 }

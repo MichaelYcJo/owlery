@@ -299,6 +299,8 @@ describe("the board of a milestone, in the built app", () => {
   const LONG_STEPS = `document.querySelector('${LONG_LANE} .lane-steps')`;
   /** Whether the lane holds more steps than it shows and shows the last, read from where its steps stand. */
   const atEnd = `((lane, steps) => steps.left < lane.left - 1 && steps.right <= lane.right + 1)(${LONG_STEPS}.getBoundingClientRect(), ${LONG_STEPS}.firstElementChild.getBoundingClientRect())`;
+  /** Whether the thin lines at the lane's start and at its end say that more steps stand there. */
+  const edges = (): Promise<boolean[]> => value(`["more-before", "more-after"].map((each) => ${LONG_STEPS}.classList.contains(each))`);
   const narrow = async (run: () => Promise<void>, height = 800): Promise<void> => {
     await app.cdp("Emulation.setDeviceMetricsOverride", { width: 1230, height, deviceScaleFactor: 0, mobile: false });
     try {
@@ -348,7 +350,7 @@ describe("the board of a milestone, in the built app", () => {
     await narrow(async () => {
       expect(await value(atEnd)).toBe(true);
       await nextReview();
-      expect(await value(atEnd), "nobody in the lane").toBe(true);
+      expect([await value(atEnd), await edges()], "nobody in the lane").toEqual([true, [true, false]]);
 
       expect(await value(`getComputedStyle(${step(LONG_LANE, "Inspection lapsed")}.querySelector(".line")).d !== "none"`), "the mark of a lapsed inspection").toBe(true);
       const tests = step(LONG_LANE, "Tests passed");
@@ -373,6 +375,10 @@ describe("the board of a milestone, in the built app", () => {
       const back = await leftOf(first);
       await nextReview();
       expect([await moved(first, back), await value(atEnd)], "scrolled back").toEqual([0, false]);
+      expect(await edges()).toEqual([true, true]);
+      await value(`${LONG_STEPS}.scrollBy(-9999, 0)`);
+      await value(FRAMES_PAST);
+      expect(await edges(), "at the lane's first step").toEqual([false, true]);
 
       await value(`${LONG_STEPS}.scrollBy(9999, 0)`);
       await value(FRAMES_PAST);
@@ -400,6 +406,38 @@ describe("the board of a milestone, in the built app", () => {
     });
   });
 
+  /** Has the board list one more issue, which nobody started on and whose line stands above every other, or list it no more, by a later reading of the milestone. */
+  const issueAbove = async (stands = true): Promise<void> => {
+    const issues = { open: [...(stands ? [5] : []), 11, 12, 14].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/5" })), closed: [], cut: false, readAt: Date.now() };
+    await handLists(`{ ...lists, releases: lists.releases.map((each) => ({ ...each, milestoneIssues: ${JSON.stringify(issues)} })) }`);
+    await app.until(`(document.querySelector('#board-lanes > .lane:first-child')?.dataset.lane === "issue 5") === ${String(stands)}`, `the issue's line ${stands ? "above the others" : "gone"}`);
+  };
+
+  it("keeps the lane under the pointer where it stood as a lane above it goes, and as the room made for it goes once the person scrolled and the pointer left", async () => {
+    await narrow(async () => {
+      await keep("inbox");
+      await issueAbove();
+      const words = `document.querySelector('${SHORT_LANE} .lane-words')`;
+      const top = (): Promise<number> => value(`Math.round(${words}.getBoundingClientRect().top)`);
+      const room = (): Promise<boolean> => value(`document.getElementById("board-content").style.paddingTop !== ""`);
+      await value(`document.getElementById("board-scroll").scrollTop = 0`);
+      await pointAt(words);
+      const stood = await top();
+      await issueAbove(false);
+      await value(FRAMES_PAST);
+      expect([await top(), await room()]).toEqual([stood, true]);
+
+      await value(`document.getElementById("board-scroll").scrollTop = 9999`);
+      await value(FRAMES_PAST);
+      const scrolled = await top();
+      expect(scrolled).toBeLessThan(stood - 40);
+      await away();
+      await app.until(`document.getElementById("board-content").style.paddingTop === ""`, "the room gone once the pointer left");
+      expect(await top()).toBe(scrolled);
+      await listsBack();
+    }, 260);
+  });
+
   it("keeps the lane under the pointer where it stood as a lane comes in above it", async () => {
     await openLanes();
     const words = `document.querySelector('${SHORT_LANE} .lane-words')`;
@@ -407,9 +445,7 @@ describe("the board of a milestone, in the built app", () => {
     const top = (): Promise<number> => value(`Math.round(${words}.getBoundingClientRect().top)`);
     const stood = await top();
     await keep("inbox");
-    const issues = { open: [5, 11, 12, 14].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/5" })), closed: [], cut: false, readAt: Date.now() };
-    await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, releases: lists.releases.map((each) => ({ ...each, milestoneIssues: ${JSON.stringify(issues)} })) }))(JSON.parse(window.__late.lists))))`);
-    await app.until(`document.querySelector('#board-lanes > .lane:first-child')?.dataset.lane === "issue 5"`, "the new issue's line above the others");
+    await issueAbove();
     await value(FRAMES_PAST);
     expect([await top(), await value(`${words}.matches(":hover")`)]).toEqual([stood, true]);
     await away();

@@ -126,9 +126,10 @@ describe("a work item that stopped (S30)", () => {
     expect(tied(lanes([[work(1, chain("stopped"))], [work(2), { buildAfter: [1] }]]), "work 1").waited?.says).toBe("1 waits for it");
   });
 
-  it("counts no work item as waiting for itself where the plans go round", () => {
+  it("counts no work item as waiting for itself where the plans go round, and has an arrow each way", () => {
     const round = lanes([[work(1), { buildAfter: [2] }], [work(2), { buildAfter: [1] }]]);
     expect([tied(round, "work 1").waited?.says, tied(round, "work 2").waited?.says]).toEqual(["waited for by 1", "waited for by 1"]);
+    expect(arrows(round)).toEqual(["work 1 > work 2 build", "work 2 > work 1 build"]);
   });
 });
 
@@ -144,6 +145,7 @@ describe("the lines of the arrows", () => {
     expect(columns(from("a", "bb"), from("b"), from("c", "bd"), from("d"))).toEqual([0, 0]);
     expect(columns(from("a", "bb"), from("b", "bc"), from("c"))).toEqual([0, 1]);
     expect(columns(from("a", "bb", "mb"), from("b"))).toEqual([0, 1]);
+    expect(columns(from("a", "bb"), from("b", "ba"))).toEqual([0, 1]);
     // The shorter line is placed first, also where it stands under the longer one.
     expect(columns(from("a", "bc"), from("b"), from("c"), from("d", "be"), from("e"))).toEqual([0, 0]);
     expect(columns(from("a", "bc"), from("b"), from("c", "bd"), from("d"))).toEqual([0, 1]);

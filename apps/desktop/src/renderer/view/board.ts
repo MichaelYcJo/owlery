@@ -220,7 +220,7 @@ function workLane(on: WorkOnBoard, { state, read, beside }: LaneKnown, tied: Wai
     archived: workItem.archivedAt !== null,
     state: workItem.archivedAt === null ? state : null,
     says,
-    // A group stays closed on the board: its press opens the work item's view, where it opens.
+    // A group stays closed on the board: its press opens the work item's view, where it opens, or an archived one's records.
     nodes: [...nodes.map((node) => ({ ...node, group: node.group === null ? null : { ...node.group, open: false }, opens: opensOf(workItem, node) })), ...waitNodes(on, tied, nodes)],
     unread,
     ordersNotRead: ordersNotRead(on),
