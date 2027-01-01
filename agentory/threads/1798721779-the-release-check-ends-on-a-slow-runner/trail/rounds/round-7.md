@@ -24,6 +24,11 @@ changelog.md:6, in place of the sentence that opens "Each file ran"
 Each file with a stated saving ran as it was and as it is now side by side, on one Mac, most of them once.
 ```
 
+```aicd
+verdict: fixed 490dfe785
+answer: The sentence reads as the round wrote it. The nit on `phase-3.md` is mended in the same commit, with the holder the round found.
+```
+
 ## Confirmations
 
 ```aicd
