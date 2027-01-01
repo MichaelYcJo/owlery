@@ -25,7 +25,7 @@ import { keepKeyboard } from "./keyboard";
 import { nodeClass, nodeFace } from "./path-node";
 import { pickStep } from "./sheet";
 import { asksAgain, byId, entries, held, type HoldAtAsk, holdAtAsk, item, part, request, send, stateIcon } from "./shared";
-import { boardCount, boardLanes, boardRepositories, type Lane, type LaneNode, milestoneGroups, milestoneValue, newestReading, type Picked, pickSays, workItemsOf } from "./view/board";
+import { boardCount, boardLanes, boardRepositories, type Lane, type LaneNode, listsSay, milestoneGroups, milestoneValue, newestReading, type Picked, pickSays, workItemsOf } from "./view/board";
 import { hasBack } from "./view/inspection";
 import { stageDiskSays } from "./view/machine";
 import { asksPath, besideOf, PATH_NAME, pathKey, type PathRead } from "./view/path";
@@ -55,6 +55,8 @@ const listsAsked = new Map<number, number>();
 let reading: MilestoneReading | null = null;
 let readingAsked: number | null = null;
 let refusal: string | null = null;
+/** The asks for issues that the board waits for no more, as another milestone was picked or the board was opened again. A refusal of one is said nowhere. */
+const readingsLeft = new Set<number>();
 /** What the daemon answered of each lane's path, and what it was asked at. Empty while the board is not in front. */
 const paths = new Map<number, { key: string; hold: HoldAtAsk; read: PathRead }>();
 /** The paths under way. One the board no longer waits for, as after it was left, still counts until its answer comes. */
@@ -258,12 +260,13 @@ function drawMenu(): void {
   if (menu.value !== value) menu.value = value;
 }
 
-/** What the board says over its lanes, with the button that reads the milestone again after a refusal. */
-function notesNow(read: MilestoneReading | null): { says: string[]; again: boolean } {
-  if (picked === null) return { says: pickSays(held.repositories, milestones), again: false };
-  if (refusal !== null) return { says: [`The issues of this milestone could not be read: ${refusal.replace(/[.]?$/u, ".")}`], again: true };
-  if (read === null) return { says: ["Asking GitHub for the issues of this milestone…"], again: false };
-  return { says: read.cut ? ["GitHub may hold more issues of this milestone than the board shows."] : [], again: false };
+/** What the board says over its lanes: of the milestone picked, with the button that reads it again after a refusal, or that none is picked, and then of the lists in the menu. */
+function notesNow(read: MilestoneReading | null): { says: string | null; again: boolean; lists: string[] } {
+  const lists = listsSay(held.repositories, milestones);
+  if (picked === null) return { says: pickSays(held.repositories, milestones), again: false, lists };
+  if (refusal !== null) return { says: `The issues of this milestone could not be read: ${refusal.replace(/[.]?$/u, ".")}`, again: true, lists };
+  if (read === null) return { says: "Asking GitHub for the issues of this milestone…", again: false, lists };
+  return { says: read.cut ? "GitHub may hold more issues of this milestone than the board shows." : null, again: false, lists };
 }
 
 function drawNotes(read: MilestoneReading | null): void {
@@ -272,7 +275,7 @@ function drawNotes(read: MilestoneReading | null): void {
   const said = JSON.stringify([now, busy]);
   if (notes.dataset.said === said) return;
   notes.dataset.said = said;
-  const made = now.says.map((says) => part("board-note", says));
+  const made: HTMLElement[] = now.says === null ? [] : [part("board-note", now.says)];
   if (now.again) {
     const again = document.createElement("button");
     again.type = "button";
@@ -287,6 +290,7 @@ function drawNotes(read: MilestoneReading | null): void {
     });
     made.push(again);
   }
+  made.push(...now.lists.map((says) => part("board-note", says)));
   keepKeyboard(notes, () => notes.replaceChildren(...made), () => menu);
 }
 
@@ -299,13 +303,19 @@ function laneStays(): Stays | null {
   return { element: at, again: () => lanes.get(key)?.element ?? list.children[Math.min(place, list.children.length - 1)] ?? null };
 }
 
+/** The issues of the milestone picked: the newest reading the board came by, which it keeps, since the lists carry one only while the release is open. */
+function readNow(): MilestoneReading | null {
+  if (picked !== null) reading = newestReading(reading, picked, held.releases);
+  return reading;
+}
+
 /** Draws the board as the lists, the milestone's issues and the paths now stand. A lane, and each part of it, changes only where it says something else. */
 function draw(): void {
   if (!inFront) return;
   const listed = picked === null ? undefined : milestones.get(picked.repoId);
   const title = listed?.state === "listed" ? listed.entries.find(({ number }) => number === picked?.number)?.title : undefined;
   if (picked !== null && title !== undefined) picked = { ...picked, title };
-  const read = picked === null ? null : newestReading(reading, picked, held.releases);
+  const read = readNow();
   const states = new Map(entries().map(({ workItem, line }) => [workItem.id, line.state]));
   const now = Date.now();
   // Before the milestone's issues are known, a lane would stand for an issue that has a work item, and the next answer would move every one.
@@ -353,9 +363,16 @@ function askLists(): void {
   }
 }
 
+/** Waits no more for the issues asked for last. */
+function leaveReading(): void {
+  if (readingAsked !== null) readingsLeft.add(readingAsked);
+  readingAsked = null;
+}
+
 /** Asks for the issues of the milestone picked. */
 function askReading(): void {
   if (picked === null) return;
+  leaveReading();
   readingAsked = request();
   send({ type: "readMilestone", requestId: readingAsked, repo: picked.repo, milestone: picked.number });
 }
@@ -363,7 +380,7 @@ function askReading(): void {
 /** Asks for the path of each lane that holds none for the head the lists name now, from the top, two at a time. */
 function askPaths(): void {
   if (!inFront || picked === null) return;
-  const read = newestReading(reading, picked, held.releases);
+  const read = readNow();
   const members = read === null && refusal === null ? [] : workItemsOf(picked, read, held);
   for (const id of [...paths.keys()]) if (!members.some((workItem) => workItem.id === id)) paths.delete(id);
   for (const workItem of members) {
@@ -419,18 +436,21 @@ function tookList(requestId: number, answer: Asked<Milestone>): boolean {
   return true;
 }
 
-/** Takes the issues of the milestone picked. An answer for one picked before is let go. */
+/** Takes the issues of the milestone picked. An answer the board waits for no more is let go. */
 export function takeMilestoneRead({ requestId, issues }: Extract<ServerMessage, { type: "milestoneRead" }>): void {
+  readingsLeft.delete(requestId);
   if (requestId !== readingAsked) return;
   readingAsked = null;
   refusal = null;
-  reading = issues;
+  // One read before the reading the lists brought meanwhile is the older of the two.
+  if (reading === null || issues.readAt >= reading.readAt) reading = issues;
   askPaths();
   draw();
 }
 
 /** Takes a refusal of one of the board's asks, in the window's words, and answers whether it was one. */
 export function takeBoardRefusal(requestId: number, says: string): boolean {
+  if (readingsLeft.delete(requestId)) return true;
   if (requestId === readingAsked) {
     readingAsked = null;
     refusal = says;
@@ -443,18 +463,22 @@ export function takeBoardRefusal(requestId: number, says: string): boolean {
 
 /** Draws the board as it opens, with the keyboard on the lane of `left`, the work item whose view the person came from, or else on its menu, and asks anew for the milestones and for the issues of the one picked. */
 export function showBoard(left: number | undefined): void {
+  // A board that is in front already stays at its height.
+  const at = inFront ? scroll.stood : stood;
   inFront = true;
+  leaveRemoved();
   listsDue = boardRepositories(held.repositories).map(({ id }) => id).filter((id) => ![...listsAsked.values()].includes(id));
   askLists();
   askReading();
   askPaths();
   draw();
-  scroll.back(stood);
+  scroll.back(at);
   (lanes.get(`work ${String(left)}`)?.head.querySelector("button") ?? menu).focus();
 }
 
 /** Draws the board in front again as the lists change under it, and asks for what they say is new. */
 export function redrawBoard(): void {
+  leaveRemoved();
   for (const { id } of boardRepositories(held.repositories)) if (!milestones.has(id) && !listsDue.includes(id) && ![...listsAsked.values()].includes(id)) listsDue.push(id);
   askLists();
   askPaths();
@@ -472,17 +496,28 @@ export function leaveBoard(): void {
   list.replaceChildren();
 }
 
-/** Turns to the milestone the person picked in the menu. */
-function pick(): void {
-  const chosen = milestoneGroups(held.repositories, milestones, picked).flatMap(({ entries: each }) => each).find(({ value }) => value === menu.value)?.picked;
-  if (chosen === undefined || (picked !== null && milestoneValue(chosen) === milestoneValue(picked))) return;
-  picked = chosen;
+/** Turns to another milestone, or to none, and lets go of what the board held of the one before. */
+function turnTo(next: Picked | null): void {
+  picked = next;
   turn += 1;
   paths.clear();
   lanes.clear();
   list.replaceChildren();
   reading = null;
   refusal = null;
+  leaveReading();
+}
+
+/** Lets go of a picked milestone whose repository the person removed from Owlery. One that is hidden keeps it. */
+function leaveRemoved(): void {
+  if (picked !== null && !held.repositories.some(({ id }) => id === picked?.repoId)) turnTo(null);
+}
+
+/** Turns to the milestone the person picked in the menu. */
+function pick(): void {
+  const chosen = milestoneGroups(held.repositories, milestones, picked).flatMap(({ entries: each }) => each).find(({ value }) => value === menu.value)?.picked;
+  if (chosen === undefined || (picked !== null && milestoneValue(chosen) === milestoneValue(picked))) return;
+  turnTo(chosen);
   askReading();
   askPaths();
   draw();
@@ -502,9 +537,11 @@ function onKey(event: KeyboardEvent): void {
     ArrowRight: () => controls(lane)[controls(lane).indexOf(on) + 1],
     ArrowLeft: () => controls(lane)[controls(lane).indexOf(on) - 1],
   }[event.key];
-  if (next === undefined) return;
+  const to = next?.();
+  // Where no control follows, the key is the page's, which scrolls the lane or the board, so a lane with no control is read to its first step too.
+  if (to === undefined) return;
   event.preventDefault();
-  next()?.focus();
+  to.focus();
 }
 
 /** Whether the press under way, or the last one, began on a lane. The presses of one double press are one press here. */

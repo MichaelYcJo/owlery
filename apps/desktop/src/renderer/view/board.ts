@@ -34,18 +34,19 @@ export interface MilestoneGroup {
   entries: { value: string; label: string; picked: Picked }[];
 }
 
-/** The repositories whose milestones the board lists: those the sidebar lists too. */
+/** The repositories whose milestones the board asks for: those the sidebar lists too. */
 export const boardRepositories = (repositories: readonly Repository[]): Repository[] => repositories.filter(({ hidden }) => !hidden);
 
 /**
  * The menu of milestones: the open ones of each repository the daemon
  * answered for. The one picked keeps its entry where a later list leaves it
- * out, as once its release closed it, so the board does not turn to another
- * milestone under the person.
+ * out, as once its release closed it, or where its repository was hidden in
+ * the sidebar since, which then lists that one alone, so the board does not
+ * turn to another milestone under the person.
  */
 export function milestoneGroups(repositories: readonly Repository[], milestones: ReadonlyMap<number, Asked<Milestone>>, picked: Picked | null): MilestoneGroup[] {
-  return boardRepositories(repositories).flatMap(({ id, folder, name }) => {
-    const asked = milestones.get(id);
+  return repositories.filter(({ id, hidden }) => !hidden || id === picked?.repoId).flatMap(({ id, folder, name, hidden }) => {
+    const asked = hidden ? undefined : milestones.get(id);
     const listed = asked?.state === "listed" ? asked : null;
     const labels = listed === null ? [] : milestoneOptions(listed);
     const entries = (listed?.entries ?? []).map(({ number, title }, at) => {
@@ -57,16 +58,22 @@ export function milestoneGroups(repositories: readonly Repository[], milestones:
   });
 }
 
-/** What the board says before a milestone is picked: that it asks, that there is none, or that the person picks one, and why a repository's milestones are not listed. */
-export function pickSays(repositories: readonly Repository[], milestones: ReadonlyMap<number, Asked<Milestone>>): string[] {
-  const shown = boardRepositories(repositories);
-  if (shown.length === 0) return ["Add a repository first. The board then shows the work of one of its milestones on GitHub."];
-  const asked = shown.map(({ id, name }) => ({ name, answer: milestones.get(id) }));
-  const some = asked.some(({ answer }) => answer?.state === "listed" && answer.entries.length > 0);
-  const waits = asked.some(({ answer }) => answer === undefined || answer.state === "asked");
-  const refused = asked.flatMap(({ name, answer }) => (answer?.state === "refused" ? [`The milestones of ${name} could not be read: ${answer.says.replace(/[.]?$/u, ".")}`] : []));
+/** Why the menu may lack milestones: a repository's that GitHub may hold more of, and one's that could not be read. It stands whether or not a milestone is picked. */
+export function listsSay(repositories: readonly Repository[], milestones: ReadonlyMap<number, Asked<Milestone>>): string[] {
+  const asked = boardRepositories(repositories).map(({ id, name }) => ({ name, answer: milestones.get(id) }));
   const cut = asked.flatMap(({ name, answer }) => (answer?.state === "listed" && answer.cut ? [`GitHub may hold more open milestones of ${name} than the menu lists.`] : []));
-  return [some ? "Pick a milestone to see its work items beside each other." : waits ? "Asking GitHub for the open milestones…" : "No open milestone is listed.", ...cut, ...refused];
+  const refused = asked.flatMap(({ name, answer }) => (answer?.state === "refused" ? [`The milestones of ${name} could not be read: ${answer.says.replace(/[.]?$/u, ".")}`] : []));
+  return [...cut, ...refused];
+}
+
+/** What the board says before a milestone is picked: that it asks, that there is none, or that the person picks one. */
+export function pickSays(repositories: readonly Repository[], milestones: ReadonlyMap<number, Asked<Milestone>>): string {
+  const shown = boardRepositories(repositories);
+  if (shown.length === 0) return "Add a repository first. The board then shows the work of one of its milestones on GitHub.";
+  const asked = shown.map(({ id }) => milestones.get(id));
+  const some = asked.some((answer) => answer?.state === "listed" && answer.entries.length > 0);
+  const waits = asked.some((answer) => answer === undefined || answer.state === "asked");
+  return some ? "Pick a milestone to see its work items beside each other." : waits ? "Asking GitHub for the open milestones…" : "No open milestone is listed.";
 }
 
 /** What the lists hold that the lanes are read from. */
@@ -162,47 +169,50 @@ function workLane(workItem: WorkItem, state: LineIs | null, read: PathRead | und
   };
 }
 
-/** What a step of a release is: ended, held by what the close's sentence says, or not begun. */
-type Stands = "ended" | "waits" | "yours" | "ahead";
+/** What a step of a release is: ended, held by what the close's sentence says, not begun, or, of the settle alone, not finished while the close goes on without it. */
+type Stands = "ended" | "waits" | "yours" | "ahead" | "left";
 
-const MARKS = { ended: "finished", waits: "no-agent", yours: "waiting", ahead: "no-agent" } as const;
-const NOTES = { ended: "done", waits: "waits", yours: "needs you", ahead: "not begun" } as const;
+const MARKS = { ended: "finished", waits: "no-agent", yours: "waiting", ahead: "no-agent", left: "no-agent" } as const;
+const NOTES = { ended: "done", waits: "waits", yours: "needs you", ahead: "not begun", left: "not finished" } as const;
 
 /**
  * The release's own steps, as its close gives them: the records settled, its
  * pull request into the default branch merged, and its tag on the commit of
  * that merge. The close opens the pull request only once nothing is left to
- * settle, so a pull request it holds says that the settle ended. What the
- * close's sentence says holds the first step that has not ended, and is the
+ * settle, and work that merges into the release's branch after that brings
+ * something again, which the close says (`ReleaseClose.unsettled`): its settle
+ * then waits again where the close waits for it, and is not finished where the
+ * close goes on without it. What the close's sentence says holds the first step that has not ended, and is the
  * person's where only they end it, as the daemon marks it
  * (`protocol-release.ts#ReleaseClose`).
  */
 function releaseSteps(release: ListedRelease, says: string | null): LaneNode[] {
-  const { close, state, defaultBranch } = release;
+  const { close, state, branch, defaultBranch } = release;
   const tag = releaseTag(release.version);
   const pull = close?.pullRequest ?? null;
   const closed = state === "closed";
-  const ended = [closed || pull !== null, closed || (close?.mergeCommit ?? null) !== null, closed || close?.tagged === true];
+  const merged = closed || (close?.mergeCommit ?? null) !== null;
+  const ended = [merged || (pull !== null && close?.unsettled !== "holds"), merged, closed || close?.tagged === true];
   const at = ended.indexOf(false);
   // Before the release holds its merges, the mark also stands on work that Owlery may merge itself.
   const yours = close?.stops !== undefined || (close?.heldForPerson === true && (pull !== null || typeof close.holdsSince === "number"));
-  const stands = (step: number): Stands => (ended[step] === true ? "ended" : step !== at || (says === null && !(step === 1 && pull !== null)) ? "ahead" : yours ? "yours" : "waits");
+  const stands = (step: number): Stands => (step === 0 && ended[0] === true && close?.unsettled !== undefined ? "left" : ended[step] === true ? "ended" : step !== at || (says === null && !(step === 1 && pull !== null)) ? "ahead" : yours ? "yours" : "waits");
   const held = says ?? "";
   const number = pull === null ? "" : ` #${String(pull.number)}`;
-  const steps: { id: string; keyword: string; note: Partial<Record<Stands, string>>; whole: Record<"ended" | "ahead", string>; url: string | null }[] = [
-    { id: "settle", keyword: "Settle", note: {}, whole: { ended: "The work records of the release are settled, and none is left to settle.", ahead: "The work records of the release are settled once all of its work has merged." }, url: null },
+  const steps: { id: string; keyword: string; note: Partial<Record<Stands, string>>; whole: Record<"ended" | "ahead", string> & { left?: string }; url: string | null }[] = [
+    { id: "settle", keyword: "Settle", note: {}, whole: { ended: "The work records of the release are settled, and none is left to settle.", ahead: "The work records of the release are settled once all of its work has merged.", left: merged ? "Something was left to settle when the release's pull request merged." : `Something is left to settle on ${branch}.` }, url: null },
     {
       id: "pull-request",
       keyword: "Release pull request",
-      note: { ended: `${number} merged`.trim(), waits: number.trim(), yours: `${number} needs you`.trim() },
-      whole: { ended: `The release's pull request${number} merged into ${defaultBranch}.`, ahead: `The release's pull request into ${defaultBranch} opens once its records are settled.` },
+      note: { ended: `${number} merged`.trim(), waits: number.trim(), yours: `${number} needs you`.trim(), ahead: number.trim() },
+      whole: { ended: `The release's pull request${number} merged into ${defaultBranch}.`, ahead: pull === null ? `The release's pull request into ${defaultBranch} opens once its records are settled.` : `The release's pull request${number} is open into ${defaultBranch}, and waits until the release is settled again.` },
       url: pull?.url ?? null,
     },
     { id: "tag", keyword: "Tag", note: { ended: tag }, whole: { ended: `The tag ${tag} stands on the commit the release's pull request merged as.`, ahead: `The tag ${tag} is made once the release's pull request has merged.` }, url: null },
   ];
   return steps.map(({ id, keyword, note, whole, url }, step) => {
     const is = stands(step);
-    const said = is === "ended" || is === "ahead" ? whole[is] : held === "" ? `The release's pull request${number} is open into ${defaultBranch}.` : held;
+    const said = is === "ended" || is === "ahead" || is === "left" ? (whole[is] ?? "") : held === "" ? `The release's pull request${number} is open into ${defaultBranch}.` : held;
     return { id: `release ${id}`, mark: MARKS[is], keyword, note: note[is] || NOTES[is], answer: null, whole: `${keyword}: ${said}`, steps: [], to: null, group: null, opens: url === null ? null : { url } };
   });
 }
@@ -255,9 +265,12 @@ export function boardLanes(picked: Picked, reading: MilestoneReading | null, lis
   return [...lanes, releaseLane(picked, lists.releases, held)];
 }
 
-/** The count over the lanes: how many work items the milestone has, and how many of them need the person. */
+/** The states a lane marks as a wait for the person: one that needs them, and a lapsed inspection. */
+const MARKED = ["waiting", "lapsed"] as const;
+
+/** The count over the lanes: how many work items the milestone has, and how many of them bear the mark of a wait for the person, each state in the words of the inbox's sentence. */
 export function boardCount(lanes: readonly Lane[]): string {
   const works = lanes.filter((lane) => lane.kind === "work");
-  const waiting = works.filter(({ state }) => state === "waiting").length;
-  return [counted(works.length, "work item", "work items"), ...(waiting === 0 ? [] : [stateCounted("waiting", waiting)])].join(", ");
+  const marked = MARKED.map((state) => ({ state, count: works.filter((lane) => lane.state === state).length })).filter(({ count }) => count > 0);
+  return [counted(works.length, "work item", "work items"), ...marked.map(({ state, count }) => stateCounted(state, count))].join(", ");
 }

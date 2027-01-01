@@ -47,7 +47,7 @@ describe("the board of a milestone, in the built app", () => {
   let openedFile: string;
   const scenes = new Map<number, ReturnType<typeof pathScene>>();
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
-  const { answerKept, keep, keptBack, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
+  const { answerKept, keep, keptBack, refuse, sent, countAnew, quiet, letGo } = lateAnswers(() => app);
   const asked = async (): Promise<number[]> => (await sent<{ workItemId: number }>("readBoardPath")).map(({ workItemId }) => workItemId);
 
   /** Has the stand-in for `gh` answer a read with `out`, or fail with `failure` where one is given. */
@@ -83,6 +83,11 @@ describe("the board of a milestone, in the built app", () => {
 
   /** Hands the page the daemon's own last lists, in place of those a case made of them. */
   const listsBack = (): Promise<unknown> => value(`window.__late.hand(window.__late.lists)`);
+  /** Hands the page the daemon's last lists as `change`, an expression over `lists`, makes them. A case keeps back the daemon's own first. */
+  const handLists = (change: string): Promise<unknown> => value(`window.__late.hand(JSON.stringify(((lists) => (${change}))(JSON.parse(window.__late.lists))))`);
+  /** The lists with the board's release changed as \`more\` says. */
+  const releaseIs = (more: object): string => `{ ...lists, releases: lists.releases.map((each) => ({ ...each, ...${JSON.stringify(more)} })) }`;
+  const lanesAre = (count: number): string => `document.querySelectorAll("#board-lanes > .lane").length === ${String(count)}`;
 
   const leave = async (): Promise<void> => {
     await app.click("#nav-summary");
@@ -102,6 +107,7 @@ describe("the board of a milestone, in the built app", () => {
     if ((await value(`document.getElementById("board-milestone").value`)) !== "1/33") await pick(33);
     await app.until(`document.querySelectorAll("#board-lanes > .lane").length === 6 && document.querySelectorAll('${LONG_LANE} .path-node').length > 8 && document.querySelectorAll('${SHORT_LANE} .path-node').length > 1 && !document.getElementById("board-lanes").textContent.includes("Reading its steps")`, "the lanes of the milestone");
     await quiet("readBoardPath");
+    await quiet("readMilestone");
   };
 
   beforeAll(async () => {
@@ -369,7 +375,7 @@ describe("the board of a milestone, in the built app", () => {
     const top = (): Promise<number> => value(`Math.round(${words}.getBoundingClientRect().top)`);
     const stood = await top();
     await keep("inbox");
-    const issues = { open: [5, 11, 12, 14].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/5" })), closed: [], cut: false, readAt: Date.now() + 60_000 };
+    const issues = { open: [5, 11, 12, 14].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/5" })), closed: [], cut: false, readAt: Date.now() };
     await value(`window.__late.hand(JSON.stringify(((lists) => ({ ...lists, releases: lists.releases.map((each) => ({ ...each, milestoneIssues: ${JSON.stringify(issues)} })) }))(JSON.parse(window.__late.lists))))`);
     await app.until(`document.querySelector('#board-lanes > .lane:first-child')?.dataset.lane === "issue 5"`, "the new issue's line above the others");
     await value(FRAMES_PAST);
@@ -423,6 +429,123 @@ describe("the board of a milestone, in the built app", () => {
     github("issues-34", [issue(50, "open", OTHER.title)]);
     await app.click("#board-notes button");
     await app.until(`${note}.childElementCount === 0 && document.querySelector('${lane("work 4")} .path-node')`, "the lane of its work item");
+  });
+
+  it("stays at its height where its item in the sidebar is pressed again, and comes back to it from another screen", async () => {
+    await narrow(async () => {
+      const height = `document.getElementById("board-scroll").scrollTop`;
+      await value(`${height} = 60`);
+      await value(FRAMES_PAST);
+      await app.click("#nav-board");
+      await value(FRAMES_PAST);
+      expect(await value(height), "pressed again").toBe(60);
+      await value(`${height} = 40`);
+      await value(FRAMES_PAST);
+      await leave();
+      await openLanes();
+      expect(await value(height), "come back to").toBe(40);
+      await value(`${height} = 0`);
+    }, 300);
+  });
+
+  it("says nowhere that the issues of a milestone could not be read once the person picked another", async () => {
+    await openLanes();
+    await keep("milestoneRead");
+    await pick(34);
+    await answerKept("readMilestone");
+    await pick(33);
+    await keptBack(2);
+    await refuse("milestoneRead", "gh: HTTP 502");
+    await letGo();
+    await app.until(lanesAre(6), "the lanes of the milestone picked last");
+    expect(await value(`["status", "board-notes"].map((id) => document.getElementById(id).textContent)`)).toEqual([expect.not.stringContaining("502"), ""]);
+  });
+
+  it("says why a repository's milestones could not be read while one of them is picked too", async () => {
+    await openLanes();
+    github("milestones", [], "gh: HTTP 503");
+    await app.click("#nav-board");
+    await app.until(`document.getElementById("board-notes").textContent.includes("HTTP 503")`, "the refusal of the list");
+    expect(await value(`[document.getElementById("board-notes").childElementCount, document.getElementById("board-milestone").value, document.querySelectorAll("#board-lanes > .lane").length]`)).toEqual([1, "1/33", 6]);
+    github("milestones", [milestone(33, "release: 0.8.0"), milestone(34, "Goal: the export")]);
+    await app.click("#nav-board");
+    await app.until(`document.getElementById("board-notes").childElementCount === 0`, "the list read again");
+  });
+
+  it("keeps the milestone picked while its repository is hidden, asks for the milestones of one that is added, and lets go of the milestone once its repository is removed", async () => {
+    await openLanes();
+    await keep("inbox");
+    await countAnew();
+    const other = join(made.base, "other");
+    await handLists(`{ ...lists, repositories: [{ ...lists.repositories[0], hidden: true }, { ...lists.repositories[0], id: 2, name: "other", folder: ${JSON.stringify(other)} }] }`);
+    await app.until(`window.__late.sent.some(({ type }) => type === "listMilestones")`, "the ask for the added repository's milestones");
+    expect(await sent("listMilestones")).toEqual([expect.objectContaining({ repo: other, for: "board" })]);
+    expect(await value(`[document.getElementById("board-milestone").value, [...document.querySelectorAll("#board-milestone option")].map((each) => each.textContent), ${lanesAre(6)}]`)).toEqual(["1/33", ["release: 0.8.0"], true]);
+    await quiet("listMilestones");
+    await handLists(`{ ...lists, repositories: [], workItems: [], archived: [], releases: [] }`);
+    await app.until(lanesAre(0), "no lane of the repository that was removed");
+    expect(await value(`[document.getElementById("board-milestone").value, document.getElementById("board-notes").textContent]`)).toEqual(["", "Add a repository first. The board then shows the work of one of its milestones on GitHub."]);
+    await listsBack();
+    await openLanes();
+  });
+
+  it("keeps the issues it read with the lists as its release turns from open to closing and to closed (S27)", async () => {
+    await openLanes();
+    await keep("inbox");
+    const issues = { open: [11, 12, 14, 16].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/16" })), closed: [13, 15].map((number) => ({ number, title: `Issue ${String(number)}`, url: "https://github.com/owner/project/issues/13" })), cut: false, readAt: Date.now() };
+    await handLists(releaseIs({ state: "open", stopped: null, milestoneIssues: issues }));
+    await app.until(`document.querySelector('${lane("issue 16")}')`, "the line of the issue the lists brought");
+    // An answer to the board's own ask that was read before it is the older one.
+    await keep("inbox", "milestoneRead");
+    await app.click("#nav-board");
+    await answerKept("readMilestone");
+    await value(`window.__late.hand(JSON.stringify({ ...JSON.parse(window.__late.take("milestoneRead")), issues: { ...${JSON.stringify(issues)}, open: [], readAt: ${String(issues.readAt - 1)} } }))`);
+    for (const state of ["closing", "closed"]) {
+      await handLists(releaseIs({ state, stopped: null, close: closeOf(state === "closed" ? { mergeCommit: "c".repeat(40), tagged: true } : {}) }));
+      await app.until(`document.querySelector('${lane("release")}').textContent.includes(${JSON.stringify(state === "closed" ? "#80 merged" : "#80")})`, `the release ${state}`);
+      expect(await value(`document.querySelectorAll('${lane("issue 16")}').length`), state).toBe(1);
+    }
+    await listsBack();
+  });
+
+  it("asks again for a path that was refused once what held its work item has ended (S27)", async () => {
+    await openLanes();
+    await keep("path", "inbox");
+    await countAnew();
+    await handLists(`{ ...lists, workItems: lists.workItems.map((each) => (each.id === 2 ? { ...each, branchHead: "b".repeat(40) } : each)) }`);
+    await keptBack(1);
+    await refuse("path", "The worktree is being moved.");
+    await app.until(`document.querySelector('${SHORT_LANE} .lane-says')?.textContent.includes("being moved")`, "the refusal in the lane");
+    expect(await asked()).toEqual([2]);
+    await handLists(`{ ...lists, workItems: lists.workItems.map((each) => (each.id === 2 ? { ...each, branchHead: "b".repeat(40), handHeld: "a reason that came" } : each)) }`);
+    await keptBack(1);
+    expect(await asked()).toEqual([2, 2]);
+    await letGo();
+    await app.until(step(SHORT_LANE, "Phase 1"), "the steps in the lane again");
+    await listsBack();
+  });
+
+  it("scrolls a lane that holds no button with the arrows, and moves the keyboard on from it", async () => {
+    for (const number of [1, 2, 3, 4]) scenes.get(ARCHIVED.id)!.review(number);
+    await leave();
+    await openLanes();
+    const steps = `document.querySelector('${lane("work 3")} .lane-steps')`;
+    try {
+      await value(`document.getElementById("board-scroll").style.width = "700px"`);
+      await value(FRAMES_PAST);
+      const end = await value<number>(`${steps}.scrollLeft`);
+      expect(end).toBeGreaterThan(40);
+      // The steps of such a lane are a stop of Tab themselves, after the lane above.
+      await value(`[...document.querySelectorAll('${SHORT_LANE} button')].at(-1).focus()`);
+      await app.key(":focus", KEYS.Tab);
+      expect(await value(`document.activeElement === ${steps}`)).toBe(true);
+      await app.key(":focus", KEYS.ArrowLeft);
+      await app.until(`${steps}.scrollLeft < ${String(end)}`, "the earlier steps");
+      await app.key(":focus", KEYS.ArrowDown);
+      expect(await value("document.activeElement.textContent")).toBe("Issue 14");
+    } finally {
+      await value(`document.getElementById("board-scroll").style.width = ""`);
+    }
   });
 
   it("fits the window at each of its widths: no lane is wider than the board, a title keeps its room and every lane of work is one line of one height", async () => {

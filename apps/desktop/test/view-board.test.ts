@@ -7,7 +7,7 @@
 // happens now ./path-live.test.ts's. How the page draws it and what it asks
 // for is ./board.test.ts's.
 import { describe, expect, it } from "vitest";
-import { boardCount, boardLanes, type BoardLists, CLOSED_ISSUE_SAYS, DIRECT_SAYS, type Lane, type LaneKnown, milestoneGroups, newestReading, NO_WORK_ITEM_SAYS, NOTHING_YET_SAYS, type Picked, pickSays, READING_SAYS, releaseLane, workItemsOf } from "../src/renderer/view/board";
+import { boardCount, boardLanes, type BoardLists, CLOSED_ISSUE_SAYS, DIRECT_SAYS, type Lane, type LaneKnown, listsSay, milestoneGroups, newestReading, NO_WORK_ITEM_SAYS, NOTHING_YET_SAYS, type Picked, pickSays, READING_SAYS, releaseLane, workItemsOf } from "../src/renderer/view/board";
 import { NO_RECORDS_SAYS } from "../src/renderer/view/path";
 import type { Asked } from "../src/renderer/view/release";
 import type { ListedRelease, Milestone, MilestoneReading, ReleaseClose } from "../src/shared/protocol-release";
@@ -45,15 +45,18 @@ describe("the menu of milestones", () => {
     expect(shown(milestones)).toEqual([["project", "1/33 release: 0.8.0 · 2 open issues", "1/34 Goal · 2 open issues"]]);
     expect(shown(new Map([[1, listed([34, "Goal"])]]), PICKED)).toEqual([["project", "1/33 release: 0.8.0", "1/34 Goal · 2 open issues"]]);
     expect(shown(new Map([[1, { state: "refused", says: "no" }]]), PICKED)).toEqual([["project", "1/33 release: 0.8.0"]]);
+    // A repository hidden since keeps the one picked, and none of its others.
+    expect(shown(milestones, { ...PICKED, repoId: 3, number: 5, title: "Hidden" })).toEqual([["project", "1/33 release: 0.8.0 · 2 open issues", "1/34 Goal · 2 open issues"], ["away", "3/5 Hidden"]]);
   });
 
-  it("says that it asks until a milestone is there to pick, that none is listed once every repository answered so, and why one's could not be read", () => {
+  it("says that it asks until a milestone is there to pick and that none is listed once every repository answered so, and apart from that why one's could not be read", () => {
     const refused: Asked<Milestone> = { state: "refused", says: "gh is not logged in" };
-    expect(pickSays(TWO, new Map())).toEqual(["Asking GitHub for the open milestones…"]);
-    expect(pickSays(TWO, new Map([[1, listed([33, "x"])]]))).toEqual(["Pick a milestone to see its work items beside each other."]);
-    expect(pickSays(TWO, new Map([[1, refused], [2, listed()]]))).toEqual(["No open milestone is listed.", "The milestones of project could not be read: gh is not logged in."]);
-    expect(pickSays(TWO, new Map([[1, { ...listed([33, "x"]), cut: true } as Asked<Milestone>], [2, listed()]]))[1]).toBe("GitHub may hold more open milestones of project than the menu lists.");
-    expect(pickSays([repository(3, "away", true)], new Map())).toEqual(["Add a repository first. The board then shows the work of one of its milestones on GitHub."]);
+    expect(pickSays(TWO, new Map())).toBe("Asking GitHub for the open milestones…");
+    expect(pickSays(TWO, new Map([[1, listed([33, "x"])]]))).toBe("Pick a milestone to see its work items beside each other.");
+    expect(pickSays(TWO, new Map([[1, refused], [2, listed()]]))).toBe("No open milestone is listed.");
+    expect(listsSay(TWO, new Map([[1, refused], [2, listed()], [3, refused]]))).toEqual(["The milestones of project could not be read: gh is not logged in."]);
+    expect(listsSay(TWO, new Map([[1, { ...listed([33, "x"]), cut: true } as Asked<Milestone>], [2, listed()]]))).toEqual(["GitHub may hold more open milestones of project than the menu lists."]);
+    expect(pickSays([repository(3, "away", true)], new Map())).toBe("Add a repository first. The board then shows the work of one of its milestones on GitHub.");
   });
 });
 
@@ -83,9 +86,12 @@ describe("the lanes of a milestone", () => {
     expect(newestReading(null, PICKED, [])).toBeNull();
   });
 
-  it("are counted by their work items, with how many of them need the person", () => {
+  it("are counted by their work items, with how many of them bear the mark of a wait for the person, each in the inbox's words", () => {
     const shown = lanes(reading([7, 8, 9]), { workItems: [work(1, 7), work(2, 8)] }, ({ id }) => knows(undefined, id === 1 ? "waiting" : "working"));
     expect(boardCount(shown)).toBe("2 work items, 1 needs you");
+    const states = ["waiting", "lapsed", "working", "cleared", "finished"] as const;
+    const each = lanes(reading([1, 2, 3, 4, 5]), { workItems: states.map((_, at) => work(at + 1, at + 1)) }, ({ id }) => knows(undefined, states[id - 1]));
+    expect(boardCount(each)).toBe("5 work items, 1 needs you, 1 inspection lapsed");
     expect(boardCount(lanes(reading([7]), { workItems: [work(1, 7)] }))).toBe("1 work item");
     // An archived work item waits for nobody, whatever state its line had.
     expect(boardCount(lanes(reading([7]), { archived: [work(1, 7, { archivedAt: 5 })] }, () => knows(undefined, "waiting")))).toBe("1 work item");
@@ -168,6 +174,21 @@ describe("the release's lane (S28)", () => {
     expect(steps({ close: closeOf({ says: "It waits for your merge.", heldForPerson: true }) }).nodes[1]).toBe("waiting / Release pull request / #80 needs you");
     expect(steps({ close: closeOf({ says: "It waits for the tag.", mergeCommit: "c".repeat(40) }) }).nodes).toEqual(["finished / Settle / done", "finished / Release pull request / #80 merged", "no-agent / Tag / waits"]);
     expect(steps({ close: closeOf({ says: null, mergeCommit: "c".repeat(40), tagged: true }) }).nodes[2]).toBe("finished / Tag / v0.8.0");
+  });
+
+  it("holds the settle open again where the close waits for it beside an open pull request, and says that something is left where the close goes on without it", () => {
+    const says = "Waits for the settle of the release: 1-a stands.";
+    const again = steps({ close: closeOf({ says, unsettled: "holds" }) });
+    expect(again.nodes).toEqual(["no-agent / Settle / waits", "no-agent / Release pull request / #80", "no-agent / Tag / not begun"]);
+    expect(again.whole.slice(0, 2)).toEqual([`Settle: ${says}`, "Release pull request: The release's pull request #80 is open into main, and waits until the release is settled again."]);
+    expect(steps({ close: closeOf({ says, unsettled: "holds", stops: { is: "settle", at: "a" } }) }).nodes[0]).toBe("waiting / Settle / needs you");
+    // The person's merge waits for no settle, and its sentence is the pull request's.
+    const on = steps({ close: closeOf({ says: "It waits for your merge.", heldForPerson: true, unsettled: "stands" }) });
+    expect([on.nodes[0], on.nodes[1], on.whole[0]]).toEqual(["no-agent / Settle / not finished", "waiting / Release pull request / #80 needs you", "Settle: Something is left to settle on release/x."]);
+    for (const unsettled of ["stands", "holds"] as const) {
+      const merged = steps({ close: closeOf({ says: "It waits for the tag.", mergeCommit: "c".repeat(40), unsettled }) });
+      expect([merged.nodes, merged.whole[0]], unsettled).toEqual([["no-agent / Settle / not finished", "finished / Release pull request / #80 merged", "no-agent / Tag / waits"], "Settle: Something was left to settle when the release's pull request merged."]);
+    }
   });
 
   it("has every step ended and no sentence once the release is closed", () => {
