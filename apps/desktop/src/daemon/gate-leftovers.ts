@@ -374,7 +374,8 @@ export function sendingSays(processes: readonly Leftover[], whose: "the run" | "
 
 /**
  * The paragraph of `trail/gate.md` that names what a run left, one line
- * long, which no reader of the record reads as a line of its own: for the
+ * long, which the reader of the record's lines knows and takes nothing from
+ * (`gate-lines.ts`): for the
  * run whose block stands below it (`run` "below"), or for the earlier run
  * whose sentence stands above it, the first run of a gate that failed under
  * load and ran again (`run` "earlier"). For a run that a signal to a pane's
