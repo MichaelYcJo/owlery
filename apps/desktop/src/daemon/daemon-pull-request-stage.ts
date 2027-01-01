@@ -118,8 +118,9 @@ export class PullRequestStage {
    * whether a change of the route waits for its commit and whether the work
    * item still takes writes (`begins`). Where one keeps it back, nothing more
    * is sent, a branch pushed before stays on the remote, and the stage is
-   * taken off the chain's stages, so none stands as failed. While the act has
-   * no answer yet, the chain's sentence says what it waits for. It gives undefined
+   * taken off the chain's stages, so none stands as failed. Where an act was
+   * asked for and does not hold the work item yet (`whyNoRun`), the chain's
+   * sentence says what it waits for. It gives undefined
    * once a delete, an archive or a removal of the repository that was asked
    * for has its answer, and the chain's next turn then commits the change of
    * the route, stops for a work item that is gone or archived, or runs the
