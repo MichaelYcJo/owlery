@@ -1,7 +1,5 @@
 # User flow: 1798642573-the-window-draws-the-path-of-each-work-item
 
-The waits between the lanes of a milestone come in a later part of this work.
-
 ```mermaid
 flowchart TD
     where{"Where do you look at a work item?"}
@@ -52,13 +50,15 @@ flowchart TD
 
     board["You press #quot;Board#quot; in the sidebar. Owlery asks GitHub for the open milestones of the repositories the sidebar shows"]
     milestones{"Are there milestones to pick?"}
-    nomilestone["The board says that none is open, that there is no repository yet, or why GitHub's answer could not be read. It says that last one while a milestone is picked too"]
+    nomilestone["The board says that none is open, that there is no repository yet, that the sidebar hides every one and where to show one again, or why GitHub's answer could not be read. It says that last one while a milestone is picked too"]
     pick["You pick one in the menu, and Owlery asks for its issues. It stays picked while the window is open and Owlery keeps its repository"]
     issues{"Could its issues be read?"}
     again["A sentence says why, with #quot;Read again#quot;. The release's work items stand, where Owlery opened the release"]
     lanes["One lane stands for each work item, by its issue's number, the archived ones too. It shows the path in the short form and ends in what happens now. You scroll it sideways, and the arrow keys move between lanes and along one"]
     noitem["An issue with no work item has a line that says so. You press its title, and the issue opens on GitHub"]
-    lanepress["You press a title, a step, a group or the pull request. Of an archived work item the pull request alone opens"]
+    lanepress["You press a title, a step, a group or the pull request of a work item that is not archived"]
+    waiting["An arrow leads from work that comes first to each open work item that waits for it. Whole, it is a build that begins once that work has merged. Broken, it is the order of two merges, which Owlery holds nothing back for. The lane that waits names the work, and the other says how many wait for it, in a colour of its own where its chain stopped or its pull request was closed"]
+    putaway["You press a step or a group of an archived work item, which has no view. The step's record opens over the board, and a group opens with its steps and the record of the first. Its title is no button"]
     release["The last lane says whether the release's records are settled, how far its pull request and its tag are, and what its close waits for"]
     unopened["Where Owlery opened no release for the milestone, that lane says so and nothing more"]
 
@@ -73,6 +73,10 @@ flowchart TD
     release -->|"Owlery opened none for it"| unopened
     lanes --> lanepress
     lanes --> whole
+    lanes -->|"its plan names other work of the milestone"| waiting
+    lanes -->|"it is archived"| putaway --> text
+    putaway -->|"you press its pull request instead"| github
+    waiting -->|"you press the work it waits for"| view
     lanepress -->|"a title or a group"| view
     lanepress -->|"a step, in the view"| line
     lanepress -->|"the pull request"| github
