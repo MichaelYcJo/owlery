@@ -199,6 +199,16 @@ describe("the push of a pull request's branch", () => {
     expect([await on.send(), await on.marks(), on.ran()]).toEqual(["sent", "sent", ["main", "main"]]);
   });
 
+  it("asks the remote from the main checkout before each push, of the head and of a person's marks (S7, S10)", async () => {
+    const on = item(null);
+    // Git starts this command in the folder it works in itself.
+    git(on.repo, "config", "remote.origin.uploadpack", `pwd -P >> '${on.notes}'; git-upload-pack`);
+    expect([await on.send(), on.ran()]).toEqual(["sent", [realpathSync(on.repo)]]);
+    write(on.worktree, "marked.txt", "a mark\n");
+    commitAll(on.worktree, "docs: a mark");
+    expect([await on.marks(), on.ran()]).toEqual(["sent", [realpathSync(on.repo)]]);
+  });
+
   it("gives git's words without the folder Owlery starts a program in, where the main checkout holds none for the worktree's that the configuration names", async () => {
     const on = item(null);
     overSsh(on);
