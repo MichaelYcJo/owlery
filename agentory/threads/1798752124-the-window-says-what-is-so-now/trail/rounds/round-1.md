@@ -90,6 +90,11 @@ index 6f23998f9..babdcbd09 100644
      });
 ```
 
+```aicd
+verdict: fixed 8890e7fad
+answer: the round's fix, applied as it stands after a reading against the code. `test/window-without-daemon-app.test.ts` now reads the offer in the built app, in a connected window and in one that never connected, so it holds what `renderer/removal.ts` passes; with `connected()` there replaced by `true` the case is red on the second of the two (`agentic mutate`). The other sentences of the dialog and the status line (`daemonEnding`, `daemonWaits`, `silentBehindDialog`, `silentSays`, `outlived`, `standsSays`, `unknownHolder`) were read and none takes the window for connected. The search still prints S11's row of the frame, which is right, the connected half of the sentence, its two cases and this record. Cases that drive another program: `apps/desktop/test/window-without-daemon-app.test.ts` "connects by itself once the daemon goes on": each press of the menu's entry stands on the page, shown reached by the wait for its state or its sentence before it; the click of "Quit" on the open dialog, by `app.until(OPEN, …)`; the read of the offer on the end of the wait for the daemon, by the `app.until` on the button's words; the first reload after a press stands on the press sent, by the wait for the words of the wait; the read of the quit's end by the `app.until` on its sentence; none in `apps/desktop/test/view-removal.test.ts`: the words of the dialog alone
+```
+
 ### 2. A page refused by a complete quit goes on saying "Owlery is quitting." for good where the request of the page before it fails after the refusal
 
 ```aicd
@@ -244,6 +249,11 @@ index 63f562493..9f6bb8da5 100644
      const quit = control.end("quit");
 ```
 
+```aicd
+verdict: fixed 8890e7fad
+answer: the round's fix, applied as it stands. The new case of `test/daemon-look.test.ts` was shown red without its guard by the round (*Probes*) and was not broken again here. The built-app case now takes the same order of events: a page whose start waits, the quit, the page loaded once more, and then the sentence of how the quit ended; it passes, and the base's failure is the round's probe, part C. What holds the first load inside the window is the daemon stopped by SIGSTOP, for which its start waits until it gives up. The last sentence of `changelog.md` of a window opened under a complete quit holds as mended, and the rule of `docs/architecture.md` with it. The phase record quotes `return look.failed(error);` in a mutation claim of its own commit; HEAD holds `return failed(error);` there. Cases that drive another program: the built-app case as finding 1 gives it; none in `apps/desktop/test/daemon-look.test.ts`: a folder the case writes, and processes stood in for
+```
+
 ### 3. The comment of `unquit` says that it gives nothing while a later quit is under way, and it gives the earlier quit's reason
 
 ```aicd
@@ -269,6 +279,11 @@ index 2d502afc7..a35cfd8be 100644
    unquit(): Error | undefined;
  }
  
+```
+
+```aicd
+verdict: fixed 8890e7fad
+answer: the round's words, as they stand. `git grep -n unquit -- apps/desktop` prints no other statement of it, and its one reader, `daemon-look.ts`, asks `ending` first
 ```
 
 ## Confirmations
