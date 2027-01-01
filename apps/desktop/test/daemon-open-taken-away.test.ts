@@ -232,7 +232,7 @@ describe("the chain's stage beside an act that takes the work item away", () => 
     const tried = (): number => on.c.messages.filter((m) => m.type === "inbox" && kinds(m.workItems[0]?.chain)?.length === 1).length;
     const before = tried();
     await new Promise((resolve) => setTimeout(resolve, 2 * turn));
-    expect([tried() - before, on.creates(), on.chain()?.state, on.chain()?.says]).toEqual([0, 0, "running", "The pull request stage waits, since work item 1 is being deleted. It goes on if that is refused."]);
+    expect([tried() - before, on.creates(), on.chain()?.state, on.chain()?.says]).toEqual([0, 0, "running", "The pull request stage waits, since work item 1 is being deleted. The chain goes on if that is refused."]);
     goes();
     expect(await answer).toMatchObject({ type: "error", message: LOSS_CHANGED_SAYS });
     const chain = await on.c.chain(on.item.id, "rested");

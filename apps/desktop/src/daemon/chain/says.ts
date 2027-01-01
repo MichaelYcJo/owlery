@@ -61,7 +61,7 @@ export function runningSays(kind: ChainStageKind, round: number): string {
 
 /** The sentence of a chain whose pull request stage an act of the person's keeps back until it has its answer, `act` being what is done to the work item (`work-item-writes.ts#WorkItemWrites.held`). */
 export function actWaitSays(round: number, act: string): string {
-  return `${stageName("pull-request", round)} waits, since ${act}. It goes on if that is refused.`;
+  return `${stageName("pull-request", round)} waits, since ${act}. The chain goes on if that is refused.`;
 }
 
 /** What the gate's stage is called in a sentence while it runs the check `check` of the inspector module: the broad gate by the name a chain has always given it (`stageName`), and another check by its name. */
