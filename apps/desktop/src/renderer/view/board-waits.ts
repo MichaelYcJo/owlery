@@ -63,7 +63,7 @@ export function laneWaits(works: readonly WorkOnBoard[], issues: readonly IssueO
   const keyOf = (workItem: WorkItem | undefined): string | null => works.find((each) => each.workItem === workItem)?.key ?? null;
   /** The lane of the work a wait names by its issue, or null where that work merged, and where no lane or no one lane stands for it. */
   const laneOf = (waited: Pick<WaitedIssue, "issue" | "workItems">, own: WorkItem, archivedToo: boolean): string | null => {
-    const same = works.filter(({ workItem }) => workItem.id !== own.id && workItem.issue?.number === waited.issue && sameBase(workItem.baseBranch, own.baseBranch)).map(({ workItem }) => workItem);
+    const same = works.filter(({ workItem }) => workItem.issue?.number === waited.issue && sameBase(workItem.baseBranch, own.baseBranch)).map(({ workItem }) => workItem);
     if (same.some(mergedWorkItem)) return null;
     const work = keyOf(workOfIssue(waited, own, live));
     if (work !== null) return work;
@@ -108,11 +108,11 @@ export function waitersOf(key: string, waits: readonly LaneWait[]): string[] {
   return found;
 }
 
-/** Why a work item that did not merge goes no further by itself, or null where it may: its pull request was closed, or its chain stopped. */
+/** Why a work item goes no further by itself, or null where it may: its pull request was closed, or its chain stopped. Nothing waits for one that merged, so nobody asks it of that one. */
 export function stoppedSays(workItem: WorkItem): string | null {
   const pullRequest = pullRequestOf(workItem)?.state;
   if (pullRequest === "closed") return "Its pull request was closed without a merge.";
-  return pullRequest !== "merged" && chainOf(workItem)?.state === "stopped" ? "This work stopped." : null;
+  return chainOf(workItem)?.state === "stopped" ? "This work stopped." : null;
 }
 
 /** How many work items wait for a lane's work, in the words the lane shows, and the whole sentence, which names them. `stopped` has the lane mark it. */

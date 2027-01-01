@@ -630,9 +630,14 @@ describe("the board of a milestone, in the built app", () => {
     await pressOld("Plan 4 phases");
     await app.until(`${RECORD}?.textContent.startsWith("# Implementation Plan")`, "the text of the plan");
     expect(await value(`[document.getElementById("step-dialog-head").textContent, document.querySelector("#step-dialog .record-path").textContent, document.getElementById("step-dialog-steps").checkVisibility(), document.getElementById("board-screen").hidden]`)).toEqual([`Plan: ${OLD.title}`, "frame/plan.md", false, false]);
+    // The lane is drawn anew under the dialog, and the keyboard comes back to the step all the same.
+    await keep("inbox");
+    await handLists(`{ ...lists, archived: lists.archived.map((each) => (each.id === ${String(OLD.id)} ? { ...each, pullRequest: ${JSON.stringify({ ...PULL, state: "merged" })} } : each)) }`);
+    await app.until(`document.querySelector('${old} .path-node:last-child').textContent.includes("Merged")`, "the merge in the lane");
     await app.click("#step-dialog-close");
-    await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
-    expect(await value(`document.activeElement === ${step(old, "Plan 4 phases")}`)).toBe(true);
+    await app.until(`document.querySelector("dialog[open]") === null && document.activeElement === ${step(old, "Plan 4 phases")}`, "the keyboard on the step, with the dialog closed");
+    await listsBack();
+    await letGo();
 
     await pressOld("Phases 1–4");
     await app.until(`${RECORD}?.textContent.startsWith("# Questions")`, "the record of the group's first step, the question");
@@ -649,7 +654,8 @@ describe("the board of a milestone, in the built app", () => {
     await app.click("#step-dialog-steps > li:nth-child(2) > .press");
     await keptBack(1);
     await app.click("#step-dialog-close");
-    await app.until(`document.querySelector("dialog[open]") === null`, "the dialog closed");
+    // The dialog lets the ask go in the turn that gives the keyboard back, a task after it closed.
+    await app.until(`document.querySelector("dialog[open]") === null && document.activeElement === ${step(old, "Phases 1–4")}`, "the keyboard on the group, with the dialog closed");
     await refuse("recordFile", "The branch is gone.");
     await value(FRAMES_PAST);
     expect(await value(`document.getElementById("status").textContent`)).not.toContain("The branch is gone");

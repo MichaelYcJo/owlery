@@ -181,25 +181,25 @@ function tiedTo(key: string, { waits, works }: Waits, stopped: string | null): T
   return { arrows, words, waited: waitedFor(titles, stopped) };
 }
 
-/** What a wait for the lanes given is called, and where a press on it leads: the first by its title, or by its issue's number where nobody started on it, and how many more there are. */
-function firstNamed(keys: readonly string[], { works, issues }: Waits): { note: string; all: string[]; opens: NodeOpens | null } {
-  const named = keys.flatMap((key): { note: string; whole: string; opens: NodeOpens | null }[] => {
+/** What a wait for the lanes given is called, and the work item whose view a press on it opens, or null for the one that waits: the first by its title, or by its issue's number where it is archived or nobody started on it, and how many more there are. */
+function firstNamed(keys: readonly string[], { works, issues }: Waits): { note: string; all: string[]; view: number | null } {
+  const named = keys.flatMap((key): { note: string; whole: string; view: number | null }[] => {
     const work = works.find((each) => each.key === key)?.workItem;
-    if (work !== undefined) return [{ note: `“${shortened(work.title, TITLE_DRAWN)}”`, whole: `“${work.title}”${work.issue == null ? "" : ` (#${String(work.issue.number)})`}`, opens: work.archivedAt === null ? { view: work.id, step: null } : null }];
-    return issues.filter((each) => each.key === key).map(({ number, title, url }) => ({ note: `#${String(number)}`, whole: `“${title}” (#${String(number)})`, opens: { url } }));
+    if (work !== undefined) return [{ note: work.archivedAt === null ? `“${shortened(work.title, TITLE_DRAWN)}”` : `#${String(work.issue?.number)}`, whole: `“${work.title}”${work.issue == null ? "" : ` (#${String(work.issue.number)})`}`, view: work.archivedAt === null ? work.id : null }];
+    return issues.filter((each) => each.key === key).map(({ number, title }) => ({ note: `#${String(number)}`, whole: `“${title}” (#${String(number)})`, view: null }));
   });
   const more = named.length - 1;
-  return { note: `${named[0]?.note ?? ""}${more > 0 ? ` and ${String(more)} more` : ""}`, all: named.map(({ whole }) => whole), opens: named[0]?.opens ?? null };
+  return { note: `${named[0]?.note ?? ""}${more > 0 ? ` and ${String(more)} more` : ""}`, all: named.map(({ whole }) => whole), view: named[0]?.view ?? null };
 }
 
 /** The nodes of the waits of a lane that what happens now does not name: a build's before the daemon holds it, and a merge's, which nothing holds. */
-function waitNodes(key: string, tied: Waits, shown: readonly StripNode[]): LaneNode[] {
+function waitNodes({ key, workItem }: WorkOnBoard, tied: Waits, shown: readonly StripNode[]): LaneNode[] {
   const firsts = (of: LaneWait["of"]): string[] => tied.waits.filter((wait) => wait.then === key && wait.of === of).map(({ first }) => first);
   const node = (of: LaneWait["of"], noteOf: (note: string) => string, wholeOf: (all: string) => string): LaneNode[] => {
     const keys = firsts(of);
     if (keys.length === 0) return [];
-    const { note, all, opens } = firstNamed(keys, tied);
-    return [{ id: `waits ${of}`, mark: "no-agent", keyword: "Waits for", note: noteOf(note), answer: null, whole: wholeOf(inProse(all)), steps: [], to: null, group: null, opens }];
+    const { note, all, view } = firstNamed(keys, tied);
+    return [{ id: `waits ${of}`, mark: "no-agent", keyword: "Waits for", note: noteOf(note), answer: null, whole: wholeOf(inProse(all)), steps: [], to: null, group: null, opens: { view: view ?? workItem.id, step: null } }];
   };
   return [
     ...(shown.some(({ id }) => id === WAITS_FOR_NODE) ? [] : node("build", (note) => note, (all) => `The plan has this work built after ${all}.`)),
@@ -221,7 +221,7 @@ function workLane(on: WorkOnBoard, { state, read, beside }: LaneKnown, tied: Wai
     state: workItem.archivedAt === null ? state : null,
     says,
     // A group stays closed on the board: its press opens the work item's view, where it opens.
-    nodes: [...nodes.map((node) => ({ ...node, group: node.group === null ? null : { ...node.group, open: false }, opens: opensOf(workItem, node) })), ...waitNodes(key, tied, nodes)],
+    nodes: [...nodes.map((node) => ({ ...node, group: node.group === null ? null : { ...node.group, open: false }, opens: opensOf(workItem, node) })), ...waitNodes(on, tied, nodes)],
     unread,
     ordersNotRead: ordersNotRead(on),
     ...tiedTo(key, tied, stoppedSays(workItem)),

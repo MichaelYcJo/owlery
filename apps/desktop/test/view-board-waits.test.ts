@@ -12,9 +12,12 @@ import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkPath } from "../src/shared/protocol-path";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { heldRelease } from "./held-release";
 import { LOGIN } from "./view-fixtures";
 
 const PICKED: Picked = { repoId: 1, repo: "/work/project", number: 33, title: "release: 0.8.0" };
+/** The release Owlery opened for the milestone, whose work items without an issue are on the board too. */
+const OWN = { ...heldRelease({ openedAt: 0, milestone: { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true, description: null } }), repo: "/work/project" };
 const issue = (number: number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}` });
 /** A work item whose id is its issue's number too. */
 const work = (id: number, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, id, title: `Work ${String(id)}`, issue: issue(id), baseBranch: "main", branchHead: "a".repeat(40), ...more });
@@ -55,6 +58,11 @@ describe("a wait between two lanes (S29)", () => {
     }
   });
 
+  it("names work with no issue by its title alone", () => {
+    const shown = lanes([[work(1, { issue: null, baseBranch: "release/x" }), { order: [{ issue: 2, first: "this" }] }], [work(2, { baseBranch: "release/x" })]], [], [], { releases: [OWN] });
+    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)?.whole).toBe("By the plans, “Work 1” merges before this work. Owlery holds nothing back for that.");
+  });
+
   it("is a build's alone where the plan says both of one pair, and names how many more where several are first", () => {
     expect(arrows(lanes([[work(1)], [work(2), { buildAfter: [1], order: [{ issue: 1, first: "it" }] }]]))).toEqual(["work 1 > work 2 build"]);
     const two = lanes([[work(1)], [work(2)], [work(3), { order: [{ issue: 1, first: "it" }, { issue: 2, first: "it" }] }]]);
@@ -85,10 +93,15 @@ describe("a wait between two lanes (S29)", () => {
   it("starts at an open issue nobody started on, and ends at none, and an archived work item holds a build and no merge", () => {
     const shown = lanes([[work(2), { buildAfter: [8] }]], [8], [9]);
     expect([arrows(shown), tied(shown, "issue 8").waited?.says, waitsIn(tied(shown, "work 2"))]).toEqual([["issue 8 > work 2 build"], "waited for by 1", ["#8"]]);
-    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { url: issue(8).url } });
+    expect((tied(shown, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ whole: "The plan has this work built after “Issue 8” (#8).", opens: { view: 2, step: null } });
     expect(arrows(lanes([[work(2), { buildAfter: [9], order: [{ issue: 8, first: "this" }, { issue: 70, first: "it" }] }]], [8], [9]))).toEqual([]);
     const archived = lanes([[work(1, { archivedAt: 5 })], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 1, first: "it" }] }]]);
-    expect([arrows(archived), (tied(archived, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)?.opens]).toEqual([["work 1 > work 2 build"], null]);
+    expect(arrows(archived)).toEqual(["work 1 > work 2 build"]);
+    // It has no view, so the wait names its issue, as it does for work nobody started on, and a press opens the view of the lane's own work item.
+    expect((tied(archived, "work 2") as Extract<Lane, { kind: "work" }>).nodes.at(-1)).toMatchObject({ note: "#1", whole: "The plan has this work built after “Work 1” (#1).", opens: { view: 2, step: null } });
+    // One archived for another branch is not the work the build waits for, and neither is one of two.
+    expect(arrows(lanes([[work(1, { archivedAt: 5, baseBranch: "release/x" })], [work(2), { buildAfter: [1] }]]))).toEqual([]);
+    expect(arrows(lanes([[work(1, { archivedAt: 5 })], [work(5, { issue: issue(1), archivedAt: 6 })], [work(2), { buildAfter: [1] }]]))).toEqual([]);
   });
 
   it("says how many orders of an open plan no arrow stands for", () => {
@@ -99,10 +112,12 @@ describe("a wait between two lanes (S29)", () => {
 });
 
 describe("a work item that stopped (S30)", () => {
-  const behind = (more: Partial<WorkItem>) => tied(lanes([[work(1, more)], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 2, first: "it" }, { issue: 1, first: "it" }] }]]), "work 1").waited;
+  /** What the first of three says: the second waits for it, and the third for the second, and where `both` for the first too. */
+  const behind = (more: Partial<WorkItem>, both = false) => tied(lanes([[work(1, more)], [work(2), { buildAfter: [1] }], [work(3), { order: [{ issue: 2, first: "it" }, ...(both ? [{ issue: 1, first: "it" as const }] : [])] }]]), "work 1").waited;
 
   it("says how many wait for it, directly or through another, each once, and why it stands", () => {
     expect(behind(chain("stopped"))).toEqual({ says: "2 wait for it", whole: "This work stopped. “Work 2” and “Work 3” wait for this work, directly or through others.", stopped: true });
+    expect(behind(chain("stopped"), true)?.says).toBe("2 wait for it");
     expect(behind(pull("closed"))).toMatchObject({ whole: expect.stringMatching(/^Its pull request was closed without a merge\. /u) as string, stopped: true });
     expect(behind(chain("parked"))).toMatchObject({ says: "waited for by 2", stopped: false });
     expect(tied(lanes([[work(1, chain("stopped"))], [work(2), { buildAfter: [1] }]]), "work 1").waited?.says).toBe("1 waits for it");
@@ -126,6 +141,9 @@ describe("the lines of the arrows", () => {
     expect(columns(from("a", "bb"), from("b"), from("c", "bd"), from("d"))).toEqual([0, 0]);
     expect(columns(from("a", "bb"), from("b", "bc"), from("c"))).toEqual([0, 1]);
     expect(columns(from("a", "bb", "mb"), from("b"))).toEqual([0, 1]);
+    // The shorter line is placed first, also where it stands under the longer one.
+    expect(columns(from("a", "bc"), from("b"), from("c"), from("d", "be"), from("e"))).toEqual([0, 0]);
+    expect(columns(from("a", "bc"), from("b"), from("c", "bd"), from("d"))).toEqual([0, 1]);
   });
 
   it("lead to no lane that does not stand there, and up as well as down", () => {

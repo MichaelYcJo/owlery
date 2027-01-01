@@ -31,7 +31,7 @@ export function arrowLines(lanes: readonly ArrowsFrom[]): { lines: Line[]; colum
   // What stands in each column so far, by the first and the last lane it passes.
   const columns: { top: number; bottom: number }[][] = [];
   const lines = spans
-    .toSorted((a, b) => a.bottom - a.top - (b.bottom - b.top) || a.top - b.top)
+    .toSorted((a, b) => a.bottom - a.top - (b.bottom - b.top))
     .map(({ from, to, of, top, bottom }): Line => {
       let column = columns.findIndex((stood) => stood.every((other) => other.bottom < top || other.top > bottom));
       if (column === -1) column = columns.push([]) - 1;
