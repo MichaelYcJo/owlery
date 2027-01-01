@@ -123,3 +123,4 @@ Limits that phase 8 leaves:
 - A build that a session makes by hand though the routing does not give it the build is not read as begun, so its work item can be named on a ring while it works.
 - Where git gives a branch's plan and fails at its routing in the same read, a build that the routing gives to the session counts as Owlery's until the branch moves, so its work item can be named on a ring.
 - A work item with no issue or no base branch stands on no ring, as the hold of a build looks none of them up.
+- No case holds a ring whose issues changed while the same work items stand on it, and none fails where the hold does not hand on its own plan. Each corrects itself at the next lists (round 32).
