@@ -34,6 +34,30 @@ state: closed
 closure: recorded in `frame/plan.md`: the row of *Judgments of the run* on how GitHub draws the section
 ```
 
+```aicd
+unverified: 5
+item: The whole suite of apps/desktop at the end of phase 4: the phase ran the files it changed and the files that read a pull request, its checks or its merge through the changed units, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `3c87f70b3eb3c5bd3aa64fb4a9e86a72788ab584`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 6
+item: The whole suite of apps/desktop at the end of phase 5: the phase ran the files it changed and the files that read the path, the approval line, the words of a pull request or the redrawn column, and not every file that reads a changed path. The type check, the check of the documents and the check of the file sizes ran and passed.
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `3c87f70b3eb3c5bd3aa64fb4a9e86a72788ab584`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 7
+item: The end of the path on a chain with a real agent, read at the end of two stages. The built-app case went through the stages with a stand-in for the agent.
+answerer: before the preflight: the orchestrator, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*: the daemon's chain on one small work item of a scratch repository, read at the end of two stages, within 30 minutes
+state: closed
+closure: ran `node scripts/test-in-electron.mjs --reporter=verbose` at `6e539109f`: over a probe kept outside the repository, on 2026-12-31, within its bound of 30 minutes, in 2 minutes: the built app on a scratch repository, a work item whose build waited for another one, and Claude Code itself as the agent. A client lifted the wait, and the path in the view was read once a second. It ended in turn in "Waits for “Greet the reader”", "Between two steps", "Building phase 1", "Between two steps", "Reviewing", and after the two stages in the steps "Plan 1 phase", "Phase 1" and "Review 1 no problem" with nothing at work. The branch held the crafter's commit, the phase's record and round 1. For one read each, about a second, the path stood a step behind: "Reviewing" before "Phase 1", and no node at work before "Review 1".
+```
+
 ## Not done
 
 The cases `frame/design.md` *Cases left out* defers, each with nothing owed by its *Decision* cell:
@@ -42,3 +66,13 @@ The cases `frame/design.md` *Cases left out* defers, each with nothing owed by i
 - What each earlier attempt of a workflow ended in is not shown, and the count of its runs is.
 - A frame changed by hand, with no `Reframed` line, gives no step.
 - An order of two merges that a plan states in words gives no arrow, and the path counts it (`orderInWords`).
+
+Limits that review round 19 named and the work leaves:
+
+- A command that a person's own session runs in a pane, with no stage at work, can wait for the machine. The work item's line says so, and the path has no node for it.
+- Where the node with the keyboard goes, as "Checks" once the pull request merged, the keyboard goes to no other node, and Tab begins at the top of the view.
+
+Limits that review round 22 named and the work leaves:
+
+- In a scrolled column where the person points at nothing and no control holds the keyboard, what stands above the path moves up by what the path's section grows, one or two rows at a stage's border. `docs/design.md` chooses this side.
+- Where GitHub does not answer the call for the count of a check's runs, the press of a merge is answered, and the work item says that Owlery merges, up to a minute after GitHub merged.

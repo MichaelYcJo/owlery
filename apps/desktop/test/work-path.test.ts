@@ -290,10 +290,11 @@ describe("a step whose commit the branch does not hold", () => {
     expect(shown(pathOf(records, other).unplaced)).toEqual(all);
   });
 
-  it("asks the base for the records of those steps alone, and for the plan where a phase is one of them", () => {
-    const read = (given: Record<string, string>): string[] => readPath({ head: commit(1), line: lineOf(5), texts: new Map(Object.entries({ ...given, "trail/phases/phase-1.md": undefined })) }).offLine;
+  it("asks the base for the records of those steps and of fixes on the line, for the plan where a phase is one of them, and for none where each step has its place", () => {
+    const read = (given: Record<string, string>): string[] => readPath({ head: commit(1), line: lineOf(5), texts: new Map(Object.entries({ ...given, "trail/phases/phase-1.md": undefined })) }).ofBase;
     expect(read(records).sort()).toEqual([PLAN, GATE, "inspection.md", "trail/rounds/round-1.md"].sort());
-    expect(read({ [PLAN]: planOf(commit(1), "done"), ...reviewOf(1, commit(2)) })).toEqual([]);
+    expect(read({ ...inspectionsOf([gone, "cleared"]), ...reviewOf(1, commit(2), { 1: `fixed ${commit(3)}` }), ...reviewOf(2, commit(4)) }).sort()).toEqual(["inspection.md", "trail/rounds/round-1.md"]);
+    expect(read({ [PLAN]: planOf(commit(1), "done"), ...reviewOf(1, commit(2), { 1: `fixed ${commit(3)}` }) })).toEqual([]);
   });
 });
 
@@ -409,8 +410,25 @@ describe("the newest fixes nobody read (S20)", () => {
     expect(pathOf(records).unverified).toEqual(says);
   });
 
-  it("counts an inspection of the part that merged before for none", () => {
-    const merged = inspectionsOf([commit(900), "cleared"]);
-    expect([pathOf({ ...fixed, ...merged }, merged).unverified, pathOf({ ...fixed, ...merged }).unverified]).toEqual([of("review"), null]);
+  describe("beside a part that merged before", () => {
+    const cleared = inspectionsOf([commit(900), "cleared"]);
+    const failed = failureAt(commit(2), { verdict: "fixed", commit: commit(3), cases: ["a"], answer: null });
+    it.each([
+      ["names it where the base's record of its review closes no problem by it, so the part did not hold it", { ...fixed, ...cleared }, cleared, of("review")],
+      ["names it where the base's record closes the problem by another commit, so the part did not hold it", { ...fixed, ...cleared }, { ...cleared, ...reviewOf(1, commit(1), { 1: `fixed ${commit(901)}` }) }, of("review")],
+      ["names it after the part's reviews, which are of a lower number", { ...reviewOf(2, commit(1), { 1: `fixed ${commit(4)}` }), ...reviewOf(1, commit(900)) }, reviewOf(1, commit(900)), of("review", 2)],
+      ["names none where the part holds a review of a higher number, which stands after it", { ...fixed, ...reviewOf(2, commit(900)) }, reviewOf(2, commit(900)), null],
+      ["names none where the part held it and was cleared", { ...fixed, ...cleared }, { ...fixed, ...cleared }, null],
+      ["names none where the base's record of its review does not read", { ...fixed, ...cleared }, { ...cleared, "trail/rounds/round-1.md": "x" }, null],
+      ["names those of a failed run that the part did not hold, whatever the number of its review", { ...failed, ...reviewOf(5, commit(900)) }, reviewOf(5, commit(900)), of("tests")],
+      ["names none of a failed run that the part held beside a review, since no record says which came first", { ...failed, ...reviewOf(5, commit(900)) }, { ...failed, ...reviewOf(5, commit(900)) }, null],
+    ])("%s", (_, records, onBase, says) => {
+      const path = pathOf(records, onBase);
+      expect([path.earlier.length, path.unplaced, path.unverified]).toEqual([1, [], says]);
+    });
+  });
+
+  it("names none where an inspection has no known order, since it may have cleared them", () => {
+    expect(pathOf({ ...fixed, ...inspectionsOf([commit(900), "cleared"]) }).unverified).toBeNull();
   });
 });
