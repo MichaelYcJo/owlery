@@ -561,7 +561,7 @@ describe("a hold of a merge told once, over a daemon that starts again (#2016, S
   });
 
   describe("the ring of work items that wait for each other (#1004)", () => {
-    const TOLD = { title: "Work item 1 and 1 more", body: "These work items wait for each other, so none can start: “Work item 1” and “Work item 2”" };
+    const TOLD = { title: "Work item 1 and 1 more", body: "These work items wait for each other, and none starts while they do: “Work item 1” and “Work item 2”" };
     const on = (id: number, ring: number[]): WorkItem => idle(id, { baseBranch: "main", issue: { number: ring[0]!, title: "", url: "" }, ring });
     const RING = lists([on(1, [7, 8]), on(2, [8, 7]), idle(3)]);
     const NO_RING = lists([idle(1), idle(2), idle(3)]);

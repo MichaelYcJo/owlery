@@ -139,13 +139,17 @@ describe("the end of a work item's path", () => {
     const A: Partial<WorkItem> = { id: 1, title: "A", baseBranch: "main", issue: issue(7), ring: [7, 8] };
     const B: WorkItem = { ...WORK, id: 2, title: "B", baseBranch: "main", issue: issue(8), ring: [8, 7] };
     expect(now(A, { workItems: [B] })).toEqual(["waiting / Waits for / “B”, which waits for this"]);
-    expect(whole(A, { workItems: [B] })).toBe("These work items wait for each other, so none can start: “A” and “B”. This ends once one of their plans no longer waits for another of them.");
+    expect(whole(A, { workItems: [B] })).toBe("These work items wait for each other, and none starts while they do: “A” and “B”. This ends once the plan of one of them waits for none of the others.");
     expect(read(A, { workItems: [B] }).nodes.map(({ to }) => to)).toEqual([{ workItemId: 2 }]);
     const three = { workItems: [{ ...B, ring: [8, 9, 7] }, { ...B, id: 3, title: "C", issue: issue(9), ring: [9, 7, 8] }] };
     expect(now({ ...A, ring: [7, 8, 9] }, three)).toEqual(["waiting / Waits for / “B”, which waits for this through other work"]);
     expect(whole({ ...A, ring: [7, 8, 9] }, three)).toContain("“A”, “B” and “C”.");
     const twice = { workItems: [B, { ...B, id: 3, title: "B again" }] };
     expect([now(A, twice), read(A, twice).nodes[0]?.to]).toEqual([["waiting / Waits for / #8, which waits for this"], null]);
+    // Another work item of its own issue waits beside it, so the work it waits for waits for it straight.
+    const beside = { workItems: [B, { ...WORK, id: 3, title: "A again", baseBranch: "main", issue: issue(7), ring: [7, 8] }] };
+    expect(now(A, beside)).toEqual(["waiting / Waits for / “B”, which waits for this"]);
+    expect(whole(A, beside)).toContain("“A”, “A again” and “B”.");
     expect(now({ ...A, pullRequest: { ...PULL, state: "merged" } }, { workItems: [B] })).toEqual(["finished / Merged"]);
     expect(now({ ...A, archivedAt: NOW }, { workItems: [B] })).toEqual([]);
   });

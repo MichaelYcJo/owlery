@@ -24,6 +24,11 @@ describe("the ring a work item stands on (#1004)", () => {
     expect(rings(item(1, [20]), item(2, [30]), item(3, [10]))).toEqual({ 1: [10, 20, 30], 2: [20, 30, 10], 3: [30, 10, 20] });
   });
 
+  it("is the one straight back where the work it waits for waits for it and for other work of a ring too, whichever issue is lower", () => {
+    expect(rings(item(1, [20]), item(2, [10, 30]), item(3, [10]))).toEqual({ 1: [10, 20], 2: [20, 10], 3: [30, 10, 20] });
+    expect(rings(item(3, [20]), item(2, [10, 30]), item(1, [30]))).toEqual({ 3: [30, 20], 2: [20, 10, 30], 1: [10, 30, 20] });
+  });
+
   it("is none for a work item that waits for a ring and is waited for by nobody on it, for a wait in one direction, and for an issue Owlery holds no work item of", () => {
     expect(rings(item(1, [20]), item(2, [10]), item(3, [10]))).toEqual({ 1: [10, 20], 2: [20, 10] });
     expect(rings(item(1, [20]), item(2, []))).toEqual({});
@@ -187,7 +192,7 @@ const listed = (id: number, ring: number[] | undefined, more: Partial<WorkItem> 
 const A = listed(1, [10, 20]);
 const B = listed(2, [20, 10]);
 const NONE = new Map<number, number[]>();
-const EACH_OTHER = "These work items wait for each other, so none can start: “Work 1” and “Work 2”";
+const EACH_OTHER = "These work items wait for each other, and none starts while they do: “Work 1” and “Work 2”";
 
 describe("the notification of a ring (#1004)", () => {
   it("is one for the ring, names every work item on it, and is given again for no list that holds the ring, once more where it ended and was made anew", () => {
@@ -198,9 +203,11 @@ describe("the notification of a ring (#1004)", () => {
     expect(ringNotifications(ringsIn([listed(1, undefined), listed(2, undefined)]), [A, B])).toEqual(first);
   });
 
-  it("is another one where a work item joins the ring, and one for each of two rings", () => {
+  it("is another one where an issue joins the ring, none where a further work item of an issue on it joins or leaves, and one for each of two rings", () => {
     const three = [listed(1, [10, 20, 30]), listed(2, [20, 30, 10]), listed(3, [30, 10, 20])];
-    expect(ringNotifications(ringsIn([A, B]), three).map(({ body }) => body)).toEqual(["These work items wait for each other, so none can start: “Work 1”, “Work 2” and “Work 3”"]);
+    expect(ringNotifications(ringsIn([A, B]), three).map(({ body }) => body)).toEqual(["These work items wait for each other, and none starts while they do: “Work 1”, “Work 2” and “Work 3”"]);
+    const beside = [A, B, listed(3, [20, 10])];
+    expect([ringNotifications(ringsIn([A, B]), beside), ringNotifications(ringsIn(beside), [A, B])]).toEqual([[], []]);
     // The same issues in another repository, and on another base, are other rings.
     const elsewhere = [listed(3, [10, 20], { repoId: 9 }), listed(4, [20, 10], { repoId: 9 })];
     const onBase = [listed(5, [10, 20], { baseBranch: "release/x" }), listed(6, [20, 10], { baseBranch: "release/x" })];

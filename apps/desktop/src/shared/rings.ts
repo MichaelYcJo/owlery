@@ -7,7 +7,7 @@ import { sameBase } from "./protocol-release";
 import type { WorkItem } from "./protocol-work-item";
 
 /** What is said of a ring, before the titles of its work items. */
-export const WAIT_FOR_EACH_OTHER = "These work items wait for each other, so none can start";
+export const WAIT_FOR_EACH_OTHER = "These work items wait for each other, and none starts while they do";
 
 /** What tells one ring from another in one repository and on one base: its issues, wherever it is entered. */
 const ringKey = (ring: readonly number[]): string => [...ring].sort((a, b) => a - b).join(" ");

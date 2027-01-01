@@ -8,15 +8,18 @@
 // the archive or the commit that ended it. The hold of a build reads the same
 // work items (`items`) and judges them by the same function, and is read again
 // once a ring of its repository came or went, so the sentence of a chain that
-// waits and the ring of the lists say one thing. The root
-// (`daemon.ts#Daemon`) builds it once.
+// waits names a ring where the lists do. It alone asks GitHub: where an issue
+// was done outside Owlery, its sentence leaves the ring out while the lists can
+// still name it. The root (`daemon.ts#Daemon`) builds it once.
 //
-// A work item whose plan is not known keeps each wait the rings gave it
+// A work item whose plan is not known keeps each wait the rings gave its issue
 // before: at the daemon's start, where the store holds the ring a person was
 // told of last (`repositories.ts#StoredWorkItem.ringTold`), until its branch
 // was read, and where git failed at that read. One whose record names no issue
 // keeps the ring's. So neither ends a ring, and the same ring is told once
-// (`daemon-notices.ts#NoticesSubject`).
+// (`daemon-notices.ts#NoticesSubject`), but where work items of one issue stood
+// on different rings: each then keeps the waits of both, so a ring can change
+// until the branches are read, and be told once more.
 import type { Chain } from "../shared/protocol-chain";
 import { sameBase } from "../shared/protocol-release";
 import type { BranchFollowSubject } from "./daemon-branch-follow";
