@@ -4,9 +4,10 @@
 // phases a plan leaves open once one Status cell is filled, the words that keep
 // the directory for them, the plan written with those phases handed to an issue
 // (#2023, S14), and the open rows of a closing memo on a later
-// part. Each case calls the reader with text.
+// part, with every phase of a plan as the path of a work item takes it (#724).
+// Each case calls the reader with text.
 import { describe, expect, it } from "vitest";
-import { laterPartRows, openPhaseLines, openPhases, planKeeps, withPhasesDeferred } from "../src/daemon/plan-parts";
+import { laterPartRows, openPhaseLines, openPhases, planKeeps, plannedPhases, withPhasesDeferred } from "../src/daemon/plan-parts";
 import { PHASE_2_ROW, partMemo, planOf } from "./part-records";
 
 describe("the phases of a plan that are still to merge", () => {
@@ -22,6 +23,17 @@ describe("the phases of a plan that are still to merge", () => {
     expect(openPhases(planOf("", ""))).toEqual([]);
     expect(openPhases(planOf(""))).toEqual([]);
     expect(openPhases(planOf("`0123abcd`", "").replaceAll("\n", "\r\n"))).toEqual(["2"]);
+  });
+
+  it("gives every phase with what it delivers, how it stands and each commit its cell names, a phase handed to an issue with none whatever else its cell names", () => {
+    const plan = planOf("built `831C70062` and `0123abcd`", "done", "", "deferred #7, after `0123abcd`");
+    expect(plannedPhases(plan)).toEqual([
+      { name: "1", delivers: "*Scope* item 1", state: "built", commits: ["831c70062", "0123abcd"] },
+      { name: "2", delivers: "*Scope* item 2", state: "built", commits: [] },
+      { name: "3", delivers: "*Scope* item 3", state: "open", commits: [] },
+      { name: "4", delivers: "*Scope* item 4", state: "deferred", commits: [] },
+    ]);
+    expect(plannedPhases(plan.replace("| Delivers |", "| Gives |")).map(({ delivers }) => delivers)).toEqual([null, null, null, null]);
   });
 
   it.each([
