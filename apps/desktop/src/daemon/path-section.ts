@@ -36,7 +36,7 @@ const WHOLE_STEPS = 60;
 const DRAWN_CHARS = 50_000;
 const DRAWN_LINES = 500;
 
-/** The most characters of a question and of its answer, or of the default named in its place, the drawing shows, since a frame can ask in a whole paragraph. The record holds all of both. */
+/** The most characters of a question and of its answer, or of the default named in its place, the drawing shows, but where a question names a group, since a frame can ask in a whole paragraph. The record holds all of both. */
 const ASKS_DRAWN = 80;
 const ANSWER_DRAWN = 40;
 
