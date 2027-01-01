@@ -59,7 +59,8 @@ closure: ran `node scripts/test-in-electron.mjs test/suite-ended-runs.test.ts` a
 unverified: 5
 item: The whole suite and the typecheck over the tree, with the spare slots of the launcher
 answerer: the broad run: the orchestrator
-state: open
+state: closed
+closure: ran `agentic gate` at `aff076b3f45219ef039da8c7c5c447ad230aaa37`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
