@@ -59,6 +59,7 @@ import { CLOSE_AGAIN, readMilestone, renameMilestone } from "./milestones";
 import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, remoteTagCommit, unreleasedOf } from "./release-close-github";
 import { NUMBER_SAYS, type NumberTaken, type TagsRead, closeChangesOf, closeNumberOf, numberOwed, numberPrompt, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "./release-number";
 import { type Change, lastTagOf } from "./release-proposal";
+import { ReleaseLeft } from "./release-removal";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 
@@ -252,8 +253,8 @@ export class ReleaseNumberSubject {
       const read = await readMilestone(cli, owed.milestone, CLOSE_AGAIN);
       title = read.title === owed.from ? (await renameMilestone(cli, owed.milestone, owed.to, renamedDescription(read.description, owed, (this.options.now ?? Date.now)()))).title : read.title;
     } catch (error) {
-      // The daemon's close ends the close's `gh` and this subject in one step, so a call it ended keeps nothing.
-      if (this.closing.signal.aborted) return;
+      // The daemon's close ends the close's `gh` and this subject in one step, so a call it ended keeps nothing. Neither does one that was not started since the repository is being removed.
+      if (this.closing.signal.aborted || error instanceof ReleaseLeft) return;
       says = NUMBER_SAYS.milestoneKept(owed, wordsOf(error));
     }
     const before = release.numberTaken?.milestoneSays ?? null;

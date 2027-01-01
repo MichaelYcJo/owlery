@@ -41,8 +41,10 @@ import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { stageDiskSays } from "../src/renderer/view/machine";
+import { answerTo } from "./daemon-archive-cases";
 import { READING } from "./daemon-machine-cases";
 import { told } from "./daemon-role-sessions-cases";
+import { NONE_RUNNING } from "./daemon-run";
 import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -464,6 +466,20 @@ describe("the release's milestone and the body of its pull request once the rele
     rmSync(join(w.base, "milestone-gh", "hold-read"));
     const next = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
     expect(await next.release((release) => release.milestone?.title === "release: 0.9.0")).toMatchObject({ numberTaken: { milestoneSays: null } });
+  });
+
+  it("renames nothing where the person removed the repository while the rename read the milestone (#2194's S6)", async () => {
+    const w = await settling({ release: { ...OWLERY, milestone: MILESTONE } });
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
+    gh.hold("read");
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    await run.c.until(() => (gh.held() ? true : undefined));
+    expect((await answerTo(run.c, { type: "removeRepository", id: 1, workItems: [1], running: NONE_RUNNING })).type).toBe("done");
+    const reading = (run.d["parts"].releaseClose as unknown as { reading: Map<number, { done: Promise<void> }> }).reading.get(1);
+    rmSync(join(w.base, "milestone-gh", "hold-read"));
+    await reading?.done;
+    expect(gh.calls()).toEqual([READ]);
+    expect(kept(w).map(({ milestone, numberTaken }) => [milestone?.title, numberTaken?.milestoneSays])).toEqual([["release: 0.8.0", null]]);
   });
 
   it("makes no call of the milestone where the release took its planned number, and changes nothing on GitHub where the milestone bears a title a person gave, which the release keeps, and no later read asks again (M3, M4)", async () => {
