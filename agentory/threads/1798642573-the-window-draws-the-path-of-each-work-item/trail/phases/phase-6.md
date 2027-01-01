@@ -27,7 +27,7 @@ Both sides bound the paths to two (S34). The window's own line lets it drop what
 - **The milestone picked** stays picked while the window is open, also once it is closed and no list names it. A hidden repository's milestones are not listed, as the sidebar does not list its work.
 - **Groups stay closed on the board.** A press on one opens the work item's view, where it opens. H7 gives a press on a step the view at that step, and a group is no step.
 - **An archived work item** has no view, so its title and its steps are no buttons. Its pull request still opens on GitHub.
-- **The release's steps** take their state from its close: the settle ended once the close holds a pull request, since the close opens it only then. The first step that has not ended says "waits", or "needs you" where the close marks that only the person ends it, and the close's whole sentence stands under the steps.
+- **The release's steps** take their state from its close: the settle ended once the close holds a pull request and says that nothing is left to settle (round 25, finding 1). The first step that has not ended says "waits", or "needs you" where the close marks that only the person ends it, and the close's whole sentence stands under the steps.
 - **What holds still over a drawing**: the step under the pointer, else the one with the keyboard, else the first in sight of a lane the person scrolled back. Otherwise a lane stays at its end. The board's own scroll holds the lane under the pointer in the same way. Where a box cannot scroll that far it takes a space at its start or end, until neither the pointer nor the keyboard is in it (`board-scroll.ts`).
 - **The press that began before an answer** is held by the window's own hold on answers (`draws.ts`), and the menu that stands open too. A case holds the press.
 
@@ -67,7 +67,7 @@ Bound: 10 minutes from the start of the app, one start and one look.
 
 1. Build and start the app from this branch with `OWLERY_BACKGROUND=1` and a `--user-data-dir` of its own, as `docs/architecture.md` *Measure before building* has an agent start it.
 2. Add this repository, press "Board" in the sidebar and pick an open milestone of it in the menu.
-3. Read: the menu names the milestones `gh api 'repos/{owner}/{repo}/milestones?state=open'` gives. Each issue of the one picked has a line, "No work item yet" in a run folder that holds no work item, and the last lane says that Owlery did not open the release. Where the run folder holds a work item made from an issue of the milestone, its lane ends in what happens now, and a press on a step opens its record.
+3. Read: the menu names the milestones `gh api 'repos/{owner}/{repo}/milestones?state=open'` gives. Each issue of the one picked has a line, "No work item yet" in a run folder that holds no work item, and the last lane says that Owlery opened no release for the milestone. Where the run folder holds a work item made from an issue of the milestone, its lane ends in what happens now, and a press on a step opens its record.
 4. Stop the app and its daemon by their process ids.
 
 The look takes two calls of the person's `gh` for each opening of the board, and one at each pick. GitHub allows 5,000 an hour.
