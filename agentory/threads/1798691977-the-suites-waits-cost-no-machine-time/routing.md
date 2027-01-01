@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | test/2221-a-wait-for-a-chain-waits-for-each-step |
+| Branch | fix/2223-a-line-of-waiting-runs-leaves-the-ports-free |
 
 Answered 2026-12-31 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -22,3 +22,5 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Review** through the review chain: a wait that ends too early passes with nothing checked, and an order that starves a run holds every work item.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.23.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+
+**The later part.** This pull request holds phase 4 of the work item, for #2223: a run that waits in the machine's line asks only the nearest run ahead of it, and waits for a port that it cannot ask. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0).

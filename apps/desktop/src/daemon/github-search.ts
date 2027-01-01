@@ -97,7 +97,7 @@ async function failureOf(cli: GitHubCli, args: readonly string[], ended: Ended, 
 /** Runs `gh` with the arguments in the folder of `cli`, and gives what it printed. `cli.ended` ends a call under way and starts none once it has fired. It throws the sentence `failureOf` gives where the call did not end well. */
 export async function callGh(cli: GitHubCli, args: readonly string[], ask: GhAsk): Promise<string> {
   const [command, ...first] = cli.gh;
-  const ended = await runProcess(command, [...first, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended });
+  const ended = await runProcess(command, [...first, ...args], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, starts: cli.starts });
   const failure = await failureOf(cli, args, ended, ask);
   if (failure !== null) throw new Error(failure);
   return ended.out;
