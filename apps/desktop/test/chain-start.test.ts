@@ -31,7 +31,7 @@ import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { writeRecordFile } from "../src/daemon/record-writer";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
-import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
+import { REVIEW_ALONE, WHOLE_TO_BRANCH, clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { GATE_GIVEN, client, heldGit, stageWorld, standing } from "./chain-run";
 import { untilStored } from "./chain-stages";
 import { type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
@@ -48,10 +48,14 @@ afterEach(async () => {
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
-/** The same work item, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
-const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
-/** The work items `First` and `Second`, built once for the file. */
-const pairWork = world(() => stageWorld("built", ["First", "Second"]));
+/** The same work item under the review alone, for a case whose facts end with a round or a fix pass. */
+const reviewWork = world(() => stageWorld("built", undefined, { route: REVIEW_ALONE }));
+/** The same work item under the whole chain up to the branch, for a case that reads the inspector's session or its verdict and nothing of a pull request. */
+const wholeWork = world(() => stageWorld("built", undefined, { route: WHOLE_TO_BRANCH }));
+/** The same work item under that route, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
+const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN, route: WHOLE_TO_BRANCH }));
+/** The work items `First` and `Second` under the review alone, built once for the file. */
+const pairWork = world(() => stageWorld("built", ["First", "Second"], { route: REVIEW_ALONE }));
 
 describe("a work item's chain", () => {
   /** A stage as a chain lists one that ended. */
@@ -138,7 +142,7 @@ describe("a work item's chain", () => {
     const adapter = roles({ proofer: clean }) as FakeAdapter;
     const { c, d, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const a = workItems[0]!;
-    const routing = routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY });
+    const routing = routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE);
     write(a.worktree, `${DIRECTORY}/routing.md`, routing.replace("| Branch |", "| Models | round: gpt |\n| Branch |"));
     commitAll(a.worktree, "chore: declare the work item's routing");
 
@@ -151,7 +155,7 @@ describe("a work item's chain", () => {
     await expect(d.startRoleSession(a.id, "Which model?", JUDGE)).rejects.toThrow(says);
     expect(adapter.starts).toEqual([]);
 
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, { route: "review", destination: "stop", answered: TODAY }, null, new Map([["round", "sonnet"], ["judgment", "haiku"]])));
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE, null, new Map([["round", "sonnet"], ["judgment", "haiku"]])));
     commitAll(a.worktree, "chore: choose the model of the rounds");
     expect(await c.startChain(a.id)).toBe("done");
     expect(await c.chain(a.id, "rested")).toEqual({ state: "rested", says: reviewedSays(1), since: NOW, stages: [ended("round", 1, 1)], atEnd: true });
@@ -163,9 +167,9 @@ describe("a work item's chain", () => {
   });
 
   it("reads the branch again once the chain rests, and the daemon's close waits for that read, so a case that removes its repository once the close has ended leaves no git at work there", async () => {
-    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles({ proofer: clean }), commitPollMs: 60_000 });
     const a = workItems[0]!;
-    await c.until(() => (c.workItem(a.id)?.newCommits === 1 ? true : undefined));
+    await c.until(() => (c.workItem(a.id)?.newCommits === 2 ? true : undefined));
     // The read of the commits a branch holds after its base, which the read of a branch alone makes, waits until the release.
     const held = heldGit(cleanups, made.base, 'case "$*" in *" --diff-merges=first-parent "*) true ;; *) false ;; esac');
     expect(await c.startChain(a.id)).toBe("done");
@@ -315,7 +319,7 @@ describe("a work item's chain", () => {
 
   it("lists a stage's session with its prompt and no diff, gives the agent the diff of what the branch changed since it left its base, launches a round as the proofer and a fix pass as the crafter in the worktree, and counts on the stage the calls the role's rule refused", async () => {
     const { adapter, started } = noted(roles({}, { asks: (_prompt, role) => (role?.role === "proofer" ? [{ tool: "Write", action: "write", path: "notes.md", text: "notes.md" }] : []) }));
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: wholeWork, roleAdapter: adapter });
     const a = workItems[0]!;
     // The base gains a commit after the branch was cut, which is no part of what the branch changed.
     write(made.repo, "on-main.txt", "on main\n");
@@ -343,7 +347,7 @@ describe("a work item's chain", () => {
     // The fix pass's agent was given the listed prompt and the paragraph that names its scratch folder (#310).
     expect(started[1]?.prompt.startsWith(`${(sessions[1]?.prompt ?? "none").replace(/\n+$/u, "")}\n\nYour scratch folder is \`${started[1]?.scratch ?? "none"}\`, made new for this session. Your commands write there as well as in the worktree`)).toBe(true);
     // The proofer's write was refused by its grant in each round, and nothing was written.
-    expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 1], ["fix-pass", 0], ["round", 1], ["gate", 0], ["inspection", 0], ["pull-request", 0]]);
+    expect(chain.stages.map(({ kind, refusals }) => [kind, refusals])).toEqual([["round", 1], ["fix-pass", 0], ["round", 1], ["gate", 0], ["inspection", 0]]);
     expect(existsSync(join(a.worktree, "notes.md"))).toBe(false);
     // The inspector is given the commit the gate passed on, the records to read, and the diff of what the branch changed since it left its base, as round 1 was: nothing the base gained since.
     const gate = git(a.worktree, "rev-parse", "HEAD~2").trim();
@@ -358,12 +362,10 @@ describe("a work item's chain", () => {
   });
 
   it("commits no person's word by itself while the chain runs and a round comes next, between two stages too, and commits the work item's record of decisions with the next stage's record", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: wholeWork, roleAdapter: roles() });
     const { c, d } = stood;
     const a = stood.workItems[0]!;
     const directory = "agentory/threads/1795388700-cleared-work";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
     d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
     expect(status(a.worktree)).toEqual([`?? ${directory}/decisions.md`]);
     const before = commitsAfterMain(a.worktree).length;
@@ -383,7 +385,7 @@ describe("a work item's chain", () => {
     await c.chain(a.id, "rested");
     const commits = commitsAfterMain(a.worktree);
     expect(commits.find(({ subject }) => subject === "chore: record review round 1")).toEqual({ subject: "chore: record review round 1", body: "AICD-Routing: 1795388700-cleared-work", paths: [`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`] });
-    expect(commits.map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the routing by hand", "chore: record review round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
+    expect(commits.map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
     expect(git(a.worktree, "show", `HEAD~5:${directory}/decisions.md`)).toContain("state: reversed\nreversal: Start from the release branch.\n");
     expect(commits.at(-4)?.paths).toEqual([`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`]);
     // The verdict's commit holds the inspection alone, a closing record: the record of decisions was committed before the gate.
@@ -397,13 +399,12 @@ describe("a work item's chain", () => {
   });
 
   it("writes the row of a framer's answer the record owes into the frame's `questions.md` in the next stage's commit, which carries the file too, where the answer waited for the chain (#1034, S8)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles() });
     const { c } = stood;
     const a = stood.workItems[0]!;
     const directory = "agentory/threads/1795388700-cleared-work";
     const row = "| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |";
     const questions = ["# Questions for the planner: cleared work", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", row, ""].join("\n");
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
     write(a.worktree, `${directory}/frame/questions.md`, questions);
     const batch = batchAtFrame("", questions, "") ?? "";
     commitAll(a.worktree, "chore: frame the work item");
@@ -423,12 +424,10 @@ describe("a work item's chain", () => {
   });
 
   it("writes a person's word sent while a stage's commit is under way only once that commit has ended, so the commit, which read the record before the word came, does not stage it, and a later stage's commit carries it (#1034)", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles() });
     const { c, d } = stood;
     const a = stood.workItems[0]!;
     const directory = "agentory/threads/1795388700-cleared-work";
-    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
     d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
     // Round 1's commit, the chain's first, is held at its `git add`, after it read the record.
     const held = heldGit(cleanups, stood.made.base, '[ "$1" = add ]');
@@ -448,10 +447,8 @@ describe("a work item's chain", () => {
 
   it("starts no stage where the worktree left the work item's branch between two stages", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
     // Round 1's session has ended, and the chain is held at the commit of its record while the worktree's HEAD is detached.
     const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
     expect(await stood.c.startChain(a.id)).toBe("done");
@@ -464,7 +461,7 @@ describe("a work item's chain", () => {
 
   it("reads round 1 against the commit the branch was cut at where the work item's base branch is gone", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch that was deleted since, read by a second daemon.
     await stood.d.close();
@@ -480,7 +477,7 @@ describe("a work item's chain", () => {
 
   it("reads round 1 against the commit the branch was cut at where the round block's target line does not take the base branch's name, so the round's record is one the reader takes", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const a = stood.workItems[0]!;
     // The run folder as it stands for a work item cut from a branch git allows and the target line's shape does not, read by a second daemon.
     await stood.d.close();
@@ -495,11 +492,9 @@ describe("a work item's chain", () => {
   });
 
   it("starts only once a commit of a person's word that is under way in the worktree has ended, so round 1's target holds a renamed branch's routing", async () => {
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles() });
     const { c } = stood;
     const a = stood.workItems[0]!;
-    write(a.worktree, "agentory/threads/1795388700-cleared-work/routing.md", routingText("1795388700-cleared-work", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
     // The commit of the routing's new row is held, and the start waits for it.
     const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
     c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
@@ -577,11 +572,9 @@ describe("a work item's chain", () => {
 
   it("starts no stage in a work item that was archived between two stages: the chain stops and says so, with the round's record committed", async () => {
     const { adapter, started } = noted(roles());
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: adapter });
     const { c } = stood;
     const a = stood.workItems[0]!;
-    write(a.worktree, "agentory/threads/1795388700-cleared-work/routing.md", routingText("1795388700-cleared-work", branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the routing by hand");
     // Round 1's session has ended, and the chain is held at the commit of its record.
     const held = heldGit(cleanups, stood.made.base, '[ "$1" = commit ]');
     expect(await c.startChain(a.id)).toBe("done");
@@ -601,7 +594,7 @@ describe("a work item's chain", () => {
 
   it("starts a chain stored running again at the daemon's start, from the records, where a closing daemon ended its stage: the stage the load read as failed while the daemon ended stays listed, and the ledger holds no second entry of it (#55, Scope item 8)", async () => {
     // Round 1's session works until the daemon that started it closes.
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { work: heldWork().work }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles({}, { work: heldWork().work }) });
     const a = stood.workItems[0]!;
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
@@ -621,10 +614,8 @@ describe("a work item's chain", () => {
   it("parks a running chain where the record holds an open question at its next step: no stage starts, and the chain says that it waits for the answers", async () => {
     // Round 1's session works until the question is written.
     const session = heldWork();
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({}, { work: session.work }) });
+    const stood = await standing(cleanups, ["Cleared work"], { world: reviewWork, roleAdapter: roles({}, { work: session.work }) });
     const a = stood.workItems[0]!;
-    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY));
-    commitAll(a.worktree, "chore: declare the work item's routing");
     expect(await stood.c.startChain(a.id)).toBe("done");
     await stood.c.until(() => (stood.c.workItem(a.id)?.chain?.stages[0]?.state === "working" ? true : undefined));
     // A question written during round 1 is read once the round's record is committed, before the fix pass its finding owes. Owlery's own writer writes it, since a text written by hand while the session runs is put back (`chain-session-records.test.ts`).

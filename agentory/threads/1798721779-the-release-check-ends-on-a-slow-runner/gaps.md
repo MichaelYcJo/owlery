@@ -10,8 +10,33 @@ state: closed
 closure: ran `agentic gate` at `d10a5e6e485f8ee844e53b4fd91c84554f9db191`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 2
+item: The broad gate over phase 2's tree, and in it chain-build-cut, chain-merge-cut and chain-workflow, which did not change and were not run after chain-run.ts did, and the other files that build a world with no route
+answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
+state: closed
+closure: ran `agentic gate` at `1fa82e85425d6d77f1edca5ae68856a29d035f39`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
+```
+
+```aicd
+unverified: 3
+item: Break 4 of trail/phases/phase-2.md, that the pull request stage runs again once a branch cleared again stands past the head it pushed: in apps/desktop/src/daemon/chain/pull-request.ts 'return stored.state === "open" && stored.pushed !== head;' becomes 'return stored.state === "open" && stored.pushed === "";', and chain-pull-request 'updates the open pull request of a branch cleared again at a later head' has to fail
+answerer: before the preflight: the proofer of the phase's round takes this one break, beside no other
+state: closed
+closure: recorded in `trail/rounds/round-6.md`: the case failed with this break alone in place
+```
+
+```aicd
+unverified: 4
+item: That the lightened cases still fail on their own facts, read and not broken, for those that lost an assertion. Breaks in apps/desktop/src/daemon: chain/step.ts with no 'ruling' step (chain-judgments 'has a crafter's two questions', 'has a proofer's question' and 'stops a parked chain', chain-stage-questions 'are ruled on by the next daemon', chain-handover 'commits the orchestrator's choice'); chain/step.ts with no reversals in the fix pass's condition (chain-judgments 'takes in a decision the person reversed'); chain-turn.ts#fixPassAct that always gives the pass (chain-judgments 'asks the orchestrator before the second fix pass', 'follows the orchestrator's no', 'asks the orchestrator again', 'settles the round at the ceiling' and 'sends a should weighed follow-up', chain-judgment-cut 'ended with SIGKILL', chain-handover 'commits a fold of no finding' and 'asks no second fold'); stage-outcome.ts#envDecision left out of the stage's decisions (chain-handover, the two '.env' cases); chain-turn.ts with no rest for the request (chain-handover 'rests the first work item' and 'starts the work item that rested'). No break is named for chain-judgments 'keeps each call a role's rule refused', chain-start 'lists a stage's session', chain-start-stopped 'stops its one chain where a round's session fails', and chain-handover 'starts a parked chain once', 'stops the chain of the hand-over whose build fails' and 'starts the next stage at once'
+answerer: before the preflight: the proofer of the phase's round runs each break over the cases it names alone, with -t
+state: closed
+closure: recorded in `trail/rounds/round-6.md`: each case that lost an assertion failed under a break of its own fact
+```
+
 ## Not done
 
 - `small-change.ts` reads `agentory/config.json` of a whole commit by a git of its own at each call, and `commit-reads.ts#blobIdAt` asks for an object's id by one. Both could be answered from the list that is kept. Scope item 1 names the four readers of a commit's files, so neither was changed.
 - What two whole commit ids say of each other, such as whether one holds the other, still starts a git at each read, as `frame/design.md` *What the daemon could do beyond the issue* leaves it.
 - A commit that a person replaces with `git replace` after the daemon first read its records is answered as it was read first, for as long as the answer stays in memory: until the daemon starts again, or until answers asked for later push it out of the 8 MB. At the base the next read gave the replacement. Seeing the replacement would take a git at each read, which is the cost this phase takes away.
+- `chain-stage-questions` and `chain-handover` have no reading of before and after under one load, and the other five files have one each (phase 2). The machine's line was too long for more, and phase 4 reads the saving on GitHub's runner.
