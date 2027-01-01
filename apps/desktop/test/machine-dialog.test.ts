@@ -16,6 +16,7 @@ import { readKeepings } from "./ready-file";
 import { STATE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
+import { sampleShell } from "./sample-shell";
 
 /** What the Machine dialog shows of each cap: its name, its field, its default's sentence, and whether "Use the default" is offered. */
 type Shown = { cap: string; label: string; value: string; says: string; offersDefault: boolean }[];
@@ -471,7 +472,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
     questionId = parked.questionId;
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60_000, groups: [], workItems: [parked.stored] };
     app = await BuiltApp.start(
-      { SHELL: join(__dirname, "fixtures", "sample-pane.sh"), OWLERY_WORKTREES: made.root },
+      { SHELL: sampleShell(join(made.base, "stand-ins")).shell, OWLERY_WORKTREES: made.root },
       {
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
