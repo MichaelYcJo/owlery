@@ -101,7 +101,7 @@ const BY_NAME = /^[ \t]*(?:(?<at>(?:~|\$HOME)?\/[\w./+@-]+\/git-|(?<quote>["'])(
 const NAMES_ONE = /git-(lfs|annex)(?![^\s"';|&]*\/)|\bgit["']?\s(?:[^;|&\n]*\s)?["']?(lfs|annex)(?![\w./-])/iu;
 
 /** A text as one word of `sh`. */
-const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+export const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
 /** One letter of a command as `sh` reads it: the letter, where its spelling stands in the command, the quote it stands in, and whether it is spelt as itself. */
 interface Letter {

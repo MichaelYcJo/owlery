@@ -9,13 +9,16 @@
 // then the answer's `result` line. The case reads each prompt the moment it
 // stands and writes the answer: a proofer's round with no finding, an
 // inspector's section that clears and confirms what it owes, and an
-// orchestrator's judgment as `chain-roles.ts#judges` gives it. Every other
+// orchestrator's judgment as `chain-roles.ts#judges` gives it. It also
+// answers the look the adapter takes at it before a session of a linked
+// worktree (`claude-look-cases.ts#ANSWERS_A_LOOK`). Every other
 // call fails, as the plain stand-in of a built-app case does: a session in
 // another folder, a refresh of an account's usage, which names no agent, and
 // a session the case has not answered in a minute.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clean, givenInspection, givenRound, judges, runSection } from "./chain-roles";
+import { ANSWERS_A_LOOK } from "./claude-look-cases";
 import { standIn } from "./stand-ins";
 
 /** The stand-in: the CLI's path, the prompts it was given in their order, and the stop of the case's reading. */
@@ -45,6 +48,7 @@ export function roleStandIn(folder: string, worktree: string): RoleStandIn {
       `[ "$(pwd -P)" = '${realpathSync(worktree)}' ] || exit 1`,
       `agent=""; previous=""`,
       `for each in "$@"; do [ "$previous" = "--agent" ] && agent="$each"; previous="$each"; done`,
+      ANSWERS_A_LOOK,
       `[ -n "$agent" ] || exit 1`,
       `asked='${asks}'/$$`,
       `IFS= read -r handshake`,

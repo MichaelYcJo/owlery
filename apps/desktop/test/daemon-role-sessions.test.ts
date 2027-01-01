@@ -20,6 +20,7 @@ import { commandPlaces } from "../src/daemon/role-grants";
 import type { ServerMessage } from "../src/shared/protocol";
 import { ROLE_STAGES, pairKey } from "../src/shared/protocol-roles";
 import type { Usage } from "../src/shared/protocol-ledger";
+import { ANSWERS_A_LOOK } from "./claude-look-cases";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
 import { cleanups, client, daemon, PROOFER, proofersAnswer, withScratch } from "./daemon-run";
@@ -549,7 +550,7 @@ describe("headless sessions", () => {
   it("says a session failed, with the signal and no exit code, where a signal ended the process of its CLI before a result", async () => {
     const kept = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-signal-")));
     cleanups.push(() => removeFolder(kept));
-    const cli = standIn(join(kept, "cli"), "kill -KILL $$");
+    const cli = standIn(join(kept, "cli"), `${ANSWERS_A_LOOK}\nkill -KILL $$`);
     const shell = standIn(join(kept, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${cli}' '/usr/bin:/bin'`);
     const { daemon: d, c, workItem } = await withWorkItem({ bundleDir: BUNDLE, roleAdapter: claudeAdapter({ SHELL: shell, HOME: kept }, { bundleDir: BUNDLE, rulesDir: join(kept, "roles") }) });
     await d.startRoleSession(workItem.id, "Q", PROOFER);

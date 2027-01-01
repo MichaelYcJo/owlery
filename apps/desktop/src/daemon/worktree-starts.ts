@@ -211,7 +211,7 @@ export function* ghFolder({ folder, worktree, shares }: Stands, named: string | 
 }
 
 /** The full path itself where the way along it comes to no linked worktree, the place in a main checkout that stands for it where it does, or null where no such checkout is known. */
-function* outside(path: string, left = NESTED): Steps<string | null> {
+export function* outside(path: string, left = NESTED): Steps<string | null> {
   const [met = null] = yield* firstAlong([path]);
   if (met === null) return path;
   const main = left === 0 ? null : yield* checkoutOf(met.shares, null);

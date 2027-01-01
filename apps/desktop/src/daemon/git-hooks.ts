@@ -68,7 +68,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesProgram, namesRelative, ofProgram, type Setting, startedElsewhere } from "./git-programs";
 import { type EndedBy, boundRead } from "./read-bound";
 import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
-import { ghFolder, mainOf, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
+import { ghFolder, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
 
 /** The most bytes a repository's configuration is read from git with. */
 const CONFIGURATION_BYTES = 64 * 1024 * 1024;
@@ -434,6 +434,9 @@ export const hookEnvironment = async (folder: string, env?: NodeJS.ProcessEnv, b
 
 /** Where a git for the folder starts whose environment the caller has already. It throws as `gitStart` does at its limit. */
 export const startOf = (folder: string, bounds: ReadBounds = {}): Promise<StartsIn> => waited(placeOf(folder), bounds);
+
+/** A file's full path by the rule on a folder of `PATH` (`worktree-starts.ts#outside`): itself where it leads into no linked worktree, its place in a main checkout where it does, or null where Owlery knows none. */
+export const fileOutside = (file: string, bounds: ReadBounds = {}): Promise<string | null> => waited(outside(file), bounds);
 
 /** Takes the steps with no turn of the event loop. */
 function atOnce<T>(steps: Steps<T>, limitMs?: number): T {

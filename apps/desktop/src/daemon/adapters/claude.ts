@@ -18,9 +18,11 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
+import { claudeFile, lookedFrom, programFor } from "../claude-program";
 import { CREDENTIAL_NAMES, homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
+import { namesIn } from "../session-path";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
 import { usageLess } from "../usage-sums";
@@ -314,6 +316,12 @@ export function controlRequestOf(line: string): { id: string; subtype: unknown; 
   if (record?.type !== "control_request" || typeof record.request_id !== "string") return undefined;
   const request = typeof record.request === "object" && record.request !== null ? (record.request as Record<string, unknown>) : {};
   return { id: record.request_id, subtype: request.subtype, request };
+}
+
+/** Whether a line of the output stream answers `INITIALIZE_LINE`. */
+export function opened(line: string): boolean {
+  const record = recordOf(line);
+  return record?.type === "control_response" && recordOrNothing(record.response)?.request_id === "owlery-initialize";
 }
 
 /** The ids of the tool calls that a line of the output stream says failed: those of the `tool_result` blocks of a `user` message that hold `is_error`. */
@@ -634,7 +642,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   };
 
   const located = (): Promise<Lookup> =>
-    (found ??= lookup().catch((error: unknown) => {
+    (found ??= lookup().then(async (result) => ({ ...result, cli: await claudeFile(result.cli) })).catch((error: unknown) => {
       found = undefined;
       throw error;
     }));
@@ -695,11 +703,17 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const folder = accountDir ?? configDir;
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
+      // In a linked worktree the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
+      const main = await lookedFrom(cwd, env);
+      const own = main === null || !options.rulesDir ? [] : [namesIn(join(options.rulesDir, "programs"), main)];
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
+      const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
+      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) };
+      const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened });
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { HOME: home, PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(program.file, [...program.before, ...claudeArgs(cwd, launch), ...program.after], { cwd, ...(program.argv0 === undefined ? {} : { argv0: program.argv0 }), env: { ...program.env, ...given, PATH: [...paths, ...program.path].join(":") }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);

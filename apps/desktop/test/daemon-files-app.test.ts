@@ -24,6 +24,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
+import { ANSWERS_A_LOOK } from "./claude-look-cases";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { standIn } from "./stand-ins";
@@ -86,6 +87,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
       join(made.base, "cli"),
       [
         `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
+        ANSWERS_A_LOOK,
         `{ for a in "$@"; do printf '%s\\n' "$a"; done; printf -- '--end--\\n'; } >> '${made.base}/args'`,
         `echo '{"type":"system","subtype":"init","claude_code_version":"2.1.330","agents":["claude","owlery:proofer"]}'`,
         `echo '{"type":"result","is_error":false,"result":"read","total_cost_usd":0}'`,
