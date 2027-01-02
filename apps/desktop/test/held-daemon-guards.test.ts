@@ -16,6 +16,7 @@ import { stopLine } from "../src/daemon/stop-record";
 import { stopDaemon } from "../src/main/daemon-client";
 import { couldHaveWritten, DaemonStands, endHeldDaemon, heldBy, KILLED_MS, runsDaemon } from "../src/main/held-daemon";
 import { endStarted, heldDaemon, runFolder, start } from "./held-daemon-process";
+import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { leastSpan } from "./timer-bounds";
 
 /** What was sent: each process id with the signal, in order. The look whether a process stands, signal 0, is let through. */
@@ -77,6 +78,15 @@ describe("whom a stop signals where no daemon answers", () => {
     writeFileSync(join(dir, "daemon.lock"), `${String(pid)}\n`);
     await expect(stopDaemon(dir)).rejects.toThrow(new Error(UNKNOWN));
     expect(sent).toEqual([]);
+  });
+
+  it("signals nobody, and says that it cannot tell the process, where macOS refuses to start `/bin/ps` (S2 of #402)", async () => {
+    const dir = runFolder();
+    await heldDaemon(dir);
+    // `afterEach` restores what stands in with the list of what was sent.
+    const asked = psStandsIn([], () => REFUSED);
+    await expect(stopDaemon(dir)).rejects.toThrow(new Error(UNKNOWN));
+    expect([asked(), sent]).toEqual([1, []]);
   });
 
   it("knows a daemon by a command line of any length, its script's path with spaces in it", async () => {

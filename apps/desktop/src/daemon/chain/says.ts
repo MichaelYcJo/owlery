@@ -429,6 +429,11 @@ export function cutNotResumedSays(why: string): string {
   return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
+/** Why nothing starts in the worktree of a cut stage, named as `stageName` names it, while a program of the process group it ran in still stands (`cut-stage-end.ts#endCut`), and what the person does. It stays in the work item as it was written, past the group's end and past a restart of the Mac, so it holds then too. */
+export function cutStandsSays(stage: string, group: number): string {
+  return `When Owlery last looked, a program was still running in process group ${String(group)}, in which ${cutNamed(stage)}, ran, and Owlery starts nothing beside it in the worktree. \`pgrep -lg ${String(group)}\` in a terminal lists what runs there. End what the stage left, and start the chain again. Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.`;
+}
+
 /** The sentence of a chain that rested on its account's usage limit and did not start again once nothing held it (`daemon-usage-hold.ts#UsageHoldSubject`): what refused the start, as a sentence of its own. */
 export function usageNotResumedSays(why: string): string {
   return `The chain did not start again once the usage limit no longer held it. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;

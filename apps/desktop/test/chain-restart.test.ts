@@ -18,6 +18,7 @@ import { PARKED_SAYS } from "../src/daemon/chain/says";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { BATCH_WAITS, ChainRuns, QUESTIONS_WAIT, StartWaits } from "../src/daemon/chain-start-refusal";
 import { LEDGER_STAGES, type RefusedStart, type RestartedFrom, cutEnded, cutEntry, cutStage, refusalStored, restartStopped, restartsFrom, withoutCutLive } from "../src/daemon/chain-restart";
+import type { CutEnd } from "../src/daemon/cut-stage-end";
 import { restingOnHold } from "../src/daemon/request-hold";
 import type { Chain, ChainStage, ChainStageKind } from "../src/shared/protocol-chain";
 import type { LoggedUsage } from "../src/daemon/adapters/adapter";
@@ -160,11 +161,12 @@ describe("what a stage the daemon's end cut is owed", () => {
 
   it("asks the end of the stage's process where it stored one, and gives what the end gave; asks nothing where it stored none", async () => {
     const asked: [number, number][] = [];
-    const end = (answer: boolean) => (pid: number, startedAt: number) => (asked.push([pid, startedAt]), Promise.resolve(answer));
-    expect(await cutEnded(CUT, end(true))).toBe(true);
-    expect(await cutEnded(CUT, end(false))).toBe(false);
+    const end = (answer: CutEnd) => (pid: number, startedAt: number) => (asked.push([pid, startedAt]), Promise.resolve(answer));
+    const [signalled, stood] = [{ signalled: true, stands: null }, { signalled: false, stands: "why it stands" }];
+    expect(await cutEnded(CUT, end(signalled))).toBe(signalled);
+    expect(await cutEnded(CUT, end(stood))).toBe(stood);
     const { pid: _pid, ...none } = CUT;
-    expect(await cutEnded(none, end(true))).toBe(false);
+    expect(await cutEnded(none, end(signalled))).toEqual({ signalled: false, stands: null });
     expect(asked).toEqual([[4321, STARTED], [4321, STARTED]]);
   });
 
