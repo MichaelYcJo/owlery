@@ -124,5 +124,15 @@ describe("the names first on a session's `PATH`", () => {
       await namesFor(folder, made, repo, { ...env, PATH: path }, unread);
       expect(picked(names)).toBe("/usr/bin/git");
     }
+    // Nor is a folder asked that leads to one the commands do not read.
+    symlinkSync(shims, join(base, "led"));
+    await namesFor(folder, made, repo, { ...env, PATH: `${join(base, "led")}:/usr/bin:/bin` }, [realpathSync(shims)]);
+    expect(picked(names)).toBe(own);
+    // A git that names a folder with no git in it, or names none, gives the system's.
+    for (const answer of [join(base, "nothing"), ""]) {
+      standInAsStarted(join(shims, "git"), `echo '${answer}'`);
+      await namesFor(folder, made, repo, env, []);
+      expect(picked(names)).toBe("/usr/bin/git");
+    }
   });
 });

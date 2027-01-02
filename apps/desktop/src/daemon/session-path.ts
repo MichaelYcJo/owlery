@@ -86,8 +86,8 @@ async function gitOfMain(main: string, env: NodeJS.ProcessEnv, unread: readonly 
   const read = (path: string): boolean => heldIn(unread, [realPlace(path)]).length === 0;
   const path = (env.PATH ?? "").split(":").filter((folder) => folder !== "" && read(folder)).join(":");
   const own = await git(main, ["--exec-path"], undefined, { ...env, PATH: path }).catch(() => "");
-  const file = join(own.trimEnd(), "git");
-  return own !== "" && orNull(() => statSync(file).isFile()) === true && read(file) ? file : SYSTEM_GIT;
+  const file = join("/", own.trimEnd(), "git");
+  return orNull(() => statSync(file).isFile()) === true && read(file) ? file : SYSTEM_GIT;
 }
 
 /**
