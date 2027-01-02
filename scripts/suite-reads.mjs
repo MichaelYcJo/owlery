@@ -90,13 +90,14 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/chain-main.ts": ["apps/desktop/test/chain-command-gate-leftovers.test.ts"],
   // A case bundles the thread that reads the files git ignores, and starts it from the bundle.
   "apps/desktop/src/daemon/ignored-files-main.ts": ["apps/desktop/test/ignored-reads.test.ts"],
-  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/screen-lock.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/chain-command-gate-waits.test.ts", "apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/screen-lock.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-line.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-port.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-spare.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-gate-wait.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/launcher-words.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/screen-lock.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],

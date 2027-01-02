@@ -10,7 +10,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_FILE, GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, HEAVY_FOLDER_PREFIX, gateFolder, heavyFolder } from "../src/daemon/gate-folder";
+import { COMMAND_FILE, GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, GATE_WAITS_VARIABLE, HEAVY_FOLDER_PREFIX, gateFolder, heavyFolder } from "../src/daemon/gate-folder";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -26,7 +26,7 @@ function folder(): string {
 }
 
 describe("the folder of a check's run", () => {
-  it("is made under `/tmp` by its real path, readable by the user alone, as `owlery-gate-`, the id of the process that made it, a hyphen and six characters, and holds an empty folder `tmp` readable by the user alone: the command is handed `notes.md` of the folder, which no file holds yet, and `tmp`, and two runs get two folders (H1 of #615, H1, S4, S6)", async () => {
+  it("is made under `/tmp` by its real path, readable by the user alone, as `owlery-gate-`, the id of the process that made it, a hyphen and six characters, and holds an empty folder `tmp` readable by the user alone: the command is handed `notes.md` and `waits` of the folder, which no file holds yet, and `tmp`, and two runs get two folders (H1 of #615, H1, S4, S6)", async () => {
     const run = gateFolder();
     const other = gateFolder();
     // The cleanup reads none of the unit, so a break of its removal leaves nothing under `/tmp`.
@@ -34,14 +34,15 @@ describe("the folder of a check's run", () => {
     expect(GATE_FOLDER_PARENT).toBe("/tmp");
     expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/${GATE_FOLDER_PREFIX}${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"));
     expect(other.folder).not.toBe(run.folder);
-    expect(run.variables).toEqual({ [GATE_NOTES_VARIABLE]: join(run.folder, "notes.md"), TMPDIR: join(run.folder, "tmp") });
-    expect(GATE_NOTES_VARIABLE).toBe("OWLERY_GATE_NOTES");
+    expect(run.variables).toEqual({ [GATE_NOTES_VARIABLE]: join(run.folder, "notes.md"), [GATE_WAITS_VARIABLE]: join(run.folder, "waits"), TMPDIR: join(run.folder, "tmp") });
+    expect([GATE_NOTES_VARIABLE, GATE_WAITS_VARIABLE]).toEqual(["OWLERY_GATE_NOTES", "OWLERY_GATE_WAITS"]);
     expect(run.variables.TMPDIR).toHaveLength(realpathSync("/tmp").length + 1 + GATE_FOLDER_PREFIX.length + String(process.pid).length + 1 + 6 + 4);
     expect([readdirSync(run.folder), readdirSync(join(run.folder, "tmp"))]).toEqual([["tmp"], []]);
     expect([statSync(run.folder).mode & 0o777, statSync(join(run.folder, "tmp")).mode & 0o777]).toEqual([0o700, 0o700]);
-    expect(run.notes()).toBeNull();
+    expect([run.notes(), run.waits()]).toEqual([null, ""]);
     writeFileSync(join(run.folder, "notes.md"), "A note.\n");
-    expect(run.notes()).toBe("A note.\n");
+    writeFileSync(join(run.folder, "waits"), "1 2\n");
+    expect([run.notes(), run.waits()]).toEqual(["A note.\n", "1 2\n"]);
     await Promise.all([run.remove(), other.remove()]);
   });
 

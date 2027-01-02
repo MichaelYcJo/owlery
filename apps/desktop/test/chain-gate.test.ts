@@ -430,6 +430,15 @@ describe("the broad gate of a work item's chain", () => {
     expect(await gateEntries(c, a.id, 2)).toMatchObject([{ state: "failed", stopped: "limit" }]);
   });
 
+  it("leaves out of its time limit the time the command says it waited for the machine, so a gate that ran past the limit beside its wait passes (S12 of #2224)", async () => {
+    // The command says in one line that it waits for the next 29 s, and goes on past the limit of 3 s by itself.
+    const gate = 'now=$(date +%s); echo "${now}000 $((now + 29))000" > "$OWLERY_GATE_WAITS"; sleep 4';
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env(), gateLimitMs: 3_000, roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"]]);
+  });
+
   it("keeps what first stopped a command as what ended it: a stopGate that arrives after the time limit, while the command that ignores the signal is still being ended, changes neither the chain's sentence nor the run's entry of the ledger", async () => {
     const out = outside();
     // The shell replaces itself with a `sleep` that ignores the signal, so only the kill ends the group: a shell that rested on `wait` could see that builtin return and exit 0 on its own (#477).

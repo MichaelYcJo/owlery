@@ -44,7 +44,7 @@ export interface CommandContext {
   /** The app's version, which a verdict's `rules:` line names, or undefined where the build gave none. */
   version: string | undefined;
   now: () => number;
-  /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
+  /** How long the broad gate's command may run, beside the time it only waited for the machine; `GATE_LIMIT_MS` of `gate-limit.ts` when absent. */
   gateLimitMs?: number;
   /** How long the command waits for the daemon to say whether a change of the route waits, and how long a commit of one runs before it says so, for a case that has no time for `chain-command-route.ts`'s own. */
   routeWaits?: { askedMs: number; saidMs: number };

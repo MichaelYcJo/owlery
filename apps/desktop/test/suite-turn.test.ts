@@ -55,7 +55,8 @@ function folder(): string {
  * A folder in which a stand-in for Electron stands where `require("electron")`
  * looks under ELECTRON_OVERRIDE_DIST_PATH. The stand-in is one run of
  * vitest named by `$MARK`. It writes in `$OUT` its process id, the mark of
- * a held turn it was given, the slot wait it was given in `<mark>.wait`, a
+ * a held turn it was given, the slot wait it was given in `<mark>.wait`, the
+ * file of a gate's waits it was given in `<mark>.gate`, `none` where none, a
  * file `<mark>.after` where `$AFTER` names a file that stands at its start,
  * and then `<mark>.started`. It waits until
  * `<mark>.go` stands or `$OUT` is gone, writes `<mark>.ended` and exits with
@@ -71,6 +72,7 @@ function electronStandIn(): string {
       'echo $$ > "$mark.pid"',
       `printf '%s' "\${OWLERY_TEST_TURN-}" > "$mark.turn"`,
       `printf '%s' "\${OWLERY_TEST_SLOT_WAIT_MS-}" > "$mark.wait"`,
+      `printf '%s' "\${OWLERY_GATE_WAITS-none}" > "$mark.gate"`,
       'if [ -n "${AFTER-}" ] && [ -e "$OUT/$AFTER" ]; then : > "$mark.after"; fi',
       `trap '[ -d "$OUT" ] && : > "$mark.signalled"; while [ -d "$OUT" ] && [ ! -e "$mark.letgo" ]; do sleep 0.05; done; [ -d "$OUT" ] && : > "$mark.ended"; exit 7' TERM HUP`,
       ': > "$mark.started"',
@@ -214,6 +216,25 @@ describe("the launcher's slots", () => {
       writeFileSync(join(out, `${mark}.go`), "");
       expect(await run.exit).toEqual({ code: 0, signal: null });
     }
+  });
+
+  it("tells the gate it runs in how long it waited for its slots, and hands the gate's file to no program it starts, so a launcher a case starts tells nothing (S16 of #2224)", async () => {
+    const { out, dist, port, marked } = await runs();
+    const [pty = ""] = filesByLayer(APP_DIR).pty;
+    const holder = await takeSlots({ port, slots: CORES, asked: CORES, holder: { pid: process.pid, folder: APP_DIR, words: ["a holder"] }, say: () => {} });
+    cleanups.push(holder.release);
+    const waits = join(out, "waits");
+    const run = launch([pty], { port, dist, out, mark: "a", env: { OWLERY_GATE_WAITS: waits } });
+    await until(() => (run.said().length > 0 ? true : undefined));
+    const seen = Date.now();
+    holder.release();
+    await until(() => (marked("a.started") ? true : undefined));
+    const lines = readFileSync(waits, "utf8").split("\n").slice(0, -1).map((line) => line.split(" ").map(Number));
+    // The wait had begun when the launcher said so, and it ended after the slots were let go.
+    expect([lines[0]?.[0], lines.at(-1)?.[1]]).toEqual([expect.toSatisfy((from: number) => from <= seen), expect.toSatisfy((to: number) => to >= seen)]);
+    expect(readFileSync(join(out, "a.gate"), "utf8")).toBe("none");
+    writeFileSync(join(out, "a.go"), "");
+    expect(await run.exit).toEqual({ code: 0, signal: null });
   });
 
   it("holds every slot of the machine for a run that measures, of `logic` files alone too, and a run started meanwhile waits for it and says so (A4)", async () => {

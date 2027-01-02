@@ -133,7 +133,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   roundsCeiling?: number;
   /** For how many `undecided` verdicts on one part of a work item (`chain/part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
-  /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
+  /** How long a broad gate's command may run, beside the time it only waited for the machine, before the daemon ends it; `GATE_LIMIT_MS` of `gate-limit.ts` when absent. */
   gateLimitMs?: number;
   /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
