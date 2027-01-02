@@ -7,20 +7,25 @@
 // framer's mark, the frame's batch and the work items its prompt names beside
 // the work item (`src/daemon/stages-before-build.ts#workItemsBeside`) in
 // `frame-batch.test.ts`.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { PARKED_SAYS, chainStoppedSays, framedSays, stoppedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { issueRecordText } from "../src/daemon/issue-record";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
+import { BUNDLE } from "./chain-command-run";
 import { noted } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
+import { removeFolder } from "./remove-folder";
 import { adds, library, put } from "./submodule-worktrees";
+import { STATE_MS } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -147,6 +152,37 @@ describe("a work item's chain", () => {
       await c.until(() => (started.length === 2 ? true : undefined));
       expect(started[1]?.prompt.split("\n").filter((line) => line.startsWith("- The chain's last frame stage stopped: "))).toEqual([`- The chain's last frame stage stopped: ${refused}. Read why before you hand back your answer.`]);
       expect(started[1]?.prompt).not.toContain("git config");
+    });
+
+    it("keeps, shows and hands the next framer no key of the person's shell files where the login shell gives no claude a session starts from: the stage fails with the lookup's sentence, which the daemon's files, its messages and the next prompt carry without the alias's text and without what the shell printed (H2 of #2099)", async () => {
+      const home = realpathSync(mkdtempSync(join(tmpdir(), "owlery-frame-shell-")));
+      cleanups.push(() => removeFolder(home));
+      const { adapter, started } = noted(claudeAdapter({ SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" }, { bundleDir: BUNDLE, rulesDir: join(home, "roles"), lookupTimeoutMs: STATE_MS }));
+      const { c, d, runDir, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+      const a = workItems[0]!;
+      unbuilt(a);
+      const failures: string[] = [];
+      for (const [file, says] of [
+        ["alias claude='claude --api-key sk-SECRET'", "answers claude with an alias that Owlery cannot read as the path of one file, as `type claude` in a terminal shows"],
+        ["set -x\nexport ANTHROPIC_API_KEY=sk-SECRET\nexit 3", "It ended with the exit code 3. Run `echo | /bin/zsh -l -i -c 'echo ok' | cat` in a terminal"],
+        // The Mac's own files put /usr/local/bin on a login shell's PATH, where a claude of the machine may stand.
+        ["export PATH=/usr/bin:/bin", "claude was not found by the login shell (/bin/zsh)"],
+      ] as const) {
+        writeFileSync(join(home, ".zshrc"), `${file}\n`);
+        expect(await c.startChain(a.id)).toBe("done");
+        const stage = await c.until(() => {
+          const chain = c.messages.flatMap((m) => (m.type === "inbox" ? [m.workItems[0]?.chain] : [])).at(-1);
+          return chain?.state === "stopped" && chain.stages.at(-1)?.failure?.includes(says) ? chain.stages.at(-1) : undefined;
+        });
+        failures.push(stage?.failure ?? "");
+      }
+      // The second and the third framer are told why the one before them stopped.
+      expect(started.map(({ prompt }) => failures.map((failure) => prompt.includes(`- The chain's last frame stage stopped: ${failure}`)))).toEqual([[false, false, false], [true, false, false], [false, true, false]]);
+      expect(JSON.stringify([c.messages, started])).not.toContain("sk-SECRET");
+      await d.close();
+      const kept = readdirSync(runDir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+      expect(kept.some((text) => text.includes("answers claude with an alias"))).toBe(true);
+      expect(kept.filter((text) => text.includes("sk-SECRET"))).toEqual([]);
     });
 
     it("starts no framer where the worktree holds a change no commit holds in the work item's directory outside the frame/ folder that the frame's commit would refuse: the chain lists no stage, commits nothing, and stops with the commit's sentence (scenario 13)", async () => {
