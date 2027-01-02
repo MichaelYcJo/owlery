@@ -74,7 +74,7 @@ Issue #2086, second part. When you archived a work item, git looked inside each 
 
 - After a restore git no longer passes over the file you had told it to, and shows its change. Tell git again if you want it hidden.
 - A file you set `--skip-worktree` and then deleted is not named, since it looks like one a sparse checkout leaves out.
-- If your repository names a hooks folder (`core.hooksPath`) and a filter, such as one for large files, itself runs `git` in another repository while the worktree is made, your main checkout's hooks can run there too, and that repository's own do not (#2297).
+- If your repository names a hooks folder (`core.hooksPath`) and a filter, such as one for large files, itself runs `git` in another repository while the worktree is made, your main checkout's hooks can run there too, and that repository's own do not. An `includeIf` that names other hooks for worktrees does the same. If such a hook refuses the other repository, Owlery cannot make the worktree (#2297).
 - The dialog names a hook and not what stands in it. If only the text of a hook file changes while the dialog is open, the restore goes on.
 
 ## The work records Owlery commits no longer name your home folder or your account
