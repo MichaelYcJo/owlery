@@ -6,7 +6,8 @@
 // versions of the releases the daemon holds for the repository that are not
 // closed and the ledger's costs of the repository's earlier work items;
 // begins one session of the orchestrator at its judgment for the repository
-// and no work item (`daemon-role-sessions.ts#RoleSessionsSubject.beginForRepository`);
+// and no work item, in a worktree made for it from the main checkout's commit
+// (`judgment-worktree.ts#JudgmentWorktrees.begin`);
 // and once the session has ended answers the ask with one `releaseProposal`
 // read from its answer (`release-proposal.ts#proposalOf`), or with one
 // `error` whose sentence says why there is none. It writes nothing to
@@ -34,6 +35,7 @@ import { releaseRemoteOf } from "./daemon-releases";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readProposedIssue } from "./issues";
+import type { JudgmentWorktrees } from "./judgment-worktree";
 import type { Ledger } from "./ledger";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS, askRefused, changesOf, lastTagOf, proposalOf, proposalPrompt, sessionEndSays, type IssueGiven } from "./release-proposal";
 import type { RepositoryStore } from "./repositories";
@@ -54,8 +56,10 @@ export interface ReleaseProposalUses {
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, folder: string, does: ProposalDoes) => GitHubCli;
-  /** The role sessions' begin of a session of no work item and their stop of a headless session. */
-  roleSessions: Pick<RoleSessionsSubject, "beginForRepository" | "stopHeadless">;
+  /** The begin of the orchestrator's session in a worktree of its own. */
+  judgments: Pick<JudgmentWorktrees, "begin">;
+  /** The role sessions' stop of a headless session. */
+  roleSessions: Pick<RoleSessionsSubject, "stopHeadless">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
 }
@@ -171,7 +175,9 @@ export class ReleaseProposalSubject {
    * answer, sent after the `headless` message that carries the finished
    * session. Each refusal throws its sentence. Once the ask is cut, each
    * read of git and `gh` it starts or runs fails at once, so no session
-   * begins for it, and what it throws is answered by nobody.
+   * begins for it, and what it throws is answered by nobody. So does the
+   * making of the session's worktree, and one that git cannot make is the
+   * reason of a session that did not start.
    */
   private async run(ask: Ask, message: ProposeRelease): Promise<void> {
     let checkout: string;
@@ -217,14 +223,20 @@ export class ReleaseProposalSubject {
       .filter((release) => release.repositoryId === repository.id && release.state !== "closed")
       .map(({ version }) => version);
     const costs = routeHistory(this.uses.ledger.ofRepository(repository.folder), repository.folder, NO_WORK_ITEM);
-    const prompt = proposalPrompt({ checkout: repository.folder, changes, lastTag, held, costs });
-    let session: HeadlessSession;
-    try {
-      session = this.uses.roleSessions.beginForRepository(repository.id, prompt.shown);
-    } catch (error) {
-      throw new Refused(sessionEndSays({ error: textOf(error), stopped: null }, false));
-    }
-    ask.session = session;
+    const session = await this.uses.judgments
+      .begin(repository, {
+        prompt: (checkout) => proposalPrompt({ checkout, changes, lastTag, held, costs }).shown,
+        releaseId: null,
+        env,
+        ended: ask.cut.signal,
+        // The ask holds its session from the turn it began in, so a cut stops it.
+        begun: (begun) => (ask.session = begun),
+      })
+      .catch((error: unknown) => {
+        throw new Refused(sessionEndSays({ error: textOf(error), stopped: null }, false));
+      });
+    // A proposal is owed until its ask is cut, which throws above.
+    if (session === null) return;
     // The daemon's close leaves the session working, so the wait ends at the ask's cut too.
     await Promise.race([session.ended, firedOf(ask.cut.signal)]);
     if (session.info.state !== "finished") throw new Refused(sessionEndSays(session.info, (await session.started) !== undefined));

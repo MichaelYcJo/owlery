@@ -2,7 +2,8 @@
 // started, the machine, the ready
 // worktrees, the times of the records' blocks, the bounds of the panes'
 // turns, the panes, the status lines, the resume with the pane records it is
-// built with, the conversations and the role sessions.
+// built with, the conversations, the role sessions and the worktrees of the
+// orchestrator's judgments for a repository.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
@@ -14,9 +15,11 @@ import { ConversationsSubject } from "./daemon-conversations";
 import { PaneAgents } from "./pane-agents";
 import { PaneRecords } from "./pane-records";
 import { RoleSessionsSubject } from "./daemon-role-sessions";
+import { JudgmentWorktrees } from "./judgment-worktree";
 import { PortClaims } from "./port-claims";
 import { ReadyKeeper } from "./ready-worktree";
 import { TurnBounds } from "./turn-bounds";
+import { worktreesRoot } from "./worktrees";
 import { snapshotFolder, snapshotWorktree } from "./worktree-snapshot";
 import { RecordTimes } from "./record-times";
 
@@ -119,4 +122,5 @@ export function wireSessions(root: Wiring): void {
     whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
     workflowOf: root.workflowOf,
   });
+  parts.judgments = new JudgmentWorktrees({ repositories: () => parts.store.repositories(), roleSessions: parts.roleSessions, worktreesRoot: options.worktreesRoot ?? worktreesRoot(process.env) });
 }

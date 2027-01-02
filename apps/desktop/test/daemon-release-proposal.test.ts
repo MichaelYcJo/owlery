@@ -19,7 +19,7 @@
 // sessions' (`daemon-role-sessions-repository.test.ts`).
 import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeCall, fakeAdapter } from "../src/daemon/adapters/fake";
@@ -27,6 +27,7 @@ import { ORCHESTRATOR } from "../src/daemon/chain/judgments";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { ReleaseProposalSubject } from "../src/daemon/daemon-release-proposal";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS } from "../src/daemon/release-proposal";
+import { JUDGMENT } from "../src/daemon/judgment-worktree";
 import { LEDGER_FILE } from "../src/daemon/ledger";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import type { StoredRepository } from "../src/daemon/repositories";
@@ -40,6 +41,7 @@ import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import { cleanups, client, daemon } from "./daemon-run";
 import { BUNDLE, told } from "./daemon-role-sessions-cases";
+import { gitThat } from "./hanging-hook";
 import { releaseGh, viewed } from "./release-gh";
 import { git, runs, temporaryRepository } from "./repositories";
 import { until } from "./waits";
@@ -154,8 +156,8 @@ const holding = (): RoleAdapter => fakeAdapter({ delayMs: 60_000 });
 
 describe("a window's ask for a release's proposal", () => {
   it("answers with the proposal after the headless message of the finished session, giving the session the repository's releases that are not closed and its earlier work items' costs, holding the version to the remote's last tag and to none where the remote holds none, and writes nothing (A3, A9, A11)", async () => {
-    const adapter = answering();
-    const { c, repo, remote, gh, runDir, prompts } = await proposing(() => adapter, {}, [stoppedOpening(1, "0.9.0"), { ...stoppedOpening(2, "0.6.0"), state: "closed", stopped: null }, { ...stoppedOpening(3, "0.5.0"), repositoryId: 2 }]);
+    const adapter = fakeAdapter({ pieces: () => [ANSWER] });
+    const { c, repo, root, remote, gh, runDir, prompts } = await proposing(() => adapter, {}, [stoppedOpening(1, "0.9.0"), { ...stoppedOpening(2, "0.6.0"), state: "closed", stopped: null }, { ...stoppedOpening(3, "0.5.0"), repositoryId: 2 }]);
     const store = readFileSync(join(runDir, RELEASES_FILE), "utf8");
     appendFileSync(join(runDir, LEDGER_FILE), `${JSON.stringify(earlier(repo))}\n`);
     const refs = git(remote, "for-each-ref");
@@ -166,7 +168,10 @@ describe("a window's ask for a release's proposal", () => {
     expect(session).toMatchObject({ workItemId: NO_WORK_ITEM, role: ORCHESTRATOR });
     const at = (find: (m: (typeof c.messages)[number]) => boolean): number => c.messages.findIndex(find);
     expect(at((m) => m.type === "headless" && m.headless.id === proposed.session && m.headless.state === "finished")).toBeLessThan(at((m) => m.type === "releaseProposal"));
-    expect(prompts[0]?.split("\n")[0]).toContain(`\`${repo}\``);
+    // The session works in a worktree of its own, which its prompt names, and not in the main checkout (#2107's S23).
+    const cwd = adapter.starts[0]?.cwd ?? "";
+    expect([dirname(cwd), basename(cwd).startsWith(JUDGMENT.prefix)]).toEqual([join(root, basename(repo)), true]);
+    expect(prompts[0]?.split("\n")[0]).toContain(`\`${cwd}\``);
     expect(prompts[0]).toContain("- The last release's tag on the remote: `v0.7.0`.");
     expect(prompts[0]).toContain("### #7, change 1 of 2");
     expect(prompts[0]).toContain("The dialog takes the version.");
@@ -211,7 +216,7 @@ describe("a window's ask for a release's proposal", () => {
     expect(told(c)).toEqual([]);
   });
 
-  it("answers with one sentence a session that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
+  it("answers with one sentence a session whose worktree cannot be made, one that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
     const used: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 2, outputTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 1, costUsd: null }] };
     const call: FakeCall = { usage: used, costUsd: 0.03 };
     const fakes = [fakeAdapter({ fail: "start" }), fakeAdapter({ fail: "result" }), fakeAdapter({ pieces: () => ["No blocks."] }), fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => [ANSWER] }), holding()];
@@ -234,6 +239,12 @@ describe("a window's ask for a release's proposal", () => {
     const held = await sessionPast(asked.c, 0, "working");
     asked.c.send({ type: "stopHeadless", requestId: 7, id: held.id });
     expect((await asked.c.message("error", (m) => m.requestId === 6)).message).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
+    // Owlery's folder of worktrees is a file here, so no worktree is made and no session begins (#2107's S25).
+    const place = join(repo, "README.md");
+    const unmade = await proposing(answering, { worktreesRoot: place });
+    unmade.c.send(ask(8, unmade.repo));
+    expect((await unmade.c.message("error", (m) => m.requestId === 8)).message).toBe(`The orchestrator's session did not start, so Owlery proposes nothing: ENOTDIR: not a directory, mkdir '${join(place, basename(unmade.repo))}'.`);
+    expect([unmade.prompts, told(unmade.c)]).toEqual([[], []]);
     // The session that did not start ran nothing, and has no entry.
     expect(outsideEntries(runDir).map(({ state, stopped }) => [state, stopped])).toEqual([
       ["failed", null],
@@ -258,7 +269,7 @@ describe("a window's ask for a release's proposal", () => {
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(PROPOSAL_SAYS.replaced);
     expect(await c.until(() => told(c).find(({ id, state }) => id === first.id && state === "failed"))).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.replaced });
     expect(await c.message("releaseProposal", (m) => m.requestId === 3)).toMatchObject(PROPOSED);
-    expect(prompts.map((prompt) => prompt.split("\n")[0]?.includes(`\`${other.repo}\``))).toEqual([false, true, false]);
+    expect(prompts.map((prompt) => prompt.split("\n")[0]?.includes(`/${basename(other.repo)}/`))).toEqual([false, true, false]);
     // The ask whose place was taken is answered once, with its sentence, and not again when its session's wait ends.
     expect(answersTo(c, 1)).toHaveLength(1);
   });
@@ -307,6 +318,22 @@ describe("a window's ask for a release's proposal", () => {
     // Each ask a cut answered is answered once, and none the close ended is answered.
     expect([1, 5, 8, 10].map((requestId) => answersTo(c, requestId).length)).toEqual([1, 1, 0, 0]);
   });
+
+  it("begins no session for an ask withdrawn while git makes the session's worktree, and takes back what git made (#2107's S24)", async () => {
+    const beside = temporaryRepository();
+    cleanups.push(beside.remove);
+    const { hung, ended } = gitThat(cleanups, beside.base, '[ "$1 $2" = "worktree add" ]', "hang");
+    const adapter = fakeAdapter();
+    const { d, c, repo } = await proposing(() => adapter);
+    c.send(ask(1, repo));
+    await until(() => (hung().length > 0 ? true : undefined), "git's making of the worktree");
+    c.send({ type: "withdrawProposal", requestId: 2, asked: 1 });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(PROPOSAL_SAYS.withdrawn);
+    await ended();
+    await d.close();
+    expect([adapter.starts, told(c)]).toEqual([[], []]);
+    expect(git(repo, "worktree", "list", "--porcelain").trim().split("\n\n")).toHaveLength(1);
+  });
 });
 
 describe("the subject of a proposal, called on its own", () => {
@@ -333,7 +360,8 @@ describe("the subject of a proposal, called on its own", () => {
         return Promise.resolve(environment());
       },
       githubCli: none,
-      roleSessions: { beginForRepository: none, stopHeadless: none },
+      judgments: { begin: none },
+      roleSessions: { stopHeadless: none },
       send: (_socket, message) => sent.push(message),
     });
     return { folder, proposals, sent, asked, socket: new EventEmitter() as unknown as WebSocket };

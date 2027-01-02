@@ -22,7 +22,6 @@ import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, rea
 import type { BudgetsStore } from "./budgets";
 import { gitLimitMs } from "./bounded-git";
 import type { RefusedCall } from "./chain/answers";
-import { ORCHESTRATOR } from "./chain/judgments";
 import { credentialPlaces, envReads, homeOf, realPlace } from "./credential-places";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
@@ -149,6 +148,10 @@ export interface HeadlessSession {
   ended: Promise<void>;
   /** Settles `ended`. */
   end: () => void;
+  /** Settled once no process of the session runs and none will: its process ended, its adapter started none, or it was stopped as it waited for the machine. What holds the session's folder waits for it (`judgment-worktree.ts`). It never settles for a session that waits as the daemon closes. */
+  over: Promise<void>;
+  /** Settles `over`. */
+  leave: () => void;
   /** The calls of the session its role's rule refused, in their order: each one's tool, what it does and the rule's name. */
   refusals: RefusedCall[];
   /** The session's own id and its model, as its adapter reported them, and null until it does and for a session whose agent names no id. The id reaches the session's entry of the ledger, which the `ledger` message carries, and the model the adapter reported stays in the daemon: no message carries it. */
@@ -296,7 +299,7 @@ export class RoleSessionsSubject {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     // The session's own account, where it names one, System default among them.
     const own = this.accountsSubject.accountSetting(accountId) ?? null;
-    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in its repository's main checkout (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
+    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in the worktree made for it (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const found = this.store.workItem(workItemId);
@@ -320,15 +323,17 @@ export class RoleSessionsSubject {
   }
 
   /**
-   * Begins a headless session for the repository `repoId` and no work item:
-   * as the proposal of a release asks one, with `at` null, the orchestrator
-   * at its judgment, in the top folder of the repository's main checkout,
-   * where it reads the repository's `CLAUDE.md` and documents, whose grant
-   * writes nowhere and runs no command (`role-grants.ts`), so it changes
-   * nothing of that checkout; and as a release's settle asks one, the role
-   * `at.role` in the folder `at.folder`, the settler in the worktree the
-   * settle made (#1633's `frame/design.md` *Scope* item 5), whose file tools
-   * write in that folder by its grant. It is listed with
+   * Begins a headless session of the role `at.role` for the repository
+   * `repoId` and no work item, in the folder `at.folder`, a worktree of the
+   * repository that was made for the session alone, never its main checkout:
+   * the orchestrator at its judgment, as a release's proposal and a release's
+   * number ask one (`judgment-worktree.ts`), and the settler, as a release's
+   * settle asks one (#1633's `frame/design.md` *Scope* item 5). The
+   * orchestrator reads the repository's `CLAUDE.md` and documents there. Its
+   * grant writes nowhere and refuses each command that asks
+   * (`role-grants.ts`), while a command that Claude Code runs without asking
+   * still runs and reads what stands in that folder. The settler's file tools
+   * write in that folder by its grant. The session is listed with
    * `protocol-sessions.ts#NO_WORK_ITEM` as its work item and with what it was begun for, the repository and the release `releaseId`, launched from the
    * role's stage of the role bundle's workflow whatever workflow the
    * repository names, since a definition of the repository's own does not
@@ -344,12 +349,10 @@ export class RoleSessionsSubject {
    * not keep, and a role whose grant writes the frame, which no folder of no
    * work item holds.
    */
-  beginForRepository(repoId: number, prompt: string, at: { role: RoleStage; folder: string } | null = null, releaseId: number | null = null): HeadlessSession {
+  beginForRepository(repoId: number, prompt: string, { role, folder }: { role: RoleStage; folder: string }, releaseId: number | null = null): HeadlessSession {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     const repository = this.store.repository(repoId);
     if (repository === undefined) throw new Error(`no repository ${String(repoId)}`);
-    const role = at?.role ?? ORCHESTRATOR;
-    const folder = at?.folder ?? repository.folder;
     // The orchestrator's grant writes nowhere, so a write the folder would let land is refused before the folder is read.
     const writable = this.writableOf(role, folder, null);
     if (writable === null) throw new Error(NO_FRAME_FOLDER);
@@ -366,7 +369,10 @@ export class RoleSessionsSubject {
    * entry in the ledger, since nothing ran.
    */
   stopHeadless(session: HeadlessSession, why: string, stopped: "limit" | "request"): Promise<void> | undefined {
-    if (session.info.state === "queued") session.entered = true;
+    if (session.info.state === "queued") {
+      session.entered = true;
+      session.leave();
+    }
     session.info.state = "failed";
     session.info.error = why;
     session.info.stopped = stopped;
@@ -463,8 +469,9 @@ export class RoleSessionsSubject {
     return { commands: { ...commands, unread: [...commands.unread, ...unread], again, own: [worktree, gitFolder] }, scratch };
   }
 
-  /** Removes the session's scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
+  /** Settles the session's `over`, and removes its scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
   private async dropScratch(session: HeadlessSession): Promise<void> {
+    session.leave();
     const { scratch } = session;
     session.scratch = null;
     if (scratch !== null) await this.scratchFolders.drop(scratch);
@@ -596,7 +603,7 @@ export class RoleSessionsSubject {
    * Begins a headless session in `worktree`: lists it, starts its time
    * limit, tells every client of it and starts its run through the adapter.
    * A stage of a chain and `startRoleSession` begin here in a work item's
-   * worktree, and `beginForRepository` in a repository's main checkout with
+   * worktree, and `beginForRepository` in a worktree made for it with
    * `item` null, so the limit, the stop, the bound of the ended sessions and
    * the answers by the role's grant are one for all three. A session whose
    * `item` is null is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its
@@ -650,6 +657,10 @@ export class RoleSessionsSubject {
     const ended = new Promise<void>((resolve) => {
       end = resolve;
     });
+    let leave = (): void => {};
+    const over = new Promise<void>((resolve) => {
+      leave = resolve;
+    });
     let name = (_id: string): void => {};
     const naming = new Promise<string>((resolve) => {
       name = resolve;
@@ -676,6 +687,8 @@ export class RoleSessionsSubject {
       started: Promise.resolve(undefined),
       ended,
       end,
+      over,
+      leave,
       refusals: [],
       named: null,
       naming,

@@ -75,7 +75,7 @@ describe("the set of changes of a close", () => {
   it("gives a pull request's title and description with a sign in the place of what a person cannot see, and the prompt says once what a sign stands for (#2044 S5)", () => {
     const set = closeChangesOf([{ number: 52, title: "feat: a\u200B review", body: "What it gives.\u{E0072}\u{E0075}" }]);
     expect(set).toEqual([{ reference: "#52", title: "feat: a⟨U+200B⟩ review", labels: [], state: "merged", text: "What it gives.⟨U+E0072 and 1 more⟩", signed: true }]);
-    const { shown } = numberPrompt({ checkout: "/repo/main", changes: set, lastTag: null, planned: "0.15.0", held: [] });
+    const { shown } = numberPrompt({ checkout: "/worktrees/main/judged", changes: set, lastTag: null, planned: "0.15.0", held: [] });
     expect(seenText(shown)).toBe(shown);
     expect(shown.split(`\n${SIGN_SAYS}\n`)).toHaveLength(2);
   });
@@ -94,10 +94,10 @@ describe("the prompt of a release's number at its close", () => {
     { number: 53, title: "fix: a word", body: "" },
   ]);
 
-  it("names the main checkout on its first line and says the judgment is a release's number at its close for no work item, then the tag, the planned number, the other releases, each change and the form of the answer, and no cost (N5)", () => {
-    const { shown, diff } = numberPrompt({ checkout: "/repo/main", changes: set, lastTag: "v0.14.0", planned: "0.15.0", held: ["0.16.0", "0.17.0"] });
+  it("names the folder of the session on its first line and says the judgment is a release's number at its close for no work item, then the tag, the planned number, the other releases, each change and the form of the answer, and no cost (N5)", () => {
+    const { shown, diff } = numberPrompt({ checkout: "/worktrees/main/judged", changes: set, lastTag: "v0.14.0", planned: "0.15.0", held: ["0.16.0", "0.17.0"] });
     expect(diff).toBe("");
-    expect(shown.split("\n")[0]).toBe("The proposal of a release's number at its close, for the repository whose main checkout is `/repo/main`: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.");
+    expect(shown.split("\n")[0]).toBe("The proposal of a release's number at its close, for the repository checked out at `/worktrees/main/judged`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.");
     const parts = [
       "- The last release's tag on the remote: `v0.14.0`.\n- The number the release was planned to take, given at its opening: `0.15.0`.\n- The other releases Owlery holds for the repository that are not closed: `0.16.0` and `0.17.0`. A number of one of these does not read.",
       "The release closes: its work has merged into its branch, and the number it takes now is its own. Propose that number by the rule of your definition. The branch gained 2 changes, in the order they merged:",
@@ -111,7 +111,7 @@ describe("the prompt of a release's number at its close", () => {
   });
 
   it("says in place of each absent input that no release was tagged and that Owlery holds no other release (N5)", () => {
-    const { shown } = numberPrompt({ checkout: "/repo/main", changes: set.slice(0, 1), lastTag: null, planned: "0.15.0", held: [] });
+    const { shown } = numberPrompt({ checkout: "/worktrees/main/judged", changes: set.slice(0, 1), lastTag: null, planned: "0.15.0", held: [] });
     for (const said of [
       "- The last release's tag: none. No tag of the remote reads as a release's version, so no release was tagged.",
       "- The other releases Owlery holds for the repository that are not closed: none. Owlery holds no other release of it.",
