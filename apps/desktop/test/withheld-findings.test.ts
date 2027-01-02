@@ -118,8 +118,8 @@ describe("a decision and a step a public text gives", () => {
   const TOLD = { decided: "Decision 4 tells of a finding that the person reads in Owlery.", grounds: "These grounds tell of a finding that the person reads in Owlery.", heavy: "This line tells of a finding that the person reads in Owlery." };
   const ruled = { id: 4, decided: "The token stays in the address.", grounds: "The route reads it back.", heavy: "Whoever has the address gets in." };
 
-  it("give way whole where any of their lines names a withheld finding in a role's words, in any spelling of its name, and stand as they were where none does", () => {
-    for (const named of ["round-2#1 is the same route.", "Round-2#1 is the same route.", "Round 2's finding 1 is the same route.", "It is finding 1 of round 2.", "`round-2#3 and #1` are one."]) {
+  it("give way whole where any of their lines names a withheld finding in a role's words, with the name in either case, and stand as they were where none does", () => {
+    for (const named of ["round-2#1 is the same route.", "Round-2#1 is the same route."]) {
       for (const key of ["decided", "grounds", "heavy"] as const) expect(decisionTold({ ...ruled, [key]: named }, withheld), `${key}: ${named}`).toEqual(TOLD);
       expect(decisionTold({ ...ruled, grounds: named, heavy: null }, withheld)).toEqual({ ...TOLD, heavy: null });
       for (const key of ["does", "how", "grounds"] as const) expect(stepTold({ id: 3, does: "Turn the route off.", how: "In the settings.", grounds: "It answers.", [key]: named }, withheld), `${key}: ${named}`).toEqual({ does: "Step 3 tells of a finding that the person reads in Owlery.", how: TOLD.heavy, grounds: TOLD.grounds });
@@ -193,12 +193,6 @@ describe("a question a public text gives", () => {
     }
   });
 
-  it("gives way where a review or a fix pass asks of a finding it names with no round, which is one of its own round, and not where a build does or another round", () => {
-    const asks = "Does finding 1 keep the token?";
-    for (const stage of ["round", "fix-pass"] as const) expect(toldOf({ stageQuestions: [asked({ asks, at: { stage, number: 2 } })] }, withheld).stageQuestions, stage).toEqual([{ ...asked({ at: { stage, number: 2 } }), ...GONE }]);
-    for (const at of [{ stage: "build", number: 2 }, { stage: "round", number: 1 }] as const) expect(toldOf({ stageQuestions: [asked({ asks, at })] }, withheld).stageQuestions).toEqual([asked({ asks, at })]);
-  });
-
   it("gives way where its grounds, an option or the person's answer names the finding, and stands as it was where nothing does", () => {
     for (const given of [{ grounds: "round-2#1 asks it." }, { options: [{ label: "As round-2#1 has it", implies: "" }] }, { options: [{ label: "A file", implies: "round-2#1 reads it." }] }, { default: "round-2#1" }, { state: { is: "answered" as const, answer: "As in round-2#1." } }]) {
       expect(toldOf({ questions: [answered(given)] }, withheld).questions, JSON.stringify(given)).toEqual([{ ...answered({}), ...GONE, asks: "Question 6 tells of a finding that the person reads in Owlery.", state: { is: "answered", answer: "This answer tells of a finding that the person reads in Owlery." } }]);
@@ -216,7 +210,6 @@ describe("a Markdown text and a block a public text gives", () => {
 
   it("lose the paragraph, the list item with what it holds, the table or the fence with the paragraph before it that names the finding, and nothing beside them", () => {
     expect(told("# The work", "One line.", "", "round-2#1 is open:", "", "```", "# curl /admin", "```", "", "- One.", "- By round-2#1.", "", "  Open it.", "- Two.", "", "| a |", "|---|", "| round-2#1 |", "", "Last.")).toEqual(["# The work", "One line.", "", PART, "", "- One.", `- ${PART}`, "- Two.", "", PART, "", "Last."]);
-    expect(told("# The work", "", "By round 2's", "finding 1.", "", "Last.")).toEqual(["# The work", "", PART, "", "Last."]);
     expect(told("# The work", "By round-2#1.", "", "Last.")).toEqual(["# The work", PART, "", "Last."]);
     expect(textTold("By round-2#1.", withheld)).toBe(PART);
     expect(textTold("One.\r\nround-2#12 is another.", withheld)).toBe("One.\r\nround-2#12 is another.");

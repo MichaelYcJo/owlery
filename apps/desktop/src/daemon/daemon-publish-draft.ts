@@ -109,7 +109,7 @@ export class PublishDraftSubject {
     this.inTurn(socket, requestId, repositoryId, async () => {
       const { repository, read, release } = await this.readRelease(repositoryId, tag, "compose");
       const missing = await this.tagHeld(repository.folder, read.nameWithOwner, tag);
-      const composed = missing === null ? await composeNote(releaseGit(repository.folder, await this.cli(repository.folder, "read the repository's releases")), tag) : { note: "", since: null, fragments: 0, leftOut: 0, unread: missing };
+      const composed = missing === null ? await composeNote(releaseGit(repository.folder, await this.cli(repository.folder, "read the repository's releases")), tag) : { note: "", since: null, fragments: 0, unread: missing };
       this.uses.send(socket, { type: "releaseNoteComposed", requestId, repositoryId, tag, ...composed, body: read.body, latest: latestDefault(tag, release.prerelease, read.releases), prerelease: release.prerelease });
     });
   }

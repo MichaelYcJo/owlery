@@ -122,7 +122,7 @@ describe("the note of the dialog that publishes a draft", () => {
     const kept = await pressing();
     await repositoryWhere(kept.c, (r) => r.drafts !== undefined);
     const before = pressReads(kept);
-    expect(await compose(kept, 10)).toEqual({ type: "releaseNoteComposed", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", since: "v0.6.0", fragments: 1, leftOut: 0, unread: null, latest: true, prerelease: false });
+    expect(await compose(kept, 10)).toEqual({ type: "releaseNoteComposed", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", since: "v0.6.0", fragments: 1, unread: null, latest: true, prerelease: false });
     expect(pressReads(kept)).toBe(before + 1);
     expect(releaseCalls(kept)).toEqual([]);
   });

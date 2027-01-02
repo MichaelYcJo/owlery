@@ -76,8 +76,8 @@ export function takeNoteComposed(message: { requestId: number } & NoteRead): boo
   if (message.requestId !== composeRequest) return false;
   composeRequest = undefined;
   if (state === null || !publishDraftDialog.open) return true;
-  const { note, body, since, fragments, leftOut, unread, latest, prerelease } = message;
-  state = { ...state, read: { note, body, since, fragments, leftOut, unread, latest, prerelease } };
+  const { note, body, since, fragments, unread, latest, prerelease } = message;
+  state = { ...state, read: { note, body, since, fragments, unread, latest, prerelease } };
   const words = publishDraftWords(state);
   noteField.value = words.note ?? "";
   latestBox.checked = words.latest?.ticked === true;

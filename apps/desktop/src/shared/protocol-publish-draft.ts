@@ -16,10 +16,7 @@ export interface ComposeReleaseNote {
  * The daemon's answer to a `composeReleaseNote` (H1): `note` is the text of
  * H3, empty where the range holds no fragment or the composition failed;
  * `since` the release tag the range starts after, null where none is
- * reachable; `fragments` how many fragments the note holds; `leftOut` how many parts
- * of them it gives no word of, since each names a finding put off to the
- * person as `exposes` that no record says is fixed, which a daemon of an
- * earlier build does not say; `unread` one
+ * reachable; `fragments` how many fragments the note holds; `unread` one
  * sentence of what could not be read, null where all read; `latest` the
  * default of the box "Mark as the latest release"; `prerelease` whether
  * GitHub holds the draft as a prerelease; `body` the note the draft holds on
@@ -34,7 +31,6 @@ export interface ReleaseNoteComposed {
   body: string;
   since: string | null;
   fragments: number;
-  leftOut?: number;
   unread: string | null;
   latest: boolean;
   prerelease: boolean;

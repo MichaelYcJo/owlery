@@ -13,10 +13,8 @@
 // Two texts are made of records no commit of one work item gives, and tell
 // them by the same module: the list of a release's decisions
 // (`settle.ts#readSettle`), which runs with no native module, and the texts of
-// a release. Its note reads the records beside each changelog fragment
-// (`release-note-findings.ts`), and the others, which know no work item of a
-// finding's name, take every one for withheld
-// (`withheld-findings.ts#ANY_FINDING`).
+// a release, which know no work item of a finding's name and take every one
+// for withheld (`withheld-findings.ts#ANY_FINDING`).
 import { join } from "node:path";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkPath } from "../shared/protocol-path";
