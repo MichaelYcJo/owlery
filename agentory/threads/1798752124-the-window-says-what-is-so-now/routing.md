@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2192-the-window-says-what-is-so-now |
+| Branch | fix/2196-a-late-answer-closes-no-form |
 
 Answered 2027-01-01 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -22,3 +22,5 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Review** through the review chain: a person acts on what the window says, and what they typed is not kept anywhere else.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.24.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+
+**Phase 1.** This branch holds phase 1 of the work item, for #2196 and #2117: an answer to something a person asked before closes and clears nothing they type now. It goes into release 0.24.2 and merges after `v0.24.1` is tagged. The owner's words that carry it on, verbatim, of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26.0, as before).
