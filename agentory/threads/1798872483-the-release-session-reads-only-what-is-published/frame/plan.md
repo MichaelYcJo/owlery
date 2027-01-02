@@ -52,5 +52,5 @@ Read on 2027-01-02. Each branch named here was ahead of the release branch then 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| 2027-01-02 | Is a main checkout that is the home folder, or one above it, left out? Yes, as `frame/design.md` *Cases left out* has it, and the changelog says so | The stashes and the other commits are closed there too, and the files are kept by the daemon's refusal | #2247, *Done when* 1; `docs/roadmap.md` *How a finding becomes an issue* |
+| 2027-01-02 | Is a main checkout that is the home folder, or one above it, left out? No. Round 1's fix pass refuses it whole, and `frame/design.md` S4 holds it | Commands of the session ran under `/usr/bin/sandbox-exec` with the home refused and the session's own folder, its names of programs, the role bundle and the shell snapshots given back. Claude Code's temporary folder stands outside the home | #2247, *Done when* 1; `docs/roadmap.md` *How a finding becomes an issue* |
 | 2027-01-02 | What becomes of the settler's and the work item's sessions, which reach the same things? #2286 holds them | They need the clone's git folder for their commits, so this work's repository of its own does not fit them as it is | `frame/design.md`, what is out of scope |

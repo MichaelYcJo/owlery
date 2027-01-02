@@ -7,7 +7,7 @@ The probes ran on 2027-01-02 on macOS 27.3.1 with git 2.54.0, in repositories ma
 | Policy clause | What it fixes for this work |
 |---|---|
 | `docs/architecture.md`, *Code runs the order, the orchestrator judges*, the rule that opens "A window's ask has the orchestrator propose", as #2107 leaves it | The session reads the repository's `CLAUDE.md` and documents, writes nowhere, and its grounds reach GitHub. Its sentence on git's store is the one *Scope* item 1 makes untrue |
-| `docs/architecture.md`, *Agent adapters*, the rule that opens "A role session's commands run in the operating system's sandbox" | The launch names what a command may not read, and gives back the session's own folder where a refused place holds it. It leaves the home readable, which is why *Cases left out* has its row |
+| `docs/architecture.md`, *Agent adapters*, the rule that opens "A role session's commands run in the operating system's sandbox" | The launch names what a command may not read, and gives back the session's own folder where a refused place holds it. It leaves the home readable |
 | `docs/architecture.md`, *Agent adapters*, the two rules of #2201 on a `git`, a `gh` and a `claude` in a linked worktree | *Scope* item 3: a shim asks the folder it starts in, and the main checkout's pick is what the person chose |
 | `docs/architecture.md`, *Overall layout* | A new subject has a module of its own, and a file under `apps/desktop/src` holds 1,000 lines at most (`scripts/file-sizes.mjs`). `apps/desktop/src/daemon/daemon-role-sessions.ts` stands at 876 lines and `apps/desktop/src/daemon/adapters/claude.ts` at 878 |
 

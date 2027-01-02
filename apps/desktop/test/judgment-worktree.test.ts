@@ -232,6 +232,24 @@ describe("the folder the orchestrator judges for a repository in", () => {
     expect(standing(root)).toEqual([]);
   });
 
+  it("is held no more once its removal failed, so a daemon that starts beside takes what the first one left", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      // The system refuses to take anything out of a folder nobody may write.
+      const { root, base, judge, gone } = await keeping({ roleAdapter: fakeAdapter({ work: (cwd) => chmodSync(cwd, 0o500) }) });
+      const { folder } = await judge();
+      cleanups.push(() => void (existsSync(folder) && chmodSync(folder, 0o700)));
+      await until(() => (log.mock.calls.some(([line]) => String(line).startsWith(`the judgment's repository ${folder} was not removed: EACCES`)) ? true : undefined), "the line of the failed removal");
+      chmodSync(folder, 0o700);
+      const runDir = join(base, "run-beside");
+      mkdirSync(runDir);
+      await daemon({ runDir, worktreesRoot: root });
+      await gone(folder);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("is made by the git of the environment the judgment is given, and not of the daemon's own", async () => {
     const { base, judge, gone } = await keeping();
     const bin = join(base, "bin");
