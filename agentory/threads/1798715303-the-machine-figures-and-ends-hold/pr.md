@@ -1,5 +1,5 @@
-Part of #2224.
+Closes #2227.
 
-This branch holds phase 5 of the work item, for #2224: a gate whose command waited for the machine has its whole limit for its work.
+This branch holds phases 3 and 4 of the work item, for #2227: an end by force of a background process that does not answer leaves no agent at work unseen.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

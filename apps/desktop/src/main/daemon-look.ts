@@ -10,7 +10,7 @@ import { holderOf } from "../daemon/run-folder-hold";
 import { silentBehindDialog } from "../shared/daemon-held";
 import type { DaemonConnection, DaemonFailure } from "../shared/ipc";
 import { type DaemonControl, Quitting } from "./daemon-control";
-import { DaemonHeld, DaemonStands, exists as processExists } from "./held-daemon";
+import { DaemonHeld, DaemonStands, endedAlone, exists as processExists } from "./held-daemon";
 
 /** What a look reads. */
 export interface DaemonLookOptions {
@@ -32,8 +32,9 @@ export interface DaemonLook {
   again(): DaemonConnection | DaemonFailure | null;
 }
 
-/** What the window says where the process its sentence named has ended and no other took its place. */
-const endedSays = (pid: number): string => `Owlery's background process, process ${String(pid)}, has ended. Quit Owlery and open it again to start a new one.`;
+/** What the window says where the process its sentence named has ended and no other took its place. One that ended `alone`, without what it had started, can have left an agent at work, which the sentence before it told of and this one must not take back. */
+const endedSays = (pid: number, alone: boolean): string =>
+  `Owlery's background process, process ${String(pid)}, has ended${alone ? ", but the Mac gave no list of the programs it had started. An agent among them can go on working with no window that shows it. A restart of the Mac ends them all. Quit Owlery and open it again to start a new background process." : ". Quit Owlery and open it again to start a new one."}`;
 
 export function daemonLook({ runDir, control, reach, exists = processExists }: DaemonLookOptions): DaemonLook {
   // The page was refused by a complete quit, and waits to hear how that ended.
@@ -66,7 +67,7 @@ export function daemonLook({ runDir, control, reach, exists = processExists }: D
       // A daemon that took the folder since names itself in `daemon.lock` at once, and in `daemon.json` once it listens.
       const next = holderOf(runDir);
       told = next !== undefined && exists(next) ? next : undefined;
-      return told === undefined ? { error: endedSays(ended) } : null;
+      return told === undefined ? { error: endedSays(ended, endedAlone(runDir, ended)) } : null;
     },
   };
 }

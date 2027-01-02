@@ -9,13 +9,21 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeDiscovery } from "../src/daemon/discovery";
 import { HOLD_FILE } from "../src/daemon/run-folder-hold";
+import { heldStopLine, stopLine } from "../src/daemon/stop-record";
 import { daemonControl } from "../src/main/daemon-control";
 import { daemonLook } from "../src/main/daemon-look";
 import { DaemonHeld, DaemonStands, outlived } from "../src/main/held-daemon";
 import { silentBehindDialog } from "../src/shared/daemon-held";
 
 const reached = (pid: number) => ({ url: `ws://${String(pid)}`, token: "token", otherBuild: false });
+const AT = new Date("2026-01-02T03:04:05.678Z");
 const ENDED_7 = { error: "Owlery's background process, process 7, has ended. Quit Owlery and open it again to start a new one." };
+
+const OUTLIVED_7 =
+  "Owlery's background process did not stop. It is process 7. It can still stop by itself within eleven minutes, and you can try again then. If it does not stop, or the Mac gives no list of the programs it had started, an agent among them can go on working with no window that shows it. A restart of the Mac ends them all.";
+const ALONE_7 = {
+  error: "Owlery's background process, process 7, has ended, but the Mac gave no list of the programs it had started. An agent among them can go on working with no window that shows it. A restart of the Mac ends them all. Quit Owlery and open it again to start a new background process.",
+};
 
 const folders: string[] = [];
 afterEach(() => {
@@ -31,6 +39,8 @@ function folder() {
     names: (pid: number) => void writeDiscovery(runDir, { port: 1, token: "token", pid }),
     /** Has `daemon.lock` name this process. */
     holds: (pid: number) => writeFileSync(join(runDir, HOLD_FILE), `${String(pid)}\n`),
+    /** Has the run folder's log hold these lines. */
+    logs: (...lines: string[]) => writeFileSync(join(runDir, "daemon.log"), lines.map((line) => `${line}\n`).join("")),
     alive: new Set<number>(),
     started: 0,
     quits: 0,
@@ -79,6 +89,19 @@ describe("the look for a daemon after a start that failed", () => {
     expect(look.again()).toEqual(reached(8));
   });
 
+  it.each([
+    { ended: null, what: "was ended without what it had started, and that an agent can go on", says: ALONE_7 },
+    { ended: ["claude"], what: "has ended, where what it had started ended with it", says: ENDED_7 },
+  ])("says of a process that did not stop in time that it $what (R2 of #2227)", ({ ended, says }) => {
+    const { world, look } = folder();
+    look.load()(outlived(7));
+    world.alive.add(7);
+    world.logs(stopLine(7, AT, "signal SIGTERM", { panesAlive: 1, agentsWorking: 1 }), heldStopLine(7, AT, { afterMs: 630_000, held: true, ended }));
+    expect(look.again()).toBeNull();
+    world.alive.delete(7);
+    expect([look.again(), look.again()]).toEqual([says, null]);
+  });
+
   it("says nothing of an ended process whose place another took, before that one can be reached, and says it once that one has ended too (S11)", () => {
     const { world, look } = folder();
     look.load()(outlived(6));
@@ -97,7 +120,7 @@ describe("the look for a daemon after a start that failed", () => {
   });
 
   it.each([
-    { how: "a daemon that did not stop in time", error: outlived(7), says: "Owlery's background process did not stop. It is process 7." },
+    { how: "a daemon that did not stop in time", error: outlived(7), says: OUTLIVED_7 },
     { how: "a daemon that did not hear it", error: new DaemonHeld(7), says: silentBehindDialog("quit", 7) },
   ])("tells a page refused by a complete quit how that quit ended, with $how, and then of its daemon (S10)", async ({ error, says }) => {
     const { world, control, look, refused } = folder();
@@ -124,7 +147,7 @@ describe("the look for a daemon after a start that failed", () => {
     await turn();
     world.ends[0]?.fail(outlived(7));
     await quit;
-    expect(look.again()).toEqual({ error: "Owlery's background process did not stop. It is process 7." });
+    expect(look.again()).toEqual({ error: OUTLIVED_7 });
   });
 
   it("gives a page nothing while an end is under way, and nothing after a complete quit that went well", async () => {

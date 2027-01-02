@@ -3,8 +3,9 @@
 // answers the handshake of a host, notes how each run of it was started, and
 // takes one turn; and what a shell stand-in for it does first, so that the
 // look Owlery takes at it (`src/daemon/claude-program.ts`) ends at once.
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 /** One start of the program: its id, the folder it started in, its arguments, its environment, and whether a turn was asked of it. */
 export interface Started {
@@ -14,6 +15,12 @@ export interface Started {
   env: Record<string, string>;
   turn: boolean;
 }
+
+/** The folder of a Node for a `PATH`: the one the package manager runs on, or the first of this run's `PATH` where no package manager started it. The cases themselves run on Electron's. */
+export const nodeFolder = (): string => dirname(process.env.npm_node_execpath ?? execFileSync("/usr/bin/which", ["node"], { encoding: "utf8" }).trim());
+
+/** What a program that the Node of `folder` runs satisfies, in the place of Claude Code's own signature: it is that Node. */
+export const nodeSignature = (folder: string): string => `identifier "${/^Identifier=(.+)$/mu.exec(spawnSync("/usr/bin/codesign", ["-dv", join(folder, "node")], { encoding: "utf8" }).stderr)?.[1] ?? ""}"`;
 
 /** How long the program runs where nothing ends it, in milliseconds, longer than any case waits: a run that breaks the end of a look leaves it behind. */
 const OWN_END_MS = 120_000;
