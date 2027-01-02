@@ -199,15 +199,15 @@ it("a start sees what was changed while two before it read", async () => {
   expect(await READS["waited for"](on, on.bin)).toBe("/usr/bin");
 });
 
-it.each<[string, (on: Scene, folders: string) => Promise<unknown>]>([
-  ["at the first start", async () => undefined],
-  ["at a later one, put over a folder of the Mac's own disk", (on, folders) => READS["waited for"](on, folders)],
-  ["at a later one, whose folders it held before", async (on, folders) => {
+it.each<[string, string, (on: Scene, folders: string) => Promise<unknown>]>([
+  ["at the first start", "", async () => undefined],
+  ["at a later one, put over a folder of the Mac's own disk", "/one/deep", (on, folders) => READS["waited for"](on, folders)],
+  ["at a later one, whose folders it held before", "/one/deep", async (on, folders) => {
     for (const at of ["", "/one", "/one/deep", "/two", "/three"]) says(`${on.bin}${at}`, { dev: 99n });
     disk.kinds.set(on.bin, -1);
     await READS["waited for"](on, folders);
   }],
-])("a disk that does not answer holds one look of a start, %s", async (_, before) => {
+])("a disk that does not answer holds one look of a start, %s", async (_, at, before) => {
   const on = scene();
   const folders = ["one/deep", "two", "three"].map((name) => join(on.bin, name));
   for (const folder of folders) mkdirSync(folder, { recursive: true });
@@ -222,7 +222,8 @@ it.each<[string, (on: Scene, folders: string) => Promise<unknown>]>([
   const held = disk.asked.filter((asked) => `${asked}/`.startsWith(`${on.bin}/`));
   ends.abort();
   await start;
-  expect(held).toHaveLength(1);
+  // A later start asks the deepest first, whose answer speaks for each folder above it, so it takes few turns.
+  expect(held).toEqual([`${on.bin}${at}`]);
 });
 
 it("the oldest ways are given up once many are kept", () => {
