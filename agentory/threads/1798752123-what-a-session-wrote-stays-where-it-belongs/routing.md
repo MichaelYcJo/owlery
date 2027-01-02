@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2107-a-release-is-proposed-where-no-secret-stands |
+| Branch | fix/2086-owlerys-push-runs-no-hook-over-unread-work |
 
 Answered 2027-01-01 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -23,4 +23,8 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.24.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
 
-**The later part.** This branch holds phase 7 of the work item, for #2107: the orchestrator proposes a release in a worktree in which no ignored file of the repository stands. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0), and of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26, as you did before).
+The owner's words that carry the run on, verbatim, of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go straight on through 0.26, as before).
+
+**The first part.** This part holds phases 1 and 2: no file of a worktree chooses which git, gh or claude Owlery runs. #2086, #2107, #2163, #2088 and #2075 follow, each in a pull request of its own.
+
+**The later part.** This branch holds phase 3 of the work item, for #2086: Owlery's own push for a pull request starts in the main checkout and runs the push hook that stands there, not the worktree's. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0), and of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26, as you did before).
