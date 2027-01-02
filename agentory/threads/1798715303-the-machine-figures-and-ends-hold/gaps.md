@@ -38,7 +38,8 @@ closure: ran `agentic gate` at `c95facaf4fc6f0d91fa557e4c0f544a533971922`: exit 
 unverified: 5
 item: S11 on the real path: what a real Claude Code session does once the process of its daemon alone was killed
 answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run role:run:left` within 15 minutes, before phase 4 is spawned, as `trail/phases/phase-3.md` says and `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* has it; the line it prints is H5
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:left` at `b2f858b84ee77c33be6b00d15ea54978b3b36665`: on 2027-01-02, with Claude Code 2.1.358, exit 0 after 45 s. H5: {"stoodMs":35648,"commandEnded":true,"startedAnother":true,"askedAgain":true}. The command ran to its end 31.2 s after the kill. The session then asked the stand-in model 13 more times and started 6 more commands until the model gave it no more work, 33.6 s after the kill, and its process ended by itself at 35.6 s. 6 further commands did not start: each was one Claude Code asks its host about, and it told the model "Tool permission request failed: AbortError: Stream closed". Nothing the run had started still ran then
 ```
 
 ```aicd
