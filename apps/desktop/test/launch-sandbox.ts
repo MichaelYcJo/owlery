@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process";
 
 /** What a launch's settings say of its commands' reads. */
-export interface LaunchReads {
+interface LaunchReads {
   denyRead: readonly string[];
   allowRead: readonly string[];
 }
