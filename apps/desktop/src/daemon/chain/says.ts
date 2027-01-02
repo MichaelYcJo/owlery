@@ -429,6 +429,11 @@ export function cutNotResumedSays(why: string): string {
   return `The chain did not start again after the daemon's end. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
 }
 
+/** Why nothing starts in the worktree of a cut stage, named as `stageName` names it, while a program of the process group it ran in still stands (`cut-stage-end.ts#endCut`), and what the person does. It stays in the work item as it was written, past the group's end and past a restart of the Mac, so it holds then too. */
+export function cutStandsSays(stage: string, group: number): string {
+  return `When Owlery last looked, a program was still running in process group ${String(group)}, in which ${cutNamed(stage)}, ran, and Owlery starts nothing beside it in the worktree. \`pgrep -lg ${String(group)}\` in a terminal lists what runs there. End what the stage left, and start the chain again. Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.`;
+}
+
 /** The sentence of a chain that rested on its account's usage limit and did not start again once nothing held it (`daemon-usage-hold.ts#UsageHoldSubject`): what refused the start, as a sentence of its own. */
 export function usageNotResumedSays(why: string): string {
   return `The chain did not start again once the usage limit no longer held it. ${why.replace(/^[a-z]/u, (letter) => letter.toUpperCase()).replace(/\.*$/u, "")}.`;
@@ -454,6 +459,12 @@ export function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string
   const [refusal] = record.refusals;
   if (refusal === undefined) return null;
   return `the reader refuses ${refusal.line === 0 ? "" : `line ${String(refusal.line)} of `}${what}: ${refusal.why}`;
+}
+
+/** `firstRefusal` of a record read at the branch's head, with what a person does about it: a record mended in the worktree alone reads as before. */
+export function refusedAtHead(record: Pick<RoundRecord, "refusals">, path: string): string | null {
+  const refused = firstRefusal(record, path);
+  return refused === null ? null : `${refused}. Mend the record and commit it, since Owlery reads it from the branch's last commit`;
 }
 
 /** The sentence of a chain that rests once the frame is committed and nothing is built, where the routing does not name a crafter. */

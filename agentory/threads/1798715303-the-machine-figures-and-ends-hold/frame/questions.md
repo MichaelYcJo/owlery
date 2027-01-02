@@ -1,0 +1,14 @@
+# Questions for the planner: what Owlery does with the machine is told truly
+
+What the issues left open and the tree or a probe answered:
+
+- Whether the memory figure is mended or explained: mended, `frame/plan.md` *Alternatives considered*, the row on `/usr/bin/footprint`.
+- What a reading of memory costs: `frame/grounding.md` F6.
+- Whether a session that goes on is ended, found again or told: the end by force does not come without the list, `frame/plan.md` *Alternatives considered*, the row on the list.
+- Whether a turn for a set of breaks is still worth building: not by the measurement, `frame/grounding.md` F11. That it is left out is the person's to decide, Q1.
+- What a gate's limit leaves out, and how it learns of it: `frame/design.md` H3.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | A turn for a set of breaks | #2224 asks that an agent that breaks the code several times to test a test waits for the machine once and not once for each break. With #2223 in, a set of eight such runs beside three wide ones waited 0.3 s where it waited 47.8 s before. Behind a run that measures, it waits once with or without such a turn. Is the turn still to be built? No probe answers it, since it takes an item out of the issue's *Done when* | a person | **Not built**: a small run waits for a run that measures, once, and for wide runs next to nothing. The issue closes with the measurement in place of that item. **Built**: a set waits once even where a run that measures comes between two breaks. It takes one more phase, and it holds slots while the agent edits the next break, so other runs wait for a run that does nothing | **Not built**. The pull request of phase 5 says `Part of #2224`, and the issue stays open until the answer | open |
+| Q2 | The Mac with its lid closed | Does Owlery keep the Mac awake while its lid is closed? Today it sleeps, whatever an agent does, and a chain left overnight stops until the lid opens. #606 asks the person first, and #102 left the lid alone on purpose | a person | **As today**: a closed lid puts the Mac to sleep. A chain goes on when it opens. A person who wants more runs `caffeinate -s -i` by hand. **While an agent works, on power**: a chain goes on with the lid closed as long as the Mac is plugged in. The Mac stays warm and uses power where the person thought it slept, with no sign on a closed Mac. On battery it sleeps as today, since macOS holds it awake on power alone. With no display on, the suite's checks of the built app can still fail (#496). One phase: the hold, the control's words, one rule. **A choice of its own**: the same, off until the person turns it on beside "Keep awake". The same phase with one more control and its state | **As today**. Nothing of #606 is built, the issue stays open, and no phase waits | open |

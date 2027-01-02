@@ -4,9 +4,9 @@
 // holds the block `unverified: none`. The reader reads a block wherever it
 // stands in the file and reads no row from a line outside every block, a
 // heading and a table among them, so no spelling of Markdown hides a row or
-// makes one. A line outside every block that the block reader refuses, an
-// HTML comment's opener or a fence it cannot place (`record-blocks.ts#UNSURE`),
-// makes the memo `unread`.
+// makes one. A block the block reader refuses for where it stands, as one
+// inside a comment (`record-lines.ts`), makes the memo `unread`, as one it
+// refuses for its lines does.
 //
 // A memo reads as the first of these that holds: `old form`, where a line of
 // it is the table's head of the form before this one; `unread`, where the

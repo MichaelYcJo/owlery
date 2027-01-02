@@ -12,7 +12,7 @@
 import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
-import { byId, held, request, send } from "./shared";
+import { byId, connected, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, silentBehindDialog, type Removal } from "./view/removal";
 import { type Asking, repositoryOf, waiting, opened, ask, workItemName } from "./dialog";
@@ -455,7 +455,7 @@ function archiveNamed(): void {
 /** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, or for a daemon that did not hear either, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
 export function showDaemonEnding(): void {
   if (ending === undefined) return;
-  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent);
+  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent, connected());
   byId("daemon-head").textContent = words.head;
   byId("daemon-says").textContent = words.says;
   byId("daemon-loses").textContent = words.loses;

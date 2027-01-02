@@ -1,7 +1,8 @@
 // The window: which of its screens is in front, the keys it reads, the table
 // that takes each kind of the daemon's messages to its handler, and the
-// wiring of its parts. Its connection to the daemon is ./connection, and the
-// board, the work items of a milestone beside each other, ./board. The "New work item"
+// wiring of its parts. The page's connection to the daemon, with the look for
+// one after a failed start, is ./connect, and the board, the work items of a
+// milestone beside each other, ./board. The "New work item"
 // form, with the plan and the fetch of a base it asks the daemon for and its
 // choice to register a repository alone, is ./form. The menus of a work item
 // and of a repository, with what the press of each item does, a work item's
@@ -36,7 +37,7 @@
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
 import { type Notice, noticesBetween } from "../shared/notices";
-import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { ListedRelease } from "../shared/protocol-release";
@@ -52,17 +53,17 @@ import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sig
 import { type Handlers, intake } from "./answers";
 import { answerDraws, draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
-import { byId, held, request, send, waits, whenUnanswered } from "./shared";
+import { connect } from "./connect";
+import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
 import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front, type NavScreen } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { joinSignIn, showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
 import { takeBoardRecord } from "./board-record";
 import { initBoard, leaveBoard, redrawBoard, showBoard, takeBoardMilestones, takeBoardPath, takeBoardRefusal, takeMilestoneRead } from "./board";
-import { connect } from "./connection";
 import { initTheme } from "./theme";
 import { heldAccounts } from "./view/accounts";
-import { daemonLists, refusalSays } from "./view/connection";
+import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
@@ -98,7 +99,7 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
-import { initRelease, openRelease, releaseDialogElement, releasesInFront, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
+import { initRelease, openRelease, releaseConnectionClosed, releaseDialogElement, releasesInFront, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { backToSettle, initSettle, settleDialogElement, showSettle, takeMarked, takeSettlePlan, takeSettled, tellEnded } from "./settle";
 import { initAnswerRow, showAnswerRow, takeAnswered, takeAnswerPlan } from "./answer-row";
 import { initCarry, showCarry, takeCarried, takeCarryDraft, takeCarryRefusal } from "./carry";
@@ -974,4 +975,21 @@ window.owlery.onNoticeClicked(() => {
   if (held.ready) void openClicked();
 });
 
-void connect(onMessage);
+// The page's daemon at its load, or once the look after a failed start found one that answers (./connect). At the close of its connection the page loads again, which finds the daemon or starts it.
+void connect({
+  daemon: () => window.owlery.daemon(),
+  daemonAgain: () => window.owlery.daemonAgain(),
+  open: (url) => new WebSocket(url),
+  after: (ms, run) => void setTimeout(run, ms),
+  now: () => performance.now(),
+  tell,
+  reached(ws, otherBuild) {
+    // Said in the status line in place of the daemon's state, until a restart replaces the daemon and the window loads again.
+    held.daemonNotice = daemonNotice(otherBuild);
+    connectedBy(ws);
+  },
+  take: onMessage,
+  // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
+  closed: releaseConnectionClosed,
+  load: () => window.location.reload(),
+});

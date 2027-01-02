@@ -1,0 +1,37 @@
+# Closing memo: 1798715303-the-machine-figures-and-ends-hold
+
+## Not verified
+
+```aicd
+unverified: 1
+item: The whole suite and the repository-wide lint over phase 1
+answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-1.md`
+state: closed
+closure: ran `agentic gate` at `2e5cb0823a08a2ea1c5383f436af2a3f7c14cae1`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
+```
+
+```aicd
+unverified: 2
+item: The whole suite, the repository-wide lint and the built-app files over phase 2
+answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-2.md`
+state: closed
+closure: ran `agentic gate` at `2e5cb0823a08a2ea1c5383f436af2a3f7c14cae1`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
+```
+
+```aicd
+unverified: 3
+item: The screenshots of the Machine dialog, whose sample runs carry the renamed field
+answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run screenshots`, since the phase changes `apps/desktop/test/screenshots-app.ts` and `docs/design.md`
+state: closed
+closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `054f1d49ec3d8586adb8f060d30187452d7a0220`: with OWLERY_SCREENSHOTS=1 and OWLERY_SCREENSHOT_THEMES=all: exit 0, 5 of 5 cases, 696 shots. The orchestrator opened the Machine dialog in two themes, at its top and scrolled: each kind of command shows its most memory, and the one with no reading says "most memory not read". The merge of #2246 after it brings no change of the dialog
+```
+
+## Not done
+
+Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
+
+Phase 1, a cut stage: a stage that an earlier build of Owlery started, or for which macOS gave no mark of its start, stores none. Where the Mac then restarts, and another program's process group stands under the stage's id while the process that led it has ended or `/bin/ps` is refused, that group still counts as the stage's. The sentence says that nothing there is the stage's after a restart, which is true, and the start it asks for is refused until that group has ended. Within one run of the Mac, an id can also go to another program's group once the stage's own group has ended and the ids have gone round; no reading tells such a group from the stage's where its leader has ended too.
+
+Phase 1, a cut stage: no run restarted the Mac with a stage at work. The Mac's own log names another mark before its last restart than after it, and the mark after it is the one `kern.bootsessionuuid` gives now, past a sleep of the Mac. The cases play an earlier start by another mark in the store.
+
+Phase 2: no run started a heavy command through the runner, `owl-chain run`, in a sandbox. `footprint` was run by hand in one that forbids nothing, and gave the figure there. A program another user's rights run, and one whose parent ended, are not counted in a command's memory: macOS lets root alone read the first, and `footprint` finds what a command started by the parent of each process.

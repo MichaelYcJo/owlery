@@ -34,7 +34,7 @@ export const TURN_SOCKET = "turns.sock";
 /** How a command's run ended, as the command tells it: the exit code, null where none was read, and the peak memory in bytes, null where none was read. */
 export interface RunEnd {
   exitCode: number | null;
-  peakMemory: number | null;
+  peakFootprint: number | null;
 }
 
 /** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain/says.ts#earlierRunSays`). */
@@ -54,7 +54,7 @@ export interface HeavyRunTaken {
   startedAt: number;
   endedAt: number;
   exitCode: number | null;
-  peakMemory: number | null;
+  peakFootprint: number | null;
   load: number | null;
   highestLoad: number | null;
   beside: boolean;
@@ -121,7 +121,7 @@ export function turnGiver(turns: MachineTurns, options: GiverOptions): TurnGiver
     ran: ({ ask, askedAt }, turn, end) => {
       turn.end();
       const ran: Ran = { over: overLoad(turn, options.cores), highest: turn.highest(), beside: turn.beside(), cores: options.cores };
-      options.kept?.({ ...(ask.repo === undefined ? {} : { repo: ask.repo }), folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakMemory: end.peakMemory, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
+      options.kept?.({ ...(ask.repo === undefined ? {} : { repo: ask.repo }), folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakFootprint: end.peakFootprint, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
       return ran;
     },
   };
@@ -374,18 +374,18 @@ export class TurnServer {
         return this.giver.ran(asked, turn, run);
       };
       if (socket.destroyed) {
-        end({ exitCode: null, peakMemory: null });
+        end({ exitCode: null, peakFootprint: null });
         return;
       }
-      socket.on("close", () => end({ exitCode: null, peakMemory: null }));
+      socket.on("close", () => end({ exitCode: null, peakFootprint: null }));
       let buffer = rest;
       const read = (chunk: string): void => {
         buffer += chunk;
         for (let line = lineOf(buffer); line !== null; line = lineOf(buffer)) {
           buffer = line[1];
-          const { is, exitCode, peakMemory } = fieldsOf(line[0]);
+          const { is, exitCode, peakFootprint } = fieldsOf(line[0]);
           if (is !== "ended") continue;
-          const ran = end({ exitCode: numberOf(exitCode), peakMemory: numberOf(peakMemory) });
+          const ran = end({ exitCode: numberOf(exitCode), peakFootprint: numberOf(peakFootprint) });
           if (ran !== null) send(socket, { is: "ran", ...ran });
         }
       };

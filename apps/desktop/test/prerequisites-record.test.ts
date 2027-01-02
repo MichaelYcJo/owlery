@@ -7,6 +7,7 @@
 // P9 of #917).
 import { describe, expect, it } from "vitest";
 import { PrerequisitesUnread, readPrerequisites, withoutPrerequisites } from "../src/daemon/prerequisites-record";
+import { MISPLACED, NO_CLOSER, inFenceSays, inHtmlSays, inOddFenceSays } from "../src/daemon/record-lines";
 
 const F = "```";
 
@@ -45,46 +46,62 @@ describe("the block of a plan's prerequisites", () => {
     expect(readOf(plan(`${F}${F}markdown`, block("build-after: #12"), `${F}${F}`))).toEqual([]);
   });
 
-  it("leaves to the plan's other readers a block of another kind, an empty block, an HTML comment and a fence that never closes, and reads the block beside them", () => {
+  it("leaves to the plan's other readers a block of another kind, an empty block, an HTML comment and a fence, and reads the block beside them", () => {
     expect(readOf(plan("<!-- a note -->", block("issue: 12"), "", block(), "", block("build-after: #4")))).toEqual([4]);
-    // The walk reads the opener of a fence that never closes as an ordinary line, as every reader of the records does (`markdown-walk.ts#walk`), so the block under it is read.
-    expect(readOf(plan("~~~", "", block("build-after: #12")))).toEqual([12]);
+    expect(readOf(plan("~~~", "~~~", "", block("build-after: #12")))).toEqual([12]);
   });
 
-  const PASSED = "the block that names it stands where Owlery does not read it, and the build would start without that work: the plan holds one such block, opened by three backticks and `aicd` alone, with each of its lines at the start of a line and outside every list, quote, HTML and other fence, and its line opens with `build-after:`";
-  it.each<[where: string, line: number, lines: string[]]>([
-    ["in an item of a list", 17, ["- It waits:", "", "  ```aicd", "  build-after: #3", "  ```"]],
-    ["behind a quote mark", 15, ["> ```aicd", "> build-after: #3", "> ```"]],
-    ["below a line of HTML", 18, ["<details>", "</details>", "", block("build-after: #3")]],
-    ["below a line that opens with a placeholder, as the plan's template holds one", 17, ["<the issue of each work item>", "", block("build-after: #3")]],
-    ["behind an opener with a space at its end", 15, [`${F}iadd `, "build-after: #3", F]],
-    ["behind an opener in capitals", 15, [`${F}AICD`, "build-after: #3", F]],
-    ["behind an opener with a word after it", 15, [`${F}aicd plan`, "build-after: #3", F]],
-    ["in a fence that never closes", 15, [`${F}aicd`, "build-after: #3"]],
-    ["indented as code", 15, ["    ```aicd", "    build-after: #3", "    ```"]],
-    ["inside `<pre>`", 16, ["<pre>", block("build-after: #3"), "</pre>"]],
-    ["under a key in capitals", 15, [block("Build-After: #3")]],
-    ["under a block of another kind that never closes", 17, [`${F}aicd`, "decision: 3 chosen", block("build-after: #3")]],
-    ["with a line that does not read", 17, ["- It waits:", "", "  ```aicd", "  build-after: 3, 4", "  ```"]],
-    ["beside the plan's own block", 21, [block("build-after: #4"), "", "- It waits too:", "", "  ```aicd", "  build-after: #3", "  ```"]],
-  ])("refuses with its line a block that names work and stands where the plan's reader passes it by: %s (#2059 S11)", (_where, line, lines) => {
-    expect(readOf(plan(...lines))).toBe(`${String(line)}: ${PASSED}`);
-    expect(readOf(plan(...lines).replace(/\n/gu, "\r\n"))).toBe(`${String(line)}: ${PASSED}`);
+  it("reads a block below a line of HTML, one that opens with a placeholder, and under a block of another kind that never closes (S8, S9 of #2104)", () => {
+    for (const lines of [
+      ["<details>", "</details>", "", block("build-after: #3")],
+      ["<the issue of each work item>", "", block("build-after: #3")],
+      [`${F}aicd`, "decision: 3 chosen", block("build-after: #3")],
+    ])
+      expect(readOf(plan(...lines)), lines.join("\n")).toEqual([3]);
+    // The plan's template holds this block below a line that opens with a placeholder, and it is the plan's own.
+    const template = ["<the issue of each work item>", "", block("build-after: none")];
+    expect(readOf(plan(...template))).toEqual([]);
+    expect(readOf(plan(block("build-after: #4"), "", ...template))).toBe("21: a second `build-after:` block, where the plan holds one and the first stands at line 15");
+  });
+
+  const PASSED = "the block that names it stands where Owlery does not read it, and the build would start without that work: ";
+  const STANDS = "the plan holds one such block, opened by three backticks and `aicd` alone, with each of its lines at the start of a line and outside every list, quote, comment and other fence, and its line opens with `build-after:`";
+  it.each<[where: string, line: number, lines: string[], why: string]>([
+    ["in an item of a list", 17, ["- It waits:", "", "  ```aicd", "  build-after: #3", "  ```"], MISPLACED],
+    ["behind a quote mark", 15, ["> ```aicd", "> build-after: #3", "> ```"], STANDS],
+    ["between two fences of three backticks that may quote it", 16, [F, block("build-after: #3"), F], inFenceSays(15)],
+    ["behind an opener with a space at its end", 15, [`${F}iadd `, "build-after: #3", F], STANDS],
+    ["behind an opener in capitals", 15, [`${F}AICD`, "build-after: #3", F], STANDS],
+    ["behind an opener with a word after it", 15, [`${F}aicd plan`, "build-after: #3", F], STANDS],
+    ["in a fence that never closes", 15, [`${F}aicd`, "build-after: #3"], NO_CLOSER],
+    ["below a fence of tildes that never closes", 16, ["~~~", block("build-after: #3")], inFenceSays(15)],
+    ["inside a <pre>, which shows it as it is written (S37 of #2237)", 16, ["<pre>", block("build-after: #3"), "</pre>"], inHtmlSays(15)],
+    ["in a longer fence that may be no quotation, below one closed with three backticks (S38 of #2237)", 19, [`${F}\`ts`, "a();", F, "", block("build-after: #3"), "", `${F}\`ts`, "b();", `${F}\``], inOddFenceSays(15, 23)],
+    ["behind words on its opener's line (S38 of #2237)", 15, [`It waits: ${F}aicd`, "build-after: #3", F], MISPLACED],
+    ["behind words, with no line that ends it", 15, [`It waits: ${F}aicd`, "build-after: #3"], MISPLACED],
+    ["indented as code", 15, ["    ```aicd", "    build-after: #3", "    ```"], MISPLACED],
+    ["under a key in capitals", 15, [block("Build-After: #3")], STANDS],
+    ["with a line that does not read", 17, ["- It waits:", "", "  ```aicd", "  build-after: 3, 4", "  ```"], MISPLACED],
+    ["beside the plan's own block", 21, [block("build-after: #4"), "", "- It waits too:", "", "  ```aicd", "  build-after: #3", "  ```"], MISPLACED],
+  ])("refuses with its line a block that names work and stands where the plan's reader passes it by, and says what to change: %s (#2059 S11)", (_where, line, lines, why) => {
+    expect(readOf(plan(...lines))).toBe(`${String(line)}: ${PASSED}${why}`);
+    expect(readOf(plan(...lines).replace(/\n/gu, "\r\n"))).toBe(`${String(line)}: ${PASSED}${why}`);
   });
 
   it("passes by one that names no work, a quotation of one, and one of another kind, wherever it stands, and reads the plan's own (#2059 S11)", () => {
     const listed = (...lines: string[]): string => ["- An example:", "", ...block(...lines).split("\n").map((line) => `  ${line}`), ""].join("\n");
     for (const quiet of [
-      // The plan's template holds this block below a line that opens with a placeholder.
-      ["<the issue of each work item>", "", block("build-after: none")].join("\n"),
       listed("build-after: none"),
       listed("build-after: <the issues, each `#<N>`>"),
       listed("build-after:"),
       listed("issue: #3"),
       `<!--\n${block("build-after: #3")}\n-->`,
       `- An example:\n\n  ${F}${F}\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ${F}${F}`,
+      `<!--\n\u00a0${block("build-after: #3")}\n-->`,
       `- An example:\n\n  ~~~\n  ${F}aicd\n  build-after: #3\n  ${F}\n  ~~~`,
       "A block of the plan reads `build-after: #3`, opened by ```aicd alone.",
+      // The same longer fence that may be no quotation, around a block that names no work (S38 of #2237).
+      `${F}\`ts\na();\n${F}\n${block("build-after: none")}\n${F}\`ts\nb();\n${F}\``,
     ]) {
       expect(readOf(plan(quiet)), quiet).toEqual([]);
       expect(readOf(plan(block("build-after: #4"), "", quiet)), quiet).toEqual([4]);
