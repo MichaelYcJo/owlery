@@ -10,7 +10,7 @@
 // The sign's element is a block inside the line, whose text the page orders
 // by itself. So a character of the run that turns the order of a text turns
 // nothing outside the element, and the line reads in the order it runs.
-import { type EditorState, RangeSetBuilder } from "@codemirror/state";
+import type { EditorState, Range } from "@codemirror/state";
 import { type Command, Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, WidgetType } from "@codemirror/view";
 import { signOf, unseenRuns } from "../shared/unseen-text";
 
@@ -71,19 +71,16 @@ class SignWidget extends WidgetType {
 function signsDrawn(view: EditorView): { signs: DecorationSet; parted: boolean } {
   const { doc, selection } = view.state;
   const caret = selection.main.head;
-  const signs = new RangeSetBuilder<Decoration>();
-  const put = (from: number, to: number): void => signs.add(from, to, Decoration.replace({ widget: new SignWidget(view.state.sliceDoc(from, to)) }));
+  // By where each starts, since two drawn parts of a line can both touch one run.
+  const signs = new Map<number, Range<Decoration>>();
+  const put = (from: number, to: number): unknown => signs.set(from, Decoration.replace({ widget: new SignWidget(view.state.sliceDoc(from, to)) }).range(from, to));
   let parted = false;
-  // A run that two drawn parts of a line touch is met twice, and stands once.
-  let last = -1;
   for (const { from, to } of view.visibleRanges) {
     for (let at = from; at <= to; ) {
       const line = doc.lineAt(at);
       const text = line.text.endsWith("\r") ? line.text.slice(0, -1) : line.text;
       for (const run of unseenRuns(text, at - line.from, Math.min(to - line.from, text.length))) {
         const [start, end] = [line.from + run.from, line.from + run.to];
-        if (start < last) continue;
-        last = end;
         // Two runs that a deletion brought together stay two signs while the caret stands between them, so what is typed or composed next goes in at the caret.
         if (start < caret && caret < end) {
           parted = true;
@@ -94,7 +91,7 @@ function signsDrawn(view: EditorView): { signs: DecorationSet; parted: boolean }
       at = line.to + 1;
     }
   }
-  return { signs: signs.finish(), parted };
+  return { signs: Decoration.set([...signs.values()]), parted };
 }
 
 /** What draws the signs in a drawing of code, and has the editor take each run as one character. */

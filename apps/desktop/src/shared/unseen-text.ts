@@ -80,11 +80,8 @@ const IS_UNSEEN = new RegExp(`^${UNSEEN}`, "u");
 
 /** Whether no part that `SHOWN` tells of the text goes over the place `at`, so the text before it and the text from it on are read apart as they are together. */
 function partsAt(text: string, at: number): boolean {
-  // A letter, a digit or a mark of ASCII starts a part at most, whatever stands before it.
-  if (/[ -~]/u.test(text.charAt(at))) return true;
-  // A place inside a pair of surrogates leaves half a character before it, which is unseen.
-  const before = text.codePointAt(at - 2) ?? 0;
-  return !IS_UNSEEN.test(at > 1 && before > 0xffff ? String.fromCodePoint(before) : text.charAt(at - 1)) && !GOES_ON.test(text.slice(at, at + 2));
+  // A letter, a digit or a mark of ASCII starts a part at most, whatever stands before it. Half of a pair of surrogates is unseen, so a place inside a pair or after one parts nothing.
+  return /[ -~]/u.test(text.charAt(at)) || (!IS_UNSEEN.test(text.charAt(at - 1)) && !GOES_ON.test(text.slice(at, at + 2)));
 }
 
 /**

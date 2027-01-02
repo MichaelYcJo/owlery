@@ -43,9 +43,10 @@ const DELETE: Press = { key: "Delete", code: "Delete", windowsVirtualKeyCode: 46
 /** A letter with Control, and with `modifiers` besides, which macOS gives a work in any text. */
 const control = (letter: string, command: string, modifiers = CONTROL): Press => ({ key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0), modifiers, commands: [command] });
 /** The keys that pass a character or a word besides the arrows, to the right and to the left. */
+const CONTROL_WORD_LEFT = control("b", "moveWordBackward", CONTROL | OPTION);
 const LETTER_WAYS: [Press, Press][] = [
   [control("f", "moveForward"), control("b", "moveBackward")],
-  [control("f", "moveWordForward", CONTROL | OPTION), control("b", "moveWordBackward", CONTROL | OPTION)],
+  [control("f", "moveWordForward", CONTROL | OPTION), CONTROL_WORD_LEFT],
 ];
 const SELECT_RIGHT: Press = { ...RIGHT, modifiers: SHIFT, commands: ["moveRightAndModifySelection"] };
 const WORD_LEFT: Press = { ...LEFT, modifiers: OPTION, commands: ["moveWordLeft"] };
@@ -57,7 +58,7 @@ const LINE_START: Press = { ...LEFT, modifiers: COMMAND, commands: ["moveToLeftE
 const LINE_END: Press = { ...RIGHT, modifiers: COMMAND, commands: ["moveToRightEndOfLine"] };
 const LINE_BACKSPACE: Press = { ...BACKSPACE, modifiers: COMMAND, commands: ["deleteToBeginningOfLine"] };
 const KILL = control("k", "deleteToEndOfParagraph");
-const ENTER: Press = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+const ENTER: Press = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", commands: ["insertNewline"] };
 const SHIFT_ENTER: Press = { ...ENTER, modifiers: SHIFT, commands: ["insertLineBreak"] };
 const UNDO: Press = { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: COMMAND };
 const SAVE: Press = { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: COMMAND };
@@ -158,7 +159,9 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await holds(["const name\u200B1 = 1;"], "a digit after the sign, which Option and the right arrow passed");
     await press(BACKSPACE, WORD_LEFT, WORD_LEFT, typed("2"));
     await holds(["const 2name\u200B = 1;"], "a digit before the word, where Option and the left arrow came past the sign");
-    await press(BACKSPACE, WORD_RIGHT, RIGHT, SELECT_WORD_LEFT, typed("3"));
+    await press(BACKSPACE, WORD_RIGHT, RIGHT, CONTROL_WORD_LEFT, typed("4"));
+    await holds(["const name4\u200B = 1;"], "a digit before the sign, which Control, Option and B passed");
+    await press(BACKSPACE, RIGHT, SELECT_WORD_LEFT, typed("3"));
     await holds(["const name3 = 1;"], "the sign selected by Option, Shift and the left arrow, and typed over");
     await press(UNDO);
     await holds([line], "the sign back");
@@ -174,13 +177,14 @@ describe("the keys at the sign of what a person cannot see in a file being edite
   });
 
   it("keeps two signs that a deletion brings together while the caret stands between them, and draws one once it leaves", async () => {
-    await edits(["ef\u200B", `${TAGS}gh`], 1);
+    // Joined, the two runs are so long that the editor draws the line's start and the place of the caret as two parts, which both touch them.
+    await edits([`ef${"\u200B".repeat(3_000)}`, `${TAGS.repeat(900)}gh`], 1);
     const signs = (drawn: string[], what: string): Promise<void> => app.until(`JSON.stringify([...document.querySelectorAll("${CONTENT} .unseen")].map((sign) => sign.dataset.sign)) === ${JSON.stringify(JSON.stringify(drawn))}`, what);
     await press(LINE_END, DELETE);
-    await holds([`ef\u200B${TAGS}gh`], "the two lines joined");
-    await signs(["⟨U+200B⟩", "⟨U+E0067 and 1 more⟩"], "two signs with the caret between them");
+    await app.until(`document.querySelectorAll("${CONTENT} > .cm-line").length === 1`, "the two lines joined");
+    await signs(["⟨U+200B and 2999 more⟩", "⟨U+E0067 and 1799 more⟩"], "two signs with the caret between them");
     await press(LEFT);
-    await signs(["⟨U+200B and 2 more⟩"], "one sign once the caret left");
+    await signs(["⟨U+200B and 4799 more⟩"], "one sign once the caret left");
     await saved();
   });
 

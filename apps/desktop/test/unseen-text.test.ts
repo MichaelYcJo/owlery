@@ -98,7 +98,7 @@ describe("the text of another person as a person is shown it and an agent is giv
   });
 
   it("gives of a part of a text the runs the whole text holds there or beside it, wherever the part is cut", () => {
-    const parts = ["a", "\u06CC", "\u0651", "\u0E17", "\u200B", "\u200C", "\u200D", "\uFE0F", "\u2764", "\u{1F468}", "\u{1F3FD}", "1", "\u20E3", tagged("gbeng"), "\u{1F3F4}", "\u{E007F}", "\r", " ", "\uD55C", "\uD83D", "\uDC68"];
+    const parts = ["a", "\u06CC", "\u0651", "\u0E17", "\u200B", "\u200C", "\u200D", "\uFE0F", "\u2764", "\u{1F468}", "\u{1F3FD}", "\u2764\u{1F3FD}\u200D\u{1F468}", "1", "\u20E3", tagged("gbeng"), "\u{1F3F4}", "\u{E007F}", "\r", " ", "\uD55C", "\uD83D", "\uDC68"];
     let seed = 20270102;
     const next = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >>> 8;
     for (let at = 0; at < 3000; at += 1) {

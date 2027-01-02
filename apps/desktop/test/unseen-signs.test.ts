@@ -339,6 +339,10 @@ describe("the signs in the place of what a person cannot see, in the built app",
       await app.click("#back .finding .places .open");
       await shown("#changes .finding-refused");
       await shown("#changes .fix-refused");
+      await answers({ readFileAt: { type: "fileAt", workItemId: 1, commit: "", path: HIDDEN, text: null, binary: true, tooLarge: false } });
+      await app.click("#place-tabs .tab.back .label");
+      await app.click("#back .finding .places .open");
+      await shown("#changes .finding-not-drawn");
 
       await answers({ changeIndex: refused(`Nothing was staged: the repository's ignore rules name \`${HIDDEN}\`.`) });
       writeFileSync(join(worktree, PLAIN), "another text\n");
