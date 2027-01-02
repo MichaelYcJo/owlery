@@ -26,8 +26,6 @@ type Does = "ends" | "ends its command" | "goes on";
 /** The stand-in's program, which the Node of the machine runs. It ends by itself after two minutes, where nothing else ends it. */
 const program = (does: Does): string => `const { spawn } = require("node:child_process");
 const { CLAUDE_CODE_TMPDIR: temporary, HOME: home } = process.env;
-// It keeps a temporary file where it is told to, and only where its home is the run's too, so the run says so only where both reached it.
-if (home === require("node:path").join(temporary, "..", "home")) require("node:fs").mkdirSync(temporary + "/claude", { recursive: true });
 const does = ${JSON.stringify(does)};
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
 const said = new Map();
@@ -69,6 +67,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (t
   if (line.type === "control_request") say({ type: "control_response", response: { subtype: "success", request_id: line.request_id, response: {} } });
   else if (line.type === "control_response") said.get(line.response.request_id)(line.response.response.behavior === "allow");
   else {
+    // Only the session keeps a temporary file, where it is told to, and only where its home is the run's too. So the run says that it did only where both reached it.
+    if (home === require("node:path").join(temporary, "..", "home")) require("node:fs").mkdirSync(temporary + "/claude", { recursive: true });
     say({ type: "system", subtype: "init", claude_code_version: "2.1.354", agents: [process.argv[process.argv.indexOf("--agent") + 1]], session_id: "stand-in-session", model: "stand-in" });
     void turn();
   }
