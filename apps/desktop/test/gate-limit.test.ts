@@ -22,7 +22,7 @@ describe("the time a command's lines say it waited", () => {
     expect(waitedMs("1000 31000\n", 0, MINUTE)).toBe(30_000);
     for (const line of ["1000 31001", "3000 2000", "2000 2000", "1000  2000", "1000 2000 ", "1000 2000 3000", "1e3 2e3", "-1 2000", "1000", "", `1000 ${"9".repeat(400)}`]) expect([line, waitedMs(`${line}\n40000 40500\n`, 0, MINUTE)]).toEqual([line, 500]);
     // A line that is not ended yet can lack its last digits.
-    expect(waitedMs("1000 2000\n2000 250", 0, MINUTE)).toBe(1_000);
+    expect(waitedMs("1000 2000\n2000 2500", 0, MINUTE)).toBe(1_000);
   });
 });
 
