@@ -262,6 +262,8 @@ const WORDS: Record<string, string[][]> = {
     [WINDOW, "--badge"],
     [WINDOW, "--hover", "--badge"],
     [WINDOW, "--selected", "--badge"],
+    // A sign in the place of what a person cannot see stands in the head of a file and on each ground of a file's lines.
+    ...[[CARD], [FIELD], HUNK_HEAD, REMOVED_LINE, ADDED_IN_A_DIFF, MARKED_IN_A_DIFF].map((ground) => [...ground, "--badge"]),
   ],
   "--terminal-ink": [[TERMINAL]],
   "--terminal-strong": [[TERMINAL]],

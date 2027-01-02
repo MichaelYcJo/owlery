@@ -15,6 +15,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { type DrawnLine, drawHunks, type HunksDrawing } from "./diff-editor";
 import { tabDraws } from "./draws";
 import { held, part, request, send, withCode } from "./shared";
+import { withSigns } from "./unseen-signs";
 import type { MarkedLines } from "./view/diff";
 import { CANCEL, cardLine, COMMENTS_READING, commentKey, commentLineSays, commentsOn, COMPOSER_PLACEHOLDER, countSays, EDIT, linesSay, NO_COMMENTS, pendingCount, REMOVE, SAVE, SEND, sentSays, spanEnd, spanSays } from "./view/line-comments";
 
@@ -174,7 +175,7 @@ function list(now: NonNullable<typeof shown>): HTMLElement {
     where.className = "line-comment-where";
     const path = document.createElement("code");
     path.textContent = comment.path;
-    where.append(path, ` ${linesSay(comment)}`);
+    where.append(withSigns(path), ` ${linesSay(comment)}`);
     row.append(where, ...body(comment, "list"));
     element.append(row);
   }

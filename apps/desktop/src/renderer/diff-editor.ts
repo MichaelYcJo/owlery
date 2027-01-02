@@ -1,6 +1,8 @@
-// The drawing of one file's diff and of one file's text, and the one module
-// of the window that imports CodeMirror 6 (`@codemirror/*`), so a choice of
-// another component replaces this module alone. A file's diff is git's hunks
+// The drawing of one file's diff and of one file's text. This module and
+// ./unseen-signs, which draws a sign in every drawing in the place of what a
+// person cannot see, are the two of the window that import CodeMirror 6
+// (`@codemirror/*`), so a choice of another component replaces them alone. A
+// file's diff is git's hunks
 // drawn as one read-only document: each hunk's head, a row that holds git's
 // `@@` line, then the hunk's lines, with the old and the new line numbers in
 // two gutters and the added and removed lines marked. A file's text is drawn
@@ -26,6 +28,7 @@ import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder,
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
 import { keyboardKeeper, type KeyboardKeeper, type Owed, type Spot, stillOwed } from "./drawn-keyboard";
+import { keysAtSigns, unseenSigns } from "./unseen-signs";
 import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
 import { type DiffRow, foundRow, nearestRow } from "./view/found-row";
@@ -234,8 +237,8 @@ const placed = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-/** What every drawing but the editable one (`drawEditable`) shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; and it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
-const READ_ONLY = [EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
+/** What every drawing but the editable one (`drawEditable`) shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; it is read-only, and the person can select its text but not change it; and its lines hold the signs of what a person cannot see. Its colours are the page's, in ./index.html. */
+const READ_ONLY = [unseenSigns, EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
 /** A drawing of the view, which scrolls its lines through the page's scroll. */
 function drawingOf(view: EditorView): Drawing {
@@ -504,7 +507,9 @@ export interface EditableDrawing extends TextDrawing {
  * (./view/file-edit, `fileTextParts`), splits text pasted or typed at any line
  * break, and gives the file's whole text back with the file's own line break
  * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
- * every other key is the page's own, as in a field, so Tab leaves it. Let go
+ * every other key is the page's own, as in a field, so Tab leaves it, but for
+ * one that goes one character at a sign of what a person cannot see
+ * (./unseen-signs, `keysAtSigns`). Let go
  * (`destroy`), it keeps its text and its history, and draws them again where
  * `drawAgain` puts it. Where `startedFrom` is false, `text` is no text the
  * edit started from, as a kept edit's whose file changed on disk is not, so
@@ -545,8 +550,9 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
         lineNumbers(),
         marks,
         markedLine,
+        unseenSigns,
         history(),
-        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap]),
+        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap, ...keysAtSigns]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) edit.changed();
         }),

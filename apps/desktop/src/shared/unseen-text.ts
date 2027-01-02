@@ -7,7 +7,9 @@
 //
 // The setup's text (`renderer/view/shown-command.ts`) takes the characters
 // and the sign from here and keeps its own showing, which signs each
-// character by itself.
+// character by itself. The Changes tab and the Files tab draw the same signs
+// over a file's lines and its name (`renderer/unseen-signs.ts`), by the runs
+// `unseenRuns` gives.
 //
 // Each character of this file that a person could not see is written as an
 // escape.
@@ -70,6 +72,11 @@ export function seenText(text: string): string {
 /** An address with each character a person cannot see, but for a line's end, written as its percent-encoded bytes, which name the same page, where a sign would name another. */
 export function seenAddress(address: string): string {
   return address.replace(new RegExp(`(?!\\r)${UNSEEN}`, "gu"), (character) => encodeURIComponent(character.replace(/\p{Cs}/u, "\uFFFD")));
+}
+
+/** Each run of characters of a text that `seenText` writes a sign for, by where it starts and ends, in their order, and each carriage return as a character of its run. */
+export function unseenRuns(text: string): { from: number; to: number }[] {
+  return [...text.matchAll(SHOWN)].flatMap((found) => (found[2] === undefined ? [] : [{ from: found.index, to: found.index + found[2].length }]));
 }
 
 /** A text cut inside a line, without what the cut left at its end that reads otherwise than it did whole: a sign whose rest fell past the cut, which would name another character, and unseen characters, as the joiner of an emoji whose next pictograph fell past it. */
