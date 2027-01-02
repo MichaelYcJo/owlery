@@ -74,4 +74,5 @@ Issue #2086, second part. When you archived a work item, git looked inside each 
 
 - After a restore git no longer passes over the file you had told it to, and shows its change. Tell git again if you want it hidden.
 - A file you set `--skip-worktree` and then deleted is not named, since it looks like one a sparse checkout leaves out.
+- If your settings name the hooks folder (`core.hooksPath`), and a hook that runs while git makes a worktree starts `git` in another repository, your main checkout's hooks run for that `git` too.
 - The dialog names a hook and not what stands in it. If only the text of a hook file changes while the dialog is open, the restore goes on.
