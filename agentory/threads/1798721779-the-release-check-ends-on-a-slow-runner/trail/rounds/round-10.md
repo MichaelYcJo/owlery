@@ -39,6 +39,12 @@ frame/plan.md:60, in place of "right before it stores a chain's end"
 right after it stores a chain's end, before the lists go out
 ```
 
+```aicd
+verdict: fixed 3b60aadc1
+answer: The read stands after the write of the chain and before the lists go out, in the same act. The write's ways out: a work item that is gone gives `undefined`, so `chainSet` returns with no read and no send, as it did; a write of the file that fails throws after the store took the chain, and the code goes on to the read and the send, which a run with that write made to throw showed, both forms of the case of finding 2 passing; a chain equal to the stored one is read and sent all the same. That case fails with `chainSet` as it stood at the target. The comment of `chainSet`, `frame/plan.md`, `frame/design.md` *Scope* and *User flow* say what is built, and the changelog says that what a finished stage wrote, while its chain goes on, and a pane's check can still come later. The `git grep` of the evidence still prints the changelog's sentence, which now ends "when a chain ends, stops or waits" and holds, and this record. `trail/phases/phase-5.md` says that the read stands before the chain is stored, which was so at the commit its Status cell names, and HEAD reads after. "says once that the pass did not carry a reversal out" holds the read of the pass's commit again: with no read on the timer, the last lists that show the chain running hold the answer, and it fails with `daemon-chain-run.ts#readsRecord`'s read taken out. Cases that drive another program: none in `apps/desktop/test/chain-stage-cut-worktree.test.ts`, whose changed case drives a daemon the test makes in its own process
+location: `apps/desktop/src/daemon/daemon-chain-start.ts:945`, `apps/desktop/test/chain-stage-cut-worktree.test.ts:71`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/changelog.md:8`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/frame/plan.md:60`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/frame/design.md`, `agentory/threads/1798721779-the-release-check-ends-on-a-slow-runner/gaps.md`
+```
+
 ### 2. No case fails where the read comes at a chain's rest alone, though the change promises it for a stop too
 
 ```aicd
@@ -61,6 +67,11 @@ the options of its `storing`:
 and after the assertion on the last commit's subject:
     // No read on the timer comes while the chain runs, so the lists of the stop hold what the stop itself read (#2281).
     expect(c.workItem(a.id)?.steps).toMatchObject([{ does: "Answer a question nothing ruled on: Is the greeting's language in scope?", state: "left", by: "owlery" }]);
+```
+
+```aicd
+verdict: fixed 3b60aadc1
+answer: The case "starts no ruling on the questions of a %s where the merge comes during that stage" runs with no read on the timer and asserts the step over the question in the lists of the stop, as the record gave it. Both of its forms fail where the read comes at a rest alone, by `agentic mutate` with `chain.state !== "rested"`, and where the read stands before the write. Cases that drive another program: none in `apps/desktop/test/chain-merged-meanwhile.test.ts`, whose changed case drives a daemon the test makes in its own process and a stand-in for `gh`
 ```
 
 ## Confirmations
