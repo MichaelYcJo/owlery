@@ -7,10 +7,10 @@ import type { Cap, HeavyRan, Machine, MachineReading, PlanDisk } from "./protoco
 export const MIB = 1024 ** 2;
 export const GIB = 1024 ** 3;
 
-/** What one agent's own process is taken to use until the daemon has measured `AGENTS_MEASURED_FIRST` agents on this machine: the high end of the range docs/architecture.md states. */
+/** What one agent's own process is taken to use at least until the daemon has measured `AGENTS_MEASURED_FIRST` agents on this machine: the high end of the range docs/architecture.md states. */
 export const AGENT_BYTES_UNMEASURED = 679 * MIB;
 
-/** How many agents the daemon measures on this machine before their own memory replaces `AGENT_BYTES_UNMEASURED`. */
+/** How many agents the daemon measures on this machine before a proposal takes less than `AGENT_BYTES_UNMEASURED` for each. */
 export const AGENTS_MEASURED_FIRST = 5;
 
 /** How much of the worktrees' disk is kept free where no person set another number, in the whole decimal gigabytes a disk is sold and shown in. */
@@ -116,12 +116,13 @@ export function heavyRanSays(ran: HeavyRan, longest: string): string {
 /**
  * The proposal of the cap on agents: the smaller of the performance cores and
  * half of the memory divided by what one agent uses, and never under 1. One
- * agent uses `AGENT_BYTES_UNMEASURED` until `AGENTS_MEASURED_FIRST` agents
- * were measured, and then the highest of what was measured, which is the
- * last agents the daemon keeps measures of, in bytes.
+ * agent uses the highest of what was measured, which is the last agents the
+ * daemon keeps measures of, in bytes, and no less than
+ * `AGENT_BYTES_UNMEASURED` until `AGENTS_MEASURED_FIRST` agents were measured:
+ * a few small agents say nothing of a large one, and one large agent does.
  */
 export function agentsProposal(reading: MachineReading, measured: readonly number[]): Pick<Machine["agents"], "proposed" | "byCores" | "byMemory" | "perAgentBytes" | "measured"> {
-  const perAgentBytes = measured.length >= AGENTS_MEASURED_FIRST ? Math.max(...measured) : AGENT_BYTES_UNMEASURED;
+  const perAgentBytes = Math.max(...measured, ...(measured.length >= AGENTS_MEASURED_FIRST ? [] : [AGENT_BYTES_UNMEASURED]));
   const byCores = reading.performanceCores;
   const byMemory = Math.floor(reading.memoryBytes / 2 / perAgentBytes);
   return { proposed: Math.max(1, Math.min(byCores, byMemory)), byCores, byMemory, perAgentBytes, measured: measured.length };
@@ -189,18 +190,22 @@ function coreWords(reading: MachineReading): string {
   return reading.performanceCores < reading.cores ? "performance cores" : "cores";
 }
 
-/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap, and after it, where the daemon's measures count it, a sentence on what macOS compressed. */
+/** Where the memory an agent is taken to use comes from: the measures, where five were taken or one of fewer is above `AGENT_BYTES_UNMEASURED`, or that number. */
+function measuredWords({ measured, perAgentBytes }: Pick<Machine["agents"], "measured" | "perAgentBytes">): string {
+  if (measured >= AGENTS_MEASURED_FIRST) return `the highest of the last ${counted(measured, "agent")} measured here`;
+  if (perAgentBytes > AGENT_BYTES_UNMEASURED) return measured === 1 ? "the only agent measured here so far" : `the highest of the ${counted(measured, "agent")} measured here so far`;
+  return measured === 0 ? "not measured on this Mac yet" : `not measured on this Mac yet: ${counted(measured, "agent")} of the ${String(AGENTS_MEASURED_FIRST)} it takes`;
+}
+
+/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap. What an agent takes is said to include compressed memory where the daemon's measures count it. */
 export function agentsSays(reading: MachineReading, agents: Pick<Machine["agents"], "proposed" | "byCores" | "byMemory" | "perAgentBytes" | "measured" | "countsCompressed">): string {
-  const basis =
-    agents.measured >= AGENTS_MEASURED_FIRST ? `the highest of the last ${counted(agents.measured, "agent")} measured here` : agents.measured === 0 ? "not measured on this Mac yet" : `not measured on this Mac yet: ${counted(agents.measured, "agent")} of the ${String(AGENTS_MEASURED_FIRST)} it takes`;
-  const each = `${String(Math.round(agents.perAgentBytes / MIB))} MB an agent (${basis})`;
+  const each = `${String(Math.round(agents.perAgentBytes / MIB))} MB an agent${agents.countsCompressed === true ? ", compressed memory included" : ""} (${measuredWords(agents)})`;
   const half = `half of ${memoryWords(reading.memoryBytes)}`;
   const cores = `the ${String(agents.byCores)} ${coreWords(reading)}`;
-  const compressed = agents.countsCompressed === true ? " An agent's memory counts what macOS has compressed of it." : "";
-  if (agents.byMemory === 0) return `The default is ${String(agents.proposed)}, the least it can be: ${half} holds no agent at ${each}.${compressed}`;
+  if (agents.byMemory === 0) return `The default is ${String(agents.proposed)}, the least it can be: ${half} holds no agent at ${each}.`;
   const memory = `the ${String(agents.byMemory)} that ${half} holds at ${each}`;
-  if (agents.byMemory < agents.byCores) return `The default is ${String(agents.proposed)}: ${memory}, fewer than ${cores}.${compressed}`;
-  return `The default is ${String(agents.proposed)}: ${cores}, ${agents.byCores === agents.byMemory ? "as many as" : "fewer than"} ${memory}.${compressed}`;
+  if (agents.byMemory < agents.byCores) return `The default is ${String(agents.proposed)}: ${memory}, fewer than ${cores}.`;
+  return `The default is ${String(agents.proposed)}: ${cores}, ${agents.byCores === agents.byMemory ? "as many as" : "fewer than"} ${memory}.`;
 }
 
 /** The sentence that states the proposal of the cap on panes side by side. */

@@ -52,7 +52,7 @@ describe("the proposal of the cap on agents", () => {
     expect(agentsSays(wide, byMemory)).toBe("The default is 27: the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet), fewer than the 32 performance cores.");
   });
 
-  it("takes the highest of what was measured once five agents are, and 679 MB before (scenario 2, the formula)", () => {
+  it("takes the highest of what was measured once five agents are, and 679 MB before where no measure is above it (scenario 2, the formula)", () => {
     const small: MachineReading = { ...OWNERS_MAC, memoryBytes: 8 * GIB, cores: 8, performanceCores: 8 };
     const five = [700, 766, 650, 720, 600].map((mb) => mb * MIB);
     const measured = agentsProposal(small, five);
@@ -63,6 +63,18 @@ describe("the proposal of the cap on agents", () => {
     expect(four).toEqual({ proposed: 6, byCores: 8, byMemory: 6, perAgentBytes: 679 * MIB, measured: 4 });
     expect(agentsSays(small, four)).toBe("The default is 6: the 6 that half of 8 GB holds at 679 MB an agent (not measured on this Mac yet: 4 agents of the 5 it takes), fewer than the 8 cores.");
     expect(agentsSays(small, agentsProposal(small, five.slice(0, 1)))).toContain("(not measured on this Mac yet: 1 agent of the 5 it takes)");
+  });
+
+  it("takes the highest measure before five agents are measured where it is above 679 MB, and its sentence says that it was measured here", () => {
+    const mac: MachineReading = { ...OWNERS_MAC, memoryBytes: 16 * GIB, cores: 10, performanceCores: 8 };
+    const one = agentsProposal(mac, [1500 * MIB]);
+    expect(one).toEqual({ proposed: 5, byCores: 8, byMemory: 5, perAgentBytes: 1500 * MIB, measured: 1 });
+    expect(agentsSays(mac, one)).toBe("The default is 5: the 5 that half of 16 GB holds at 1500 MB an agent (the only agent measured here so far), fewer than the 8 performance cores.");
+    const three = agentsProposal(mac, [200, 1500, 300].map((mb) => mb * MIB));
+    expect(three).toEqual({ proposed: 5, byCores: 8, byMemory: 5, perAgentBytes: 1500 * MIB, measured: 3 });
+    expect(agentsSays(mac, three)).toContain("at 1500 MB an agent (the highest of the 3 agents measured here so far), fewer");
+    // A measure of 679 MB or less leaves the number taken before five are measured, and the sentence says so.
+    expect(agentsSays(mac, agentsProposal(mac, [679 * MIB]))).toContain("at 679 MB an agent (not measured on this Mac yet: 1 agent of the 5 it takes)");
   });
 
   it("says the cores where they are as many as the memory gives, and is never under 1", () => {
@@ -76,17 +88,17 @@ describe("the proposal of the cap on agents", () => {
 });
 
 describe("what the agents' sentence says of the memory it counts", () => {
-  const COMPRESSED = " An agent's memory counts what macOS has compressed of it.";
   const small: MachineReading = { ...OWNERS_MAC, memoryBytes: 8 * GIB, cores: 8, performanceCores: 8 };
 
   it.each([
     ["the cores are the cap and nothing is measured", OWNERS_MAC, []],
     ["the memory is the cap and five agents are measured", small, [700, 766, 650, 720, 600].map((mb) => mb * MIB)],
     ["the default is the least it can be", { ...OWNERS_MAC, memoryBytes: GIB }, []],
-  ] as [string, MachineReading, number[]][])("ends with what macOS compressed where %s, and says nothing of it where the daemon sends no such field, as one of an earlier build (S8, S9)", (_, reading, measured) => {
+  ] as [string, MachineReading, number[]][])("includes compressed memory where %s, and says nothing of it where the daemon sends no such field, as one of an earlier build (S8, S9)", (_, reading, measured) => {
     const agents = agentsProposal(reading, measured);
-    expect(agentsSays(reading, agents)).not.toContain("compressed");
-    expect(agentsSays(reading, { ...agents, countsCompressed: true })).toBe(`${agentsSays(reading, agents)}${COMPRESSED}`);
+    const before = agentsSays(reading, agents);
+    expect(before).not.toContain("compressed");
+    expect(agentsSays(reading, { ...agents, countsCompressed: true })).toBe(before.replace(" MB an agent (", " MB an agent, compressed memory included ("));
   });
 });
 
@@ -433,6 +445,20 @@ describe("the memory of the agents, measured", () => {
     expect(store.kilobytes()).toEqual([700]);
     store.note("pane-1", 500);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual([{ footprintKilobytes: 700 }, { footprintKilobytes: 500 }]);
+  });
+
+  it("proposes by the first large agent it reads after an update that left five old measures out, without waiting for five (#2239, round 1)", () => {
+    // The Mac of the finding, 16 GB and 8 performance cores, whose old measures of 1,400 to 1,500 MB proposed 5.
+    const mac: MachineReading = { ...OWNERS_MAC, memoryBytes: 16 * GIB, cores: 10, performanceCores: 8 };
+    const runDir = folder();
+    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify([1400, 1450, 1500, 1420, 1480].map((mb) => mb * 1024)));
+    const store = new AgentMemoryStore(runDir);
+    const proposed = () => agentsProposal(mac, store.kilobytes().map((kilobytes) => kilobytes * 1024)).proposed;
+    expect(proposed()).toBe(8);
+    store.note("pane-1", 200 * 1024);
+    expect(proposed()).toBe(8);
+    store.note("pane-1", 1500 * 1024);
+    expect(proposed()).toBe(5);
   });
 
   it("reads the last twenty of a file that holds more", () => {

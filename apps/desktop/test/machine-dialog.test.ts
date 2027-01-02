@@ -22,7 +22,7 @@ import { sampleShell } from "./sample-shell";
 type Shown = { cap: string; label: string; value: string; says: string; offersDefault: boolean }[];
 
 /** The default's sentence of the cap on agents on the machine the harness gives every start (`SUITE_MACHINE` of ./built-app). */
-const AGENTS_SAYS = "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet). An agent's memory counts what macOS has compressed of it.";
+const AGENTS_SAYS = "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent, compressed memory included (not measured on this Mac yet).";
 const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this Mac.";
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
@@ -149,15 +149,13 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   });
 
-  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it and scrolled to its top, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
+  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it at the top of its scroll, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
   const inShortWindow = async (act: () => Promise<void>): Promise<void> => {
     const appWindow = "electron.BrowserWindow.getAllWindows()[0]";
     try {
       await app.evaluateMain(`${appWindow}.setContentSize(${String(LEAST_WIDTH)}, ${String(SHORT_HEIGHT)})`);
       await app.until(`innerWidth === ${String(LEAST_WIDTH)} && innerHeight === ${String(SHORT_HEIGHT)}`, "the window at the least width and shorter than the Machine dialog");
       await open();
-      // The dialog opens at the scroll it closed at, which a case before this one may have moved.
-      await app.evaluate(`void (document.getElementById("machine-dialog").scrollTop = 0)`);
       // The dialog stands taller than its box in this window, at the top of its scroll.
       expect(await app.evaluate<boolean>(`(() => { const dialog = document.getElementById("machine-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.scrollTop === 0; })()`)).toBe(true);
       await act();
