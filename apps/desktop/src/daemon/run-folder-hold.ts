@@ -21,7 +21,7 @@ export const HELD_EXIT = 75;
 export const HOLD_FILE = "daemon.lock";
 
 /** `O_EXLOCK` of macOS's `fcntl.h`: the open takes the lock with the file, or fails. Node names no constant for it, and on Linux the bit means nothing of the kind. */
-const O_EXLOCK = 0x20;
+export const O_EXLOCK = 0x20;
 /** `O_SHLOCK` of the same file: a lock that others of its kind share, and that a daemon's keeps out. */
 const O_SHLOCK = 0x10;
 

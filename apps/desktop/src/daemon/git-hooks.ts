@@ -34,7 +34,10 @@
 // (`worktree-making.ts#runAdd`). Each start is given its environment here with
 // the folder it starts in, which is the main checkout for a linked worktree
 // (`worktree-starts.ts`), so "in a linked worktree" says of a git here which
-// folder it works in. The starts are `bounded-git.ts#startingOf`,
+// folder it works in. A git for a repository that Owlery made from a main
+// checkout starts in that checkout too (`made-from.ts`). Such a repository is no
+// linked worktree, so its hooks run but where a start turns them off, as each of
+// its making does. The starts are `bounded-git.ts#startingOf`,
 // `github.ts#runProcess`, whose `gh` starts in the main checkout too, with the
 // same environment for the git it starts, `worktree-snapshot.ts#run`,
 // `worktree-bases.ts#askRemote`, `source-reads.ts#SourceReads.git` and
@@ -78,6 +81,7 @@ import type { BigIntStats } from "node:fs";
 import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { AS_BEFORE, type Elsewhere, holdsPath, hookStarters, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
+import { madeFrom } from "./made-from";
 import { type EndedBy, boundRead } from "./read-bound";
 import { atOnce, namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
 import { checkoutOf, ghFolder, ledInto, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
@@ -294,8 +298,13 @@ function given(env: NodeJS.ProcessEnv, settings: readonly [string, string][], va
 /** The folder that the configuration of the repository the folder stands in names as its main checkout, or null. */
 const checkoutIn = ({ shares }: Stands, checkout: Named["checkout"]): string | null => (shares !== null && checkout?.file === join(shares, "config") ? checkout.folder : null);
 
-/** The main checkout that no session writes and that a git for the folder starts in: the one of the first linked worktree on the way to the folder (`Stands`), or the folder itself where there is none. `checkout` is what the configuration of the folder's own repository names as one, and names none for another repository. */
+/** Whether a git for the folder starts in the folder itself: in no linked worktree, and in no repository that Owlery made from a main checkout (`made-from.ts`). */
+const inItself = ({ folder, shares }: Stands): boolean => shares === null && madeFrom(folder) === null;
+
+/** The main checkout that no session writes and that a git for the folder starts in: the one that Owlery made the folder's repository from, or `/` where that one is gone; the one of the first linked worktree on the way to the folder (`Stands`); or the folder itself where there is neither. `checkout` is what the configuration of the folder's own repository names as one, and names none for another repository. */
 function* mainFor(stands: Stands, checkout: Named["checkout"]): Steps<string> {
+  const made = madeFrom(stands.folder);
+  if (made !== null) return (yield* take(realOf(made))) === null ? "/" : yield* mainFor(yield* standsAt(made), null);
   const { first, shares } = stands;
   return first === null ? stands.folder : yield* mainOf(first.shares, first.shares === shares ? checkoutIn(stands, checkout) : null);
 }
@@ -330,7 +339,7 @@ function* found(env: NodeJS.ProcessEnv, main: string): Steps<NodeJS.ProcessEnv> 
 function* readAt(folder: string, stands: Stands, env: NodeJS.ProcessEnv): Steps<{ named: Named; own: NodeJS.ProcessEnv; main: string }> {
   const before = yield* mainFor(stands, null);
   const own = yield* found(env, before);
-  const named = yield* namedAt(folder, stands.repository, own, startFor(folder, stands.shares === null ? null : before));
+  const named = yield* namedAt(folder, stands.repository, own, startFor(folder, inItself(stands) ? null : before));
   const main = named.checkout === null ? before : yield* mainFor(stands, named.checkout);
   return { named, own: main === before ? own : yield* found(env, main), main };
 }
@@ -339,31 +348,31 @@ function* ruled(folder: string, env: NodeJS.ProcessEnv | undefined, { hooks, arg
   const stands = yield* standsAt(folder);
   const before = env ?? process.env;
   const as = (now: NodeJS.ProcessEnv): NodeJS.ProcessEnv | undefined => (now === before ? env : now);
-  if (stands.shares === null && !makesWorktree(args)) return { ...startFor(folder, null), env: as(yield* outsideWorktrees(before, folder)) };
+  if (inItself(stands) && !makesWorktree(args)) return { ...startFor(folder, null), env: as(yield* outsideWorktrees(before, folder)) };
   const { named, own, main } = yield* readAt(folder, stands, before);
   const { settings, variables } = yield* programsAt(stands, named, own, main);
   const off = stands.shares === null || hooks === "kept" ? [] : noHooks(named.names);
-  const start = gh ? startFor(yield* ghFolder(stands, checkoutIn(stands, named.checkout)), null) : startFor(folder, stands.shares === null ? null : main);
+  const start = gh ? startFor(yield* ghFolder(stands, checkoutIn(stands, named.checkout)), null) : startFor(folder, inItself(stands) ? null : main);
   if (off.length + settings.length + Object.keys(variables).length > 0) return { ...start, env: given(own, [...off, ...settings], variables) };
   return { ...start, env: as(own) };
 }
 
 function* offAt(folder: string, env: NodeJS.ProcessEnv, args: readonly string[]): Steps<GitStart> {
   const stands = yield* standsAt(folder);
-  if (stands.shares === null && !makesWorktree(args)) {
+  if (inItself(stands) && !makesWorktree(args)) {
     const own = yield* outsideWorktrees(env, folder);
     const start = startFor(folder, null);
     return { ...start, env: given(own, noHooks((yield* namedAt(folder, stands.repository, own, start)).names)) };
   }
   const { named, own, main } = yield* readAt(folder, stands, env);
   const { settings, variables } = yield* programsAt(stands, named, own, main);
-  return { ...startFor(folder, stands.shares === null ? null : main), env: given(own, [...noHooks(named.names), ...settings], variables) };
+  return { ...startFor(folder, inItself(stands) ? null : main), env: given(own, [...noHooks(named.names), ...settings], variables) };
 }
 
 /** Where a git for the folder starts, by no more than the folder itself and the checkouts Owlery keeps. */
 function* placeOf(folder: string): Steps<StartsIn> {
   const stands = yield* standsAt(folder);
-  return startFor(folder, stands.shares === null ? null : yield* mainFor(stands, null));
+  return startFor(folder, inItself(stands) ? null : yield* mainFor(stands, null));
 }
 
 /** A folder of a repository that is none of its linked worktrees: the folder given, where it is none, or the repository's main checkout, or the git directory its worktrees share, where no main checkout stands or is known. `shares` is that git directory, or null where the folder given is no linked worktree. */
@@ -457,7 +466,7 @@ function* asksWhich(folder: string, env: NodeJS.ProcessEnv): Steps<boolean> {
 function* sourcesAt(folder: string, env: NodeJS.ProcessEnv): Steps<string[]> {
   const stands = yield* standsAt(folder);
   const { named, own, main } = yield* readAt(folder, stands, env);
-  const start = startFor(folder, stands.shares === null ? null : main);
+  const start = startFor(folder, inItself(stands) ? null : main);
   const common = stands.shares ?? stands.repository?.common ?? join(stands.folder, ".git");
   const entries = join(common, "worktrees");
   const found = new Set([...named.sources, ...[common, ...(yield* take(namesIn(entries))).map((name) => join(entries, name))].map((at) => join(at, "config.worktree"))]);
@@ -606,8 +615,9 @@ export const pathAt = (folder: string, env: NodeJS.ProcessEnv): string | undefin
 /**
  * What a git starts with that runs no hook wherever its folder stands, for a
  * branch Owlery takes back or puts back in a main checkout, for the making and
- * the removal of a worktree for one session (`session-worktrees.ts`), and for
- * the look into a submodule. Where the folder stands in a linked worktree, or
+ * the removal of a worktree for one session (`session-worktrees.ts`), for the
+ * making of a repository for one (`commit-repository.ts`), and for the look
+ * into a submodule. Where the folder stands in a linked worktree, or
  * `args` make one, the other programs start as at any git there. Where the
  * hooks' names cannot be read, the hooks folder alone is off, and git says itself
  * what it cannot read. The same holds where the daemon's close ended the

@@ -22,9 +22,10 @@
 // number with its grounds or the sentence, the seconds the judgment took, and
 // the entry the session left in the ledger, or none. The case holds that a
 // number stands above the remote's last tag, and that a sentence came with no
-// session begun. A session that began worked in a judgment's worktree, at the
-// main checkout's commit, where git names no file it ignores or does not know,
-// and which is gone once the session ended (#2107's S23, S24).
+// session begun. A session that began worked in a repository of its own,
+// which holds the main checkout's commit and no other, where git names no file
+// it ignores or does not know, and which is gone once the session ended
+// (#2247's S1, S2, S6).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +36,7 @@ import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { Daemon } from "../src/daemon/daemon";
 import type { NumberJudged, ReleaseNumberSubject } from "../src/daemon/daemon-release-number";
 import { releaseRemoteOf, remoteReadOf } from "../src/daemon/daemon-releases";
-import { JUDGMENT } from "../src/daemon/judgment-worktree";
+import { JUDGMENT_PREFIX } from "../src/daemon/judgment-worktree";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { above, versionOf } from "../src/daemon/release-latest";
 import { repositoryOf } from "../src/daemon/worktree-repository";
@@ -114,9 +115,10 @@ describe.skipIf(!NUMBER_RUN)("a release's number at its close on the person's lo
         const seconds = Math.round((Date.now() - asked) / 100) / 10;
         const ledger = join(run, "ledger.jsonl");
         const entries = (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((line) => line !== "") : []).map((line) => JSON.parse(line) as LedgerEntry).filter(({ workItemId }) => workItemId === NO_WORK_ITEM);
-        const worktrees = await removed(main);
-        console.log(JSON.stringify({ command: `OWLERY_NUMBER_BRANCH=${branch} OWLERY_NUMBER_PLANNED=${planned} pnpm run role:run:release-number`, changes: judged.changes, lastTag: judged.lastTag, number: judged.taken, says: judged.says, seconds, session: judged.session?.state ?? null, worktrees, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
-        expect(starts.map(({ folder, strange, head }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT.prefix)), strange, head])).toEqual(starts.map(() => [true, "", execFileSync("git", ["rev-parse", "HEAD"], { cwd: main, env, encoding: "utf8" }).trim()]));
+        const folders = await removed();
+        console.log(JSON.stringify({ command: `OWLERY_NUMBER_BRANCH=${branch} OWLERY_NUMBER_PLANNED=${planned} pnpm run role:run:release-number`, changes: judged.changes, lastTag: judged.lastTag, number: judged.taken, says: judged.says, seconds, session: judged.session?.state ?? null, folders, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
+        const stood = execFileSync("git", ["rev-parse", "HEAD"], { cwd: main, env, encoding: "utf8" }).trim();
+        expect(starts.map(({ folder, strange, head, commits }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT_PREFIX)), strange, head, commits])).toEqual(starts.map(() => [true, "", stood, [stood]]));
         if (judged.taken !== null) {
           const version = versionOf(judged.taken.version);
           const last = judged.lastTag === null ? null : versionOf(judged.lastTag);

@@ -6,7 +6,7 @@
 // versions of the releases the daemon holds for the repository that are not
 // closed and the ledger's costs of the repository's earlier work items;
 // begins one session of the orchestrator at its judgment for the repository
-// and no work item, in a worktree made for it from the main checkout's commit
+// and no work item, in a git repository made for it from the main checkout's commit
 // (`judgment-worktree.ts#JudgmentWorktrees.begin`);
 // and once the session has ended answers the ask with one `releaseProposal`
 // read from its answer (`release-proposal.ts#proposalOf`), or with one
@@ -56,7 +56,7 @@ export interface ReleaseProposalUses {
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, folder: string, does: ProposalDoes) => GitHubCli;
-  /** The begin of the orchestrator's session in a worktree of its own. */
+  /** The begin of the orchestrator's session in a repository of its own. */
   judgments: Pick<JudgmentWorktrees, "begin">;
   /** The role sessions' stop of a headless session. */
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless">;
@@ -176,7 +176,7 @@ export class ReleaseProposalSubject {
    * session. Each refusal throws its sentence. Once the ask is cut, each
    * read of git and `gh` it starts or runs fails at once, so no session
    * begins for it, and what it throws is answered by nobody. So does the
-   * making of the session's worktree, and one that git cannot make is the
+   * making of the session's repository, and one that cannot be made is the
    * reason of a session that did not start.
    */
   private async run(ask: Ask, message: ProposeRelease): Promise<void> {

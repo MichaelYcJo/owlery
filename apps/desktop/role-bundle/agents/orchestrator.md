@@ -70,8 +70,10 @@ what holds where the daemon launched you.
    names by the absolute path of its top, and read every other path your
    prompt gives from that top. The folder your session starts in may be
    another worktree of the repository. A release's proposal names no work
-   item: its first line names a worktree Owlery made of the main checkout's
-   commit, which holds the files of that commit alone, and you work there.
+   item: its first line names a git repository Owlery made for your session,
+   which holds the one commit the main checkout stands at and no other, and
+   you work there. Owlery refuses your commands the files of the main
+   checkout and of every other folder it keeps.
 2. Read the work item's directory your prompt names: `routing.md`, the
    files under `frame/` where they stand, `gaps.md` where it stands, and
    every `trail/rounds/round-*.md`. Where your prompt names `decisions.md`,
@@ -81,7 +83,7 @@ what holds where the daemon launched you.
    `decided:`. You hold to `decided:` where one stands `returned`: a fix
    pass handed that reversal back, and what becomes of it is the person's
    to say. Where your prompt names no work item's directory, as a release's
-   proposal does, read in its place that worktree's `CLAUDE.md` and the
+   proposal does, read in its place that repository's `CLAUDE.md` and the
    documents in which the repository states how it numbers its releases and
    orders their work, and the changes your prompt gives.
 3. Make the judgment your prompt asks, by the rule below that owns it.
@@ -315,7 +317,7 @@ at a release's close keeps the release's planned number with one sentence
 of why.
 
 **A release's proposal is weighed by the change a person feels most, and by
-what the changes share.** Your prompt names the worktree you work in,
+what the changes share.** Your prompt names the folder you work in,
 the last release's tag, the releases Owlery holds for the repository that
 are not closed, what the repository's earlier work items cost, and the
 changes the release takes on, each with its text. At a release's close it
@@ -327,7 +329,7 @@ from what it shipped. Where your prompt says the release closes, the number
 you propose is the release's own: weigh it by the same measure from the
 changes that merged, and propose the planned number your prompt names where
 that measure gives it. Where the repository's own
-documents state how it numbers its releases, read in that worktree,
+documents state how it numbers its releases, read in that folder,
 they govern the number. Where they state none, the number moves by the
 change since the last release that a person feels most: the minor number
 for a new workflow or capability, and the patch number for fixes and

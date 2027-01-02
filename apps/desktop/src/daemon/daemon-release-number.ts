@@ -8,15 +8,15 @@
 // release's own pull requests into its branch
 // (`release-close-github.ts#unreleasedOf`) and the remote's tags through the
 // person's git, and begins one session of the orchestrator at its judgment
-// for the repository and no work item, in a worktree made for it from the main
-// checkout's commit (`judgment-worktree.ts#JudgmentWorktrees.begin`), with
+// for the repository and no work item, in a git repository made for it from the
+// main checkout's commit (`judgment-worktree.ts#JudgmentWorktrees.begin`), with
 // the prompt of `release-number.ts#numberPrompt`. The session runs outside
 // the close's read, which keeps the sentence that the orchestrator is
 // proposing the number and waits. Once the session has ended, the release
 // takes the number its answer gives (`release-number.ts#closeNumberOf`) or
 // keeps its planned one with a sentence (`releases.ts#ReleaseStore.takeNumber`),
 // every client is sent the lists, and the release's close is read again. A
-// set with no change, a worktree git cannot make and a session the role
+// set with no change, a repository that cannot be made and a session the role
 // sessions refuse to begin keep the planned number in the same read, and the
 // close goes on there, as it goes on after a number that reads: to the wait
 // for the person's word where the release waits for it (`protocol-release.ts#waitsForWord`, issue #1699's
@@ -81,7 +81,7 @@ export interface ReleaseNumberUses {
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, folder: string, does: "close the release" | "take the word on the release's number") => GitHubCli;
-  /** The begin of the orchestrator's session in a worktree of its own. */
+  /** The begin of the orchestrator's session in a repository of its own. */
   judgments: Pick<JudgmentWorktrees, "begin">;
   /** The role sessions' stop of a headless session. */
   roleSessions: Pick<RoleSessionsSubject, "stopHeadless">;
@@ -167,9 +167,9 @@ export class ReleaseNumberSubject {
    * given (`given`), which throws the call's sentence where a read fails, so
    * the close keeps its sentence of a read that failed and the next read
    * tries again (N10); gives null where the release took a person's word
-   * while those reads ran or the session's worktree was made (issue #1699's
+   * while those reads ran or the session's repository was made (issue #1699's
    * W4); keeps the planned number with its sentence where the set holds no
-   * change, git makes no worktree or the role sessions refuse to begin the
+   * change, the repository cannot be made or the role sessions refuse to begin the
    * session, and gives null so the close goes on in the same read (N9); and
    * otherwise begins the session, which runs outside the read (`follow`),
    * and gives the sentence of N1.
@@ -384,7 +384,7 @@ export class ReleaseNumberSubject {
     }
   }
 
-  /** The session of the judgment begun; the sentence of a release that keeps its planned number: where the set holds no change, no session begins (N9), and where git makes no worktree or the role sessions refuse the session, the words of that are kept; or null where the number is not owed any more once the worktree stands. Where the daemon's close ended the making, it throws, as a read the close cut does. */
+  /** The session of the judgment begun; the sentence of a release that keeps its planned number: where the set holds no change, no session begins (N9), and where the session's repository cannot be made or the role sessions refuse the session, the words of that are kept; or null where the number is not owed any more once the repository stands. Where the daemon's close ended the making, it throws, as a read the close cut does. */
   private async begin(release: NumberRelease, reach: NumberReach, given: Given, as: Pick<Judged, "owed" | "begun"> = {}): Promise<{ session: HeadlessSession } | { says: string } | null> {
     if (given.changes.length === 0) return { says: NUMBER_SAYS.noChange(release.version) };
     try {

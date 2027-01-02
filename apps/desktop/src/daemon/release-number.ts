@@ -59,7 +59,7 @@ export function closeChangesOf(merged: readonly Pick<MergedPullRequest, "number"
 
 /**
  * The prompt of a release's number at its close (N5): its first line names
- * the folder the session works in, a worktree made for it, and says the
+ * the folder the session works in, a repository made for it, and says the
  * judgment is the proposal of a release's number at its close, which belongs
  * to no work item; then the last release's tag, the number the release was
  * planned to take, and the versions of the repository's other releases the daemon holds that are not
@@ -69,7 +69,7 @@ export function closeChangesOf(merged: readonly Pick<MergedPullRequest, "number"
 export function numberPrompt(given: { checkout: string; changes: readonly Change[]; lastTag: string | null; planned: string; held: readonly string[] }): StagePrompt {
   const count = given.changes.length === 1 ? "one change" : `${String(given.changes.length)} changes`;
   const shown = [
-    `The proposal of a release's number at its close, for the repository checked out at \`${given.checkout}\`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
+    `The proposal of a release's number at its close, for the repository checked out at \`${given.checkout}\`, a git repository made for this session that holds the one commit the main checkout stands at, and no other: a judgment made for the repository, which belongs to no work item. Owlery refuses the session's commands the files of the main checkout and of every other folder it keeps. Every path below is from that checkout's top.`,
     "",
     lastTagShown(given.lastTag),
     `- The number the release was planned to take, given at its opening: \`${given.planned}\`.`,

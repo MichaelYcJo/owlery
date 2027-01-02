@@ -303,7 +303,7 @@ export class Daemon {
     void removeLeftFolders(this.options.gateFolderParent);
     // The scratch folders an earlier daemon left go the same way.
     void this.parts.roleSessions.scratchFolders.look();
-    // So do the worktrees of the orchestrator's judgments an earlier daemon left.
+    // So do the repositories of the orchestrator's judgments an earlier daemon left.
     this.parts.judgments.start();
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
@@ -471,7 +471,7 @@ export class Daemon {
     const publishing = this.parts.publishDraft.close();
     // An ask for a release's proposal is ended with its git and its calls of gh, and answered nothing; its session is stopped above.
     const proposing = this.parts.releaseProposal.close();
-    // The worktree of each judgment for a repository goes, once the run of its session, stopped above, has ended.
+    // The folder of each judgment for a repository goes, once the run of its session, stopped above, has ended.
     const judgmentsEnded = this.parts.judgments.close();
     // The reads of a Changes tab under way are waited for, until their git ends by itself or with the reads below.
     const diffsRead = this.parts.diffs.close();
