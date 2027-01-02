@@ -103,8 +103,22 @@ const escaped = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/gu, "
 
 /** The signs a file's name goes on with. Others, such as a comma or a colon, can stand in a name too, and end a folder here: a record then names less of the machine, and not more. */
 const NAMED = String.raw`\p{L}\p{N}\p{M}_@+~\-`;
-/** Where a folder ends: the text goes on with no sign of `NAMED`, and with no dots that one of them or a `/` follows. */
-const ENDS = `(?![${NAMED}]|\\.+[${NAMED}/])`;
+/** The letters of a script other than the Latin one. */
+const OTHER = String.raw`[^\p{Script=Latin}\P{L}]`;
+/** The signs of a name that are no letter and no digit: alone they close Markdown's emphasis, or are a sentence's own, as in `->`. */
+const SIGNS = String.raw`[_@+~.\-]`;
+/**
+ * Where a folder ends that gives way to a name, the home among them: its own
+ * name goes on neither with a letter of the Latin script, a digit or a mark,
+ * nor with `SIGNS` that one of these or a `/` follows. A letter of another
+ * script ends it, since a sentence in Korean or Japanese puts a word right
+ * after a name, as in `/Users/ada에`. So a folder beside the home whose name
+ * goes on in such a letter is written `~` with the rest of its name, which
+ * names a folder that does not stand and not the person.
+ */
+const ENDS = `(?!${SIGNS}*[\\p{Script=Latin}\\p{Nd}\\p{M}]|${SIGNS}+/)`;
+/** Where a checkout ends: its name goes on with no sign of `NAMED`, and with no dots that one of them or a `/` follows. So a folder beside it, such as `app백업`, is not read as a path of the repository. A word right after the checkout is taken for such a name too, and what then names the person, the home above it, gives way all the same. */
+const CHECKOUT_ENDS = `(?![${NAMED}]|\\.+[${NAMED}/])`;
 /** The part of an address that stands before a path of this machine. */
 const ADDRESS = "(?:file://[A-Za-z0-9][A-Za-z0-9.-]*|://(?:file|localhost)|/@fs)";
 /**
@@ -116,16 +130,20 @@ const ADDRESS = "(?:file://[A-Za-z0-9][A-Za-z0-9.-]*|://(?:file|localhost)|/@fs)
  * of a side, which `side` is for. It begins too after what stands for no text:
  * a sign that `\` or `%` and its letter or number spell, and a terminal's
  * colour. And it begins after `ADDRESS`, as `/@fs` of a web development server is.
+ * Right after a word that ends in a letter of another script than the Latin one
+ * it begins as well, since a sentence in Japanese puts no space there. `side`
+ * is for that word too.
  *
- * What it leaves, since each reads like a name: a folder right after a word or
- * an option of more letters, and one in an address of another form. What it
- * takes with the rest is a folder of one letter that holds the whole path.
+ * What it leaves, since each reads like a name: a folder right after a word in
+ * Latin letters or an option of more letters, and one in an address of another
+ * form. What it takes with the rest is a folder of one letter, or of a name in
+ * another script with no `/` before it, that holds the whole path.
  */
-const begins = (side: boolean): string => `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@_]${side ? "*" : "+"}[\\p{L}\\p{N}]?|~~)|[\\\\%](?:[a-z]|[ux]?[0-9A-Fa-f]{2,4})|\\[[0-9;]*[A-Za-z]|${ADDRESS}/*)`;
+const begins = (side: boolean): string => `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@_]${side ? "*" : "+"}[\\p{L}\\p{N}]?|~~)|${side ? `(?<!/|${OTHER})${OTHER}+|` : ""}[\\\\%](?:[a-z]|[ux]?[0-9A-Fa-f]{2,4})|\\[[0-9;]*[A-Za-z]|${ADDRESS}/*)`;
 /** Where a path's own `/` parts it from what stands before, which a path from the repository's top then keeps: git's letter of a side, and an address. */
-const PARTED = new RegExp(`(?<=(?<![${NAMED}./\\\\%]|\\u001b\\[)[\\p{L}\\p{N}]|${ADDRESS})`, "uy");
+const PARTED = new RegExp(`(?<=(?<![${NAMED}./\\\\%]|\\u001b\\[)[\\p{Script=Latin}\\p{N}]|${ADDRESS})`, "uy");
 /** What follows a checkout's folder where a path inside it goes on. */
-const GOES_ON = "(?:/+(?=[^\\s/`'\"),;:\\]}>]))?";
+const GOES_ON = "(?:/+(?=[^\\s/`'\",;:>\\p{Pe}\\p{Pf}、。·…]))?";
 
 /** One spelling of a folder, with what stands for it, or null for a checkout, whose paths are written from its top. */
 interface Spelling {
@@ -157,10 +175,10 @@ function spellings({ worktree, main, worktrees, run, home, account }: MachineFol
 /** The home's spellings as Claude Code names a project's folder by them: none of a home at the disk's top, such as `/root`, which names no person and whose name there reads as an option of a command. */
 const projectsOf = (each: readonly Spelling[]): string[] => [...new Set(each.filter(({ folder, as }) => as === HOME_NAME && folder.lastIndexOf("/") > 0).map(({ folder }) => folder.replace(/[^A-Za-z0-9]/gu, "-")))].sort((a, b) => b.length - a.length);
 
-/** What finds one spelling, where a path begins with it. A folder at the disk's top has one short name, which git's letter of a side can stand before in a path of the repository, such as `a/app/page.ts`. What stands before it is read once the folder's own text is met, so a text is walked once however it is made. */
+/** What finds one spelling, where a path begins with it. A folder at the disk's top has one short name, which git's letter of a side or a folder's name can stand before in a path of the repository, such as `a/app/page.ts`. What stands before it is read once the folder's own text is met, so a text is walked once however it is made. */
 function found({ folder, as }: Spelling): string {
   const text = escaped(folder);
-  return `${text}(?<=${begins(folder.lastIndexOf("/") > 0)}${text})${ENDS}${as === null ? GOES_ON : ""}`;
+  return `${text}(?<=${begins(folder.lastIndexOf("/") > 0)}${text})${as === null ? `${CHECKOUT_ENDS}${GOES_ON}` : ENDS}`;
 }
 
 /**
@@ -168,9 +186,8 @@ function found({ folder, as }: Spelling): string {
  * a text, gives way, the longest first. The worktree and the main checkout give
  * way to the path from the repository's top, or to `.` for the folder itself,
  * and each other folder to its name above. A folder is met where a path begins
- * with it (`begins`) and the text goes
- * on with `/`, ends, or goes on with a sign that no name of a file goes on with
- * (`NAMED`), so a path that only begins like one stays, and so does one that
+ * with it (`begins`) and its name goes on no further (`ENDS`,
+ * `CHECKOUT_ENDS`), so a path that only begins like one stays, and so does one that
  * holds a folder's path further in. The home's name in the
  * form Claude Code gives a project's folder, each sign but a letter or a digit
  * written `-`, goes on with a `-` in the place of a `/`. A text the rule gave

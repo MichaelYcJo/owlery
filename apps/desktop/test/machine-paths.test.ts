@@ -79,6 +79,13 @@ describe("a text by the rule", () => {
     ["a home in Markdown's emphasis and struck out", `_${HOME}/x_ __${HOME}/y__ ~~${HOME}/z~~`, "_~/x_ __~/y__ ~~~/z~~"],
     ["a folder after a sign a program spells and after a coloured search's", `\\u0027${HOME}/x \\x27${HOME}/y \\012${HOME}/z %20${HOME}/v \u001b[K${HOME}/w \u001b[2K${HOME}/u \u001b[K${FOLDERS.worktree ?? ""}/a.ts \\n${FOLDERS.worktree ?? ""}/b.ts`, "\\u0027~/x \\x27~/y \\012~/z %20~/v \u001b[K~/w \u001b[2K~/u \u001b[Ka.ts \\nb.ts"],
     ["a home in an address of a web development server and of a named machine", `http://localhost:5173/@fs${HOME}/a.ts http://localhost:5173/@fs/${HOME}/d.ts file://Adas-Mac.local${HOME}/b http://localhost:5173/@fs${FOLDERS.worktree ?? ""}/c.ts`, "http://localhost:5173/@fs~/a.ts http://localhost:5173/@fs/~/d.ts file://Adas-Mac.local~/b http://localhost:5173/@fs/c.ts"],
+    ["a home, and a file in it, that a word of another script follows with no space", `메모는 ${HOME}에 있다. ${HOME}/notes.md를 본다. ${HOME}의, ${HOME}ㆍ${HOME}へ、${HOME}の中 ${HOME}ディスク ${HOME}目录 ${HOME}_에 ${HOME}.다음`, "메모는 ~에 있다. ~/notes.md를 본다. ~의, ~ㆍ~へ、~の中 ~ディスク ~目录 ~_에 ~.다음"],
+    ["a home and a checkout right after a word of another script", `メモは${HOME}/aと${HOME}にある。Mac의${HOME} は${FOLDERS.worktree ?? ""}/a.ts`, "メモは~/aと~にある。Mac의~ はa.ts"],
+    ["a home before the signs that close Markdown's emphasis and those of a sentence", `_${HOME}_ __${HOME}__ ~~${HOME}~~ ${HOME}->/tmp ${HOME}-->b ${HOME}~ ${HOME}- ${HOME}+`, "_~_ __~__ ~~~~~ ~->/tmp ~-->b ~~ ~- ~+"],
+    ["a home before the closing signs of Korean and Japanese", ["」", "』", "）", "】", "〉", "》", "”", "’", "、", "。", "·", "・", "…", "～", "〜", "→"].map((sign) => `${HOME}${sign}`).join(""), "~」~』~）~】~〉~》~”~’~、~。~·~・~…~～~〜~→"],
+    ["Owlery's own two that a word of another script follows", "/Volumes/work/trees에서 /Volumes/work/run의", "$OWLERY_WORKTREES에서 $OWLERY_RUN_DIR의"],
+    ["a file of a checkout that a word follows, and a checkout before the closing signs of Korean and Japanese", `${FOLDERS.worktree ?? ""}/a.ts를 「${FOLDERS.worktree ?? ""}」 「${FOLDERS.worktree ?? ""}/」 ${FOLDERS.main ?? ""}/、`, "a.ts를 「.」 「./」 ./、"],
+    ["the home alone of a checkout that a word follows, and of a folder beside one", `${FOLDERS.worktree ?? ""}에서 ${FOLDERS.main ?? ""}백업/a.ts ${FOLDERS.main ?? ""}-> ${HOME}한글/a.md`, "~/trees/owlery/greet에서 ~/code/owlery백업/a.ts ~/code/owlery-> ~한글/a.md"],
     ["the home on macOS's disk of the homes", `/System/Volumes/Data${HOME}/x`, "~/x"],
     ["the home the system holds for the account", "/Users/account/x", "~/x"],
   ])("names %s and not whose it is", (_, text, as) => {
@@ -87,11 +94,11 @@ describe("a text by the rule", () => {
   });
 
   it.each([
-    ["another person's home that begins like this one", `${HOME}c/x, ${HOME}-old/x, ${HOME}_2, ${HOME}.old/x, ${HOME}é/x and ${HOME}@work`],
+    ["another person's home that begins like this one", `${HOME}c/x, ${HOME}-old/x, ${HOME}_2, ${HOME}.old/x, ${HOME}é/x, ${HOME}e\u0301/x, ${HOME}--old, ${HOME}_/x and ${HOME}@work`],
     ["a folder that begins like one of Owlery's", "/Volumes/work/trees-2/x and /Volumes/work/running"],
     ["another home's project", "-Users-ada-bc-code, -Users-ada-b9 and old-Users-ada-b-code"],
     ["a folder that holds the home", "/Users/ada and /Users"],
-    ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x, /Volumes/Backup${HOME}/x, src/${HOME}/x, a-I${HOME}/x, ./-I${HOME}/x, src/a${HOME}/x, .${HOME}/x, ~${HOME}/x, app${HOME}/x and -isystem${HOME}/x`],
+    ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x, /Volumes/Backup${HOME}/x, src/${HOME}/x, a-I${HOME}/x, ./-I${HOME}/x, src/a${HOME}/x, .${HOME}/x, ~${HOME}/x, app${HOME}/x, -isystem${HOME}/x, /Volumes/백업${HOME}/x and src/백업${HOME}/x`],
   ])("keeps %s", (_, text) => {
     expect(respell(text)).toBe(text);
   });
@@ -111,7 +118,12 @@ describe("a text by the rule", () => {
 
   it("meets a home at the disk's top, and a program's option like its project's name never", () => {
     const root = respelling({ ...NONE, home: "/root" });
-    expect(root("/root/a.ts, src/root/a.ts, a/root/a.ts and --root -root +/root \\n/root")).toBe("~/a.ts, src/root/a.ts, a/root/a.ts and --root -root +~ \\n~");
+    expect(root("/root/a.ts, src/root/a.ts, a/root/a.ts, 문서/root/a.ts and --root -root +/root \\n/root")).toBe("~/a.ts, src/root/a.ts, a/root/a.ts, 문서/root/a.ts and --root -root +~ \\n~");
+  });
+
+  it("meets a home whose own name ends in another script before any letter of such a one, though the name may go on with it", () => {
+    const hong = respelling({ ...NONE, home: "/Users/홍길동" });
+    expect(hong("/Users/홍길동에 있다. /Users/홍길동/a.md /Users/홍길동2/a.md")).toBe("~에 있다. ~/a.md /Users/홍길동2/a.md");
   });
 
   it("meets each folder as given and with every link resolved", () => {
