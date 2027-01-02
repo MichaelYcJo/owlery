@@ -255,9 +255,9 @@ describe("the last look and the merge of a person's press of Merge", () => {
     // The watch's merge of the second work item is held, so the press on the first has read GitHub and waits for its turn of the base.
     const w = await looking("running-1", "merge-held");
     await w.c.until(() => (merges(w, w.second).length === 1 ? true : undefined));
-    const reads = w.callsIn(w.first).length;
+    const reads = w.callsIn({ worktree: w.made.repo }).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
-    await w.c.until(() => (w.callsIn(w.first).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
+    await w.c.until(() => (w.callsIn({ worktree: w.made.repo }).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
     await changeRoute(w, w.first, 2);
     await w.c.until(() => (git(w.first.worktree, "log", "-1", "--format=%s").trim() === CHANGE_SUBJECT && w.c.workItem(w.first.id)?.routeOwed === null ? true : undefined));
     w.gh.set("merge-released");
@@ -269,9 +269,9 @@ describe("the last look and the merge of a person's press of Merge", () => {
     const w = await looking("running-1", "merge-held");
     signsThrough(w.made.repo, REFUSES);
     await w.c.until(() => (merges(w, w.second).length === 1 ? true : undefined));
-    const reads = w.callsIn(w.first).length;
+    const reads = w.callsIn({ worktree: w.made.repo }).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
-    await w.c.until(() => (w.callsIn(w.first).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
+    await w.c.until(() => (w.callsIn({ worktree: w.made.repo }).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
     // A second press, as from another window, waits for the first and came before the change too.
     const behind = w.c.asked({ type: "mergePullRequest", requestId: 4, workItemId: w.first.id });
     await changeRoute(w, w.first, 2);
@@ -298,9 +298,9 @@ describe("the last look and the merge of a person's press of Merge", () => {
   it("refuses the press, with the archive's sentence, and asks no merge where the person archived the work item while an earlier merge into the base took its turn", async () => {
     const w = await looking("running-1", "merge-held");
     await w.c.until(() => (merges(w, w.second).length === 1 ? true : undefined));
-    const reads = w.callsIn(w.first).length;
+    const reads = w.callsIn({ worktree: w.made.repo }).length;
     const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
-    await w.c.until(() => (w.callsIn(w.first).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
+    await w.c.until(() => (w.callsIn({ worktree: w.made.repo }).slice(reads).some((call) => call.includes("/rules/branches/")) ? true : undefined));
     expect(await w.c.asked({ type: "archiveWorkItem", requestId: 2, id: w.first.id, running: { panes: [], headless: [] } })).toMatchObject({ type: "done" });
     w.gh.set("merge-released");
     expect(await answer).toMatchObject({ type: "error", requestId: 1, message: expect.stringContaining("is archived") });

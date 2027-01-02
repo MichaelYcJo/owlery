@@ -67,6 +67,8 @@ async function cleared() {
   const remote = bareRemote(base, repo);
   git(repo, "push", "--quiet", "origin", "main");
   const gh = ghStandIn(cleanups, base);
+  // The work item stands in the repository itself, so its pull request has the head there, whichever number a case lists it under. The first number is left to the stand-in's own `pr create`, and a case that lists it says so.
+  for (let number = 2; number < 10; number++) gh.pullRequestOf(number, repo);
   const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: repo, limitMs: 20_000 };
   /** The person's push of the branch under another name, as `git push --set-upstream origin <commit>:<name>` leaves the remote and the clone: the remote and the clone's remote-tracking branch hold `name` at the commit given, by default the branch's commit before its inspection, which holds the work item's records, and the branch's upstream names it. It gives that commit. */
   const pushedUnder = (name: string, at = `${BRANCH}~1`): string => {
@@ -207,6 +209,7 @@ describe("the sending of a cleared head", () => {
     const gh = join(tied.base, "gh-tied");
     standIn(gh, `case "$1 $2 $4" in "pr list ${BRANCH}") echo '${JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: tied.main, body: "", isCrossRepository: false }])}' ;; *) exec '${tied.gh.gh[0]}' "$@" ;; esac`);
     tied.cli.gh = [gh];
+    tied.gh.pullRequestOf(1, tied.repo);
     expect(await tied.send()).toBe("sent");
     expect([tied.asked, tied.upstream(), tied.gh.calls().map((call) => call[1])]).toEqual([[], `refs/heads/${BRANCH}`, ["list", "edit", "view"]]);
   });

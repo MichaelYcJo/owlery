@@ -6,7 +6,7 @@
 // `run-checks.ts` puts into its list. `statusCheckRollup` lists the checks a
 // run has listed so far: GitHub lists a job that needs another only once that
 // one has ended, and none of a run it could not start. So the runs are read apart, through the
-// person's `gh` in a work item's worktree, with one `gh api` of the runs of
+// person's `gh` for a work item's worktree, with one `gh api` of the runs of
 // the commit. Each decides from the answer alone; `readRuns` makes the call for
 // them, never throws, and stores nothing.
 // `runUnended` makes the same call to say whether a run of the head has still

@@ -18,9 +18,11 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
-import { CREDENTIAL_NAMES, homeOf, movedPlaces } from "../credential-places";
+import { claudeFile, lookedFrom, programFor } from "../claude-program";
+import { CREDENTIAL_NAMES, homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
+import { namesIn } from "../session-path";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
 import { usageLess } from "../usage-sums";
@@ -110,7 +112,8 @@ function firstOf(text: string): string {
  * start, by `includeGitInstructions` here and by the variable `start` gives
  * beside it: that git is Claude Code's own, outside the sandbox, and runs a
  * filter of git's configuration as the worktree holds it. A refresh of an account's usage, which has no role, holds no tool at
- * all, takes one turn and writes no transcript. No other launch is made: a
+ * all, takes one turn and writes no transcript. The look at the program a
+ * `claude` starts is given its arguments (`../claude-program.ts`). No other launch is made: a
  * session with neither a role nor a refresh would keep Claude Code's
  * default tools, with no grant to answer its calls.
  */
@@ -200,7 +203,8 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * The environment of a headless session: five names, and the config folder
  * where one is given, and nothing else of the daemon's, so no plugin, setting
  * or token comes in through a variable. `path` is the PATH of the user's
- * login shell, in which `start` names a relative folder as the main checkout's.
+ * login shell, in which `start` names a relative folder as the main checkout's,
+ * after the folder of names a session of a linked worktree is given.
  * `configDir` is the folder of the session's account, or under
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps
@@ -314,6 +318,12 @@ export function controlRequestOf(line: string): { id: string; subtype: unknown; 
   if (record?.type !== "control_request" || typeof record.request_id !== "string") return undefined;
   const request = typeof record.request === "object" && record.request !== null ? (record.request as Record<string, unknown>) : {};
   return { id: record.request_id, subtype: request.subtype, request };
+}
+
+/** Whether a line of the output stream answers `INITIALIZE_LINE`. */
+export function opened(line: string): boolean {
+  const record = recordOf(line);
+  return record?.type === "control_response" && recordOrNothing(record.response)?.request_id === "owlery-initialize";
 }
 
 /** The ids of the tool calls that a line of the output stream says failed: those of the `tool_result` blocks of a `user` message that hold `is_error`. */
@@ -605,14 +615,17 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * The adapter for the user's own Claude Code. `env` is the daemon's
  * environment: it names the login shell, and gives the session its home, user
  * and locale. `bundleDir` is the role bundle's folder and `rulesDir` the
- * folder the adapter writes each role's rules file into; an adapter given
+ * folder the adapter writes each role's rules file into, and below it the
+ * programs a session finds first (`../session-path.ts`); an adapter given
  * neither launches no role, and so only the refresh of an account's usage.
  * `version` is Owlery's, which the digest of a launch's rules covers
  * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.
+ * `signature` stands in the place of Claude Code's own
+ * (`../claude-program.ts#takeSignature`).
  */
-export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string } = {}): RoleAdapter {
+export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string; signature?: string } = {}): RoleAdapter {
   type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
-  // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again.
+  // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again, and so is one whose `claude` could not be read.
   let found: Promise<Lookup> | undefined;
   // What the lookup answered, once it has: the default login's folder is read from it without a wait.
   let answered: Lookup | undefined;
@@ -620,7 +633,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   const lookup = (): Promise<Lookup> => {
     const { command, args } = lookupCommand(env);
     return new Promise((resolve, reject) => {
-      execFile(command, args, { env: terminalEnv(env), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (error, stdout) => {
+      execFile(command, args, { cwd: homeFolder(env), env: terminalEnv(env), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (error, stdout) => {
         // The exit code is the profile's last word, not the lookup's: what was printed decides.
         const result = parseLookup(stdout);
         if (result) {
@@ -634,7 +647,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   };
 
   const located = (): Promise<Lookup> =>
-    (found ??= lookup().catch((error: unknown) => {
+    (found ??= lookup().then(async (result) => ({ ...result, cli: await claudeFile(result.cli) })).catch((error: unknown) => {
       found = undefined;
       throw error;
     }));
@@ -695,11 +708,21 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const folder = accountDir ?? configDir;
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
-      // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), since Claude Code finds its own git by it, outside the sandbox.
+      // In a linked worktree the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
+      const main = await lookedFrom(cwd, env);
+      const own = main === null || !options.rulesDir ? [] : [namesIn(join(options.rulesDir, "programs"), main)];
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
+      // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
+      const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
+      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) };
+      const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened }, { signature: options.signature }).catch((error: unknown) => {
+        // The reason names a way on, which is another `claude` in the login shell, so the next start asks the shell again.
+        found = undefined;
+        throw error;
+      });
       // Pipes, not a terminal: stream-json is one JSON value per line. The CLI leads a process group of its own, so a
       // signal to the group also reaches what the CLI started in it, such as a tool's shell.
-      const child = spawn(cli, claudeArgs(cwd, launch), { cwd, env: { ...claudeEnv(env, pathAt(cwd, { HOME: home, PATH: path }) ?? path, folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) }, stdio: ["pipe", "pipe", "pipe"], detached: true });
+      const child = spawn(program.file, [...program.before, ...claudeArgs(cwd, launch), ...program.after], { cwd, ...(program.argv0 === undefined ? {} : { argv0: program.argv0 }), env: { ...program.env, ...given, PATH: [...paths, ...program.path].join(":") }, stdio: ["pipe", "pipe", "pipe"], detached: true });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);
         child.once("error", reject);
@@ -834,7 +857,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         // The CLI is run anew at each call, with a session's environment, so the answer is the version a session would run now.
         // What it printed decides, whatever its exit code, and a CLI that does not answer in the lookup's time has printed nothing.
         const printed = await new Promise<string>((resolve) => {
-          execFile(cli, ["--version"], { env: claudeEnv(env, path), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (_error, stdout) => resolve(stdout)).stdin?.end();
+          execFile(cli, ["--version"], { cwd: homeFolder(env), env: claudeEnv(env, path), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (_error, stdout) => resolve(stdout)).stdin?.end();
         });
         return versionNotice(printed);
       } catch {

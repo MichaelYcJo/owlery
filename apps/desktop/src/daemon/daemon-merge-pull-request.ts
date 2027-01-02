@@ -77,7 +77,7 @@ export interface MergePullRequestUses {
   inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
-  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
+  /** The person's `gh` for a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, worktree: string, does: "merge the pull request") => GitHubCli;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;

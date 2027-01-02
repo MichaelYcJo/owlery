@@ -130,11 +130,9 @@ describe("the measure of an archive's files", () => {
     writeFileSync(join(at, ".gitignore"), "left/\n");
     const bin = join(made.base, "du-bin");
     mkdirSync(bin);
-    const path = process.env.PATH ?? "";
-    const du = hangingProgram(cleanups, join(bin, "du"), join(made.base, "hung-measures.txt"), { when: '[ "$3" = . ]', body: '[ "$3" = . ] || exec /usr/bin/du "$@"' });
-    process.env.PATH = `${bin}:${path}`;
-    cleanups.push(() => void (process.env.PATH = path));
-    return { ...du, reads: () => readArchive(made.repo, at, { store: join(made.base, "store"), sizes: true }) };
+    const program = join(bin, "du");
+    const du = hangingProgram(cleanups, program, join(made.base, "hung-measures.txt"), { when: '[ "$3" = . ]', body: '[ "$3" = . ] || exec /usr/bin/du "$@"' });
+    return { ...du, reads: () => readArchive(made.repo, at, { store: join(made.base, "store"), sizes: true, du: program }) };
   }
   const MEASURED = { removable: null, leftOut: [{ path: "left/", kilobytes: expect.any(Number) }], freesKilobytes: null };
 

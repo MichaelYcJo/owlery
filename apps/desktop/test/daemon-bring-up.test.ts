@@ -747,7 +747,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
     const stood = await standing(cleanups, TWO, { world: twoWork, gateCommand });
     await stood.d.close();
     const [first, second] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }, (typeof stood.workItems)[number] & { branch: string }];
-    const gh = turnGh(stood.made.base);
+    const gh = turnGh(cleanups, stood.made.base);
     const file = join(stood.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; baseBranch: string; pullRequest: PullRequest | null }[] }[] };
     for (const item of store.repositories[0]!.workItems) {

@@ -277,7 +277,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
         // The folder is given the person's own names now, where the adapter knows them, and again before each launch under it.
         logins.furnish(made.folder);
         const command = await logins.signIn(made.folder);
-        info = this.startSession(socket, { kind: "shell", cols, rows }, made.folder, null, false, null, () => command, made.id);
+        info = this.startSession(socket, { kind: "shell", cols, rows }, command.cwd ?? made.folder, null, false, null, () => command, made.id);
       } catch (error) {
         this.accounts.dropMade(made.id);
         throw error;
@@ -390,7 +390,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       if ([...this.sessions.values()].some(({ info }) => info.alive && info.signsIn === id)) throw new Error(`A sign-in of "${account.name}" is open already.`);
       const command = await logins.signIn(account.folder);
       if (this.accounts.account(id) !== account) throw new Error("Owlery keeps no such account.");
-      const info = this.startSession(socket, { kind: "shell", cols, rows }, account.folder, null, false, null, () => command, id);
+      const info = this.startSession(socket, { kind: "shell", cols, rows }, command.cwd ?? account.folder, null, false, null, () => command, id);
       // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
       this.send(socket, { type: "started", requestId: message.requestId, session: info });
       this.broadcastInbox();

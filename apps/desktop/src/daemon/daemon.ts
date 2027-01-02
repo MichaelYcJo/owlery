@@ -6,7 +6,6 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
-import { checkoutsFrom } from "./git-hooks";
 import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
@@ -35,6 +34,7 @@ import { removeLeftFolders } from "./gate-folders-left";
 import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
+import { checkoutsFrom } from "./worktree-starts";
 import type { DaemonParts, Wiring } from "./daemon-parts";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";

@@ -9,16 +9,18 @@
 // then the answer's `result` line. The case reads each prompt the moment it
 // stands and writes the answer: a proofer's round with no finding, an
 // inspector's section that clears and confirms what it owes, and an
-// orchestrator's judgment as `chain-roles.ts#judges` gives it. A case that
-// reads what stands while a session works keeps the answers back (`hold`), and
-// one that ends the daemon under a session has every later one fail
-// (`refuse`). Every other
+// orchestrator's judgment as `chain-roles.ts#judges` gives it. It also
+// answers the look the adapter takes at it before a session of a linked
+// worktree (`claude-look-cases.ts#ANSWERS_A_LOOK`). A case that reads what
+// stands while a session works keeps the answers back (`hold`), and one that
+// ends the daemon under a session has every later one fail (`refuse`). Every other
 // call fails, as the plain stand-in of a built-app case does: a session in
 // another folder, a refresh of an account's usage, which names no agent, and
 // a session the case has not answered in a minute.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clean, givenInspection, givenRound, judges, runSection } from "./chain-roles";
+import { ANSWERS_A_LOOK } from "./claude-look-cases";
 import { standIn } from "./stand-ins";
 
 /** The stand-in: the CLI's path, the prompts it was given in their order, and the stop of the case's reading. */
@@ -52,6 +54,8 @@ export function roleStandIn(folder: string, ...worktrees: string[]): RoleStandIn
     join(folder, "cli"),
     [
       `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
+      // A look starts in the main checkout.
+      ANSWERS_A_LOOK,
       `case "$(pwd -P)" in ${worktrees.map((each) => `'${realpathSync(each)}'`).join("|")}) ;; *) exit 1 ;; esac`,
       `agent=""; previous=""`,
       `for each in "$@"; do [ "$previous" = "--agent" ] && agent="$each"; previous="$each"; done`,
