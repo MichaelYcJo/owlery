@@ -94,7 +94,7 @@ describe("a text by the rule", () => {
   });
 
   it.each([
-    ["another person's home that begins like this one", `${HOME}c/x, ${HOME}-old/x, ${HOME}_2, ${HOME}.old/x, ${HOME}é/x, ${HOME}e\u0301/x, ${HOME}--old, ${HOME}_/x and ${HOME}@work`],
+    ["another person's home that begins like this one", `${HOME}c/x, ${HOME}-old/x, ${HOME}_2, ${HOME}.old/x, ${HOME}é/x, ${HOME}e\u0301/x, ${HOME}\u0301/x, ${HOME}--old, ${HOME}_/x and ${HOME}@work`],
     ["a folder that begins like one of Owlery's", "/Volumes/work/trees-2/x and /Volumes/work/running"],
     ["another home's project", "-Users-ada-bc-code, -Users-ada-b9 and old-Users-ada-b-code"],
     ["a folder that holds the home", "/Users/ada and /Users"],
