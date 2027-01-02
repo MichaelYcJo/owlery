@@ -62,7 +62,7 @@ describe("the time limit of a check's command", () => {
     expect(stoppedAt()).toBe(130);
   });
 
-  it("counts the time after the last line of a command that writes no more, so one that hangs while it waits is stopped (S14 of #2224)", () => {
+  it("counts the time after the last line of a command that writes no more, so one that was suspended while it waited is stopped (S14 of #2224)", () => {
     const { stoppedAt } = command((minute) => minute < 5, 10 * MINUTE);
     vi.advanceTimersByTime(3 * GATE_LIMIT_MS);
     expect(stoppedAt()).toBe(15);
