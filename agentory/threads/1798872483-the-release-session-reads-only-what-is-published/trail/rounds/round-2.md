@@ -34,7 +34,6 @@ The case "are refused by the system in the main checkout" takes the daemon's who
 ```
 
 ```aicd
-closes: round-2#1
 verdict: fixed 5528463da
 answer: The record's lines stand in the case "are refused by the system in the main checkout". With each checkout handed over as one of `others` it is red at the added command, and it passes as the code is. The change is in the test alone.
 ```
