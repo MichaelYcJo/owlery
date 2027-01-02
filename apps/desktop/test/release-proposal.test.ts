@@ -112,7 +112,7 @@ describe("the prompt of a release's proposal", () => {
     const { shown, diff } = proposalPrompt({ checkout: "/worktrees/main/judged", changes: set, lastTag: "v0.14.0", held: ["0.15.0", "0.16.0"], costs: ["feat/x: 1 review round; rounds, fix passes and judgments $1.00; broad gate and inspection $0.50"] });
     expect(diff).toBe("");
     const [first] = shown.split("\n");
-    expect(first).toBe("The proposal of a release of the repository checked out at `/worktrees/main/judged`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.");
+    expect(first).toBe("The proposal of a release of the repository checked out at `/worktrees/main/judged`, a git repository made for this session that holds the one commit the main checkout stands at, and no other: a judgment made for the repository, which belongs to no work item. Owlery refuses the session's commands the files of the main checkout and of every other folder it keeps. Every path below is from that checkout's top.");
     for (const said of [
       "- The last release's tag on the remote: `v0.14.0`.",
       "- The releases Owlery holds for the repository that are not closed: `0.15.0` and `0.16.0`. A proposal of one of these numbers does not read.",

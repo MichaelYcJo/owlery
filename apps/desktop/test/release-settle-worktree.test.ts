@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ReleaseDirectory } from "../src/daemon/release-settle-judgment";
 import { setGitLimit } from "../src/daemon/bounded-git";
 import { SETTLE_WORKTREE_PREFIX, SETTLE_WORKTREE_REASON, judgmentCommit, leftSettleWorktrees, makeSettleWorktree, removeSettleWorktree } from "../src/daemon/release-settle-worktree";
+import { closeEnded, endReads, namesUnderWay } from "../src/daemon/under-way";
 import { gitThat, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -119,6 +120,18 @@ describe("the settle's worktree", () => {
     await ended();
     expect(git(w.repo, "worktree", "list", "--porcelain")).not.toContain(SETTLE_WORKTREE_PREFIX);
     expect(readdirSync(join(w.root, basename(w.repo)))).toEqual([]);
+  });
+
+  it("is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off", async () => {
+    const w = await copied();
+    cleanups.push(closeEnded);
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    const removing = removeSettleWorktree(w.reach, folder);
+    // The reading is under way from the turn the removal was called in, so the reads end during it.
+    expect(namesUnderWay()).toEqual(["git config"]);
+    endReads();
+    await removing;
+    expect([existsSync(folder), git(w.repo, "worktree", "list", "--porcelain").includes(folder)]).toEqual([false, false]);
   });
 
   it("lists the settle's worktrees a daemon left in the clone under the folder of worktrees, whether or not their folder stands, and no other worktree, which a removal takes out with their entries (A13)", async () => {
