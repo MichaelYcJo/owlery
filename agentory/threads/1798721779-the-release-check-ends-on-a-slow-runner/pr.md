@@ -1,5 +1,5 @@
 Closes #2281.
 
-This part holds phase 5: what a check decided stands in the window once the chain has ended.
+This part holds phase 5: a chain's end comes to the window with what its last stage wrote.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
