@@ -346,11 +346,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(732);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(732);
+    expect(all).toHaveLength(738);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(738);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[713]).toEqual({ theme: "desk", appearance: "light", view: "daemon-silent", file: "desk-light-daemon-silent.png" });
-    expect(all.slice(714).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[719]).toEqual({ theme: "desk", appearance: "light", view: "daemon-silent", file: "desk-light-daemon-silent.png" });
+    expect(all.slice(720).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("draws each theme's shots in a case whose title alone names it, and the shots of a release's proposal in one case after them, each case under a limit that follows its shots", () => {
