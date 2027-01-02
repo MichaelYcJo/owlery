@@ -11,7 +11,7 @@ Out: the bound of the issue's first *Done when* item, at most twice the CPU of a
 
 ### Cases left out
 
-No case is left out with a different result than the base gives: where nothing can be kept, a start costs what it cost before and sees what it saw.
+One case gives another result than the base: a change made beneath a disk that is mounted as a union over a folder of a way, which A2 names and `gaps.md` tells. Everywhere else, where nothing can be kept, a start costs what it cost before and sees what it saw.
 
 ## User scenarios & acceptance *(mandatory)*
 
