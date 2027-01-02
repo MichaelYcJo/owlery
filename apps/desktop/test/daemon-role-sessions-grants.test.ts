@@ -107,6 +107,18 @@ describe("headless sessions", () => {
       expect(seen.started[0]?.commands?.refuse).toContain(join(realpathSync(repo), ".git", "team"));
     });
 
+    it("refuses a crafter's file tool a file of the worktree that git's configuration includes, as the configuration stood when the session's run started, and allows the one beside it (S42 of #2086)", async () => {
+      const { held, adapter } = asking();
+      const { daemon: d, c, workItem, repo } = await withWorkItem({ roleAdapter: adapter });
+      const included = join(realpathSync(workItem.worktree), "shared.config");
+      git(repo, "config", "include.path", included);
+      held.asks = ["shared.config", "other.config"].map((path) => ({ tool: "Write", action: "write", path, text: path }));
+      expect(await answersOf(d, c, workItem.id, CRAFTER)).toEqual([
+        `refused: Write: Owlery lets the crafter write no file that git's configuration reads or starts, since git does either outside the sandbox, before any round reads the file. The setting include.path names a file at or below ${included}, and shared.config is there. Do not work around it: say in your report which step needed the write.`,
+        "allowed: Write",
+      ]);
+    });
+
     it("takes back nothing at a request its session withdrew: the grant answered the request as it arrived, and the session goes on to its answer", async () => {
       const { held, adapter } = asking({ delayMs: 50 });
       held.asks = [{ ...SHELL, withdraw: true }];

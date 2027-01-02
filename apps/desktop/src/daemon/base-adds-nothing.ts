@@ -16,17 +16,14 @@
 // the merge where the clone's fetch brings another, as from a mirror that lags
 // behind GitHub: GitHub merges into its own tip. The names are compared and
 // not the counts, which two tips can share. Git reads the commits as they
-// were made, since a replacement ref or a grafts file of the clone shows it
-// another tree or other parents under the same name. The close of a release asks
+// were made (`as-made.ts`), since a replacement ref or a grafts file of the
+// clone shows it another tree or other parents under the same name. The close of a release asks
 // it in the turn of its merge (`release-merge.ts#delegatedMerge`). A work
 // item's merge and a settle's do not: their bases move by changes.
 import { joinedWithAnd } from "./daemon-text";
 import type { GitHubCli } from "./github";
 import { fetchTip, releaseGit } from "./release-close-github";
 import type { Lacked } from "./release-merge";
-
-/** The environment under which git reads every commit as it was made, with no replacement ref and no grafts file of the clone. */
-const AS_MADE = { GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null" };
 
 /** How many of the files the default branch changed the sentence names. */
 const FILES_NAMED = 3;
@@ -59,7 +56,7 @@ function filesNamed(paths: readonly string[]): string {
 export async function baseChangeSays({ folder, cli }: { folder: string; cli: GitHubCli }, { remote, base, branch, head, tip }: { remote: string; base: string; branch: string; head: string; tip: string | undefined }): Promise<Lacked | null> {
   const ways = `Merge \`${base}\` into \`${branch}\` by a merge commit, which keeps the commits of \`${base}\`, and Owlery merges once the checks have passed on it, or merge the pull request on GitHub yourself.`;
   const unread = (why: string): Lacked => ({ why, readFailed: true });
-  const git = releaseGit(folder, { ...cli, env: { ...cli.env, ...AS_MADE } });
+  const git = releaseGit(folder, cli);
   try {
     if (tip === undefined) return unread(`GitHub did not name the newest commit of \`${base}\`, so Owlery cannot tell what the commits \`${branch}\` lacks change, does not merge the release's pull request, and reads it again.`);
     const fetched = await fetchTip(git, remote, base);

@@ -131,7 +131,7 @@ const FETCH_PRINTED_GRACE_MS = 300;
  */
 async function askRemote(repo: string, remote: string, branch: string, waitMs: number, ended?: AbortSignal): Promise<string | null> {
   const began = Date.now();
-  let start: GitStart = { cwd: repo, first: [], env: undefined };
+  let start: GitStart = { cwd: repo, first: [], env: process.env };
   try {
     start = await gitStart(repo, { ...process.env, GIT_TERMINAL_PROMPT: "0" }, { limitMs: waitMs, ended });
   } catch (error) {

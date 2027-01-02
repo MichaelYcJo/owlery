@@ -11,6 +11,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { asMade } from "../src/daemon/as-made";
 import { apartFrom, ownPlace } from "../src/daemon/git-hooks";
 import { startersIn } from "../src/daemon/git-programs";
 import { git, temporaryRepository } from "./repositories";
@@ -132,7 +133,7 @@ describe("what such a git is given", () => {
     git(on.repo, "config", "core.sshCommand", "./tools/prog");
     git(on.repo, "config", "core.askPass", `${other.worktree}/tools/prog`);
     git(on.repo, "config", "credential.helper", `${on.worktree}/../project/tools/prog`);
-    expect(await apartFrom(await ownPlace(on.worktree, on.env), on.env)).toEqual(on.env);
+    expect(await apartFrom(await ownPlace(on.worktree, on.env), on.env)).toEqual(asMade(on.env));
   });
 
   it("is a throw that names the file where the configuration takes settings from one of a linked worktree, and none for the main checkout's", async () => {
@@ -141,7 +142,7 @@ describe("what such a git is given", () => {
     const { env } = on;
     const place = await ownPlace(on.worktree, env);
     git(on.repo, "config", "include.path", "../shared.config");
-    expect(await apartFrom(place, env)).toEqual(env);
+    expect(await apartFrom(place, env)).toEqual(asMade(env));
     git(on.repo, "config", "include.path", `${on.repo}/../item/shared.config`);
     await expect(apartFrom(place, env)).rejects.toThrow(`git's configuration takes settings from \`${on.repo}/../item/shared.config\`, a file of`);
   });

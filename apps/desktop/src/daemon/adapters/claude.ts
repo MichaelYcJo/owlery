@@ -21,6 +21,7 @@ import { type ClaudeInShell, findClaude, runnable } from "../claude-in-shell";
 import { claudeFile, lookedFrom, programFor } from "../claude-program";
 import { homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
+import { AS_MADE } from "../as-made";
 import { signingOff } from "../role-signing";
 import { namesIn } from "../session-path";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
@@ -210,7 +211,8 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * session of one work item run under one login; with neither the CLI keeps
  * its default folder. A daemon the app started from the Finder has no LANG,
  * and the session then cannot read or print Korean. A role's launch adds the
- * names that turn git's signing off (`../role-signing.ts#signingOff`) and
+ * names that turn git's signing off (`../role-signing.ts#signingOff`), those
+ * by which git reads each object as it was made (`../as-made.ts`) and
  * `NO_GIT_STATUS`.
  */
 export function claudeEnv(env: NodeJS.ProcessEnv, path: string, configDir?: string | null): Record<string, string> {
@@ -668,7 +670,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
       const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
-      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) };
+      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...AS_MADE, ...NO_GIT_STATUS }) };
       const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened }, { signature: options.signature }).catch((error: unknown) => {
         // The reason names a way on, which is another `claude` in the login shell, so the next start asks the shell again.
         found = undefined;

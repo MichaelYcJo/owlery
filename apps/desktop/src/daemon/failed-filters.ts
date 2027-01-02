@@ -25,7 +25,7 @@ export interface Listed<T> {
 /** The drivers whose failure fails git by Owlery's word alone, by what a git in the folder is given beside the daemon's own environment: each that Owlery marks `required`, and where Owlery did not start the program of one, by git's words `failed`, each whose command can say so. */
 async function strictHere(folder: string, failed: string): Promise<string[]> {
   const own = Number(process.env.GIT_CONFIG_COUNT ?? 0) || 0;
-  const given = (await hookEnvironment(folder, undefined, { limitMs: gitLimitMs() })) ?? {};
+  const given = await hookEnvironment(folder, undefined, { limitMs: gitLimitMs() });
   const drivers = Object.entries(given).flatMap(([name, key]): string[] => {
     const at = /^GIT_CONFIG_KEY_(\d+)$/u.exec(name)?.[1];
     const [, driver, sets] = /^filter\.(.*)\.([a-z]+)$/su.exec(key ?? "") ?? [];

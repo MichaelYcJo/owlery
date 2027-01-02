@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { asMade } from "../src/daemon/as-made";
 import { type CommitBounds, commitRunner } from "../src/daemon/bounded-git";
 import { sourceFile, sourceFiles } from "../src/daemon/diff-reads";
 import { hookEnvironment } from "../src/daemon/git-hooks";
@@ -593,10 +594,10 @@ describe("a program outside the tree", () => {
     expect(on.ran()).toEqual([]);
   });
 
-  it("changes nothing where the configuration names none: a git in a worktree gets the hooks' settings alone, and one that keeps the hooks, or that makes a worktree, its own environment", async () => {
+  it("changes nothing where the configuration names none: a git in a worktree gets the hooks' settings alone, and one that keeps the hooks, or that makes a worktree, its own environment, each beside what has it read the objects as they were made", async () => {
     const on = await item({ "filter.f.clean": "", "filter.f.smudge": "", "filter.off.process": "", "filter.off.clean": "sh scripts/clean", "core.fsmonitor": "true", "filter.f.required": "false" });
     // The suite's own `PATH` can name a folder of the linked worktree the suite stands in, which is another rule's (`worktree-starts.test.ts`).
-    const env = ownEnvironment(on.base);
+    const env = asMade(ownEnvironment(on.base));
     const of = async (...as: Parameters<typeof hookEnvironment>) => Object.entries((await hookEnvironment(...as)) ?? {}).filter(([name]) => !(name in env));
     expect(await of(on.worktree, env)).toEqual([["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", "/dev/null"]]);
     expect(await hookEnvironment(on.worktree, env, {}, { hooks: "kept" })).toBe(env);

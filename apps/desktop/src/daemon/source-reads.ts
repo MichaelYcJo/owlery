@@ -232,7 +232,7 @@ export class SourceReads {
     const limitMs = this.options.limitMs ?? SOURCE_READ_MS;
     const ended = this.closing.signal;
     const began = Date.now();
-    let start: GitStart = { cwd, first: [], env: undefined };
+    let start: GitStart = { cwd, first: [], env: process.env };
     try {
       start = await gitStart(cwd, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended });
     } catch (error) {

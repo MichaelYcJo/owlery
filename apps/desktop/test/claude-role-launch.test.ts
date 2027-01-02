@@ -187,12 +187,12 @@ describe("the Claude adapter's role launch", () => {
     ]);
   });
 
-  it("gives each role's launch the settings that turn git's signing off, each `false`, and none of the daemon's own git settings (S1 of #2008)", async () => {
+  it("gives each role's launch the settings that turn git's signing off, each `false`, the two variables by which git reads each object as it was made, and none of the daemon's own git settings (S1 of #2008, S54 of #2086)", async () => {
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
       const { folder, env, bundleDir, rulesDir } = launch([init, RESULT], "exit 0", ['env | grep "^GIT" | sort > "$HOME/git-env"']);
       await run(claudeAdapter({ ...env, GIT_CONFIG_COUNT: "4", GIT_CONFIG_KEY_3: "commit.gpgsign", GIT_CONFIG_VALUE_3: "true" }, { bundleDir, rulesDir }), folder, pair);
-      expect(readFileSync(join(folder, "git-env"), "utf8").trimEnd().split("\n"), `${pair.role} ${pair.stage}`).toEqual(["GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_KEY_1=tag.gpgsign", "GIT_CONFIG_KEY_2=tag.forceSignAnnotated", "GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_VALUE_2=false"]);
+      expect(readFileSync(join(folder, "git-env"), "utf8").trimEnd().split("\n"), `${pair.role} ${pair.stage}`).toEqual(["GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_KEY_1=tag.gpgsign", "GIT_CONFIG_KEY_2=tag.forceSignAnnotated", "GIT_CONFIG_VALUE_0=false", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_VALUE_2=false", "GIT_GRAFT_FILE=/dev/null/grafts", "GIT_NO_REPLACE_OBJECTS=1"]);
     }
   });
 

@@ -60,7 +60,7 @@ export async function runAdd(repo: string, folder: string, options: readonly str
       // The repository's hooks see the whole making alone.
       const empty = whyNot(add(), await run(repo, add("--no-checkout"), undefined, { env, hooks: "none" }));
       if (empty !== null) return empty;
-      as = { env: hooks === "none" ? await withoutHooks(folder, left(), env) : ((await hookEnvironment(folder, env, left(), { hooks: "kept" })) ?? env), hooks: "given" };
+      as = { env: hooks === "none" ? await withoutHooks(folder, left(), env) : await hookEnvironment(folder, env, left(), { hooks: "kept" }), hooks: "given" };
       const removes = ["worktree", "remove", "--force", "--force", folder];
       // A removal is never ended by the signal, as `takenBack` states.
       const removed = whyNot(removes, await commitRunner({ limitMs: gitLimitMs(), env })(repo, removes));

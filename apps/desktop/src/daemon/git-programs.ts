@@ -338,7 +338,7 @@ function booleanOf(value: string | null): boolean | null {
 }
 
 /** A path with the main checkout's in the place of a linked worktree's it stands in, or comes to as `ProgramPlace.led` says. */
-function inMain(path: string, place: ProgramPlace): string {
+export function inMain(path: string, place: ProgramPlace): string {
   const led = path.includes("/") ? place.led?.get(fullFrom(place.main, path)) : undefined;
   if (led !== undefined) return led.at ?? NOWHERE;
   const inside = [...place.worktrees].sort((a, b) => b.length - a.length).find((worktree) => path.startsWith(`${worktree}/`));

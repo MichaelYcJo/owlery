@@ -33,7 +33,7 @@ import { configurationSources } from "./git-hooks";
 import type { Ledger } from "./ledger";
 import { sessionEnded } from "./process-ends";
 import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
-import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
+import { checkRoleStart, commandPlaces, type ConfiguredPlace, grantOf, noGitFolderSays, refusedSources, verdictOn, writableFolder } from "./role-grants";
 import { ScratchFolders, type ScratchOptions } from "./scratch-folders";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import { usageOnceEnded } from "./stopped-usage";
@@ -183,6 +183,8 @@ export interface HeadlessSession {
   launchedOn: { model: string | null; from: Rung };
   /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
   writable: string;
+  /** The places in the worktree that no file tool of the session writes, since git's configuration names them (`role-grants.ts#refusedSources`), read as its run starts. */
+  configured: readonly ConfiguredPlace[];
   /** The cap the budgets held the session to as it began (`budget-hold.ts#launchHold`), or null where none held it. A cap in dollars is the agent's to hold, and one in tokens the daemon's, which counts `calls`. */
   hold: LaunchCap | null;
   /** What the session's model calls used, added up as each call ended (`budget-hold.ts#withCall`), or null until one ended. */
@@ -417,7 +419,8 @@ export class RoleSessionsSubject {
    * worktree writes, and in a scratch folder of the session's own, and are
    * refused each place there that decides what git runs
    * (`role-grants.ts#gitControl`), a submodule's and each file git's
-   * configuration includes among them. The sandbox of
+   * configuration includes or names among them. Its file tools are refused those
+   * files in the worktree by the daemon's answer. The sandbox of
    * Claude Code 2.1.341 honoured the patterns among those places, with git
    * 2.54.0 on macOS 26.6, and no earlier version was tried. Git names the
    * worktree's own git directory here, before any command of the session
@@ -462,6 +465,7 @@ export class RoleSessionsSubject {
     }
     // Git reads the same configuration for the two folders above, so one it cannot read has ended the start already.
     const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
+    session.configured = refusedSources(configured, [worktree]);
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
     const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
     const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
@@ -517,7 +521,7 @@ export class RoleSessionsSubject {
       }
       if (event.type === "permission") {
         // The adapter reports no event before its run is held (`RoleAdapter.start`), so the answer has a run to go to.
-        const verdict = verdictOn(session.role, event, cwd, session.writable);
+        const verdict = verdictOn(session.role, event, cwd, session.writable, session.configured);
         if (verdict.answer === "allow") {
           // The write is made once the daemon has answered, so what names it comes first.
           if (event.action === "write" && event.path !== null) session.allowsWrite?.(event.id, event.path);
@@ -705,6 +709,7 @@ export class RoleSessionsSubject {
       scratch: null,
       launchedOn,
       writable,
+      configured: [],
       hold: hold.cap,
       calls: null,
       cache: null,

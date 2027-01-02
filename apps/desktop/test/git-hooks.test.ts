@@ -555,6 +555,27 @@ describe("the names of the hooks the configuration names", () => {
 });
 
 describe("the files a repository's configuration comes from", () => {
+  /** Each file that git reads the configuration from or would include, without those its values name. */
+  const sources = async (...given: Parameters<typeof configurationSources>): Promise<string[]> => (await configurationSources(...given)).flatMap(({ file, setting }) => (setting === null || setting.startsWith("include") ? [file] : []));
+
+  it("carry the setting that includes each, and the files its values name come after them, those of an included file whose condition does not hold here and of another worktree's own configuration among them, also where neither includes one (S42 of #2086)", async () => {
+    const on = item();
+    const common = join(realpathSync(on.repo), ".git");
+    const other = join(on.base, "other");
+    git(on.repo, "worktree", "add", "--quiet", "--detach", other);
+    git(on.repo, "config", "filter.here.clean", `${common}/tools/here`);
+    git(on.repo, "config", "includeIf.gitdir:/no/such/.path", "elsewhere");
+    write(common, "elsewhere", `[gpg]\n\tprogram = ${common}/tools/elsewhere\n`);
+    write(common, "worktrees/other/config.worktree", `[filter "other"]\n\tclean = ${common}/tools/other\n`);
+    const files = (await configurationSources(on.worktree)).filter(({ file, setting }) => setting !== null && file.startsWith(common));
+    expect(files).toEqual([
+      { file: `${common}/elsewhere`, setting: "includeif.gitdir:/no/such/.path", whole: false },
+      { file: `${common}/tools/here`, setting: "filter.here.clean", whole: false },
+      { file: `${common}/tools/elsewhere`, setting: "gpg.program", whole: false },
+      { file: `${common}/tools/other`, setting: "filter.other.clean", whole: false },
+    ]);
+  });
+
   it("are each file it includes in one of its worktrees, whether or not it stands, its condition holds or another included file names it, and the files of a worktree's own configuration, past one that git cannot read (S48 of #314)", async () => {
     const on = item();
     const common = join(on.repo, ".git");
@@ -570,7 +591,7 @@ describe("the files a repository's configuration comes from", () => {
     write(common, "deep", "[include\n");
     write(common, "worktrees/other/config.worktree", "[include]\n\tpath = of-the-other\n");
     const { GIT_CONFIG_GLOBAL: _, ...env } = process.env;
-    const files = await configurationSources(on.worktree, { ...env, HOME: home });
+    const files = await sources(on.worktree, { ...env, HOME: home });
     const real = (path: string): string => join(realpathSync(on.repo), ".git", path);
     expect(files.sort()).toEqual([
       join(home, ".gitconfig"),
@@ -590,7 +611,7 @@ describe("the files a repository's configuration comes from", () => {
     const prefixed = (name: string): string => `%(prefix)/${"../".repeat(12)}${join(common, name).slice(1)}`;
     for (const name of ["read", "holds-none", "none"]) git(on.repo, "config", "--add", "include.path", prefixed(name));
     git(on.repo, "config", "includeIf.gitdir:/no/such/.path", prefixed("holds-not"));
-    const files = await configurationSources(on.worktree);
+    const files = await sources(on.worktree);
     expect(files.map((file) => resolve(file)).filter((file) => file.startsWith(common))).toEqual(["config", "read", "config.worktree", "worktrees/item/config.worktree"].map((name) => join(common, name)));
   });
 
@@ -602,7 +623,7 @@ describe("the files a repository's configuration comes from", () => {
     symlinkSync(".", join(common, "team"));
     write(on.repo, "here", "[include]\n\tpath = beside\n[owl]\n\tis = here\n");
     write(common, "round", "[include]\n\tpath = ../.git/round\n");
-    const files = await configurationSources(on.worktree);
+    const files = await sources(on.worktree);
     const ofTheRepository = files.filter((file) => file.startsWith(common));
     expect(ofTheRepository).toEqual(["config", "team/../here", "team/../beside", "round", "config.worktree", "worktrees/item/config.worktree", "../.git/round"].map((name) => `${common}/${name}`));
   });
