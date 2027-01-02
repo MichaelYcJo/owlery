@@ -10,6 +10,7 @@ The four shards of `check` hold the test files of the layers before the built ap
 2. **A world's work items can hold a route the case names.** The build of a world in `apps/desktop/test/chain-run.ts` takes the option of H1.
 3. **A case runs only the stages of a chain that its facts stand on.** The class is each case that starts a chain and waits until it rests, in the 28 files that `frame/plan.md` phases 2 and 3 name. A case whose facts end with the review rounds takes the route that rests after the last round, and a case whose facts end with the broad gate or the inspection takes the route that rests at the cleared inspection. A case whose facts are the pull request stage's alone starts from the world `cleared`. A case that reads more than one of these keeps the chain it runs. What each lightened case must still show is row S7 and H2.
 4. **The figures of a release's run before and after** are read once on GitHub's runners and written into `apps/desktop/measurements/suite-times.md` and the rule of the deal (row S8). The bound they are read against is *What the sum has to fall to* below.
+5. **The lists that show a chain's end hold what its stages wrote** (#2281). The daemon reads the work item's records once it has stored a chain that does not run, and then sends the lists (`frame/plan.md` phase 5).
 
 Out of scope:
 
@@ -51,7 +52,7 @@ The frame leaves out no case that the issue's words cover. Whether the sum reach
 
 ## User flow
 
-The work changes no flow a user follows. A chain's stages, sentences and commits stay as they are, and each stage begins sooner.
+The work changes no flow a user follows. A chain's stages, sentences and commits stay as they are, and each stage begins sooner. What a stage decided, asked or left for the person shows with the chain's end, and no longer up to about three seconds after it (#2281).
 
 ## What the daemon could do beyond the issue
 
