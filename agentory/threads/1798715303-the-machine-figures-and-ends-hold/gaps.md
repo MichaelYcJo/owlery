@@ -100,7 +100,11 @@ Phase 4: no run made a Mac too busy to list its programs. The cases put an empty
 
 Phase 4: a stop that a call holds, and for which the Mac gives no list, can last ten and a half minutes where it ended after about 13 seconds. A person cannot end that process from the dialog meanwhile: it has begun its stop, so a press waits 15 seconds and says that the process did not stop, that an agent can go on with no window that shows it, and that a restart of the Mac ends them all. Then it is ended alone. The sentence comes before that end, whether or not the list comes later.
 
-Phase 4: where a held stop ended the process alone, the daemon's log says so, and so does a window that was waiting for that process. An Owlery that is opened later, or whose next daemon has started by then, says nothing of it: that would take a fact the daemon hands the window at its start and a rule for how long it stands, since only a restart of the Mac is sure to end what goes on. A stop that no window asked for, as by a signal from a terminal, is told in the log alone.
+Phase 4: where a held stop ended the process alone, the daemon's log says so, and so does a window that was waiting for that process. An Owlery that is opened later, or whose next daemon has started by then, says nothing of it: that would take a fact the daemon hands the window at its start and a rule for how long it stands, since only a restart of the Mac is sure to end what goes on. A stop that no window asked for, as by a signal from a terminal, is told in the log alone. So is one the process did not hear at the press and began once its thread came free, where the person had chosen "Cancel": no window follows the process then.
+
+Phase 4: at the first restart after the update, the process that stops is still the earlier version's. Where a call holds it during that stop and the Mac gives no list, it ends alone after about 13 seconds as before. That is within the 15 seconds the app waits, so nobody is told.
+
+Phase 4: the run of S11 covered a role session, which Owlery starts with no terminal. What a Claude Code session in a pane does once the background process alone is killed was not run.
 
 Phase 4: after a crash of the background process, a session outside a chain's stage can go on with no window that shows it, as the run of phase 3 showed. That is issue #2291.
 
