@@ -25,10 +25,8 @@ import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushTarget, remoteBranchHead, viewPullRequest, withSections, writeUpstream } from "./github";
-import { backRecords } from "./inspection-sheet-records";
-import { backTold } from "./withheld-findings";
 import type { SentBranch } from "./merged-meanwhile";
-import { pathSectionAt } from "./path-section";
+import { pathSectionOf } from "./path-section";
 import type { Earlier } from "./pull-request-find";
 import { pushFrom, pushPlace } from "./pull-request-push";
 import { pushName } from "./push-name";
@@ -89,7 +87,7 @@ export interface Sent {
  * holds in the work item's directory, a folder of the worktree
  * (`github.ts#bodyRecords`), and the inspection sheet composed from what
  * those records say for it and the ledger's entries of the work item as
- * they stand then, as `readBackRecords` and `readLedger` give them to the
+ * they stand then, as `readLedger` gives them to the
  * window (`../shared/inspection-sheet`). The head holds a cleared
  * inspection, so no commit lapsed it, and the reader is handed no
  * inspection: the body names no commit that lapsed one. `testRunner` is the
@@ -106,8 +104,8 @@ export interface Sent {
 export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null, base: Pick<WorkItem, "baseBranch" | "baseCommit">): Promise<Extract<SendBody, { under: "cleared" }>> {
   const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
   const read = await bodyRecords(worktree, head, relative(worktree, directory), ({ id, decided, heavy }) => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy }));
-  const records = { ...read, testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
-  return { under: "cleared", records, back: composeBack(backTold(await backRecords(worktree, directory, head, null), read.withheld), ledger.entries, ledger.unread) };
+  const records = { ...read, testRunner, path: await pathSectionOf(read.told, base) };
+  return { under: "cleared", records, back: composeBack(await read.told.back(), ledger.entries, ledger.unread) };
 }
 
 /**

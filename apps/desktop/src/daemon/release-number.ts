@@ -23,6 +23,7 @@ import { listedWords } from "./chain/says";
 import { type Kind, PROPOSED_NUMBER_BLOCK, type Spec } from "./record-blocks";
 import { type CloseFacts, type MergedPullRequest, closeOwed, codeSpan } from "./release-close";
 import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changeOf, changesShown, lastTagShown, versionOfAnswer } from "./release-proposal";
+import { ANY_FINDING, lineTold } from "./withheld-findings";
 
 /**
  * Whether the release owes the judgment of its number (N1 to N3): it reads
@@ -128,8 +129,8 @@ export function closeNumberOf(answer: string, given: { lastTag: string | null; h
   return { read: { version: number.read.version, grounds: number.read.grounds } };
 }
 
-/** A clause as the end of a sentence takes it: without the full stops at its end. */
-const clause = (text: string): string => text.replace(/\.+$/u, "");
+/** A clause as the end of a sentence takes it: without the full stops at its end. Each sentence that takes one is posted, in a pull request's body or a milestone's description, so a clause that names a finding of a review round gives way (`withheld-findings.ts#lineTold`). */
+const clause = (text: string): string => lineTold(text, ANY_FINDING).replace(/\.+$/u, "");
 
 /** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4) and while it waits for the person's word on it (issue #1699's W1), the sentences of a release kept as planned at its close (N7, N9), which the release keeps in `numberTaken.says`, and the sentence of its milestone that kept its title (M5), which it keeps in `numberTaken.milestoneSays`, each one sentence a person reads as it is. */
 export const NUMBER_SAYS = {

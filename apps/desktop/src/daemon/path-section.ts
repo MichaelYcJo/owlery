@@ -20,8 +20,7 @@ import { everyNode, noteOf, type PathNode, shortNodes } from "../shared/path-sho
 import { counted, shortened, stepWords } from "../shared/path-words";
 import type { PathReturn, PathStep, WorkPath } from "../shared/protocol-path";
 import type { WorkItem } from "../shared/protocol-work-item";
-import type { RecordPlace } from "./record-source";
-import { readWorkPath } from "./work-path-reads";
+import type { PublicRecords } from "./public-records";
 
 /** The line that opens the body's section of the path, alone on its line. No check reads it. */
 export const PATH_OPEN = "<!-- owlery:path -->";
@@ -183,15 +182,16 @@ export function pathSection(path: WorkPath | null): string | null {
 }
 
 /**
- * The section of the path as the records at the commit `head` give it. Where
+ * The section of the path as the records of a public text give it, read
+ * against `base`, the work item's base branch and base commit. Where
  * git does not answer it is null, with why in the log: the body then goes
  * without the drawing, since the pull request does not wait for a picture.
  */
-export async function pathSectionAt(base: Pick<WorkItem, "baseBranch" | "baseCommit">, place: RecordPlace, head: string): Promise<string | null> {
+export async function pathSectionOf(records: PublicRecords, base: Pick<WorkItem, "baseBranch" | "baseCommit">): Promise<string | null> {
   try {
-    return pathSection(await readWorkPath({ ...base, branch: null }, place, head));
+    return pathSection(await records.path(base));
   } catch (error) {
-    console.error(`the path of the work at ${head.slice(0, 7)} was not read for a pull request's body: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`the path of the work at ${records.head.slice(0, 7)} was not read for a pull request's body: ${error instanceof Error ? error.message : String(error)}`);
     return null;
   }
 }

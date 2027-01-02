@@ -3,17 +3,21 @@
 // in their place (`src/daemon/withheld-findings.ts`, #2088 S30 and S33): the
 // mark a decision's grounds hold, what each state of that mark does, when a
 // marked finding is fixed since, which findings the records join to one, and
-// the grounds and the inspection sheet such a text is given. The records the
+// what such a text is given of each record: the decisions, the steps and the
+// questions of `decisions.md`, a Markdown text, the lines of a block and the
+// inspection sheet. That no whole text says a word of one stands in
+// `public-records.test.ts`. The records the
 // daemon reads for it stand in `pull-request-send-head.test.ts`,
 // `pull-request.test.ts` and `settle.test.ts`, and the mark an orchestrator's answer gives in
 // `put-off-costs.test.ts`. No case starts a process.
 import { describe, expect, it } from "vitest";
-import { convergenceDecided } from "../src/daemon/chain/judgments";
-import { settlementDecided, settlementHeavy } from "../src/daemon/chain/settlement";
-import { weighingDecided } from "../src/daemon/chain/should-weighing";
-import type { DecisionBlock } from "../src/daemon/decision-record-text";
-import { type RoundFindings, type Withheld, backTold, decisionTold, findingsWithheld, stepTold } from "../src/daemon/withheld-findings";
+import { convergenceDecided, foldDecided, settlementDecided, settlementHeavy, weighingDecided } from "../src/daemon/chain/own-lines";
+import { stageRulingGrounds } from "../src/daemon/chain/stage-rulings";
+import type { DecisionBlock, DecisionRecord, QuestionBlock, StageQuestion, StepBlock } from "../src/daemon/decision-record-text";
+import { ANY_FINDING, type RoundFindings, type Withheld, backTold, findingsWithheld, linesTold, recordTold, textTold } from "../src/daemon/withheld-findings";
+import { FILES_OUTSIDE_OPENS, filesIssue } from "../src/shared/finding-step";
 import { composeBack } from "../src/shared/inspection-sheet";
+import { returnedGrounds } from "../src/shared/returned-step";
 import { FIXED, RECORDS } from "./pull-request-cases";
 
 type Read = RoundFindings["findings"][number];
@@ -26,8 +30,24 @@ const deferred = closed("deferred", "decision 1");
 const decision = (id: number, decided: string, grounds: string, state: DecisionBlock["state"] = { is: "decided" }) => ({ id, decided, grounds, state });
 /** Findings withheld as put off. */
 const off = (...withheld: string[]): Withheld => new Map(withheld.map((name) => [name, "put off"]));
+/** A record of decisions that holds the blocks given, as a public text gives it. */
+const toldOf = (held: Partial<DecisionRecord>, withheld: Withheld): DecisionRecord => recordTold({ decisions: [], questions: [], noBatch: null, stageQuestions: [], steps: [], refusals: [], notices: [], ...held }, withheld);
+/** A decision of a role's as its block holds it, with what is given in its place. */
+const block = (given: Partial<DecisionBlock>): DecisionBlock => ({ id: 4, kind: "chosen", decided: "The token stays in the address.", grounds: "The route reads it back.", heavy: null, by: "orchestrator", state: { is: "decided" }, line: 1, ...given });
+/** A step a role left, with what is given in its place. */
+const step = (given: Partial<StepBlock>): StepBlock => ({ id: 3, does: "Turn the route off.", how: "In the settings.", grounds: "It answers.", by: "crafter", state: "left", line: 9, ...given });
+/** The lines of one decision, as a public text gives them. */
+const decisionTold = (given: Partial<DecisionBlock>, withheld: Withheld): Pick<DecisionBlock, "decided" | "grounds" | "heavy"> => {
+  const { decided, grounds, heavy } = toldOf({ decisions: [block(given)] }, withheld).decisions[0]!;
+  return { decided, grounds, heavy };
+};
+/** The lines of one step, as a public text gives them. */
+const stepTold = (given: Partial<StepBlock>, withheld: Withheld): Pick<StepBlock, "does" | "how" | "grounds"> => {
+  const { does, how, grounds } = toldOf({ steps: [step(given)] }, withheld).steps[0]!;
+  return { does, how, grounds };
+};
 /** The grounds of a decision with no heavy line, as a public text gives them. */
-const groundsOf = (given: Pick<DecisionBlock, "decided" | "grounds">, withheld: Withheld): string => decisionTold({ id: 1, heavy: null, ...given }, withheld).grounds;
+const groundsOf = (given: Pick<DecisionBlock, "decided" | "grounds">, withheld: Withheld): string => decisionTold({ heavy: null, ...given }, withheld).grounds;
 /** A weighing of round 1 that puts findings 1 and 2 off, whose grounds end as given. */
 const weighed = (end: string) => decision(1, "Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up.", `On round 1's record at blob 0123456789ab: round-1#1: One.; round-1#2: Two.${end}`);
 const names = (decisions: Parameters<typeof findingsWithheld>[0], ...rounds: Read[][]): string[] => [...findingsWithheld(decisions, rounds.map((findings, index) => ({ round: index + 1, findings }))).keys()].sort();
@@ -116,7 +136,95 @@ describe("a decision and a step a public text gives", () => {
       expect(decisionTold({ id: 4, grounds: "It is put off.", ...lines }, withheld)).toMatchObject(lines);
       expect(decisionTold({ id: 4, grounds: "It is put off.", ...lines, heavy: `${lines.heavy ?? ""} The route answers.` }, withheld)).toMatchObject({ ...lines, heavy: TOLD.heavy });
     }
-    for (const decided of [weighingDecided(2, [{ finding: 1, settles: "follow-up" }, { finding: 2, settles: "fix" }]), convergenceDecided(2, true), convergenceDecided(2, false)]) expect(decisionTold({ id: 4, decided, grounds: "round-2#1 opens `/admin`.", heavy: null }, withheld), decided).toEqual({ decided, grounds: TOLD.grounds, heavy: null });
+    for (const decided of [weighingDecided(2, [{ finding: 1, settles: "follow-up" }, { finding: 2, settles: "fix" }]), convergenceDecided(2, true), convergenceDecided(2, false), foldDecided(2, [])]) expect(decisionTold({ id: 4, decided, grounds: "round-2#1 opens `/admin`.", heavy: null }, withheld), decided).toEqual({ decided, grounds: TOLD.grounds, heavy: null });
+  });
+
+  it("lose the grounds of a fold that takes the withheld finding by its number alone, and of no fold of another finding or another round", () => {
+    const grounds = "The token reads back from the address.";
+    for (const folds of [[1], [3, 1], [2, 1, 5]]) expect(decisionTold({ kind: "fold", decided: foldDecided(2, folds), grounds }, withheld), String(folds)).toEqual({ decided: foldDecided(2, folds), grounds: TOLD.grounds, heavy: null });
+    for (const decided of [foldDecided(2, [2, 11]), foldDecided(1, [1]), foldDecided(12, [1]), foldDecided(2, [])]) expect(decisionTold({ kind: "fold", decided, grounds }, withheld), decided).toEqual({ decided, grounds, heavy: null });
+    // A line in other words is a role's, and names no finding the record holds by that name.
+    expect(decisionTold({ kind: "fold", decided: "Finding 1 of round 2 changes the design.", grounds: "round-2#1 reads it." }, withheld)).toEqual({ decided: TOLD.decided, grounds: TOLD.grounds, heavy: null });
+  });
+
+  it("lose the person's words on a decision that put a finding off, and the crafter's on why the reversal did not hold, with the words of the step beside it, whichever of them names the finding", () => {
+    const LINE = TOLD.heavy;
+    const returned = { is: "returned" as const, message: "Close the address.", why: "No route is left." };
+    const beside = step({ grounds: returnedGrounds(4, "no route is left.") });
+    const settled = { kind: "route" as const, decided: settlementDecided(2, [{ finding: 1, settles: "defer" as const }]), grounds: "round-2#1: Two." };
+    const gone = toldOf({ decisions: [block({ ...settled, state: returned }), block({ id: 5, state: { is: "applied", message: "Mend round-2#1.", commit: "abc1234" } }), block({ id: 6, state: { is: "reversed", message: "Keep it." } })], steps: [beside, step({ id: 8 })] }, withheld);
+    expect(gone.decisions.map(({ decided, state }) => [decided, state])).toEqual([
+      [settled.decided, { is: "returned", message: LINE, why: LINE }],
+      ["Decision 5 tells of a finding that the person reads in Owlery.", { is: "applied", message: LINE, commit: "abc1234" }],
+      ["The token stays in the address.", { is: "reversed", message: "Keep it." }],
+    ]);
+    expect(gone.steps).toEqual([{ ...beside, does: "Step 3 tells of a finding that the person reads in Owlery.", how: LINE, grounds: `On the reversal of decision 4: ${TOLD.grounds}` }, step({ id: 8 })]);
+    // The step alone names it, and the decision goes with it.
+    expect(toldOf({ decisions: [block({ state: returned })], steps: [{ ...beside, how: "As round-2#1 says." }] }, withheld).decisions[0]).toMatchObject({ decided: TOLD.decided, state: { message: LINE, why: LINE } });
+    // What says the step's kind stays, so a reader of the record still knows it.
+    expect(filesIssue(toldOf({ steps: [step({ does: `${FILES_OUTSIDE_OPENS}round-2#1 is open.` })] }, withheld).steps[0]!)).toBe(true);
+  });
+});
+
+describe("a question a public text gives", () => {
+  const withheld = off("round-2#1");
+  const asked = (given: Partial<StageQuestion>): StageQuestion => ({ id: 5, asks: "Which store holds the token?", grounds: "The frame names none.", options: [{ label: "A file", implies: "It is read." }], default: "A file", by: "crafter", at: { stage: "round", number: 2 }, line: 1, ...given });
+  const answered = (given: Partial<QuestionBlock>): QuestionBlock => ({ id: 6, asks: "Which store holds the token?", grounds: "None says so.", by: "orchestrator", asked: "batch", sets: null, options: [], default: null, state: { is: "answered", answer: "The address." }, line: 1, ...given });
+  const GONE = { asks: "Question 5 tells of a finding that the person reads in Owlery.", grounds: "These grounds tell of a finding that the person reads in Owlery.", options: [], default: null };
+
+  it("gives way with each ruling on it, whichever of the two names the finding, and the ruling still opens on the question, so the two are read as one", () => {
+    const rulings: [string, (given: { words: string; grounds: string }) => Partial<DecisionRecord>][] = [
+      ["a decision", ({ words, grounds }) => ({ decisions: [block({ decided: words, grounds })] })],
+      ["a step", ({ words, grounds }) => ({ steps: [step({ does: words, grounds })] })],
+      ["an answer", ({ words, grounds }) => ({ questions: [answered({ grounds, state: { is: "answered", answer: words } })] })],
+    ];
+    for (const [is, ruled] of rulings) {
+      for (const [asks, words, why] of [["Does round-2#1 keep it?", "It keeps the token.", "No policy says so."], ["Which store holds the token?", "The address.", "round-2#1 reads it."], ["Which store holds the token?", "round-2#1's.", "None."]] as const) {
+        const told = toldOf({ stageQuestions: [asked({ asks })], ...ruled({ words, grounds: stageRulingGrounds(5, why) }) }, withheld);
+        const opens = `${is}: ${asks} ${words} ${why}`;
+        expect(told.stageQuestions, opens).toEqual([{ ...asked({ asks }), ...GONE }]);
+        expect([...told.decisions, ...told.steps, ...told.questions].map(({ grounds }) => grounds), opens).toEqual([stageRulingGrounds(5, GONE.grounds)]);
+        expect(JSON.stringify(told), opens).not.toMatch(/token|address/u);
+      }
+      // A ruling on another question is another matter.
+      expect(toldOf({ stageQuestions: [asked({})], ...ruled({ words: "round-2#1's.", grounds: stageRulingGrounds(15, "None.") }) }, withheld).stageQuestions, is).toEqual([asked({})]);
+    }
+  });
+
+  it("gives way where its grounds, an option or the person's answer names the finding, and stands as it was where nothing does", () => {
+    for (const given of [{ grounds: "round-2#1 asks it." }, { options: [{ label: "As round-2#1 has it", implies: "" }] }, { options: [{ label: "A file", implies: "round-2#1 reads it." }] }, { default: "round-2#1" }, { state: { is: "answered" as const, answer: "As in round-2#1." } }]) {
+      expect(toldOf({ questions: [answered(given)] }, withheld).questions, JSON.stringify(given)).toEqual([{ ...answered({}), ...GONE, asks: "Question 6 tells of a finding that the person reads in Owlery.", state: { is: "answered", answer: "This answer tells of a finding that the person reads in Owlery." } }]);
+    }
+    const held = { questions: [answered({ grounds: "round-2#12 asks it." })], stageQuestions: [asked({})], noBatch: "None.", refusals: [{ line: 2, why: "no state" }] };
+    expect(toldOf(held, withheld)).toMatchObject(held);
+    expect(toldOf({ questions: [answered({ state: { is: "open" }, asks: "round-2#1?" })], noBatch: "round-2#1 asks none.", refusals: [{ line: 2, why: "`round-2#1`" }] }, withheld)).toMatchObject({ questions: [{ state: { is: "open" } }], noBatch: "This line tells of a finding that the person reads in Owlery.", refusals: [{ line: 2, why: "This line tells of a finding that the person reads in Owlery." }] });
+  });
+});
+
+describe("a Markdown text and a block a public text gives", () => {
+  const PART = "This part tells of a finding that the person reads in Owlery.";
+  const withheld = off("round-2#1");
+  const told = (...lines: string[]): string[] => textTold(`${lines.join("\n")}\n`, withheld).split("\n").slice(0, -1);
+
+  it("lose the paragraph, the list item with what it holds, the table or the fence with the paragraph before it that names the finding, and nothing beside them", () => {
+    expect(told("# The work", "One line.", "", "round-2#1 is open:", "", "```", "# curl /admin", "```", "", "- One.", "- By round-2#1.", "", "  Open it.", "- Two.", "", "| a |", "|---|", "| round-2#1 |", "", "Last.")).toEqual(["# The work", "One line.", "", PART, "", "- One.", `- ${PART}`, "- Two.", "", PART, "", "Last."]);
+    expect(textTold("One.\r\nround-2#12 is another.", withheld)).toBe("One.\r\nround-2#12 is another.");
+  });
+
+  it("lose the whole section of a heading of the second level or a deeper one in which the finding is named, with the sections under it, and no section beside it", () => {
+    const section = (words: string, under = "Open it."): string[] => ["# The work", "", "## The door", "", "By the address.", "", words, "", "### How", "", under, "", "## The page", "", "It greets."];
+    expect(told(...section("It is round-2#1."))).toEqual(["# The work", "", PART, "", "## The page", "", "It greets."]);
+    expect(told(...section("It stands.", "As round-2#1 says."))).toEqual(["# The work", "", "## The door", "", "By the address.", "", "It stands.", "", PART, "", "## The page", "", "It greets."]);
+    expect(told("```", "## round-2#1", "```", "## The page", "It greets.")).toEqual([PART, "## The page", "It greets."]);
+  });
+
+  it("name every finding of a review round where no work item's records say which are withheld", () => {
+    expect(textTold("round-9#9 is mended.\n", ANY_FINDING)).toBe(`${PART}\n`);
+  });
+
+  it("keep as many lines as the block held, each with its key", () => {
+    const LINE = "This line tells of a finding that the person reads in Owlery.";
+    expect(linesTold(["```aicd", "run: abc1234", "failed-at-base: round-2#1", "round-2#1 reads it.", "```"], withheld)).toEqual(["```aicd", "run: abc1234", `failed-at-base: ${LINE}`, LINE, "```"]);
   });
 });
 
@@ -173,6 +281,9 @@ describe("the inspection sheet a public text gives", () => {
     expect(told.head).toEqual(whole.head);
     const reversed = composeBack(backTold(records, new Map([["round-1#2", "reversed"]])), [], 0).rounds[0]?.findings;
     expect(reversed).toEqual([whole.rounds[0]?.findings[0], { ...told.rounds[0]?.findings[1], says: "The person reversed the decision that put this finding off, and a fix pass carried the reversal out. The person reads the finding in Owlery." }, whole.rounds[0]?.findings[2]]);
+    // Another finding whose words name the withheld one loses them too.
+    const beside = { ...records, rounds: [{ ...rounds[0]!, findings: [{ ...FIXED, number: 3, says: "The guard of round-1#1 is open too" }] }] };
+    expect(composeBack(backTold(beside, off("round-1#1")), [], 0).rounds[0]?.findings[0]).toMatchObject({ number: 3, says: "This finding tells of one that the person reads in Owlery.", places: [] });
     // The window's own sheet is composed from the records as they stand.
     expect(whole.rounds[0]?.findings[1]).toMatchObject({ says: FIXED.says, places: ["feature.txt:1"] });
   });

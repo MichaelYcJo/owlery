@@ -18,6 +18,7 @@ import { type CloseWorkItem, codeSpan } from "./release-close";
 import { settleLists, settleOpening, settleRead, workMerged } from "./release-settle";
 import type { UnsettledDirectory } from "./settle";
 import type { VersionMove, VersionOwed } from "./version-files";
+import { ANY_FINDING, textTold } from "./withheld-findings";
 
 /** The file of a work item's directory that holds its design, whose `## Rule changes` the settler writes into the policy root. */
 export const DESIGN_FILE = "frame/design.md";
@@ -185,7 +186,8 @@ export const NO_ACCOUNT_SAYS = "Owlery found this settle's branch already pushed
  * that the session wrote no rule change (A16); the heading
  * `## What the settler wrote and decided` and the session's account in one
  * fenced block, its fence longer than each run of backticks the account
- * holds, or `NO_ACCOUNT_SAYS` where `account` is null, as for a branch Owlery
+ * holds, without each part that names a finding of a review round
+ * (`withheld-findings.ts#textTold`), or `NO_ACCOUNT_SAYS` where `account` is null, as for a branch Owlery
  * took and did not push (A12); where the commit left a path out, the heading
  * `## Paths the session changed that this pull request does not hold` and a
  * line for each as a code span (A9); and the files whose version the
@@ -212,7 +214,7 @@ export function judgedBody(given: { release: { version: string; branch: string }
   const directories = settleLists(given.release, given.moves ?? [], given.removes, given.keeps);
   const tail = [...left, ...(left.length > 0 && directories.length > 0 ? [""] : []), ...directories];
   if (given.account === null) return [...head, NO_ACCOUNT_SAYS, ...(tail.length === 0 ? [] : ["", ...tail])].join("\n");
-  const account = given.account.replace(/\r\n|\r/gu, "\n").trimEnd();
+  const account = textTold(given.account, ANY_FINDING).replace(/\r\n|\r/gu, "\n").trimEnd();
   // The fence is the whole account's, so a cut account keeps it.
   const fence = fenced(account, "").split("\n")[0] ?? "```";
   const body = (text: string, cut: boolean): string => [...head, `${fence}text`, ...(text === "" ? [] : [text]), fence, ...(cut ? ["", ACCOUNT_CUT_SAYS] : []), ...(tail.length === 0 ? [] : ["", ...tail])].join("\n");

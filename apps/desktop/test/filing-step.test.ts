@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { weighingDecided } from "../src/daemon/chain/should-weighing";
+import { weighingDecided } from "../src/daemon/chain/own-lines";
 import type { Settled } from "../src/daemon/chain/step";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { closingLeft } from "../src/daemon/judgment-left";

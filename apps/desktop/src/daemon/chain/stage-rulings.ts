@@ -33,6 +33,12 @@ export function unruledQuestions(record: Pick<DecisionRecord, "stageQuestions" |
   return record.stageQuestions.filter(({ id }) => !said.some(({ grounds }) => opensOn(grounds, id)));
 }
 
+/** The id of the stage's question a `grounds:` line opens on, or null where it opens on none. */
+export function rulesOn(grounds: string): number | null {
+  const id = /^On question ([1-9][0-9]*): /u.exec(grounds)?.[1];
+  return id === undefined ? null : Number(id);
+}
+
 /** Whether a `grounds:` line opens on the stage's question of the id. */
 const opensOn = (grounds: string, id: number): boolean => grounds.startsWith(stageRulingGrounds(id, ""));
 

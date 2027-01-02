@@ -20,6 +20,7 @@ import { numberOfLine } from "./frame-questions";
 import { bytesOf, filesUnderThreads } from "./record-at-commit";
 import { type RecordPlace, placePath } from "./record-source";
 import { type PathTexts, QUESTIONS_PATH, pathReads, readPath } from "./work-path";
+import type { Withheld } from "./withheld-findings";
 import { baseCopies, basePatterns } from "./worktree-bases";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
@@ -58,8 +59,8 @@ async function rowsAdded(folder: string, head: string, outside: string | null, f
 /** What a client is told of a work item whose head cannot be read, `of` naming the branch or the worktree it would be the head of: no commit stands to read a record at. */
 export const noRecordsSays = (of: string): string => `Owlery has no records to read for this work item, since it cannot read the head of ${of}.`;
 
-/** The path of a work item whose records stand at `place`, read at the head of its branch, or at the commit `at` where one is given, and null where that holds no directory of the work item. It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
-export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace, at?: string): Promise<WorkPath | null> {
+/** The path of a work item whose records stand at `place`, read at the head of its branch, or at the commit `at` where one is given, and null where that holds no directory of the work item. `withheld` is what a path a public text draws gives no word of (`public-records.ts`). It throws the sentence that names the branch whose head it cannot read, and git's words where git fails. */
+export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" | "baseCommit">, place: RecordPlace, at?: string, withheld?: Withheld): Promise<WorkPath | null> {
   const { folder } = place;
   const branch = at ?? `refs/heads/${item.branch ?? ""}`;
   // The base is read as the local branch of its name where one stands, and as the remote's otherwise (`worktree-bases.ts#baseRef`), and as the commit the work was made from where neither does.
@@ -81,7 +82,7 @@ export async function readWorkPath(item: Pick<WorkItem, "branch" | "baseBranch" 
   // A base that holds the head itself, as after a merge that keeps the branch's commits, leaves none of them, and their order is still git's to say.
   if (line.length === 0 && from !== null && from !== base) line = await lineOf(folder, head, (outside = from));
 
-  const reading = readPath({ head, texts, line });
+  const reading = readPath({ head, texts, line, withheld });
   const added = reading.asks ? await rowsAdded(folder, head, outside, `${directory}/${QUESTIONS_PATH}`) : undefined;
   if (reading.ofBase.length === 0) return reading.path({ added });
   // The line keeps the one base it is read against. Where the name names no branch, the commit the work was made from stands for it here too.

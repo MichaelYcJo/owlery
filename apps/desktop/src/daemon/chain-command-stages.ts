@@ -46,9 +46,7 @@ import { watchMemory } from "./command-memory";
 import { BODY_LIMIT, backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
-import { backRecords } from "./inspection-sheet-records";
-import { backTold } from "./withheld-findings";
-import { pathSectionAt, withPathBelow } from "./path-section";
+import { pathSectionOf, withPathBelow } from "./path-section";
 import { Ledger } from "./ledger";
 import { whyNoCommandOver } from "./loose-records";
 import { lastFailedWhy } from "./gate-stage";
@@ -901,10 +899,10 @@ async function bodyAtRoute(context: CommandContext, look: RouteLook): Promise<ob
   const { step } = await owedHere(context, at, await standingHere(at, base));
   if (step.is !== "cleared") throw new Refusal(`The records owe ${owedWords(step)}, and \`body\` writes the pull request's body once the branch is cleared. Ask \`owed\` for the step.`);
   records = { ...records, testRunner: namedCheck(await testRunnerAt(at.worktree, [runnerBase(base)])) };
-  const back = composeBack(backTold(await backRecords(at.worktree, at.directory, at.head, null), records.withheld), [], 0);
+  const back = composeBack(await records.told.back(), [], 0);
   const closings = await branchClosings(at.worktree, base.reads, at.head);
   const sections = `${[inspectionSection(records), backSection(back, records.directory, 0, closings), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
-  const text = withPathBelow(sections, await pathSectionAt({ baseBranch: base.branch, baseCommit: base.commit }, { folder: at.worktree, directory: at.directory }, at.head), BODY_LIMIT);
+  const text = withPathBelow(sections, await pathSectionOf(records.told, { baseBranch: base.branch, baseCommit: base.commit }), BODY_LIMIT);
   try {
     await refuseUnlinked(at.worktree, at.head, records.directory, text);
   } catch (error) {

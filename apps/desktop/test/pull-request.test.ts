@@ -13,7 +13,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushCommit, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection, writeUpstream } from "../src/daemon/github";
-import { settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
+import { settlementDecided, settlementHeavy } from "../src/daemon/chain/own-lines";
+import { settlementGrounds } from "../src/daemon/chain/settlement";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { noVerdictSays } from "../src/daemon/inspection-runs";
 import { clearedBody } from "../src/daemon/pull-request-send";
@@ -639,7 +640,7 @@ describe("the body of a pull request", () => {
     const decisions = withDecision(withDecision(DECISIONS, { ...heavy, decided: "The key is optional.", by: "crafter" }), { ...heavy, decided: "The file moves.", by: "crafter" });
     const ROUTED = (merge: string): string => `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n`;
     const routed = (merge: string): string => records(made, { decisions, routing: ROUTED(merge) });
-    const says = "  Merge: While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
+    const says = '  Merge: While the merge is Owlery\'s and this decision stands unchanged, the merge waits until you have read it in Owlery, under "Decided without asking" in the work item\'s view. You can still merge by hand.';
     const items = async (head: string, unread: Parameters<typeof clearedBody>[5]): Promise<string[]> => {
       const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread, { baseBranch: "main", baseCommit: null });
       return pullRequestBody(read, back).split("\n").slice(4, 12).filter((line) => line.startsWith("- ") || line === says);

@@ -523,11 +523,11 @@ finding is rare or minor is no cost. Where you cannot tell, the word is
 `unsettled`. In a block for a finding Owlery put off itself, the `grounds:`
 line says what happens to that person and where the code shows it.
 
-The word `exposes` also keeps the finding out of three texts that Owlery
-writes and that may be public: the pull request's body, the list of a
+The word `exposes` also keeps the finding out of each text that Owlery
+writes and that may be public, such as the pull request's body, the list of a
 release's decisions and the ledger a person copies out. Each names the finding
-by its number and says that it is put off to the person, who reads it in
-Owlery, until a round's record says that it is fixed. The work item's records
+by its number and says that the person reads it in Owlery, until a round's
+record says that it is fixed. The work item's records
 keep the finding whole. A finding you say another word of, or none, stands in
 those texts with its title, its places and your grounds, so the word is `exposes`
 wherever the meaning of that word holds, whatever else the finding costs.

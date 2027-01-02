@@ -10,8 +10,8 @@
 // `chain-judgment-cut.test.ts`.
 import { describe, expect, it } from "vitest";
 import { holdsRuling, rulingGrounds } from "../src/daemon/chain/inspector-ruling";
-import { putOffSteps, settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
-import { weighingDecided } from "../src/daemon/chain/should-weighing";
+import { settlementDecided, settlementHeavy, weighingDecided } from "../src/daemon/chain/own-lines";
+import { putOffSteps, settlementGrounds } from "../src/daemon/chain/settlement";
 import type { Settled } from "../src/daemon/chain/step";
 import { withDecision, withReversal, withStep, withStepTaken, withoutBlock } from "../src/daemon/decision-record-text";
 import { type ClosingOwed, closingLeft, stepLeft } from "../src/daemon/judgment-left";

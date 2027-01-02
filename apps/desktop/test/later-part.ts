@@ -4,7 +4,8 @@
 // with a change of its own. The histories the chain command and the pull
 // request check are read on stand in `merged-parts.ts`.
 import { withDecision } from "../src/daemon/decision-record-text";
-import { settlementDecided, settlementGrounds } from "../src/daemon/chain/settlement";
+import { settlementDecided } from "../src/daemon/chain/own-lines";
+import { settlementGrounds } from "../src/daemon/chain/settlement";
 import { routingText } from "../src/daemon/chain/routing";
 import { closedRecord } from "./chain-roles";
 import { A, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";

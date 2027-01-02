@@ -8,7 +8,8 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pathSectionAt } from "../src/daemon/path-section";
+import { pathSectionOf } from "../src/daemon/path-section";
+import { PublicRecords } from "../src/daemon/public-records";
 import { pathSent, readWorkPath } from "../src/daemon/work-path-reads";
 import type { WorkPath } from "../src/shared/protocol-path";
 import { gateRecord } from "./chain-roles";
@@ -368,9 +369,9 @@ describe("the path of a work item as git holds it", () => {
 describe("the path a pull request's body carries", () => {
   it("is read at the commit the body is for, though the branch stands at another by then (#724, H4)", async () => {
     const { repo, from } = await given();
-    const [at, place] = [head(repo), { folder: repo, directory: join(repo, DIRECTORY) }];
+    const at = head(repo);
     record(repo, inspectionsOf([at, "withheld reason: the greeting has no end"]));
-    const drawn = (commit: string): Promise<string | null> => pathSectionAt({ baseBranch: "main", baseCommit: from }, place, commit);
+    const drawn = async (commit: string): Promise<string | null> => pathSectionOf(await PublicRecords.read(repo, DIRECTORY, commit), { baseBranch: "main", baseCommit: from });
     expect(await drawn(at)).toContain("1 phase, 1 review, 1 problem found, inspection cleared</summary>");
     expect(await drawn(head(repo))).toContain("inspection withheld</summary>");
   });
@@ -378,8 +379,10 @@ describe("the path a pull request's body carries", () => {
   it("is none, with why in the log, where git does not answer, so the pull request opens without the drawing", async () => {
     const { repo } = await given();
     const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await pathSectionAt({ baseBranch: "main", baseCommit: null }, { folder: repo, directory: join(repo, DIRECTORY) }, "0123456789")).toBeNull();
-    expect(said.mock.calls.flat().join("\n")).toContain("the path of the work at 0123456 was not read for a pull request's body: ");
+    const records = await PublicRecords.read(repo, DIRECTORY, head(repo));
+    vi.spyOn(records, "path").mockRejectedValue(new Error("git was ended"));
+    expect(await pathSectionOf(records, { baseBranch: "main", baseCommit: null })).toBeNull();
+    expect(said.mock.calls.flat().join("\n")).toContain(`the path of the work at ${head(repo).slice(0, 7)} was not read for a pull request's body: git was ended`);
     said.mockRestore();
   });
 });

@@ -52,7 +52,6 @@ import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import type { MergeMessage } from "./merge-message";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
-import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
 import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
@@ -60,9 +59,7 @@ import { GATE_KILL_AFTER_MS } from "./gate";
 import { PATH_CLOSE, PATH_OPEN, withPathBelow } from "./path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
-import { fileAt } from "./commit-reads";
-import { withheldAt } from "./inspection-sheet-records";
-import { type Withheld, decisionTold, stepTold } from "./withheld-findings";
+import { PublicRecords } from "./public-records";
 import { commandOf } from "./bounded-git";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
@@ -614,11 +611,11 @@ export interface BodyRecords {
   changelog: string | null;
   /** The newest run block of `trail/gate.md`, from fence to fence. */
   gate: string[] | null;
-  /** Each decision of `decisions.md`: what was decided, its grounds and its state. This and a heavy decision leave out what the findings put off cost a person, and the words on each withheld finding (`withheld-findings.ts#decisionTold`). */
+  /** Each decision of `decisions.md`: what was decided, its grounds and its state. This, a heavy decision and a step leave out the words on each withheld finding, as the records a public text takes give them (`public-records.ts`). */
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which `bodyRecords` asks its caller with the record's own words (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
-  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. One that names a withheld finding leaves its words out (`withheld-findings.ts#stepTold`). */
+  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
@@ -626,8 +623,6 @@ export interface BodyRecords {
   testRunner: string | null;
   /** The section of the work item's path (`path-section.ts#pathSection`), or null where there is none to draw. The composer sets it over what `bodyRecords` reads, since the path is read against the base too. */
   path: string | null;
-  /** The findings the body gives no word of, which the composer also takes out of the inspection sheet it writes (`withheld-findings.ts#backTold`). */
-  withheld: Withheld;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -637,37 +632,36 @@ function under(directory: string, path: string): string {
 
 /**
  * Reads what a pull request's body is composed from, at the commit given,
- * through the daemon's own readers. `directory` is the work item's directory
+ * from the records a public text takes (`public-records.ts`). `directory` is the work item's directory
  * from the worktree's top. It throws where `inspection.md` holds no verdict
- * block there, and where the reader refuses a line of it. The inspection sheet is composed apart
+ * block there, and where the reader refuses a line of it. `told` is those records, which give the
+ * composer the body's other parts: the path, and the inspection sheet, which is composed apart
  * (`../shared/inspection-sheet#composeBack`), since it reads the ledger too.
  */
-export async function bodyRecords(worktree: string, head: string, directory: string, waits: (decision: { id: number; decided: string; heavy: string }) => boolean = () => false): Promise<BodyRecords> {
-  const at = (path: string): Promise<string | null> => fileAt(worktree, head, under(directory, path));
-  const inspection = (await at("inspection.md")) ?? "";
-  const { verdicts, refusals: [refused] } = readInspection(inspection);
+export async function bodyRecords(worktree: string, head: string, directory: string, waits: (decision: { id: number; decided: string; heavy: string }) => boolean = () => false): Promise<BodyRecords & { told: PublicRecords }> {
+  const told = await PublicRecords.read(worktree, directory, head);
+  const inspection = await told.lines("inspection.md");
+  const { verdicts, refusals: [refused] } = readInspection(inspection.join("\n"));
   if (refused !== undefined) throw new Error(`${under(directory, "inspection.md")} holds a line Owlery cannot read at the head commit, line ${String(refused.line)}: ${refused.why}`);
   const verdict = verdicts.at(-1);
   if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
-  const gateText = (await at("trail/gate.md")) ?? "";
+  const gate = await told.lines("trail/gate.md");
   // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.
-  const run = newestRunOf(readGate(gateText).runs, null);
-  const decisionText = await at("decisions.md");
-  const record = decisionText === null ? null : readDecisionRecord(decisionText);
-  const withheld = await withheldAt(worktree, head, directory, record?.decisions ?? []);
-  const decisions = (record?.decisions ?? []).map((decision) => ({ ...decision, told: decisionTold(decision, withheld) }));
+  const run = newestRunOf(readGate(gate.join("\n")).runs, null);
+  const { decisions, steps } = told.record;
+  const waiting = told.decisionsWhere(({ id, decided, heavy, state }) => state.is === "decided" && heavy !== null && waits({ id, decided, heavy }));
   return {
     directory,
-    block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
-    changelog: await at("changelog.md"),
-    gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: decisions.map(({ told: { decided, grounds }, state }) => ({ decided, grounds, state: state.is })),
-    heavy: decisions.flatMap(({ id, decided, heavy, state, told }) => (state.is === "decided" && heavy !== null ? [{ id, decided: told.decided, heavy: told.heavy ?? heavy, grounds: told.grounds, ...(waits({ id, decided, heavy }) ? { waits: true as const } : {}) }] : [])),
-    steps: (record?.steps ?? []).flatMap((step) => (step.state === "left" && !isFindingStep(step) ? [stepTold(step, withheld)] : [])),
+    block: inspection.slice(verdict.line - 1, verdict.end),
+    changelog: await told.text("changelog.md"),
+    gate: run === undefined ? null : gate.slice(run.line - 1, run.end),
+    decisions: decisions.map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
+    heavy: decisions.flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds, ...(waiting.has(id) ? { waits: true as const } : {}) }] : [])),
+    steps: steps.flatMap((step) => (step.state === "left" && !isFindingStep(step) ? [{ does: step.does, how: step.how, grounds: step.grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
     path: null,
-    withheld,
+    told,
   };
 }
 
@@ -754,7 +748,7 @@ export function backBlocks(back: Back, directory: string, held = 0): string[] {
 }
 
 /** What the body says under a heavy decision that a merge given to Owlery waits for (`BodyRecords.heavy`, `waits`). The body stands as it was written, so the sentence holds before the read, after it, once the pull request merged, where the person takes the merge back, and where the decision is reversed or its words change. */
-const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
+const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands unchanged, the merge waits until you have read it in Owlery, under \"Decided without asking\" in the work item's view. You can still merge by hand.";
 
 /**
  * What a person reads before a merge, above a new body's inspection section

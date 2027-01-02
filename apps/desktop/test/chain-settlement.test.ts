@@ -10,7 +10,8 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
 import { STATE_TEXT_CHARS, cutText } from "../src/daemon/daemon-text";
-import { SETTLES, followUpSettled, followUpsOf, putOffSteps, settledWhole, settlementDecided, settlementGrounds, settlementHeavy, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
+import { settlementDecided, settlementHeavy } from "../src/daemon/chain/own-lines";
+import { SETTLES, followUpSettled, followUpsOf, putOffSteps, settledWhole, settlementGrounds, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementStands, settlementWhy, settlementsOf, withSettlementCloses, workItemCost } from "../src/daemon/chain/settlement";
 import { costsTaken } from "../src/daemon/chain/costs-told";
 import { costed } from "../src/daemon/chain/put-off-costs";
 import type { Settled } from "../src/daemon/chain/step";
@@ -460,7 +461,7 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     expect(steps({ finding: 2, settles: "defer" })).toEqual({ files: null, keeps: null });
     // An issue of a public repository is read by everyone, so a finding that `exposes` something is named first as one to file no issue for there (#2088).
     const plain = steps({ ...two!, costs: "loses" }, { ...three!, costs: "loses" }, { ...four!, costs: "loses" }).files?.how ?? "";
-    const otherwise = plain.replace(/^For/u, "Otherwise, for");
+    const otherwise = plain.replace(/^For/u, "In every other case, for");
     expect(steps({ ...two!, costs: "exposes" }, { ...three!, costs: "loses" }, { ...four!, costs: "loses" }).files?.how).toBe(`Where the repository is public, file no issue for round-3#2 while nobody has fixed what it exposes, since everyone can read an issue there: report it where only the people who fix it can read the report. ${otherwise}`);
     expect(steps({ ...two!, costs: "exposes" }, { ...three!, costs: "loses" }, { ...four!, costs: "exposes" }).files?.how).toBe(`Where the repository is public, file no issue for round-3#2 and round-3#4 while nobody has fixed what they expose, since everyone can read an issue there: report them where only the people who fix them can read the report. ${otherwise}`);
   });

@@ -7,7 +7,7 @@ import { COSTS, type Cost } from "../record-blocks";
 /** What that end opens with (`settlement.ts#costsTold` writes it). */
 export const COSTS_TOLD = " What each finding put off costs a person: ";
 
-/** A `grounds:` line without the end `settlement.ts#costsTold` writes, and the cost of each finding that end names, under the finding's name (`settlement.ts#named`). A line whose end is not whole in that shape has none, and is given whole. A text that may be public takes neither the end nor the words on a finding that `exposes` something, by `../withheld-findings.ts`. */
+/** A `grounds:` line without the end `settlement.ts#costsTold` writes, and the cost of each finding that end names, under the finding's name (`own-lines.ts#named`). A line whose end is not whole in that shape has none, and is given whole. A text that may be public takes neither the end nor the words on a finding that `exposes` something, by `../withheld-findings.ts`. */
 export function costsTaken(line: string): { line: string; costs: ReadonlyMap<string, Cost> } {
   const at = line.lastIndexOf(COSTS_TOLD);
   const costs = new Map<string, Cost>();

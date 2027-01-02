@@ -53,7 +53,7 @@ import { FRAME_FOLDER, ROUNDS_FOLDER, roundNumber } from "./chain/record-names";
 import { CLOSING_MEMO_FILE, type MemoReading, memoKeeps, openRowSays, readClosingMemo } from "./closing-memo";
 import { unruledQuestions } from "./chain/stage-rulings";
 import { RECORD_FILE } from "./decision-record";
-import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
+import { readDecisionRecord, type DecisionBlock, type DecisionKind, type DecisionRecord } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
 import type { RowEnds } from "../shared/protocol-settle";
 import { earlierReleases, gitPrinted, heldIn } from "./earlier-releases";
@@ -62,10 +62,10 @@ import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, 
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { readRoundRecord } from "./round-record";
-import { type RoundFindings, type Withheld, decisionTold, findingsWithheld } from "./withheld-findings";
+import { ANY_FINDING, type RoundFindings, findingsWithheld, lineTold, recordTold } from "./withheld-findings";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
+/** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step, one of a refusal and one whose words name a finding of a review round hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
 export interface KeptRow {
   line: number | null;
   why: string;
@@ -80,13 +80,11 @@ export interface KeptDirectory {
   rows: KeptRow[];
 }
 
-/** A work item of the release, by its directory's name, with the pull request its `routing.md` came in by, the one of its first part where it merged in parts, and its decisions in the record's order. */
+/** A work item of the release, by its directory's name, with the pull request its `routing.md` came in by, the one of its first part where it merged in parts, and its decisions in the record's order, as the list, which may be public, gives them (`withheld-findings.ts#recordTold`). */
 export interface ListedWorkItem {
   id: string;
   pullRequest: number | null;
   decisions: DecisionBlock[];
-  /** The findings of its rounds the list gives no word of (`withheld-findings.ts#findingsWithheld`). */
-  withheld: Withheld;
   /** Each block of its record the reader refuses, at its 1-based line with the reader's reason, which the list names and cannot list. */
   refused: { line: number; why: string }[];
 }
@@ -254,8 +252,25 @@ async function shippedWhole(shipped: readonly ShippedIn[], id: string, plan: str
   return false;
 }
 
-/** Each row of the record that keeps its directory, in the record's order. */
-function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
+/**
+ * Each row of the record that keeps its directory, in the record's order. The
+ * body of a settle's pull request shows them, and no round of the work item
+ * is read for it, so a row whose words name any finding of a review round
+ * holds as `posts` the words it has once every finding gives way: its
+ * decision or its question is still named by its id and its line.
+ */
+function rowsOf(got: DecisionRecord): KeptRow[] {
+  const told = rowsIn(recordTold(got, ANY_FINDING));
+  return rowsIn(got).map((row, at) => posting(row, told[at]?.why ?? ""));
+}
+
+/** The row with `posts`, what a pull request's body says in its place, where that is other words than its own and the row holds none yet. */
+function posting(row: KeptRow, posts: string): KeptRow {
+  return row.posts !== undefined || posts === row.why ? row : { ...row, posts };
+}
+
+/** The rows of `rowsOf` in the words of the record given. */
+function rowsIn(got: DecisionRecord): KeptRow[] {
   const rows: (KeptRow & { line: number })[] = [];
   for (const decision of got.decisions) {
     const { id, state } = decision;
@@ -279,12 +294,12 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
   return rows.sort((a, b) => a.line - b.line);
 }
 
-/** Each row that keeps a directory for its closing memo's sake, as the settle's plan and its command show it: an open row with what ends it, and otherwise each reason `closing-memo.ts#memoKeeps` gives of a memo that does not read, with the words of what ends that. */
+/** Each row that keeps a directory for its closing memo's sake, as the settle's plan and its command show it: an open row with what ends it, and otherwise each reason `closing-memo.ts#memoKeeps` gives of a memo that does not read, with the words of what ends that, and what a pull request's body says in the place of one that names a finding of a review round (`rowsOf`). */
 export function memoRows(memo: MemoReading): KeptRow[] {
-  if (memo.is !== "rows") return memoKeeps(memo).map((why) => ({ line: null, why: untilMended(why, CLOSING_MEMO_FILE) }));
+  if (memo.is !== "rows") return memoKeeps(memo).map((why) => posting({ line: null, why: untilMended(why, CLOSING_MEMO_FILE) }, untilMended(lineTold(why, ANY_FINDING), CLOSING_MEMO_FILE)));
   return memo.rows.flatMap((row) => {
     const ends = memoRowEnds(row);
-    return ends === null ? [] : [{ line: null, why: openRowSays(row), ends }];
+    return ends === null ? [] : [posting({ line: null, why: openRowSays(row), ends }, openRowSays({ ...row, item: lineTold(row.item, ANY_FINDING), answerer: lineTold(row.answerer, ANY_FINDING) }))];
   });
 }
 
@@ -346,7 +361,7 @@ export async function readSettle(folder: string, since?: string): Promise<Settle
     if (!stands.has(id)) continue;
     if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !(await shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), blob)))) {
       const refused = got.refusals.map((refusal) => ({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` }));
-      release.push({ id, pullRequest: await pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, withheld: findingsWithheld(got.decisions, roundsIn(folder, `${directory}/${ROUNDS_FOLDER}`)), refused });
+      release.push({ id, pullRequest: await pullRequestOf(folder, `${directory}/routing.md`), decisions: recordTold(got, findingsWithheld(got.decisions, roundsIn(folder, `${directory}/${ROUNDS_FOLDER}`))).decisions, refused });
     }
   }
   kept.sort((a, b) => (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
@@ -596,8 +611,7 @@ function stateOf(decision: DecisionBlock): string {
  * decisions and those the person reversed, and a line counting and naming
  * each block of the release the reader refuses, which the list cannot list;
  * then each work item that holds a decision, in the order of the directories'
- * names. A decision leaves out what the findings it put off cost a person,
- * and the words on each withheld finding (`withheld-findings.ts#decisionTold`).
+ * names.
  */
 export function listMarkdown(reading: SettleReading): string {
   const items = reading.release.filter((item) => item.decisions.length > 0);
@@ -614,8 +628,7 @@ export function listMarkdown(reading: SettleReading): string {
   for (const item of items) {
     lines.push("", `### ${literal(item.id)}${item.pullRequest === null ? "" : ` (#${item.pullRequest})`}`, "");
     for (const decision of item.decisions) {
-      const { decided, grounds } = decisionTold(decision, item.withheld);
-      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decided)}`, `  - Grounds: ${literal(grounds)}`);
+      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(decision.grounds)}`);
       if (decision.by !== null) lines.push(`  - By: ${literal(decision.by)}`);
       lines.push(`  - State: ${stateOf(decision)}`);
     }

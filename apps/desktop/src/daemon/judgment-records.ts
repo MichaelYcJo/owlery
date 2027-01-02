@@ -16,10 +16,10 @@ import type { Ask } from "./chain/answers";
 import { carriedDecided, carriedHeavy } from "./chain/carried";
 import { type FindingChain, unconvergedGrounds } from "./chain/finding-chains";
 import { type AskedIn, rulingGrounds } from "./chain/inspector-ruling";
-import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./chain/judgments";
+import { convergenceDecided, foldDecided, settlementDecided, settlementHeavy, weighingDecided } from "./chain/own-lines";
+import { ORCHESTRATOR, type Ruling } from "./chain/judgments";
 import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
-import { putOffSteps, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
-import { weighingDecided } from "./chain/should-weighing";
+import { putOffSteps, settlementGrounds } from "./chain/settlement";
 import { stageRulingGrounds } from "./chain/stage-rulings";
 import type { Settled } from "./chain/step";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -108,7 +108,7 @@ export function settlementRecord(given: SettlementGiven): JudgmentRecord {
   return closingRecord(given, { says: settlementDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled, given.blob), heavy: settlementHeavy(given.round, given.settled) }, "its settlement was not written into the work item's record of decisions");
 }
 
-/** The weighing of a round's open `should` findings: as `settlementRecord` gives a settlement, with the sentence of a weighing (`chain/should-weighing.ts#weighingDecided`) and no `heavy:` line, since it defers no finding under a heavy decision. */
+/** The weighing of a round's open `should` findings: as `settlementRecord` gives a settlement, with the sentence of a weighing (`chain/own-lines.ts#weighingDecided`) and no `heavy:` line, since it defers no finding under a heavy decision. */
 export function weighingRecord(given: SettlementGiven): JudgmentRecord {
   return closingRecord(given, { says: weighingDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled, given.blob) }, "its weighing was not written into the work item's record of decisions");
 }

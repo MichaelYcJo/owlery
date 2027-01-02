@@ -2,8 +2,8 @@
 // `exportLedger`, the document of a repository's ledger that a person copies
 // out of the app (#76, H2). It reads the repository's entries in one reading
 // of the ledger's file, reads the records of each work item it lists among
-// them at its branch's head, as the window's sheet reads them
-// (`inspection-sheet-records.ts#backRecords`), and hands both to
+// them at its branch's head, as a text that can be public takes them
+// (`public-records.ts#PublicRecords.back`), and hands both to
 // `ledger-export.ts`, which writes the document. It writes no file, keeps
 // nothing, and sends the document to the client that asked alone. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
@@ -14,14 +14,11 @@ import { relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { recordsHead } from "./daemon-reads";
-import { fileAt } from "./commit-reads";
-import { RECORD_FILE, workItemDirectory } from "./decision-record";
-import { readDecisionRecord } from "./decision-record-text";
-import { backRecords, withheldAt } from "./inspection-sheet-records";
+import { workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
 import { NOT_READ, type SectionRecords, ledgerDocument, ledgerSections, outsideAny } from "./ledger-export";
+import { PublicRecords } from "./public-records";
 import type { Held, RepositoryStore } from "./repositories";
-import { backTold } from "./withheld-findings";
 
 /** The state of the daemon the export reads that other subjects share, and the acts of other subjects it calls, each by name. */
 export interface LedgerExportUses {
@@ -43,9 +40,8 @@ export interface LedgerExportUses {
  * branch in its worktree, and its records are read at the head the window's
  * sheet reads them at (`daemon-reads.ts#recordsHead`). Each cause that keeps
  * them from being read gives its sentence, and the log says what git said.
- * The document is written to be published, so the records come without the
- * words on a finding that was put off while it `exposes` something
- * (`withheld-findings.ts#backTold`).
+ * The document is written to be published, so the records are those a public
+ * text takes (`public-records.ts`).
  */
 async function sectionRecords(held: Held, isClosed: () => boolean): Promise<SectionRecords | null> {
   const { item } = held;
@@ -63,9 +59,7 @@ async function sectionRecords(held: Held, isClosed: () => boolean): Promise<Sect
   if (isClosed()) return null;
   try {
     const place = relative(item.worktree, directory).split("\\").join("/");
-    const { decisions } = readDecisionRecord((await fileAt(item.worktree, head, `${place}/${RECORD_FILE}`)) ?? "");
-    const records = backTold(await backRecords(item.worktree, directory, head, null), await withheldAt(item.worktree, head, place, decisions));
-    return { read: true, directory: place, commit: head, records };
+    return { read: true, directory: place, commit: head, records: await (await PublicRecords.read(item.worktree, place, head)).back() };
   } catch (error) {
     console.error(`the records of work item ${String(item.id)} were not read for the ledger's export: ${error instanceof Error ? error.message : String(error)}`);
     return { read: false, why: NOT_READ.refused };

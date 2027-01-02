@@ -53,6 +53,7 @@ import { type PathPlan, readPathPlan, unmarked } from "./path-plan";
 import { PLAN_PATH } from "./plan-parts";
 import { type Finding, readRoundRecord } from "./round-record";
 import { routeRows } from "./routing-declaration";
+import { ROW_GONE, type Withheld, findingSays, recordTold, rowTells } from "./withheld-findings";
 import { BROAD_GATE_CHECK } from "./workflow";
 
 const slashed = (path: string): string => path.split("\\").join("/");
@@ -167,12 +168,17 @@ function rowAnswer(status: string): string | null {
   return unmarked(bold ?? status.replace(/^answered\b[^:]*:\s*/u, ""));
 }
 
-/** The questions a person answers in the tables of the frame, but for those `known` holds, which the record of decisions tells of. Where that record stands and does not read, no open row is given, since its answer may stand there. It throws what the reader of the tables throws. */
-function tableQuestions(text: string, known: ReadonlySet<string> | null): Asked[] {
-  return tableRows(text).flatMap(({ number, answerer, status, summary, question, options, fallback }) => {
+/** The answer of a row that gives way. */
+const ROW_ANSWERED = "Answered";
+
+/** The questions a person answers in the tables of the frame, but for those `known` holds, which the record of decisions tells of. One whose row names a finding of `withheld` has the words that stand in its place, and neither its answer's, nor its default's, nor its options'. Where that record stands and does not read, no open row is given, since its answer may stand there. It throws what the reader of the tables throws. */
+function tableQuestions(text: string, known: ReadonlySet<string> | null, withheld: Withheld): Asked[] {
+  return tableRows(text).flatMap((row) => {
+    const { number, answerer, status, summary, question, options, fallback } = row;
     const answer = rowAnswer(status);
     const asks = oneLine(summary === "" ? question : summary);
     if (answerer !== "a person" || asks === "" || (known === null ? answer === null : known.has(asks) || known.has(oneLine(question)))) return [];
+    if (rowTells(row, withheld)) return [{ row: number, step: { kind: "question", record: QUESTIONS_PATH, asks: ROW_GONE, answer: answer === null ? null : ROW_ANSWERED, fallback: null, others: [] } }];
     const labels = [...options.matchAll(/\*\*(.+?)\*\*/gu)].map(([, label]) => ({ label: unmarked(label ?? "") }));
     const taken = /^\*\*(.+?)\*\*/u.exec(fallback)?.[1];
     return [{ row: number, step: { kind: "question", record: QUESTIONS_PATH, asks: unmarked(asks), answer, fallback: taken === undefined ? null : unmarked(taken), others: others(answer, labels) } }];
@@ -209,16 +215,17 @@ function fixesOf(answered: Placed, answers: Answers, number: number, problems: s
 const linksOf = ({ number: problem, reopens, regression, recurs }: Finding): PathReturn[] =>
   ([["again", reopens], ["by-fix", regression], ["same-place", recurs]] as const).flatMap(([how, to]) => (to === null ? [] : [{ problem, how, round: to.round, number: to.finding }]));
 
-/** A review and its fixes, as the record of round `number` gives them, or null where its reader refuses a line of it. */
-function roundSteps(record: string, number: number, text: string): Placed[] | null {
+/** A review and its fixes, as the record of round `number` gives them, with what stands in the place of the title of a problem of `withheld`, or null where its reader refuses a line of it. */
+function roundSteps(record: string, number: number, text: string, withheld: Withheld): Placed[] | null {
+  const problemOf = (finding: Finding): string => findingSays(number, finding, [finding.heading], withheld) ?? titleOf(finding);
   const { target, findings, refusals } = readRoundRecord(text);
   if (target === null || refusals.length > 0) return null;
   const { ended, fixed, commits } = endedOf(findings);
   const grave = (word: string): number => findings.filter(({ severity }) => severity === word).length;
-  const step: ReviewStep = { kind: "review", record, number, must: grave("must"), should: grave("should"), ...ended, problems: findings.map(titleOf), returns: findings.flatMap(linksOf), cameBack: [] };
+  const step: ReviewStep = { kind: "review", record, number, must: grave("must"), should: grave("should"), ...ended, problems: findings.map(problemOf), returns: findings.flatMap(linksOf), cameBack: [] };
   const name = named("review", number);
   const review: Placed = { step, name, commits: [target.commit], rank: RANK.review, number, same: `${name} ${target.commit}` };
-  return [review, ...(fixed.length === 0 ? [] : [{ ...fixesOf(review, "review", number, fixed.map(titleOf), commits), closes: fixed.map(({ number: each }) => each) }])];
+  return [review, ...(fixed.length === 0 ? [] : [{ ...fixesOf(review, "review", number, fixed.map(problemOf), commits), closes: fixed.map(({ number: each }) => each) }])];
 }
 
 /** Comments sent back with their fixes, as the record of batch `number` gives them, or null where its reader refuses a line of it. */
@@ -286,8 +293,8 @@ function cameBack(placed: readonly Placed[]): void {
   }
 }
 
-/** What the records of a work item say of its path. */
-function readPathRecords(texts: PathTexts): PathRecords {
+/** What the records of a work item say of its path, with no word on a finding of `withheld`. */
+function readPathRecords(texts: PathTexts, withheld: Withheld): PathRecords {
   const unread = new Set<string>();
   const records: PathRecords = { outset: [], plan: null, left: [], asked: [], placed: [], following: [], nowhere: [], unread: [], planned: null };
   /** What `read` gives of a record that stands, and null, with the record named as not read, where its text could not be read or `read` gives null or throws. */
@@ -312,14 +319,14 @@ function readPathRecords(texts: PathTexts): PathRecords {
     return record.refusals.length > 0 ? null : record;
   });
   if (decided !== null) {
-    const { outset, left, following, nowhere } = decisionSteps(decided);
+    const { outset, left, following, nowhere } = decisionSteps(recordTold(decided, withheld));
     records.outset.push(...outset);
     records.left.push(...left);
     records.following.push(...following);
     records.nowhere.push(...nowhere);
   }
   const known = decided === null && texts.has(RECORD_FILE) ? null : new Set((decided?.questions ?? []).map(({ asks }) => asks));
-  records.asked.push(...(taken(QUESTIONS_PATH, (text) => tableQuestions(text, known)) ?? []));
+  records.asked.push(...(taken(QUESTIONS_PATH, (text) => tableQuestions(text, known, withheld)) ?? []));
 
   const planned = taken(PLAN_PATH, (text) => readPathPlan(text, readIssueRecord(texts.get(ISSUE_FILE) ?? "")?.number ?? null));
   if (planned?.unread) unread.add(PLAN_PATH);
@@ -345,7 +352,7 @@ function readPathRecords(texts: PathTexts): PathRecords {
       if (at === null) unread.add(path);
       return at === null ? [] : [{ path, at }];
     });
-    for (const { path, at } of files.sort((a, b) => a.at - b.at)) records.placed.push(...(taken(path, (text) => read(path, at, text)) ?? []));
+    for (const { path, at } of files.sort((a, b) => a.at - b.at)) records.placed.push(...(taken(path, (text) => read(path, at, text, withheld)) ?? []));
   }
   const gate = taken(GATE_PATH, (text) => gateSteps(text, records.placed));
   if (gate?.wordsBelow) unread.add(GATE_PATH);
@@ -399,6 +406,8 @@ export interface PathRead {
   head: string;
   texts: PathTexts;
   line: readonly string[];
+  /** The findings the path is to give no word of, as one a public text draws (`public-records.ts`), and none for the window's. */
+  withheld?: Withheld;
 }
 
 /** The order of the kinds in the group of a part that merged. */
@@ -418,8 +427,8 @@ export interface PathReading {
 }
 
 /** Reads the path of the work item (`shared/protocol-path.ts#WorkPath`) from its records and the line. */
-export function readPath({ head, texts, line }: PathRead): PathReading {
-  const records = readPathRecords(texts);
+export function readPath({ head, texts, line, withheld = new Map() }: PathRead): PathReading {
+  const records = readPathRecords(texts, withheld);
   const placeOf = placesOn(line);
   const placesOf = ({ commits }: Placed): number[] => commits.flatMap((commit) => placeOf(commit) ?? []);
   const closing = new Set(records.placed.filter(({ step }) => step.kind === "fixes").flatMap(placesOf));
@@ -439,7 +448,7 @@ export function readPath({ head, texts, line }: PathRead): PathReading {
     const all = new Map([...at, ...asked.flatMap((each) => placesOf(each).map((place) => [each, place] as const))]);
     // A row no commit of the line added is older than the line, as one of a part that merged. A row with no number is one git cannot be asked for.
     const older = asked.filter((each, index) => !all.has(each) && records.asked[index]?.row !== null);
-    const bases = onBase.map(readPathRecords);
+    const bases = onBase.map((each) => readPathRecords(each, withheld));
     const merged = new Set(bases.flatMap(({ placed }) => placed.map(({ same }) => same)));
     // The part held fixes where the base's record closes a problem by a commit of theirs. A record there that does not read may close one.
     const inPart = ({ step, commits }: Placed): boolean => bases.some(({ placed, unread }) => unread.includes(step.record) || placed.some((each) => each.step.kind === "fixes" && each.step.record === step.record && each.commits.some((commit) => commits.includes(commit))));

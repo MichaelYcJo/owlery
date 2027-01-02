@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { ChainStop, stageName, stoppedSays } from "../src/daemon/chain/says";
 import { PROMPT_DIFF_CHARS } from "../src/daemon/chain/prompts";
-import { convergedOf, convergenceDecided, convergenceOf, convergencePrompt, foldDecided, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, costsOf, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
+import { convergenceDecided, foldDecided } from "../src/daemon/chain/own-lines";
+import { convergedOf, convergenceOf, convergencePrompt, foldOf, foldPrompt, foldsOf, rulingPrompt, rulingsOf, routeJudgmentOf, routePrompt, ROUTE_HISTORY_ITEMS, costsOf, routeHistory, routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { DecisionBlock } from "../src/daemon/decision-record-text";
 import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";

@@ -27,6 +27,7 @@ import { type RouteModels, type Rung, type StageInForce, listed as namesListed, 
 import { SMALL_CHANGE_KEY, type SmallChange } from "../small-change";
 import { type Ask, blocksOf } from "./answers";
 import type { EarlierMust } from "./earlier-musts";
+import { convergenceDecided, foldDecided } from "./own-lines";
 import { type StagePrompt, diffGiven, issueRecordPath, openingLine } from "./prompts";
 import { OPEN_PULL_REQUEST } from "./pull-request";
 import { FRAME_FILES, FRAME_FOLDER, roundFile } from "./record-names";
@@ -578,13 +579,6 @@ export function lookStep(judged: Pick<OrchestratorRoute, "grounds" | "look"> & {
   return { does: LOOK_DOES, how: judged.look ?? "", grounds: judged.grounds, by: "orchestrator" };
 }
 
-/** What the daemon records of the orchestrator's fold after a round, as a decision's text, which `foldsOf` reads back: the findings it folds into the frame, or none. */
-export function foldDecided(round: number, findings: readonly number[]): string {
-  const after = `round ${String(round)}`;
-  if (findings.length === 0) return `Round ${String(round)}'s open findings change no design.`;
-  return findings.length === 1 ? `Finding ${listed(findings)} of ${after} changes the design, so the framer reframes it.` : `Findings ${listed(findings)} of ${after} change the design, so the framer reframes it.`;
-}
-
 /** The numbers of a list as `listed` names them, `2`, `2 and 3` or `2, 3 and 5`, or null where the text is no such list. */
 function numbersListed(text: string): number[] | null {
   const said = /^([1-9][0-9]*)$|^((?:[1-9][0-9]*, )*[1-9][0-9]*) and ([1-9][0-9]*)$/u.exec(text);
@@ -603,11 +597,6 @@ export function foldsOf(decisions: readonly Pick<DecisionBlock, "kind" | "decide
     if (some === null || findings === null || decided !== foldDecided(Number(some[2]), findings)) return [];
     return [{ round: Number(some[2]), findings, grounds }];
   });
-}
-
-/** What the daemon records of the judgment of convergence, as a decision's text, which `convergedOf` reads back. Owlery's own decision at a chain's third finding writes the sentence of a `no` too (`judgment-records.ts#unconvergedRecord`). */
-export function convergenceDecided(round: number, converging: boolean): string {
-  return converging ? `The review rounds are converging after round ${String(round)}, so the fix pass on its record runs.` : `The review rounds are not converging after round ${String(round)}, so the orchestrator settles its open findings.`;
 }
 
 /**

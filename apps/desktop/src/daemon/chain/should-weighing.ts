@@ -6,7 +6,7 @@
 // the orchestrator's prompt for the others (`weighingPrompt`), the reading of
 // its answer (`weighingOf`), with what each finding put off costs a person
 // (`put-off-costs.ts`), and what the daemon records of the whole: one
-// decision (`weighingDecided`), read back by `weighingsOf`. The decision's
+// decision (`own-lines.ts#weighingDecided`), read back by `weighingsOf`. The decision's
 // grounds, the close block of each finding put off, the steps that file an
 // issue for it or keep it in the work item's list, and whether the decision
 // stands at the head are the settlement's own
@@ -28,7 +28,7 @@ import { type StagePrompt, openingLine } from "./prompts";
 import { GROUNDS_KEEP, LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed } from "./says";
-import { followUpsOf, settledItems, settlementsBy } from "./settlement";
+import { followUpsOf, settlementsBy } from "./settlement";
 import type { Settled, Settles, Weighing } from "./step";
 
 /** The values a weighing answers, in the order its prompt names them: fixed by the fix pass, or put off to the person. */
@@ -143,11 +143,6 @@ export function weighingOf(answer: string, asked: readonly number[]): Settled[] 
   const left = asked.filter((finding) => !weighed.has(finding));
   if (left.length > 0) throw new ChainStop(`its answer weighs no ${left.length === 1 ? "finding" : "findings"} ${listed(left)}: no \`aicd\` block of it opens with \`settles: ${String(left[0] ?? 0)} \``);
   return [...weighed.values()].sort((a, b) => a.finding - b.finding);
-}
-
-/** What the daemon records of a weighing, as a decision's `decided:` line, which `weighingsOf` reads back: the round and each finding it weighed with its value. No reader of a settlement takes it for one (`settlement.ts#settlementsOf`). */
-export function weighingDecided(round: number, weighed: readonly Pick<Settled, "finding" | "settles">[]): string {
-  return `Round ${String(round)}'s open \`should\` findings are weighed: ${settledItems(round, weighed)}.`;
 }
 
 /** The weighings a record of decisions holds: each decision of the kind `route` whose `decided:` line is in the shape `weighingDecided` writes, each finding of its list named with one of the values of `WEIGHS`, with each finding's grounds, in the record's order. A decision of another sentence is none. */

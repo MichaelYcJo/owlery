@@ -31,6 +31,7 @@ import { COSTS_TOLD, costsTaken } from "./costs-told";
 import { publicWarning } from "./exposes-cost";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
+import { named } from "./own-lines";
 import { type StagePrompt, openingLine } from "./prompts";
 import { GROUNDS_KEEP, LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
@@ -225,21 +226,6 @@ export function settlementOf(answer: string, open: readonly number[], offered: r
   return [...settled.values()].sort((a, b) => a.finding - b.finding);
 }
 
-/** A finding of round `round` as a record names it: `round-<N>#<n>`. */
-function named(round: number, finding: number): string {
-  return `round-${String(round)}#${String(finding)}`;
-}
-
-/** What the daemon records of a settlement, as a decision's `decided:` line, which `settlementsOf` reads back: the round and each finding it settled with its value. */
-export function settlementDecided(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string {
-  return `Round ${String(round)}'s open findings are settled: ${settledItems(round, settled)}.`;
-}
-
-/** Each finding with its value, as a `decided:` line lists them, which `settlementsBy` reads back. */
-export function settledItems(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string {
-  return listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`));
-}
-
 /** What the `grounds:` line of a settlement and of a weighing opens with: the round, and the short id of the blob its record had at the branch's head when it was judged (`commit-reads.ts#blobIdAt`). A round's number starts again once a person takes the round's commit off the branch, and the text of another round's record has another id. */
 export function settlementOpens(round: number, blob: string): string {
   return `On round ${String(round)}'s record at blob ${blob}: `;
@@ -270,15 +256,7 @@ function costsTold(round: number, settled: readonly Settled[]): string {
   return said.length === 0 ? "" : `${COSTS_TOLD}${said.join(", ")}.`;
 }
 
-/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: what becomes of it changes nothing of the pull request, so a delegated merge waits for neither of its steps (`putOffSteps`). */
-export function settlementHeavy(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string | null {
-  const deferred = settled.filter(({ settles }) => settles === "defer").map(({ finding }) => named(round, finding));
-  if (deferred.length === 0) return null;
-  const one = deferred.length === 1;
-  return `${one ? "Finding" : "Findings"} ${listedWords(deferred)} ${one ? "stands" : "stand"} open in the merged code unless the person acts on ${one ? "it" : "them"}: neither the code nor a policy settles ${one ? "it" : "them"}.`;
-}
-
-/** The findings and values a `decided:` line names, as `settledItems` writes them for the round, or null where the line is no such list. */
+/** The findings and values a `decided:` line names, as `own-lines.ts#settlementDecided` lists them for the round, or null where the line is no such list. */
 function decidedItems(round: number, list: string): Pick<Settled, "finding" | "settles">[] | null {
   const and = list.lastIndexOf(" and ");
   const items = and === -1 ? [list] : [...list.slice(0, and).split(", "), list.slice(and + " and ".length)];
@@ -320,7 +298,7 @@ export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "ki
   return settlementsBy(/^Round ([1-9][0-9]*)'s open findings are settled: (.+)\.$/u, decisions);
 }
 
-/** The decisions of the kind `route` whose `decided:` line `sentence` matches whole, its first group the round and its second the list `settledItems` writes, each read as a settlement is, in the record's order. */
+/** The decisions of the kind `route` whose `decided:` line `sentence` matches whole, its first group the round and its second the list `own-lines.ts#settlementDecided` writes, each read as a settlement is, in the record's order. */
 export function settlementsBy(sentence: RegExp, decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
   return decisions.flatMap(({ id, kind, decided, grounds }): Settlement[] => {
     const said = sentence.exec(decided);
@@ -434,7 +412,7 @@ export function putOffSteps(round: number, settled: readonly Omit<Settled, "grou
         ? null
         : {
             does: `${FILING_STEP_OPENS} of round ${String(round)} that goes to one: ${names(filed)}.`,
-            how: `${warns === "" ? "For" : `${warns}Otherwise, for`} ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
+            how: `${warns === "" ? "For" : `${warns}In every other case, for`} ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
             grounds: `An open \`should\` is put off where its fix is not small, or once the rounds stop fixing every finding, and goes to an issue unless the orchestrator said that it costs a \`convenience\`. Filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges"). The orchestrator on what ${each(filed)} costs a person: ${said(filed)}`,
           },
     keeps:

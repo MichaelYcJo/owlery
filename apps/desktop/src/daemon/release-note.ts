@@ -13,6 +13,7 @@
 // checkout, and runs no `gh`. This module reads no stored state and writes
 // none.
 import { ROOT } from "../shared/protocol-repository";
+import { ANY_FINDING, textTold } from "./withheld-findings";
 
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well (`release-close-github.ts#releaseGit`). */
 export type NoteGit = (args: readonly string[]) => Promise<string>;
@@ -75,10 +76,10 @@ export function addedOf(printed: string): Added[] {
   return [...added.values()];
 }
 
-/** A fragment's block of the note: a line `#<number>` where the adding commit's subject ends in `(#<number>)`, then its text with the white space at its end removed and a first line `# Changelog: <title>` written `## <Title>`. */
+/** A fragment's block of the note, which is published: its text with no part that names a finding of a review round (`withheld-findings.ts#textTold`), since the note knows no work item's rounds and a reader of it knows no finding's name: a line `#<number>` where the adding commit's subject ends in `(#<number>)`, then its text with the white space at its end removed and a first line `# Changelog: <title>` written `## <Title>`. */
 export function blockOf(subject: string, text: string): string {
   const number = PULL_REQUEST.exec(subject)?.[1];
-  const [first = "", ...rest] = text.trimEnd().split("\n");
+  const [first = "", ...rest] = textTold(text, ANY_FINDING).trimEnd().split("\n");
   const title = HEADING.exec(first)?.[1];
   const heading = title === undefined ? first : `## ${title.charAt(0).toUpperCase()}${title.slice(1)}`;
   const body = [heading, ...rest].join("\n");

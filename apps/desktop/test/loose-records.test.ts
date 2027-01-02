@@ -10,8 +10,8 @@
 import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { settlementDecided, settlementGrounds } from "../src/daemon/chain/settlement";
-import { weighingDecided } from "../src/daemon/chain/should-weighing";
+import { settlementDecided, weighingDecided } from "../src/daemon/chain/own-lines";
+import { settlementGrounds } from "../src/daemon/chain/settlement";
 import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import { blobIdAt, uncommittedPaths } from "../src/daemon/commit-reads";
 import { withDecision } from "../src/daemon/decision-record-text";

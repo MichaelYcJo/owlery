@@ -145,8 +145,8 @@ export const PATH_READERS = {
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
-  // A case reads every file of the app's sources as text, for the numbers of the contract's rules they cite, another for the one that starts `/bin/ps`, and a third for those that start git by themselves.
-  "apps/desktop/src": ["apps/desktop/test/process-list.test.ts", "apps/desktop/test/role-bundle-shared-skills.test.ts", "apps/desktop/test/worktree-starts.test.ts"],
+  // A case reads every file of the app's sources as text, for the numbers of the contract's rules they cite, another for the one that starts `/bin/ps`, a third for those that start git by themselves, and a fourth for those that hand out a text others can read.
+  "apps/desktop/src": ["apps/desktop/test/process-list.test.ts", "apps/desktop/test/public-text-composers.test.ts", "apps/desktop/test/role-bundle-shared-skills.test.ts", "apps/desktop/test/worktree-starts.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check-records.test.ts"],
   // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path, and the lister of the candidates reads it for its imports.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts", "apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],
