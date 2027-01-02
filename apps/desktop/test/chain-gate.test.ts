@@ -430,13 +430,15 @@ describe("the broad gate of a work item's chain", () => {
     expect(await gateEntries(c, a.id, 2)).toMatchObject([{ state: "failed", stopped: "limit" }]);
   });
 
-  it("leaves out of its time limit the time the command says it waited for the machine, so a gate that ran past the limit beside its wait passes (S12 of #2224)", async () => {
-    // The command says in one line that it waits for the next 29 s, and goes on past the limit of 3 s by itself.
-    const gate = 'now=$(date +%s); echo "${now}000 $((now + 29))000" > "$OWLERY_GATE_WAITS"; sleep 4';
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env(), gateLimitMs: 3_000, roleAdapter: roles({ proofer: clean }) });
+  it("leaves out of its time limit the time the command says it waited for the machine, so a gate that ran past the limit beside its wait passes, and the limit of the run before it, which has ended, stops nothing (S12 of #2224)", async () => {
+    const out = outside();
+    // The first run ends at once with a note the record's reader refuses. The second says in one line that it waits for the next 29 s, and goes on past both runs' limits of 3 s by itself.
+    const gate = `if [ ! -e "$OUT/ran" ]; then : > "$OUT/ran"; echo '\`\`\`aicd' > "$OWLERY_GATE_NOTES"; exit 0; fi; now=$(date +%s); echo "\${now}000 $((now + 29))000" > "$OWLERY_GATE_WAITS"; sleep 4`;
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 3_000, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"]]);
+    await c.chain(a.id, "stopped");
+    expect(kinds(await again(c, a.id, "rested"))).toEqual([["gate", "failed"], ["gate", "finished"], ["inspection", "finished"]]);
   });
 
   it("keeps what first stopped a command as what ended it: a stopGate that arrives after the time limit, while the command that ignores the signal is still being ended, changes neither the chain's sentence nor the run's entry of the ledger", async () => {
