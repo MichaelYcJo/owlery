@@ -115,6 +115,8 @@ export interface ChainStartUses {
   accountsSubject: Pick<AccountsSubject, "loggedUsage">;
   /** What the daemon holds of the records of a work item whose folder is gone by hand (`daemon-record.ts#RecordSubject.heldWithoutFolder`). */
   heldWithoutFolder: RecordSubject["heldWithoutFolder"];
+  /** Reads a work item's records for the lists and writes their times (`daemon-record.ts#RecordSubject.readRecord`, `#flushTimes`). */
+  readsRecord: (held: Held) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends one client a message. */
@@ -147,6 +149,7 @@ export class ChainStartSubject {
   private readonly workItems: ChainStartUses["workItems"];
   private readonly accountsSubject: ChainStartUses["accountsSubject"];
   private readonly heldWithoutFolder: ChainStartUses["heldWithoutFolder"];
+  private readonly readsRecord: ChainStartUses["readsRecord"];
   private readonly broadcastInbox: ChainStartUses["broadcastInbox"];
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
@@ -165,6 +168,7 @@ export class ChainStartSubject {
     this.workItems = uses.workItems;
     this.accountsSubject = uses.accountsSubject;
     this.heldWithoutFolder = uses.heldWithoutFolder;
+    this.readsRecord = uses.readsRecord;
     this.broadcastInbox = uses.broadcastInbox;
     this.send = uses.send;
     this.queueChange = uses.queueChange;
@@ -927,8 +931,10 @@ export class ChainStartSubject {
 
   /**
    * Stores a work item's chain and sends every client the lists that carry
-   * it. The store holds the chain whether or not its file was written, and
-   * the log then says so. Where `request-hold.ts#leavesAtStop` says the work
+   * it. A chain that does not run has the work item's records read once it is
+   * stored, so the lists that carry its end carry what its last stage wrote: a decision,
+   * a question or a step. The store holds the chain whether or not its file
+   * was written, and the log then says so. Where `request-hold.ts#leavesAtStop` says the work
    * item leaves its request, from the chain and the work item as the store
    * held it before this write, with its batch read as `batch.ts#holdsBatch`
    * of `batchItemOf`, the same write gives it a request of its own
@@ -942,6 +948,9 @@ export class ChainStartSubject {
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // After the write, since the step a merged work item owes the person over a question shows only where the store holds no running chain (`unruled-questions.ts`).
+    const ended = chain.state === "running" ? undefined : this.store.workItem(workItemId);
+    if (ended !== undefined) this.readsRecord(ended);
     this.broadcastInbox();
   }
 }

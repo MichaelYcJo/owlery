@@ -6,13 +6,13 @@
 // step stands at. The words of a step are ./path-words.test.ts's, and which
 // steps the short form joins ./path-short.test.ts's.
 import { describe, expect, it } from "vitest";
-import { type PathChoice, asksPath, EVERY_STEP, FEWER_STEPS, keepLast, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
+import { type PathChoice, asksPath, besideOf, EVERY_STEP, FEWER_STEPS, keepLast, markOf, NO_RECORDS_SAYS, pathKey, pathShown, type StripNode, stepLine } from "../src/renderer/view/path";
 import { type Back, composeBack } from "../src/shared/inspection-sheet";
 import type { BackRecords } from "../src/shared/protocol-back-records";
 import type { PathStep, WorkPath } from "../src/shared/protocol-path";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { fixesStep, heldPath, LONG_WORK, reviewStep, sentBackStep, SHORT_WORK, testsStep } from "./path-records";
-import { LOGIN } from "./view-fixtures";
+import { LOGIN, MACHINE, secondRow } from "./view-fixtures";
 
 const WORK: WorkItem = { ...LOGIN, recorded: { framed: true, rounds: 1, gate: null, verdict: null }, branchHead: "a".repeat(40) };
 const FEWEST: PathChoice = { every: false, turned: new Set() };
@@ -21,7 +21,8 @@ const inspection = (outcome: "cleared" | "withheld" | "undecided", commit = "1")
 const question = (asks: string, answer: string | null): PathStep => ({ kind: "question", record: "decisions.md", asks, answer, fallback: null, others: [] });
 const plan: PathStep = { kind: "plan", record: "frame/plan.md", phases: 1 };
 const pathOf = (steps: PathStep[], more: Partial<WorkPath> = {}): WorkPath => ({ head: "a", steps, earlier: [], unplaced: [], unread: [], phases: [], unverified: null, buildAfter: null, order: [], orderInWords: 0, ...more });
-const read = (path: WorkPath | null, choice = FEWEST, workItem = WORK) => pathShown(workItem, { path }, choice);
+const BESIDE = { workItems: [WORK], turn: null, now: 0 };
+const read = (path: WorkPath | null, choice = FEWEST, workItem = WORK) => pathShown(workItem, { path }, choice, BESIDE);
 const words = ({ mark, keyword, note, answer }: StripNode): string => [mark, keyword, note, answer].filter((each) => each !== null).join(" / ");
 
 describe("when the path is asked for", () => {
@@ -123,6 +124,41 @@ describe("the nodes of the strip", () => {
     }
   });
 
+  it("end in what happens now, after the steps whose order is not known and whether or not every step stands, and make no path long (S18, H5)", () => {
+    const working: WorkItem = { ...WORK, paneStage: { kind: "round", round: 2, since: 5 }, pullRequest: { number: 1, url: "https://github.com/a/b/pull/1", state: "open", head: "a", pushed: "a", checks: "none", list: [], listCount: 0, readAt: 1, failure: null } };
+    const path = pathOf([plan], { unplaced: [reviewStep(1)] });
+    const shown = read(path, FEWEST, working);
+    expect([shown.nodes.map(words), shown.button]).toEqual([["finished / Plan / 1 phase", "stack / Order unknown / 1 step", "working / Reviewing", "finished / Pull request / open"], null]);
+    expect(shown.nodes.map(({ to, steps }) => [to, steps.length])).toEqual([[null, 1], [null, 1], [null, 0], [{ url: "https://github.com/a/b/pull/1" }, 0]]);
+    expect(read(path, EVERY, working).nodes.map(({ keyword }) => keyword).slice(-2)).toEqual(["Reviewing", "Pull request"]);
+    // A path that did not read, and one of a work item with no records, says nothing of now.
+    expect([pathShown(working, { refusal: "No." }, FEWEST, BESIDE).nodes, read(null, FEWEST, working).nodes]).toEqual([[], []]);
+  });
+
+  it("say that a stage waits for the machine in the words of the work item's line, and nothing of it once the wait ended", () => {
+    const stage = { kind: "build", round: 1, state: "working", failure: null, startedAt: 5, endedAt: null, headlessId: null, refusals: 0, gate: null } as const;
+    const waits: WorkItem = { ...WORK, chain: { state: "running", says: "Phase 1 is being built.", stages: [stage], since: 5 }, machineWait: { name: "test", since: 5, ahead: 2 } };
+    const live = (workItem: WorkItem): string[] => pathShown(workItem, { path: pathOf([]) }, FEWEST, besideOf(workItem, { workItems: [workItem], headless: [], machine: MACHINE }, 5)).nodes.map(words);
+    expect(live(waits)).toEqual(["working / Building / phase 1, waiting for the machine (2 ahead)"]);
+    expect(secondRow(waits, undefined, false, 2).text).toBe("Waiting for the machine (2 ahead)");
+    expect(live({ ...waits, machineWait: null })).toEqual(["working / Building / phase 1"]);
+  });
+
+  it("show an answer the lists hold while its commit waits, so a question is not open in the strip and answered beside it", () => {
+    const listed = (...answers: (string | null)[]): WorkItem => ({ ...WORK, questions: answers.map((answer, at) => ({ id: at, asks: "Which?", grounds: "", by: null, options: [], default: null, answer, since: 5 })) });
+    const asks = (workItem: WorkItem, step = question("Which?", null)): string[] => read(pathOf([step]), FEWEST, workItem).nodes.map(words);
+    expect(asks(listed("Both"))).toEqual(["question / Which? / Both"]);
+    expect(asks(listed(null))).toEqual(["question / Which? / no answer yet"]);
+    // Two questions in the same words: nothing says which of them the step is.
+    expect(asks(listed("Both", null))).toEqual(["question / Which? / no answer yet"]);
+    expect(asks(listed("Another"), question("Which?", "Both"))).toEqual(["question / Which? / Both"]);
+    // An answer to a question in other words is none of this one's.
+    expect(asks(listed("Both"), question("Whose?", null))).toEqual(["question / Whose? / no answer yet"]);
+    // So too where the question stands in a group: one the work is parked with has no known order, and one of an earlier part stands with it.
+    const grouped = pathOf([], { unplaced: [question("Which?", null)], earlier: [question("Which?", null)] });
+    expect(read(grouped, EVERY, listed("Both")).nodes.flatMap(({ group }) => group?.inside.map(words))).toEqual(["question / Which? / Both", "question / Which? / Both"]);
+  });
+
   it("pass over a step of a kind this build does not know, in a group too", () => {
     const later = { kind: "vote", record: "votes.md" } as unknown as PathStep;
     expect(read(pathOf([plan, later], { unplaced: [later, reviewStep(1)] }), EVERY).nodes.map(({ keyword, group }) => [keyword, group?.inside.length])).toEqual([["Plan", undefined], ["Order unknown", 1]]);
@@ -138,7 +174,7 @@ describe("what the strip says in place of a path or under it", () => {
   });
 
   it("is the daemon's own sentence where it refused (S33)", () => {
-    expect(pathShown(WORK, { refusal: "The folder is gone." }, FEWEST)).toEqual({ nodes: [], button: null, unread: null, says: "The folder is gone." });
+    expect(pathShown(WORK, { refusal: "The folder is gone." }, FEWEST, BESIDE)).toEqual({ nodes: [], button: null, unread: null, says: "The folder is gone." });
   });
 
   it("is how many records did not read, with the path of each", () => {

@@ -150,9 +150,9 @@ describe("a run GitHub leaves out of a pull request's checks (round 5's finding 
 describe("the read of the runs through the person's gh (H3)", () => {
   it("gives a merge's judgment and the checks the runs count for from one call, and no checks where the call fails or prints no JSON (#2128 H2, A15)", async () => {
     const read = gh(answer([run(1, 10, "check", "queued", null)]));
-    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })], replaced: [], begun: [Date.parse("2026-12-15T14:11:00Z")] });
+    expect(await readRuns(read, HEAD)).toEqual({ runs: expect.objectContaining({ reason: "running" }) as unknown, checks: [expect.objectContaining({ name: "check", state: "pending" })], replaced: [], begun: [Date.parse("2026-12-15T14:11:00Z")], attempts: [] });
     expect(read.calls).toHaveLength(1);
-    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null, replaced: [], begun: [] });
+    for (const bad of [new Error("HTTP 502"), "<html>"]) expect(await readRuns(gh(bad), HEAD), String(bad)).toEqual({ runs: expect.objectContaining({ reason: "unread" }) as unknown, checks: null, replaced: [], begun: [], attempts: [] });
   });
 
   it("gives a merge the older runs that did not pass, and neither the newest of a workflow, which its judgment names, nor an older that passed or still runs (#2128 H3)", async () => {

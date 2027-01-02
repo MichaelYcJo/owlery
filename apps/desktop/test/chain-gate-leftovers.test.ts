@@ -29,7 +29,7 @@ import { FAILED_IN_WORKTREE, RAN_IN_WORKTREE } from "../src/daemon/gate-where";
 import { type ReadProcesses, earlierLeftWords, readProcesses } from "../src/daemon/gate-leftovers";
 import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
 import { alive } from "./built-app";
-import { clean, roles } from "./chain-roles";
+import { WHOLE_TO_BRANCH, clean, roles } from "./chain-roles";
 import { GATE_GIVEN, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
 import { endChild, leavingCommand, leftIn } from "./left-child";
@@ -45,10 +45,10 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
-const givenWork = world(() => stageWorld("built", ["Cleared work"], { gate: GATE_GIVEN }));
+/** The work item `Cleared work` once its round 1 left nothing open, on a route that ends at the cleared inspection, whose broad gate runs the command a case gives the daemon it starts on a copy (`chain-run.ts#GATE_GIVEN`). */
+const givenWork = world(() => stageWorld("settled", ["Cleared work"], { gate: GATE_GIVEN, route: WHOLE_TO_BRANCH }));
 
-/** Two work items as `givenWork`'s, for a run beside another of the same daemon. */
+/** Two work items with their code alone, whose broad gate runs a case's command too, for a run beside another of the same daemon. */
 const twoGivenWorks = world(() => stageWorld("built", ["Cleared work", "Failing work"], { gate: GATE_GIVEN }));
 
 const GATE_PATH = `${DIRECTORY}/trail/gate.md`;
@@ -79,7 +79,7 @@ describe("the processes a run of the broad gate left", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leaves("odd", odd), gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"]]);
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     // The machine's `ps` writes a line break and a tab as escapes, and the record holds no backtick of the arguments.
     const item = `${escaped(`\`/usr/bin/perl -e ${LEFT_PROGRAM} ${out} odd 'a' ''' l1`)}[^\`\\t\\n]*l2[^\`\\t\\n]*t <!--\` \\(pid ${leftPid(out, "odd")}, running for ${LEFT_TIMES}`;
@@ -98,7 +98,7 @@ describe("the processes a run of the broad gate left", () => {
     const tail = spawn("/usr/bin/tail", ["-f", opened], { stdio: "ignore" });
     cleanups.push(() => void tail.kill());
     writeFileSync(join(out, "go"), "");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "finished"], ["inspection", "finished"]]);
     const paragraph = /^Once its command had ended, the run below left 4 processes running: (.*)\.$/mu.exec(git(a.worktree, "show", `HEAD:${GATE_PATH}`))?.[1] ?? "";
     const [group, held, child] = ["group", "held", "child"].map((name) => Number(leftPid(out, name)));
     const ends = Object.fromEntries([...paragraph.matchAll(new RegExp(` \\(pid ([0-9]+), running for ${LEFT_AGES}, ([^)]*)\\)`, "gu"))].map(([, pid = "", end = ""]) => [pid, end]));
@@ -146,10 +146,10 @@ describe("the processes a run of the broad gate left", () => {
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
-    expect(kinds(chain)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(chain)).toEqual([["gate", "failed"], ["gate", "finished"], ["inspection", "finished"]]);
     const first = named(out, "first");
     const second = named(out, "second");
-    expect(chain.stages[1]?.failure).toMatch(new RegExp(`^the command exited with code 3${FAILED_IN_WORKTREE}, and once its command had ended it left 1 process running: ${first}$`, "u"));
+    expect(chain.stages[0]?.failure).toMatch(new RegExp(`^the command exited with code 3${FAILED_IN_WORKTREE}, and once its command had ended it left 1 process running: ${first}$`, "u"));
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: earlierLeftWords({ left: [] }) }));
@@ -192,7 +192,7 @@ describe("the processes a run of the broad gate left", () => {
     expect(running.stages.at(-1)).toMatchObject({ kind: "gate", state: "working" });
     expect(running.says).toBe(waiting);
     writeFileSync(join(out, "go2"), "");
-    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["gate", "failed"], ["gate", "finished"], ["inspection", "finished"]]);
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     // One reading at each run's end and one before a signal to the earlier run's process, whose run cannot be told, so none goes out; and the sentence above the run block carries the first's words.
@@ -355,7 +355,6 @@ describe("the processes a run of the broad gate left", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${GATE_STOPPED_AFTER_END}, and `)}${spunNamed(spun)}, which Owlery ended\\.$`, "u"));
     expect(kinds(stopped)).toEqual([
-      ["round", "finished"],
       ["gate", "failed"],
     ]);
     expect(alive(spun)).toBe(false);
@@ -417,7 +416,7 @@ describe("the processes a run of the broad gate left", () => {
     const out = outside();
     const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leaves("gone"), gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), commitCloseWaitMs: 0 });
     const { id, worktree } = workItems[0]!;
-    // The signing program holds the commit that follows the gate's command, and lets the round's record through.
+    // The signing program holds the commit that follows the gate's command.
     signsThrough(worktree, `if [ -e '${out}/gone.pid' ]; then touch '${out}/held'; while [ -d '${out}' ]; do sleep 0.05; done; fi`);
     expect(await c.startChain(id)).toBe("done");
     await c.until(() => (existsSync(join(out, "held")) ? true : undefined));
@@ -440,7 +439,6 @@ describe("the processes a run of the broad gate left", () => {
     const stopped = await c.chain(a.id, "stopped");
     expect(stopped.says).toBe("The broad gate failed: it was stopped once its command had ended, while Owlery read the processes it left.");
     expect(kinds(stopped)).toEqual([
-      ["round", "finished"],
       ["gate", "failed"],
     ]);
     expect(newest(a.worktree)).toBe("chore: record review round 1");
@@ -458,7 +456,6 @@ describe("the processes a run of the broad gate left", () => {
     // A daemon that closed stores nothing of the chain, so the stage stays stored as working.
     const stored = (JSON.parse(readFileSync(join(closed.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain;
     expect(stored && kinds(stored)).toEqual([
-      ["round", "finished"],
       ["gate", "working"],
     ]);
     expect(newest(b.worktree)).toBe("chore: record review round 1");

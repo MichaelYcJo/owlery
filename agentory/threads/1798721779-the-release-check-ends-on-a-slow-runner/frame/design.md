@@ -10,6 +10,7 @@ The four shards of `check` hold the test files of the layers before the built ap
 2. **A world's work items can hold a route the case names.** The build of a world in `apps/desktop/test/chain-run.ts` takes the option of H1.
 3. **A case runs only the stages of a chain that its facts stand on.** The class is each case that starts a chain and waits until it rests, in the 28 files that `frame/plan.md` phases 2 and 3 name. A case whose facts end with the review rounds takes the route that rests after the last round, and a case whose facts end with the broad gate or the inspection takes the route that rests at the cleared inspection. A case whose facts are the pull request stage's alone starts from the world `cleared`. A case that reads more than one of these keeps the chain it runs. What each lightened case must still show is row S7 and H2.
 4. **The figures of a release's run before and after** are read once on GitHub's runners and written into `apps/desktop/measurements/suite-times.md` and the rule of the deal (row S8). The bound they are read against is *What the sum has to fall to* below.
+5. **The lists that show a chain's end hold what its stages wrote** (#2281). The daemon reads the work item's records once it has stored a chain that does not run, and then sends the lists (`frame/plan.md` phase 5).
 
 Out of scope:
 
@@ -22,13 +23,13 @@ Out of scope:
 
 ### What the sum has to fall to
 
-One measure serves every figure here: the seconds the files take on the runners of run 52478716764, release 0.22.0's, whose four shards each ran on 3 cores. In that measure the files hold 13,355 s today, and the new deal's own sum, about 11,790 s, is the same files at partly faster runners.
+One measure serves every figure here: the seconds the files take on the runners of run 52478716764, release 0.22.0's, whose four shards each ran on 3 cores. In that measure the files of release 0.22.0 hold 12,281 s. The deal of run 52954191084 counted 13,355 s, with 54 files that had no time yet at their layers' means.
 
-| The runner of 3 cores | The same files against run 52478716764 | The sum the four shards end within 30 minutes | Against 13,355 s |
+| The runner of 3 cores | The same files against run 52478716764 | The sum the four shards end within 30 minutes | Against 12,281 s |
 |---|---|---|---|
-| as fast as that run's | 1.00 | 13,920 s | the sum may grow by 4 % |
-| as slow as the three cancelled attempts of `unit (2)` in run 52954191084 | 1.06, 1.15, 1.16 | 12,000 s | has to fall by 10 % |
-| the slowest seen, the cancelled attempt of `unit (4)` | 1.34 | 10,390 s | has to fall by 22 % |
+| as fast as that run's | 1.00 | 13,920 s | the sum may grow by 13 % |
+| as slow as the three cancelled attempts of `unit (2)` in run 52954191084 | 1.06, 1.15, 1.16 | 12,000 s | has to fall by 2 % |
+| the slowest seen, the cancelled attempt of `unit (4)` | 1.34 | 10,390 s | has to fall by 15 % |
 
 So the work aims at 10,390 s, and above 12,000 s it has not answered the issue. The typecheck, which took shard 1 up to about 90 s on 3 cores, runs in `app` from phase 1 on, so the four shards have the same room. The limits outside the repository are GitHub's: its macOS runners have 3 or 5 cores and nobody chooses which, their speed differs by a third between two runs of the same files, five macOS jobs run at once for the repository's plan, and the job's time holds the install.
 
@@ -47,11 +48,11 @@ The frame leaves out no case that the issue's words cover. Whether the sum reach
 | S5 Simultaneous reads | Given several reads of one commit asked at once. When git answers. Then git ran one listing and every asker has its answer; where that git was ended at its limit or by the daemon's close, each asker is given that end as its own, where it fails by itself each asker runs its own command of the base, and none of it is kept. | a case of the layer `process` |
 | S6 What is kept is bounded and ends with the process | Given reads of more records than the bound of 8 MB holds. When the next one comes. Then what was asked for longest ago leaves and is read from git again at its next read. Nothing is written to disk, so a daemon that restarts, and an older or newer build, starts with nothing kept. | a case of the layer `logic` or `process` over the bound |
 | S7 A lightened case still fails on its fact | Given a case Scope item 3 changed. When the behaviour its title names is broken. Then the case fails, as at the base; and each assertion the change took out of it is held by another case, which H2 names. | H2's table, and one run of `agentic mutate` for each row that took an assertion out |
-| S8 A shard ends on a slow runner | Given the tree with this work, on a draft pull request into `main`. When its four `unit` jobs have run. Then each ends before its 30 minutes, and the files the two trees share sum to at most 10,390 s in the measure of *What the sum has to fall to*. | the run of `frame/plan.md` phase 4, whose figures `apps/desktop/measurements/suite-times.md` holds beside run 52478716764's and run 52954191084's |
+| S8 A shard ends on a slow runner | Given the tree with this work, on a draft pull request into `main`. When its four `unit` jobs have run. Then each ends before its 30 minutes, and all the files the four shards hold sum to at most 10,390 s in the measure of *What the sum has to fall to*. | the run of `frame/plan.md` phase 4, whose figures `apps/desktop/measurements/suite-times.md` holds beside run 52478716764's and run 52954191084's |
 
 ## User flow
 
-The work changes no flow a user follows. A chain's stages, sentences and commits stay as they are, and each stage begins sooner.
+The work changes no flow a user follows. A chain's stages, sentences and commits stay as they are, and each stage begins sooner. What a stage decided, asked or left for the person shows with the chain's end, and no longer up to about three seconds after it (#2281).
 
 ## What the daemon could do beyond the issue
 

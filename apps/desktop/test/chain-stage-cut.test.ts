@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
-import { askBlock, clean, closesBlock, commitFix, linedRecord, noted, roles } from "./chain-roles";
+import { REVIEW_ALONE, WHOLE_TO_BRANCH, askBlock, clean, closesBlock, commitFix, linedRecord, noted, roles } from "./chain-roles";
 import { client, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, status } from "./chain-work-item";
 import { holdsCommitOf, killedAt } from "./cut-daemon-run";
@@ -36,7 +36,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const { builtWork, upTo, cutAt } = cutStages(cleanups);
+const { builtWork, upTo, cutAt } = cutStages(cleanups, ["settled"], { built: REVIEW_ALONE, settled: WHOLE_TO_BRANCH });
+/** The sessions the chain starts once the stage's commit stands, on the route of its world: the review alone reaches no inspector. */
+const thenOn = (cut: Cut): string[] => (cut.world === undefined ? cut.then.filter((role) => role !== "inspector") : cut.then);
 
 describe("a stage cut between its session and its commit", () => {
   it.each(Object.values(CUTS))("is committed once by the next run, with its record, its step, its subject and its trailers, listed finished, with no second session, for the stage $is (S1, S13)", async (cut) => {
@@ -47,7 +49,7 @@ describe("a stage cut between its session and its commit", () => {
     expect(await c.startChain(1)).toBe("done");
     const chain = await ended(c);
     expect([chain.state, chain.says]).toEqual(["rested", expect.any(String)]);
-    expect(started()).toEqual(cut.then);
+    expect(started()).toEqual(thenOn(cut));
     const [commit = "", ...more] = under(worktree, cut.subject);
     expect(more).toEqual([]);
     expect(commitsAfterMain(worktree).find(({ subject }) => subject === cut.subject)).toEqual({ subject: cut.subject, body: [TRAILER, ...(cut.built === undefined ? [] : [`AICD-Built-By: ${cut.built}`])].join("\n"), paths: [cut.record, DECISIONS, `${DIRECTORY}/trail/refusals.md`].sort() });
@@ -71,7 +73,7 @@ describe("a stage cut between its session and its commit", () => {
     const { adapter, started } = noted(roles(cut.given));
     const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
     await c.chain(1, "rested");
-    expect(started.map(({ role }) => role?.role)).toEqual(cut.then);
+    expect(started.map(({ role }) => role?.role)).toEqual(thenOn(cut));
     expect([under(worktree, cut.subject).length, steps(worktree), existsSync(keptAt(stood.runDir)), status(worktree)]).toEqual([1, STEP(), false, []]);
   });
 
@@ -115,7 +117,7 @@ describe("a stage cut between its session and its commit", () => {
     git(worktree, "switch", "--quiet", branch);
     expect(await c.startChain(1)).toBe("done");
     expect(await ended(c)).toMatchObject({ state: "rested" });
-    expect([started(), under(worktree, cut.subject).length, steps(worktree), existsSync(keptAt(runDir))]).toEqual([cut.then, 1, STEP(), false]);
+    expect([started(), under(worktree, cut.subject).length, steps(worktree), existsSync(keptAt(runDir))]).toEqual([thenOn(cut), 1, STEP(), false]);
   });
 
   it("gets one ruling on the question it asked (S4, S13)", async () => {
@@ -127,7 +129,7 @@ describe("a stage cut between its session and its commit", () => {
     const { c, started } = await on.next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
-    expect(started()).toEqual(["orchestrator", "proofer", "inspector"]);
+    expect(started()).toEqual(["orchestrator", "proofer"]);
     const { stageQuestions, decisions } = recorded(on.worktree);
     expect(stageQuestions.map(({ id, asks: asking, by, at }) => [id, asking, by, at])).toEqual([[1, "May the pass change the protocol?", "crafter", { stage: "fix-pass", number: 1 }]]);
     expect(decisions.map(({ decided, grounds }) => [decided, grounds])).toEqual([["The frame answers question 1.", "On question 1: Read in `frame/design.md`."]]);
@@ -168,7 +170,7 @@ describe("a stage cut between its session and its commit", () => {
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
-    expect(started()).toEqual(["orchestrator", "proofer", "inspector"]);
+    expect(started()).toEqual(["orchestrator", "proofer"]);
     expect([under(worktree, cut.subject).length, under(worktree, STAGE_QUESTIONS_SUBJECT).length, steps(worktree)]).toEqual([1, stood ? 1 : 0, STEP()]);
     const { stageQuestions, decisions } = recorded(worktree);
     expect([stageQuestions.map(({ asks }) => asks), decisions.map(({ grounds }) => grounds)]).toEqual([["May the pass change the protocol?"], ["On question 2: Read in `frame/design.md`."]]);

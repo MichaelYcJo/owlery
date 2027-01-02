@@ -2,19 +2,25 @@
 // draws it: when the path is asked for, the nodes the strip holds with the
 // mark of each, which of them a press opens, what the strip says where it
 // holds none, and the line of the inspection sheet a step stands at. A step's
-// words are `path-words.ts`'s, and the nodes of a long path
-// `path-short.ts`'s. Like every module of this folder, it draws nothing.
+// words are `path-words.ts`'s, the nodes of a long path `path-short.ts`'s, and
+// what stands after the last step `path-live.ts`'s. Like every module of this
+// folder, it draws nothing.
 import type { Back, StageLine } from "../../shared/inspection-sheet";
+import { type LiveBeside, type LiveMark, type LiveTo, pathLive } from "../../shared/path-live";
 import { everyNode, isLong, type PathNode, shortNodes } from "../../shared/path-short";
 import { counted, failedRun, shortened, stepWords } from "../../shared/path-words";
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { PathStep, WorkPath } from "../../shared/protocol-path";
+import type { Machine } from "../../shared/protocol-machine";
+import type { HeadlessInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
-import { mergedWorkItem } from "../../shared/work-item-reads";
+import { mergedWorkItem, questionsOf } from "../../shared/work-item-reads";
 import { approvalPlaces } from "./approval-line";
+import { machineWaits } from "./line";
+import { machineAhead } from "./machine";
 
 /** What the strip's list is named to a screen reader. */
-export const PATH_NAME = "The steps of this work so far, in their order";
+export const PATH_NAME = "The steps of this work so far, in their order, and what happens now";
 
 /** The button under a long path, while its short form stands and while every step does. */
 export const EVERY_STEP = "Show every step";
@@ -48,7 +54,7 @@ export function keepLast<T>(kept: Map<number, T>, workItemId: number, value: T):
 }
 
 /** The mark of a node, by the class the page's style draws it from: a state's, or one of the three shapes of the path alone. */
-export type PathMark = "finished" | "failed" | "waiting" | "question" | "return" | "stack";
+export type PathMark = LiveMark | "question" | "stack";
 
 /** The most characters of a question and of its answer the strip draws, since a frame can ask in a whole paragraph and a node never grows for it. The whole line holds all of both. */
 const ASKS_DRAWN = 80;
@@ -66,8 +72,12 @@ export interface StripNode {
   answer: string | null;
   /** The line the pointer, a screen reader and the keyboard's focus get. */
   whole: string;
-  /** The steps it stands for. */
+  /** The steps it stands for, none for a node of what happens now. */
   steps: readonly PathStep[];
+  /** Where a press on a node of what happens now leads, or null for one that leads nowhere and for every step. */
+  to: LiveTo | null;
+  /** The issue a wait names first, where it does so by its number and leads to no work item. Nothing in the strip leads to it, and on the board a press opens it on GitHub. */
+  issue?: number;
   /** Null for a node of one step. A group is open where its steps stand under it, and `ordered` says that they stand in the order the work took. */
   group: { open: boolean; ordered: boolean; inside: StripNode[] } | null;
 }
@@ -131,19 +141,44 @@ function namesOf({ steps, earlier, unplaced }: WorkPath): Map<PathStep, string> 
   return names;
 }
 
-/** What the strip of a work item shows of the daemon's answer under the person's choice. */
-export function pathShown(workItem: WorkItem, read: PathRead, choice: PathChoice): StripShown {
+/** What stands beside the path of a work item, as the lists hold it: a wait for the machine is the one its line says. */
+export function besideOf(workItem: WorkItem, { workItems, headless, machine }: { workItems: readonly WorkItem[]; headless: readonly HeadlessInfo[]; machine: Machine | null }, now: number): LiveBeside {
+  const ahead = machineAhead(workItem, headless, machine);
+  return { workItems, turn: ahead === null ? null : machineWaits(ahead), now };
+}
+
+/**
+ * A question of the path with the answer the lists hold for it. The path is
+ * read from the commits of the branch, and the commit of an answer waits while
+ * a session works in the worktree, so the lists can hold an answer the path
+ * does not. Every other step is as the daemon sent it.
+ */
+function withAnswer(step: PathStep, workItem: WorkItem): PathStep {
+  if (step.kind !== "question" || step.answer !== null) return step;
+  const own = questionsOf(workItem).filter(({ asks }) => asks === step.asks);
+  const answer = own.length === 1 ? (own[0]?.answer ?? null) : null;
+  return answer === null ? step : { ...step, answer };
+}
+
+/**
+ * What the strip of a work item shows of the daemon's answer under the
+ * person's choice: the path's nodes, then those of what happens now, read
+ * from the lists beside the path (`path-live.ts#pathLive`). What happens now
+ * makes no path long, and stands whether or not every step does.
+ */
+export function pathShown(workItem: WorkItem, read: PathRead, choice: PathChoice, beside: LiveBeside): StripShown {
   if (!asksPath(workItem)) return NOTHING;
   if ("refusal" in read) return { ...NOTHING, says: read.refusal };
-  const { path } = read;
-  if (path === null) return workItem.archivedAt !== null || mergedWorkItem(workItem) ? { ...NOTHING, says: NO_RECORDS_SAYS } : NOTHING;
+  if (read.path === null) return workItem.archivedAt !== null || mergedWorkItem(workItem) ? { ...NOTHING, says: NO_RECORDS_SAYS } : NOTHING;
+  const answered = (steps: readonly PathStep[]): PathStep[] => steps.map((step) => withAnswer(step, workItem));
+  const path: WorkPath = { ...read.path, steps: answered(read.path.steps), earlier: answered(read.path.earlier), unplaced: answered(read.path.unplaced) };
   const names = namesOf(path);
   const drawn = (node: PathNode): StripNode => {
     const [first] = node.steps;
     const name = (first && names.get(first)) ?? "";
     if (node.group === null && first !== undefined) {
       const answer = first.kind === "question" ? first.answer : null;
-      return { id: name, mark: markOf(first), keyword: shortened(node.keyword, ASKS_DRAWN), note: answer === null ? node.note : null, answer: answer === null ? null : shortened(answer, ANSWER_DRAWN), whole: node.whole, steps: node.steps, group: null };
+      return { id: name, mark: markOf(first), keyword: shortened(node.keyword, ASKS_DRAWN), note: answer === null ? node.note : null, answer: answer === null ? null : shortened(answer, ANSWER_DRAWN), whole: node.whole, steps: node.steps, to: null, group: null };
     }
     const id = `${node.group ?? "steps"} ${name}`;
     const open = choice.every !== choice.turned.has(id);
@@ -151,13 +186,13 @@ export function pathShown(workItem: WorkItem, read: PathRead, choice: PathChoice
       const words = stepWords(step);
       return words === null ? [] : [drawn({ ...words, steps: [step], group: null })];
     });
-    return { id, mark: "stack", keyword: node.keyword, note: node.note, answer: null, whole: node.whole, steps: node.steps, group: { open, ordered: node.group === "steps", inside } };
+    return { id, mark: "stack", keyword: node.keyword, note: node.note, answer: null, whole: node.whole, steps: node.steps, to: null, group: { open, ordered: node.group === "steps", inside } };
   };
   // The heading over the strip names the route.
   const nodes = (choice.every ? everyNode(path) : shortNodes(path)).filter(({ steps }) => steps[0]?.kind !== "route").map(drawn);
   const count = path.unread.length;
   return {
-    nodes,
+    nodes: [...nodes, ...pathLive(workItem, path, beside).map((live): StripNode => ({ ...live, answer: null, steps: [], group: null }))],
     button: isLong(path) ? (choice.every ? FEWER_STEPS : EVERY_STEP) : null,
     unread: count === 0 ? null : { says: `Owlery could not read ${counted(count, "record")} of this work whole.`, paths: path.unread },
     says: null,

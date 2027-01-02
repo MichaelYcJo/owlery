@@ -5,15 +5,18 @@
 // the path of a work item whose worktree's folder is gone. What the path
 // holds is `work-path.test.ts`'s and `work-path-reads.test.ts`'s, and a folder
 // that goes while the daemon runs is `daemon-gone-reads.test.ts`'s.
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { commitInspection, roundRecord } from "./chain-roles";
 import { client as chainClient, stageWorld, standing } from "./chain-run";
 import { write } from "./chain-work-item";
 import { cleanups, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
+import { gitThat } from "./hanging-hook";
 import { shown } from "./path-records";
 import { branchOf, git } from "./repositories";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
@@ -36,10 +39,31 @@ describe("the path of a work item", () => {
     const answer = await c.asked({ type: "readPath", requestId: 1, workItemId: a.id });
     expect(answer).toMatchObject({ type: "path", requestId: 1, path: { head: git(a.worktree, "rev-parse", "HEAD").trim(), unread: [], unplaced: [] } });
     expect(steps(answer)).toEqual(STEPS);
+    // A lane of the board is answered with the same path, in its own turn.
+    expect(await c.asked({ type: "readBoardPath", requestId: 11, workItemId: a.id })).toEqual({ ...answer, requestId: 11 });
     expect(await c.asked({ type: "readPath", requestId: 2, workItemId: b.id })).toEqual({ type: "path", requestId: 2, path: null });
     expect(await c.asked({ type: "readPath", requestId: 3, workItemId: 99 })).toEqual({ type: "error", requestId: 3, message: "no work item 99" });
+    expect(await c.asked({ type: "readBoardPath", requestId: 12, workItemId: 99 })).toEqual({ type: "error", requestId: 12, message: "no work item 99" });
     git(made.repo, "update-ref", "-d", `refs/heads/${gone.branch}`);
     expect(await c.asked({ type: "readPath", requestId: 4, workItemId: gone.id })).toMatchObject({ type: "error", requestId: 4, message: expect.stringContaining(branchOf(gone)) });
+  });
+
+  it("begins the read of no work item that still waits for its turn once the daemon closes, of three a board shows (S34)", async () => {
+    const { made, d, c, workItems } = await standing(cleanups, TITLES, { world: threeWork, commitPollMs: 60_000 });
+    for (const item of workItems) commitInspection(item.worktree, { workItem: NAME, branch: branchOf(item), base: item.baseCommit });
+    // Each read of a path stands at the order of its commits, which the stand-in notes by the head it was asked from. A read whose git was killed is made once more where a folder above the worktree changed meanwhile, so the gits say nothing of how many work items are read.
+    const asked = join(made.base, "asked.txt");
+    const reads = gitThat(cleanups, made.base, `case "$*" in *"--date-order --reverse"*) echo "$*" >> '${asked}' ;; *) false ;; esac`, "hang");
+    const heads = workItems.map(({ worktree }) => git(worktree, "rev-parse", "HEAD").trim());
+    const begun = (): number[] => heads.flatMap((head, at) => (existsSync(asked) && readFileSync(asked, "utf8").includes(head) ? [at] : []));
+    for (const [at, { id }] of workItems.entries()) c.send({ type: "readBoardPath", requestId: 20 + at, workItemId: id });
+    await until(() => reads.hung().length === 2 || undefined, "two reads under way", { read: reads.hung });
+    expect(begun()).toEqual([0, 1]);
+    const closed = d.close();
+    for (const pid of reads.hung()) process.kill(pid, "SIGKILL");
+    await closed;
+    await pause(500, "a read that began after the close would reach its git in this time");
+    expect(begun()).toEqual([0, 1]);
   });
 
   it("is null for a work item with no branch yet", async () => {

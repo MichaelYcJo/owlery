@@ -8,16 +8,20 @@
 // `branch-rename.test.ts`'s, what a removal leaves
 // `worktree-loss.test.ts`'s, and what refuses a rename for its records, and
 // how a file that could not be written after it is named,
-// `renamed-routing.test.ts`'s. No case starts a pane or an agent.
+// `renamed-routing.test.ts`'s. A rename also waits for what Owlery does in
+// the worktree, and what is done there meanwhile waits for the rename: those
+// cases hold a git of the daemon's until they read that the other waits. No
+// case starts a pane or an agent.
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
 import type { Client } from "./daemon-run";
-import { cleanups, client, daemon, logged, NONE_RUNNING, withDirectory } from "./daemon-run";
+import { cleanups, client, commitsEnded, daemon, heldGit, logged, NONE_RUNNING, sentBehind, withDirectory } from "./daemon-run";
 import { lossOf, repository, withWorkItem } from "./daemon-work-items-cases";
 import { at, hangingHook, NOT_ENDED, SHORT_LIMIT_MS } from "./hanging-hook";
 import { commitFile, git } from "./repositories";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 const OLD = "owlery/first-name";
 const NEW = "owlery/second-name";
@@ -102,6 +106,126 @@ describe("a rename of a work item's branch whose records cannot take the new nam
     expect(await blockedPlan(c, workItem.id, 1)).toBeNull();
     expect(await answered(c, rename(2, workItem.id))).toEqual({ type: "done", requestId: 2 });
     expect(branches(made.repo)).toEqual([NEW]);
+  });
+});
+
+describe("a rename of a work item's branch while Owlery works in its worktree (#2198)", () => {
+  const THIRD = "owlery/third-name";
+  const rename = (requestId: number, id: number, title: string, branch = true) => ({ type: "renameWorkItem", requestId, id, title, branch });
+  const subjects = (folder: string, branch: string): string[] => git(folder, "log", "--format=%s", branch, "--not", "main").trim().split("\n");
+
+  /** A work item renamed to "Second name" whose commit of that name is under way: its git is held until `release`. */
+  async function committing(options: Parameters<typeof withWorkItem>[1] = {}) {
+    const made = repository();
+    const stood = await withWorkItem(made, options, null);
+    const { c, workItem } = stood;
+    const directory = committedDirectory(workItem);
+    const held = heldGit(made.base, '[ "$1" = commit ]');
+    expect(await answered(c, rename(1, workItem.id, "Second name"))).toEqual({ type: "done", requestId: 1 });
+    await until(() => (held.waiting() ? true : undefined), "the commit of the branch's new name, held");
+    return { ...stood, made, directory, ...held };
+  }
+
+  it("waits for the commit under way, whose index then holds no record as deleted, and the branch of the new name holds that commit and the rename's own (S7)", async () => {
+    const { c, daemon: d, workItem, made, directory, release } = await committing();
+    expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
+    expect([branches(made.repo), readFileSync(join(directory, "routing.md"), "utf8")]).toEqual([[NEW], expect.stringContaining(`| Branch | ${NEW} |`)]);
+    release();
+    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
+    await commitsEnded(d, workItem.worktree);
+    expect(git(workItem.worktree, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    expect([branches(made.repo), subjects(made.repo, THIRD)]).toEqual([[THIRD], [RENAMED_ROUTING_SUBJECT, RENAMED_ROUTING_SUBJECT, "chore: declare the routing"]]);
+    expect(git(made.repo, "show", `${THIRD}:agentory/threads/1-item/routing.md`)).toContain(`| Branch | ${THIRD} |`);
+  });
+
+  it("holds back a commit asked for meanwhile, which then lands on the branch of the new name, with nothing left in the index (S7)", async () => {
+    const made = repository();
+    const { c, daemon: d, workItem } = await withWorkItem(made, {}, null);
+    committedDirectory(workItem);
+    /** Writes a file and stages it. */
+    const staged = (name: string): void => {
+      writeFileSync(join(workItem.worktree, name), "By hand\n");
+      git(workItem.worktree, "add", name);
+    };
+    // The daemon reads the login shell's environment at the first commit by hand, so the one asked for beside the rename starts at once.
+    staged("first.txt");
+    c.send({ type: "commitStaged", requestId: 3, workItemId: workItem.id, message: "First by hand" });
+    await c.message("committed", (m) => m.requestId === 3);
+    staged("by-hand.txt");
+    const held = heldGit(made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
+    c.send(rename(1, workItem.id, "Second name") as Parameters<Client["send"]>[0]);
+    await until(() => (held.waiting() ? true : undefined), "the rename's git, held");
+    expect(await sentBehind(d, c, workItem.worktree, { type: "commitStaged", requestId: 2, workItemId: workItem.id, message: "By hand" })).toBe("waits");
+    // A wait that measures time on purpose: a commit that ran beside the rename is made within it.
+    await pause(500, "a commit beside the rename");
+    expect([subjects(made.repo, OLD), c.messages.some((m) => "requestId" in m && m.requestId === 2)]).toEqual([["First by hand", "chore: declare the routing"], false]);
+    held.release();
+    expect(await c.message("committed", (m) => m.requestId === 2)).toMatchObject({ workItemId: workItem.id });
+    expect(c.messages.flatMap((m) => ("requestId" in m && [1, 2].includes(m.requestId as number) ? [[m.type, m.requestId]] : []))).toEqual([["done", 1], ["committed", 2]]);
+    await commitsEnded(d, workItem.worktree);
+    expect(git(workItem.worktree, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    expect([branches(made.repo), subjects(made.repo, NEW).slice().sort()]).toEqual([[NEW], ["By hand", "First by hand", "chore: declare the routing", RENAMED_ROUTING_SUBJECT].sort()]);
+  });
+
+  it.each([
+    [
+      "the work item was archived with its folder kept",
+      async ({ c, workItem }: Awaited<ReturnType<typeof committing>>) => {
+        expect(await answered(c, { type: "archiveWorkItem", requestId: 5, id: workItem.id, running: NONE_RUNNING })).toEqual({ type: "done", requestId: 5 });
+        return `Nothing was renamed: work item ${String(workItem.id)} is archived, restore it first.`;
+      },
+    ],
+    [
+      "another directory of its records came to name the new branch",
+      ({ workItem }: Awaited<ReturnType<typeof committing>>) => {
+        withDirectory({ ...workItem, branch: THIRD }, "2-other");
+        return Promise.resolve(`The branch ${NEW} keeps its name, since agentory/threads/2-other already names ${THIRD}, and Owlery would take the records there for the work item's. It can be renamed to another name.`);
+      },
+    ],
+  ])("is judged at its turn: where %s while it waited it is refused, and nothing changed (S8)", async (_what, meanwhile) => {
+    const stood = await committing();
+    const { c, daemon: d, workItem, made, directory, release } = stood;
+    expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
+    const message = await meanwhile(stood);
+    release();
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message });
+    await commitsEnded(d, workItem.worktree);
+    expect([branches(made.repo), subjects(made.repo, NEW), readFileSync(join(directory, "routing.md"), "utf8")]).toEqual([[NEW], [RENAMED_ROUTING_SUBJECT, "chore: declare the routing"], expect.stringContaining(`| Branch | ${NEW} |`)]);
+    expect(d["parts"].store.workItem(workItem.id)?.item).toMatchObject({ title: "Second name", branch: NEW });
+  });
+
+  it("takes the next free name where another git made a branch of the name asked for while it waited, and leaves that branch", async () => {
+    const { c, daemon: d, workItem, made, release } = await committing();
+    expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
+    git(made.repo, "branch", "--quiet", THIRD, "main");
+    release();
+    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
+    expect(branches(made.repo)).toEqual([THIRD, `${THIRD}-2`]);
+    expect(git(made.repo, "rev-parse", THIRD)).toBe(git(made.repo, "rev-parse", "main"));
+  });
+
+  it("runs before a rename of the name alone that was asked for after it, whose name stands in the end, and before a removal of the repository", async () => {
+    const { c, daemon: d, workItem, made, release } = await committing();
+    expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
+    c.send(rename(3, workItem.id, "Named last", false) as Parameters<Client["send"]>[0]);
+    c.send({ type: "removeRepository", requestId: 4, id: workItem.repoId, workItems: [workItem.id], running: NONE_RUNNING });
+    // A wait that measures time on purpose: an act that ran beside the commit is answered within it.
+    await pause(500, "an act beside the commit");
+    expect(c.messages.filter((m) => "requestId" in m && [2, 3, 4].includes(m.requestId as number))).toEqual([]);
+    release();
+    await c.message("done", (m) => m.requestId === 4);
+    expect(c.messages.flatMap((m) => (m.type === "done" && [2, 3, 4].includes(m.requestId) ? [m.requestId] : []))).toEqual([2, 3, 4]);
+    expect(c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.map(({ title, branch }) => [title, branch]) : [])).at(-1)).toEqual(["Named last", THIRD]);
+    expect([branches(made.repo), existsSync(workItem.worktree), d["parts"].store.repositories()]).toEqual([[THIRD], true, []]);
+  });
+
+  it("changes nothing where the daemon closes while it waits, and the log says so (S10)", async () => {
+    const said = logged();
+    const { c, daemon: d, workItem, made, directory } = await committing({ commitCloseWaitMs: 100 });
+    expect(await sentBehind(d, c, workItem.worktree, rename(2, workItem.id, "Third name"))).toBe("waits");
+    await d.close();
+    expect([branches(made.repo), d["parts"].store.workItem(workItem.id)?.item.title, readFileSync(join(directory, "routing.md"), "utf8")]).toEqual([[NEW], "Second name", expect.stringContaining(`| Branch | ${NEW} |`)]);
+    expect(said).toContainEqual(`work item ${String(workItem.id)}, at the daemon's close: Nothing was renamed: the daemon closed before the rename's turn came.`);
   });
 });
 
