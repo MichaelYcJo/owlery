@@ -52,7 +52,16 @@
 // A command that names a linked worktree of the repository by its full path is
 // given the main checkout's path in its place, since an installer that ran in a
 // worktree writes such a path. A path that reaches a worktree in another way,
-// through a link or by `..`, is not known here.
+// through a link or by `..`, is not known here, but at two gits: the push for a
+// pull request and the ask of the remote before it, which start in the main
+// checkout (`git-hooks.ts#apartFrom`). There each part of a command
+// is looked up on the disk first (`pathsNamed`), and each that stands whole in
+// the command and comes to a linked worktree of the repository is the main
+// checkout's (`ProgramPlace.led`). So is one in a `hook.<name>.command`, which
+// runs there. A way into a worktree that a command puts together as it runs, as
+// by a `cd`, a pattern, a backslash inside quotes or a variable, a plain `$HOME`
+// aside, is not known there either, and neither is what a program of the main
+// checkout starts itself.
 //
 // The settings stand over each file of the configuration through git's
 // environment, as the hooks' do. `git-hooks.ts` reads the configuration once
@@ -77,15 +86,22 @@ import { partialOf } from "./whole-file";
 export type Setting = readonly [key: string, value: string | null];
 
 /** The keys `startedElsewhere` reads, as git lists them: the section and the name in lower case. */
-const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|merge\..*\.driver|core\.(?:fsmonitor|sshcommand|askpass|alternaterefscommand)|credential\.(?:.*\.)?helper|ssh\.variant|gc\.recentobjectshook)$/su;
+const READS = /^(?:filter\..*\.(?:clean|smudge|process|required)|gpg\.(?:.*\.)?program|gpg\.ssh\.defaultkeycommand|merge\..*\.driver|core\.(?:fsmonitor|sshcommand|askpass|alternaterefscommand)|credential\.(?:.*\.)?helper|ssh\.variant|gc\.recentobjectshook|hook\..*\.command)$/su;
 
 /** Whether a setting of the key says anything of the programs git starts. */
 export const ofProgram = (key: string): boolean => READS.test(key);
 
-/** Where the programs of one git start: the main checkout, or `/` where none is known, and each linked worktree of the repository, by its full path. */
+/** Where the programs of one git start: the main checkout, or `/` where none is known, and each linked worktree of the repository, by its full path. `led` is given for a git that is to start nothing of a worktree: of the paths `pathsNamed` gives, each that comes to one, with what stands for it. */
 export interface ProgramPlace {
   main: string;
   worktrees: readonly string[];
+  led?: ReadonlyMap<string, Led>;
+}
+
+/** What stands for a path that comes to a linked worktree: its place in the main checkout, or null where none is known, and whether anything stands there. */
+export interface Led {
+  at: string | null;
+  stands: boolean;
 }
 
 /** What git is given so that its programs start as the head of this file states: the settings, and the variables, those the script of `starterOf` reads among them. */
@@ -154,20 +170,102 @@ function spellingsOf(folder: string, home: string | undefined): [spelt: string, 
   ];
 }
 
-/** A command with the main checkout's path wherever it names a linked worktree of the repository, or a place in one, by its full path. */
+/** A part of a command that can be a path: its first letter and the one after its last, by their places, and the full path it is read as. */
+interface PathPart {
+  from: number;
+  to: number;
+  path: string;
+}
+
+/** What ends a word of a command outside quotes. */
+const ENDS_WORD = /[\s;|&()<>]/u;
+
+/**
+ * Each part of a command that can be a path, for a command that starts in
+ * `main`. A part opens where a word or a part of one does (`PARTS`), and where
+ * a path opens after an option's letters, as in `-I../lib`. It ends where the
+ * part does and, as a second one, where the word does, since a path in quotes
+ * can hold a space. The person's home is read as a shell reads it. A part with
+ * another variable or a command in it ends at the last folder before that, and
+ * one that opens with either is none.
+ */
+function pathParts(letters: readonly Letter[], main: string, home: string | undefined): PathPart[] {
+  const parts: PathPart[] = [];
+  const endAt = (from: number, ends: (letter: Letter) => boolean): number => {
+    const at = letters.findIndex((letter, index) => index >= from && ends(letter));
+    return at === -1 ? letters.length : at;
+  };
+  let [opened, inPath] = [0, false];
+  for (const [from, letter] of letters.entries()) {
+    if (PARTS.test(letter.is)) {
+      [opened, inPath] = [from + 1, false];
+      continue;
+    }
+    const opens = from === opened || (!inPath && /[/.~$]/u.test(letter.is));
+    inPath ||= letter.is === "/";
+    if (!opens) continue;
+    const ends = new Set([endAt(from, ({ is }) => PARTS.test(is)), endAt(from, ({ is, plain, quote }) => plain && quote === "" && ENDS_WORD.test(is))]);
+    for (const end of ends) {
+      const all = letters.slice(from, end).map(({ is }) => is).join("");
+      const named = letter.plain && letter.quote !== "'" ? /^\$(?:HOME|\{HOME\})(?=\/)/u.exec(all)?.[0] : undefined;
+      const opening = named ?? (letter.plain && letter.quote === "" && all.startsWith("~/") ? "~" : "");
+      if (opening !== "" && home === undefined) continue;
+      const made = letters.slice(from, end).findIndex(({ is, plain, quote }, at) => at >= opening.length && plain && quote !== "'" && (is === "$" || is === "`"));
+      const to = made === -1 ? end : from + Math.max(0, all.lastIndexOf("/", made));
+      const rest = all.slice(0, to - from);
+      const text = opening === "" ? rest : `${home ?? ""}${rest.slice(opening.length)}`;
+      if (text !== "") parts.push({ from, to, path: fullFrom(main, text) });
+    }
+  }
+  return parts;
+}
+
+/** A path as it is read in a folder. A `..` in it is left as written, since after a link it goes up from where the link leads. */
+const fullFrom = (folder: string, path: string): string => (isAbsolute(path) ? path : `${folder}/${path}`);
+
+/** The parts of a command that come to a linked worktree (`ProgramPlace.led`), by their first letter. Of two that open there, the longer, whose path holds a space, is taken only where something stands at its place, since it can be a path with the words after it. */
+function ledParts(letters: readonly Letter[], { main, led }: ProgramPlace, home: string | undefined): Map<number, PathPart & Led> {
+  const found = new Map<number, PathPart & Led>();
+  // Of the two parts that open at a letter, `pathParts` gives the shorter first.
+  for (const part of led === undefined ? [] : pathParts(letters, main, home)) {
+    const is = led?.get(part.path);
+    if (is !== undefined && (is.stands || !found.has(part.from))) found.set(part.from, { ...part, ...is });
+  }
+  return found;
+}
+
+/** Whether a command names a file of a linked worktree (`ProgramPlace.led`) that the main checkout does not hold. */
+export const namesMissing = (command: string, place: ProgramPlace, home: string | undefined): boolean => [...ledParts(lettersOf(command, false), place, home).values()].some(({ stands }) => !stands);
+
+/** What stands for a path that comes to a linked worktree where no place in the main checkout is known: no program. */
+const NOWHERE = "/dev/null";
+
+/** A command with the main checkout's path wherever it names a linked worktree of the repository, or a place in one, by its full path, and wherever a path of it comes to one as `ProgramPlace.led` says. */
 function moved(command: string, place: ProgramPlace, home: string | undefined, percent = false): string {
   // The longest first, so a worktree that stands inside another is taken as itself.
   const spellings = [...place.worktrees].sort((a, b) => b.length - a.length).flatMap((worktree) => spellingsOf(worktree, home));
   const letters = lettersOf(command, percent);
   const text = letters.map(({ is }) => is).join("");
-  const main = percent ? place.main.replaceAll("%", "%%") : place.main;
+  const spelt = (path: string): string => (percent ? path.replaceAll("%", "%%") : path);
+  const led = ledParts(letters, place, home);
   let made = "";
   let done = 0;
+  // The path stands in the quote its first letter stood in, and the text after it in the quote its last one did.
+  const puts = (first: Letter, last: Letter, path: string): void => {
+    made += `${command.slice(done, first.from)}${writtenIn(first.quote, spelt(path))}${first.quote === last.quote ? "" : `${first.quote}${last.quote}`}`;
+    done = last.to;
+  };
   for (let at = 0; at < letters.length; at += 1) {
     const first = letters[at] as Letter;
-    const hit = spellings.find(([spelt, holds]) => {
-      if (!text.startsWith(spelt, at)) return false;
-      const after = letters[at + spelt.length];
+    const part = led.get(at);
+    if (part !== undefined) {
+      puts(first, letters[part.to - 1] as Letter, part.at ?? NOWHERE);
+      at = part.to - 1;
+      continue;
+    }
+    const hit = spellings.find(([spelling, holds]) => {
+      if (!text.startsWith(spelling, at)) return false;
+      const after = letters[at + spelling.length];
       if (after !== undefined && after.is !== "/" && (!PARTS.test(after.is) || (!after.plain && after.quote === ""))) return false;
       // What stands before it in the same part of the word: a folder there makes it the end of another path, and `-I` does not.
       let from = at;
@@ -176,10 +274,7 @@ function moved(command: string, place: ProgramPlace, home: string | undefined, p
       return holds(first, at === from) && (!before.includes("/") || before === "//");
     });
     if (hit === undefined) continue;
-    const last = letters[at + hit[0].length - 1] as Letter;
-    // The path stands in the quote its first letter stood in, and the text after it in the quote its last one did.
-    made += `${command.slice(done, first.from)}${writtenIn(first.quote, main)}${first.quote === last.quote ? "" : `${first.quote}${last.quote}`}`;
-    done = last.to;
+    puts(first, letters[at + hit[0].length - 1] as Letter, place.main);
     at += hit[0].length - 1;
   }
   return `${made}${command.slice(done)}`;
@@ -242,8 +337,10 @@ function booleanOf(value: string | null): boolean | null {
   return /^\s*[-+]?\d+[kmg]?$/iu.test(value) ? !/^\s*[-+]?0+[kmg]?$/iu.test(value) : null;
 }
 
-/** A path with the main checkout's in the place of a linked worktree's it stands in. */
+/** A path with the main checkout's in the place of a linked worktree's it stands in, or comes to as `ProgramPlace.led` says. */
 function inMain(path: string, place: ProgramPlace): string {
+  const led = path.includes("/") ? place.led?.get(fullFrom(place.main, path)) : undefined;
+  if (led !== undefined) return led.at ?? NOWHERE;
   const inside = [...place.worktrees].sort((a, b) => b.length - a.length).find((worktree) => path.startsWith(`${worktree}/`));
   return inside === undefined ? path : `${place.main}${path.slice(inside.length)}`;
 }
@@ -355,6 +452,12 @@ export const namesProgram = (settings: readonly Setting[], env: NodeJS.ProcessEn
 
 /** Whether one of the settings, or of the variables of `NAMING`, holds a path, so `startedElsewhere` needs the repository's linked worktrees. */
 export const holdsPath = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.some(([, value]) => value?.includes("/") === true) || NAMING.some((name) => env[name]?.includes("/") === true);
+
+/** Each path that the settings and the variables of `NAMING` may name, in full, for a git that starts in `main` (`ProgramPlace.led`). */
+export function pathsNamed(settings: readonly Setting[], env: NodeJS.ProcessEnv, main: string): string[] {
+  const named = [...settings.map(([, value]) => value ?? ""), ...NAMING.map((name) => env[name] ?? "")].map((text) => (text.startsWith(":(optional)") ? text.slice(":(optional)".length) : text));
+  return [...new Set(named.flatMap((text) => (text === "" ? [] : [fullFrom(main, text), ...[true, false].flatMap((percent) => pathParts(lettersOf(text, percent), main, env.HOME).map(({ path }) => path))])))];
+}
 
 /** The variables that name folders where git looks for a program. */
 export const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
@@ -487,6 +590,11 @@ export function startedElsewhere(settings: readonly Setting[], place: ProgramPla
   }
   for (const [name, command] of last) {
     if (/^merge\..*\.driver$/su.test(name) && command !== null && command !== "") given.settings.push([name, mergedApart(command, place, home)]);
+  }
+
+  // Only a git that is to start nothing of a worktree has its hooks' commands changed: another that keeps them runs them where it stands.
+  for (const [name, command] of place.led === undefined ? [] : last) {
+    if (/^hook\..*\.command$/su.test(name) && command !== null && moved(command, place, home) !== command) given.settings.push([name, moved(command, place, home)]);
   }
 
   const key = last.get("gpg.ssh.defaultkeycommand") ?? "";

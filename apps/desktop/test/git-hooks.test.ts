@@ -37,6 +37,7 @@ import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { adds, library, SUB } from "./submodule-worktrees";
 import { pause, until } from "./waits";
+import { givesSetting } from "./with-environment";
 import { cleanups, clone, commitOf, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -450,11 +451,11 @@ describe("the names of the hooks the configuration names", () => {
     git(on.base, "init", "--quiet", other);
     const [env, file] = names(on, other);
     rmSync(file, { force: true });
-    const given = async () => Object.values((await hookEnvironment(on.worktree, { ...process.env, ...env })) ?? {});
+    const given = async () => givesSetting(await hookEnvironment(on.worktree, { ...process.env, ...env }), "hook.late.enabled");
     await given();
-    expect(await given()).not.toContain("hook.late.enabled");
+    expect(await given()).toBe(false);
     writeFileSync(file, '[hook "late"]\n\tevent = pre-commit\n\tcommand = true\n');
-    expect(await given()).toContain("hook.late.enabled");
+    expect(await given()).toBe(true);
   });
 
   it.each<[string, (included: string, later: string) => void]>([

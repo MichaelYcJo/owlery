@@ -84,13 +84,29 @@ closure: ran `agentic gate` at `14a2e65165c0c468390573babe6c204a2af2871a`: exit 
 
 ```aicd
 unverified: 11
+item: The whole suite, the lint and the typecheck of the repository at phase 3's tree, among them the built-app files that draw a work item's pull request section
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `73bbf7863f135adfe5ea36dd133be9de0b92bfdf`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 12
+item: The screenshot run at phase 3, over the view `merge-left`, whose pull request section now holds the line that says where the repository's push hook ran (S52)
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
+state: closed
+closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
+```
+
+```aicd
+unverified: 13
 item: The whole suite, the lint and the typecheck of the repository at phase 8's tree, among them the built-app files and every daemon file whose chain commits a record
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 12
+unverified: 14
 item: the whole suite and the repository's lint over phase 11
 answerer: the broad run: the orchestrator
 state: open
@@ -113,6 +129,24 @@ Phase 2:
 - **The look does what each start of Claude Code does, and sends no request of a model.** Claude Code 2.1.358 opens a connection to the host of the model's API with one `HEAD` request. With a login it also renews one that expired, reads the account's profile and settings, sends the events it counts, and writes its state file and the events it could not send into the config folder. A session of its own does all of that at its start too.
 - **Which programs Claude Code starts by name was read from Claude Code 2.1.358 alone, in runs that reach no model.** They were `git`, `security` and the person's shell. The shell starts in an empty folder of macOS's, so no file of a worktree picks it. A later version can start another one in the worktree, and `apps/desktop/scripts/role-shims.mjs` shows it once a person runs it.
 - **A `git` that git itself starts through an alias or a command of its configuration is found by git's own search and not by Owlery's script.** Git puts the folder of its own programs first, so it finds itself there.
+
+Phase 3:
+
+- **A command that stands in the place of the remote itself is started as the configuration names it.** `remote.<name>.receivepack`, `remote.<name>.uploadpack`, `core.gitProxy` and an address with `ext::`, which `pushInsteadOf` can give too, run a file of the worktree where they name one. `docs/architecture.md` states this exception under #2086. Git runs no `ext::` address unless `protocol.ext.allow` lets it.
+- **Owlery reads which files the configuration names, and not what those files start.** A hook or a program of the main checkout that itself starts a file of the worktree starts it. So does a command that puts a way into the worktree together as it runs, as by a `cd`, a pattern, a backslash inside quotes, the output of another command or a variable, a plain `$HOME` aside. An `ssh` that reads a `ProxyCommand` of its own settings is one such program.
+- **Git checks and pushes no submodule commit of the worktree at Owlery's push, and nothing says so.** With `push.recurseSubmodules`, git looks for a submodule in the folder it starts in. From the main checkout it does not find a commit made in the worktree's submodule, and goes on. So the remote can hold a branch whose submodule names a commit no remote has, where the push from the worktree was refused, both with `check` and with `on-demand`. #2122 takes what Owlery then says or sends. Where the main checkout's submodule does hold the commit, git goes on into it with none of the settings Owlery passes, so a hook or a program that the submodule's own configuration names by a path into the worktree runs there.
+- **Where the configuration names two push hooks and the main checkout holds one of them, the view says that the hook ran.** It does not say that the other did not.
+- **A configured hook is off for any path into a worktree that its command names and that the main checkout lacks.** That can be the file after `--log=` while the hook's own program stands. Which word of a command is a program is not told apart, and a hook left on without the file could refuse every push. Where no other push hook runs, the view gives the missing file as a cause.
+- **A program that the worktree alone has fails the push with git's own words.** The main checkout's place for it is then a file that is not there. The words name that path, and do not say that a push from the Changes tab starts the program in the worktree.
+- **A main checkout that stands inside another repository's linked worktree runs its hooks there.** Owlery's sessions could write that folder where the other repository has work items. `gh` starts in the same place since phase 1.
+- **The address of a remote that is a relative path is read from the main checkout, or from git's folder.** Git's own folder has no such neighbours, so Owlery pushes nothing for a repository with no main checkout and such an address. It says that git found no repository there.
+- **The sentence in the view waits for the first read of the pull request's head.** GitHub can give the head before the push for a moment, and the sentence stands once a read gives the pushed commit.
+- **The person's push after Owlery's gives the hook no refs.** Git runs the hook at a push with nothing to send and hands it an empty list. A hook that checks the files of its folder then checks the branch's, and one that reads the commits from the list checks none. The sentence in the view goes either way, and a push made from a terminal leaves it standing.
+- **The sentence in the view says that the hook checked the files of its folder.** A hook that reads the commits git hands it, as `git-lfs` does, checked those of the branch, and the sentence does not tell the two apart.
+- **Owlery's other gits that reach the remote do not take the rule of the push.** The fetch of a base, for one, starts in the main checkout with the person's configuration as it stands. A program that the configuration names by a path into a worktree runs there as a session left it.
+- **A setting that holds in the worktree alone does not count at Owlery's push.** Such a one stands in the worktree's `config.worktree`, or in a file that an `includeIf` takes in by the worktree's branch (`onbranch:`) or its git directory. Owlery's push, and its ask before it, start in the main checkout, so they go to the address that the remote has there, where a push from the worktree goes to the worktree's own. A remote that the worktree alone knows is not found, and git's words say so.
+
+Phase 7:
 
 - A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
 
