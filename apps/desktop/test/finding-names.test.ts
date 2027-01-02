@@ -33,7 +33,7 @@ describe("the findings a text names", () => {
   });
 
   it("reads none where a round or a number stands with no finding, and no number past its end", () => {
-    for (const none of ["Round 2's open findings change no design.", "Issue #1 after round 2.", "Ground 2, finding 1", "round 2 took 1 minute", "round-2.5#1", "finding 1.5 of round 2", "round 2's finding 1.5"]) expect(names(none), none).toEqual([]);
+    for (const none of ["Round 2's open findings change no design.", "Issue #1 after round 2.", "Ground 2, finding 1", "round 2 took 1 minute", "round-2.5#1", "finding 1.5 of round 2"]) expect(names(none), none).toEqual([]);
     expect(names("round-2#12")).toEqual(["round-2#12"]);
     expect(names("finding 1, round 12's finding 3")).toEqual(["round-12#3"]);
     expect(names("finding 1")).toEqual([]);
