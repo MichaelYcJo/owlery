@@ -432,9 +432,9 @@ describe("the broad gate of a work item's chain", () => {
 
   it("leaves out of its time limit the time the command says it waited for the machine, so a gate that ran past the limit beside its wait passes, and the limit of the run before it, which has ended, stops nothing (S12 of #2224)", async () => {
     const out = outside();
-    // The first run ends at once with a note the record's reader refuses. The second says in one line that it waits for the next 29 s, and goes on past both runs' limits of 3 s by itself.
-    const gate = `if [ ! -e "$OUT/ran" ]; then : > "$OUT/ran"; echo '\`\`\`aicd' > "$OWLERY_GATE_NOTES"; exit 0; fi; now=$(date +%s); echo "\${now}000 $((now + 29))000" > "$OWLERY_GATE_WAITS"; sleep 4`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 3_000, roleAdapter: roles({ proofer: clean }) });
+    // The first run ends at once with a note the record's reader refuses. The second says in one line that it waits for the next 29 s, and goes on past both runs' limits of 6 s by itself. The 6 s are room for a Mac at work to start the second run's shell and have its line written.
+    const gate = `if [ ! -e "$OUT/ran" ]; then : > "$OUT/ran"; echo '\`\`\`aicd' > "$OWLERY_GATE_NOTES"; exit 0; fi; now=$(date +%s); echo "\${now}000 $((now + 29))000" > "$OWLERY_GATE_WAITS"; sleep 7`;
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), gateLimitMs: 6_000, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "stopped");
