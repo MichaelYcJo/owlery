@@ -133,14 +133,16 @@ state: open
 unverified: 17
 item: After the fixes of round 71, which changed how the launch gives a session the variables of S54: a session of Claude Code reads a replaced commit as it was made, by the case of `apps/desktop/test/role-session-git.test.ts`
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:git` in apps/desktop, 10 minutes
-state: open
+state: closed
+closure: ran `pnpm run role:git` at `b52733190`: exit 0 in 16 s, and the session's git read the replaced commit as it was made
 ```
 
 ```aicd
 unverified: 18
 item: A crafter of Claude Code commits under its own sandbox in a repository whose alias holds a pattern over git's folder (S42, finding 2 of round 71), which `apps/desktop/test/role-session-filter.ts` now lays out for that run. `apps/desktop/test/crafter-sandbox.test.ts` holds it under a profile written from the public source of that sandbox
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:refusal:crafter:build` in apps/desktop, 20 minutes
-state: open
+state: closed
+closure: ran `pnpm run role:refusal:crafter:build` at `b52733190`: exit 0 in 27 s with the real Claude Code and a stand-in model; the crafter's command wrote and committed in the repository that holds the alias, and was refused outside its places
 ```
 
 ## Not done
