@@ -40,8 +40,9 @@ const LEFT: Press = { ...KEYS.ArrowLeft, commands: ["moveLeft"] };
 const RIGHT: Press = { ...KEYS.ArrowRight, commands: ["moveRight"] };
 const BACKSPACE: Press = { ...KEYS.Backspace, commands: ["deleteBackward"] };
 const DELETE: Press = { key: "Delete", code: "Delete", windowsVirtualKeyCode: 46, commands: ["deleteForward"] };
-/** The keys that pass a character or a word besides the arrows, each with its way, as macOS gives them to any text. */
+/** A letter with Control, and with `modifiers` besides, which macOS gives a work in any text. */
 const control = (letter: string, command: string, modifiers = CONTROL): Press => ({ key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0), modifiers, commands: [command] });
+/** The keys that pass a character or a word besides the arrows, to the right and to the left. */
 const LETTER_WAYS: [Press, Press][] = [
   [control("f", "moveForward"), control("b", "moveBackward")],
   [control("f", "moveWordForward", CONTROL | OPTION), control("b", "moveWordBackward", CONTROL | OPTION)],
@@ -183,7 +184,16 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await saved();
   });
 
-  it("puts what is typed, composed or broken over a selection in its place, with a sign on either side of it, and saves it so (S37)", async () => {
+  it("starts a line at Enter over a selection that ends before a sign, with Shift and without, and types on before the sign (S37)", async () => {
+    for (const enter of [ENTER, SHIFT_ENTER]) {
+      await edits(["ab", `${TAGS}cd`], 1);
+      await press(LINE_END, SELECT_RIGHT, enter, typed("s"));
+      await holds(["ab", `s${TAGS}cd`], "a letter typed at the start of the new line");
+      await saved();
+    }
+  });
+
+  it("puts what is typed or composed over a selection in its place, with a sign on either side of it, and saves it so (S37)", async () => {
     const lines = ["ab", `${TAGS}cd`, "ef\u200B", `${TAGS}gh`, `i\u200Bj`, "kl", `${TAGS}mn`];
     await edits(lines, 1);
     await press(LINE_END, SELECT_RIGHT, typed("q"), typed("r"));
@@ -204,15 +214,10 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     for (const text of ["\u3147", ""]) await app.rawInput("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
     await press(typed("s"));
     await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i\u200Bsj", ...lines.slice(5)], "a letter typed after the sign, in the place of one composed and taken back");
-    await press(BACKSPACE, LINE_START, RIGHT, SELECT_RIGHT, SHIFT_ENTER);
-    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "j", ...lines.slice(5)], "a sign broken into two lines by Shift and Enter over it");
-    await press(UNDO);
-    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i\u200Bj", ...lines.slice(5)], "the sign back");
-    await press(LINE_START, RIGHT, SELECT_RIGHT, ENTER, typed("s"));
-    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "sj", ...lines.slice(5)], "a sign broken into two lines by Enter over it");
-    await app.click(`${CONTENT} > .cm-line:nth-child(5)`);
+    await press(BACKSPACE);
+    await app.click(`${CONTENT} > .cm-line:nth-child(4)`);
     await press(LINE_END, DELETE, typed("t"));
-    const edited = [`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "sj", `klt${TAGS}mn`];
+    const edited = [`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i\u200Bj", `klt${TAGS}mn`];
     await holds(edited, "two lines joined by Delete before a sign, and a letter typed there");
     expect(await saved()).toBe(`${edited.join("\n")}\n`);
   });

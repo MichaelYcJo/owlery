@@ -158,7 +158,6 @@ const edits = EditorView.domEventHandlers({
   beforeinput(event, view) {
     const { state } = view;
     const { main } = state.selection;
-    if (event.isComposing) return false;
     const typed = typedBy(event, state);
     const [, unit = null, way] = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/u.exec(event.inputType) ?? [];
     if (!main.empty) {
@@ -172,30 +171,22 @@ const edits = EditorView.domEventHandlers({
     view.dispatch({ changes: { from: Math.min(main.head, end), to: Math.max(main.head, end) }, userEvent: forward ? "delete.forward" : "delete.backward", scrollIntoView: true });
     return true;
   },
-  // A composition replaces the selection too, and its events cannot be refused, so the selection goes before it starts.
-  compositionstart(_event, view) {
-    const { main } = view.state.selection;
-    if (!main.empty && runsAt(view.state, main.from, main.to).length > 0) view.dispatch(view.state.replaceSelection(""), { userEvent: "delete.selection" });
-    return false;
-  },
 });
 
 /** A step of the caret, or with `extend` of the selection's end, over the sign that stands next to it on the side the step goes to, whole and alone as `deletedTo` has it. Any other step is the page's. */
-const steps = (left: boolean, extend: boolean): Command => (view) => {
+const steps = (forward: boolean, extend: boolean): Command => (view) => {
   const { main } = view.state.selection;
   if (!extend && !main.empty) return false;
-  // The side in the text, which is the other one in a part that runs from right to left.
-  const ahead = view.moveByChar(main, !left).head > main.head;
-  const past = pastSign(view.state, main.head, ahead);
+  const past = pastSign(view.state, main.head, forward);
   if (past === null) return false;
   view.dispatch({ selection: { anchor: extend ? main.anchor : past, head: past }, userEvent: "select", scrollIntoView: true });
   return true;
 };
 
-/** The keys that move the caret over a character or a word, to the left and to the right. */
+/** The keys of the steps the page does not take past a sign: those over a character, and over a word to the left. The page passes each sign by a word to the right itself. In a line that runs from left to right, the page's own steps go through a part that runs the other way in the order of the text too. */
 const STEP_KEYS = [
-  { left: true, keys: ["ArrowLeft", "Alt-ArrowLeft", "Ctrl-b", "Ctrl-Alt-b"] },
-  { left: false, keys: ["ArrowRight", "Alt-ArrowRight", "Ctrl-f", "Ctrl-Alt-f"] },
+  ...["ArrowLeft", "Ctrl-b", "Alt-ArrowLeft", "Ctrl-Alt-b"].map((key) => ({ key, forward: false })),
+  ...["ArrowRight", "Ctrl-f"].map((key) => ({ key, forward: true })),
 ];
 
 /**
@@ -204,4 +195,4 @@ const STEP_KEYS = [
  * of the text, so it does not get past one, and it says nothing before it
  * moves, so the steps are taken by their keys.
  */
-export const editsAtSigns = [edits, keymap.of(STEP_KEYS.flatMap(({ left, keys }) => keys.map((key) => ({ key, run: steps(left, false), shift: steps(left, true) }))))];
+export const editsAtSigns = [edits, keymap.of(STEP_KEYS.map(({ key, forward }) => ({ key, run: steps(forward, false), shift: steps(forward, true) })))];
