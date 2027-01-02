@@ -59,10 +59,10 @@ describe("the proposal of the cap on agents", () => {
     expect(measured).toEqual({ proposed: 5, byCores: 8, byMemory: 5, perAgentBytes: 766 * MIB, measured: 5 });
     expect(agentsSays(small, measured)).toBe("The default is 5: the 5 that half of 8 GB holds at 766 MB an agent (the highest of the last 5 agents measured here), fewer than the 8 cores.");
 
-    const four = agentsProposal(small, five.slice(0, 4));
+    const four = agentsProposal(small, [600, 650, 620, 640].map((mb) => mb * MIB));
     expect(four).toEqual({ proposed: 6, byCores: 8, byMemory: 6, perAgentBytes: 679 * MIB, measured: 4 });
     expect(agentsSays(small, four)).toBe("The default is 6: the 6 that half of 8 GB holds at 679 MB an agent (not measured on this Mac yet: 4 agents of the 5 it takes), fewer than the 8 cores.");
-    expect(agentsSays(small, agentsProposal(small, five.slice(0, 1)))).toContain("(not measured on this Mac yet: 1 agent of the 5 it takes)");
+    expect(agentsSays(small, agentsProposal(small, [600 * MIB]))).toContain("(not measured on this Mac yet: 1 agent of the 5 it takes)");
   });
 
   it("takes the highest measure before five agents are measured where it is above 679 MB, and its sentence says that it was measured here", () => {
