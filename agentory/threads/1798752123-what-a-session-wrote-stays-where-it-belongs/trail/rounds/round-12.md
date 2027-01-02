@@ -35,6 +35,11 @@ Why it matters: a person keeps their own tools in a linked worktree and has its 
 
 > 명령이 이름으로 띄우는 다른 프로그램은 그 `PATH`의 나머지에서 찾습니다. 거기서도 연결된 워크트리 안의 폴더는 메인 체크아웃의 폴더로 읽습니다. 찾은 것이 shim이면 여전히 워크트리가 고른 것을 띄우고, 샌드박스 안에서 돕니다.
 
+```aicd
+verdict: fixed 7a14b1b7d
+answer: The four places take the round's texts, and both editions say the same.
+```
+
 ## Confirmations
 
 ```aicd
