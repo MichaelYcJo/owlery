@@ -41,6 +41,8 @@ describe("which findings are withheld", () => {
   it("is each finding its decision put off where the end that says the costs does not read, and one closed to a decision the record does not hold, since the mark may have stood there", () => {
     for (const end of [`${COSTS}round-1#1 \`expose\`, round-1#2 \`loses\`.`, `${COSTS}round-1#1 exposes.`, `${COSTS}round-1#2 \`loses\``]) expect(names([weighed(end)], BOTH), end).toEqual(["round-1#1", "round-1#2"]);
     expect(names([decision(1, "Round 1's open findings are settled: round-1#1 fix and round-1#2 defer.", `round-1#1: One.; round-1#2: Two.${COSTS}none.`)], [finding(1, null), finding(2, deferred)])).toEqual(["round-1#2"]);
+    // A sentence that lists no finding, as a hand rewrote it, leaves the names of the end alone.
+    expect(names([{ ...weighed(`${COSTS}round-1#2 \`expose\`.`), decided: "Both wait." }], BOTH)).toEqual(["round-1#2"]);
     expect(names([], [finding(1, deferred), finding(2, closed("deferred", "#12"))])).toEqual(["round-1#1"]);
   });
 
@@ -99,7 +101,7 @@ describe("the grounds a public text gives", () => {
     const WHOLE = `${TELL.replace("these", "These")}.`;
     const convergence = { decided: "The review rounds are not converging after round 1.", grounds: "round-1#2 opens `/admin` for the third time." };
     expect(groundsTold(convergence, withheld)).toBe(WHOLE);
-    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "round-1#1: One.; round-1#12: Three.; round-1#2: Two.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsTold(settled(grounds), withheld), grounds).toBe(WHOLE);
+    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "round-1#1: One.; round-1#12: Three.; round-1#2: Two.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three.", "First.; round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsTold(settled(grounds), withheld), grounds).toBe(WHOLE);
   });
 });
 
