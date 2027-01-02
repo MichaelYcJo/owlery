@@ -52,6 +52,12 @@ const BEGINS = `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@_]+|~~|-[A-Za-z])|
 
 The comment of `BEGINS` lists what a path begins after and owes the same four.
 
+```aicd
+verdict: fixed 300518300
+answer: The rule now says what makes a longer path, and not which signs may stand before a path: a name stands before the folder, and a name has two letters or digits, or a `.`, or more of a path before it (`begins`). So signs with one letter or digit at most are no name, whoever wrote them, which covers git's letter, emphasis, an option's letter and a diff's sign. An escape by a letter or a number after `\` or `%`, a terminal's sequence of any letter, and an address of this machine's files (`file://<host>`, `/@fs`) stand for no name either, so the two addresses the round met beside this finding give way too. It differs from the round's fix in two ways: any one letter counts and not six, so a folder of one letter that holds the whole path gives way with it, and a path from the top keeps its `/` after an address as after git's letter. A folder directly below the disk's top is not met after a bare letter, since `a/app/page.ts` is a path of the repository. What stays is in the comment of `begins` and in `gaps.md`: a folder right after a word, an option of more letters or another form of address. The unit's ways in, each with its case of `apps/desktop/test/machine-paths.test.ts`: a folder after nothing or a sign that is no part of a name, "a home after a sign that is no part of a name" and "a home in an address"; after signs, "a home after an option's letter, a diff's sign and the sign of a file given to a program" and "a home in Markdown's emphasis and struck out"; after a bare letter, "a home after a side's letter in a diff, whose path keeps its `/`"; after an escape or a colour, "a folder after a sign a program spells and after a coloured search's"; after an address, "a home in an address of a web development server and of a named machine"; after a name, "a longer path that holds the home's"; a folder at the disk's top, "meets a home at the disk's top, and a program's option like its project's name never". Its ways out: the folder's name and the path from the top in the same cases, and a text that closes up into another path, "leaves a text it gave as it is, where what is left of a path closes up into another". Of 1.2 million made-up texts of such parts none changed at a second pass, and texts of 1 MB took 28 ms at most. Of 25 mutants four survived, a name of more letters, the escape by a letter, a terminal's sequence with a number, and a second `/` after an address; the texts added in 678fc3bae turn each red. The two sentences of `trail/phases/phase-8.md` are mended in bf1f099c6. Cases that drive another program: none in `apps/desktop/test/machine-paths.test.ts`: functions on a text
+location: `apps/desktop/src/daemon/machine-paths.ts:124`, `apps/desktop/src/daemon/machine-paths.ts:126`, `apps/desktop/test/machine-paths.test.ts:78`
+```
+
 ### 2. A write that fails halfway leaves a record with a part of its text twice, and the next commit takes it
 
 ```aicd
@@ -87,6 +93,12 @@ The fix was run: the same case then left the three rows as the session wrote the
 ```
 
 The case it owes, in `record-writer.test.ts`: `node:fs` mocked with its own functions but a `writeSync` that writes 20 bytes at its first call, throws `ENOSPC` at its second and writes as before from then on. `rewriteRecordFile` throws `ENOSPC`, and the file holds the text that stood.
+
+```aicd
+verdict: fixed e68aaf88f
+answer: Taken as the round gives it: where the write fails, the text that stood is written back and what refused the write is thrown. The case "leaves the text that stood where a write fails halfway, tells of no write, and throws what refused it" has the disk refuse the second call, for a shorter text and a longer one, and refuse the text that stood as well, where the first refusal is the one thrown. Without the write back it is red. No mutant survived. The comment of `whole-file.ts` names the change of a record that stands as the exception. `gaps.md` has the row, in bf1f099c6, on a daemon killed between the write and the cut and on a disk that refuses the text that stood too. Cases that drive another program: none in `apps/desktop/test/record-writer.test.ts`: functions on files in the case's own process
+location: `apps/desktop/src/daemon/record-writer.ts:159`, `apps/desktop/src/daemon/whole-file.ts:5`, `apps/desktop/test/record-writer.test.ts:82`
+```
 
 ## Confirmations
 
