@@ -37,7 +37,8 @@ state: open
 unverified: 5
 item: The screenshot run at phase 3, over the view `merge-left`, whose pull request section now holds the line that says where the repository's push hook ran (S52)
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
-state: open
+state: closed
+closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
 ```
 
 ## Not done
