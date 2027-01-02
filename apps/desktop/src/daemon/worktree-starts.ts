@@ -30,11 +30,12 @@
 // folder of `PATH` stands for.
 //
 // What a folder is to git is read here, by the files git itself goes by, with
-// no git started. Each start reads them, and has the ways to the folders from
-// `path-ways.ts`, which gives those of an earlier start again where everything
-// they stood on is what it was. `git-hooks.ts` reads it for a start, gives each start
-// its folder beside its environment, and states which hooks it runs. Where a
-// program that the configuration names starts is `git-programs.ts`'s.
+// no git started. The way to a folder is `path-ways.ts`'s, which gives the one
+// it read for an earlier start where each thing it stood on is what it was, so
+// a start sees what was changed before it. `git-hooks.ts` reads what a folder
+// is for a start, gives each start its folder beside its environment, and
+// states which hooks it runs. Where a program that the configuration names
+// starts is `git-programs.ts`'s.
 import { basename, dirname, join, resolve } from "node:path";
 import { FOLDERS, folderNamed } from "./git-programs";
 import { type Way, waysOf } from "./path-ways";
