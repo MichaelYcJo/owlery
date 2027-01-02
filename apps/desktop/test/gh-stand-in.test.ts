@@ -234,11 +234,12 @@ describe("the stand-in for gh", () => {
     writeFileSync(join(second, ".git"), "gitdir: nowhere\n");
     const asked = async (...args: string[]) => {
       const { code, err } = await startedCall(gh, made.repo, args).ended;
-      return [code, err];
+      // Git's own words of the folder it cannot read stand before the refusal.
+      return [code, err.trim().split("\n").at(-1)];
     };
-    expect(await asked("pr", "merge", PULL_REQUEST_URL, "--merge")).toEqual([97, `the stand-in for gh is not told whose pull request ${PULL_REQUEST_URL} is\n`]);
+    expect(await asked("pr", "merge", PULL_REQUEST_URL, "--merge")).toEqual([97, `the stand-in for gh is not told whose pull request ${PULL_REQUEST_URL} is`]);
     expect(git(remote, "for-each-ref").trim()).toBe("");
-    expect(await asked("pr", "list", "--head", "second", "--state", "open")).toEqual([97, "the stand-in for gh is not told whose pull request #2 is\n"]);
+    expect(await asked("pr", "list", "--head", "second", "--state", "open")).toEqual([97, "the stand-in for gh is not told whose pull request #2 is"]);
   });
 
   it("refuses to be told that a pull request is a second work item's, whether the case told it of the first or `pr create` opened it there (#2201)", async () => {
