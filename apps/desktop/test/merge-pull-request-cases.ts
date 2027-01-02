@@ -51,6 +51,7 @@ export async function pressing(stored: (at: string) => Partial<PullRequest> = ()
   const [repository] = store.repositories;
   repository!.workItems[0] = { ...repository!.workItems[0], pullRequest, ...item };
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  stood.gh.pullRequestOf(pullRequest.number, a.worktree);
   before(a.worktree);
   const started = await stood.start({ prPollMs: CASE_MS, prRestPollMs: CASE_MS, listsWaitMs: CASE_MS, ...more });
   const c = await client(started, cleanups);

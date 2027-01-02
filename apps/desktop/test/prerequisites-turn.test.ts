@@ -223,7 +223,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     const [bin, path] = [join(base, "noted-bin"), process.env.PATH ?? ""];
     mkdirSync(bin);
     const failing = join(base, "git-fails");
-    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\n[ -f '${failing}' ] && [ "$3" = "$(cat '${failing}')" ] && exit 1\nPATH='${path}' exec git "$@"`);
+    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\n[ -f '${failing}' ] && [ "$1" = "$(cat '${failing}')" ] && exit 1\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     /** How many calls of git the turn an act asks for makes that list the record folders of a branch or read a file of them, but for the plan of a work item found and the records of the one that waits. */

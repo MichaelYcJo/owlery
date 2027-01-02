@@ -13,6 +13,7 @@ import type { LoginStatus } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { AccountStore } from "../src/daemon/accounts";
 import type { ServerMessage } from "../src/shared/protocol";
+import { homeFolder } from "../src/daemon/credential-places";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { added, authStandIn, cleanups, client, contents, daemon, ended, firstListing, handedFolder, linksIn, loginsOf, ownFolder, PROOFER, workItemIn } from "./accounts-cases";
 import { heldWork } from "./held-work";
@@ -79,6 +80,8 @@ describe("the accounts Owlery makes", () => {
     const work = join(runDir, "accounts", "1");
     expect(calls()).toEqual([`auth login|${work}`, `auth status|${work}`]);
     const given = readFileSync(join(here, "login-env"), "utf8").split("\n");
+    // The pane stands in the home folder, as each start of the CLI for no session does (S6 of #2201).
+    expect(given).toContain(`PWD=${homeFolder(process.env)}`);
     expect([given.includes(`CLAUDE_CONFIG_DIR=${work}`), given.some((line) => line.startsWith("OWLERY_DAEMON_ONLY="))]).toEqual([true, false]);
     expect(await c.request({ type: "renameAccount", id: 1, name: "Work" })).toMatchObject({ type: "done" });
     // Signed out outside Owlery, which the daemon learns at the person's request.
@@ -92,6 +95,7 @@ describe("the accounts Owlery makes", () => {
     const pane = (await c.message("started", (m) => m.requestId === 700)).session;
     expect(pane).toMatchObject({ kind: "shell", alive: true, workItemId: null, accountId: 1, signsIn: 1 });
     const signed = await accountAfter(before, true);
+    expect(readFileSync(join(here, "login-env"), "utf8").split("\n")).toContain(`PWD=${homeFolder(process.env)}`);
     // A later sign-in keeps the name the person gave the account.
     expect(signed.accounts[1]).toEqual({ id: 1, name: "Work", made: true, folder: work, signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     await c.message("inbox", (m) => m.sessions.some((session) => session.id === pane.id && !session.alive));

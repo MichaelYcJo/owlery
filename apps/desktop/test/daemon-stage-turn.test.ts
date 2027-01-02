@@ -92,7 +92,7 @@ async function started(given: Given = {}) {
     writeFileSync(verdict, readFileSync(verdict, "utf8").replace(/^target: [0-9a-f]+/mu, `target: ${head(a.worktree)}`));
     git(a.worktree, "commit", "--quiet", "-m", "docs: record the verdict", "--", verdict);
   }
-  const gh = turnGh(stood.made.base);
+  const gh = turnGh(cleanups, stood.made.base);
   const folder = join(stood.made.base, "turn-gh");
   const file = join(stood.runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: ({ id: number; worktree: string; pullRequest: PullRequest | null } & Record<string, unknown>)[] }[] };

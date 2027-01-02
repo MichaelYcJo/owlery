@@ -134,6 +134,13 @@ describe("a broad gate's environment", () => {
     expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" })).toBe("/from/profile:/usr/bin:/bin");
   });
 
+  it("asks the login shell in the home folder, so no file of the folder the app was started in takes part (S6 of #2201)", async () => {
+    const home = folder();
+    expect(await loginPath({ SHELL: shell(`printf '\\n__owlery_path=%s\\n' "$(pwd -P)"`), HOME: home, PATH: "/usr/bin:/bin" })).toBe(realpathSync(home));
+    // Where no home stands, it is the top folder.
+    expect(await loginPath({ SHELL: shell(`printf '\\n__owlery_path=%s\\n' "$(pwd -P)"`), HOME: join(home, "gone"), PATH: "/usr/bin:/bin" })).toBe("/");
+  });
+
   it("gives no path where the shell prints no marked line, where the line is empty, and where the shell does not answer within the wait", async () => {
     expect(await loginPath({ SHELL: shell("echo nothing marked"), PATH: "/usr/bin:/bin" })).toBeNull();
     expect(await loginPath({ SHELL: shell("printf '\\n__owlery_path=\\n'"), PATH: "/usr/bin:/bin" })).toBeNull();

@@ -24,6 +24,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import type { RoleStage } from "../src/shared/protocol-roles";
+import { ANSWERS_A_LOOK } from "./claude-look-cases";
 import type { StandInCall } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { credentialCommand, credentialReads, movedIn } from "./role-session-credentials";
@@ -246,14 +247,15 @@ export async function foundCli(): Promise<{ cli: string; path: string; configDir
  * A shell for the adapter that names, in place of the CLI `found` holds, a script in `kept` that runs that CLI with the
  * arguments and the environment the adapter gave it, after `pointed`'s lines, and keeps a copy of what it printed in
  * `stream`. The daemon also runs the CLI at its start, to read its version, and that run's output is no part of the
- * stream. The session's arguments are kept one to a line in `args`, the folder its launch names last among them. Where
+ * stream, and it answers by itself the look the adapter takes at it where the session runs in a linked worktree
+ * (`claude-look-cases.ts#ANSWERS_A_LOOK`). The session's arguments are kept one to a line in `args`, the folder its launch names last among them. Where
  * `config` names a folder, the shell's third line names it, as a login shell that exports `CLAUDE_CONFIG_DIR` does: the
  * daemon then takes it as System default's folder and gives it to the session. That shell also names a folder of `kept`
  * in `CODEX_HOME`, which the daemon's environment need not hold (`role-session-credentials.ts#movedIn`).
  */
 export function copyingShell(kept: string, found: { cli: string; path: string }, pointed: string, config: string | null): { shell: string; stream: string } {
   const stream = join(kept, "stream.jsonl");
-  const copying = standIn(join(kept, "claude-copying"), `${pointed}if [ "$*" = "--version" ]; then exec '${found.cli}' --version; fi\nprintf '%s\\n' "$@" > '${join(kept, "args")}'\n'${found.cli}' "$@" | tee '${stream}'`);
+  const copying = standIn(join(kept, "claude-copying"), `${ANSWERS_A_LOOK}\n${pointed}if [ "$*" = "--version" ]; then exec '${found.cli}' --version; fi\nprintf '%s\\n' "$@" > '${join(kept, "args")}'\n'${found.cli}' "$@" | tee '${stream}'`);
   const shell = standIn(join(kept, "shell"), config === null ? `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' '${copying}' '${found.path}'` : `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n__owlery_env_CODEX_HOME=%s\\n' '${copying}' '${found.path}' '${config}' '${movedIn(kept)}'`);
   return { shell, stream };
 }

@@ -11,7 +11,9 @@ import { standIn } from "./stand-ins";
 /**
  * The arguments after `git` of each git process `work` started, from the
  * events `GIT_TRACE2_EVENT` has each process write in a folder of its own,
- * which is removed after, and none of a process git started. Where the run
+ * which is removed after, and none of a process git started. The `-C` and the
+ * folder by which a git is told where it works (`src/daemon/worktree-starts.ts`)
+ * are left out. Where the run
  * already names a folder in `GIT_TRACE2_EVENT`, as a traced run of a whole
  * file does, the events are copied there too, and the variable is given back
  * the value it held.
@@ -38,7 +40,7 @@ export async function traced(work: () => Promise<void>): Promise<string[][]> {
       const events = readFileSync(join(folder, file), "utf8").split("\n").slice(0, -1).filter((line) => line !== "").map((line) => JSON.parse(line) as { event: string; sid?: string; argv?: string[] });
       const start = events.find(({ event }) => event === "start");
       // A process git started names its parent's id before a slash in its own.
-      return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(1)];
+      return start?.argv === undefined || (start.sid ?? "").includes("/") ? [] : [start.argv.slice(start.argv[1] === "-C" ? 3 : 1)];
     });
   } finally {
     if (outer === undefined) delete process.env.GIT_TRACE2_EVENT;

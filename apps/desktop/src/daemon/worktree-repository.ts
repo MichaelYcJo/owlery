@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { hookEnvironmentSync } from "./git-hooks";
+import { gitStartSync } from "./git-hooks";
 import { git } from "./worktree-git";
 
 /**
@@ -101,7 +101,10 @@ const START_READ_MS = 2000;
  */
 export function repositoryOfSync(folder: string): string | null {
   const until = Date.now() + START_READ_MS;
-  const read = (args: string[]): string => execFileSync("git", args, { cwd: folder, encoding: "utf8", timeout: Math.max(1, until - Date.now()), stdio: ["ignore", "pipe", "ignore"], env: hookEnvironmentSync(folder, undefined, until - Date.now()) });
+  const read = (args: string[]): string => {
+    const start = gitStartSync(folder, undefined, until - Date.now());
+    return execFileSync("git", [...start.first, ...args], { cwd: start.cwd, encoding: "utf8", timeout: Math.max(1, until - Date.now()), stdio: ["ignore", "pipe", "ignore"], env: start.env });
+  };
   let checkout: string | null = null;
   try {
     checkout = checkoutOf(read(WHERE));

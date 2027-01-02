@@ -108,13 +108,14 @@ describe("the control that opens a work item's pull request in the built app", (
 
   const OFFER = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-offer").hidden && !document.querySelector('[data-pull-request-act="open"]').hidden && document.getElementById("pull-request-open").hidden && document.querySelector('[data-pull-request-act="open"]')?.textContent === "Open pull request" && !document.querySelector('[data-pull-request-act="open"]').disabled`;
   const SAYS = `document.querySelector("[data-pull-request-says]")?.textContent`;
-  const OPENED = `document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #1"`;
+  /** What the view shows once the press opened the pull request, which is the work item's own, numbered in the order the cases open them. */
+  const opened = (number: number): string => `document.querySelector('[data-pull-request-act="open"]').hidden && !document.getElementById("pull-request-open").hidden && document.getElementById("pull-request-number").textContent === "Pull request #${String(number)}"`;
 
   it("offers Open pull request at a cleared head, and a press pushes the head, opens the pull request through gh and shows it with its checks in place of the control (acceptance rows 1 and 14)", async () => {
     await openView(1, "Cleared work");
     await app.until(`${OFFER} && ${SAYS} === ${JSON.stringify(`The head commit \`${clearedAt.slice(0, 7)}\` holds a cleared inspection, so the pull request opens with the inspection in its body.`)}`, "the control at the cleared head");
     await app.click('[data-pull-request-act="open"]');
-    await app.until(OPENED, "the pull request in place of the control");
+    await app.until(opened(1), "the pull request in place of the control");
     expect(branches()).toContain(`owlery/cleared-work ${git(made.repo, "rev-parse", "owlery/cleared-work").trim()}`);
     expect(gh.calls().slice(0, 4).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr list", "pr create", "pr view"]);
     expect(gh.bodies()[2]).toMatch(/^<!-- owlery:inspection -->\n/u);
@@ -125,7 +126,7 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.until(`${OFFER} && ${SAYS} === "The branch's name starts with the hotfix prefix \`hotfix/\`, so the pull request opens without a cleared inspection, and its check \`inspection\` concludes neutral until one is cleared. No pull request has opened that way in this repository yet."`, "the control on the hotfix branch");
     const before = gh.calls().length;
     await app.click('[data-pull-request-act="open"]');
-    await app.until(OPENED, "the hotfix pull request in place of the control");
+    await app.until(opened(2), "the hotfix pull request in place of the control");
     expect(branches()).toContain(`hotfix/login ${heads.hotfix ?? ""}`);
     const created = gh.calls().findIndex((call, index) => index >= before && call[1] === "create");
     expect(gh.bodies()[created]).toMatch(/^## Opened under the hotfix exception\n/u);
@@ -191,7 +192,7 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.until(`${RETRY} && ${RETRY_SAYS}.startsWith("The pull request stage stopped where it failed (gh pr create exited with code 1: ") && document.querySelector("#pull-request-retry [data-retry-refused]").textContent === ""`, "the retry standing again after the stage failed again");
     gh.answer("create", {});
     await app.click("#pull-request-retry-act");
-    await app.until(`document.getElementById("pull-request-retry").hidden && ${OPENED}`, "the pull request in place of the retry");
+    await app.until(`document.getElementById("pull-request-retry").hidden && ${opened(3)}`, "the pull request in place of the retry");
     expect(branches()).toContain(`owlery/stopped-work ${git(made.repo, "rev-parse", "owlery/stopped-work").trim()}`);
     expect(stageCalls(calls)).toEqual(["pr list", "pr list", "pr create", "pr list", "pr list", "pr create"]);
   });
