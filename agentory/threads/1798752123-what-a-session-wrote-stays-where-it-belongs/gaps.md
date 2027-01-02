@@ -98,6 +98,20 @@ state: closed
 closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
 ```
 
+```aicd
+unverified: 13
+item: A session of Claude Code reads a replaced commit as it was made (S54): the changed case of `apps/desktop/test/role-session-git.test.ts`
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:git` in apps/desktop, 10 minutes, as the *Verified by* cell of phase 12 states its stages and its limits
+state: open
+```
+
+```aicd
+unverified: 14
+item: The whole suite, the lint and the typecheck of the repository at phase 12's tree
+answerer: the broad run: the orchestrator
+state: open
+```
+
 ## Not done
 
 Phase 1:
@@ -135,3 +149,12 @@ Phase 3:
 Phase 7:
 
 - A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
+
+Phase 12:
+
+- **A program that loads another file from git's folder by itself loads the one a crafter's command wrote.** So does a command that puts a path into that folder together as it runs, and a program that is given a folder there and picks a file in it. Owlery reads the paths in git's configuration, and not what a program does with them. The frame leaves this out, and `docs/architecture.md` says so.
+- **A program that the configuration names by the full path of a linked worktree stays writable.** Owlery's git starts the main checkout's in its place, where the act is one in a worktree. The person's own git, and a git that Owlery starts for the main checkout, start the worktree's.
+- **A file in git's folder that a filter's command names and a commit writes is refused too, so a crafter's commit can fail there.** A log or a store that the command gives by its path is one. Which word of a command is a program and which is written is not told apart. `lfs.storage`, git's traces and its monitor's socket are left out by their names, and a folder that stands is not refused.
+- **The configuration is read once, as the session starts.** A setting the person adds while a crafter runs is refused from the next session on.
+- **The command of a check at the gate reads replacements and grafts.** It is the repository's own, and the git it starts has the environment of a terminal. A check that reads the history, as one of the commit messages does, can be shown another commit than the one that is sent. An agent in a terminal pane is shown the same.
+- **The content of an object is not compared with its name.** A command that writes an object's file by hand can have git show another content, and a host that checks what it takes refuses it at the push. The frame leaves this out.

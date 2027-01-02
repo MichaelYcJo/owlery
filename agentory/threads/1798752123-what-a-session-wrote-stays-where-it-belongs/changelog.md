@@ -58,3 +58,22 @@ Issue #2086, first part. A repository can have git run a program at each push, i
 - If git's configuration names a hook or a program by a path into a worktree of the repository, Owlery's push uses the main checkout's file at that place. If the configuration takes settings from a file of a worktree, Owlery opens no pull request there and names the file. Your own push does not change that. Owlery can go on once the configuration takes no settings from that file.
 - If you have git check or push submodules at a push (`push.recurseSubmodules`), it does neither for a commit an agent made in a submodule of the worktree when Owlery pushes, and Owlery does not say so. The remote can then hold a branch whose submodule names a commit no remote has. At a push from the Changes tab git does as you set it, so push there before the pull request opens.
 - If a worktree has git settings of its own, by `git config --worktree` or by an `includeIf` for its branch, Owlery's push for a pull request does not read them. It goes to the address your main checkout has for the remote, and not to one you set for the worktree alone. A push from the Changes tab reads them.
+
+## An agent cannot replace a program that your git settings name
+
+Issue #2086, last part. The agent that builds a work item, the crafter, commits by itself, so its commands can write your repository's git folder. If your git settings named a program there, such as a filter or a program that signs, the agent could put its own in that place. Your next commit, or one of Owlery's, would then run it outside the sandbox. The agent could also have git show another commit in the place of one. Git offers this as a replacement (`git replace`) and as a graft, and a review that read such a commit would judge code that you do not merge.
+
+### What is different
+
+- **A crafter's commands cannot write a file that your git settings name in the git folder.** This holds for a filter's program, a program that signs, a hook, your own folder of hooks and a file of attributes. It also holds for a file in a worktree, where the setting reaches it by a link or by `..`. macOS refuses the write.
+- **A crafter's file tools cannot write such a file in their worktree either.** Nor can they write one that your git settings include. Owlery refuses the call and tells the agent which setting names the file, so the agent's report can say which step needed it.
+- **A folder that the path of an included file goes into and out of again stays in its place.** An example is `parts` in `parts/../team`. The agent can still write files in it.
+- **Owlery and the sessions it starts for a role read each commit as it was made.** A replacement or a graft in your repository changes nothing there. Your own git shows what it showed before.
+
+### What to know
+
+- If you use a replacement or a graft yourself, for example to join an old history to a new one, Owlery and its role sessions no longer see that join. The command of a check at the gate still does, and so does git in a terminal pane.
+- If a setting names a program by the full path of a worktree, an agent can still change that file, since the work can be to change it. Owlery's commits in a worktree start the main checkout's program in its place. Your own git starts the one in the worktree.
+- Owlery reads the paths in your git settings, and not what the programs do. If a program loads another file from the git folder by itself, or a command puts a path together as it runs, an agent's command can still write that file.
+- Owlery reads your git settings when a session starts. If you name another program while a crafter runs, the refusal holds from the next session on.
+- If a setting names a file in the git folder that a commit has to write, such as the log of a filter, a crafter's commit can fail there. Name a folder that stands, or a place outside the repository.
