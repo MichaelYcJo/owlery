@@ -109,7 +109,8 @@ state: open
 unverified: 14
 item: The screenshot run at phase 4, over the view `restore`, whose dialog now names the hook git runs as it makes the folder (S11)
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
-state: open
+state: closed
+closure: ran `pnpm run screenshots` at `3b0a7e754`: the run passed with its 3 cases, and `restore` was opened in Night watch, dark and light: the dialog names the hook's file under its sentence, above the setup, and nothing is cut or overlaps
 ```
 
 ```aicd
