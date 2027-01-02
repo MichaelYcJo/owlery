@@ -1,7 +1,9 @@
 // layer: daemon
 // A chain's records name no folder of the person's machine (#2163): after each
 // stage whose session may write, no text file of the work item's directory
-// does at the branch's head, one the session committed itself among them, and
+// does at the branch's head, one the session committed itself past the rule
+// of its git among them, over which the chain then stops
+// (`session-folders.test.ts`), and
 // a stage's commit that the daemon's end cut is finished with the texts it was
 // kept with (`src/daemon/stage-commit.ts#commitSwept`, `cut-commit.ts`). The
 // home is a made-up one, and every session runs on the fake adapter. The pass
@@ -107,7 +109,7 @@ describe("the records a chain commits", () => {
     const on = await upTo(cut);
     await on.starts();
     const chain = await ended(on.c);
-    expect([chain.state, under(on.worktree, cut.subject).length]).toEqual(["rested", 1]);
+    expect([chain.state, under(on.worktree, cut.subject).length]).toEqual([cut.role === "framer" ? "rested" : "stopped", 1]);
     expect([named(on.worktree), status(on.worktree)]).toEqual(["", []]);
     expect(readsHead(on.worktree, EVIDENCE)).toBe("ran in src with ~/.tool\n");
     expect(git(on.worktree, "show", "--format=", "--name-only", under(on.worktree, cut.subject)[0] ?? "").trim().split("\n")).toEqual(expect.arrayContaining([DECISIONS, EVIDENCE, cut.record]));

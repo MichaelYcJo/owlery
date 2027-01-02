@@ -59,6 +59,7 @@ import { RUN_HEAVY, editsSaid, runFilesAfter } from "./run-files";
 import { type KeptReads, dropRunFiles, keptRunFiles } from "./run-files-kept";
 import { RECORDS_LEFT_WAITS, givesWorktree, overCommitted, recordsLeft } from "./session-left";
 import { UNSIGNED_DECIDED, unsignedDecision } from "./role-signing";
+import { holdsHead, whyCommitsHold } from "./session-commits-kept";
 import { type GivenBack, stillOwed } from "./given-back";
 import { commitRecords, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, type KeptText, dropKeptCommit, isStage, notesStood, readKept, writeKept } from "./stage-commit-kept";
@@ -240,7 +241,7 @@ export class CutStageFilesSubject {
 
   /** Whether `beforeTaking` may hold an act back, read before any turn is asked for. A commit the daemon keeps says so until the chain's next start, also once the head was given back what that commit owed. */
   holdsTaking(item: Held["item"]): boolean {
-    return this.leftToStart(item) || this.mayOwe(item);
+    return this.leftToStart(item) || this.mayOwe(item) || holdsHead(this.options.runDir, item.id);
   }
 
   /**
@@ -253,7 +254,9 @@ export class CutStageFilesSubject {
    * to be told and the act goes on. It reads the work item again, since the
    * caller read it before it waited for its turn of the base. It touches
    * nothing while the chain's next start still has the records of its last stage
-   * to look at (`leftToStart`), and while the work item's chain
+   * to look at (`leftToStart`) or waits for the person over a commit that put a
+   * folder of their machine into a record
+   * (`session-commits-kept.ts#whyCommitsHold`), and while the work item's chain
    * runs, whose kept read is that of the
    * stage at work, and says so, since that chain may leave a commit waiting and
    * rest before the merge is asked. It
@@ -271,6 +274,9 @@ export class CutStageFilesSubject {
     const item = this.itemNow(asked);
     if (this.uses.chains.has(item.id)) return chainRunsSays(item.id, act);
     if (this.leftToStart(item)) return `Owlery does not ${act.does}: ${RECORDS_LEFT_WAITS}.`;
+    // A stage's session that still runs is read at the chain's next start, and holds the act below.
+    const folders = this.uses.sessions.runs(item) ? null : await whyCommitsHold(this.options.runDir, { ...item, branch: chainBranch(item) }, false);
+    if (folders !== null) return `Owlery does not ${act.does}. ${folders}`;
     if (!this.mayOwe(item)) return null;
     const words = this.commitOf(item) !== null ? KEPT_WORDS : this.lostOwed(item) ? LOST_WORDS : CUT_WORDS;
     const tell = async (): Promise<Told | { is: "runs" }> => {

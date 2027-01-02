@@ -196,6 +196,32 @@ describe("the Claude adapter's role launch", () => {
     }
   });
 
+  it("gives the crafter's launches alone the filter of its records, for the git of its worktree, in a folder its commands read, and starts a crafter without one where its folder cannot be made (S43 of #2163)", async () => {
+    const script = join(temporaryFolder(), "record-filter.js");
+    writeFileSync(script, "");
+    /** The names of a pair's launch that give git a setting after the signing's, and the places its commands read again beyond its own. */
+    const given = async (pair: RoleStage, before: (folder: string) => void = () => undefined): Promise<{ filter: string[]; reads: string[]; records: string; ended: unknown }> => {
+      const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
+      const { folder, env, bundleDir, rulesDir } = launch([init, RESULT], "exit 0", ['env | grep "^GIT_CONFIG_[A-Z]*_3=" | sort > "$HOME/git-env" || true']);
+      git(folder, "init", "--quiet");
+      before(rulesDir);
+      const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir, recordFilter: { node: process.execPath, script } }), folder, pair);
+      return { filter: readFileSync(join(folder, "git-env"), "utf8").split("\n").slice(0, -1), reads: readsOf(folder).allowRead.filter((path) => !ownReads(folder).allowRead.includes(path)), records: join(rulesDir, "records"), ended: events.at(-1) };
+    };
+    for (const pair of ROLE_STAGES) {
+      const { filter, reads, records } = await given(pair);
+      const made = pair.role !== "crafter" ? [] : readdirSync(records).map((name) => join(records, name));
+      expect([filter.length, reads], `${pair.role} ${pair.stage}`).toEqual([pair.role === "crafter" ? 2 : 0, made]);
+      if (pair.role !== "crafter") continue;
+      expect([made.length, filter]).toEqual([1, [expect.stringMatching(/^GIT_CONFIG_KEY_3=includeIf\.gitdir:.*\.git\.path$/u), `GIT_CONFIG_VALUE_3=${join(made[0]!, "config")}`]]);
+    }
+    const refused = await given({ role: "crafter", stage: "build" }, (rulesDir) => {
+      mkdirSync(rulesDir, { recursive: true });
+      writeFileSync(join(rulesDir, "records"), "a file where the folder stands");
+    });
+    expect([refused.filter, refused.reads, refused.ended]).toEqual([[], [], { type: "exit", exitCode: 0, errorOutput: "" }]);
+  });
+
   it("has Claude Code read no `git status` at each role's start, by the setting and by the variable it documents for it, and says neither to a refresh of an account's usage (S49 of #314)", async () => {
     /** What the last launch of a folder's script CLI was told of git's instructions, in its settings and in its environment. */
     const toldIn = (folder: string): unknown => {

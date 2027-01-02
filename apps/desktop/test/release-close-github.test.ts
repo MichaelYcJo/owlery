@@ -15,6 +15,7 @@ import { ReleaseLeft } from "../src/daemon/release-removal";
 import { PULLS_JQ, fetchTip, findReleasePullRequest, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease as tagReleaseIn, unreleasedOf } from "../src/daemon/release-close-github";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { withEnvironment } from "./with-environment";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -264,6 +265,13 @@ describe("the release's pull request", () => {
     expect(w.body()).toBe("the body\n");
     w.answer("https://github.com/owner/project/issues/90\n");
     await expect(openReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", title: "Release 0.8.0", body: "" })).rejects.toThrow("gh pr create printed https://github.com/owner/project/issues/90, which is no address of a pull request");
+  });
+
+  it("names in its body no folder of the person's machine that an agent's words named (#2163)", async () => {
+    const w = world();
+    w.answer("https://github.com/owner/project/pull/90\n");
+    await withEnvironment({ HOME: "/Users/ada.b" }, () => openReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", title: "Release 0.8.0", body: `Read in \`${w.cli.cwd}/src/a.ts\` and \`/Users/ada.b/.tool\`.\n` }));
+    expect(w.body()).toBe("Read in `src/a.ts` and `~/.tool`.\n");
   });
 });
 

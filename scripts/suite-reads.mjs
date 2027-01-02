@@ -92,6 +92,8 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/chain-main.ts": ["apps/desktop/test/chain-command-gate-leftovers.test.ts"],
   // A case bundles the thread that reads the files git ignores, and starts it from the bundle.
   "apps/desktop/src/daemon/ignored-files-main.ts": ["apps/desktop/test/ignored-reads.test.ts"],
+  // A helper bundles the program a crafter's git stores the records by, which git starts from the bundle.
+  "apps/desktop/src/daemon/record-filter-main.ts": ["apps/desktop/test/record-filter-program.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/chain-command-gate-waits.test.ts", "apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/screen-lock.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
@@ -141,6 +143,7 @@ export const PATH_READERS = {
     "apps/desktop/test/wait-word.test.ts",
     "apps/desktop/test/role-session-git.test.ts",
     "apps/desktop/test/role-session-left.ts",
+    "apps/desktop/test/role-session-records.test.ts",
     "apps/desktop/test/role-session-resume.test.ts",
     "apps/desktop/test/role-session-stopped.test.ts",
     "apps/desktop/test/screenshots-scene.ts",

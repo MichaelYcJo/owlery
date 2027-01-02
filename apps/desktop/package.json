@@ -29,6 +29,7 @@
     "role:refusal:framer": "OWLERY_ROLE_REFUSAL=framer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:refusal:resume": "OWLERY_ROLE_REFUSAL=resume node scripts/test-in-electron.mjs test/role-session-resume.test.ts --reporter=default",
     "role:git": "OWLERY_ROLE_REFUSAL=git node scripts/test-in-electron.mjs test/role-session-git.test.ts --reporter=default",
+    "role:records": "OWLERY_ROLE_REFUSAL=records node scripts/test-in-electron.mjs test/role-session-records.test.ts --reporter=default",
     "role:stopped": "OWLERY_ROLE_REFUSAL=stopped node scripts/test-in-electron.mjs test/role-session-stopped.test.ts --reporter=default",
     "role:run:framer": "OWLERY_ROLE_RUN=framer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:crafter": "OWLERY_ROLE_RUN=crafter node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",

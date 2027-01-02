@@ -116,6 +116,21 @@ closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 
 
 ```aicd
 unverified: 15
+item: The whole suite, the lint and the typecheck of the repository at phase 9's tree, but for the files trail/phases/phase-9.md names, among them the built-app files and every daemon file whose chain runs a crafter
+answerer: the broad run: the orchestrator
+state: open
+```
+
+```aicd
+unverified: 16
+item: S43 with Claude Code: `pnpm run role:records` in `apps/desktop`, 10 minutes. A crafter's session of the person's own Claude Code, against a stand-in for the model, commits a record that names its worktree and the home. It has to show that Owlery's filter starts inside the sandbox Claude Code writes for a command: the commit holds `ran in . with ~/.tool`, and `git status` of the session lists nothing. Its stages are the daemon's start, the look at `claude` and one session. No model is asked, so outside the repository stands the Mac's load alone
+answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
+state: closed
+closure: ran `pnpm run role:records` at `8d8afb3a2`: exit 0 in 13 s with the person's own Claude Code and a stand-in model; the commit holds `ran in . with ~/.tool`, and git lists no change
+```
+
+```aicd
+unverified: 17
 item: A session of Claude Code reads a replaced commit as it was made (S54): the changed case of `apps/desktop/test/role-session-git.test.ts`
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:git` in apps/desktop, 10 minutes, as the *Verified by* cell of phase 12 states its stages and its limits
 state: closed
@@ -123,14 +138,14 @@ closure: ran `pnpm run role:git` at `8e7d68543`: exit 0 in 14 s, and the session
 ```
 
 ```aicd
-unverified: 16
+unverified: 18
 item: The whole suite, the lint and the typecheck of the repository at phase 12's tree
 answerer: the broad run: the orchestrator
 state: open
 ```
 
 ```aicd
-unverified: 17
+unverified: 19
 item: After the fixes of round 71, which changed how the launch gives a session the variables of S54: a session of Claude Code reads a replaced commit as it was made, by the case of `apps/desktop/test/role-session-git.test.ts`
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:git` in apps/desktop, 10 minutes
 state: closed
@@ -138,7 +153,7 @@ closure: ran `pnpm run role:git` at `b52733190`: exit 0 in 16 s, and the session
 ```
 
 ```aicd
-unverified: 18
+unverified: 20
 item: A crafter of Claude Code commits under its own sandbox in a repository whose alias holds a pattern over git's folder (S42, finding 2 of round 71), which `apps/desktop/test/role-session-filter.ts` now lays out for that run. `apps/desktop/test/crafter-sandbox.test.ts` holds it under a profile written from the public source of that sandbox
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:refusal:crafter:build` in apps/desktop, 20 minutes
 state: closed
@@ -199,6 +214,22 @@ Phase 8:
 - **A daemon that is killed between the write of a shorter record and its cut leaves the old end below the new text**, and so does a disk that takes the text that stood no more after it refused the new one. The next commit takes the file as it stands. A write in place cannot prevent it, and a file put in the other's place loses what a program still appends.
 - **A change of a record that a person staged is no longer staged once the look over the directory corrected that record.** The change stays in the file on the disk.
 - **A record that git's attributes have a filter store elsewhere is corrected only where Owlery's commit names it.** The branch then holds a pointer, in which no folder stands, so the look over the whole directory does not find what the session committed there. A name that git holds in decomposed letters is not reached by Owlery's commits on macOS either.
+
+Phase 9:
+
+- **The crafter of a chain in a pane commits as it did.** It is the person's own session, whose environment Owlery does not make, so no filter stands there, and no stop is made over its commits. Owlery's next commit corrects the head alone.
+- **A filter of the repository's own, or of the person's own attributes, goes before Owlery's for the same file.** The chain then stops at each commit that puts a folder into such a file. Where that filter keeps the file elsewhere, as one for large files does, the commit holds a pointer alone: the chain does not stop, and the file goes to that store with the folder in it at the push (#2299). Git runs one filter for a file, and taking theirs away could break what it is for, such as keeping a large file out of the history.
+- **The stop names each commit made on the branch since the session began**, so a commit the person made by hand meanwhile as well, or before Owlery read what a cut stage left. Git does not say which of the two made one. A commit of another branch than the base, on which the session moved its branch, counts as well. So does a commit that the session merged from a branch that is not the base and that no remote holds, such as another work item's that was not pushed yet.
+- **A commit that the session made on a branch of its own and merged is not named once the person pushed it before the stage's end.** Git holds it then as it holds a commit that a merge brought from a remote's branch. One that is not pushed is named.
+- **The stop holds no push that the person asks for in the Changes tab.** Once the chain stopped, its sentence has named the commit. A push while the agent still works goes out before anyone has read the agent's commits. The stop that follows says that the commit is on the remote already.
+- **The stage's end can write git's index beside an act of the person's (#2298).** It takes a daemon that ended during a crafter's stage, and a press on a merge or on the pull request while the person stages or commits. Git can then refuse that act over its `index.lock`, or a change staged in that moment is staged no longer and stays on the disk.
+- **In a sparse checkout that leaves out a part of `agentory/`, the stage's end lists a record that a merge changed there as deleted (#2298).** The chain then stops over a change nobody made, and a commit of everything would delete that record.
+- **A command that stores a record waits about 0.1 s for the filter's program to start.** Git starts it once for each command, and nothing keeps it running between two.
+- **A record is stored as the session wrote it where the line stood in git's index before**, so a session that stages a line past the filter and then adds the file keeps it. The commit is then named by the stop.
+- **Git reads a record again at its next question after a stage whose session changed it.** The entry of the index keeps no size for it until then.
+- **The name of a file, the message of a commit and the target of a link keep their bytes**, as at Owlery's own commits.
+- **A text on GitHub that Owlery makes of records holds what they hold.** A record committed before this work, or one the person let stand at the stop, reaches a pull request's body as it is until Owlery's next commit of it. The order of a release and an issue the person opens go out as the person read them, and a milestone renamed before this work keeps its line.
+- **A settle's pull request whose body stands at GitHub's limit can pass it by the rule.** That needs a run folder or a folder of worktrees outside the home whose path is shorter than the name that stands for it. Every other folder gets shorter.
 
 Phase 11:
 

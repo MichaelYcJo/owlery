@@ -55,6 +55,7 @@ import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-session
 import type { GitHubCli } from "./github";
 import type { Judged, JudgmentWorktrees } from "./judgment-worktree";
 import type { CloseFacts, MergedPullRequest } from "./release-close";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { CLOSE_AGAIN, readMilestone, renameMilestone } from "./milestones";
 import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, remoteTagCommit, unreleasedOf } from "./release-close-github";
 import { NUMBER_SAYS, type NumberTaken, type TagsRead, closeChangesOf, closeNumberOf, numberOwed, numberPrompt, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "./release-number";
@@ -251,7 +252,9 @@ export class ReleaseNumberSubject {
     let says: string | null = null;
     try {
       const read = await readMilestone(cli, owed.milestone, CLOSE_AGAIN);
-      title = read.title === owed.from ? (await renameMilestone(cli, owed.milestone, owed.to, renamedDescription(read.description, owed, (this.options.now ?? Date.now)()))).title : read.title;
+      // The line added holds the orchestrator's grounds, which name no folder of the person's machine on GitHub; what stood in the description is the person's.
+      const described = respelledOver(renamedDescription(read.description, owed, (this.options.now ?? Date.now)()), read.description, recordRespelling(cli.cwd));
+      title = read.title === owed.from ? (await renameMilestone(cli, owed.milestone, owed.to, described)).title : read.title;
     } catch (error) {
       // The daemon's close ends the close's `gh` and this subject in one step, so a call it ended keeps nothing. Neither does one that was not started since the repository is being removed.
       if (this.closing.signal.aborted || error instanceof ReleaseLeft) return;

@@ -29,11 +29,13 @@ export const SIGNING_SETTINGS = ["commit.gpgsign", "tag.gpgsign", "tag.forceSign
  * The names a role's launch adds to its environment, by which git in each
  * command reads every one of `SIGNING_SETTINGS` as `false`. Git reads a
  * setting given so above the repository's own config and the person's, and no
- * file of either is written. The count is the whole of the session's, since
- * its environment is made new and holds none of the daemon's.
+ * file of either is written. `more` are the other settings a launch gives its
+ * git (`session-commits.ts#recordFilterFor`), since the count is the whole of
+ * the session's: its environment is made new and holds none of the daemon's.
  */
-export function signingOff(): Record<string, string> {
-  return Object.fromEntries([["GIT_CONFIG_COUNT", String(SIGNING_SETTINGS.length)], ...SIGNING_SETTINGS.flatMap((setting, index) => [[`GIT_CONFIG_KEY_${String(index)}`, setting], [`GIT_CONFIG_VALUE_${String(index)}`, "false"]])]) as Record<string, string>;
+export function signingOff(more: readonly (readonly [key: string, value: string])[] = []): Record<string, string> {
+  const settings = [...SIGNING_SETTINGS.map((setting) => [setting, "false"] as const), ...more];
+  return Object.fromEntries([["GIT_CONFIG_COUNT", String(settings.length)], ...settings.flatMap(([key, value], index) => [[`GIT_CONFIG_KEY_${String(index)}`, key], [`GIT_CONFIG_VALUE_${String(index)}`, value]])]) as Record<string, string>;
 }
 
 /** What the decision on a role's unsigned commits decided. A record that holds a decision of the kind `local` in these words holds it already, so another wording is written once more into the record of a work item that was told in this one. */

@@ -32,6 +32,7 @@ import type { Alone } from "./chain-turn";
 import { ChainRuns, type RefusalEnds, type StartRefusal, StartRefused, type StartWait, StartWaits, pressOffered, refusalEnds, whyNoStart } from "./chain-start-refusal";
 import type { QueueChange } from "./change-queue";
 import { type BatchRecord, batchOwed, heldAgain, heldRecord, holdSays, leavesAtStart, leavesAtStop, restingOnHold, startsAtTurn, turnHolds } from "./request-hold";
+import { chainBranch } from "./daemon-chain-branch";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
@@ -40,6 +41,7 @@ import type { RecordSubject } from "./daemon-record";
 import { worktreePlace } from "./record-source";
 import type { Ledger } from "./ledger";
 import { whyNoStartOver } from "./loose-records";
+import { dropsHead, whyCommitsHold } from "./session-commits-kept";
 import { overCommitted } from "./session-left";
 import type { CutSessionRecords } from "./cut-session-records";
 import { readRecordsPlace, rootOf } from "./records-place";
@@ -280,8 +282,9 @@ export class ChainStartSubject {
         const stopped = this.store.workItem(workItemId)?.item.chain;
         const waits = error instanceof StartWaits && error.wait.waits === "request" && stopped?.state === "stopped";
         if (!waits || !this.storeRefusal(workItemId, "request", error)) throw error;
-        // The press is taken here, and the start at the hold's end is Owlery's own, which passes no stop on a repository a stage planted.
+        // The press is taken here, and the start at the hold's end is Owlery's own, which passes no stop on a repository a stage planted or on a commit of its session.
         dropsStood(this.options.runDir, workItemId);
+        dropsHead(this.options.runDir, workItemId);
       }
       this.send(socket, { type: "inspectionStarted", requestId, workItemId, offered: offer.offers });
       this.broadcastInbox();
@@ -365,7 +368,9 @@ export class ChainStartSubject {
    * stopped on a repository a stage planted in the worktree starts by a
    * person's word alone, and a worktree a stage that the daemon's end cut
    * left is read for one (`planted-gitlinks-kept.ts#whyStartStops`): the
-   * start is refused with the sentence that names it. What that stage's session
+   * start is refused with the sentence that names it. So it is on a commit of
+   * a stage's session that put a folder of the person's machine into a record
+   * (`session-commits-kept.ts#whyCommitsHold`). What that stage's session
    * did to the records no role writes is put back next
    * (`cut-session-records.ts#CutSessionRecords.putsBack`), and where it cannot
    * be, the start is refused with why. The person's word lets go of the record
@@ -386,6 +391,9 @@ export class ChainStartSubject {
       const item = this.store.workItem(workItemId)?.item;
       const planted = item === undefined || this.chains.has(workItemId) ? null : await whyStartStops(this.options.runDir, item, byPerson);
       if (planted !== null) throw new StartRefused({ says: planted, ends: "person" });
+      // And so is a stop on a commit that put a folder of the person's machine into a record, before anything of the branch is pushed.
+      const folders = item === undefined || this.chains.has(workItemId) ? null : await whyCommitsHold(this.options.runDir, { ...item, branch: chainBranch(item) }, byPerson);
+      if (folders !== null) throw new StartRefused({ says: folders, ends: "person" });
       // What a cut stage's session left in the records is put back before anything here reads them, as one it wrote for a later stage would refuse the start.
       const unput = item === undefined || this.chains.has(workItemId) ? null : await this.cutSessions.putsBack(item);
       if (unput !== null) throw new StartRefused({ says: unput, ends: "person" });
@@ -404,6 +412,7 @@ export class ChainStartSubject {
       const { chain, pullRequest } = held.item;
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: chain?.stages ?? [], since: (this.options.now ?? Date.now)() }, ...(pullRequest?.personHold === "start" ? { pullRequest: withoutHold(pullRequest) } : {}) });
       dropsStood(this.options.runDir, workItemId);
+      dropsHead(this.options.runDir, workItemId);
       this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
       if (byPerson) this.forgetsStart(workItemId);
     });

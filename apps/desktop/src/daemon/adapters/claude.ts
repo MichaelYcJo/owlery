@@ -24,6 +24,7 @@ import { pathAt } from "../git-hooks";
 import { AS_MADE, NOT_REPLACED } from "../as-made";
 import { grantOf } from "../role-grants";
 import { signingOff } from "../role-signing";
+import { type FilterProgram, recordFilterFor } from "../session-commits";
 import { namesIn } from "../session-path";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
@@ -212,9 +213,9 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * session of one work item run under one login; with neither the CLI keeps
  * its default folder. A daemon the app started from the Finder has no LANG,
  * and the session then cannot read or print Korean. A role's launch adds the
- * names that turn git's signing off (`../role-signing.ts#signingOff`), those
- * by which git reads each object as it was made (`../as-made.ts`) and
- * `NO_GIT_STATUS`.
+ * names that turn git's signing off (`../role-signing.ts#signingOff`), with
+ * the filter of a crafter's records beside them, those by which git reads each
+ * object as it was made (`../as-made.ts`) and `NO_GIT_STATUS`.
  */
 export function claudeEnv(env: NodeJS.ProcessEnv, path: string, configDir?: string | null): Record<string, string> {
   const session: Record<string, string> = {};
@@ -589,9 +590,11 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * `version` is Owlery's, which the digest of a launch's rules covers
  * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.
  * `signature` stands in the place of Claude Code's own
- * (`../claude-program.ts#takeSignature`).
+ * (`../claude-program.ts#takeSignature`). `recordFilter` is the program by
+ * which a crafter's git stores the records (`../session-commits.ts#recordFilterFor`);
+ * an adapter given none launches it with no such filter.
  */
-export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string; signature?: string } = {}): RoleAdapter {
+export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string; signature?: string; recordFilter?: FilterProgram } = {}): RoleAdapter {
   // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again, and so is one whose `claude` could not be read.
   let found: Promise<ClaudeInShell> | undefined;
   // What the lookup answered, once it has: the default login's folder is read from it without a wait.
@@ -653,6 +656,16 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   // The default login's state file: `.claude.json` of the folder the login shell names, and of the home where it names none.
   const ownStateFile = (): string | null => (answered === undefined ? null : stateFileOf(answered.configDir, env.HOME || homedir()));
 
+  /** The filter by which the git of a role's commands stores the records, for a role whose commands write the repository's git folder and so commit, or null. A session starts without one that cannot be made, which the log says: what it then commits is read once it ended (`../session-commits-kept.ts`). */
+  const recordFilterOf = async (role: RoleStage, cwd: string, path: string): Promise<Awaited<ReturnType<typeof recordFilterFor>> | null> => {
+    const { recordFilter, rulesDir } = options;
+    if (recordFilter === undefined || rulesDir === undefined || grantOf(role).commands !== "worktree") return null;
+    return recordFilterFor(join(rulesDir, "records"), recordFilter, cwd, claudeEnv(env, path), env).catch((error: unknown) => {
+      console.error(`a session in ${cwd} starts with no filter for its records: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+  };
+
   return {
     name: "claude",
     features: ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
@@ -668,10 +681,11 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       // In a linked worktree the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
       const main = await lookedFrom(cwd, env);
       const own = main === null || !options.rulesDir ? [] : [namesIn(join(options.rulesDir, "programs"), main)];
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
+      const filter = role === undefined ? null : await recordFilterOf(role, cwd, path);
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own, ...(filter === null ? [] : [filter.folder])], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
       const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
-      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...(role && grantOf(role).commands === "worktree" ? NOT_REPLACED : AS_MADE), ...NO_GIT_STATUS }) };
+      const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(filter?.settings), ...(role && grantOf(role).commands === "worktree" ? NOT_REPLACED : AS_MADE), ...NO_GIT_STATUS }) };
       const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened }, { signature: options.signature }).catch((error: unknown) => {
         // The reason names a way on, which is another `claude` in the login shell, so the next start asks the shell again.
         found = undefined;

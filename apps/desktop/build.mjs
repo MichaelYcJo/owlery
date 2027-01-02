@@ -59,6 +59,15 @@ await Promise.all([
     platform: "node",
     format: "cjs",
   }),
+  // The program a crafter's git stores the work item's records by, which the daemon copies from beside its own script.
+  esbuild.build({
+    ...common,
+    sourcemap: false,
+    entryPoints: ["src/daemon/record-filter-main.ts"],
+    outfile: join(out, "record-filter.js"),
+    platform: "node",
+    format: "cjs",
+  }),
   esbuild.build({
     ...common,
     entryPoints: ["src/preload/preload.ts"],
@@ -104,7 +113,7 @@ const bundled = async (path) => {
 // The stage agents, one definition for each pair of the protocol, which a stage that runs a definition of a repository's own workflow is launched as, and which
 // the tree's bundle holds none of (`writeStageAgents` of src/daemon/adapters/claude-stage-agents.ts). They are written after the models, which they name none of.
 (await bundled("src/daemon/adapters/claude-stage-agents.ts")).writeStageAgents(join(resolve(out), "bundle"));
-// The daemon's script, built last: it carries the hash of the other files a packaged app copies beside it, `chain.js`, `held-stop.js`, `ignored-files.js`, the role bundle as the steps above
+// The daemon's script, built last: it carries the hash of the other files a packaged app copies beside it, `chain.js`, `held-stop.js`, `ignored-files.js`, `record-filter.js`, the role bundle as the steps above
 // left it and the modules this build leaves out, so a change of any of them changes the script's bytes and with them its build (`copyHash` and
 // `OUTSIDE_MODULES` of src/main/daemon-files.ts). A packaged app copies each of those modules the package holds beside the copy of this script.
 const { copyHash, OUTSIDE_MODULES } = await bundled("src/main/daemon-files.ts");
