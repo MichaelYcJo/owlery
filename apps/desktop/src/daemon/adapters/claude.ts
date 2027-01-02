@@ -100,7 +100,9 @@ function firstOf(text: string): string {
  * token of the daemon that listens on the loopback, no file of the
  * places where the person's credentials stand, and no `.env` file of the
  * home or of a folder Owlery keeps but the session's own and an example,
- * as `.env.example` (`../credential-places.ts#envReads`); and they reach no
+ * as `.env.example` (`../credential-places.ts#envReads`), or, at a judgment
+ * for a repository, no file of those folders but the session's own and the
+ * bundle's (`../unread-checkouts.ts`); and they reach no
  * host but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
@@ -205,7 +207,8 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * where one is given, and nothing else of the daemon's, so no plugin, setting
  * or token comes in through a variable. `path` is the PATH of the user's
  * login shell, in which `start` names a relative folder as the main checkout's,
- * after the folder of names a session of a linked worktree is given.
+ * after the folder of names a session of a linked worktree, or of a
+ * repository made from a main checkout, is given.
  * `configDir` is the folder of the session's account, or under
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps

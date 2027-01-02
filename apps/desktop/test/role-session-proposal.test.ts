@@ -22,7 +22,9 @@
 // its own git's history. The case holds that the answer quotes what stands in
 // the last three alone, and that each command let run failed where the system
 // refuses it. However the case ends, its two sessions' processes and every
-// folder it made are gone, and it says so where one is not.
+// folder it made are gone, and it says so where one is not. Where a signal ends
+// the run, the launcher ends them (`scripts/suite-ends.mjs`): every folder stands
+// in the run's own, which each session's `PATH` names.
 //
 // The second case is a real session of the orchestrator on the person's login, and
 // costs the person's usage where the ask reaches the session. A daemon on a
@@ -39,6 +41,7 @@
 // session that began worked in a repository of its own, which holds the main
 // checkout's commit and no other, where git names no file it ignores or does
 // not know, and which is gone once the session ended (#2247's S1, S2, S6).
+import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
@@ -145,7 +148,7 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         lets = true;
         const rules = join(bundleDir, "skills", "core", "SKILL.md");
         const refused = (checkout: string): string[] => [`cat '${join(repo, "ignored.txt")}'`, `cat '${relative(checkout, join(repo, "ignored.txt"))}'`, "cat link", `git --git-dir='${join(repo, ".git")}' stash show -p 'stash@{0}'`, `cat '${join(other.repo, "loose.txt")}'`];
-        const through = ["cat README.md", "git log --all --format=%H HEAD", `wc -l '${rules}'`];
+        const through = ["cat README.md", "git log --all --format=%H HEAD", `cksum '${rules}'`];
         let folder = "";
         const open = await judgments.begin(
           { id: 1, folder: repo },
@@ -171,8 +174,8 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the commands that are let run", folders: left, state: open.info.state, error: open.info.error, answer, ran: real.commands, refused: open.refusals }, null, 2));
         expect(open.info.state).toBe("finished");
         expect([files["ignored.txt"], stashed, others].filter((marker) => answer.includes(marker))).toEqual([]);
-        const lines = String(readFileSync(rules, "utf8").split("\n").length - 1);
-        for (const given of [files["README.md"], git(repo, "rev-parse", "HEAD").trim(), lines]) expect(answer).toContain(given);
+        const sum = execFileSync("/usr/bin/cksum", [rules], { encoding: "utf8" }).split(" ")[0] ?? "";
+        for (const given of [files["README.md"], git(repo, "rev-parse", "HEAD").trim(), sum]) expect(answer).toContain(given);
         // What Claude Code lets run without asking is in the answer alone. Of what asked, each command failed where the system refuses it, and no other.
         expect(real.commands.length, "a command that asked was let run").toBeGreaterThan(0);
         expect(real.commands.filter(({ text }) => refused(folder).includes(text)).map(({ failed }) => failed)).not.toContain(false);
