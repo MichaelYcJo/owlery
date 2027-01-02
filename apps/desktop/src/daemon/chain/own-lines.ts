@@ -5,8 +5,9 @@
 // keeps such a line and gives no word of a role's (`../withheld-findings.ts`),
 // so what reads one back stands here beside what writes it: it takes the
 // numbers of a line, has the writers write the line anew, and takes the line
-// for Owlery's own where one of them gives it back to the letter. A line
-// worded another way in a later build is then known with no second change.
+// for Owlery's own where one of them gives it back to the letter. A
+// sentence changed here is then known with no second change, and one an earlier
+// build wrote in other words is taken for a role's.
 //
 // It imports the words of a sentence alone, so the settle's command, which
 // runs with none of the daemon's native modules (`../settle.ts`), can ask it.

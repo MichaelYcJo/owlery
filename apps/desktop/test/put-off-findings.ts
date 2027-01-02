@@ -112,13 +112,14 @@ export function commitToldEverywhere(folder: string, directory: string, target: 
   commitAll(folder, "chore: record the round and what the roles said of it");
 }
 
-/** A word on the finding in a line of the newest verdict and of the newest gate run, and in the reason of an earlier verdict, written into the records that stand and committed. */
+/** A word on the finding in a line of the newest verdict and of the newest gate run, in the reason of an earlier verdict, and in a line of the closing memo that does not read, written into the records that stand and committed. */
 export function commitToldBlocks(folder: string, directory: string): void {
   const told = (path: string, line: RegExp, by: string): void => write(folder, `${directory}/${path}`, readFileSync(join(folder, directory, path), "utf8").replace(line, by));
   const before = `\`\`\`aicd\ntarget: ${"c".repeat(40)} against main\nVerdict: withheld reason: round-1#1 opens the ${planted("withheld")}.\n\`\`\`\n\n`;
   told("inspection.md", /^```aicd$/mu, `${before}$&`);
   told("inspection.md", /^model: .*$/mu, `model: owl ${planted("verdict")} of round-1#1`);
   told("trail/gate.md", /^run: .*$/mu, `$&\non-base: \`${planted("gate")} of round-1#1\``);
+  told("gaps.md", /^state: open$/mu, `state: round-1#1 by the ${planted("memo-state")}`);
   commitAll(folder, "chore: name the finding in the blocks");
 }
 

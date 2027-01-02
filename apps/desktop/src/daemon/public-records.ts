@@ -6,9 +6,9 @@
 // (`withheld-findings.ts`). Which findings those are is read once, here, and a
 // composer is handed the records and not the findings: one that is added later
 // takes its records by this class, whose constructor is its own, and has
-// nothing of its own to leave out. `test/public-records.test.ts` holds that no
-// composer reads a record past it, and that no text Owlery makes of one work
-// item says a word of such a finding.
+// nothing of its own to leave out. `test/public-text-composers.test.ts` holds
+// that no composer reads a record past it, and `test/public-records.test.ts`
+// that no text Owlery makes of one work item says a word of such a finding.
 //
 // Two texts are made of records no commit of one work item gives, and tell
 // them by the same module: the list of a release's decisions

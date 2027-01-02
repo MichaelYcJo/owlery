@@ -68,6 +68,8 @@ describe("a work item whose put-off finding is told of in every record a role or
     const blocks = await clearedBody(on.repo, join(on.repo, DIRECTORY), head(on.repo), { entries: [], unread: 0 }, null, null, { baseBranch: "main", baseCommit: on.main });
     texts.blocks = pullRequestBody(blocks.records, blocks.back);
     for (const key of ["model", "on-base"]) expect(texts.blocks).toContain(`\n${key}: This line tells of`);
+    texts.settleUnread = await settle();
+    expect(texts.settleUnread).toContain("`This line tells of a finding that the person reads in Owlery.");
     texts.account = judgedBody({ release: { version: "0.1.0", branch: "main" }, account: read(join(on.repo, DIRECTORY, "changelog.md")), left: [], policyRoot: null, removes: [], keeps: [] });
     const grounds = "planted-number grounds, since round-1#1 is open.";
     texts.number = numberParagraph({ version: "0.1.0", numberTaken: { planned: "0.1.0", proposed: "0.1.0", grounds, says: null, word: null } as never }) ?? "";
