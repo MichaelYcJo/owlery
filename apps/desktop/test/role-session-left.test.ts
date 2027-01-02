@@ -59,6 +59,8 @@ async function turn() {
   const messages = [];
   for (let call = await asks(messages); call !== null; call = await asks(messages)) {
     const result = (await allowed(call)) ? { content: await ran(call) } : { content: "refused", is_error: true };
+    // One that ends with its daemon asks for nothing more, however late it hears of the end.
+    if (does !== "goes on") return;
     messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: call.id, ...result }] });
   }
 }
@@ -74,6 +76,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (t
   }
 }).on("close", () => {
   host = false;
+  // A request that waits is answered by nobody now, and the command runs.
+  for (const resolve of said.values()) resolve(true);
   if (does === "ends its command" && command) process.kill(-command.pid, "SIGKILL");
   if (does !== "goes on") process.exit(0);
 });
