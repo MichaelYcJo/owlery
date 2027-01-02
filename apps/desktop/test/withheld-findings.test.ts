@@ -161,6 +161,8 @@ describe("a decision and a step a public text gives", () => {
     expect(gone.steps).toEqual([{ ...beside, does: "Step 3 tells of a finding that the person reads in Owlery.", how: LINE, grounds: `On the reversal of decision 4: ${TOLD.grounds}` }, step({ id: 8 })]);
     // The step alone names it, and the decision goes with it.
     expect(toldOf({ decisions: [block({ state: returned })], steps: [{ ...beside, how: "As round-2#1 says." }] }, withheld).decisions[0]).toMatchObject({ decided: TOLD.decided, state: { message: LINE, why: LINE } });
+    // So do the crafter's words on why, where they alone name it.
+    expect(toldOf({ decisions: [block({ state: { ...returned, why: "round-2#1 stands." } })] }, withheld).decisions[0]).toMatchObject({ decided: TOLD.decided, state: { message: LINE, why: LINE } });
     // What says the step's kind stays, so a reader of the record still knows it.
     expect(filesIssue(toldOf({ steps: [step({ does: `${FILES_OUTSIDE_OPENS}round-2#1 is open.` })] }, withheld).steps[0]!)).toBe(true);
   });
@@ -208,6 +210,8 @@ describe("a Markdown text and a block a public text gives", () => {
 
   it("lose the paragraph, the list item with what it holds, the table or the fence with the paragraph before it that names the finding, and nothing beside them", () => {
     expect(told("# The work", "One line.", "", "round-2#1 is open:", "", "```", "# curl /admin", "```", "", "- One.", "- By round-2#1.", "", "  Open it.", "- Two.", "", "| a |", "|---|", "| round-2#1 |", "", "Last.")).toEqual(["# The work", "One line.", "", PART, "", "- One.", `- ${PART}`, "- Two.", "", PART, "", "Last."]);
+    expect(told("# The work", "By round-2#1.", "", "Last.")).toEqual(["# The work", PART, "", "Last."]);
+    expect(textTold("By round-2#1.", withheld)).toBe(PART);
     expect(textTold("One.\r\nround-2#12 is another.", withheld)).toBe("One.\r\nround-2#12 is another.");
   });
 

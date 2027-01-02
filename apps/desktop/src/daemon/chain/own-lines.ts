@@ -71,7 +71,7 @@ export function ownDecided(line: string): string[] | null {
   const [, folds = "", said] = /^(.*?)\bround ([1-9][0-9]*)\b/isu.exec(line) ?? [];
   const round = Number(said);
   const items = itemsIn(line);
-  if ([settlementDecided(round, items), weighingDecided(round, items), convergenceDecided(round, true), convergenceDecided(round, false), foldDecided(round, [])].includes(line)) return [];
+  if ([settlementDecided(round, items), weighingDecided(round, items), convergenceDecided(round, true), convergenceDecided(round, false)].includes(line)) return [];
   const folded = [...folds.matchAll(/[1-9][0-9]*/gu)].map(([number]) => Number(number));
   return line === foldDecided(round, folded) ? folded.map((finding) => named(round, finding)) : null;
 }

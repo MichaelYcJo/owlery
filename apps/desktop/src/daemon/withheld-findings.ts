@@ -182,7 +182,7 @@ function decisionTold(decision: DecisionBlock, told: boolean, withheld: Withheld
   if (!told) return { ...decision, grounds: groundsAlone(grounds) };
   const gone = { ...decision, heavy: heavy === null ? null : LINE_GONE, state: stateGone(state) };
   if (folds === null) return { ...gone, decided: tellsOf(`Decision ${String(id)} tells`), grounds: groundsGone(grounds) };
-  return { ...gone, heavy: heavy !== null && (ownHeavy(heavy) || !tells(heavy, withheld)) ? heavy : gone.heavy, grounds: folds.some((name) => withheld.has(name)) ? groundsGone(grounds) : groundsTold({ decided, grounds }, withheld) };
+  return { ...gone, heavy: heavy !== null && ownHeavy(heavy) ? heavy : gone.heavy, grounds: folds.some((name) => withheld.has(name)) ? groundsGone(grounds) : groundsTold({ decided, grounds }, withheld) };
 }
 
 /** A step that gives way: its three lines, but for what its `does:` opens with where that says its kind. */
