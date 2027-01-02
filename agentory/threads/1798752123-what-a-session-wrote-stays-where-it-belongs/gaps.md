@@ -141,7 +141,7 @@ unverified: 18
 item: A real orchestrator gives the word exposes to a finding that tells of a hole, and writes grounds that name neither what it exposes nor how (S32): the cases read the prompts and the role's text alone
 answerer: before the preflight: the proofer judges whether the change stands without a run of Claude Code
 state: closed
-closure: the proofer judged in rounds 58 and 59 that the change stands without that run, and it was not made: the texts are right wherever the word is said, a missed word leaves a body as it was before, and the changelog tells the person to read what is shown as deferred before they publish it
+closure: recorded in `trail/rounds/round-58.md`: the proofer judged there and in round 59 that the change stands without that run, and it was not made: the texts are right wherever the word is said, a missed word leaves a body as it was before, and the changelog tells the person to read what is shown as deferred before they publish it
 ```
 
 ## Not done
