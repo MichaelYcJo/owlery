@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the lint and the typecheck of the repository at phase 1's tree, among them the built-app files that put a stand-in for git or gh on the PATH
 answerer: the broad run: the orchestrator, at the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `ed8d636c9674f11d56ef15d3c4cc91a77cda0358`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -21,7 +22,8 @@ closure: ran `pnpm run role:run:crafter` at `6760031d4`: on 2027-01-02, on the p
 unverified: 3
 item: The whole suite, the lint and the typecheck of the repository at phase 2's tree, among them the built-app files whose stand-in for claude answers a look
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `ed8d636c9674f11d56ef15d3c4cc91a77cda0358`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
