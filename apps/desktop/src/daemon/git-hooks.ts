@@ -198,8 +198,8 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     if (origin.startsWith("file:") && !isAbsolute(origin.slice("file:".length))) whole = false;
     const name = /^hook\.(.*)\.event$/su.exec(key)?.[1];
     if (name !== undefined) names.add(name);
-    // A key with no value is a switch that is on.
-    if (key.startsWith("hook.")) hooks.push([key, end === -1 ? "true" : value]);
+    // Git takes no such setting with no value, and fails at one.
+    if (key.startsWith("hook.")) hooks.push([key, value]);
     if (ofProgram(key)) programs.push([key, end === -1 ? null : value]);
     if (key === "core.hookspath") hooksPath = value;
     if (key === "core.worktree" && file !== null) checkout = { file, folder: resolve(dirname(file), value) };
@@ -577,9 +577,9 @@ export const includesByWorktree = (folder: string, env: NodeJS.ProcessEnv = proc
  * folder git finds there, and those the configuration names there, each by
  * the settings it has there. `worktree` is the folder the worktree stands at,
  * where its configuration can name others (`includesByWorktree`), and null
- * where it cannot. Where neither names a folder, git's own is the same in both, and it
- * stays unnamed, since a program a hook starts can ask whether one is named.
- * It throws as `gitStart` does.
+ * where it cannot. Where neither names a folder, git's own is the same in
+ * both, and it stays unnamed, since a program a hook starts can ask whether
+ * one is named. It throws as `gitStart` does.
  */
 export async function withHooksOf(main: string, worktree: string | null, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<NodeJS.ProcessEnv> {
   const settings = await waited(hooksOf(main, worktree, env), bounds);

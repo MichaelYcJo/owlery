@@ -151,6 +151,7 @@ describe("the hooks of a making", () => {
     ["a hook's setting that such an include gives another command and another event", (made) => [["hook.x.event", "post-checkout"], ["hook.x.command", marks(made, "hook.x.command")], ["includeIf.onbranch:theirs.path", included(made, hook("./hk/post-index-change", ["post-index-change"]))]], [...OWN, "hook.x.command"]],
     ["a hook's setting that such an include turns on", (made) => [["hook.x.event", "post-index-change"], ["hook.x.command", marks(made, "hook.x.command")], ["hook.x.enabled", "false"], ["includeIf.onbranch:theirs.path", included(made, '[hook "x"]\n\tenabled = true\n')]], OWN],
     ["a hook's setting that such an include turns off", (made) => [["hook.x.event", "post-index-change"], ["hook.x.command", marks(made, "hook.x.command")], ["includeIf.onbranch:theirs.path", included(made, '[hook "x"]\n\tenabled = false\n')]], [...OWN, "hook.x.command"]],
+    ["a hook's setting in an include for the main checkout", (made) => [[`includeIf.gitdir:${made.repo}/.git.path`, included(made, hook(marks(made, "hook.x.command"), ["post-index-change"]))]], [...OWN, "hook.x.command"]],
   ])("are those a person is told of, the main checkout's, and none that the commit's tree holds, where what names them is %s", async (_, sets, runs) => {
     const made = making();
     const plants = (folder: string, by: string): void => {
