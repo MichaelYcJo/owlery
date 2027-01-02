@@ -264,7 +264,7 @@ The first row is phase 2's of `frame/plan.md` *Phases*. Each other row comes wit
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
-| the root's connection to the daemon | `apps/desktop/src/renderer/renderer.ts#connect` | `apps/desktop/src/renderer/connect.ts` |
+| the root's connection to the daemon | `apps/desktop/src/renderer/connection.ts#connect`, where release 0.24.0 had moved it from `apps/desktop/src/renderer/renderer.ts` | `apps/desktop/src/renderer/connect.ts` |
 | the form's one request of its last creation | `apps/desktop/src/renderer/form.ts#formRequest` | each creation keeps its own |
 | the form's one base and one sentence of its last creation | `apps/desktop/src/renderer/form.ts#createdBase`, `apps/desktop/src/renderer/form.ts#createdSays` | the same |
 | the hold on what an answer puts in front | `apps/desktop/src/renderer/draws.ts#frontDraws` | H2 |
