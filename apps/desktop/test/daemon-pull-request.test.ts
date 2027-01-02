@@ -207,12 +207,13 @@ describe("the watch of an open pull request", () => {
   });
 
   it("follows the pull request of a work item whose folder a person removed by hand and whose branch they had pushed under another name with its records, by the directory the branch gives (#1922, R7)", async () => {
-    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       withDirectory({ worktree, branch });
       git(worktree, "add", "--all");
       git(worktree, "commit", "--quiet", "-m", "records");
       git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/elsewhere");
+      answer([], { headRefOid: git(worktree, "rev-parse", "HEAD").trim() });
       rmSync(worktree, { recursive: true });
       gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "elsewhere", isCrossRepository: false }]) });
     });

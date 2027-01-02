@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { type CrafterWork, builds, clean, framedForBuild, noted, planOf, roles } from "./chain-roles";
-import { type StandingWorld, client, standing, standingWorld } from "./chain-run";
+import { type StandingWorld, client, pullRequestUrl, standing, standingWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NOW, commitAll, write } from "./chain-work-item";
 import { issueText } from "./daemon-archive-cases";
 import { routing } from "./pr-check-cases";
@@ -56,7 +56,7 @@ export async function waiting(cleanups: Cleanups, options: { pullRequest?: PullR
   const items = stored();
   for (const [index, item] of items.repositories.flatMap(({ workItems }) => workItems).entries()) {
     if (item.id === 1) Object.assign(item, { chain: { state: "rested", says: waitOn(7, 8).says, stages: [], since: NOW, waits: "prerequisites" }, pullRequest: options.own ?? null });
-    else item.pullRequest = options.pullRequest ?? MERGED;
+    else item.pullRequest = options.pullRequest ?? (options.own?.number === MERGED.number ? { ...MERGED, number: 2, url: pullRequestUrl(2) } : MERGED);
     if (item.pullRequest !== null) stood.gh.pullRequestOf(item.pullRequest.number, stood.workItems[index]!.worktree);
   }
   writeFileSync(file, JSON.stringify(items));

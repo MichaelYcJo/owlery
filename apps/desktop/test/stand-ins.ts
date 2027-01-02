@@ -5,8 +5,8 @@
 // here is a hard link to one wrapper the launcher (`scripts/test-in-electron.mjs`)
 // wrote and ran once for the run, so its first run costs what a second run
 // costs, and its text stands in a file beside it that the wrapper reads.
-import { linkSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, linkSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
 /** What a stand-in's text is read from: the file of its own path with this after it. */
 export const BODY = ".body";
@@ -57,7 +57,8 @@ export function standInAsStarted(file: string, body: string): string {
  * `of-<number>` of `d` holds, which the stand-in's helper writes; or a commit,
  * at the head of a worktree. Any other call stays where it started, as the
  * read of the repository and the one of a branch's rules do, and so does one
- * whose worktree is gone. `d` is the folder the stand-in's text names so.
+ * whose worktree is gone, where `of_w` names no folder that stands and a head
+ * read in the folder is another's. `d` is the folder the stand-in's text names so.
  */
 export const GOES_TO_THE_WORK = [
   'of_b=; of_n=; of_c=; of_p=; of_w=',
@@ -69,6 +70,15 @@ export const GOES_TO_THE_WORK = [
   'if [ -z "$of_w" ] && [ -n "$of_n" ] && [ -e "$d/of-$of_n" ]; then of_w=$(cat "$d/of-$of_n"); fi',
   '[ ! -d "$of_w" ] || cd "$of_w"',
 ].join("\n");
+
+/** How a stand-in for `gh` refuses a read of a pull request whose head it cannot be sure of: `not_told` and the address note the address in the folder `d`, where `nothingUntold` finds it, and end the call with exit 97. */
+export const NOT_TOLD = 'not_told() { echo "$1" >> "$d/unknown"; echo "the stand-in for gh is not told whose pull request $1 is" >&2; exit 97; }';
+
+/** Fails the case where the stand-in for `gh` of this folder refused a read by `NOT_TOLD`, since a daemon takes the refusal for a read that failed and goes on. */
+export function nothingUntold(folder: string): void {
+  const file = join(folder, "unknown");
+  if (existsSync(file)) throw new Error(`gh was asked for ${readFileSync(file, "utf8").split("\n")[0]!}, and the stand-in knows no head of it: tell it whose the pull request is, while the work item's worktree stands`);
+}
 
 /** The first line of a script `standInFrom` takes. */
 const SHEBANG = "#!/bin/sh\n";
