@@ -5,7 +5,7 @@
 ### What phase 9 stands on
 
 - **`apps/desktop/src/daemon/machine-paths.ts` is the rule of H5, on a text alone.** It imports `node:fs`, `node:os` and `node:path` and nothing of Owlery's, starts no program and writes nothing, so a filter's program can be bundled from it.
-- `recordRespelling(folder, env)` gives the rule, text to text, for the checkout that `folder` stands in. It finds the worktree and the main checkout from the `.git` above `folder`, and reads `HOME`, `OWLERY_WORKTREES`, `OWLERY_RUN_DIR` and `OWLERY_CHAIN` of `env`. A filter that runs in a session's environment needs the home and the two folders of the daemon there. Without `HOME` it takes the account's.
+- `recordRespelling(folder, env)` gives the rule, text to text, for the checkout that `folder` stands in. It finds the worktree and the main checkout from the `.git` above `folder`, and reads `HOME`, `OWLERY_WORKTREES`, `OWLERY_RUN_DIR` and `OWLERY_CHAIN` of `env`. A filter that runs in a session's environment needs the home and the two folders of the daemon there. It takes the account's own home beside the one `HOME` names.
 - The rule is idempotent: a text it gave is one it leaves as it is. So Owlery's own commit changes nothing in a text the filter respelled. The rule never makes a text with characters empty.
 - `textOfBytes(bytes)` gives the text, or null for what is no UTF-8 or holds a null byte. A filter passes such bytes through.
 - `respelledOver(text, stood, respell)` keeps each line that `stood` holds already. A filter that respells every line can change a line of `decisions.md` that the head holds raw, and such a change beside a mark makes an inspection lapse. A filter's clean side knows no head, so phase 9 decides whether that matters for a crafter's commit, which is read by a round after it.
@@ -29,7 +29,7 @@
 - **A failed stage's commit sweeps too**, where the failed stage's role may write and the failure is committed at all. Judged against S26, whose "a stage whose session may write" names no outcome.
 - **The settler's judgment commit follows the rule for the records it takes** (`release-settle-worktree.ts#judgmentCommit`). The frame's item 10 speaks of a commit that holds records, and this one does. Judged against *Scope* 10.
 - **These keep their bytes**: the setup of the records, their move from an earlier form, an adoption, and the person's own save and commit. A person reads each whole before confirming it, and the commit must hold what was read. Judged against S26's "a stage, a file a framer or a crafter left, or a word of the person's".
-- **A home directly below the disk's top, such as `/root`, is met only where a path opens**, and its project form is not respelled. `/app` as a home would otherwise change `src/app`. Judged against S28.
+- **A folder is met only where a path begins with it, and a home directly below the disk's top, such as `/root`, not after a side's letter of a diff**, and its project form is not respelled. `/app` as a home would otherwise change `a/app/page.ts`. What stands before a path, and what the rule still leaves, is the comment of `machine-paths.ts#begins`. Judged against S28.
 
 ### What the tree holds otherwise than the frame
 
