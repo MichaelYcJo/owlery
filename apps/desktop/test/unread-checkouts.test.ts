@@ -12,9 +12,11 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, syml
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
+import { commandReads } from "../src/daemon/adapters/claude-login-places";
 import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
 import type { Daemon } from "../src/daemon/daemon";
 import type { JudgmentWorktrees } from "../src/daemon/judgment-worktree";
+import { namesFor } from "../src/daemon/session-path";
 import { checkoutReads } from "../src/daemon/unread-checkouts";
 import { scratchBundle } from "./claude-adapter-cases";
 import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
@@ -144,17 +146,59 @@ describe("the reads of a judgment's commands in the folders Owlery keeps", () =>
     for (const each of [bundle, other]) mkdirSync(each);
     symlinkSync(repo, join(base, "link"));
     const worktree = join(root, basename(repo), "work");
-    expect(await checkoutReads(folder, join(base, "home"), [root, join(base, "link"), repo, worktree], [join(base, "link", "bundle"), other])).toEqual({ unread: [root, repo, apart].map((place) => realpathSync(place)), again: [bundle] });
+    expect(await checkoutReads(folder, join(base, "home"), [join(base, "link"), repo], [root, worktree], [join(base, "link", "bundle"), other])).toEqual({ unread: [repo, root, apart].map((place) => realpathSync(place)), again: [bundle] });
     // The repository that is judged is refused also where Owlery's list no longer names it, and a judgment's folder is known through a link.
     symlinkSync(folder, join(base, "judged"));
-    expect(await checkoutReads(join(base, "judged"), join(base, "home"), [], [])).toEqual({ unread: [repo, apart].map((place) => realpathSync(place)), again: [] });
+    expect(await checkoutReads(join(base, "judged"), join(base, "home"), [], [], [])).toEqual({ unread: [repo, apart].map((place) => realpathSync(place)), again: [] });
   });
 
-  it("leave a main checkout that is the home, or that holds it, whole, and refuse its git folder", async () => {
+  it("name another repository's git folder that stands outside its checkout, and hold up no judgment where a repository Owlery keeps is gone", async () => {
     const { base, repo, root } = repository();
     const folder = await madeFrom(repo, join(root, basename(repo), "made"));
-    for (const home of [repo, join(repo, "person")]) expect(await checkoutReads(folder, home, [root, repo], [])).toEqual({ unread: [root, join(repo, ".git")], again: [] });
+    const other = repository("other").repo;
+    const apart = join(base, "other.git");
+    git(other, "init", "--quiet", "--separate-git-dir", apart);
+    const gone = join(base, "gone");
+    expect(await checkoutReads(folder, join(base, "home"), [repo, other, gone], [root], [])).toEqual({ unread: [repo, other, gone, root, apart], again: [] });
+    // The disk's own top, which holds macOS's programs, is refused its git folder alone.
+    expect(await checkoutReads(folder, join(base, "home"), [repo, "/"], [], [])).toEqual({ unread: [repo, "/.git"], again: [] });
     // Any folder that Owlery did not make for a judgment is refused nothing here.
-    expect(await checkoutReads(repo, join(base, "home"), [root, repo], [])).toBeNull();
+    expect(await checkoutReads(repo, join(base, "home"), [repo], [root], [])).toBeNull();
+  });
+
+  it.each(["the repository that is judged", "another one"])("refuse the home whole where it is %s, or stands in it, and the session's start and its git work from inside it", async (which) => {
+    const { base, repo } = repository("person");
+    for (const home of [repo, join(repo, "within")]) {
+      // All that the session's start needs stands below the home, as it does on a person's Mac.
+      const root = join(home, ".owlery", "worktrees");
+      const [names, bundle, snapshots] = [join(home, "run", "programs"), join(home, "bundle"), join(home, ".claude", "shell-snapshots")];
+      for (const made of [root, names, bundle, snapshots, join(home, "bin")]) mkdirSync(made, { recursive: true });
+      const main = which === "another one" ? repository().repo : repo;
+      const folder = await madeFrom(main, join(root, "made"));
+      writeFileSync(join(home, "notes.txt"), `${SECRET}\n`);
+      writeFileSync(join(home, ".gitconfig"), `[user]\n\tname = ${SECRET}\n`);
+      // What the shells read of the home by themselves.
+      for (const name of [".zshenv", ".bashrc"]) writeFileSync(join(home, name), "echo \"a setting of the person's shell\"\n");
+      writeFileSync(join(snapshots, "snapshot.sh"), "as_it_was=yes\n");
+      writeFileSync(join(bundle, "SKILL.md"), "the rules\n");
+      standIn(join(home, "bin", "theirs"), "echo a program of the home");
+      const made = await namesFor(names, folder, main, { HOME: home, PATH: "/usr/bin:/bin" }, []);
+      const reads = (await checkoutReads(folder, home, [main, repo], [root], [bundle]))!;
+      expect(reads.unread).toContain(repo);
+      const { denyRead, allowRead } = commandReads({ denyRead: reads.unread, allowRead: [...reads.again, made] }, home, [null], [folder]);
+      const profile = profileOf({ denyRead, allowRead });
+      const env = { HOME: home, PATH: `${made}:${join(home, "bin")}:/usr/bin:/bin` };
+      // Claude Code starts each command in the person's shell, which first reads the shell's snapshot.
+      for (const shell of ["/bin/zsh", "/bin/bash"]) {
+        const ran = (command: string) => commanded(profile, folder, env, `exec ${shell} -c "source '${join(snapshots, "snapshot.sh")}' 2>/dev/null || true; ${command}"`);
+        for (const command of [`cat '${join(home, "notes.txt")}'`, "cat ~/.gitconfig"]) {
+          expect(commanded(null, folder, env, command).out, command).toContain(SECRET);
+          expect(ran(command), command).toMatchObject({ code: 1, out: "", err: expect.stringContaining("Operation not permitted") as string });
+        }
+        expect(ran("theirs").out).toBe("");
+        expect(ran("echo \\$as_it_was; git log --all --format=%H HEAD; git status --porcelain; cat README.md")).toMatchObject({ code: 0, out: `yes\n${git(main, "rev-parse", "HEAD")}a repository\n` });
+        expect(ran(`cat '${join(bundle, "SKILL.md")}'`)).toMatchObject({ code: 0, out: "the rules\n" });
+      }
+    }
   });
 });

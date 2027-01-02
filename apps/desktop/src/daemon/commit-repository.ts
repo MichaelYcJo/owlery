@@ -35,10 +35,11 @@ const FETCHES = ["protocol.file.allow=always", "protocol.version=2", "fetch.fsck
 export type RepositoryMaking = Pick<CommitBounds, "ended" | "limitMs"> & { env: Record<string, string> };
 
 /**
- * Makes the repository in `folder`, which does not stand yet, from the commit
+ * Makes the repository in `folder`, which stands empty or not yet, from the commit
  * that `HEAD` names in the main checkout `main` as this begins. It is checked
  * out detached. Where a git fails or is ended, or the disk takes no more, it
- * throws with the words of that, and nothing of the folder stays.
+ * throws with the words of that, and nothing of the repository stays. A caller
+ * that made the folder removes it.
  */
 export async function makeCommitRepository(main: string, folder: string, { env, ended, limitMs = gitLimitMs() }: RepositoryMaking): Promise<void> {
   // A clone that leaves out objects fetches them with the person's login as it is read, which git does for the reader of a clone only where it is told to.
@@ -52,7 +53,7 @@ export async function makeCommitRepository(main: string, folder: string, { env, 
   const commit = (await git(main, ["rev-list", "--max-count=1", "HEAD", "--"], undefined, reads).catch((error: unknown) => {
     throw new Error(`Owlery could not read which commit ${main} stands at: ${error instanceof Error ? error.message : String(error)}`);
   })).trim();
-  mkdirSync(folder);
+  mkdirSync(folder, { recursive: true });
   const real = realpathSync(folder);
   keepMadeFrom(real, main);
   try {

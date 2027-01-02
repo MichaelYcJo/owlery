@@ -457,14 +457,15 @@ export class RoleSessionsSubject {
     const worktree = realpathSync.native(cwd);
     const home = this.options.homeFolder ?? homeOf(process.env);
     const places = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(home, process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
-    const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
+    const checkouts = this.store.repositories().map(({ folder }) => folder);
+    const others = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ workItems }) => workItems.map((item) => item.worktree))];
     let gitFolder: string;
     let gitDirectory: string;
     let whole: CheckoutReads | null;
     try {
       gitFolder = await gitFolderOf(cwd);
       gitDirectory = await gitDirectoryOf(cwd);
-      whole = await checkoutReads(cwd, home, kept, this.options.bundleDir === undefined ? [] : [this.options.bundleDir]);
+      whole = await checkoutReads(cwd, home, checkouts, others, this.options.bundleDir === undefined ? [] : [this.options.bundleDir]);
     } catch (error) {
       throw new Error(noGitFolderSays(session.role, error));
     }
@@ -472,7 +473,7 @@ export class RoleSessionsSubject {
     const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
     const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
-    const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch }, whole === null);
+    const { unread, again } = envReads(home, [...others, ...checkouts], { worktree, gitFolder, scratch }, whole === null);
     return { commands: { ...commands, unread: [...commands.unread, ...(whole?.unread ?? []), ...unread], again: [...again, ...(whole?.again ?? [])], own: [worktree, gitFolder] }, scratch };
   }
 

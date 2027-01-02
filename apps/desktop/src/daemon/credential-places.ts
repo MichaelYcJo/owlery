@@ -176,7 +176,7 @@ function holds(place: string, path: string): boolean {
  * history of a person who keeps none is, through a link to `/dev/null` or
  * `HISTFILE=/dev/null`, and the home or a folder above it.
  */
-export function placesOf(paths: readonly string[], home: string): string[] {
+function placesOf(paths: readonly string[], home: string): string[] {
   const whole = realPlace(home, home);
   return paths.map((path) => realPlace(path, home)).filter((place) => !holds("/dev", place) && !holds(place, whole));
 }

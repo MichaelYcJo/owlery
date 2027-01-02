@@ -9,17 +9,21 @@
 // (`commit-repository.ts`). The folder is that repository's main worktree, and
 // no linked worktree of the clone. This subject has it made, begins the
 // session in it, and removes it once no process of the session runs, at the
-// daemon's close among them. At the daemon's start it removes those that a
-// daemon before, ended by a kill, left.
+// daemon's close among them. It holds the folder until then (`held-folder.ts`),
+// since the person's other daemons keep the same folder of worktrees. At the
+// daemon's start it removes those that no daemon holds, as one that was killed
+// leaves them.
 import { randomBytes } from "node:crypto";
 import { readdir } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ORCHESTRATOR } from "./chain/judgments";
 import { makeCommitRepository, removeCommitRepository } from "./commit-repository";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
+import { type FolderHold, holdLeft, makeHeld } from "./held-folder";
 import type { StoredRepository } from "./repositories";
 
-/** The start of the name of a judgment's folder, whose dot keeps it apart from every folder a title's slug gives. Eight hexadecimal digits follow it. A later daemon knows a folder that was left by its name alone, and removes it, so the name does not change. */
+/** The start of the name of a judgment's folder, whose dot keeps it apart from every folder a title's slug gives. Eight hexadecimal digits follow it. A later daemon knows a folder of a judgment by its name alone, and removes it where no daemon holds it, so the name does not change. */
 export const JUDGMENT_PREFIX = ".owlery-judgment-";
 
 /** Whether a name is a judgment's folder's. */
@@ -63,21 +67,22 @@ export class JudgmentWorktrees {
   private readonly closing = new AbortController();
   /** Settles as the daemon's close begins. */
   private readonly closed = new Promise<void>((resolve) => this.closing.signal.addEventListener("abort", () => resolve(), { once: true }));
-  /** The names of the folders this daemon made, which the look at what an earlier one left takes none of. */
-  private readonly own = new Set<string>();
   // Each judgment that is beginning, each folder until its removal ended, and the start's look, which the close waits for.
   private readonly underWay = new Set<Promise<unknown>>();
 
   constructor(private readonly uses: JudgmentWorktreesUses) {}
 
   /**
-   * Removes each judgment's folder that a daemon before this one left below
-   * Owlery's folder of worktrees, as one that was killed leaves it, or one
-   * whose removal failed, whether or not the daemon still keeps the
-   * repository. A folder is known by its name alone, and a link of that name
-   * is left. A folder that cannot be read and a removal that fails are each
-   * named in the daemon's log, and the next start tries again. The daemon
-   * calls it once, as it starts, and waits for nothing of it.
+   * Removes each judgment's folder that was left below Owlery's folder of
+   * worktrees, as a daemon that was killed leaves it, or one whose removal
+   * failed, whether or not the daemon still keeps the repository. A folder is
+   * known by its name, and was left where no daemon holds it
+   * (`held-folder.ts`), so one that a daemon works in beside this one stays,
+   * and so does this one's own. A link of that name is left. A folder that
+   * cannot be read, one of which the system does not say whether it is held,
+   * and a removal that fails are each named in the daemon's log, and the next
+   * start tries again. The daemon calls it once, as it starts, and waits for
+   * nothing of it.
    */
   start(): void {
     void this.tracked(this.look());
@@ -104,7 +109,7 @@ export class JudgmentWorktrees {
     while (this.underWay.size > 0) await Promise.all([...this.underWay].map((each) => each.catch(() => undefined)));
   }
 
-  /** Removes what an earlier daemon left, as `start` states it. */
+  /** Removes what was left, as `start` states it. */
   private async look(): Promise<void> {
     const root = this.uses.worktreesRoot;
     /** The folders in one, none where it is none or cannot be read. */
@@ -114,16 +119,34 @@ export class JudgmentWorktrees {
         return [];
       });
     for (const { name: repository } of await within(root))
-      for (const entry of await within(join(root, repository))) if (entry.isDirectory() && isJudgment(entry.name) && !this.own.has(entry.name)) await removed(join(root, repository, entry.name));
+      for (const entry of await within(join(root, repository))) if (entry.isDirectory() && isJudgment(entry.name)) await this.taken(join(root, repository, entry.name));
+  }
+
+  /** Removes a judgment's folder where no daemon holds it, and holds it meanwhile, so no two daemons remove one. */
+  private async taken(folder: string): Promise<void> {
+    let hold: FolderHold | null;
+    try {
+      hold = holdLeft(folder);
+    } catch (error) {
+      return console.error(`the judgment's repository ${folder} was not removed: ${wordsOf(error)}`);
+    }
+    if (hold === null) return;
+    await removed(folder);
+    hold.release();
   }
 
   /** The judgment as `begin` states it. */
   private async run({ id, folder: main }: Pick<StoredRepository, "id" | "folder">, judged: Judged): Promise<HeadlessSession | null> {
-    const name = `${JUDGMENT_PREFIX}${randomBytes(4).toString("hex")}`;
-    // Before the folder stands, so the start's look never takes it.
-    this.own.add(name);
-    const folder = join(this.uses.worktreesRoot, basename(main), name);
-    await makeCommitRepository(main, folder, { env: judged.env, ended: judged.ended });
+    const place = join(this.uses.worktreesRoot, basename(main));
+    mkdirSync(place, { recursive: true });
+    const { folder, hold } = makeHeld(() => join(place, `${JUDGMENT_PREFIX}${randomBytes(4).toString("hex")}`));
+    try {
+      await makeCommitRepository(main, folder, { env: judged.env, ended: judged.ended });
+    } catch (error) {
+      await removed(folder);
+      hold.release();
+      throw error;
+    }
     let session: HeadlessSession | null = null;
     try {
       if (judged.ended.aborted || this.closing.signal.aborted) throw new Error("the judgment was ended before its session began");
@@ -132,7 +155,7 @@ export class JudgmentWorktrees {
       judged.begun?.(session);
       return session;
     } finally {
-      void this.tracked(this.leave(folder, session));
+      void this.tracked(this.leave(folder, session).finally(hold.release));
     }
   }
 

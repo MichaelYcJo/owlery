@@ -2,7 +2,9 @@
 // The folder the orchestrator judges for a repository in
 // (`src/daemon/judgment-worktree.ts`, #2107), a git repository of its own
 // (#2247): what stands in it, when it goes, what the next daemon removes of an
-// earlier one's, and that no session begins where it cannot be made. What
+// earlier one's and leaves of one that runs beside it, and that no session
+// begins where it cannot be made. The hold that tells the two apart is
+// `held-folder.test.ts`'s. What
 // such a repository holds from each kind of clone is
 // `commit-repository.test.ts`'s. Each case asks the daemon's own subject, on a
 // temporary repository and the fake adapter, and no case starts an agent. That
@@ -22,6 +24,7 @@ import { JUDGMENT_PREFIX, type Judged, JudgmentWorktrees } from "../src/daemon/j
 import { reader } from "./daemon-machine-cases";
 import { cleanups, client, daemon } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
+import { standInAsStarted } from "./stand-ins";
 import { pause, until } from "./waits";
 
 /** The environment of the person's git in a case: the run's `PATH` and the run's own configuration of git. */
@@ -210,6 +213,33 @@ describe("the folder the orchestrator judges for a repository in", () => {
     expect(existsSync(left)).toBe(false);
     expect(others.filter((folder) => !existsSync(folder))).toEqual([]);
     expect([lstatSync(link).isSymbolicLink(), readdirSync(led)]).toEqual([true, ["a.txt"]]);
+  });
+
+  it("stays while the daemon that made it works in it, whatever daemon starts beside it on the same folder of worktrees, and goes with that daemon's close (S6)", async () => {
+    const { d, root, base, judge } = await keeping({ roleAdapter: fakeAdapter({ delayMs: 60_000 }) });
+    const { session, folder } = await judge();
+    await session.started;
+    const left = join(root, "another", `${JUDGMENT_PREFIX}0123abcd`);
+    mkdirSync(left, { recursive: true });
+    const runDir = join(base, "run-beside");
+    mkdirSync(runDir);
+    const beside = await daemon({ runDir, worktreesRoot: root });
+    // The close waits for the whole look, which took what nobody holds.
+    await beside.daemon.close();
+    expect(existsSync(left)).toBe(false);
+    expect([existsSync(join(folder, "README.md")), session.info.state]).toEqual([true, "working"]);
+    await d.close();
+    expect(standing(root)).toEqual([]);
+  });
+
+  it("is made by the git of the environment the judgment is given, and not of the daemon's own", async () => {
+    const { base, judge, gone } = await keeping();
+    const bin = join(base, "bin");
+    mkdirSync(bin);
+    standInAsStarted(join(bin, "git"), `echo "$*" >> '${join(base, "asked")}'; PATH='${process.env.PATH ?? ""}' exec git "$@"`);
+    const { folder } = await judge({ env: { ...environment(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
+    expect(readFileSync(join(base, "asked"), "utf8")).toContain("fetch");
+    await gone(folder);
   });
 
   it("is not taken for an earlier daemon's where its judgment begins while the daemon's start still reads what was left (S6)", async () => {
