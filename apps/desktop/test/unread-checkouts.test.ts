@@ -6,14 +6,17 @@
 // session through the Claude adapter, a stand-in takes the launch, and each
 // command runs under macOS's own `/usr/bin/sandbox-exec` with the profile of
 // that launch's lists (`launch-sandbox.ts`), in the session's folder while the
-// session works. The others read the lists alone. What a session of a work
-// item is refused is `daemon-role-sessions.test.ts`'s.
+// session works. The others read the lists, two of them under that program too.
+// What a session of a work item is refused is `daemon-role-sessions.test.ts`'s,
+// but for one thing that only a run of a command shows: that its `.env` files
+// are told apart under a path that holds the letters of a pattern.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { commandReads } from "../src/daemon/adapters/claude-login-places";
 import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
+import { envReads } from "../src/daemon/credential-places";
 import type { Daemon } from "../src/daemon/daemon";
 import type { JudgmentWorktrees } from "../src/daemon/judgment-worktree";
 import { namesFor } from "../src/daemon/session-path";
@@ -206,5 +209,31 @@ describe("the reads of a judgment's commands in the folders Owlery keeps", () =>
         expect(ran(`cat '${join(bundle, "SKILL.md")}'`)).toMatchObject({ code: 0, out: "the rules\n" });
       }
     }
+  });
+
+  it.each(["[WIP] app", "a*b", "what?"])("are refused in a checkout named %s, in a folder so named, and let through in the session's own folder there, and a work item's commands read their own `.env` there and not the checkout's", async (name) => {
+    // Claude Code's sandbox reads an entry with these letters as a pattern too, and `[WIP] app` is no match of its own.
+    const outer = repository().base;
+    const home = join(outer, "home");
+    const { repo, root } = temporaryRepository(name, join(outer, name));
+    for (const file of ["notes.txt", ".env"]) writeFileSync(join(repo, file), `${SECRET}\n`);
+    const env = { HOME: home, PATH: "/usr/bin:/bin" };
+    const commandsOf = (reads: { unread: string[]; again: string[] }, folder: string, gitFolder: string) => {
+      const profile = profileOf(commandReads({ denyRead: reads.unread, allowRead: reads.again }, home, [null], [folder, gitFolder]));
+      return (command: string) => commanded(profile, folder, env, command);
+    };
+    const refusal = { code: 1, out: "", err: expect.stringContaining("Operation not permitted") as string };
+
+    const folder = await madeFrom(repo, join(root, name, "made"));
+    const judgment = commandsOf((await checkoutReads(folder, home, [repo], [root], []))!, folder, join(folder, ".git"));
+    expect(judgment(`cat '${repo}/notes.txt'`)).toMatchObject(refusal);
+    expect(judgment("git log --all --format=%H && git status --porcelain && cat README.md")).toEqual({ code: 0, out: `${git(repo, "rev-parse", "HEAD")}a repository\n`, err: "" });
+
+    const worktree = join(root, name, "work");
+    mkdirSync(worktree);
+    writeFileSync(join(worktree, ".env"), "its own\n");
+    const role = commandsOf(envReads(home, [root, repo], { worktree, gitFolder: join(repo, ".git"), scratch: null }), worktree, join(repo, ".git"));
+    expect(role(`cat '${repo}/.env'`)).toMatchObject(refusal);
+    expect(role(`cat .env '${repo}/notes.txt'`)).toEqual({ code: 0, out: `its own\n${SECRET}\n`, err: "" });
   });
 });
