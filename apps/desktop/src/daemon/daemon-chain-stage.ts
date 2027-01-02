@@ -26,6 +26,7 @@ import { answerStepsOf } from "./chain/answer-steps";
 import type { LeavesStep, StageRefusals } from "./chain/answers";
 import { questionsOfStage } from "./chain/stage-questions";
 import type { CommitBounds } from "./bounded-git";
+import { stageProcess } from "./cut-stage-end";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
@@ -355,7 +356,7 @@ export class ChainStageSubject {
     // The stage as the chain lists it. Where the session waited for the machine, its start replaces the stage with one whose `startedAt` is the start's.
     let working!: ChainStage;
     // Once the session's process has started, the stage holds its id, and once the session has named itself, its session, which the next daemon reads where this one ends before the stage does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
-    const holds = (live: Pick<ChainStage, "pid"> | Pick<ChainStage, "session"> | Pick<ChainStage, "runFiles">): void => {
+    const holds = (live: Pick<ChainStage, "pid" | "boot"> | Pick<ChainStage, "session"> | Pick<ChainStage, "runFiles">): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       const was = working;
       if (!chain?.stages.includes(was)) return;
@@ -364,7 +365,7 @@ export class ChainStageSubject {
       this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
     };
     const holdsPid = (run: { pid?: number } | undefined): void => {
-      if (run?.pid !== undefined) holds({ pid: run.pid });
+      if (run?.pid !== undefined) holds(stageProcess(run.pid));
     };
     // The records no role writes at this stage, whatever its grant: what differs in them once the session ended, and is no write of Owlery's, is put back.
     const recordsList = directory === null ? null : stageRecords(worktree, directory, kind, round, merges?.paths);

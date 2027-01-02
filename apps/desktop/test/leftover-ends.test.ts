@@ -11,7 +11,7 @@
 // end it. What the record and the failure of a run say of them stands in
 // `chain-gate-leftovers.test.ts` and `chain-command-gate-leftovers.test.ts`,
 // and the words themselves in `gate-leftovers.test.ts`.
-import { ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,9 +20,11 @@ import { startGate } from "../src/daemon/gate";
 import { gateFolder } from "../src/daemon/gate-folder";
 import { type MachineProcess, type ProcessesRead, readProcesses } from "../src/daemon/gate-leftovers";
 import { type Ending, earlierJudgedOf, endRunLeftovers, environmentShows, judgedOf } from "../src/daemon/leftover-ends";
+import { PS_LIMIT_MS } from "../src/daemon/process-list";
 import { type RunState, runningMakers } from "../src/daemon/run-makers";
 import { alive } from "./built-app";
 import { LEFT_PROGRAM, endedId, leaves, leavesHeld, leftPid } from "./left-processes";
+import { psStandsIn } from "./ps-stand-in";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -51,23 +53,7 @@ const RUNS = "it belongs to a run that still runs";
 const STANDS = "a run that still runs stands on it";
 
 describe("the reading of the machine's processes", () => {
-  /** Has each `/bin/ps` this process starts run the shell command line that `standsIn` gives for its number, from 1, or itself where it gives none, and hands `begun` its handle. It gives the number started. */
-  function readings(standsIn: (nth: number) => string | null, begun: (child: ChildProcess) => void = () => undefined): () => number {
-    // The type of Node's own method leaves out what it is called with.
-    const prototype = ChildProcess.prototype as unknown as { spawn(this: ChildProcess, options: { file: string; args: string[] }): unknown };
-    const real = prototype.spawn;
-    let count = 0;
-    const spy = vi.spyOn(prototype, "spawn").mockImplementation(function (this: ChildProcess, options) {
-      if (options.file !== "/bin/ps") return real.call(this, options);
-      count += 1;
-      const line = standsIn(count);
-      const made = real.call(this, line === null ? options : { ...options, file: "/bin/sh", args: ["/bin/sh", "-c", line] });
-      begun(this);
-      return made;
-    });
-    cleanups.push(() => spy.mockRestore());
-    return () => count;
-  }
+  const readings = (standsIn: (nth: number) => string | null): (() => number) => psStandsIn(cleanups, standsIn);
   const INTERRUPTED = "kill -INT $$";
 
   it("is made again where a signal that is not its own limit ended `/bin/ps`, for the environments and for the processes alike, and gives what that run read (S7 of #1773)", async () => {
@@ -86,9 +72,13 @@ describe("the reading of the machine's processes", () => {
     const each = readings(() => INTERRUPTED);
     expect([await readProcesses(true), each()]).toEqual([{ unread: "the signal SIGINT ended `/bin/ps`" }, 4]);
     cleanups.pop()?.();
-    // The limit ends `/bin/ps` through its handle, as this does.
-    const limited = readings(() => "exec sleep 30", (child) => void child.kill());
-    expect([await readProcesses(), limited()]).toEqual([{ unread: "the signal SIGTERM ended `/bin/ps`" }, 1]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    cleanups.push(() => void vi.useRealTimers());
+    const limited = readings(() => "exec sleep 30");
+    const late = readProcesses();
+    vi.advanceTimersByTime(PS_LIMIT_MS);
+    expect([await late, limited()]).toEqual([{ unread: "`/bin/ps` gave no whole answer within 10 seconds" }, 1]);
+    cleanups.pop()?.();
     cleanups.pop()?.();
     const failed = readings(() => "exit 3");
     expect([await readProcesses(), failed()]).toEqual([{ unread: "`/bin/ps` exited with code 3" }, 1]);

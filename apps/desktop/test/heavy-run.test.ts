@@ -18,7 +18,7 @@ import { daemonEndedSays, waitingSays } from "../src/daemon/chain-command-own-en
 import { type HeavyRun, readHeavyRuns } from "../src/daemon/heavy-runs";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { MARKER } from "../src/shared/protocol-repository";
-import { TURN_SOCKET, TurnServer, takeTurn, turnGiver } from "../src/daemon/turn-socket";
+import { type RunEnd, TURN_SOCKET, TurnServer, takeTurn, turnGiver } from "../src/daemon/turn-socket";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -127,19 +127,18 @@ describe("the runner of heavy commands", () => {
     expect(readFileSync(join(out, "order"), "utf8")).toBe(`${[reviewed.worktree, built.worktree, loose.repo, loose.repo].map((folder) => basename(folder)).join("\n")}\n`);
   });
 
-  it("keeps one line for the run in the run folder's file: its repository, work item and name, when it asked, started and ended, its exit code and the peak memory of the command and what it started, read while the command holds it (scenario I)", async () => {
+  it("keeps one line for the run in the run folder's file: its repository, work item and name, when it asked, started and ended, its exit code and the highest reading of its memory, with the field an earlier build reads as null (scenario I, H1 of #2226)", async () => {
     const stood = await standing(cleanups, ["Built work"], { world: builtWork, now: Date.now });
     const [item] = stood.workItems as [(typeof stood.workItems)[number]];
     const out = stood.made.base;
-    // The shell starts a child that holds 64 MiB until the case has seen a reading of the memory find it, so no reading's time decides the case. A case that fails before then removes `$OUT` at its cleanup, which ends the hold.
-    // The 64 MiB are random and the child writes a byte of each page every 50 ms, so memory pressure finds them neither compressible nor idle, and the resident size the runner reads stays above 64 MiB. Zeroed pages left idle were compressed away within a second on such a machine (#245).
-    naming(item.worktree, { hold: `python3 -c "import os, time; b = bytearray(os.urandom(64 * 1024 * 1024)); n = len(b[::4096])\nwhile True: b[::4096] = os.urandom(n); time.sleep(0.05)" & while [ -d "$OUT" ] && [ ! -e "$OUT/hold.go" ]; do sleep 0.05; done; kill $!; exit 4` });
+    // The command runs until the case has seen a reading of its memory, so no reading's time decides the case. A case that fails before then removes `$OUT` at its cleanup, which ends the hold. That a reading counts what the command started stands in `command-memory.test.ts`.
+    naming(item.worktree, { hold: `${holds("hold")}; exit 4` });
     const server = await TurnServer.listen(join(stood.runDir, TURN_SOCKET), stood.d.turnGiver());
     cleanups.push(() => server.close());
     const asked = Date.now();
     const readings: number[] = [];
     const holding = runner(item.worktree, stood.runDir, out, ["hold"], {}, (bytes) => readings.push(bytes));
-    await until(() => (readings.some((bytes) => bytes > 64 * 1024 * 1024) ? true : undefined), "a reading of the held command's memory above 64 MiB", { read: () => readings });
+    await until(() => (readings.length > 0 ? true : undefined), "a reading of the held command's memory");
     const released = Date.now();
     writeFileSync(join(out, "hold.go"), "");
     expect(await holding.end).toEqual({ code: 4, out: "", err: "" });
@@ -157,7 +156,8 @@ describe("the runner of heavy commands", () => {
         startedAt: expect.any(Number),
         endedAt: expect.any(Number),
         exitCode: 4,
-        peakMemory: expect.any(Number),
+        peakFootprint: Math.max(...readings),
+        peakMemory: null,
         load: null,
         highestLoad: null,
         beside: false,
@@ -169,14 +169,19 @@ describe("the runner of heavy commands", () => {
     expect(run.startedAt).toBeGreaterThanOrEqual(run.askedAt);
     expect(run.startedAt).toBeLessThanOrEqual(released);
     expect(run.endedAt).toBeGreaterThanOrEqual(released);
-    expect(run.peakMemory).toBeGreaterThan(64 * 1024 * 1024);
 
     // A command whose connection closes while it holds its turn, before it says how it ended, is kept with no exit code and no peak memory.
     const taken = await takeTurn(join(stood.runDir, TURN_SOCKET), { folder: item.worktree, name: "gone", place: "build", alone: false }, () => {});
     expect(taken.held).toBe(true);
     if (taken.held) expect(await taken.end()).toBeNull();
     const gone = await until(() => readHeavyRuns(stood.runDir)[1], "a second run the heavy runs' file keeps", { read: () => readHeavyRuns(stood.runDir) });
-    expect(gone).toMatchObject({ workItemId: item.id, name: "gone", exitCode: null, peakMemory: null });
+    expect(gone).toMatchObject({ workItemId: item.id, name: "gone", exitCode: null, peakFootprint: null });
+
+    // A chain command of an earlier build says the sum it read as `peakMemory`, which is kept as no reading (H1 of #2226).
+    const older = await takeTurn(join(stood.runDir, TURN_SOCKET), { folder: item.worktree, name: "older", place: "build", alone: false }, () => {});
+    expect(older.held).toBe(true);
+    if (older.held) await older.end({ exitCode: 0, peakMemory: 9 * 1024 ** 3 } as unknown as RunEnd);
+    expect(readHeavyRuns(stood.runDir)[2]).toMatchObject({ name: "older", exitCode: 0, peakFootprint: null, peakMemory: null });
   });
 
   it("reads the load the daemon is given only while a heavy command holds or waits for a turn, every reading time apart, and keeps no reading timer while none does", async () => {

@@ -45,6 +45,7 @@ import { type MemoUnread, memoUnread } from "./memo-unread";
 import { runnerChanges } from "./test-runner-changes";
 import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, baseWord, gateText, holdsNotes, inspectionText, readBaseWord, readInspection, sectionOf } from "./inspection-records";
+import { commentsEnded } from "./inspection-runs";
 import { routeRows } from "./routing-declaration";
 import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, type RecordChange, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
@@ -178,7 +179,8 @@ function inspectionTarget(standing: Standing, step: Extract<Step, { is: "inspect
  */
 export async function answeredTarget(worktree: string, standing: Standing, step: Extract<Step, { is: "inspection" }>, answer: string): Promise<string> {
   const now = inspectionTarget(standing, step);
-  const said = readInspection(answer).verdicts.at(-1);
+  // The answer's own comments left open are ended as the section is taken (`inspection-records.ts#sectionOf`).
+  const said = readInspection(commentsEnded(answer)).verdicts.at(-1);
   if (said === undefined || said.commit !== step.commit || standing.baseHead === null) return now;
   const { name, commit } = readBaseWord(said.base);
   if (name !== baseWritten(standing) || commit === null) return now;

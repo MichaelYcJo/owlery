@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { reviewedSays } from "../src/daemon/chain/says";
+import { clearedSays, reviewedSays } from "../src/daemon/chain/says";
 import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
 import type { Chain } from "../src/shared/protocol-chain";
@@ -76,13 +76,13 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (proofer.started() ? true : undefined));
     const at = head(a.worktree);
-    await changed(c, 1, a.id, { route: "inspection", destination: "pull-request" });
+    await changed(c, 1, a.id, { route: "inspection", destination: "stop" });
     expect(await c.until(() => c.workItem(a.id)?.routeOwed ?? undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
     expect(head(a.worktree)).toBe(at);
     proofer.release();
     const chain = await c.chain(a.id, "rested");
     // The inspection alone reads no round, so the stages after the change count none.
-    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
+    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"]]);
     expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
     const [, routing, , change] = commits(a.worktree) as [string, string, string, string];
     expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/trail/rounds/round-1.md`)).toContain(`${routing} against`);
@@ -100,13 +100,13 @@ describe("the person's change of the route in the work item's view, as the work 
     expect(await c.startChain(a.id)).toBe("done");
     await c.until(() => (held.waiting() ? true : undefined));
     expect(c.messages.some((m) => m.type === "headless")).toBe(false);
-    await changed(c, 1, a.id, { route: "inspection", destination: "pull-request" });
+    await changed(c, 1, a.id, { route: "inspection", destination: "stop" });
     expect(await c.until(() => c.workItem(a.id)?.routeOwed ?? undefined)).toEqual({ waits: "session", why: "a stage of the work item's chain is running" });
     // A wait that measures time on purpose: a commit of the change that did not wait for the chain would start within it.
     await pause(300, "a commit of the change that did not wait for the chain");
     held.release();
     const chain = await c.chain(a.id, "rested");
-    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"], ["pull-request", 0, "finished"]]);
+    expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["gate", 0, "finished"], ["inspection", 0, "finished"]]);
     expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
   });
 
@@ -136,10 +136,10 @@ describe("the person's change of the route in the work item's view, as the work 
     onOwlChain(made.repo);
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "rested")).says).toBe(reviewedSays(1));
-    await changed(c, 1, a.id, { route: "whole", destination: "pull-request" });
-    const cleared = await chainEnds(c, a.id, "rested", (chain) => chain.stages.length === 4);
-    expect([cleared.says, stagesOf(cleared)]).toEqual(["Pull request #1 is open.", [["round", 1, "finished"], ["gate", 1, "finished"], ["inspection", 1, "finished"], ["pull-request", 1, "finished"]]]);
+    await changed(c, 1, a.id, { route: "whole", destination: "stop" });
+    const cleared = await chainEnds(c, a.id, "rested", (chain) => chain.stages.length === 3);
     expect(subjects(a.worktree)).toEqual(["feat: greet", ROUTING, ROUND_1, CHANGED, GATE, VERDICT]);
+    expect([cleared.says, stagesOf(cleared)]).toEqual([clearedSays(1, commits(a.worktree)[3] ?? ""), [["round", 1, "finished"], ["gate", 1, "finished"], ["inspection", 1, "finished"]]]);
 
     // A file no commit holds outside the work item's directory stays out of the change's commit, and the start it then owes is refused for it.
     const refused = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer: clean }) });

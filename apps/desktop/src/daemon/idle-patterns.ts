@@ -77,10 +77,10 @@ export async function idleKeepOuts(repo: string, own: string | null, included: P
   }
 }
 
-/** What the answer to a Save that set the patterns says of their idle lines, or undefined where each line does something. Each line stands between quotation marks, so a space at its start is seen. */
+/** What the answer to a Save that set the patterns says of their idle lines, after its opening (`repository-settings.ts#savedSays`), or undefined where each line does something. Each line stands between quotation marks, so a space at its start is seen. */
 export function idleSays({ lines, failure }: IdleLines): string | undefined {
-  if (failure !== null) return `The settings are saved. Owlery could not tell what the lines of "Your files to copy" name: ${failure}`;
+  if (failure !== null) return `Owlery could not tell what the lines of "Your files to copy" name: ${failure}`;
   if (lines.length === 0) return undefined;
   const head = lines.length === 1 ? 'This line of "Your files to copy" does nothing now:' : 'These lines of "Your files to copy" do nothing now:';
-  return [`The settings are saved. ${head}`, ...lines.map(({ line }) => `"${line}"`), "A file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet."].join("\n");
+  return [head, ...lines.map(({ line }) => `"${line}"`), "A file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet."].join("\n");
 }

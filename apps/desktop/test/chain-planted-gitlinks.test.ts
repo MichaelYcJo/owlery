@@ -11,10 +11,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadsStood, whyNoGit } from "../src/daemon/planted-gitlinks-kept";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
-import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withNoBatch } from "../src/daemon/decision-record-text";
 import { REVIEW_ALONE, askBlock, builds, clean, fixes, framedForBuild, planOf, type CrafterWork } from "./chain-roles";
-import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
+import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, cutStages, ended, keptAt, readsKept, recorded, under } from "./cut-stages";
 import { changed } from "./hand-git-cases";
 import { ready } from "./planted-repositories";
@@ -26,7 +25,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const { upTo } = cutStages(cleanups, []);
+const { upTo } = cutStages(cleanups, [], { built: REVIEW_ALONE });
 const SUBJECT = CUTS["fix-pass"].subject;
 const passes = (crafter: CrafterWork): Cut => ({ ...CUTS["fix-pass"], given: { crafter } });
 const recordIn = (runDir: string, id: number): string => join(runDir, "inner-repositories", `${String(id)}.json`);
@@ -191,10 +190,9 @@ describe("a stage that leaves a repository Owlery has no record of (#470)", () =
     const made = ready(cleanups);
     const plants = once((cwd) => void made.plants(cwd, "vendor/x"));
     // The work item holds its batch, so it keeps its request at the stop, and waits for the others of it.
-    const from = (item: { worktree: string; branch?: string | null }): void => {
-      write(item.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, item.branch ?? "", TODAY, null, REVIEW_ALONE));
+    const from = (item: { worktree: string }): void => {
       write(item.worktree, DECISIONS, withNoBatch("", "The session left no question for the person."));
-      commitAll(item.worktree, "chore: declare the work item's routing");
+      commitAll(item.worktree, "chore: record that the batch holds no question");
     };
     const { c, d, worktree, starts, runDir } = await upTo({ ...plants, request: 1, from });
     await starts();

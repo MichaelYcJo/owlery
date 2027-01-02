@@ -9,11 +9,12 @@ import { UPDATE_CONFIG_NAME } from "../shared/releases";
 import { groundAtStart, readAppearance, writeAppearance } from "./appearance";
 import { closeHides, quitsWithLastWindow, showInBackground, standPastDisplays, takeBackground, windowPlace } from "./background";
 import { chooseClipboard, pastedImage } from "./clipboard";
-import { readDiscovery, readyOf } from "../daemon/discovery";
+import { type Discovery, readDiscovery, readyOf } from "../daemon/discovery";
 import { takeNotifierText } from "../daemon/notifier";
 import { STOP_WAIT_MS, answeringDaemon, daemonForLoad, ensureDaemon, otherBuild, runsNothing, stopDaemon } from "./daemon-client";
 import { daemonControl } from "./daemon-control";
 import { findOrStart, startedInside } from "./daemon-files";
+import { daemonLook } from "./daemon-look";
 import { dockImage } from "./dock-image";
 import { endHeldDaemon } from "./held-daemon";
 import { readCreateChoice, writeCreateChoice } from "./create-choice";
@@ -38,7 +39,8 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // from a copy of its build's daemon files outside the app's folder, replaces it at the
 // window's load where it runs nothing and is of another build than the one
 // the app would start, tells the window whether the daemon it attaches to
-// is of another build, stops it where a
+// is of another build, answers the looks of a window whose start of the daemon
+// failed (./daemon-look), stops the daemon where a
 // person chose "Restart Daemon…" or "Quit Owlery Completely…" in the menu
 // and confirmed it in the window, opens the folder
 // dialog the window asks for outside a background start, and keeps the theme and the appearance a person chose. It sets
@@ -161,6 +163,10 @@ const control = daemonControl({
   force: (pid) => endHeldDaemon(runDir, pid, STOP_WAIT_MS),
   quit: () => app.quit(),
 });
+// How the page reaches a daemon. The script is read at each request, so a build made while the app runs is the one compared.
+const reach = (found: Discovery): DaemonConnection => ({ url: `ws://127.0.0.1:${found.port}`, token: found.token, otherBuild: otherBuild(found, daemonScript) });
+// What a page is answered whose start of the daemon failed, and which looks for one since.
+const look = daemonLook({ runDir, control, reach });
 // The running app's bundle, three folders above its binary, `Owlery.app/Contents/MacOS/Owlery`, which Electron's updater replaces whole.
 const runningApp = join(process.execPath, "..", "..", "..");
 // Whether this build can update itself: a build that holds no update configuration beside Electron's binary, as one signed ad hoc and one started from a checkout, and an app started in the background cannot (./update-source).
@@ -311,15 +317,15 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     // Each load of the page asks, the first at the app's start among them, which is where macOS asks the person.
     void clicks.hear();
+    const failed = look.load();
     try {
-      const found = await control.daemon();
-      // The script is read at each request, so a build made while the app runs is the one compared.
-      return { url: `ws://127.0.0.1:${found.port}`, token: found.token, otherBuild: otherBuild(found, daemonScript) };
+      return reach(await control.daemon());
     } catch (error) {
       // Answered, not rejected: Electron puts its own words in front of a rejected request's message.
-      return { error: error instanceof Error ? error.message : String(error) };
+      return failed(error);
     }
   });
+  ipcMain.handle(Channel.daemonAgain, (): DaemonConnection | DaemonFailure | null => look.again());
   // The window asks after the person confirmed it in the dialog, and again, with the process it was told of, after the person chose to end by force a daemon that did not hear it. The answer is null, the process of a daemon that did not hear it, or why the daemon was not ended.
   ipcMain.handle(Channel.endDaemon, (_event, then: unknown, held: unknown): Promise<DaemonEndAnswer> => control.end(then, held));
   ipcMain.handle(Channel.pickFolder, (event): Promise<string | null> => {

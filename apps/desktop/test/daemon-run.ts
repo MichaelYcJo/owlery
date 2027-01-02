@@ -521,6 +521,17 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
 export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
 
 /**
+ * Sends a person's act on a work item while something holds the turn of its
+ * worktree, and gives "waits" once the act stands in that turn behind it. An
+ * act that does not wait is answered instead, and then this gives the answer.
+ */
+export async function sentBehind(d: Daemon, c: { messages: readonly ServerMessage[]; send: (message: object) => void; until: <T>(find: () => T | undefined) => Promise<T> }, worktree: string, message: { requestId: number } & Record<string, unknown>): Promise<ServerMessage | "waits"> {
+  const last = d["wordCommits"].get(worktree);
+  c.send(message);
+  return c.until<ServerMessage | "waits">(() => c.messages.find((m) => "requestId" in m && m.requestId === message.requestId) ?? (d["wordCommits"].get(worktree) === last ? undefined : "waits"));
+}
+
+/**
  * Waits for the answer `done` to the request `requestId`, and gives the first
  * lists the daemon sent after it, which carry what the request changed: the
  * daemon answers a request before those lists. Lists it sent for something

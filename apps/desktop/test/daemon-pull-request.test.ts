@@ -228,9 +228,9 @@ describe("the watch of an open pull request", () => {
     expect(w.inStore()).toMatchObject({ number: 1, head: w.at, pushed: "" });
   });
 
-  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1)", async () => {
+  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, and how often a workflow ran at an earlier head, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1, H6 of #724)", async () => {
     const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" } as const;
-    const closed: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    const closed: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside], attempts: [{ head: "a".repeat(40), workflow: "check", count: 3 }] };
     const w = await watched({}, { pullRequest: closed }, null, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
@@ -242,7 +242,7 @@ describe("the watch of an open pull request", () => {
       gh.answer(COMMENTS_CALL, { out: JSON.stringify({ data: { viewer: { login: "me" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:10:00Z", comments: { nodes: [said] }, reviews: { nodes: [review] }, reviewThreads: { nodes: [] } } } } }) });
     });
     const read = await until(() => (w.inStore()?.comments?.length === 2 ? w.inStore() : undefined), "the comments read of the pull request the look found again");
-    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open" });
+    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open", attempts: closed.attempts });
     expect(read?.comments?.map(({ kind, id, since, taken }) => [kind, id, since, taken])).toEqual([
       ["review", 1, 3, "set aside"],
       ["conversation", 3, 7, null],

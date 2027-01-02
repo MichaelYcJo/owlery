@@ -222,23 +222,27 @@ describe("the caps on the machine", () => {
     held?.end();
   });
 
-  it("answers a `readHeavyRuns` with one row for each command of each repository the runs' file holds, to the client that asked alone (scenario I)", async () => {
+  it("answers a `readHeavyRuns` with one row for each command of each repository the runs' file holds, to the client that asked alone, and takes the memory of a run of an earlier build as not read while its length and load count (scenario I, S6 of #2226)", async () => {
     const { runDir, c, bystander, ready } = await machined();
     const item = ready.workItems[0];
     const run = { askedAt: 0, beside: false, alone: false, load: 2, exitCode: 0 };
     // The longest run comes first, the most memory and the highest load in different runs, and a folder no work item names is a row of its own for each folder.
     const lines = [
-      { ...run, repo: item?.repo, workItemId: 1, folder: item?.worktree, name: "Broad gate", startedAt: 0, endedAt: 180_000, peakMemory: 1024 ** 3, highestLoad: 13.1 },
-      { ...run, repo: item?.repo, workItemId: 1, folder: item?.worktree, name: "Broad gate", startedAt: 0, endedAt: 60_000, peakMemory: 2 * 1024 ** 3, highestLoad: 9.5 },
-      { ...run, repo: null, workItemId: null, folder: "/Users/someone/scratch", name: "test", startedAt: 0, endedAt: 5_000, peakMemory: null, highestLoad: null, exitCode: null },
-      { ...run, repo: null, workItemId: null, folder: "/Users/someone/other", name: "test", startedAt: 0, endedAt: 7_000, peakMemory: null, highestLoad: 4, exitCode: 1 },
+      { ...run, repo: item?.repo, workItemId: 1, folder: item?.worktree, name: "Broad gate", startedAt: 0, endedAt: 180_000, peakFootprint: 1024 ** 3, peakMemory: null, highestLoad: 13.1 },
+      { ...run, repo: item?.repo, workItemId: 1, folder: item?.worktree, name: "Broad gate", startedAt: 0, endedAt: 60_000, peakFootprint: 2 * 1024 ** 3, peakMemory: null, highestLoad: 9.5 },
+      { ...run, repo: null, workItemId: null, folder: "/Users/someone/scratch", name: "test", startedAt: 0, endedAt: 5_000, peakFootprint: null, peakMemory: null, highestLoad: null, exitCode: null },
+      { ...run, repo: null, workItemId: null, folder: "/Users/someone/other", name: "test", startedAt: 0, endedAt: 7_000, peakFootprint: null, peakMemory: null, highestLoad: 4, exitCode: 1 },
+      // Two runs of an earlier build, whose figure counted shared memory once for each process: one beside a run of this build, and one of a command that has not run since.
+      { ...run, repo: item?.repo, workItemId: 1, folder: item?.worktree, name: "Broad gate", startedAt: 0, endedAt: 240_000, peakMemory: 9 * 1024 ** 3, highestLoad: 2 },
+      { ...run, repo: null, workItemId: null, folder: "/Users/someone/old", name: "test", startedAt: 0, endedAt: 9_000, peakMemory: 9 * 1024 ** 3, highestLoad: 6 },
     ];
     writeFileSync(join(runDir, "heavy-runs.jsonl"), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
     c.send({ type: "readHeavyRuns" });
     expect((await c.message("heavyRuns")).runs).toEqual([
-      { repo: item?.repo, repoName: item?.repoName, name: "Broad gate", runs: 2, longestMs: 180_000, mostMemory: 2 * 1024 ** 3, highestLoad: 13.1 },
+      { repo: item?.repo, repoName: item?.repoName, name: "Broad gate", runs: 3, longestMs: 240_000, mostMemory: 2 * 1024 ** 3, highestLoad: 13.1 },
       { repo: null, repoName: "scratch", name: "test", runs: 1, longestMs: 5_000, mostMemory: null, highestLoad: null },
       { repo: null, repoName: "other", name: "test", runs: 1, longestMs: 7_000, mostMemory: null, highestLoad: 4 },
+      { repo: null, repoName: "old", name: "test", runs: 1, longestMs: 9_000, mostMemory: null, highestLoad: 6 },
     ]);
     expect(bystander.messages.some((m) => m.type === "heavyRuns")).toBe(false);
   });

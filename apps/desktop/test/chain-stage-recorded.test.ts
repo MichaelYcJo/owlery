@@ -11,9 +11,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CUT_STAGE_SUBJECT } from "../src/daemon/chain/record-names";
+import { routingText } from "../src/daemon/chain/routing";
 import { RENAMED_ROUTING_SUBJECT } from "../src/daemon/word-commit";
-import { builds, clean, framedForBuild, noted, phaseOf, phaseRecord, roles } from "./chain-roles";
-import { type Cleanups, DIRECTORY, TRAILER, commitsAfterMain, refuseOnce, status } from "./chain-work-item";
+import { REVIEW_ALONE, WHOLE_TO_BRANCH, builds, clean, framedForBuild, noted, phaseOf, phaseRecord, roles } from "./chain-roles";
+import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, refuseOnce, status, write } from "./chain-work-item";
 import { CUTS, type Cut, DECISIONS, LEAVES, ROUND, STEP, cutStages, ended, keptAt, readsHead, steps, under } from "./cut-stages";
 import { git } from "./repositories";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
@@ -24,7 +25,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-const { upTo, cutAt } = cutStages(cleanups, []);
+const { upTo, cutAt } = cutStages(cleanups, [], { built: REVIEW_ALONE });
+/** The stage of round 1, which the review alone ends with. */
+const ROUND_1: Cut = { ...CUTS.round, then: [] };
 const PLAN = `${DIRECTORY}/frame/plan.md`;
 const ROUTING = `${DIRECTORY}/routing.md`;
 const BUILD: Cut = {
@@ -48,7 +51,7 @@ const ONCE = [STEP(), [], false, []];
 
 describe("a stage's record that a program, a hook or the person changed", () => {
   it.each([
-    [CUTS.round, "rounds/round-", ROUND],
+    [ROUND_1, "rounds/round-", ROUND],
     [BUILD, "frame/plan\\|phases/phase-", phaseRecord(1)],
   ])("is committed by the next start as the program that refused it left it, with no second session, for the stage $is (S16)", async (cut, of, record) => {
     const { adapter, started } = noted(roles(cut.given, { session: () => ({ id: "fake-1", model: "fake" }) }));
@@ -63,9 +66,9 @@ describe("a stage's record that a program, a hook or the person changed", () => 
   });
 
   it("stands once where the person committed it by hand in their own words after the refusal, and where a hook changed and staged it in the commit the daemon's end cut (H4)", async () => {
-    const { adapter, started } = noted(roles(CUTS.round.given, { session: () => ({ id: "fake-1", model: "fake" }) }));
-    const on = await upTo(CUTS.round, { options: { roleAdapter: adapter } });
-    refuseOnce(on.worktree, CUTS.round.subject);
+    const { adapter, started } = noted(roles(ROUND_1.given, { session: () => ({ id: "fake-1", model: "fake" }) }));
+    const on = await upTo(ROUND_1, { options: { roleAdapter: adapter } });
+    refuseOnce(on.worktree, ROUND_1.subject);
     await on.starts();
     await on.c.chain(1, "stopped");
     writeFileSync(join(on.worktree, ROUND), `${readFileSync(join(on.worktree, ROUND), "utf8")}\n`);
@@ -73,20 +76,20 @@ describe("a stage's record that a program, a hook or the person changed", () => 
     git(on.worktree, "commit", "--quiet", "-m", "chore: the round");
     expect(await on.c.startChain(1)).toBe("done");
     expect((await ended(on.c)).state).toBe("rested");
-    expect([started.map(({ role }) => role?.role), once(on.worktree, on.runDir)]).toEqual([["proofer", ...CUTS.round.then], ONCE]);
+    expect([started.map(({ role }) => role?.role), once(on.worktree, on.runDir)]).toEqual([["proofer", ...ROUND_1.then], ONCE]);
 
-    const staged = await cutAt(CUTS.round, {
+    const staged = await cutAt(ROUND_1, {
       then: (at) => {
         formats(at, "rounds/round-", `git add '${ROUND}'`);
         git(at, "add", "--", ROUND, DECISIONS);
-        git(at, "commit", "--quiet", "-m", CUTS.round.subject, "-m", TRAILER, "--", ROUND, DECISIONS);
+        git(at, "commit", "--quiet", "-m", ROUND_1.subject, "-m", TRAILER, "--", ROUND, DECISIONS);
       },
     });
     const next = await staged.next();
     expect(await next.c.startChain(1)).toBe("done");
     expect((await ended(next.c)).state).toBe("rested");
     // The index holds the text the hook found, since git commits the paths it was given from an index of its own.
-    expect([next.started(), under(staged.worktree, CUTS.round.subject).length, once(staged.worktree, staged.runDir).slice(0, 3)]).toEqual([CUTS.round.then, 1, ONCE.slice(0, 3)]);
+    expect([next.started(), under(staged.worktree, ROUND_1.subject).length, once(staged.worktree, staged.runDir).slice(0, 3)]).toEqual([ROUND_1.then, 1, ONCE.slice(0, 3)]);
     expect(readFileSync(join(staged.worktree, ROUND), "utf8")).toBe(readsHead(staged.worktree, ROUND));
   });
 
@@ -106,9 +109,17 @@ describe("a stage's record that a program, a hook or the person changed", () => 
 
 describe("a branch's new name that waits beside a stage's kept commit", () => {
   const NEW = "owlery/second-name";
+  /** Round 1 on a route whose next stage is the broad gate, so a stage follows the name's commit. */
+  const GATED: Cut = {
+    ...CUTS.round,
+    from: (item) => {
+      write(item.worktree, ROUTING, routingText(NAME, item.branch ?? "", TODAY, null, WHOLE_TO_BRANCH));
+      commitAll(item.worktree, "chore: declare the work item's routing");
+    },
+  };
   /** A round cut in its commit, and the work item then renamed with its branch while the program that signs commits refuses each whose subject `subjects` matches. */
   const renamed = async (subjects: string) => {
-    const on = await cutAt(CUTS.round);
+    const on = await cutAt(GATED);
     const { c, started } = await on.next();
     const refuses = (pattern: string): void => void signsThrough(on.worktree, `if printf '%s\\n' "$subject" | grep -qx "${pattern}"; then ${REFUSES}; fi`);
     refuses(subjects);
@@ -118,7 +129,7 @@ describe("a branch's new name that waits beside a stage's kept commit", () => {
   };
   const after = (worktree: string): string[] => {
     const subjects = commitsAfterMain(worktree).map(({ subject }) => subject);
-    return subjects.slice(subjects.indexOf(CUTS.round.subject));
+    return subjects.slice(subjects.indexOf(GATED.subject));
   };
 
   it("is committed after the kept commit and before the next stage, with no second session of the cut stage (S17)", async () => {
@@ -126,18 +137,18 @@ describe("a branch's new name that waits beside a stage's kept commit", () => {
     mended();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
-    expect(after(worktree).slice(0, 3)).toEqual([CUTS.round.subject, RENAMED_ROUTING_SUBJECT, "chore: record the broad gate's run"]);
-    expect([started(), once(worktree, runDir), readsHead(worktree, ROUTING).includes(`| Branch | ${NEW} |`)]).toEqual([CUTS.round.then, ONCE, true]);
+    expect(after(worktree).slice(0, 3)).toEqual([GATED.subject, RENAMED_ROUTING_SUBJECT, "chore: record the broad gate's run"]);
+    expect([started(), once(worktree, runDir), readsHead(worktree, ROUTING).includes(`| Branch | ${NEW} |`)]).toEqual([GATED.then, ONCE, true]);
   });
 
   it("stops the chain where git refuses it after the kept commit stood, which stays, and the next start commits the name and goes on (S17)", async () => {
     const { c, worktree, runDir, started, mended } = await renamed(RENAMED_ROUTING_SUBJECT);
     expect(await c.startChain(1)).toBe("done");
     expect(await ended(c)).toMatchObject({ state: "stopped", says: `The chain stopped: the branch's new name in ${ROUTING} was not committed: ${SIGNER_REFUSES}.`, stages: [{ kind: "round", state: "finished" }] });
-    expect([after(worktree), started(), existsSync(keptAt(runDir)), steps(worktree)]).toEqual([[CUTS.round.subject], [], false, STEP()]);
+    expect([after(worktree), started(), existsSync(keptAt(runDir)), steps(worktree)]).toEqual([[GATED.subject], [], false, STEP()]);
     mended();
     expect(await c.startChain(1)).toBe("done");
     expect((await ended(c)).state).toBe("rested");
-    expect([after(worktree).slice(0, 2), started(), once(worktree, runDir)]).toEqual([[CUTS.round.subject, RENAMED_ROUTING_SUBJECT], CUTS.round.then, ONCE]);
+    expect([after(worktree).slice(0, 2), started(), once(worktree, runDir)]).toEqual([[GATED.subject, RENAMED_ROUTING_SUBJECT], GATED.then, ONCE]);
   });
 });

@@ -18,7 +18,7 @@ import { RELEASE_MILESTONES_EVERY_MS, ReleaseMilestonesSubject } from "../src/da
 import { milestoneIssuesArgs } from "../src/daemon/milestones";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import type { StoredRepository } from "../src/daemon/repositories";
-import type { ServerMessage } from "../src/shared/protocol";
+import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { cleanups, client, daemon } from "./daemon-run";
 import { temporaryRepository, writeStore } from "./repositories";
@@ -63,7 +63,7 @@ const shown = (number: number) => ({ number, title: `Issue ${String(number)}`, u
  * A stand-in for the person's `gh` under `base` that notes each call and
  * answers the read of a milestone's issues by the milestone's number, with
  * what the case set for that number (`answer`), and `[]` where it set
- * nothing; a held answer notes its process id and stands until a signal ends
+ * nothing, and the list of the milestones alike; a held answer notes its process id and stands until a signal ends
  * it or its folder is gone. Any other call exits 97. A call takes its answer,
  * which one rename made stand, before it notes itself.
  */
@@ -75,7 +75,7 @@ function milestoneGh(base: string) {
     [
       `d='${folder}'`,
       "k=other",
-      'case "$1 $2" in "api repos/{owner}/{repo}/issues?milestone="*) n="${2#*milestone=}"; k="issues-${n%%&*}" ;; esac',
+      'case "$1 $2" in "api repos/{owner}/{repo}/issues?milestone="*) n="${2#*milestone=}"; k="issues-${n%%&*}" ;; "api repos/{owner}/{repo}/milestones?"*) k=milestones ;; esac',
       takeAnswer("$k"),
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'if [ "$k" = other ]; then echo "the stand-in answers no such call: gh $*" >&2; exit 97; fi',
@@ -90,10 +90,15 @@ function milestoneGh(base: string) {
     gh: [join(folder, "gh")] as [string],
     calls: () => lines("calls"),
     held: () => lines("held").map(Number),
+    /** Has the list of the milestones fail as a `gh` that is not logged in does. */
+    loggedOut: (): void => publishAnswer(folder, "milestones", { err: LOGGED_OUT, exit: "4" }),
     answer: (milestone: number, answer: { issues?: ReturnType<typeof rest>[]; err?: string; exit?: number; hold?: true }): void =>
       publishAnswer(folder, `issues-${String(milestone)}`, { out: answer.issues === undefined ? undefined : JSON.stringify(answer.issues), err: answer.err, exit: answer.exit === undefined ? undefined : String(answer.exit), hold: answer.hold === undefined ? undefined : "1" }),
   };
 }
+
+/** What `gh` prints, and exits with 4, where it is not logged in. */
+const LOGGED_OUT = "To get started with GitHub CLI, please run:  gh auth login\n";
 
 /** The call that reads the milestone of the number, as the stand-in notes it. */
 const callOf = (milestone: number): string => milestoneIssuesArgs(milestone).join(" ");
@@ -310,5 +315,26 @@ describe("what the follow holds of a release no list shows", () => {
     await looked;
     expect(w.subject.shown(w.releases[0] as Release)).toEqual({});
     expect(w.sent()).toBe(0);
+  });
+});
+
+describe("the board's reads of a milestone", () => {
+  it("answers with the milestone's issues open and closed as GitHub holds them at the ask, for a milestone of no release, keeps nothing of them, and refuses in words that say what to do on the board (#1004, H7)", async () => {
+    const { repo, gh, c } = await following([], {}, (stands) => stands.answer(61, { issues: [rest(9, "closed"), rest(8, "open"), rest(7, "open")] }));
+    const asked = (message: ClientMessage & { requestId: number }): Promise<ServerMessage> => {
+      c.send(message);
+      return c.until(() => c.messages.find((answer) => "requestId" in answer && answer.requestId === message.requestId));
+    };
+    expect(await asked({ type: "readMilestone", requestId: 1, repo, milestone: 61 })).toEqual({ type: "milestoneRead", requestId: 1, milestone: 61, issues: { open: [shown(7), shown(8)], closed: [shown(9)], cut: false, readAt: NOW } });
+    gh.answer(61, { issues: [rest(7, "closed")] });
+    expect(await asked({ type: "readMilestone", requestId: 2, repo, milestone: 61 })).toMatchObject({ issues: { open: [], closed: [shown(7)] } });
+    expect(gh.calls()).toEqual([callOf(61), callOf(61)]);
+    expect(await asked({ type: "readMilestone", requestId: 3, repo, milestone: 0 })).toMatchObject({ type: "error", message: "a milestone's issues are listed by its number, and 0 is none" });
+    gh.answer(61, { err: LOGGED_OUT, exit: 4 });
+    gh.loggedOut();
+    const first = "gh is not logged in to GitHub, so Owlery cannot";
+    expect(await asked({ type: "readMilestone", requestId: 4, repo, milestone: 61 })).toMatchObject({ type: "error", message: `${first} read the issues of the milestone: run \`gh auth login\` in a terminal, then read again` });
+    expect(await asked({ type: "listMilestones", requestId: 5, repo, for: "board" })).toMatchObject({ type: "error", message: `${first} list the milestones: run \`gh auth login\` in a terminal, then open the board again` });
+    expect(await asked({ type: "listMilestones", requestId: 6, repo })).toMatchObject({ type: "error", message: `${first} list the milestones: run \`gh auth login\` in a terminal, then open the dialog again` });
   });
 });

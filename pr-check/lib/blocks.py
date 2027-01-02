@@ -1,13 +1,14 @@
 """Shared reader: which lines of a markdown file does a renderer put inside a
 fenced code block or an HTML comment block, and where can this module not say?
 
-Three readers decide from a markdown file what a person or a party declared:
-`lib/tables.py` (a record's table, through AgenticSeal's `pact` and `settle`),
-`lib/routing.py` (the routing declaration, on every commit and at the pull
-request) and
-`lib/fields.py` (the `aicd` blocks of a work item's records). A row
+Two readers decide from a markdown file what a person or a party declared:
+`lib/tables.py` (a record's table, through AgenticSeal's `pact` and `settle`)
+and `lib/routing.py` (the routing declaration, on every commit and at the pull
+request). A row
 quoted in a fenced example, or parked in an HTML comment, is not a row
-anybody gave, and this is the one walk all three read to tell it apart.
+anybody gave, and this is the one walk both read to tell it apart. The
+`aicd` blocks of a record are found by another rule, `lib/record_lines.py`,
+which takes the line split and the container pattern from here.
 
 **What it models: two block constructs, by CommonMark's own block rules.**
 
@@ -252,8 +253,7 @@ class Walk:
                the walk read as an ordinary line
     opens      {index: info} for every fence the walk paired, keyed by its
                opener's line, the info string being the text after the
-               opener's run as written; `lib/fields.py` reads an
-               `aicd` block by it. A fence's lines run from its
+               opener's run as written. A fence's lines run from its
                opener to the line before the next FENCED run's start or
                the first line that is not FENCED
     """

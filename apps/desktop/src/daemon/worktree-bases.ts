@@ -62,6 +62,40 @@ export function baseRefIn(lines: readonly RefLine[], base: string): string | nul
   return stands(remote) ? remote : null;
 }
 
+/**
+ * The commit of each copy the clone holds of the base branch of the name,
+ * each commit once: the local branch, then the remote's branch it follows,
+ * whatever that one is called there; and, where no local branch of the name
+ * stands, the ref `baseRef` reads the name as, and every remote's branch of
+ * it. A local branch nobody pulled is behind the remote's, so a reader that
+ * asks whether the base has a thing at all asks each of them. The clone's own
+ * refs are read alone, and nothing is fetched. A followed branch the clone
+ * holds no ref of any more, as after a fetch that prunes, is no copy.
+ *
+ * The followed branch is read from the list and not as `<base>@{upstream}`,
+ * at which `git cat-file --batch-check` ends and answers no later name.
+ */
+export async function baseCopies(repo: string, base: string): Promise<string[]> {
+  const [local, remote] = basePatterns(base);
+  const listed = async (...patterns: string[]): Promise<{ ref: string; commit: string; follows: string }[]> =>
+    (await git(repo, ["for-each-ref", "--format=%(refname) %(objectname) %(upstream)", ...patterns], BRANCH_OUTPUT_BYTES))
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [ref = "", commit = "", follows = ""] = line.split(" ");
+        return { ref, commit, follows };
+      });
+  const refs = await listed(local, remote, `refs/remotes/*/${base}`);
+  const own = refs.find(({ ref }) => ref === local);
+  // A pattern also lists the refs under it, as those of a remote that is called as the base is.
+  const named = (ref: string): boolean => ref === remote || /^refs\/remotes\/[^/]+\/(.+)$/su.exec(ref)?.[1] === base;
+  if (own === undefined) return [...new Set(refs.filter(({ ref }) => named(ref)).map(({ commit }) => commit))];
+  if (!own.follows.startsWith("refs/remotes/")) return [own.commit];
+  // A branch that is called otherwise on the remote is not on the list yet.
+  const followed = refs.find(({ ref }) => ref === own.follows) ?? (await listed(own.follows)).find(({ ref }) => ref === own.follows);
+  return [...new Set([own.commit, ...(followed === undefined ? [] : [followed.commit])])];
+}
+
 /** How long, in milliseconds, the result of a fetch of a remote's branch serves a creation from that branch, where the keeper of the fetches is given no other time. */
 export const BASE_FRESH_MS = 60_000;
 

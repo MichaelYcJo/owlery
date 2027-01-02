@@ -292,13 +292,20 @@ stands, say what was asked.
    other line: Owlery adds who built the work, who inspected it,
    the inspecting model, its own version, and the workflow and the inspector
    module that produced the inspection. A field stands inside an `aicd` block
-   and nowhere else. A prose line that opens with `<` and a letter, such as
-   a placeholder left in place, starts an HTML block for the reader, which
-   then refuses every fence below it, so replace each placeholder whole.
+   and nowhere else. An example of a block is quoted in a fence of four
+   backticks that opens at the line's start and closes with four, since the
+   reader refuses a block that may be an example, and a fence of four closed
+   with three stays open over what stands below it. Replace each
+   placeholder whole.
    Owlery takes the section from your answer's first line that opens
    with `## Run ` to the end of your answer, so no other line opens that
-   way before it and nothing follows the section. Where that heading is not
-   your run's, where the reader refuses a line, where the section holds no
+   way before it. The inspection is cut at each line that is `## Run <N>`
+   alone, so quote such a line behind `>`, and in no fence and no comment.
+   Below the verdict's block stands no heading of the second level and no line that opens with
+   `Verdict:`, since either reads as a newer section whose verdict cannot be
+   read. Where that heading is not
+   your run's, where the reader refuses a line, where a second line of the
+   section is `## Run <N>` alone, where the section holds no
    verdict block or two, where the target line is not your prompt's, where
    a `confirms:` line names no finding of the last round record closed
    `fixed`, and where a `cleared` verdict holds no `confirms:` line for a

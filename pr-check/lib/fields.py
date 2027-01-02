@@ -2,13 +2,13 @@
 records hold their fields in.
 
 A field a script reads in a round record, in `inspection.md`, in
-`trail/gate.md` or in a step of `decisions.md` stands inside an `aicd` block and nowhere else. A block is a
-fenced code block, by `lib/blocks.py#walk`, outside every other fence
-and every HTML comment block, whose opener is a line of three backticks then
-`iadd` or then `aicd` (the method's new name, AICD), with nothing before it
-and nothing after it; the two openers are read alike and Owlery writes
-`aicd`. It closes where
-CommonMark closes it. Each line inside it is `<key>: <value>`, or `<key>:`
+`trail/gate.md` or in a step of `decisions.md` stands inside an `aicd` block
+and nowhere else. A block is a fenced code block whose opener is a line of
+three backticks then `iadd` or then `aicd` (the method's new name, AICD),
+with nothing before it and nothing after it; the two openers are read alike
+and Owlery writes `aicd`. Which of a record's lines are a block, which a
+quotation, and which block is refused for where it stands is the rule of
+`lib/record_lines.py`. Each line inside a block is `<key>: <value>`, or `<key>:`
 where the value's shape takes nothing, with the key spelt as `Kind` below
 spells it; the first line's key names the block's kind among the kinds the
 record holds. This module is the one statement of that grammar, and a
@@ -24,14 +24,12 @@ notice, each refusal and notice at its 1-based line:
             already named, a value that does not match its key's shape
             whole, a blank line, and a block lacking a key it holds one of (at its opener) or
             opening with no kind's key: the block is read no further and
-            is not returned. Outside every block: a fence that never closes,
-            at its opener, since a renderer hides every line after it; a
-            line that begins `<!--`, since a record carries no HTML
-            comment; and a fence line the walk cannot place, because a line
-            above it opens an HTML block or a fence stands in a list item, a
-            block quote or an indent: it opens no block, and `lib/blocks.py#walk`
-            says below which of them the fences are still paired
-  named     a fence outside every fence whose info string's first word,
+            is not returned. And a block `lib/record_lines.py` refuses for
+            where it stands, at its opener, whose line `unplaced` holds
+            too: it may be a quotation, it never closes, or something
+            stands before its opener. So does the line of a fence that
+            never closes, where nothing else is refused for its place
+  named     a fence outside every quotation whose info string's first word,
             case folded, is `iadd` or `aicd`, and whose line is neither
             opener exactly: no block, and its lines are no fields. A notice changes
             no exit code
@@ -45,10 +43,10 @@ this module does not read.
 `assemble` is the one way a command writes a block: it builds the block from
 `(key, value)` pairs and refuses pairs this reader would refuse.
 
-Standard library only; it imports `blocks` beside it. `chain_check.py`
-loads it through `lib/sibling.py`, as it loads `lib/routing.py`, and reads an
-inspection's verdict blocks and a pull request body's inspection section
-with it.
+Standard library only; it imports `blocks` and `record_lines` beside it.
+`chain_check.py` loads it through `lib/sibling.py`, as it loads
+`lib/routing.py`, and reads an inspection's verdict blocks and a pull request
+body's inspection section with it.
 """
 
 import collections
@@ -64,24 +62,17 @@ except ImportError as missing:
     raise ImportError(
         "cannot read "
         + os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocks.py")
-        + ", and it is the walk this reader reads a record's fences through. "
+        + ", and it is the line split this reader reads a record through. "
         "This file ships beside it under `lib/`; a copy of one taken on its "
         "own is not a plugin"
     ) from missing
+import record_lines
 
-# The info string, and the one line that opens a block.
+# The one opener Owlery writes. The openers it reads are
+# `lib/record_lines.py#OPENERS`.
 # exempt from root_name: a fenced block's info string, which names no directory
 FENCE = "`" * 3
-# The one opener Owlery writes, apart from the openers it reads: each opener
-# read is spelt as its own literal and none is taken from the written one, so
-# a change of the opener written changes no opener read
-# (`apps/desktop/src/daemon/record-blocks.ts#OPENERS_READ`).
 OPENER = FENCE + "aicd"
-INFOS = ("iadd", "aicd")
-OPENERS = (FENCE + "iadd", FENCE + "aicd")
-# A fence run, once a line's container markers are taken off.
-FENCE_RUN = re.compile(r"`{3,}|~{3,}")
-COMMENT_OPENER = "<" + "!--"
 
 ONE, AT_MOST_ONE, ANY = "one", "at most one", "any number"
 
@@ -428,20 +419,17 @@ INSPECTION = (VERDICT_BLOCK,)
 GATE = (RUN_BLOCK,)
 STEPS = (STEP_BLOCK,)
 
-# What each refusal and notice says.
+# What `skills/settle/scripts/rule_changes.py` says of a fence that never
+# closes and of a comment line in a design's `## Rule changes`, which holds
+# operations and no block. No record's blocks are refused for either.
 UNCLOSED = (
     "a fence opened here never closes, so every line after it is hidden from the reader"
 )
-# Every reader of a record refuses a comment line in this sentence.
 COMMENT_LINE = (
-    "the line begins with `<!--`, and a record carries no HTML comment: the "
-    "check reads one as text, so delete the comment"
+    "the line begins with `<!--`, and `## Rule changes` carries no HTML "
+    "comment: the check reads one as text, so delete the comment"
 )
-UNSURE = (
-    "the walk cannot place this fence line: a line above it opens an HTML "
-    "block, or a fence stands in a list item, a block quote or an indent, so "
-    "it opens no `aicd` block; write each fence at the start of its line"
-)
+# What each refusal of a block's lines and each notice says.
 EMPTY = "an empty `aicd` block: its first line opens with {openers}"
 NO_KIND = (
     "`{line}` opens no `aicd` block this record holds: a block's first line "
@@ -471,7 +459,7 @@ NEAR = (
 # holds any number of to the list of its `Field`s, in line order.
 Field = collections.namedtuple("Field", "value line match")
 Block = collections.namedtuple("Block", "kind line end fields")
-Read = collections.namedtuple("Read", "blocks refusals notices")
+Read = collections.namedtuple("Read", "blocks refusals notices unplaced")
 
 
 def _listed(words, last="and"):
@@ -486,20 +474,21 @@ def _key_of(line, keys):
     return next((k for k in keys if line == k or line.startswith(k + " ")), None)
 
 
-def _block(lines, first, last, kinds):
+def _block(lines, first, last, kinds, above):
     """`(Block, None)` for the block whose opener is FIRST and closer LAST,
-    or `(None, (line, why))` at its first refusal."""
+    or `(None, (line, why))` at its first refusal, each line by its number in
+    the file, of which ABOVE lines stand above LINES."""
     openers = _listed([kind.opener for kind in kinds], "or")
     if last == first + 1:
-        return None, (first + 1, EMPTY.format(openers=openers))
+        return None, (above + first + 1, EMPTY.format(openers=openers))
     head = lines[first + 1]
     kind = next((k for k in kinds if _key_of(head, [k.opener])), None)
     if kind is None:
-        return None, (first + 2, NO_KIND.format(line=head, openers=openers))
+        return None, (above + first + 2, NO_KIND.format(line=head, openers=openers))
     got = {}
     order = list(kind.keys)
     for index in range(first + 1, last):
-        line, number = lines[index], index + 1
+        line, number = lines[index], above + index + 1
         if not line.strip():
             return None, (number, BLANK)
         key = _key_of(line, kind.keys)
@@ -548,46 +537,32 @@ def _block(lines, first, last, kinds):
         got.setdefault(key, []).append(Field(value, number, match))
     for key, spec in kind.keys.items():
         if spec.many == ONE and key not in got:
-            return None, (first + 1, MISSING.format(kind=kind.name, key=key))
-    return Block(kind, first + 1, last + 1, got), None
+            return None, (above + first + 1, MISSING.format(kind=kind.name, key=key))
+    return Block(kind, above + first + 1, above + last + 1, got), None
 
 
 def read(text, kinds):
-    """`Read(blocks, refusals, notices)` of TEXT, a record holding KINDS:
-    every block whose lines all parse, in order, and each refusal and notice
-    as `(line, why)`, in line order."""
-    lines = blocks.gfm_lines(text or "")
-    walked = blocks.walk(lines)
-    found, refusals, notices = [], [], []
-    inside = set()
-    for first in sorted(walked.opens):
-        last = first + 1
-        while last + 1 < len(lines) and (
-            walked.kinds[last + 1] == blocks.FENCED and last + 1 not in walked.opens
-        ):
-            last += 1
-        inside.update(range(first, last + 1))
-        if lines[first] in OPENERS:
-            block, refused = _block(lines, first, last, kinds)
-            if block is None:
-                refusals.append(refused)
-            else:
-                found.append(block)
-            continue
-        words = walked.opens[first].split()
-        if words and words[0].casefold() in INFOS:
-            notices.append((first + 1, NEAR.format(line=lines[first])))
-    refusals.extend((index + 1, UNCLOSED) for index in walked.unclosed)
-    for index, line in enumerate(lines):
-        if index in inside or index in walked.unclosed:
-            continue
-        if line.lstrip().startswith(COMMENT_OPENER):
-            refusals.append((index + 1, COMMENT_LINE))
-        elif walked.uncertain[index]:
-            rest = line[len(blocks.CONTAINER.match(line).group(0)) :]
-            if FENCE_RUN.match(rest):
-                refusals.append((index + 1, UNSURE))
-    return Read(found, sorted(refusals), notices)
+    """`Read(blocks, refusals, notices, unplaced)` of TEXT, a record holding
+    KINDS: every block whose lines all parse, in order, each refusal and
+    notice as `(line, why)`, in line order, and the lines of the refusals of
+    a block for where it stands (`lib/record_lines.py`)."""
+    return read_lines(blocks.gfm_lines(text or ""), kinds)
+
+
+def read_lines(lines, kinds, above=0):
+    """`read` of the LINES of a file, or of a part of one that stands below
+    ABOVE of its lines: each line number is the file's."""
+    placed = record_lines.record_lines(lines, above)
+    found, refusals = [], [(above + index + 1, why) for index, why in placed.refusals]
+    unplaced = {line for line, _why in refusals}
+    for first, last in placed.blocks:
+        block, refused = _block(lines, first, last, kinds, above)
+        if block is None:
+            refusals.append(refused)
+        else:
+            found.append(block)
+    notices = [(above + n + 1, NEAR.format(line=lines[n])) for n in placed.notices]
+    return Read(found, sorted(refusals), notices, unplaced)
 
 
 def assemble(pairs, kinds):

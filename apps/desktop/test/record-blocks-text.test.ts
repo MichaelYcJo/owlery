@@ -276,11 +276,11 @@ describe("the reader of an aicd block", () => {
     });
   });
 
-  it("says of a refusal which block it refused, by the line of the block's opener, and of a refusal outside every block that it refused none", () => {
-    const got = read(`<!-- a note -->\n\n${F}aicd\nrun: 0123abc\n${F}\n`, [RUN_BLOCK]);
-    expect(got.refusals.map(({ line, block }) => [line, block])).toEqual([
-      [1, null],
-      [4, 3],
+  it("says of a refusal which block it refused, by the line of the block's opener, and of one refused for where it stands the same", () => {
+    const got = read(`- ${F}aicd\n\n${F}aicd\nrun: 0123abc\n${F}\n`, [RUN_BLOCK]);
+    expect(got.refusals.map(({ line, block, unplaced }) => [line, block, unplaced])).toEqual([
+      [1, 1, true],
+      [4, 3, undefined],
     ]);
   });
 });

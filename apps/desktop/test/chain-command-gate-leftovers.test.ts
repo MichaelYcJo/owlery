@@ -19,12 +19,15 @@
 // and a case starts a real spinning process with parent 1
 // (`left-processes.ts`), which the command reads with the machine's `ps`.
 // Each case calls the subcommands in a temporary repository, in the case's
-// own process, and no case starts an agent. The child a program
+// own process, but the one of a sandbox, which runs the command's own entry
+// in it (#402), and no case starts an agent. The child a program
 // leaves in a group of its own stands in `chain-command-stages.test.ts`.
+import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { signalEnds } from "../src/daemon/chain-command-signals";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
@@ -38,10 +41,11 @@ import { MachineTurns } from "../src/daemon/machine-turns";
 import { TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { clean, givenRound } from "./chain-roles";
 import { head } from "./chain-work-item";
-import { commandOn } from "./chain-command-run";
+import { bundleCopy, commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 import { LEAVES_DEAF, LEFT_AGES, escaped, leaves, leftNamed, leftPid, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
+import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -94,6 +98,22 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
   });
 
+  it("are not ended, and the record says that they were not read and why, where the command runs in a sandbox that lets no program with another user's rights start, as `/bin/ps`, though it forbids nothing else (S1 of #402)", async () => {
+    const out = outside();
+    const on = await toGate(leaves("kept"), out);
+    // The command finds the role bundle beside its script, as in the build.
+    const script = join(dirname(bundleCopy(cleanups)), "chain.js");
+    await build({ entryPoints: [ownPath("apps/desktop/src/daemon/chain-main.ts", __filename)], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "error", define: { OWLERY_VERSION: '"0.0.0"' }, external: ["node-pty"] });
+    const env = { PATH: process.env.PATH, HOME: on.folder, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: join(__dirname, "..", "node_modules"), OWLERY_RUN_DIR: on.runDir, OWLERY_BASE: "main", OUT: out };
+    const before = head(on.repo);
+    const end = await new Promise<{ failed: Error | null; said: string }>((resolve) => {
+      execFile("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)", process.execPath, script, "gate"], { cwd: on.repo, env }, (failed, said, errors) => resolve({ failed, said: `${said}${errors}` }));
+    });
+    expect([end.failed, end.said]).toEqual([null, expect.stringContaining(`"recorded":"gate","round":1,"check":"broad gate","commit":"${before}"`)]);
+    expect(git(on.repo, "show", `HEAD:${GATE_PATH}`)).toContain(`\n\nOnce its command had ended, the processes the run below left were not read: \`/bin/ps\` did not start, since macOS refuses it, as it does inside a sandbox: spawn EPERM.\n\n${RAN_IN_WORKTREE}\n\n\`\`\`aicd\nrun: ${before} against `);
+    expect(alive(Number(leftPid(out, "kept")))).toBe(true);
+  });
+
   it("are named in the refusal of a run that failed, after its failure and before what the command printed, and nothing is committed (S9)", async () => {
     const out = outside();
     const on = await toGate(`${leaves("failed")}; echo the suite is red; exit 3`, out);
@@ -107,11 +127,11 @@ describe("the processes a run of the chain command's `gate` left", () => {
 
   it("are named in the refusal of a pass whose record the reader refused, after the reader's sentence, since no paragraph was committed (S9)", async () => {
     const out = outside();
-    const on = await toGate(`${leaves("refused")}; echo '<!-- hidden -->' > "$OWLERY_GATE_NOTES"`, out);
+    const on = await toGate(`${leaves("refused")}; echo '\`\`\`aicd' > "$OWLERY_GATE_NOTES"`, out);
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
+    const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks";
     expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${escaped(`${reader}, and once its command had ended it left 1 process running: `)}${leftNamed(out, "refused")}\\.\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
   });
@@ -308,9 +328,10 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const { on, send, raised } = await toSignalledGate(LEAVES_DEAF, out);
     const before = head(on.repo);
     let ended = false;
-    // It gives the turn at once and answers the run's end with nothing.
+    // It says that no route is stored and gives the turn at once, and answers the run's end with nothing.
     const silent = createServer((socket) => {
       socket.setEncoding("utf8").on("data", (text: string) => {
+        if (text.includes('"is":"route"')) socket.end(`${JSON.stringify({ is: "route", stands: null })}\n`);
         if (text.includes('"is":"ask"')) socket.write(`${JSON.stringify({ is: "turn", load: null })}\n`);
         if (text.includes('"is":"ended"')) ended = true;
       });

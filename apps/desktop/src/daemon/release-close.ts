@@ -52,7 +52,7 @@ export interface CloseFacts {
 type VersionHolds = Extract<VersionOwed, { is: "moves" | "refused" }>;
 
 /** Whether what the version files owe at a commit holds the close: a move owed or a refusal, and not where no file is named or every named file holds the number. */
-const versionHolds = (version: VersionOwed): version is VersionHolds => version.is === "moves" || version.is === "refused";
+export const versionHolds = (version: VersionOwed): version is VersionHolds => version.is === "moves" || version.is === "refused";
 
 /** Who ends a version that holds the close where no settle of Owlery's moves it. */
 const versionEnds = (version: VersionHolds): WaitEnds => (version.is === "refused" && version.readFailed === true ? "read" : "settle");
