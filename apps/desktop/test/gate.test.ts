@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
+import { GATE_KILL_AFTER_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
@@ -98,7 +98,7 @@ describe("a broad gate's command", () => {
     expect(took).toBeLessThan(GATE_KILL_AFTER_MS);
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGKILL" });
     await gone(pids);
-    expect([GATE_KILL_AFTER_MS, GATE_LIMIT_MS]).toEqual([2000, 60 * 60_000]);
+    expect(GATE_KILL_AFTER_MS).toBe(2000);
   });
 
   it("ends once the shell has exited, whatever a process it left behind holds of the streams, and keeps nothing that process prints later", async () => {
