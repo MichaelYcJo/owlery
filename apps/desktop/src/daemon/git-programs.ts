@@ -1,5 +1,5 @@
 // Where a program that git's configuration names runs, at a git Owlery starts
-// in a linked worktree, in a repository inside one, or for the making of one
+// for a linked worktree, in a repository inside one, or for the making of one
 // (#314). A role session writes such a worktree, and git starts the program at
 // its top: a script of the tree runs as a stage left it, and so does a file of
 // the tree that a program from elsewhere loads by its working folder, as
@@ -35,8 +35,9 @@
 //   `GIT_ASKPASS` and `SSH_ASKPASS` of the environment name. Git tells how to
 //   give an `ssh` its port by the first word of the command, which is told in
 //   `GIT_SSH_VARIANT` as that word stood. A program that stands in for the
-//   remote itself, such as a `remote.<name>.receivepack`, starts where git
-//   starts it (#2086).
+//   remote itself, such as a `remote.<name>.receivepack`, starts in the folder
+//   its git works in, which for a push from a worktree is that worktree, though
+//   git itself starts in the main checkout (`worktree-starts.ts`, #2086).
 // - A command of `core.fsmonitor` does not start: it would answer for the main
 //   checkout's files. Git's own monitor stays as the person set it.
 // - `merge.<driver>.driver` starts in `/` and not in the main checkout, since
@@ -60,7 +61,8 @@
 // Three things of the environment would lead git past the settings, and
 // `leadingNowhere` takes them out: a folder that `PATH` names by a relative
 // path, where git, `gh` and each program named alone are looked for, but for
-// one that opens with `~/`, which `bash` reads as the person's home; and
+// one that opens with `~/`, which `bash` reads as the person's home (one that
+// leads into a linked worktree is `worktree-starts.ts#outsideWorktrees`'s); and
 // `GIT_CONFIG` and `GIT_CONFIG_PARAMETERS`, the first of which hides the
 // configuration from the listing and the second of which stands over the
 // settings given.
@@ -99,7 +101,7 @@ const BY_NAME = /^[ \t]*(?:(?<at>(?:~|\$HOME)?\/[\w./+@-]+\/git-|(?<quote>["'])(
 const NAMES_ONE = /git-(lfs|annex)(?![^\s"';|&]*\/)|\bgit["']?\s(?:[^;|&\n]*\s)?["']?(lfs|annex)(?![\w./-])/iu;
 
 /** A text as one word of `sh`. */
-const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+export const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
 /** One letter of a command as `sh` reads it: the letter, where its spelling stands in the command, the quote it stands in, and whether it is spelt as itself. */
 interface Letter {
@@ -355,20 +357,24 @@ export const namesProgram = (settings: readonly Setting[], env: NodeJS.ProcessEn
 export const holdsPath = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.some(([, value]) => value?.includes("/") === true) || NAMING.some((name) => env[name]?.includes("/") === true);
 
 /** The variables that name folders where git looks for a program. */
-const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
+export const FOLDERS = ["PATH", "GIT_EXEC_PATH"] as const;
 
 /** Whether one of the variables of `FOLDERS` names a folder by a relative path, an empty name of `PATH` among them. */
 export const namesRelative = (env: NodeJS.ProcessEnv): boolean => FOLDERS.some((name) => env[name] !== undefined && env[name].split(":").some((folder) => !isAbsolute(folder)));
 
-/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names by a relative path is the one below `main`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
+/** The folder that a name in a variable of `FOLDERS` is read as for a program that starts in `from`: a relative one is below `from`, but for one of `PATH` that is `~` or opens with `~/`, which is the person's home's as `bash` reads it. */
+export function folderNamed(env: NodeJS.ProcessEnv, name: (typeof FOLDERS)[number], folder: string, from: string): string {
+  if (isAbsolute(folder)) return folder;
+  return name === "PATH" && isAbsolute(env.HOME ?? "") && /^~(?:\/|$)/u.test(folder) ? join(env.HOME ?? "", folder.slice(1)) : resolve(from, folder);
+}
+
+/** The environment in which nothing leads git past the settings it is given: each folder that a variable of `FOLDERS` names is the one `folderNamed` gives from `main`, and the two variables that give git a configuration of their own are gone. It is `env` itself where that says so already. */
 export function leadingNowhere(env: NodeJS.ProcessEnv, main: string): NodeJS.ProcessEnv {
   if (!namesRelative(env) && env.GIT_CONFIG === undefined && env.GIT_CONFIG_PARAMETERS === undefined) return env;
   const made = { ...env };
   delete made.GIT_CONFIG;
   delete made.GIT_CONFIG_PARAMETERS;
-  const home = isAbsolute(env.HOME ?? "") ? env.HOME : undefined;
-  const homes = (name: string, folder: string): boolean => name === "PATH" && /^~(?:\/|$)/u.test(folder);
-  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => (isAbsolute(folder) ? folder : home !== undefined && homes(name, folder) ? join(home, folder.slice(1)) : resolve(main, folder))).join(":");
+  for (const name of FOLDERS) if (env[name] !== undefined) made[name] = env[name].split(":").map((folder) => folderNamed(env, name, folder, main)).join(":");
   return made;
 }
 

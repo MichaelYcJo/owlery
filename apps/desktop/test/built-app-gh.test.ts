@@ -79,6 +79,10 @@ describe("the gh a built-app case's daemon calls (A22)", { timeout: CASE_MS + ST
     expect(lines(join(of.userData, "run", GH_CALLS))).toEqual([]);
   });
 
+  it("starts no app on a stand-in of the tree, which the daemon would take from the main checkout where the tree is a linked worktree", async () => {
+    await expect(started({}, join(__dirname, "fixtures", "sample-gh", "gh"))).rejects.toThrow("stands in the tree");
+  });
+
   /** The case's temporary repository, made at the first call of the case. Its remote `origin` is a folder beside it and names no GitHub host, so the daemon reads the failure `gh` printed and not that the repository has no remote (`src/daemon/issues.ts#issueFailure`), and a person's own `gh` that a case reached would fail without reaching GitHub. */
   function temporaryRepositoryOfCase(): ReturnType<typeof temporaryRepository> {
     if (made === undefined) {

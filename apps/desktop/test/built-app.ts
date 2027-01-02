@@ -6,10 +6,11 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join, relative } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { SHELL_SIGNATURE } from "./claude-look-cases";
 import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
@@ -59,11 +60,14 @@ function quoted(word: string): string {
  * The folder that holds the `gh` the app's daemon is to find first (issue #855): the folder of the case's own stand-in,
  * `gh`, where the case names one, and otherwise `suite-gh` under `userData`, whose `gh` answers no call. That stand-in notes
  * the call's arguments in `GH_CALLS` of the daemon's run folder, says on its error stream that it is the suite's stand-in,
- * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`.
+ * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`. A stand-in of the tree
+ * itself is refused: where the tree is a linked worktree, the daemon takes the main checkout's in its place
+ * (`src/daemon/worktree-starts.ts`).
  */
 function ghFolderOf(userData: string, gh: string | undefined): string {
   if (gh !== undefined) {
     if (basename(gh) !== "gh") throw new Error(`a case names its own stand-in for gh by a file named gh, and ${gh} is not one`);
+    if (!relative(join(__dirname, ".."), gh).startsWith("..")) throw new Error(`${gh} stands in the tree, and where that is a linked worktree the daemon starts the main checkout's in its place, so a case makes its stand-in for gh outside (stand-ins.ts#standInFrom)`);
     return dirname(gh);
   }
   const folder = join(userData, "suite-gh");
@@ -555,8 +559,8 @@ export class BuiltApp {
       throw error;
     };
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
-    // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
-    const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
+    // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another, and takes a shell stand-in for Claude Code.
+    const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), OWLERY_CLAUDE_SIGNATURE: SHELL_SIGNATURE, ...env };
     try {
       if (writeRun) {
         const runDir = join(userData, "run");

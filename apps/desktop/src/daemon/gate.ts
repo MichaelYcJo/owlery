@@ -9,6 +9,7 @@
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { execFile, spawn } from "node:child_process";
+import { homeFolder } from "./credential-places";
 import { withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
@@ -19,9 +20,6 @@ import { terminalEnv } from "./pty";
  * `startGate` give it, and no role session gets it.
  */
 export const GATE_BRANCH_VARIABLE = "OWLERY_GATE_BRANCH";
-
-/** How long a check's command may run, from its start, before the daemon ends it, where the options name no time. */
-export const GATE_LIMIT_MS = 60 * 60_000;
 
 /** How many of the last characters a command printed the daemon keeps, on its two streams together, in a string's characters: the bound of a pane's kept output. */
 export const GATE_OUTPUT_CHARS = 262_144;
@@ -48,7 +46,7 @@ export const PATH_SCRIPT = `printf '\\n__owlery_path=%s\\n' "$PATH"`;
  */
 export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(env.SHELL || "/bin/zsh", ["-l", "-i", "-c", PATH_SCRIPT], { env: terminalEnv(env), encoding: "utf8", timeout: timeoutMs }, (_error, stdout) => {
+    execFile(env.SHELL || "/bin/zsh", ["-l", "-i", "-c", PATH_SCRIPT], { cwd: homeFolder(env), env: terminalEnv(env), encoding: "utf8", timeout: timeoutMs }, (_error, stdout) => {
       resolve(/^__owlery_path=(.+)$/m.exec(stdout)?.[1] ?? null);
     }).stdin?.end();
   });

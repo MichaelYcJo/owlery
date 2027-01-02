@@ -6,7 +6,6 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
-import { checkoutsFrom } from "./git-hooks";
 import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
@@ -35,6 +34,7 @@ import { removeLeftFolders } from "./gate-folders-left";
 import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
+import { checkoutsFrom } from "./worktree-starts";
 import type { DaemonParts, Wiring } from "./daemon-parts";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";
@@ -133,7 +133,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   roundsCeiling?: number;
   /** For how many `undecided` verdicts on one part of a work item (`chain/part-bounds.ts#rulingsCeiling`) the daemon asks the orchestrator for a ruling of the kinds of a stage's questions: the ruling on the next one may also carry its question to the person, and each inspection after it offers `cleared` and `withheld` alone (`chain/step.ts#inspectionBefore`); `UNDECIDED_CEILING` of `chain/step.ts` when absent. */
   undecidedCeiling?: number;
-  /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
+  /** How long a broad gate's command may run, beside the time it only waited for the machine, before the daemon ends it; `GATE_LIMIT_MS` of `gate-limit.ts` when absent. */
   gateLimitMs?: number;
   /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
@@ -303,6 +303,8 @@ export class Daemon {
     void removeLeftFolders(this.options.gateFolderParent);
     // The scratch folders an earlier daemon left go the same way.
     void this.parts.roleSessions.scratchFolders.look();
+    // So do the worktrees of the orchestrator's judgments an earlier daemon left.
+    this.parts.judgments.start();
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.parts.clientsSubject.accept(socket));
@@ -469,6 +471,8 @@ export class Daemon {
     const publishing = this.parts.publishDraft.close();
     // An ask for a release's proposal is ended with its git and its calls of gh, and answered nothing; its session is stopped above.
     const proposing = this.parts.releaseProposal.close();
+    // The worktree of each judgment for a repository goes, once the run of its session, stopped above, has ended.
+    const judgmentsEnded = this.parts.judgments.close();
     // The reads of a Changes tab under way are waited for, until their git ends by itself or with the reads below.
     const diffsRead = this.parts.diffs.close();
     // The readings of a workflow's or an inspector module's draft under way are waited for the same way.
@@ -493,7 +497,7 @@ export class Daemon {
       // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       // A read of git under way, of the commits or of one branch, the watch's turn, each repository's turn of the hold of a build on the work it is built after and a person's press that opens a pull request, whose push, write of the upstream and calls of gh the signal ended where they had not ended before it, are waited for too, each until its git ends by itself or with the reads; what a read throws is the next read's to say.
       const reads = [this.readingCommits, ...this.branchReads, this.parts.pullRequest.watching, this.parts.prerequisites.turning, ...this.parts.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-      await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, diffsRead, draftsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
+      await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, proposing, judgmentsEnded, diffsRead, draftsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
       // Then the last change of every repository and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
       await this.changes.ended();
       // An act that took a worktree's turn after the close began, such as the commit of the name a rename under way gave the branch, is in none of the lists above. The signal ended its commit, and git takes its lock back before the process ends. Asked once and not again, since a commit begins only before the signal, so its act is listed by now, and one whose turn comes later starts nothing.

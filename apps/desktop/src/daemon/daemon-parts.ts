@@ -21,6 +21,7 @@ import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { WorkflowReader } from "./workflow-choice";
 import type { HeavyReads } from "./heavy-reads";
 import type { IgnoredReads } from "./ignored-reads";
+import type { JudgmentWorktrees } from "./judgment-worktree";
 import type { LastLook } from "./last-look";
 import type { MachineSubject } from "./daemon-machine";
 import type { Handlers } from "./daemon-handlers";
@@ -143,6 +144,8 @@ export interface DaemonParts {
   conversations: ConversationsSubject;
   /** The role sessions: a headless session's start, its time limit and its stop, its scratch folder and what it may write, the queue of the sessions that wait for a place under the cap on agents or for the disk, and its entry of the ledger. */
   roleSessions: RoleSessionsSubject;
+  /** The worktrees the orchestrator judges for a repository in, at a release's proposal and at a release's number: each one's making, its session's begin and its removal. */
+  judgments: JudgmentWorktrees;
   /** The record: the decisions, the questions and the steps of a work item's record, its read for the lists, and the times of its blocks. */
   record: RecordSubject;
   /** The route: the person's change of a work item's route in its view and its commit, the models a routing names and the person's default and range of each stage, and what the chain command asks and keeps of a route. */

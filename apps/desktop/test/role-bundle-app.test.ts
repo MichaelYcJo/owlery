@@ -20,6 +20,7 @@ import { STATUS_LINE_MARK } from "../src/daemon/adapters/claude-status-line";
 import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
 import { CREDENTIAL_PLACES } from "../src/daemon/credential-places";
+import { namesIn } from "../src/daemon/session-path";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
@@ -29,6 +30,7 @@ import { alive, BuiltApp, START_STOP_MS, untilGone } from "./built-app";
 import { buildInto, runAppDist } from "./run-app";
 import { CASE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
+import { ANSWERS_A_LOOK, SHELL_SIGNATURE } from "./claude-look-cases";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -105,7 +107,7 @@ describe("the built app's role bundle", () => {
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     writeRun?.(runDir);
     const daemon = spawn(process.execPath, [join(runAppDist(), "daemon.js")], {
-      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
+      env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, OWLERY_CLAUDE_SIGNATURE: SHELL_SIGNATURE, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
       stdio: "ignore",
     });
     const pid = daemon.pid!;
@@ -155,6 +157,7 @@ describe("the built app's role bundle", () => {
       "cli",
       [
         `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi`,
+        ANSWERS_A_LOOK,
         `for a in "$@"; do printf '%s\\n' "$a"; done > '${made.base}/args'`,
         `echo '{"type":"system","subtype":"init","claude_code_version":"2.1.330","agents":["claude","owlery:crafter","owlery:proofer","owlery:inspector"]}'`,
         `echo '{"type":"result","is_error":false,"result":"read","total_cost_usd":0}'`,
@@ -183,7 +186,8 @@ describe("the built app's role bundle", () => {
     // The home holds the main checkout and the worktrees, so its `.env` files are the ones refused, and those of the worktree and of the scratch folder and each example are read again.
     const env = (folder: string): string[] => [`${folder}/**/.env`, `${folder}/**/.env.*`];
     const again = [...[realpathSync(stored.worktree), scratch].flatMap((folder) => [...env(folder), ...env(folder).map((file) => `${file}/**/*`)]), ...["example", "sample", "template", "dist"].map((kind) => `${home}/**/.env.${kind}`)];
-    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => join(home, place)), ...env(home), join(home, ".claude.json"), join(home, ".claude")], allowRead: [scratch, ...again, join(home, ".claude", "shell-snapshots")] }, scratch }));
+    const names = namesIn(join(runDir, "roles", "programs"), realpathSync(made.repo));
+    expect(args).toEqual(claudeArgs(stored.worktree, { bundleDir, agent: "owlery:proofer", model: "opus", rulesFile, tools: ["Read", "Glob", "Grep", "Bash"], sandbox: { allowWrite: [scratch], denyWrite: [realpathSync(stored.worktree), realpathSync(join(made.repo, ".git")), bundleDir], denyRead: [realpathSync(runDir), ...CREDENTIAL_PLACES.map((place) => join(home, place)), ...env(home), join(home, ".claude.json"), join(home, ".claude")], allowRead: [scratch, ...again, names, join(home, ".claude", "shell-snapshots")] }, scratch }));
     // The rules of the launch are the built bundle's documents, which the case above holds equal to the tree's.
     expect(readFileSync(rulesFile, "utf8")).toBe(rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role)));
     expect(readFileSync(rulesFile, "utf8")).toContain("## 19 A change rewrites the text it amends in place, and writes nothing that goes stale\n");

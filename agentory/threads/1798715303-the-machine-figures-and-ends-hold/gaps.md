@@ -26,6 +26,14 @@ state: closed
 closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `054f1d49ec3d8586adb8f060d30187452d7a0220`: with OWLERY_SCREENSHOTS=1 and OWLERY_SCREENSHOT_THEMES=all: exit 0, 5 of 5 cases, 696 shots. The orchestrator opened the Machine dialog in two themes, at its top and scrolled: each kind of command shows its most memory, and the one with no reading says "most memory not read". The merge of #2246 after it brings no change of the dialog
 ```
 
+```aicd
+unverified: 4
+item: The whole suite, the repository-wide lint and the built-app files over phase 5
+answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-5.md`
+state: closed
+closure: ran `agentic gate` at `c95facaf4fc6f0d91fa557e4c0f544a533971922`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
@@ -35,3 +43,13 @@ Phase 1, a cut stage: a stage that an earlier build of Owlery started, or for wh
 Phase 1, a cut stage: no run restarted the Mac with a stage at work. The Mac's own log names another mark before its last restart than after it, and the mark after it is the one `kern.bootsessionuuid` gives now, past a sleep of the Mac. The cases play an earlier start by another mark in the store.
 
 Phase 2: no run started a heavy command through the runner, `owl-chain run`, in a sandbox. `footprint` was run by hand in one that forbids nothing, and gave the figure there. A program another user's rights run, and one whose parent ended, are not counted in a command's memory: macOS lets root alone read the first, and `footprint` finds what a command started by the parent of each process.
+
+Phase 5, the limit of a gate: what no line tells of yet counts as work, so a limit that comes due while a wait is under way can stop the command up to 2 s early where the suite's launcher waits, and up to 10 s early where another program writes as seldom as the form allows.
+
+Phase 5: a command that runs two programs at once, one that waits and one that works, has the whole of that time left out, since the lines name no program. This repository's gate runs its programs one after another. Where the second of the two hangs rather than works, the gate is not stopped for as long as the first goes on telling of its wait.
+
+Phase 5: Owlery sets no limit over the waits themselves, as `frame/plan.md` *Alternatives considered* decides. A gate that stands behind a run of the suite that hangs, and that still answers for its slots, goes on and keeps its turn among the heavy commands until a person stops it. Before, it ended after 60 minutes.
+
+Phase 5: what a sleep of the Mac during a wait does to the limit is `unverified`, since no run put the Mac to sleep. The line that spans the sleep is longer than 30 seconds and counts for nothing, so where the clock the limit reads goes on through the sleep, the gate can be stopped early. A person answers it, by a gate that waits while their Mac sleeps.
+
+Phase 5: a role session's 60 minutes still count the time its commands wait for the machine, as `frame/design.md` *What the daemon could do beyond the issue* leaves it, and so does the limit of `agentic red` and `agentic mutate`, which are no commands of Owlery's.

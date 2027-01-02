@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { GATE_KILL_AFTER_MS, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
+import { GATE_KILL_AFTER_MS, GATE_OUTPUT_CHARS, PATH_SCRIPT, loginPath, outputCut, startGate } from "../src/daemon/gate";
 import { alive } from "./built-app";
 import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
@@ -98,7 +98,7 @@ describe("a broad gate's command", () => {
     expect(took).toBeLessThan(GATE_KILL_AFTER_MS);
     expect(await gate.ended).toMatchObject({ exitCode: null, signal: "SIGKILL" });
     await gone(pids);
-    expect([GATE_KILL_AFTER_MS, GATE_LIMIT_MS]).toEqual([2000, 60 * 60_000]);
+    expect(GATE_KILL_AFTER_MS).toBe(2000);
   });
 
   it("ends once the shell has exited, whatever a process it left behind holds of the streams, and keeps nothing that process prints later", async () => {
@@ -132,6 +132,13 @@ describe("a broad gate's environment", () => {
     expect(readFileSync(`${asked}.asked`, "utf8")).toBe(`-l -i -c\nunset xterm-256color\n${PATH_SCRIPT}\n`);
     // The script itself, run by a shell, prints the shell's own path on the marked line.
     expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" })).toBe("/from/profile:/usr/bin:/bin");
+  });
+
+  it("asks the login shell in the home folder, so no file of the folder the app was started in takes part (S6 of #2201)", async () => {
+    const home = folder();
+    expect(await loginPath({ SHELL: shell(`printf '\\n__owlery_path=%s\\n' "$(pwd -P)"`), HOME: home, PATH: "/usr/bin:/bin" })).toBe(realpathSync(home));
+    // Where no home stands, it is the top folder.
+    expect(await loginPath({ SHELL: shell(`printf '\\n__owlery_path=%s\\n' "$(pwd -P)"`), HOME: join(home, "gone"), PATH: "/usr/bin:/bin" })).toBe("/");
   });
 
   it("gives no path where the shell prints no marked line, where the line is empty, and where the shell does not answer within the wait", async () => {
