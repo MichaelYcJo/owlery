@@ -27,6 +27,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { homeFolder } from "./credential-places";
 import { fileOutside, startOf } from "./git-hooks";
+import { runPs, wholeList } from "./process-list";
 
 /** What a file that is Claude Code's own satisfies, as `codesign` reads it: a signature by the team of Anthropic, under Claude Code's name. */
 export const OWN_SIGNATURE = 'anchor apple generic and identifier "com.anthropic.claude-code" and certificate leaf[subject.OU] = "Q6L2SF6YDW"';
@@ -93,7 +94,7 @@ function printed(program: string, args: readonly string[]): Promise<string | nul
 
 /** The process `first` and every one it started that runs now, each with its parent's id, or null where the system gave no list. */
 async function treeOf(first: number): Promise<Map<number, number> | null> {
-  const listed = await printed("/bin/ps", ["-axo", "pid=,ppid="]);
+  const listed = wholeList(await runPs(["-axo", "pid=,ppid="], { limitMs: READ_LIMIT_MS, env: { LC_ALL: "C" } }));
   if (listed === null) return null;
   const parents = new Map(listed.split("\n").map((line): [number, number] => line.trim().split(/\s+/).map(Number) as [number, number]));
   const tree = new Map([[first, parents.get(first) ?? 0]]);
