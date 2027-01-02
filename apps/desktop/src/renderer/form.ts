@@ -193,7 +193,6 @@ function showFormMode(choose = false): void {
 export function openWorkItemForm(folder?: string): void {
   if (!held.ready || workItemDialog.open) return;
   creations.opens();
-  const opening = creations.opening();
   // The folder stays from the last time, because the next work item is often of the same repository.
   if (folder !== undefined) repoField.value = folder;
   titleField.value = "";
@@ -224,11 +223,10 @@ export function openWorkItemForm(folder?: string): void {
     .createChoice()
     .catch(() => null)
     .then((kept) => {
-      if (!stands(opening)) return;
       const again = readState === "picked";
       readState = "read";
       remembered = kept;
-      if (again) showFormMode(true);
+      if (again && workItemDialog.open) showFormMode(true);
     });
   showFormMode();
   workItemDialog.showModal();

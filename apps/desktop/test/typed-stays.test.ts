@@ -288,7 +288,14 @@ describe("what a person types, and a refusal, over the answers that come late, i
       expect(await value(`[${text("accounts-error")}, ${text("status")}]`)).toEqual(["", `Refused in Accounts: ${message}`]);
       if (!again) await app.click("#accounts-button");
     }
+    // So is the end of an add that named no account, once the dialog is closed.
+    const ended = (says: string): Promise<unknown> => value(`window.__late.hand(${JSON.stringify(JSON.stringify({ type: "addEnded", id: 990_003, accountId: null, says }))})`);
+    await ended("No login came of it.");
+    await ended("Nor of another.");
+    expect(await value(text("accounts-error"))).toBe("No login came of it. Nor of another.");
     await app.click("#accounts-close");
+    await ended("No login came of the next.");
+    expect(await value(text("status"))).toBe("No login came of the next.");
   });
 
   it("says what the daemon refused of a press whose dialog closes at that moment, whether the refusal comes before the event of the close or after it (S6)", async () => {
@@ -297,6 +304,7 @@ describe("what a person types, and a refusal, over the answers that come late, i
       await app.until(`document.querySelector('[role="menu"]')`, "the menu");
       await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent.startsWith(${JSON.stringify(label)})).click()`);
     };
+    const error = (message: string): object => ({ type: "error", message });
     /** The settle's dialog with its plan read: opened from the repository's menu, or standing where a dialog of a row closed. */
     const settle = async (): Promise<void> => {
       if (!(await value(open("settle-dialog")))) {
@@ -315,12 +323,21 @@ describe("what a person types, and a refusal, over the answers that come late, i
         await app.until(`document.querySelector("#tabs .tab .label") !== null`, "the pane's tab");
       }
     };
+    /** Opens the carry of the reversed decision on a draft the case gives, and presses the carry. */
+    const carry = async (): Promise<void> => {
+      await settle();
+      await app.click(`#settle-parts button[data-directory="${REVERSED}"][data-decision]`);
+      await asked("draftCarry");
+      await value(handTo("draftCarry", { type: "carryDraft", id: 1, draft: { directory: REVERSED, decision: 1, commit, title: "Take it in", body: "Frame it first.", repository: "https://github.com/owner/project", blocked: null } }));
+      await app.click("#carry-submit");
+    };
     const cases = [
       {
         id: "answer-dialog",
         cancel: "#answer-cancel",
         asks: "endSettleRow",
         where: "settle-error",
+        answer: error,
         send: async () => {
           await settle();
           await app.click(`#settle-parts button[data-directory="${QUESTION}"][data-answers]`);
@@ -335,19 +352,24 @@ describe("what a person types, and a refusal, over the answers that come late, i
         cancel: "#carry-cancel",
         asks: "carryDecision",
         where: "settle-error",
-        send: async () => {
-          await settle();
-          await app.click(`#settle-parts button[data-directory="${REVERSED}"][data-decision]`);
-          await asked("draftCarry");
-          await value(handTo("draftCarry", { type: "carryDraft", id: 1, draft: { directory: REVERSED, decision: 1, commit, title: "Take it in", body: "Frame it first.", repository: "https://github.com/owner/project", blocked: null } }));
-          await app.click("#carry-submit");
-        },
+        answer: error,
+        send: carry,
+      },
+      {
+        // An issue stands, and the commit that names it was refused.
+        id: "carry-dialog",
+        cancel: "#carry-cancel",
+        asks: "carryDecision",
+        where: "settle-error",
+        answer: (unwritten: string): object => ({ type: "carried", issue: 14, title: "Take it in", url: "https://github.com/owner/project/issues/14", unwritten }),
+        send: carry,
       },
       {
         id: "settle-dialog",
         cancel: "#settle-close",
         asks: "settleRecords",
         where: "status",
+        answer: error,
         send: async () => {
           await settle();
           await app.click("#settle-submit");
@@ -358,6 +380,7 @@ describe("what a person types, and a refusal, over the answers that come late, i
         cancel: "#pane-name-cancel",
         asks: "setPane",
         where: "status",
+        answer: error,
         send: async () => {
           await tab();
           await app.click("#tabs .tab .label", { button: "right" });
@@ -371,6 +394,7 @@ describe("what a person types, and a refusal, over the answers that come late, i
         cancel: "#pane-account-cancel",
         asks: "changeAccount",
         where: "status",
+        answer: error,
         send: async () => {
           await tab();
           await app.click("#stage .xterm", { button: "right" });
@@ -380,10 +404,10 @@ describe("what a person types, and a refusal, over the answers that come late, i
       },
     ];
     await swallow("draftCarry", "attach", "detach", "resize", ...cases.map(({ asks }) => asks));
-    for (const { id, cancel: closes, asks, where, send } of cases) {
+    for (const { id, cancel: closes, asks, where, answer, send } of cases) {
       for (const order of ["before", "after"]) {
         const said = `The daemon refused ${asks}, ${order} the event of the close.`;
-        const refuse = handTo(asks, { type: "error", message: said });
+        const refuse = handTo(asks, answer(said));
         await countAnew();
         await send();
         await asked(asks);
