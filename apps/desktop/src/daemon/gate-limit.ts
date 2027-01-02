@@ -31,7 +31,7 @@ export function waitedMs(text: string, from: number, to: number): number {
     .map((line) => /^([0-9]+) ([0-9]+)$/u.exec(line))
     .filter((read) => read !== null)
     .map((read) => ({ begins: Number(read[1]), ends: Number(read[2]) }))
-    .filter(({ begins, ends }) => ends > begins && ends - begins <= LONGEST_LINE_MS)
+    .filter(({ begins, ends }) => ends - begins <= LONGEST_LINE_MS)
     .sort((one, next) => one.begins - next.begins);
   let waited = 0;
   let until = from;

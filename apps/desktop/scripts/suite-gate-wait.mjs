@@ -46,8 +46,6 @@ export async function tellsGate(file, wait) {
     from = to;
   };
   const timer = setInterval(tell, EVERY_MS);
-  // The wait keeps this process at work, and the lines do not.
-  timer.unref();
   try {
     return await wait();
   } finally {
