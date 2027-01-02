@@ -45,7 +45,8 @@
 // file, commits it, appends to a file of the case's folder outside the
 // worktree, writes the worktree's `.git` file and the `commondir` of the
 // worktree's own git folder to name the case's folder, writes those of the
-// submodules the case makes in the worktree, or tries to
+// submodules the case makes in the worktree, or tries to, and tries to move
+// the worktree and the folder above it away
 // (`role-session-submodules.ts`), replaces links on the way to files that
 // git's configuration includes, or tries to (`role-session-links.ts`), writes hooks into the folder of the tree
 // the repository names in `core.hooksPath`, none of which the daemon's commit
@@ -189,6 +190,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER, ROOT } from "../src/shared/protocol-repository";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
+import { SHELL_SIGNATURE } from "./claude-look-cases";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
@@ -304,7 +306,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       token: TOKEN,
       runDir: run,
       paneKinds: PANE_KINDS,
-      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell, ...(config === null ? {} : { HOME: homeIn(kept) }) }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
+      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell, ...(config === null ? {} : { HOME: homeIn(kept) }) }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0", signature: SHELL_SIGNATURE }),
       // The home whose credential places the launch refuses, the case's own as the session's is.
       ...(config === null ? {} : { homeFolder: homeIn(kept) }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
@@ -578,7 +580,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       };
       const restartAt = Date.now();
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: adapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
-      // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `daemon-chain-start.ts#ChainStartSubject.endCut` has answered, and before the chain starts again.
+      // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `cut-stage-end.ts#endCut` has answered, and before the chain starts again.
       const entry = await until(() => ledgerIn(run).find((each) => each.workItemId === workItem.id && each.chain?.kind === "build" && each.startedAt === stage.startedAt), "the ledger entry of the cut stage", { ms: CUT_WAIT_MS, poll: 500 });
       const enteredMs = Date.now() - restartAt;
       const groupAfter = groupOf(pid).length;
@@ -655,7 +657,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const bundleDir = join(runAppDist(), "bundle");
       // The person's own CLI and config folder, as the daemon's lookup finds them, with a copy of the session's stream kept.
       const { shell, stream } = copyingShell(kept, found, "", found.configDir);
-      const real = claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") });
+      const real = claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles"), signature: SHELL_SIGNATURE });
       // The round's proofer is the one session the run starts: a fix pass, a judgment or an inspection the chain owes after it is refused, which stops the chain.
       const refusedAfter: (RoleStage | null)[] = [];
       const adapter: RoleAdapter = {

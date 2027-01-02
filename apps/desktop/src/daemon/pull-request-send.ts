@@ -16,26 +16,30 @@ import { type Back, composeBack } from "../shared/inspection-sheet";
 import type { HeavyRead } from "../shared/protocol-decisions";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROOT } from "../shared/protocol-repository";
+import type { WorkItem } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
 import { ignoredSentSays } from "./chain/says";
 import { branchClosings } from "./closing-commits";
-import { fileAt, holdsCommit } from "./commit-reads";
+import { commitNamed, fileAt, holdsCommit } from "./commit-reads";
 import { ROUTING_FILE } from "./decision-record";
 import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
-import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, remoteBranchHead, viewPullRequest, withBackSection, withInspectionSection, withShotsSection, writeUpstream } from "./github";
+import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushCommit, pushTarget, remoteBranchHead, viewPullRequest, withSections, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
 import type { SentBranch } from "./merged-meanwhile";
+import { pathSectionAt } from "./path-section";
 import type { Earlier } from "./pull-request-find";
 import { pushName } from "./push-name";
 import { routeRows } from "./routing-declaration";
 import { refuseUnlinked } from "./shot-links";
 import { type BaseTestRunner, namedCheck } from "./test-runner";
+import type { ItemWrite } from "./work-item-writes";
+import { underLook } from "./write-look";
 
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), the work item's base branch and base commit, what tells the names its branch bore before (`earlier`), its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), what is asked right before a pull request is opened, with the head, the branch's names on the remote and the base the pull request would merge into, which throws where none may be (`beforeCreate`, `merged-meanwhile.ts#MergedMeanwhile.beforeCreate`), what is asked in the step that starts the push and in the one that starts `gh pr create`, which gives why that may not start, or null once the caller noted it (`begins`, `work-item-writes.ts#WorkItemWrites.begins`), the work item's base branch and base commit, what tells the names its branch bore before (`earlier`), its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -44,6 +48,7 @@ export interface Sending {
   from: string;
   follows: string | null;
   beforeCreate: (sent: SentBranch) => Promise<void>;
+  begins: (write: Exclude<ItemWrite, { is: "merge" }>) => string | null;
   baseBranch: string | null;
   baseCommit: string | null;
   earlier: Earlier;
@@ -52,6 +57,9 @@ export interface Sending {
   bodyFile: string;
   body: (testRunner: string | null) => Promise<SendBody>;
 }
+
+/** A sending that `Sending.begins` kept back: its message is why, and names the branch where the head was pushed before. */
+export class SendKept extends Error {}
 
 /**
  * The pull requests of a branch's list that are the work item's: each of
@@ -87,13 +95,15 @@ export interface Sent {
  * heavy decision the merge the person gave Owlery waits for, and is null
  * where they gave it none (`daemon-pull-request.ts#PullRequestSubject.unreadOf`).
  * The body says so of a decision only where the routing at the head leaves
- * the merge to Owlery too, as the watch reads it before it merges.
+ * the merge to Owlery too, as the watch reads it before it merges. The
+ * section of the path is read at the head against `base`, the work item's
+ * base branch and base commit, as the window's strip reads it.
  */
-export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null): Promise<Extract<SendBody, { under: "cleared" }>> {
+export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null, base: Pick<WorkItem, "baseBranch" | "baseCommit">): Promise<Extract<SendBody, { under: "cleared" }>> {
   const read = await bodyRecords(worktree, head, relative(worktree, directory));
   const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
   const waits = ({ id, decided, heavy }: BodyRecords["heavy"][number]): boolean => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy });
-  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner };
+  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
   return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
 }
 
@@ -155,13 +165,16 @@ async function stillHeld(worktree: string, branch: string, commit: string): Prom
  * keeps none, it opens one, ready, with the title
  * `github.ts#pullRequestTitle` makes of the work item's, its base and the body: for a cleared head
  * the one `github.ts#pullRequestBody` composes, for a hotfix branch
- * `hotfixBody`, once `beforeCreate` has let it, which is asked with the head,
+ * `hotfixBody`, once `beforeCreate` and then, in the step that starts the
+ * call, `begins` let it. `beforeCreate` is asked with the head,
  * the branch it was pushed to, the one the upstream names, one it still names
  * though the clone pruned it, and the base the pull request opens against
  * (`github.ts#pushTarget`), with the body
- * written and nothing asked of GitHub between it and `gh pr create`. Where it keeps one, it ties it: for a cleared head it
+ * written and nothing asked of GitHub between it and `gh pr create`. The push
+ * and `gh pr create` each start only where `begins` lets them, and otherwise
+ * it throws a `SendKept`. Where it keeps one, it ties it: for a cleared head it
  * replaces that body's inspection section, its section of the screenshots'
- * links and its back's section and sends it with `gh pr edit`; for a hotfix
+ * links, its back's section and its path's section and sends it with `gh pr edit`; for a hotfix
  * branch it changes no body. Every body it writes names the commits of the
  * branch whose message closes an issue (`closing-commits.ts#branchClosings`). Every body of a cleared head it sends has its
  * screenshots' links counted first (`shot-links.ts#refuseUnlinked`). It
@@ -177,9 +190,11 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const { name: sentTo, upstream, pruned, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, earlier: sending.earlier, cli: () => cli });
   // An upstream of another name whose merged pull requests are asked for, one the clone pruned among them, is written over only right before the pull request is opened or tied, so a sending that fails before then leaves the next one that name to ask for.
   const renames = upstream !== sentTo || pruned !== null;
+  // What the clone holds of the remote's branch before the push writes it, by which a delete of the work item reads its loss without that push (`worktree-loss.ts#readLossToRemove`).
+  const before = await commitNamed(worktree, `refs/remotes/${target.remote}/${sentTo}`);
   if (!(await stillHeld(worktree, branch, head))) throw new Error(`the branch ${branch} moved off ${head.slice(0, 7)} while Owlery read what to send, and Owlery pushes no commit the branch holds no more`);
-  if (renames) await pushCommit(cli, target.remote, head, sentTo);
-  else await pushBranch(cli, target.remote, branch, head, sentTo);
+  const unpushed = await underLook(cli, () => sending.begins({ is: "push", branch: sentTo, remote: target.remote, before }), (looks) => (renames ? pushCommit(looks, target.remote, head, sentTo) : pushBranch(looks, target.remote, branch, head, sentTo)));
+  if (unpushed !== null) throw new SendKept(unpushed);
   // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
   const listed = workItemsOwn(there ?? (await openPullRequests(cli, branch)), sending.follows);
   if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
@@ -197,7 +212,10 @@ export async function sendHead(sending: Sending): Promise<Sent> {
     // The last call of gh before the create, so a pull request a person merged while the head was pushed and listed is met here.
     await sending.beforeCreate({ head, names: [...new Set([sentTo, upstream])], pruned, base: target.base });
     if (renames) await writeUpstream(cli, target.remote, branch, sentTo);
-    url = await createPullRequest(cli, { branch: sentTo, base: target.base, title: named, bodyFile: sending.bodyFile });
+    let created = "";
+    const unopened = await underLook(cli, () => sending.begins({ is: "open" }), async (looks) => (created = await createPullRequest(looks, { branch: sentTo, base: target.base, title: named, bodyFile: sending.bodyFile })));
+    if (unopened !== null) throw new SendKept(`${unopened}. Its commit ${head.slice(0, 7)} was pushed to the branch ${sentTo} on ${target.remote} before that, and stays there`);
+    url = created;
   } else {
     if (renames) await writeUpstream(cli, target.remote, branch, sentTo);
     if (body.under === "cleared") await replaceSections(cli, worktree, sending.from, head, open, body, sending.bodyFile);
@@ -209,8 +227,8 @@ export async function sendHead(sending: Sending): Promise<Sent> {
 
 /**
  * An open pull request's body with its inspection section, its section of the
- * screenshots' links and its back's section replaced by those of a cleared
- * head's body, the back's naming the commits after `from` whose message closes
+ * screenshots' links, its back's section and its path's section replaced by
+ * those of a cleared head's body, the back's naming the commits after `from` whose message closes
  * an issue (`closing-commits.ts#branchClosings`), its links counted
  * (`shot-links.ts#refuseUnlinked`). Every other line stays as the person wrote
  * it. It throws, with the second half of a sentence, where the body holds the
@@ -222,8 +240,7 @@ async function replacedBody(worktree: string, from: string, head: string, open: 
   const closings = await branchClosings(worktree, from, head);
   let text: string;
   try {
-    // The links go in before the back, so the back's findings give way to the body's limit with the links counted.
-    text = withBackSection(withShotsSection(withInspectionSection(open.body, inspectionSection(body.records)), body.records.shots), body.back, body.records.directory, BODY_LIMIT, closings);
+    text = withSections(open.body, body.records, body.back, BODY_LIMIT, closings);
   } catch (error) {
     throw Object.assign(new Error((error instanceof Error ? error.message : String(error)).replace(/^the body/u, `the body of pull request #${String(open.number)}`)), { heldForPerson: true as const });
   }
@@ -298,9 +315,10 @@ export type MarksSent<W> = { is: "sent" } | { is: "unwritten"; error: unknown } 
  * work item's `routing.md` from the worktree's top: the caller judged the
  * routing at `head`, and a change of the route whose commit has landed waits
  * no more, so `inTheWay` cannot say it. Any other commit that landed after it
- * leaves the push as it is. `inTheWay` is asked with nothing awaited between it and the
- * push. It throws, with the second half of a sentence, where a step before the
- * push or the push itself fails.
+ * leaves the push as it is. `inTheWay` is asked right before the call of the
+ * push, which reads the environment git runs with and then starts it. It
+ * throws, with the second half of a sentence, where a step before the push or
+ * the push itself fails.
  */
 export async function sendMarks<W>(given: { cli: GitHubCli; worktree: string; branches: readonly [string, ...string[]]; url: string; number: number; local: string; routing: string; baseBranch: string | null; from: string; at: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>>; inTheWay: () => W | null }): Promise<MarksSent<W>> {
   const { cli, worktree, at, head } = given;

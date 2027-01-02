@@ -33,12 +33,13 @@
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
 // proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
-// the dialog that renames that tab, that work item with its panes' tabs wider than their part of the strip and the menu of "More tabs" open, the work item at work with a second pane whose session finished its turn beside an agent, so both tabs carry the working mark, and the dialog that asks before that pane closes (./screenshots-pane-at-work.ts), the "New work item" form with "Review only" chosen, the
+// the dialog that renames that tab, that work item with its panes' tabs wider than their part of the strip and the menu of "More tabs" open, the work item at work with a second pane whose session finished its turn beside an agent, so both tabs carry the working mark, and the dialog that asks before that pane closes (./screenshots-pane-at-work.ts), the rename dialog of the work item at review while it waits for its answer (./screenshots-rename-waits.ts), the "New work item" form with "Review only" chosen, the
 // "New work item" form listing a repository's issues, the form with a word
 // typed and the issue GitHub's search found, the form with two issues picked, the
 // form with one issue picked, asking what Create does, the form with one issue
 // picked and the remembered "Nothing: Owlery builds it" in "Open", the
 // repository's settings, the settings with a setup of the person's own typed,
+// the settings with a pattern of the branches the person merges that matches no branch,
 // the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,
@@ -69,7 +70,8 @@
 // (./screenshots-way-back.ts), each taken back after its shot, the view of the
 // work item at review with the records of a long work on its branch, its path
 // in the short form and with every step (./screenshots-path.ts), the records
-// taken back after the last of them, and the summary with the status line's notice of a
+// taken back after the second, the view of the one whose build waits with its
+// path, which holds a question and its answer and ends in the wait, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
 // and that dialog saying the update's failure, and after every other shot
@@ -275,7 +277,8 @@
 // ./screenshots-held.ts, those of a merge left to the person, which stand in
 // ./screenshots-merge-left.ts, that of a build that waits for other work,
 // which stands in ./screenshots-wait.ts, those of a work item's path, which
-// stand in ./screenshots-path.ts, those of a submodule whose files
+// stand in ./screenshots-path.ts, that of the board, which stands in
+// ./screenshots-board.ts, those of a submodule whose files
 // changed, which stand in ./screenshots-submodule.ts, that of a filter that
 // failed, which stands in ./screenshots-filter.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
@@ -306,14 +309,16 @@ import { daemonViews } from "./screenshots-daemon";
 import { filterViews } from "./screenshots-filter";
 import { heldViews } from "./screenshots-held";
 import { mergeLeftViews } from "./screenshots-merge-left";
+import { boardViews } from "./screenshots-board";
 import { pathViews } from "./screenshots-path";
+import { renameWaitsViews } from "./screenshots-rename-waits";
 import { releaseHoldViews } from "./screenshots-release";
 import { takenAtRest } from "./screenshots-rest";
 import { submoduleViews } from "./screenshots-submodule";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { waitViews } from "./screenshots-wait";
-import { leave as leaveViews, show as showViews } from "./screenshots-views";
+import { leave as leaveViews, openMenu, pressMenuItem, show as showViews } from "./screenshots-views";
 
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
@@ -324,8 +329,13 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
   const daemon = daemonViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
   const behind = releaseHoldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...pathViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...pathViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave };
+  const renameWaits = renameWaitsViews(async (id, label) => {
+    await showViews.inbox();
+    await openMenu(id);
+    await pressMenuItem(label);
+  });
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...daemon.show, ...held.show, ...mergeLeftViews.show, ...waitViews.show, ...pathViews.show, ...boardViews.show, ...submoduleViews.show, ...filterViews.show, ...behind.show, ...renameWaits.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...daemon.leave, ...held.leave, ...mergeLeftViews.leave, ...waitViews.leave, ...pathViews.leave, ...boardViews.leave, ...submoduleViews.leave, ...filterViews.leave, ...behind.leave, ...renameWaits.leave };
 
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
@@ -398,6 +408,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const CLOSE_PULLS_READ = "api repos/{owner}/{repo}/pulls?base=";
     /** The daemon's read of the issues of the scene's open release's milestone, which it follows while a window is connected (`src/daemon/milestones.ts#milestoneIssuesArgs`, #1238). */
     const MILESTONE_ISSUES_READ = milestoneIssuesArgs(9).join(" ");
+    /** The read of the issues of the milestone the view `board` picks. */
+    const BOARD_ISSUES_READ = milestoneIssuesArgs(3).join(" ");
     /** The comments read of the stored pull request (`src/daemon/pull-request-comments.ts#readComments`). */
     const COMMENTS_READ = ["api", "graphql", ...commentsArgs(PULL_REQUEST_ADDRESS, 12)].join(" ");
     /** The same read of the pull request the work item of the view `merge-stopped` stores. */
@@ -429,6 +441,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The dialog's row of the open release names the issues of its milestone as the daemon read them (#1238).
     expect(calls.filter((call) => call === MILESTONE_ISSUES_READ).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call === BOARD_ISSUES_READ).length).toBeGreaterThan(0);
     // The view `build-waits` rests on two issues the stand-in answers as open, with nothing that closes them.
     for (const read of ISSUE_READS) expect(calls).toContain(read);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
@@ -443,6 +456,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${MERGE_LEFT_PULL_REQUEST_ADDRESS} `) && !merges.includes(call) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ && call !== LEFT_COMMENTS_READ && !ISSUE_READS.includes(call))).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${MERGE_LEFT_PULL_REQUEST_ADDRESS} `) && !merges.includes(call) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && call !== BOARD_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsTheInspectionFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ && call !== LEFT_COMMENTS_READ && !ISSUE_READS.includes(call))).toEqual([]);
   });
 });

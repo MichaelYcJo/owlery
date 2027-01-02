@@ -31,8 +31,7 @@
 // merge's commit, which is `merge-message.ts`'s, the call that reads what logins other than the
 // person's own wrote on a pull request, which is `pull-request-comments.ts`'s,
 // and the calls that read whether an issue a build waits for is done, which
-// are `issue-done-reads.ts`'s:
-// it writes no review, and it merges a pull request only where
+// are `issue-done-reads.ts`'s: it writes no review, and it merges a pull request only where
 // `chain/pull-request.ts#mergeOwed` owes Owlery's own merge, or at a person's
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
@@ -45,8 +44,6 @@
 // time limit or its caller's signal fires, as a broad gate's command is
 // (`gate.ts#startGate`).
 import { spawn } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
-import { join } from "node:path";
 import { isFindingStep } from "../shared/finding-step";
 import { isPersonHold } from "../shared/merge-left";
 import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
@@ -61,6 +58,7 @@ import { gfmLines } from "./markdown-walk";
 import { quietText, quietTitle } from "./quiet-text";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 import { GATE_KILL_AFTER_MS } from "./gate";
+import { PATH_CLOSE, PATH_OPEN, withPathBelow } from "./path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
@@ -69,7 +67,7 @@ import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { inConfigTurn } from "./config-turns";
-import { HooksUnread, hookEnvironment } from "./git-hooks";
+import { type GitStart, gitStart, HooksUnread } from "./git-hooks";
 import { pastSettings } from "./git-past-settings";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
@@ -79,6 +77,7 @@ import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
 import { begins } from "./under-way";
 import { readUnplaced } from "./unplaced-checks";
+import { attemptsRead } from "./workflow-attempts";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -107,8 +106,8 @@ export const BACK_OPEN = "<!-- owlery:back -->";
 /** The line that closes the body's section of the inspection sheet. */
 export const BACK_CLOSE = "<!-- /owlery:back -->";
 
-/** Every marker line Owlery writes into a body, the two of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) among them. */
-const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE];
+/** Every marker line Owlery writes into a body, those of the screenshots' links (`shot-links.ts#SHOTS_OPEN`) and of the path (`path-section.ts#PATH_OPEN`) among them. */
+const MARKERS: readonly string[] = [SECTION_OPEN, SECTION_CLOSE, BACK_OPEN, BACK_CLOSE, SHOTS_OPEN, SHOTS_CLOSE, PATH_OPEN, PATH_CLOSE];
 
 /**
  * Which marker a line is, or null: a line is a marker line where it is one
@@ -139,12 +138,12 @@ export interface GitHubCli {
   gh: readonly [string, ...string[]];
   /** The environment `gh` and the push run with. */
   env: Record<string, string>;
-  /** The folder `gh` runs in, where it resolves the repository: a work item's worktree for a pull request's calls, the repository's folder for the calls of its issues and of its dialog of shared workflows, and for a carry's read of an `origin` that SSH reads, a temporary repository whose one remote that is (`origin-repository.ts`). */
+  /** The folder a call is for, whose repository `gh` resolves: a work item's worktree for a pull request's calls, for which `gh` starts in the main checkout (`worktree-starts.ts`), the repository's folder for the calls of its issues and of its dialog of shared workflows, and for a carry's read of an `origin` that SSH reads, a temporary repository whose one remote that is (`origin-repository.ts`). */
   cwd: string;
   limitMs: number;
   /** A signal that ends each call of `gh` under way and starts none whose turn comes after it fired (`ghCall`, `issues.ts` and `issue-opening.ts` for `gh issue`, and `github-search.ts#callGh` for the dialog of a repository's shared workflows and for `milestones.ts`). The watch's calls and a creation's read of its issue take the daemon's close (`Daemon#close`). */
   ended?: AbortSignal;
-  /** What the writes of a release's close and opening have asked right before their process starts (`release-removal.ts`), by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
+  /** What the writes of a release's close and opening (`release-removal.ts`), and the merge, the push and the opening of a work item's pull request (`write-look.ts`), have asked right before their process starts, by `ghCall`, `pushCommit` and `github-search.ts#callGh`, each through `runProcess`. It throws where the process is not to start. */
   starts?: () => void;
 }
 
@@ -173,19 +172,19 @@ export interface Ended {
  * the process reads that text on its standard input, which then ends, as the
  * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`) and the
  * opening of an issue its body (`issue-opening.ts`); without
- * it the process's standard input is closed. A git runs in a linked worktree
+ * it the process's standard input is closed. A git for a linked worktree runs
  * with the repository's hooks off (`git-hooks.ts`), but where `hooks` is
  * `kept`, and with the other programs the configuration names as
- * `git-programs.ts` states. Any other command is a `gh`, which starts a git of
- * its own, and is given what a git there is. Where the configuration cannot be
- * read it is given as a command that failed with git's words.
+ * `git-programs.ts` states. Any other command is a `gh`, whose own git is given
+ * the same environment. Each starts where `worktree-starts.ts` says. Where the
+ * configuration cannot be read it is given as one that failed with git's words.
  */
 export async function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; starts?: () => void; keepEnd?: boolean; input?: string; hooks?: "kept" }): Promise<Ended> {
   const began = Date.now();
-  let env: NodeJS.ProcessEnv = options.env;
+  let start: GitStart = { cwd: options.cwd, first: [], env: options.env };
   if (options.ended?.aborted !== true) {
     try {
-      env = (await hookEnvironment(options.cwd, options.env, options, { args: command === "git" ? args : [], hooks: options.hooks })) ?? env;
+      start = await gitStart(options.cwd, options.env, options, command === "git" ? { args, hooks: options.hooks } : { gh: true });
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
       const unread = { code: null, signal: null, error: null, out: "", err: "", stopped: false };
@@ -201,8 +200,8 @@ export async function runProcess(command: string, args: readonly string[], optio
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const spawned = { cwd: options.cwd, env, detached: true };
-    const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
+    const spawned = { cwd: start.cwd, env: start.env, detached: true };
+    const child = options.input === undefined ? spawn(command, [...start.first, ...args], { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, [...start.first, ...args], { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
     if (options.input !== undefined && child.stdin !== null) {
       // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
       child.stdin.on("error", () => undefined);
@@ -296,21 +295,6 @@ export function whyFailed(name: string, ended: Ended, limitMs: number): string |
 /** A list's names as a sentence joins them: `a`, `a and b`, `a, b and c`. */
 function joined(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
-/** The file of a command's name in the first folder of a `PATH` that holds it as a file the user may run, or null where none does. */
-export function findOnPath(name: string, path: string | undefined): string | null {
-  for (const folder of (path ?? "").split(":")) {
-    if (folder === "") continue;
-    const file = join(folder, name);
-    try {
-      accessSync(file, constants.X_OK);
-      if (statSync(file).isFile()) return file;
-    } catch {
-      // Not here.
-    }
-  }
-  return null;
 }
 
 /** The environment `gh` runs with: the one given, with no prompt and no colour. */
@@ -594,7 +578,7 @@ export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runner
   return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null, runner };
 }
 
-/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
+/** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
 export async function repositoryFacts(cli: GitHubCli): Promise<RepositoryFacts> {
   const value = json(await ghCall(cli, "repo", "view", ["--json", `defaultBranchRef,${METHOD_FIELDS}`]));
   const branch = isRecord(value) && isRecord(value.defaultBranchRef) ? value.defaultBranchRef.name : undefined;
@@ -640,6 +624,8 @@ export interface BodyRecords {
   shots: string | null;
   /** The check that the base the chain reads the branch against names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
   testRunner: string | null;
+  /** The section of the work item's path (`path-section.ts#pathSection`), or null where there is none to draw. The composer sets it over what `bodyRecords` reads, since the path is read against the base too. */
+  path: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -651,13 +637,15 @@ function under(directory: string, path: string): string {
  * Reads what a pull request's body is composed from, at the commit given,
  * through the daemon's own readers. `directory` is the work item's directory
  * from the worktree's top. It throws where `inspection.md` holds no verdict
- * block there. The inspection sheet is composed apart
+ * block there, and where the reader refuses a line of it. The inspection sheet is composed apart
  * (`../shared/inspection-sheet#composeBack`), since it reads the ledger too.
  */
 export async function bodyRecords(worktree: string, head: string, directory: string): Promise<BodyRecords> {
   const at = (path: string): Promise<string | null> => fileAt(worktree, head, under(directory, path));
   const inspection = (await at("inspection.md")) ?? "";
-  const verdict = readInspection(inspection).verdicts.at(-1);
+  const { verdicts, refusals: [refused] } = readInspection(inspection);
+  if (refused !== undefined) throw new Error(`${under(directory, "inspection.md")} holds a line Owlery cannot read at the head commit, line ${String(refused.line)}: ${refused.why}`);
+  const verdict = verdicts.at(-1);
   if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
   const gateText = (await at("trail/gate.md")) ?? "";
   // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.
@@ -674,6 +662,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
+    path: null,
   };
 }
 
@@ -788,10 +777,12 @@ export function readFirstSection(records: Pick<BodyRecords, "heavy" | "steps">):
  * (`backSection`), the section of the screenshots' links where the work
  * item committed screenshots, then, each under its own heading and each only
  * where its record stands, the changelog whole, the newest run of the broad
- * gate and each decision made without asking. The changelog and each decision
+ * gate and each decision made without asking, and last the section of the
+ * work item's path. The changelog and each decision
  * are quieted (`quiet-text.ts#quietText`), and the length counted is that of
  * the quieted text. Where the body would pass
- * `limit` UTF-16 code units, the parts below the section of the links are
+ * `limit` UTF-16 code units, the path's section is left out first, and no
+ * other part gives way for it. Then the parts below the section of the links are
  * replaced, the last first, by a line under the part's heading that names
  * its record, and then each round's list of findings gives way, the last
  * round first, until the body fits. The back's table of the stages and its
@@ -818,6 +809,8 @@ export function pullRequestBody(records: BodyRecords, back: Back, limit = BODY_L
   let given = 0;
   const first = readFirstSection(records);
   const body = (): string => `${[...(first === null ? [] : [first]), inspectionSection(records), backSection(back, records.directory, given, closings), ...(records.shots === null ? [] : [records.shots]), ...texts].join("\n\n")}\n`;
+  const whole = withPathBelow(body(), records.path, limit);
+  if (whole.length <= limit) return whole;
   for (let index = parts.length - 1; index >= 0 && body().length > limit; index -= 1) texts[index] = parts[index]?.held ?? "";
   while (given < listedRounds(back) && body().length > limit) given += 1;
   return body();
@@ -833,6 +826,7 @@ interface Section {
 const INSPECTION: Section = { open: SECTION_OPEN, close: SECTION_CLOSE, named: "inspection section" };
 const BACK: Section = { open: BACK_OPEN, close: BACK_CLOSE, named: "section of the inspection sheet" };
 const SHOTS: Section = { open: SHOTS_OPEN, close: SHOTS_CLOSE, named: "section of the screenshots' links" };
+const PATH: Section = { open: PATH_OPEN, close: PATH_CLOSE, named: "section of the work item's path" };
 
 /**
  * A body with one of its sections replaced: the lines from the section's
@@ -926,6 +920,22 @@ export function withShotsSection(body: string, section: string | null): string {
   return withSection(body, section, SHOTS, [BACK_CLOSE, SECTION_CLOSE]);
 }
 
+/**
+ * An open pull request's body with each of Owlery's sections replaced by the
+ * records', where it stands (`withSection`), and every other line as it was.
+ * The path's section goes below the others where the body holds none, and is
+ * taken out where the records give none. Where the body would pass `limit`
+ * UTF-16 code units, the path's section is left out before the back's lists
+ * of findings give way (`withBackSection`). The links go in before the back,
+ * so those lists give way with the links counted.
+ */
+export function withSections(body: string, records: BodyRecords, back: Back, limit = BODY_LIMIT, closings: string | null = null): string {
+  const composed = (from: string, most: number): string => withBackSection(withShotsSection(withInspectionSection(from, inspectionSection(records)), records.shots), back, records.directory, most, closings);
+  const withPath = (from: string, path: string | null): string => withSection(from, path, PATH, [SHOTS_CLOSE, BACK_CLOSE, SECTION_CLOSE]);
+  const whole = withPath(composed(body, Infinity), records.path);
+  return whole.length <= limit ? whole : composed(withPath(body, null), limit);
+}
+
 // ---------------------------------------------------------------------------
 // The pull request as the store keeps it.
 
@@ -963,8 +973,8 @@ export function isPullRequest(value: unknown): value is PullRequest {
   );
 }
 
-/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, which release holds it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite, the merge commit and how often a workflow ran again only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, unreadSince, heldForPerson, recordHold, marksUnsent, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(isPersonHold(personHold) ? { personHold } : {}), ...(personHold === "unread" && typeof unreadSince === "number" ? { unreadSince } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(marksUnsent === true ? { marksUnsent } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, releaseHold, personHold, unreadSince, heldForPerson, recordHold, marksUnsent, failedChecks, inspectionCheck, testRunner, mergeCommit, comments, attempts } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(typeof releaseHold === "string" ? { releaseHold } : {}), ...(isPersonHold(personHold) ? { personHold } : {}), ...(personHold === "unread" && typeof unreadSince === "number" ? { unreadSince } : {}), ...(heldForPerson === true ? { heldForPerson } : {}), ...(marksUnsent === true ? { marksUnsent } : {}), ...(recordHold === undefined ? {} : { recordHold: { ...recordHold } }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }), ...attemptsRead(attempts) };
 }

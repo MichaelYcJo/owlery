@@ -211,7 +211,7 @@ describe("the issue of a work item whose folder is gone by hand", () => {
     const watched = watchedGit(base);
     const later = await start();
     /** The reads of the records that a commit holds, each by the command and, for a listing of files, the commit asked: the files, the routings, and the bytes of the other files. */
-    const asked = (): string[] => watched.noted().filter((line) => line.startsWith(`-C ${repo} `) && (/ls-tree .* -- agentory\/threads\/$/u.test(line) || line.includes("cat-file --batch"))).map((line) => line.split(" ").filter((word) => word === "cat-file" || word.startsWith("refs/heads/") || /^[0-9a-f]{40}$/u.test(word)).join(" "));
+    const asked = (): string[] => watched.noted(repo).filter((line) => (/ls-tree .* -- agentory\/threads\/$/u.test(line) || line.includes("cat-file --batch"))).map((line) => line.split(" ").filter((word) => word === "cat-file" || word.startsWith("refs/heads/") || /^[0-9a-f]{40}$/u.test(word)).join(" "));
     expect(itemOf(later.ready, workItem.id)?.issue).toEqual(issueNamed(7));
     // Three reads of the timer: each one finds what the case wrote before it in the other work item's folder.
     for (const number of [7, 8, 9]) {

@@ -1,5 +1,5 @@
 // layer: process
-// Where the programs git's configuration names run, at a git Owlery starts in
+// Where the programs git's configuration names run, at a git Owlery starts for
 // a linked worktree and at the making of one (`src/daemon/git-programs.ts`,
 // #314): one that changes a file and one that signs run as the main checkout
 // holds them, one that watches the files does not start, a filter that
@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type CommitBounds, commitRunner } from "../src/daemon/bounded-git";
 import { sourceFile, sourceFiles } from "../src/daemon/diff-reads";
-import { checkoutsFrom, hookEnvironment } from "../src/daemon/git-hooks";
+import { hookEnvironment } from "../src/daemon/git-hooks";
 import { type ProgramPlace, type Setting, startedElsewhere, startersIn } from "../src/daemon/git-programs";
 import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
@@ -32,6 +32,7 @@ import { git as gitText } from "../src/daemon/worktree-git";
 import { removeWorktree } from "../src/daemon/worktree-loss";
 import { addWorktree } from "../src/daemon/worktree-making";
 import { snapshotWorktree } from "../src/daemon/worktree-snapshot";
+import { checkoutsFrom } from "../src/daemon/worktree-starts";
 import { git, temporaryRepository, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { adds, commits, initializes, library, put, SUB } from "./submodule-worktrees";
@@ -593,7 +594,8 @@ describe("a program outside the tree", () => {
 
   it("changes nothing where the configuration names none: a git in a worktree gets the hooks' settings alone, and one that keeps the hooks, or that makes a worktree, its own environment", async () => {
     const on = await item({ "filter.f.clean": "", "filter.f.smudge": "", "filter.off.process": "", "filter.off.clean": "sh scripts/clean", "core.fsmonitor": "true", "filter.f.required": "false" });
-    const env = { ...process.env };
+    // The suite's own `PATH` can name a folder of the linked worktree the suite stands in, which is another rule's (`worktree-starts.test.ts`).
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: "/usr/bin:/bin" };
     const of = async (...as: Parameters<typeof hookEnvironment>) => Object.entries((await hookEnvironment(...as)) ?? {}).filter(([name]) => env[name] === undefined);
     expect(await of(on.worktree, env)).toEqual([["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", "/dev/null"]]);
     expect(await hookEnvironment(on.worktree, env, {}, { hooks: "kept" })).toBe(env);

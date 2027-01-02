@@ -16,6 +16,7 @@ import { readKeepings } from "./ready-file";
 import { STATE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
+import { sampleShell } from "./sample-shell";
 
 /** What the Machine dialog shows of each cap: its name, its field, its default's sentence, and whether "Use the default" is offered. */
 type Shown = { cap: string; label: string; value: string; says: string; offersDefault: boolean }[];
@@ -304,7 +305,7 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
   it("lists under the limit on heavy commands those that run and wait, in the queue's order with each reason, and what ran from the runs' file, and the field changes the limit (scenarios K and I)", async () => {
     const runDir = join(app.userData, "run");
     // A run the daemon kept earlier: no work item's folder, 20 seconds, 1.5 GB at most and a highest load of 3.2.
-    writeFileSync(join(runDir, "heavy-runs.jsonl"), `${JSON.stringify({ repo: null, workItemId: null, folder: "/elsewhere/scratch", name: "test", askedAt: 0, startedAt: 0, endedAt: 20_000, exitCode: 0, peakMemory: 1.5 * 1024 ** 3, load: 1, highestLoad: 3.2, beside: false, alone: false })}\n`);
+    writeFileSync(join(runDir, "heavy-runs.jsonl"), `${JSON.stringify({ repo: null, workItemId: null, folder: "/elsewhere/scratch", name: "test", askedAt: 0, startedAt: 0, endedAt: 20_000, exitCode: 0, peakFootprint: 1.5 * 1024 ** 3, load: 1, highestLoad: 3.2, beside: false, alone: false })}\n`);
     /** One command that asks for its turn on the daemon's turn socket, as the runner does, and the lines the daemon answers. */
     const asking = async (folder: string, name: string): Promise<{ socket: Socket; heard: string[] }> => {
       const socket = createConnection(join(runDir, "turns.sock"));
@@ -471,7 +472,7 @@ describe.skipIf(process.platform !== "darwin")("the sessions that wait for the m
     questionId = parked.questionId;
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60_000, groups: [], workItems: [parked.stored] };
     app = await BuiltApp.start(
-      { SHELL: join(__dirname, "fixtures", "sample-pane.sh"), OWLERY_WORKTREES: made.root },
+      { SHELL: sampleShell(join(made.base, "stand-ins")).shell, OWLERY_WORKTREES: made.root },
       {
         writeRun: (runDir) => {
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));

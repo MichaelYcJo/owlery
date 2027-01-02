@@ -32,6 +32,9 @@ import { A, type Cleanups, DIRECTORY, HEADING, TODAY, NAME, commitAll, head, sta
 import { git, temporaryRepository } from "./repositories";
 import { world } from "./worlds";
 
+/** How a stop on a record of the head ends: what a person does about it. */
+const MEND = "Mend the record and commit it, since Owlery reads it from the branch's last commit";
+
 const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -104,13 +107,26 @@ describe("the plan a crafter builds to, as the standing reads it (scenario 10 of
     const { worktree } = crafted();
     const reads = () => frameAt(worktree, join(worktree, DIRECTORY), head(worktree));
     write(worktree, `${DIRECTORY}/frame/design.md`, "# Design\n");
-    expect(await reads()).toEqual({ framed: false, buildOwed: false });
+    expect(await reads()).toEqual({ framed: false, buildOwed: false, buildAfter: [] });
     write(worktree, `${DIRECTORY}/frame/plan.md`, "# Plan\n\nThe work is one phase.\n");
     commitAll(worktree, "docs: frame the work item");
-    expect(await reads()).toEqual({ framed: true, buildOwed: true });
+    expect(await reads()).toEqual({ framed: true, buildOwed: true, buildAfter: [] });
     write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
     commitAll(worktree, "chore: record review round 1");
-    expect(await reads()).toEqual({ framed: true, buildOwed: false });
+    expect(await reads()).toEqual({ framed: true, buildOwed: false, buildAfter: [] });
+  });
+
+  it("names by `frameAt` the issues the plan's build waits for while the build is owed, and none where the block does not read, every phase closed or a round record stands (#1004)", async () => {
+    const { worktree } = crafted();
+    const planned = async (after: string, status = "", phases = planOf([status])) => {
+      write(worktree, `${DIRECTORY}/frame/plan.md`, `${phases}\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${after}\n\`\`\`\n`);
+      commitAll(worktree, "chore: record the plan");
+      return (await frameAt(worktree, join(worktree, DIRECTORY), head(worktree))).buildAfter;
+    };
+    expect({ named: await planned("#8 #9"), unread: await planned("8"), closed: await planned("#8", "`456b0af7`"), phases: await planned("#8", "", "# Plan\n\nThe work is one phase.\n") }).toEqual({ named: [8, 9], unread: [], closed: [], phases: [8] });
+    write(worktree, `${DIRECTORY}/trail/rounds/round-1.md`, "# Round 1\n");
+    commitAll(worktree, "chore: record review round 1");
+    expect(await planned("#9")).toEqual([]);
   });
 });
 
@@ -170,15 +186,49 @@ describe("the base a branch is read against (#457)", () => {
   });
 });
 
+describe("a round's record the head holds", () => {
+  it("is refused at the line of a fence it leaves open, with what to change, still where the worktree alone is mended, and is read once the mended record is committed, so its findings can be closed (S11 of #2104)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    const path = `${DIRECTORY}/trail/rounds/round-1.md`;
+    const whole = roundRecord(HEADING(1), `${head(repo)} against ${main}`, [1]);
+    write(repo, path, `${whole}\`\`\`\`ts\ngreet();\n\`\`\`\n`);
+    commitAll(repo, "docs: record round 1");
+    const refused = new RegExp(`^the reader refuses line ${String(whole.split("\n").length)} of ${path}: .* the fence opened here never closes, .*: close it with as many marks as it opens with, or delete it\\. ${MEND}$`, "u");
+    await expect(read(repo)).rejects.toThrow(refused);
+    write(repo, path, `${whole}\`\`\`\`ts\ngreet();\n\`\`\`\`\n`);
+    await expect(read(repo)).rejects.toThrow(refused);
+    commitAll(repo, "docs: close the fence of round 1's record");
+    expect((await read(repo)).rounds.map(({ findings }) => findings.map(({ number, close }) => [number, close]))).toEqual([[[1, null]]]);
+    expect(stepOwed(await read(repo))).toMatchObject({ is: "fix-pass", round: 1 });
+  });
+});
+
 describe("the inspection the head holds", () => {
   it("refuses a line of the inspection the head holds, with the file and the line, and leaves the file as it is", async () => {
     const { repo, main } = await builtWork.copy(cleanups);
     commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
-    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n<!-- a note of the person's -->\n");
+    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n```aicd\n");
     commitAll(repo, "docs: note the inspection");
     const unread = git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`);
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: the block opened here has no closing line.*\\. ${MEND}$`, "u"));
     expect([git(repo, "show", `HEAD:${DIRECTORY}/inspection.md`), status(repo)]).toEqual([unread, []]);
+  });
+
+  it("refuses a newer section whose verdict's block is misspelt, with its heading's line, in place of the cleared verdict above it (S40 of #2237)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    appendFileSync(join(repo, DIRECTORY, "inspection.md"), "\n## Run 2\n\n```aicd \ntarget: 0123abc against main\nVerdict: withheld reason: a\n```\n");
+    commitAll(repo, "docs: note the inspection");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: \`## Run 2\` stands below the newest verdict that reads.*\\. ${MEND}$`, "u"));
+  });
+
+  it("refuses a cleared run that a comment holds, with its heading's line, as an inspection a person took back (S46 of #2237)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    const file = join(repo, DIRECTORY, "inspection.md");
+    writeFileSync(file, `${readFileSync(file, "utf8").replace("## Run 1\n", "<!-- taken back\n## Run 1\n")}-->\n`);
+    commitAll(repo, "docs: take the inspection back");
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line \\d+ of ${DIRECTORY}/inspection\\.md: \`## Run 1\` may be commented out, .*\\. ${MEND}$`, "u"));
   });
 });
 
@@ -315,10 +365,10 @@ describe("the broad gate's record as the standing reads it", () => {
     commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
     expect(stepOwed(await read(repo)).is).toBe("cleared");
     const file = join(repo, GATE);
-    const unread = `${readFileSync(file, "utf8")}\n<!-- a note of the person's -->\n`;
+    const unread = `${readFileSync(file, "utf8")}\n\`\`\`aicd\n`;
     writeFileSync(file, unread);
     commitAll(repo, "docs: note the gate");
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 9 of ${DIRECTORY}/trail/gate\\.md: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 9 of ${DIRECTORY}/trail/gate\\.md: the block opened here has no closing line.*\\. ${MEND}$`, "u"));
     expect([readFileSync(file, "utf8"), status(repo)]).toEqual([unread, []]);
 
     writeFileSync(file, gateRecord(NAME, [["f".repeat(40), main]]));
@@ -458,9 +508,9 @@ describe("the failure records as the standing reads them (#147)", () => {
     write(repo, path, failureRecordText({ workItem: NAME, number: 3, check: "broad gate", head: head(repo), exit: 1 }));
     commitAll(repo, "chore: record a failure under another number");
     await expect(read(repo)).rejects.toThrow(new ChainStop(`${path} holds the block of failure 3, and its name is failure 2's`));
-    write(repo, path, `${failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 })}\n<!-- a note -->\n`);
+    write(repo, path, `${failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 })}\n\`\`\`aicd\n`);
     commitAll(repo, "docs: note the failure");
-    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 12 of ${path}: the line begins with \`<!--\``, "u"));
+    await expect(read(repo)).rejects.toThrow(new RegExp(`^the reader refuses line 12 of ${path}: the block opened here has no closing line.*\\. ${MEND}$`, "u"));
     write(repo, path, failureRecordText({ workItem: NAME, number: 2, check: "lint", head: head(repo), exit: 1 }));
     commitAll(repo, "docs: take the note back");
     expect((await read(repo)).failures.map(({ check, holds }) => [check, holds])).toEqual([["lint", false]]);

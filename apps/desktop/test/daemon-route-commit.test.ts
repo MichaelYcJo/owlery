@@ -43,10 +43,10 @@ function heldSigner(made: { base: string; repo: string }, refuses: boolean): { a
   return { arrived: () => readFileSync(notes, "utf8").split("\n").length - 1, release, ends };
 }
 
-/** Renames the work item to "Second name" with its branch, and waits for its `done`, which says nothing. */
-async function renamed(c: Awaited<ReturnType<typeof withStoredWorkItems>>["c"], requestId: number, id: number): Promise<void> {
-  c.send({ type: "renameWorkItem", requestId, id, title: "Second name", branch: true });
-  expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId))).toEqual({ type: "done", requestId });
+/** Renames the work item's branch in a terminal, and waits until Owlery followed it. A rename in the window waits for the change's commit, and this one does not. */
+async function renamedInTerminal(c: Awaited<ReturnType<typeof withStoredWorkItems>>["c"], { id, worktree }: { id: number; worktree: string }): Promise<void> {
+  git(worktree, "branch", "-m", "owlery/second-name");
+  await c.message("inbox", (m) => m.workItems.some((item) => item.id === id && item.branch === "owlery/second-name"));
 }
 
 describe("the commit of the person's change of the route in the work item's view", () => {
@@ -160,17 +160,17 @@ describe("the commit of the person's change of the route in the work item's view
     expect(status(a.worktree)).toEqual([]);
   });
 
-  it("keeps the branch's new name a rename wrote while the change's commit was held, and takes back the change alone, where the signing program then refuses, and later commits hold both (#1936, W1)", async () => {
-    const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), QUICK);
+  it("keeps the branch's new name that the follow of a rename in a terminal wrote while the change's commit was held, and takes back the change alone, where the signing program then refuses, and later commits hold both (#1936, W1)", async () => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Hooked"]), { ...QUICK, commitPollMs: 30 });
     const a = workItems[0]!;
     const { place, routing } = declared(made, a);
     const stood = readFileSync(routing, "utf8");
     const signer = heldSigner(made, true);
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     await c.until(() => (signer.arrived() === 1 ? true : undefined));
-    await renamed(c, 2, a.id);
+    await renamedInTerminal(c, a);
     signer.release(1);
-    // The rename's own try stands next in the worktree's turn, so its commit is at the signer once the change's has failed and was taken back.
+    // The follow's own try stands next in the worktree's turn, so its commit is at the signer once the change's has failed and was taken back.
     await c.until(() => (signer.arrived() === 2 ? true : undefined));
     expect(readFileSync(routing, "utf8")).toBe(withBranch(stood, "owlery/second-name"));
     signer.ends();
@@ -183,8 +183,8 @@ describe("the commit of the person's change of the route in the work item's view
   it.each([
     ["and none stands beside it", null],
     ["and leaves another directory that stood before the change and names the new branch by then", "1-earlier"],
-  ])("takes out the directory the change declared where a rename gave it the branch's new name while its commit was held and the signing program then refuses, %s (#1936, W3)", async (_beside, earlier) => {
-    const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), QUICK);
+  ])("takes out the directory the change declared where the follow of a rename in a terminal gave it the branch's new name while its commit was held and the signing program then refuses, %s (#1936, W3)", async (_beside, earlier) => {
+    const { c, made, workItems } = await withStoredWorkItems(stored(["Undeclared"]), { ...QUICK, commitPollMs: 30 });
     const a = workItems[0]!;
     const threads = join(a.worktree, "agentory", "threads");
     /** The other directory's routing names a branch. */
@@ -199,8 +199,8 @@ describe("the commit of the person's change of the route in the work item's view
     await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
     await c.until(() => (signer.arrived() === 1 ? true : undefined));
     expect(readdirSync(threads).filter((name) => name !== earlier)).toEqual([expect.stringMatching(/^\d+-undeclared$/u)]);
-    await renamed(c, 2, a.id);
-    // A rename to a name another directory holds is refused, so the directory that stood before the declaration takes the name after it.
+    await renamedInTerminal(c, a);
+    // A name another directory holds is not followed, so the directory that stood before the declaration takes the name after it.
     names("owlery/second-name");
     signer.release(1);
     // The change's next try writes before it commits: a directory named after the new branch, or the other one that names it.

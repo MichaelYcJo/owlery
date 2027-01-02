@@ -24,9 +24,6 @@ import { ownPath } from "./own-repository";
 export const RUN = process.env.OWLERY_SCREENSHOTS === "1";
 export const APP_DIR = join(__dirname, "..");
 
-/** The pane's process of the run. */
-export const SAMPLE_PANE = join(__dirname, "fixtures", "sample-pane.sh");
-
 /** What the agent of the work item whose setup failed said last, an invented example longer than its line's second row. */
 export const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tries, and a file that still fails stays in the queue with its error beside it.";
 
@@ -84,6 +81,8 @@ export const MERGE_LEFT_PULL_REQUEST_ADDRESS = "https://github.com/owner/project
 export const WAITS = "Chart the export's totals";
 export const WAITS_RECORDS = "1795396370-chart-the-exports-totals";
 export const WAITED_ISSUES = [51, 52] as const;
+/** The question its frame asked and the person answered, which its path shows with the answer (./screenshots-path.ts). */
+export const WAITS_ASKED = { asks: "Bars or a line for the totals?", answer: "Bars" };
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,

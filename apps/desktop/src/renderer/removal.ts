@@ -12,10 +12,11 @@
 import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
 import { handedOverBeforeEnd } from "./file-edit";
-import { byId, held, request, send } from "./shared";
+import { byId, connected, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, daemonSilent, daemonWaits, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, silentBehindDialog, type Removal } from "./view/removal";
-import { type Asking, repositoryOf, waiting, opened, ask } from "./dialog";
+import { type Asking, repositoryOf, waiting, opened, ask, workItemName } from "./dialog";
+import { WAITING_ACTS, dialogWait } from "./dialog-wait";
 import { draws, frontDraws } from "./draws";
 import { drawWhereChanged, namedRows, drawSessions, lossParts } from "./dialog-lists";
 
@@ -27,9 +28,9 @@ const deleteForce = byId<HTMLInputElement>("delete-force");
 const removeDelete = byId<HTMLInputElement>("remove-delete");
 const removeForce = byId<HTMLInputElement>("remove-force");
 const removeTrash = byId<HTMLInputElement>("remove-trash");
-const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit") };
-const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit") };
-const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit") };
+const REMOVE: Asking = { dialog: removeDialog, error: byId("remove-error"), button: byId<HTMLButtonElement>("remove-submit"), waits: dialogWait(byId("remove-waits"), WAITING_ACTS.remove) };
+const SESSIONS: Asking = { dialog: sessionsDialog, error: byId("sessions-error"), button: byId<HTMLButtonElement>("sessions-submit"), waits: dialogWait(byId("sessions-waits"), WAITING_ACTS.archive) };
+const DELETE: Asking = { dialog: deleteDialog, error: byId("delete-error"), button: byId<HTMLButtonElement>("delete-submit"), waits: dialogWait(byId("delete-waits"), WAITING_ACTS.delete) };
 // The dialog that asks before the daemon ends waits on the main process's answer, not on the daemon's: the main process is the one that stops the daemon.
 const DAEMON: Asking = { dialog: daemonDialog, error: byId("daemon-error"), button: byId<HTMLButtonElement>("daemon-submit") };
 // The repository the removal's dialog is open on.
@@ -178,15 +179,16 @@ export function openRemove(repositoryId: number): void {
 function remove(): void {
   const told = removal;
   const id = removing;
-  const folder = repositoryOf(id)?.folder;
-  if (told === undefined || id === undefined || folder === undefined) return;
+  const repository = repositoryOf(id);
+  if (told === undefined || id === undefined || repository === undefined) return;
+  const { folder, name } = repository;
   const workItems = told.workItems.map((workItem) => workItem.id);
   const chosen = removeDelete.checked && workItems.length > 0 ? { delete: deletionOf(workItems, removeLosses, removeForce.checked) } : {};
   const trash = removeTrash.checked && !removeTrash.disabled;
   ask(REMOVE, (requestId) => {
     trashing = trash ? { requestId, folder } : undefined;
     return { type: "removeRepository", requestId, id, workItems, running: told.running, ...chosen };
-  });
+  }, name);
 }
 
 /** Takes the daemon's `done` of a request: where it answers the removal whose folder goes to the Trash, the folder goes there now. */
@@ -275,7 +277,7 @@ function deleteNamed(): void {
   const loss = deleteLoss;
   if (told === undefined || id === undefined || loss === null) return;
   const force = deleteChoice(loss, deleteForce.checked).forceShown && deleteForce.checked;
-  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }));
+  ask(DELETE, (requestId) => ({ type: "deleteWorkItem", requestId, id, stamp: loss.stamp, force, running: told.running }), workItemName(id));
 }
 
 /** A row of the ignored folders the archive dialog leaves out: the folder's path, its size, and its box "Keep", whose change keeps the folder or leaves it out again. */
@@ -447,13 +449,13 @@ function archiveNamed(): void {
   const id = archiving;
   const plan = archivePlan;
   if (told === undefined || id === undefined || plan === null) return;
-  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }));
+  ask(SESSIONS, (requestId) => ({ type: "archiveWorkItem", requestId, id, ...archiveRequest(plan, archiveRemove.checked, archiveKept, told.running) }), workItemName(id));
 }
 
 /** Draws the dialog that asks before the daemon ends, from the daemon's lists as they are now: its words for a restart or for a complete quit, or for a daemon that did not hear either, every session the window holds that runs, and apart from them every one that waits for the machine. The lists are hidden where none runs or waits. */
 export function showDaemonEnding(): void {
   if (ending === undefined) return;
-  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent);
+  const words = silent === undefined ? { ...daemonEnding(ending), loses: "" } : daemonSilent(ending, silent, connected());
   byId("daemon-head").textContent = words.head;
   byId("daemon-says").textContent = words.says;
   byId("daemon-loses").textContent = words.loses;

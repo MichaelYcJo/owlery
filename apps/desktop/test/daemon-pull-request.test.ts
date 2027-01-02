@@ -55,13 +55,15 @@ describe("the watch of an open pull request", () => {
     const stored: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
     const plain = { id: 1, title: "Watched", branch: place.branch, worktree: place.worktree, createdAt: 1, baseCommit: place.baseCommit, baseBranch: place.baseBranch ?? null, pinned: false, muted: false, groupId: null, archivedAt: null, setup: null, chain: null, pullRequest: stored };
     const workItems: Record<string, unknown>[] = [{ ...plain, ...item }];
+    const gh = ghStandIn(cleanups, made.base);
+    gh.pullRequestOf(1, place.worktree);
     if (other !== null) {
       // A second work item, whose pull request is number 2.
       const second = await branchedWorktree({ folder: made.repo, title: "Watched too", root: made.root });
+      gh.pullRequestOf(2, second.worktree);
       workItems.push({ ...plain, id: 2, title: "Watched too", branch: second.branch, worktree: second.worktree, baseCommit: second.baseCommit, baseBranch: second.baseBranch ?? null, pullRequest: { ...stored, number: 2, url: SECOND_URL }, ...other });
     }
     writeFileSync(join(runDir, "repositories.json"), JSON.stringify([{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems }]));
-    const gh = ghStandIn(cleanups, made.base);
     const seen = { held: 0 };
     const answer: Answer = (rollup, more = {}, seconds) => gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup, ...more }), seconds });
     before({ gh, answer, repo: made.repo, base: made.base, branch: place.branch, worktree: place.worktree });
@@ -205,12 +207,13 @@ describe("the watch of an open pull request", () => {
   });
 
   it("follows the pull request of a work item whose folder a person removed by hand and whose branch they had pushed under another name with its records, by the directory the branch gives (#1922, R7)", async () => {
-    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       withDirectory({ worktree, branch });
       git(worktree, "add", "--all");
       git(worktree, "commit", "--quiet", "-m", "records");
       git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/elsewhere");
+      answer([], { headRefOid: git(worktree, "rev-parse", "HEAD").trim() });
       rmSync(worktree, { recursive: true });
       gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "elsewhere", isCrossRepository: false }]) });
     });
@@ -228,9 +231,9 @@ describe("the watch of an open pull request", () => {
     expect(w.inStore()).toMatchObject({ number: 1, head: w.at, pushed: "" });
   });
 
-  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1)", async () => {
+  it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, and how often a workflow ran at an earlier head, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1, H6 of #724)", async () => {
     const setAside = { kind: "review", id: 1, author: "lee", bot: false, review: "changes-requested", place: null, url: `${PULL_REQUEST_URL}#pullrequestreview-1`, written: "2026-12-16T09:01:00Z", since: 3, words: true, taken: "set aside" } as const;
-    const closed: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside] };
+    const closed: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: "a".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, comments: [setAside], attempts: [{ head: "a".repeat(40), workflow: "check", count: 3 }] };
     const w = await watched({}, { pullRequest: closed }, null, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
@@ -242,7 +245,7 @@ describe("the watch of an open pull request", () => {
       gh.answer(COMMENTS_CALL, { out: JSON.stringify({ data: { viewer: { login: "me" }, repository: { pullRequest: { updatedAt: "2026-12-16T09:10:00Z", comments: { nodes: [said] }, reviews: { nodes: [review] }, reviewThreads: { nodes: [] } } } } }) });
     });
     const read = await until(() => (w.inStore()?.comments?.length === 2 ? w.inStore() : undefined), "the comments read of the pull request the look found again");
-    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open" });
+    expect(read).toMatchObject({ url: PULL_REQUEST_URL, state: "open", attempts: closed.attempts });
     expect(read?.comments?.map(({ kind, id, since, taken }) => [kind, id, since, taken])).toEqual([
       ["review", 1, 3, "set aside"],
       ["conversation", 3, 7, null],

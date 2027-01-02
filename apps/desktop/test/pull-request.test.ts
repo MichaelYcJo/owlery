@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, NoRemoteNamed, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, TITLE_LIMIT, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
 import { settlementDecided, settlementGrounds, settlementHeavy } from "../src/daemon/chain/settlement";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
+import { noVerdictSays } from "../src/daemon/inspection-runs";
 import { clearedBody } from "../src/daemon/pull-request-send";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
@@ -626,7 +627,7 @@ describe("the body of a pull request", () => {
     const routed = (merge: string): string => records(made, { decisions, routing: `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n` });
     const says = "  Merge: While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
     const items = async (head: string, unread: Parameters<typeof clearedBody>[5]): Promise<string[]> => {
-      const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread);
+      const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread, { baseBranch: "main", baseCommit: null });
       return pullRequestBody(read, back).split("\n").slice(4, 12).filter((line) => line.startsWith("- ") || line === says);
     };
     const owlery = routed("Owlery");
@@ -654,6 +655,13 @@ describe("the body of a pull request", () => {
     const made = repository();
     const head = records(made, { inspection: `# Inspection: ${NAME}\n\nNo verdict yet.\n` });
     expect(await refusal(bodyRecords(made.repo, head, DIRECTORY))).toBe(`${DIRECTORY}/inspection.md holds no verdict block at the head commit`);
+  });
+
+  it("refuses records whose inspection holds a newer section with no verdict that reads, and names its line, so no body carries the verdict above it (S40 of #2237)", async () => {
+    const made = repository();
+    const text = [`# Inspection: ${NAME}`, "", "## Run 1", "", "```aicd", ...BLOCK, "```", "", "## Run 2", "", "```aicd ", `target: ${OLDER} against main`, "Verdict: withheld reason: a", "```", ""].join("\n");
+    const head = records(made, { inspection: text });
+    expect(await refusal(bodyRecords(made.repo, head, DIRECTORY))).toBe(`${DIRECTORY}/inspection.md holds a line Owlery cannot read at the head commit, line ${String(text.split("\n").indexOf("## Run 2") + 1)}: ${noVerdictSays("## Run 2")}`);
   });
 
   it("replaces a part whose text holds a marker line of the inspection section, of the back's or of the screenshots' links by the line that names its record, whatever the body's length, so the body holds each marker once", async () => {

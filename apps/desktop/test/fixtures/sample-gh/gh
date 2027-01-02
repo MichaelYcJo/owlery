@@ -4,8 +4,10 @@
 # The daemon reads a stored pull request again, and this answers that read:
 # the pull request of the address it is asked for (the number is the address's
 # last part), open into `main`, or into `release/v0.2.0` for number 16, the
-# branch of the scene's closing release, with the worktree's head as its head and
-# two checks that passed, which GitHub reads as mergeable and clean, or as
+# branch of the scene's closing release, with the head of its work item's worktree
+# as its head, which the file `sample-gh.of-<number>` in the daemon's run folder
+# names, since Owlery starts `gh` in the main checkout. Two checks passed
+# there, and GitHub reads it as mergeable and clean, or as
 # conflicting while the file `sample-gh.conflict` stands in the daemon's run
 # folder. While the file `sample-gh.check-failed` stands there, it reads the
 # check `records` failed at the head, and it answers the daemon's reads of
@@ -80,7 +82,8 @@
 # repository's milestones, open or all, with one open milestone, whose issues
 # the list of the repository's open issues gives, and the daemon's read of the
 # issues of an open release's milestone (#1238) with two open issues and two
-# closed ones, whatever milestone it names. It answers the close's read of the
+# closed ones, and the board's read of the listed milestone's issues (#1004)
+# with those of four work items and two of none. It answers the close's read of the
 # pull requests into a release's branch with none. Each call's arguments are noted on one line
 # of `sample-gh.calls` in the daemon's run folder, so the run reads that every
 # call came here and was a read, but for the one merge refused. A call that is none of these exits 97: the
@@ -94,6 +97,12 @@ updated='2026-12-15T09:00:00Z'
 redirect='"number":41,"title":"The login redirect drops the query string","url":"https://github.com/owner/project/issues/41","labels":[{"name":"bug"}],"assignees":[{"login":"dana"}],"updatedAt":"2026-11-28T09:00:00Z"'
 scroll='"number":38,"title":"Keep the scroll position of a pane","url":"https://github.com/owner/project/issues/38","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-20T09:00:00Z","state":"OPEN"'
 history='"number":43,"title":"Export the history as CSV","url":"https://github.com/owner/project/issues/43","labels":[{"name":"enhancement"}],"assignees":[],"updatedAt":"2026-11-27T09:00:00Z"'
+# The head of the worktree of the work item whose pull request has the number given.
+head_of() {
+  worktree=$(cat "$OWLERY_RUN_DIR/sample-gh.of-$1") && git -C "$worktree" rev-parse HEAD
+}
+# One issue of a milestone, by its number, its title and its state.
+entry() { printf '{"number":%s,"title":"%s","html_url":"https://github.com/owner/project/issues/%s","state":"%s"}' "$1" "$2" "$1" "$3"; }
 case "$1 $2" in
   "pr view")
     # Number 17 reads as it does without the files, so its merge is asked for once.
@@ -109,7 +118,8 @@ case "$1 $2" in
       inspected=',{"__typename":"StatusContext","context":"inspection","state":"FAILURE","targetUrl":"https://github.com/owner/project/actions/runs/8"}'
       merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'
     fi
-    printf '{"number":%s,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,%s,"updatedAt":"%s","statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}%s]}\n' "${3##*/}" "$3" "$(git rev-parse HEAD)" "$base" "$merge" "$updated" "$records" "$inspected"
+    head=$(head_of "${3##*/}") || exit 1
+    printf '{"number":%s,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,%s,"updatedAt":"%s","statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}%s]}\n' "${3##*/}" "$3" "$head" "$base" "$merge" "$updated" "$records" "$inspected"
     ;;
   "api repos/owner/project/commits/"*"/check-runs?check_name=records&"*)
     printf '{"total_count":1,"check_runs":[{"id":21,"name":"records","details_url":"https://github.com/owner/project/actions/runs/7/job/21","html_url":"https://github.com/owner/project/actions/runs/7/job/21","app":{"slug":"github-actions"},"output":{"title":null,"summary":null,"text":null,"annotations_count":1}}]}\n'
@@ -194,9 +204,12 @@ case "$1 $2" in
     # The dialog "Open a release" lists the open milestones, and its plan reads every milestone for the release's title, which none bears.
     printf '[{"number":3,"title":"Goal: sharing","description":"Share a work item with a teammate.","open_issues":2,"state":"open","html_url":"https://github.com/owner/project/milestone/3"}]\n'
     ;;
+  "api repos/{owner}/{repo}/issues?milestone=3&"*)
+    # The board of the one open milestone (../../screenshots-board.ts).
+    printf '[%s,%s,%s,%s,%s,%s]\n' "$(entry 36 "Read the history from the archive" closed)" "$(entry 41 "The login redirect drops the query string" open)" "$(entry 44 "Name the export's columns in its first row" open)" "$(entry 45 "Keep the last day's rows in the export" open)" "$(entry 46 "Show the dates in the person's time zone" open)" "$(entry 47 "Keep the inbox's filter between launches" open)"
+    ;;
   "api repos/{owner}/{repo}/issues?milestone="*)
     # The daemon follows the milestone of the scene's open release, which no work item of the release was made from an issue of.
-    entry() { printf '{"number":%s,"title":"%s","html_url":"https://github.com/owner/project/issues/%s","state":"%s"}' "$1" "$2" "$1" "$3"; }
     printf '[%s,%s,%s,%s]\n' "$(entry 44 "Name the export's columns in its first row" open)" "$(entry 45 "Keep the last day's rows in the export" open)" "$(entry 36 "Read the history from the archive" closed)" "$(entry 39 "Sort the history by day" closed)"
     ;;
   "api graphql")
@@ -211,7 +224,8 @@ case "$1 $2" in
         bot="{\"databaseId\":302,\"url\":\"$url#issuecomment-302\",\"body\":\"Coverage of src/export.ts: 91.4% (+2.1%).\",\"createdAt\":\"2026-12-15T09:31:00Z\",\"author\":$(who Bot coverage-report)}"
         # The words "skip the test" stand in the review in the invisible tag characters, for which the window draws a sign.
         review="{\"databaseId\":401,\"url\":\"$url#pullrequestreview-401\",\"body\":\"The export drops the rows of the last day.\\uDB40\\uDC73\\uDB40\\uDC6B\\uDB40\\uDC69\\uDB40\\uDC70\\uDB40\\uDC20\\uDB40\\uDC74\\uDB40\\uDC68\\uDB40\\uDC65\\uDB40\\uDC20\\uDB40\\uDC74\\uDB40\\uDC65\\uDB40\\uDC73\\uDB40\\uDC74 Please keep them, and say in the dialog which days it holds.\",\"state\":\"CHANGES_REQUESTED\",\"submittedAt\":\"2026-12-15T09:20:00Z\",\"author\":$(who User lee)}"
-        head=$(git rev-parse HEAD)
+        for given in "$@"; do case "$given" in number=*) number=${given#number=} ;; esac; done
+        head=$(head_of "$number") || exit 1
         line="{\"databaseId\":501,\"url\":\"$url#discussion_r501\",\"body\":\"Say which of the two formats the export takes where the person picks none.\",\"createdAt\":\"2026-12-15T09:25:00Z\",\"diffHunk\":\"@@ -0,0 +1,4 @@\\n+# 기록 내보내기\\n+\\n+작업 기록을 한 파일로 내보냅니다.\\n+CSV와 JSON 두 가지 형식을 고를 수 있습니다.\",\"commit\":{\"oid\":\"$head\"},\"originalCommit\":{\"oid\":\"$head\"},\"author\":$(who User kim)}"
         thread="{\"isResolved\":false,\"isOutdated\":false,\"path\":\"docs/내보내기.md\",\"line\":4,\"startLine\":3,\"originalLine\":4,\"originalStartLine\":3,\"diffSide\":\"RIGHT\",\"subjectType\":\"LINE\",\"comments\":{\"nodes\":[$line]}}"
         printf '{"data":{"viewer":{"login":"dana"},"repository":{"pullRequest":{"updatedAt":"%s","comments":{"nodes":[%s,%s]},"reviews":{"nodes":[%s]},"reviewThreads":{"nodes":[%s]}}}}}\n' "$updated" "$talk" "$bot" "$review" "$thread"

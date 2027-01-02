@@ -40,14 +40,16 @@ import { type AccountLimit, SYSTEM_DEFAULT_ID } from "../src/shared/protocol-acc
 import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until } from "./waits";
+import { questionsText } from "./path-scene";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
+import { sampleShell } from "./sample-shell";
 import { type Held, holdAround } from "./screenshots-folder";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { signsThrough } from "./signing-program";
 import { keep } from "../scripts/kept-failures.mjs";
-import { MISTYPED, MERGED_DECISION, MERGED_RETURNED, MERGED_REVERSAL, MERGED_STEP, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, MERGE_LEFT, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, MERGE_LEFT_RECORDS, WAITS, WAITS_RECORDS, WAITED_ISSUES, CLOSING_RELEASE, SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_KEPT, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, SIGNER_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
+import { MISTYPED, MERGED_DECISION, MERGED_RETURNED, MERGED_REVERSAL, MERGED_STEP, REFUSED_FILE, refusedWorkflowText, BEHIND, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, BEHIND_RECORDS, MERGE_LEFT, MERGE_LEFT_PULL_REQUEST_ADDRESS, MERGE_LEFT_PULL_REQUEST_NUMBER, MERGE_LEFT_RECORDS, WAITS, WAITS_RECORDS, WAITS_ASKED, WAITED_ISSUES, CLOSING_RELEASE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_WROTE, BUILDING_STEP, BUILDING_KEPT, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, FINISHED_RISES, FINISHED_GUESSES, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, SIGNER_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, RETRYABLE, RETRYABLE_RECORDS, RETRYABLE_FAILURE, STOPPED, STOPPED_RECORDS, UNREWRITTEN, UNREWRITTEN_RECORDS, UNREWRITTEN_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, STOPPED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore, FAILING, CLAUDE_CONFIG } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -404,12 +406,12 @@ export function startApp(): void {
     commitInspection(leftAt.worktree, { workItem: MERGE_LEFT_RECORDS, branch: leftAt.branch, base: leftAt.baseCommit, route: { route: "whole", destination: "merge", answered: TODAY } });
     const leftHead = git(leftAt.worktree, "rev-parse", "HEAD").trim();
     const leftPullRequest: PullRequest = { ...behindPullRequest, number: MERGE_LEFT_PULL_REQUEST_NUMBER, url: MERGE_LEFT_PULL_REQUEST_ADDRESS, head: leftHead, pushed: leftHead };
-    // The work item whose chain rests on the work its build is built after: its routing, which names a framer and a crafter, and its frame, whose plan names two issues no work item holds, in one commit, and its chain stored rested with no list, which the daemon writes at its start.
+    // The work item whose chain rests on the work its build is built after: its routing, which names a framer and a crafter, and its frame, whose plan names two issues no work item holds and whose questions hold one the person answered, in one commit, and its chain stored rested with no list, which the daemon writes at its start.
     const waitsAt = await branchedWorktree({ folder: made.repo, title: WAITS, root: made.root });
     const waitsDirectory = `agentory/threads/${WAITS_RECORDS}`;
     write(waitsAt.worktree, `${waitsDirectory}/routing.md`, routingText(WAITS_RECORDS, waitsAt.branch, TODAY).replace("| Planning | the session |", "| Planning | framer |").replace("| Implementation | the session |", "| Implementation | crafter |"));
     write(waitsAt.worktree, `${waitsDirectory}/frame/design.md`, "# Design: chart the export's totals\n\nFramed 2026-11-30 by framer, before the build.\n");
-    write(waitsAt.worktree, `${waitsDirectory}/frame/questions.md`, "# Questions for the planner: chart the export's totals\n");
+    write(waitsAt.worktree, `${waitsDirectory}/frame/questions.md`, questionsText([WAITS_ASKED]));
     write(waitsAt.worktree, `${waitsDirectory}/frame/plan.md`, `# Implementation Plan: chart the export's totals\n\n## Phases\n\n| Phase | Delivers | Verified by | Status |\n|---|---|---|---|\n| 1 | The chart of the totals | its cases |  |\n\n## Overlap with the release\n\n\`\`\`iadd\nbuild-after: ${WAITED_ISSUES.map((issue) => `#${String(issue)}`).join(" ")}\n\`\`\`\n`);
     commitAll(waitsAt.worktree, "chore: record the frame of the work item");
     const waitsChain: Chain = { state: "rested", says: `${WAITS_FOR_WORK}.`, since: stored - 10 * 60_000, stages: [], waits: "prerequisites" };
@@ -484,18 +486,21 @@ export function startApp(): void {
       if (!("path" in kept)) throw new Error(`the scene's failed gate run on ${at.branch} was not kept: ${kept.problem}`);
     }
     const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }, { ...item(RETRYABLE_ID, RETRYABLE, retryableAt), chain: retryableChain }, { ...item(STOPPED_ID, STOPPED, stoppedAt), chain: stoppedChain, pullRequest: stoppedPullRequest }, { ...item(UNREWRITTEN_ID, UNREWRITTEN, unrewrittenAt), pullRequest: unrewrittenPullRequest }, { ...item(BEHIND_ID, BEHIND, behindAt), pullRequest: behindPullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, { ...item(MERGE_LEFT_ID, MERGE_LEFT, leftAt), pullRequest: leftPullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, { ...item(WAITS_ID, WAITS, waitsAt), chain: waitsChain }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
+    const sample = sampleShell(join(made.base, "stand-ins"));
     app = await BuiltApp.start(
-      { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
+      { SHELL: sample.shell, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
       {
         // The Settings dialog opens from the application menu, which the main process holds.
         inspectMain: true,
         // The app's folder stands under the run's one folder: the Accounts dialog draws the folder of the account its login made in it.
         userDataAt: join(held.folder, "app"),
         // The daemon's `gh` is the run's own stand-in, which the login shell already names (fixtures/sample-pane.sh), and not the suite's, which answers no call.
-        gh: join(__dirname, "fixtures", "sample-gh", "gh"),
+        gh: sample.gh,
         writeRun: (runDir) => {
           writeFileSync(join(runDir, READY_FILE), JSON.stringify({ repositories: {}, leaving: { [unremovedAt]: made.repo } }), { mode: 0o600 });
           writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: STORED.length + 1, nextRepositoryId: 2, nextGroupId: 1, nextRequestId: 2, repositories: [repository] }));
+          // The worktree of each stored pull request, by which the stand-in for `gh` knows its head.
+          for (const stored of repository.workItems) if ("pullRequest" in stored && stored.pullRequest) writeFileSync(join(runDir, `sample-gh.of-${String(stored.pullRequest.number)}`), stored.worktree, { mode: 0o600 });
           // The scene repository's releases, a closed, a closing and an open one, which the dialog "Open a release" lists.
           writeFileSync(join(runDir, "releases.json"), JSON.stringify({ nextReleaseId: SCENE_RELEASES.length + 1, releases: SCENE_RELEASES }), { mode: 0o600 });
           // One account handed over by its folder, an empty one of the run's own. The parked work item's shell pane runs under it, so the account's block in the usage panel offers no refresh and counts that pane, and no refresh starts. Its row in the Accounts dialog says it is signed in, as the CLI last said, so the dialog draws a sign-in. It holds the limit values a session last handed over, so the usage meter and the usage panel draw them.
@@ -507,10 +512,10 @@ export function startApp(): void {
           // What the daemon kept of the heavy commands that ran: the repository's broad gate twice and its suite once, and a suite in a folder no work item names, whose memory no reading found.
           const run = { askedAt: 0, startedAt: 0, exitCode: 0, load: 2.4, beside: false, alone: false };
           const ran = [
-            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 11 * 60_000, peakMemory: 6.2 * 1024 ** 3, highestLoad: 11.6 },
-            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 14 * 60_000, peakMemory: 7.9 * 1024 ** 3, highestLoad: 12.3 },
-            { ...run, repo: made.repo, workItemId: 1, folder: parkedAt.worktree, name: "test", endedAt: 3 * 60_000, peakMemory: 4.1 * 1024 ** 3, highestLoad: 9.8 },
-            { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakMemory: null, highestLoad: 5.1 },
+            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 11 * 60_000, peakFootprint: 6.2 * 1024 ** 3, highestLoad: 11.6 },
+            { ...run, repo: made.repo, workItemId: 2, folder: finishedAt.worktree, name: "Broad gate", endedAt: 14 * 60_000, peakFootprint: 7.9 * 1024 ** 3, highestLoad: 12.3 },
+            { ...run, repo: made.repo, workItemId: 1, folder: parkedAt.worktree, name: "test", endedAt: 3 * 60_000, peakFootprint: 4.1 * 1024 ** 3, highestLoad: 9.8 },
+            { ...run, repo: null, workItemId: null, folder: join(made.root, "scratch"), name: "test", endedAt: 40_000, peakFootprint: null, highestLoad: 5.1 },
           ];
           writeFileSync(join(runDir, "heavy-runs.jsonl"), ran.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
           // One stage off its default, so the Settings dialog shows a row with "Use the default" enabled beside the rows that follow the Owl Chain's model, and two ranges: the review rounds' from Sonnet to Opus, and the builds' from Sonnet with no highest.

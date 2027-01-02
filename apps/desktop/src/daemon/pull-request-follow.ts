@@ -90,7 +90,7 @@ export class PullRequestFollow {
     const bases = [await recordedRead(item.worktree, directory, head, [item.baseBranch]), item.baseBranch, item.baseCommit];
     let from: string | null = null;
     for (const base of bases) if (from === null && base !== null && (await commitNamed(item.worktree, base)) !== null) from = base;
-    return { branches: [first, ...others], from: from ?? head, composed: async () => clearedBody(item.worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, bases)), this.uses.unreadOf(item.id)) };
+    return { branches: [first, ...others], from: from ?? head, composed: async () => clearedBody(item.worktree, directory, head, await this.uses.ledger.readSettled(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, bases)), this.uses.unreadOf(item.id), item) };
   }
 
   /**
@@ -105,7 +105,7 @@ export class PullRequestFollow {
    * GitHub's, as one kept from before the last client left, and the
    * inspection there only where the branch stands at GitHub's head; it asks
    * git once at a read either way. It puts that head's inspection section, its
-   * section of the screenshots' links and its back's section into the body,
+   * section of the screenshots' links, its back's section and its path's section into the body,
    * as the pull request stage does for a head it pushes
    * (`pull-request-send.ts#followCleared`), and pushes nothing. So a pull
    * request a person's press opened under a routing that sends the chain to

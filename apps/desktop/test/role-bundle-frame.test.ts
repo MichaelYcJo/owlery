@@ -317,20 +317,14 @@ describe("the role bundle", () => {
     expect(skill).not.toContain("The second cell of a closed row");
   });
 
-  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at the fences below its guidance line, and with its prose filled in at the placeholder of each block's item, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
+  it("holds the closing memo's form to the settle's reader: the template, as it stands and with its prose filled in, is refused at the placeholder of each block's item, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
     const template = read("templates/records/sdd-gaps.md");
     const lines = template.split("\n");
-    // As it stands, a line of prose that is whole one placeholder opens what the walk reads as an HTML block, so it places no fence below it.
-    const asItStands = readClosingMemo(template);
-    expect(asItStands.is).toBe("unread");
-    const fences = lines.flatMap((line, at) => (line.startsWith("```") ? [at + 1] : []));
-    expect(asItStands.is === "unread" ? asItStands.problems.map((problem) => problem.line) : []).toEqual(fences);
-    for (const problem of asItStands.is === "unread" ? asItStands.problems : []) expect(problem.why).toContain("a line above it opens an HTML block");
-    // With each such line filled in, the placeholder of each block's item is what the reader refuses.
+    // The placeholder of each block's item is what the reader refuses, whether each line of prose that is whole one placeholder stands or is filled in.
     const filled = lines.map((line) => (/^<[^<>]*>$/u.test(line) ? "Filled in." : line)).join("\n");
     const placeholders = lines.flatMap((line, at) => (line === "item: <what was not verified>" ? [at + 1] : []));
     expect(placeholders).toHaveLength(2);
-    expect(readClosingMemo(filled)).toEqual({ is: "unread", problems: placeholders.map((line) => ({ line, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string })) });
+    for (const text of [template, filled]) expect(readClosingMemo(text)).toEqual({ is: "unread", problems: placeholders.map((line) => ({ line, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string })) });
     // With the blocks' own placeholders filled in too, the template gives one open row and one closed row.
     const whole = readClosingMemo(filled.replace(/<[^<>\n]*>/gu, "Filled in."));
     expect(whole.is === "rows" ? whole.rows.map((row) => [row.id, row.state]) : whole).toEqual([[1, "open"], [2, "closed"]]);
@@ -348,9 +342,9 @@ describe("the role bundle", () => {
     ])
       expect(skill, said).toContain(said);
     expect(skill).not.toContain("is read by a machine, so it has one shape");
-    // The rule by what the reader reads, with the reader's own sentence as the one list of the fences it cannot place (round 1's and round 2's finding 1).
-    expect(skill).toContain("The reader reads each block as a fence at the memo's top level, wherever it stands in the file, and every other line as plain prose, from which it reads no row,");
-    expect(skill).toContain("Anything the reader cannot read as one or the other leaves the memo unread and keeps the directory, and the settle names the line and why: a line that opens an HTML comment, `<!--`, and each fence line the reader cannot place, as Owlery's `record-blocks.ts#UNSURE` states,");
+    // The rule by what the reader reads (round 1's and round 2's finding 1 of #1608, H3 of #2104, and S37 of #2237).
+    expect(skill).toContain("The reader reads each block wherever it stands in the file, and every other line as plain prose, from which it reads no row,");
+    expect(skill).toContain("A block the reader refuses for where it stands leaves the memo unread and keeps the directory, and the settle names the line and why: a block in a list item, inside a comment or inside a `<pre>`, a `<script>`, a `<style>` or a `<textarea>`, one that another fence may be quoting, as any left open above it may, and any with no word left open below it, and one with no closing line. A fence outside every list that is never closed, and such HTML that never ends, does the same where it hides no block.");
     expect(skill).not.toContain("Write neither in a memo.");
     expect(skill).not.toContain("decides nothing on a line outside every block");
     expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");

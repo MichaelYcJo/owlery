@@ -19,6 +19,7 @@ import { refusalStored } from "../src/daemon/chain-restart";
 import { StartWaits } from "../src/daemon/chain-start-refusal";
 import type { RecordRead } from "../src/daemon/daemon-record";
 import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
+import { RingsSubject, type RingsUses } from "../src/daemon/daemon-rings";
 import type { Held } from "../src/daemon/repositories";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { PullRequest } from "../src/shared/protocol-github";
@@ -84,11 +85,15 @@ function holding(...ids: number[]) {
   const store = { repositories: () => [], repository: (id: number) => [1, 11].map(repositoryOf).find((repository) => repository.id === id), workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"];
   const changes = new ChangeQueue({ store: () => store, repositoryOf: () => Promise.reject(new Error("the hold names no folder")), isClosed: () => false });
   const gh = standIn(join(base, "gh"), `[ -e '${join(base, "offline")}' ] && exit 1; echo '${OPEN_ISSUE}'`);
-  const subject = new PrerequisitesSubject(
+  /** What the lists carry of the branch of a work item, by its id, which the rings are read from. */
+  const branches = new Map<number, { buildAfter: number[]; roles: null }>();
+  const rings = new RingsSubject({ store, branches, recordsRead, branchFollow: { isGone: () => false }, moved: (id) => subject.readAgain(id) } satisfies RingsUses);
+  const subject: PrerequisitesSubject = new PrerequisitesSubject(
     {},
     {
       store,
       recordsRead,
+      ringItems: (reads) => rings.items(reads),
       chains,
       isClosed: () => false,
       queueChange: changes.queue,
@@ -114,7 +119,7 @@ function holding(...ids: number[]) {
     await subject.turning;
     await changes.ended();
   };
-  return { base, repo, item, set, chains, started, refuses, recordsRead, subject, all, changes, settled };
+  return { base, repo, item, set, chains, started, refuses, recordsRead, branches, rings, subject, all, changes, settled };
 }
 
 describe("the turn of the hold of a build on the work it is built after", () => {
@@ -187,18 +192,17 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     expect([item(2).chain?.says, subject.waits()]).toEqual([expect.stringContaining("no case fetches"), [unsettled]]);
   });
 
-  it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue (#2017, H1)", async () => {
-    const { item, settled, subject } = holding(2, 3);
+  it("marks the issue it waits for as the person's where that one stands on a ring of plans through a work item the block does not name, also for a work item whose records name no issue, once the lists hold that ring (#2017, H1; #1004)", async () => {
+    const { item, settled, recordsRead, branches, rings } = holding(2, 3);
     await settled();
-    const commits = (id: number, ...args: string[]): void => {
-      git(item(id).worktree, ...args);
-      git(item(id).worktree, "commit", "--quiet", "-m", "docs: the records");
-    };
-    commits(2, "rm", "--quiet", "agentory/threads/2-work/issue.md");
+    git(item(2).worktree, "rm", "--quiet", "agentory/threads/2-work/issue.md");
+    git(item(2).worktree, "commit", "--quiet", "-m", "docs: the records");
     // The first now waits for the third's issue, whose plan waits for the first's.
-    write(item(1).worktree, "agentory/threads/1-work/frame/plan.md", "# Plan\n\n```iadd\nbuild-after: #9\n```\n");
-    commits(1, "add", "--", "agentory");
-    subject.readAgain(1);
+    for (const [id, issue, after] of [[1, 7, 9], [3, 9, 7]] as const) {
+      recordsRead.set(id, { issue: { number: issue } } as unknown as RecordRead);
+      branches.set(id, { buildAfter: [after], roles: null });
+    }
+    expect([...rings.now().keys()]).toEqual([1, 3]);
     await settled();
     expect(item(2).chain?.waitsFor).toEqual([{ issue: 7, says: "#7 (Issue 7) has not merged into `main`", person: true }]);
   });
@@ -219,7 +223,7 @@ describe("the turn of the hold of a build on the work it is built after", () => 
     const [bin, path] = [join(base, "noted-bin"), process.env.PATH ?? ""];
     mkdirSync(bin);
     const failing = join(base, "git-fails");
-    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\n[ -f '${failing}' ] && [ "$3" = "$(cat '${failing}')" ] && exit 1\nPATH='${path}' exec git "$@"`);
+    standIn(join(bin, "git"), `echo "$*" >> '${calls}'\n[ -f '${failing}' ] && [ "$1" = "$(cat '${failing}')" ] && exit 1\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     /** How many calls of git the turn an act asks for makes that list the record folders of a branch or read a file of them, but for the plan of a work item found and the records of the one that waits. */

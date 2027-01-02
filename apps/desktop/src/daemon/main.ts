@@ -15,6 +15,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeAdapter } from "./adapters/claude";
 import { writeStatusLineSettings } from "./adapters/claude-status-line";
+import { takeSignature } from "./claude-program";
 import { eventsTo, HookServer, hookSettings, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
 import { carriedIn, writePaneChain, writeRunner } from "./pane-chain";
 import { Daemon } from "./daemon";
@@ -38,6 +39,7 @@ declare const OWLERY_VERSION: string;
 async function main(): Promise<void> {
   // Out of the environment before anything is started from it, so no pane and no session sees the program (./notifier).
   const notifier = notifierOf(takeNotifierText(process.env));
+  const signature = takeSignature(process.env);
   const runDir = process.env.OWLERY_RUN_DIR;
   if (!runDir) {
     console.error("OWLERY_RUN_DIR is not set");
@@ -130,7 +132,7 @@ async function main(): Promise<void> {
     setupCommandFor: (text, id, ports) => setupPaneCommand(process.env, text, id, runner, ports),
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
     // role bundle the build put beside this script, and its rules file is written into the run folder.
-    roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION }),
+    roleAdapter: claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION, signature }),
     // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
     // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
@@ -152,8 +154,8 @@ async function main(): Promise<void> {
   });
   // An error of the daemon's own code that nothing caught writes the stop's line before the process ends as it would have.
   recordErrors(process, record);
-  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended, and asks there the route its work item stores or has the daemon keep the route the person answered in the pane.
-  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line) });
+  // Each command a session runs through the runner, and each gate a pane's chain runs, asks the daemon's keeper for its turn on this socket, and a pane's chain command tells the daemon there the stage its session runs and when that stage ended, and asks there the route its work item stores, has the daemon keep the route the person answered in the pane, or has it commit a change of the route that waits.
+  turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line), commits: (line) => daemon.routeCommits(line) });
   // The prompt's event is held until the daemon has written the start snapshot of its turn; with OWLERY_DEBUG_HOOKS, each event's names are logged, and none of its values.
   hooks.onEvent(eventsTo(daemon, process.env.OWLERY_DEBUG_HOOKS === "1" ? (line) => console.log(line) : undefined));
   // What a pane's status line hands over is kept under the pane's account.

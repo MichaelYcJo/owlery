@@ -145,7 +145,7 @@ function routeBlocks(text: string): { blocks: Block[]; refused: { line: number; 
   const lines = gfmLines(text);
   const opener = ROUTE_BLOCK.opener;
   const refused = got.refusals.filter(({ block }) => {
-    const head = block === null ? "" : (lines[block] ?? "");
+    const head = lines[block] ?? "";
     return head === opener || head.startsWith(`${opener} `);
   });
   return { blocks: got.blocks, refused: refused.map(({ line, why }) => ({ line, why })) };

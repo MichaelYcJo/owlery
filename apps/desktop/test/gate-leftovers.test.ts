@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
 import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, sendingSays, withEarlierClause, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
+import { PS_LATE } from "../src/daemon/process-list";
 import type { RunState } from "../src/daemon/run-makers";
 import { ownFile } from "./own-repository";
 
@@ -44,10 +45,12 @@ describe("the processes of a reading", () => {
     ]);
   });
 
-  it("gives why the processes were not read where `/bin/ps` did not start, exited with another code, was ended by a signal, printed more than the bound or printed no line that reads, and the processes otherwise (S8)", () => {
+  it("gives why the processes were not read where `/bin/ps` did not start, as where macOS refuses it, exited with another code, was ended by a signal, passed its limit, printed more than the bound or printed no line that reads, and the processes otherwise (S8)", () => {
     const failed = (more: Record<string, unknown>, message = "Command failed"): Error & { code?: unknown; signal?: unknown } => Object.assign(new Error(message), more);
     expect(processesRead(failed({ code: "ENOENT" }, "spawn /bin/ps ENOENT."), "")).toEqual({ unread: "`/bin/ps` did not start: spawn /bin/ps ENOENT" });
     expect(processesRead(failed({ code: "EACCES" }, "a `quoted`\nword"), "")).toEqual({ unread: "`/bin/ps` did not start: a 'quoted' word" });
+    expect(processesRead(failed({ code: "EPERM" }, "spawn EPERM"), "")).toEqual({ unread: "`/bin/ps` did not start, since macOS refuses it, as it does inside a sandbox: spawn EPERM" });
+    expect(processesRead(failed({ code: PS_LATE }, "`/bin/ps` gave no whole answer within 10 seconds"), "")).toEqual({ unread: "`/bin/ps` gave no whole answer within 10 seconds" });
     expect(processesRead(failed({ code: 1 }), "  1 0 1 S 00:01 0:00.00 0.3 Tue Dec  2 09:05:01 2026 /sbin/launchd")).toEqual({ unread: "`/bin/ps` exited with code 1" });
     expect(processesRead(failed({ code: null, signal: "SIGTERM" }), "")).toEqual({ unread: "the signal SIGTERM ended `/bin/ps`" });
     expect(processesRead(failed({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }), "")).toEqual({ unread: "`/bin/ps` printed more than Owlery reads" });

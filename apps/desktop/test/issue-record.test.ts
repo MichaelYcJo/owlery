@@ -152,13 +152,14 @@ describe("the record of a picked issue", () => {
     }
   });
 
-  it("reads no issue from a record whose block the reader refuses, that holds two blocks or none, or that a line of HTML comment breaks", () => {
+  it("reads no issue from a record whose block the reader refuses, that holds two blocks or none, or whose block stands inside a comment, and reads it below one (S9, S11 of #2104)", () => {
     const text = issueRecordText(issue(), PICKED);
     expect(readIssueRecord(text.replace("state: open", "state: Open"))).toBeNull();
     expect(readIssueRecord(text.replace("picked: 2026-11-29T10:00:00Z", "picked: yesterday"))).toBeNull();
     expect(readIssueRecord(`${text}\n${text}`)).toBeNull();
     expect(readIssueRecord("# Issue\n")).toBeNull();
-    expect(readIssueRecord(`<!-- a note -->\n${text}`)).toBeNull();
+    expect(readIssueRecord(`<!--\n${text}\n-->\n`)).toBeNull();
+    expect(readIssueRecord(`<!-- a note -->\n${text}`)?.number).toBe(7);
   });
 });
 

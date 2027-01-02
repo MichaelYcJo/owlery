@@ -54,12 +54,14 @@ import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseRemovals } from "./release-removal";
+import type { AnsweredMeanwhile } from "./answered-meanwhile";
 import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { BranchFollowSubject } from "./daemon-branch-follow";
 import type { ReadsSubject } from "./daemon-reads";
+import type { BoardSubject } from "./daemon-board";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { LineCommentsSubject } from "./daemon-line-comments";
@@ -79,6 +81,7 @@ import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
+import type { RingsSubject } from "./daemon-rings";
 import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { WaitWordSubject } from "./daemon-wait-word";
@@ -91,6 +94,7 @@ import type { RecordTimes } from "./record-times";
 import type { RepositoryStore } from "./repositories";
 import type { BaseFetches } from "./worktree-bases";
 import type { SourceReads } from "./source-reads";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** Every part the root builds, each under its name, in the order the builders build them. */
 export interface DaemonParts {
@@ -178,8 +182,12 @@ export interface DaemonParts {
   creation: CreationSubject;
   /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
   releases: ReleasesSubject;
-  /** Which release writes are under way and which repositories are being removed, which exclude each other. */
+  /** Which writes on GitHub are under way in each repository and which repositories are being removed, which exclude each other. */
   releaseRemovals: ReleaseRemovals;
+  /** Which merges, openings and pushes of a work item's pull request are under way, and which work items a person is taking away. */
+  writes: WorkItemWrites;
+  /** What the person was answered of a work item while another act on it waited. */
+  answered: AnsweredMeanwhile;
   /** The follow of each open release's milestone: when the daemon reads its issues through the person's `gh` while a client is connected, and what it holds of what it read. */
   releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
@@ -188,6 +196,8 @@ export interface DaemonParts {
   branchFollow: BranchFollowSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
+  /** The turn of the paths a board draws, two at a time. */
+  board: BoardSubject;
   /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */
   ledgerExport: LedgerExportSubject;
   /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
@@ -223,7 +233,9 @@ export interface DaemonParts {
   ignored: IgnoredReads;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
+  /** The rings of work items that wait for each other, which the lists carry and the hold of a build names. */
+  rings: RingsSubject;
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one, after a person's word that took an issue out of a plan's block, at the end of a run that rested a chain on it, once a ring of its repository came or went, by itself each rest wait of the watch while a chain rests on it, and as a window connects or a person has the lists read again, which work items the resting chains wait for, and the builds that wait, which keep the daemon. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;

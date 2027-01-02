@@ -10,8 +10,12 @@
 // about the command among them, and the next appearance's `settings`, draws
 // the scene as before. The view `settings-setup` types a setup of the person's
 // own (#1094) into the same settings and saves the pattern of it, which keeps
-// nothing out (#2036), and its leave clears that pattern.
+// nothing out (#2036), and its leave clears that pattern. The view
+// `settings-merges` opens them on a stored pattern of the branches the person
+// merges that matches no branch (#2080), and its leave takes that back.
 import { idleSays } from "../src/daemon/idle-patterns";
+import { savedSays } from "../src/daemon/repository-settings";
+import { idleMergesSay } from "../src/shared/idle-merge-patterns";
 import type { HeavyQueued } from "../src/shared/protocol-machine";
 import { pressRefresh } from "./refresh-press";
 import { answerTo, app, listed } from "./screenshots-app";
@@ -77,7 +81,7 @@ export async function ownSettings(inbox: () => Promise<void>, open: () => Promis
   await type("settings-own-patterns", MISTYPED);
   const at = Date.now();
   await app.click("#settings-submit");
-  await app.until(`document.getElementById("settings-error").textContent === ${JSON.stringify(idleSays({ lines: [{ line: MISTYPED, leavesOut: true }], failure: null }))} && !document.getElementById("settings-submit").disabled`, "the settings still open, naming the saved line that keeps nothing out");
+  await app.until(`document.getElementById("settings-error").textContent === ${JSON.stringify(savedSays([idleSays({ lines: [{ line: MISTYPED, leavesOut: true }], failure: null })]))} && !document.getElementById("settings-submit").disabled`, "the settings still open, naming the saved line that keeps nothing out");
   await madeAgain(at);
   await type("settings-own-command", "pnpm install --prefer-offline\npnpm build\u200b");
   await app.evaluate(`document.getElementById("settings-dialog").scrollTop = document.getElementById("settings-dialog").scrollHeight`);
@@ -90,6 +94,29 @@ export async function ownNone(): Promise<void> {
   await answerTo({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, setupOwn: { patterns: null } });
   await madeAgain(at);
   // The window's settings fill their fields from the lists the window holds, and the status line drops what it said of the save at the refresh's answer.
+  await pressRefresh(app);
+}
+
+/** A pattern of the branches the person merges that no branch of the scene matches, and no release of it, so what its releases wait for stays as it is. */
+const IDLE_MERGE = "support/*";
+
+/**
+ * The view `settings-merges`: the inbox in front, `IDLE_MERGE` stored for the
+ * scene's repository, and its settings opened, at their top, once the plan
+ * they read names the pattern under the field.
+ */
+export async function idleMergeSettings(inbox: () => Promise<void>, open: () => Promise<void>): Promise<void> {
+  await inbox();
+  await answerTo({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, personMerges: [IDLE_MERGE] });
+  // The field is filled from the lists the window holds, which the refresh brings.
+  await pressRefresh(app);
+  await open();
+  await app.until(`document.getElementById("settings-merges-idle").textContent === ${JSON.stringify(idleMergesSay([IDLE_MERGE]))} && document.getElementById("settings-merges").value === ${JSON.stringify(IDLE_MERGE)}`, "the settings naming the stored pattern that matches no branch");
+}
+
+/** The leave of the view `settings-merges`, after the settings closed: the scene's repository holds no pattern of the branches the person merges again. */
+export async function noMerges(): Promise<void> {
+  await answerTo({ type: "setRepository", requestId: 1, id: REPOSITORY_ID, personMerges: null });
   await pressRefresh(app);
 }
 

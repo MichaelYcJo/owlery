@@ -67,6 +67,8 @@ async function cleared() {
   const remote = bareRemote(base, repo);
   git(repo, "push", "--quiet", "origin", "main");
   const gh = ghStandIn(cleanups, base);
+  // The work item stands in the repository itself, so its pull request has the head there, whichever number a case lists it under. The first number is left to the stand-in's own `pr create`, and a case that lists it says so.
+  for (let number = 2; number < 10; number++) gh.pullRequestOf(number, repo);
   const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: repo, limitMs: 20_000 };
   /** The person's push of the branch under another name, as `git push --set-upstream origin <commit>:<name>` leaves the remote and the clone: the remote and the clone's remote-tracking branch hold `name` at the commit given, by default the branch's commit before its inspection, which holds the work item's records, and the branch's upstream names it. It gives that commit. */
   const pushedUnder = (name: string, at = `${BRANCH}~1`): string => {
@@ -78,10 +80,10 @@ async function cleared() {
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
   const asked: SentBranch[] = [];
-  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null, title = "Cleared work"): Promise<string> => {
+  const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null, title = "Cleared work", begins: (write: { is: string }) => string | null = () => null): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), begins, baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null, { baseBranch: "main", baseCommit: main }) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -100,6 +102,18 @@ async function cleared() {
 }
 
 describe("the sending of a cleared head", () => {
+  it.each([{ is: "push" }, { is: "open" }])("starts no $is where its caller keeps that write back, throws why, and names the branch it had pushed by then (S20)", async ({ is }) => {
+    const on = await cleared();
+    const asked: string[] = [];
+    const says = await on.send("main", null, null, "Cleared work", (write) => (asked.push(write.is), write.is === is ? "a person takes it away" : null));
+    const at = head(on.repo);
+    const pushed = is === "open";
+    expect(says).toBe(pushed ? `a person takes it away. Its commit ${at.slice(0, 7)} was pushed to the branch ${BRANCH} on origin before that, and stays there` : "a person takes it away");
+    expect(asked).toEqual(pushed ? ["push", "open"] : ["push"]);
+    expect(branchesOf(on.remote)).toEqual([...(pushed ? [`${BRANCH} ${at}`] : []), `main ${on.main}`]);
+    expect(on.gh.calls().filter((call) => call[1] === "create")).toEqual([]);
+  });
+
   it("sends nothing and calls no gh where a commit of the branch carries a path the repository's ignore rules ignore, as a `.env` added with --force, though a later commit removes it, and names the path (#55, Scope item 12, scenario 11)", async () => {
     const on = await cleared();
     write(on.repo, ".gitignore", ".env\n");
@@ -155,7 +169,7 @@ describe("the sending of a cleared head", () => {
     on.gh.answer("list", { out: JSON.stringify([listed]) });
     expect(await on.send()).toBe("sent");
     const at = head(on.repo);
-    await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null) });
+    await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null, { baseBranch: "main", baseCommit: on.main }) });
     const edits = on.gh.calls().flatMap((each, index) => (each[1] === "edit" ? [on.gh.bodies()[index]] : []));
     expect(edits).toEqual([body, body]);
   });
@@ -195,6 +209,7 @@ describe("the sending of a cleared head", () => {
     const gh = join(tied.base, "gh-tied");
     standIn(gh, `case "$1 $2 $4" in "pr list ${BRANCH}") echo '${JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: tied.main, body: "", isCrossRepository: false }])}' ;; *) exec '${tied.gh.gh[0]}' "$@" ;; esac`);
     tied.cli.gh = [gh];
+    tied.gh.pullRequestOf(1, tied.repo);
     expect(await tied.send()).toBe("sent");
     expect([tied.asked, tied.upstream(), tied.gh.calls().map((call) => call[1])]).toEqual([[], `refs/heads/${BRANCH}`, ["list", "edit", "view"]]);
   });

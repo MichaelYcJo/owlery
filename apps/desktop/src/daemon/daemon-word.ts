@@ -113,7 +113,7 @@ export interface WordUses {
   commitBounds: () => CommitBounds;
   /** Whether a store of an archive that removed the work item's folder stands (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
   folderRemoved: (workItemId: number) => boolean;
-  /** What a person's word is refused with while an archive of the work item is under way, from its turn to its end, or null where none is. It is asked before `folderRemoved`, since an archive's store stands before the folder is gone, and no restore runs before the archive has ended. */
+  /** What a person's word is refused with while an archive of the work item is under way, from the start of the end of its sessions to its own end, or null where none is. It is asked before `folderRemoved`, since an archive's store stands before the folder is gone, and no restore runs before the archive has ended. */
   archivingSays: (workItemId: number) => string | null;
   /** Whether the work item's folder is gone with no archive's store that gives its records (`daemon-record.ts#RecordSubject.goneByHand`). It is asked after `folderRemoved`, whose refusal names the restore. */
   goneByHand: RecordSubject["goneByHand"];
@@ -322,7 +322,7 @@ export class WordSubject {
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
    * and written one after another, in the order they came, each once a commit
    * the daemon has under way in the worktree that stages the work item's
-   * record, a try of `tryWord` or a stage's commit, has ended
+   * record, a try of `tryWord`, a stage's commit, a rename or a delete's last turn (`onWorkItem`), has ended
    * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
    * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
@@ -350,8 +350,10 @@ export class WordSubject {
   personWrote(workItemId: number, change: (text: string) => string, routing?: (text: string) => string): Promise<void> {
     const asked = this.store.workItem(workItemId);
     if (!asked) throw new Error(`no work item ${String(workItemId)}`);
-    const { worktree, branch } = asked.item;
+    const { worktree } = asked.item;
     const write = async (): Promise<void> => {
+      // Read at the write, since a rename of the branch the word waited for gave it another name.
+      const { branch } = asked.item;
       if (branch === null) throw new Error(NO_BRANCH_TO_WRITE);
       const why = await whyNoCommit(worktree, branch);
       const over = why === null ? await overCommitted(this.options.runDir, asked.item) : null;
@@ -550,9 +552,9 @@ export class WordSubject {
    * every commit asked for there before, and in the order of the commits
    * that stage the record (`commitOwed`, `inWorktree`). A try that is queued
    * takes the place of another, since it reads what is owed at its turn. One
-   * under way does not: a rename writes the new name in no order of the
-   * worktree's, so such a try may have read the routing before it, and the
-   * rename's own runs after it.
+   * under way does not, since it may have read the record or the routing
+   * before what this try is asked for was written. A rename asks from inside
+   * the worktree's turn, so its own try runs once the rename has ended.
    */
   tryWord({ item }: Held): void {
     const { id, worktree } = item;
@@ -866,8 +868,9 @@ export class WordSubject {
    * and the merge of the base among them, the act also takes, inside that
    * turn, the order of the commits that stage the record (`recordCommits`),
    * which a person's word is written in (`personWrote`), so such a commit
-   * stages no word written after it read the record. It gives what the act
-   * gives, and throws what it throws.
+   * stages no word written after it read the record. A rename and a
+   * delete's last turn (`onWorkItem`, `holdsWords`) take that order too. It
+   * gives what the act gives, and throws what it throws.
    */
   inWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T> {
     const queued = <U>(turns: Map<string, Promise<void>>, run: () => Promise<U>): Promise<U> => {
@@ -882,6 +885,20 @@ export class WordSubject {
       return done;
     };
     return queued(this.wordCommits, stagesRecord ? () => queued(this.recordCommits, act) : act);
+  }
+
+  /**
+   * Runs a person's act on a work item itself, a rename of its branch, its
+   * delete or an archive that removes its folder, in the worktree's turn, so
+   * no other act of that turn runs beside it. Where `holdsWords`, as for a
+   * rename and a delete's last turn, the act also takes the order a person's
+   * word is written in, so the daemon writes none meanwhile. An archive does
+   * not: a word that comes to be written while it ends the sessions or removes
+   * the folder is refused (`folderTakesNoWord`). An act whose turn comes after
+   * the daemon's close changes nothing and throws `late`.
+   */
+  onWorkItem<T>(worktree: string, late: string, holdsWords: boolean, act: () => Promise<T>): Promise<T> {
+    return this.inWorktree(worktree, () => (this.isClosed() ? Promise.reject(new Error(late)) : act()), holdsWords);
   }
 
   /**

@@ -567,13 +567,24 @@ describe("the role bundle", () => {
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
     const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
-      "3. Settle each question the step's call printed under `asks`, as *What you judge* says. Then run `owed` again, until it prints `cleared` or `reviewed`.",
+      "3. Settle each question the step's call printed under `asks`, as *What you judge* says. Then run `owed` again, until it prints `cleared` or `reviewed`. Where a stage has ended and its answer is not recorded yet, record it with the call the table names before you run `owed` again.",
       "| `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either.",
       "Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there.",
       "Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |",
-      "| `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request,",
+      "At the `destination` `stop`, tell the person that the work stays on the branch. Open no pull request unless",
+      "| `cleared` | The branch is cleared at the commit `commit` names. `destination` says where the work goes, and stands above any answer you were started with. At `pull-request` and `merge`, run `body` right before you open the pull request, and hand the file its `body` names to `gh pr create --body-file`; at `merge`, Owlery merges that pull request, and you do not. At `stop`, open no pull request, and tell the person that the work stays on the branch. Where it is null, run `body` and open the pull request where the work goes to one. |",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session, in *The loop*, what a call says of a route the person changed meanwhile: that the new route replaces every earlier one, that the person is told, and that no further step starts where Owlery could not commit the change yet (issue #2200, S12, S15)", () => {
+    const loop = /^## The loop\n([\s\S]*?)^## /mu.exec(read("skills/inspection/SKILL.md"))?.[1]?.replace(/\s+/gu, " ") ?? "";
+    for (const said of [
+      "**The person can change the work item's route in Owlery while you work.** `owed`, `gate` and `body` then wait until Owlery has committed that change, and go on at the new route.",
+      "The new route replaces every route you were given before, whoever gave it. Tell the person which route you go on at. Then do what the table says for the `step` that call printed, or run `owed` where it printed none.",
+      "Start no further step then: no review, no fix pass, no broad gate, no inspection and no pull request. Do what that sentence says.",
+    ])
+      expect(loop, said).toContain(said);
   });
 
   it("tells a pane's session to recommend at routing which model each stage still to run is worth, from what `models` prints, as one question added to the call that asks the route where no route stands and as a sentence where one stands, and to pass the person's answer to `start` as `--models`, after which nothing moves a stage to another model; tells the orchestrator to choose in a `recommend:` block where its prompt lists the stages open to its choice, applied inside the person's range and asked where the stage has none (#699); and the README names both recommendations (scenarios 11 and 16)", () => {

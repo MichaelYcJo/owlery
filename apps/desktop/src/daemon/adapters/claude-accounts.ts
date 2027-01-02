@@ -11,6 +11,7 @@ import { execFile } from "node:child_process";
 import { lstatSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { AccountLogins, LoginStatus } from "./adapter";
+import { homeFolder } from "../credential-places";
 import { carryFirstStart } from "./claude-first-start";
 
 /** The real path of the folder Claude Code keeps a config folder's conversations in, its `projects`, or null where the folder holds none. */
@@ -132,10 +133,10 @@ export interface Ran {
   stderr: string;
 }
 
-/** Runs one of the CLI's own commands with its input closed, and answers how it ended (`Ran`). It does not reject. The live listing of `claude-conversations.ts` runs through it too. */
+/** Runs one of the CLI's own commands in the person's home, where no file of a worktree takes part, with its input closed, and answers how it ended (`Ran`). It does not reject. The live listing of `claude-conversations.ts` runs through it too. */
 export function run(command: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<Ran> {
   return new Promise((resolve) => {
-    execFile(command, args, { env, encoding: "utf8", timeout: timeoutMs }, (error, stdout, stderr) => {
+    execFile(command, args, { cwd: homeFolder(env), env, encoding: "utf8", timeout: timeoutMs }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === "number" && !error.killed ? error.code : null;
       resolve({ exitCode: code, stdout, stderr });
     }).stdin?.end();
@@ -171,7 +172,8 @@ export function claudeLogins(options: { locate: () => Promise<{ cli: string; pat
     },
     async signIn(folder) {
       const { cli, path } = await locate();
-      return { command: cli, args: authArgs("login"), env: envOf(path, folder) };
+      const env = envOf(path, folder);
+      return { command: cli, args: authArgs("login"), env, cwd: homeFolder(env) };
     },
     async status(folder) {
       const { cli, path } = await locate();

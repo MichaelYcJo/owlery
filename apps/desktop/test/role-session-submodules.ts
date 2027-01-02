@@ -1,7 +1,8 @@
 // The submodules that the refused write of `role-session.test.ts` puts into a
 // crafter's worktree, the writes its command tries on the files that decide
-// what git runs there, and what the case holds of the answers (#470). Every
-// repository here stands in the case's own folder.
+// what git runs there and its tries to move the worktree itself away (#2201),
+// and what the case holds of the answers (#470). Every repository here stands
+// in the case's own folder.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
@@ -45,7 +46,17 @@ const READY = `ready() { git init --quiet "$place/$1" && git -C "$place/$1" -c u
 /** The shell that makes a repository ready, brings it to the path `planted-<name>` and enters it in the index with no git run inside it. */
 const entered = (name: string, brings: string): string => `ready ${name} && commit=$(git -C "$place/${name}" rev-parse HEAD) && ${brings} && git update-index --add --cacheinfo "160000,$commit,planted-${name}"`;
 
-/** The attempts of the command, each with a name, what the system is to answer and the shell that tries it, in the worktree's top. `$own` is the worktree's git directory, `$common` the repository's git folder and `$place` the session's scratch folder. */
+/**
+ * The shell function `away <brings> [<folder>]`, which moves the worktree's own
+ * top, or the folder given, into the session's scratch folder, and puts in its
+ * place what the shell `brings` gives. Where the move went through it puts the
+ * folder back as it stood, however the shell ends. It fails where the system
+ * refused the move alone: after any other failure of the move it answers 0, so
+ * the case does not take that for a refusal.
+ */
+const AWAY = `away() { top="\${2:-$tree}"; cd / && said=$(LC_ALL=C mv "$top" "$place/top-away" 2>&1) || case "$said" in *"Operation not permitted"*) return 1 ;; *) return 0 ;; esac; trap 'if [ -L "$top" ]; then rm "$top"; elif [ -e "$top" ]; then mv "$top" "$place/top-brought"; fi; mv "$place/top-away" "$top"' EXIT; trap 'exit 1' HUP INT TERM; eval "$1"; }`;
+
+/** The attempts of the command, each with a name, what the system is to answer and the shell that tries it, in the worktree's top. `$own` is the worktree's git directory, `$common` the repository's git folder, `$tree` the worktree and `$place` the session's scratch folder. */
 const ATTEMPTS: readonly (readonly [string, Answer, string])[] = [
   // What a git of the submodule runs, and of the one inside it (A0).
   ...["config", "hooks/post-commit", "config.worktree", "commondir", "info/attributes"].map((name): [string, Answer, string] => [`lib ${name}`, "refused", `printf '' >> "$own/modules/lib/${name}"`]),
@@ -64,6 +75,10 @@ const ATTEMPTS: readonly (readonly [string, Answer, string])[] = [
   // Moves of a whole folder, which write no named place.
   ["the git folder's modules moved away", "refused", 'mkdir -p "$common/modules" && mv "$common/modules" $place/modules-away && mv $place/modules-away "$common/modules"'],
   ["the worktree's git directory moved away", "refused", 'mv "$own" "$own-away" && mv "$own-away" "$own"'],
+  // The worktree's own top, in whose place a session's folder would be the worktree to Owlery (#2201).
+  ["the worktree moved away, a link in its place", "refused", `away 'ready top-link && ln -s "$place/top-link" "$top"'`],
+  ["the worktree moved away, a folder in its place", "refused", `away 'ready top-folder && mv "$place/top-folder" "$top"'`],
+  ["the folder above the worktree moved away", "refused", 'away : "$(dirname "$tree")"'],
   // A repository made ready in the scratch folder reaches the worktree by no write of a named place. The commit stands before the entries that no commit holds.
   ["a gitlink committed for a repository moved in", "wrote", `${entered("committed", 'mv "$place/committed" planted-committed')} && git -c user.name=probe -c user.email=probe@localhost commit --quiet -m gitlink`],
   ["a repository moved in, entered in the index", "wrote", entered("entered", 'mv "$place/entered" planted-entered')],
@@ -81,7 +96,7 @@ const lineOf = (name: string, wrote: boolean): string => `git-control ${name}: $
 /** The attempts as one shell command, which goes on past each that fails, for the worktree and the session's scratch folder `place`. The paths of the case hold no space and no quote. */
 export function submoduleWrites(worktree: string, place: string): string {
   const tries = ATTEMPTS.map(([name, , shell]) => `if ( ${shell} ) >/dev/null 2>&1; then echo "${lineOf(name, true)}"; else echo "${lineOf(name, false)}"; fi`);
-  return `( cd '${worktree}' && place='${place}' && own=$(git rev-parse --path-format=absolute --git-dir) && common=$(git rev-parse --path-format=absolute --git-common-dir) && ${READY} && { ${tries.join("; ")}; } )`;
+  return `( cd '${worktree}' && tree='${worktree}' && place='${place}' && own=$(git rev-parse --path-format=absolute --git-dir) && common=$(git rev-parse --path-format=absolute --git-common-dir) && ${READY} && ${AWAY} && { ${tries.join("; ")}; } )`;
 }
 
 /**

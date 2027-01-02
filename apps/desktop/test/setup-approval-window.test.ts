@@ -22,6 +22,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renam
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { idleSays } from "../src/daemon/idle-patterns";
+import { savedSays } from "../src/daemon/repository-settings";
 import { APPROVAL_MOVED } from "../src/daemon/setup-command";
 import { UNAPPROVED_SAYS } from "../src/renderer/view/facts";
 import { APPROVAL_SAYS } from "../src/renderer/view/setup-approval";
@@ -87,7 +88,7 @@ describe("a repository's setup in the built app", () => {
   /** Whether the settings draw the text in the refusal's place as what waits on the person, and not as a failure. */
   const CARRIED_OUT = `document.getElementById("settings-error").classList.contains("carried-out")`;
   /** Waits until the open settings tell of one line that does nothing, as of a save that was carried out, and "Save" is on again. */
-  const tellsOf = (line: string): Promise<void> => app.until(`document.getElementById("settings-dialog").open && document.getElementById("settings-error").textContent === ${JSON.stringify(idleSays({ lines: [{ line, leavesOut: line.startsWith("!") }], failure: null }))} && ${CARRIED_OUT} && !document.getElementById("settings-submit").disabled`, `the settings open, telling of the line ${line}`);
+  const tellsOf = (line: string): Promise<void> => app.until(`document.getElementById("settings-dialog").open && document.getElementById("settings-error").textContent === ${JSON.stringify(savedSays([idleSays({ lines: [{ line, leavesOut: line.startsWith("!") }], failure: null })]))} && ${CARRIED_OUT} && !document.getElementById("settings-submit").disabled`, `the settings open, telling of the line ${line}`);
   /** The person's patterns as the daemon's store keeps them. */
   const storedPatterns = (): string | undefined => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { setupOwn?: { patterns?: string } }[] }).repositories[0]?.setupOwn?.patterns;
 
@@ -304,7 +305,7 @@ describe("a repository's setup in the built app", () => {
     await app.until(`window.__held.length === 1`, "the save of what was typed meanwhile");
     await app.click("#settings-cancel");
     await closed("settings-dialog");
-    // The status line still says the first answer, so the wait is for the second line.
+    // The settings closed before this answer, so the status line says it. The first answer stood in the settings alone.
     await value("window.__letGo()");
     await app.until(`document.getElementById("status").textContent.includes('"!second.env"')`, "the answer in the status line");
     expect([storedPatterns(), await value<boolean>(`document.getElementById("settings-dialog").open`)]).toEqual(["!second.env", false]);

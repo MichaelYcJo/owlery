@@ -44,7 +44,7 @@ export interface PushPlace {
   earlier: Earlier;
 }
 
-/** The bounds of one push: its environment, how long each process it starts may run, a signal that ends them, and the person's `gh` in the worktree, asked for only where the branch has another name on the remote whose pull requests have to be listed, which throws the second half of a sentence where none stands. */
+/** The bounds of one push: its environment, how long each process it starts may run, a signal that ends them, and the person's `gh` for the worktree, asked for only where the branch has another name on the remote whose pull requests have to be listed, which throws the second half of a sentence where none stands. */
 export interface PushBounds {
   env: Record<string, string>;
   limitMs: number;

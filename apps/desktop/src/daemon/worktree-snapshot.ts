@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hookEnvironment } from "./git-hooks";
+import { gitStart } from "./git-hooks";
 import { begins, readsEnded } from "./under-way";
 
 /** How many snapshots this process has begun, which names each one's index file apart from another under way. */
@@ -41,7 +41,7 @@ const ABORTED = "The operation was aborted";
  * the daemon's end.
  */
 async function run(cwd: string, args: string[], ended: AbortSignal, index?: string): Promise<string> {
-  const env = await hookEnvironment(cwd, index === undefined ? undefined : { ...process.env, GIT_INDEX_FILE: index }, { ended }).catch((error: unknown) => {
+  const start = await gitStart(cwd, index === undefined ? undefined : { ...process.env, GIT_INDEX_FILE: index }, { ended }).catch((error: unknown) => {
     throw ended.aborted || readsEnded() ? new Error(ABORTED) : error;
   });
   return new Promise((resolve, reject) => {
@@ -50,7 +50,7 @@ async function run(cwd: string, args: string[], ended: AbortSignal, index?: stri
       return;
     }
     // `execFile` hands `spawn` no `detached`, so git is spawned here to lead a group the abort can signal whole.
-    const child = spawn("git", args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env });
+    const child = spawn("git", [...start.first, ...args], { cwd: start.cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: start.env });
     let stdout = "";
     let stderr = "";
     let code: number | null = null;

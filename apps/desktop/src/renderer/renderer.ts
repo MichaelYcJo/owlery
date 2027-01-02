@@ -1,6 +1,8 @@
-// The window: its connection to the daemon, which of its five screens is in
-// front, the keys it reads, the table that takes each kind of the daemon's
-// messages to its handler, and the wiring of its parts. The "New work item"
+// The window: which of its screens is in front, the keys it reads, the table
+// that takes each kind of the daemon's messages to its handler, and the
+// wiring of its parts. The page's connection to the daemon, with the look for
+// one after a failed start, is ./connect, and the board, the work items of a
+// milestone beside each other, ./board. The "New work item"
 // form, with the plan and the fetch of a base it asks the daemon for and its
 // choice to register a repository alone, is ./form. The menus of a work item
 // and of a repository, with what the press of each item does, a work item's
@@ -35,7 +37,7 @@
 // function of a module of ./view/.
 import type { OwleryApi } from "../shared/ipc";
 import { type Notice, noticesBetween } from "../shared/notices";
-import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ServerMessage } from "../shared/protocol";
 import type { HeadlessInfo, SessionInfo } from "../shared/protocol-sessions";
 import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { ListedRelease } from "../shared/protocol-release";
@@ -51,11 +53,14 @@ import { initDecisionsInSight, listsTaken, viewOpened } from "./decisions-in-sig
 import { type Handlers, intake } from "./answers";
 import { answerDraws, draws, frontDraws } from "./draws";
 import { refresher } from "./refresh";
+import { connect } from "./connect";
 import { byId, connectedBy, held, request, send, waits, whenUnanswered } from "./shared";
-import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front } from "./sidebar";
+import { focusSearch, initSidebar, showRefresh, showSidebar, showStatus, tell, untell, type Front, type NavScreen } from "./sidebar";
 import { initSummary, pressMain, redrawSummary, showSummary } from "./summary";
 import { initQuestionScreen, redrawQuestionScreen, showQuestionScreen, takeBatchAnswers } from "./question-screen";
 import { joinSignIn, showSignIn, takeSignInStarted, writeSignIn } from "./sign-in-pane";
+import { takeBoardRecord } from "./board-record";
+import { initBoard, leaveBoard, redrawBoard, showBoard, takeBoardMilestones, takeBoardPath, takeBoardRefusal, takeMilestoneRead } from "./board";
 import { initTheme } from "./theme";
 import { heldAccounts } from "./view/accounts";
 import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
@@ -88,8 +93,8 @@ import { takeUnsavedEdit, takeUnsavedEditDropped, takeUnsavedEditKept, takeUnsav
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
-import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight } from "./dialog";
-import { takeRoutePlan, takeRenamePlan, takeRenamed, takeRenameRefusal, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
+import { repositoryOf, dialogOpen, ask, answered, opened, refusalsInSight, refusedOnceClosed, roomOfEnds } from "./dialog";
+import { takeRoutePlan, takeRenamePlan, openReverse, initWorkItemDialogs } from "./work-item-dialogs";
 import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryDialogs, redrawSettingsReady, settingsRefused } from "./repository-dialogs";
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
@@ -143,6 +148,7 @@ const screens: Record<Exclude<Front, null>, HTMLElement> = {
   summary: byId("summary-screen"),
   inbox: byId("inbox-screen"),
   questions: byId("questions-screen"),
+  board: byId("board-screen"),
   history: byId("history-screen"),
   archived: byId("archived-screen"),
   view: byId("work-item-view"),
@@ -159,8 +165,9 @@ function listInFront(): ListScreen | undefined {
   return front === "inbox" || front === "history" || front === "archived" ? lists[front] : undefined;
 }
 
-/** Shows one of the five screens beside the sidebar, hides the other four, and has the sidebar mark it. */
+/** Shows one of the screens beside the sidebar, hides every other, and has the sidebar mark it. The board lets go of what it holds as another comes in front. */
 function bringToFront(screen: Exclude<Front, null>): void {
+  if (screen !== "board") leaveBoard();
   front = screen;
   for (const [name, element] of Object.entries(screens)) element.hidden = name !== screen;
   showSidebar(front);
@@ -207,11 +214,19 @@ function openQuestions(batch?: number): void {
   showQuestionScreen(batch);
 }
 
-function openScreen(screen: "summary" | "inbox" | "questions" | "history"): void {
+/** Puts the board in front, at the milestone picked last. The keyboard is on the lane of a work item whose view the person leaves, where it has one. */
+function openBoard(): void {
+  const left = leaveView();
+  bringToFront("board");
+  showBoard(left);
+}
+
+function openScreen(screen: NavScreen): void {
   // The sidebar is displayed before the daemon's `ready`, and no screen is.
   if (!held.ready) return;
   if (screen === "summary") openSummary();
   else if (screen === "questions") openQuestions();
+  else if (screen === "board") openBoard();
   else openList(screen);
 }
 
@@ -392,6 +407,7 @@ function drawLists(): void {
   if (front === "summary") redrawSummary();
   // The question screen in front lists the ready requests as the lists now give them, and what the person chose and typed stays.
   if (front === "questions") redrawQuestionScreen();
+  if (front === "board") redrawBoard();
   // A dialog that names what the daemon lists says the lists as they are now.
   if (hiddenDialog.open) showHidden();
   redrawSettingsReady();
@@ -644,7 +660,7 @@ const HANDLERS: Handlers = {
     takeMerged(message.requestId);
   },
   done(message) {
-    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, and in the settings that wait on it too.
+    // What the request changed arrives in an `inbox` of its own, beside this answer (../shared/protocol). What the daemon says of it, such as what git left, is said here, or in the settings where they are open and wait on it.
     tell(message.said ?? "");
     // A refresh's `done` follows the `inbox` that answers it, which the window has drawn by now.
     if (refreshing.answered(message.requestId)) return;
@@ -656,7 +672,11 @@ const HANDLERS: Handlers = {
     if (takeRegistered(message)) return;
     // The commit of a settle, and a step marked taken in its dialog, leave the dialog open, which reads the plan again. An answer to a row closes its own dialog.
     if (takeSettled(message.requestId, null) || takeMarked(message.requestId, null) || takeAnswered(message.requestId, null)) return;
-    if (answered(message.requestId, null, message.said)) return;
+    if (answered(message.requestId, null, message.said)) {
+      // A dialog that stays open shows the words itself. In the status line they would stand on in the ink of a failure after the person closed it.
+      if (dialogOpen()) untell(message.said ?? "");
+      return;
+    }
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, or one of "Stop" stopped it, which the `inbox` that follows carries.
     if (takePullRequestRetryDone(message.requestId) || takeStopAnswer(message.requestId, null)) return;
@@ -665,8 +685,7 @@ const HANDLERS: Handlers = {
     if (takeAccountsAnswer(message.requestId, null)) return;
     if (takeUsageAnswer(message.requestId, null)) return;
     // The answers a person sent to a parked work item's questions, or to a request's batch, were taken.
-    if (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null)) return;
-    takeRenamed(message);
+    void (takeAnswers(message.requestId, null) || takeBatchAnswers(message.requestId, null) || takeAccountChange(message.requestId, null) || takePaneName(message.requestId, null));
   },
   headless(message) {
     takeHeadlessSession(message.headless);
@@ -691,15 +710,16 @@ const HANDLERS: Handlers = {
   },
   // The daemon's word that a text of what others wrote on a work item's pull request changed, which the section then reads again where it shows that work item.
   pullRequestCommentsChanged: takePullRequestCommentsChanged,
-  // The path of a work item, which the strip under its approval line asked for. An answer to a work item no strip shows any more is let go.
-  path: takePath,
+  // The path of a work item, which a lane of the board or the strip under its approval line asked for. An answer to a work item neither shows any more is let go.
+  path: (message) => void (takeBoardPath(message) || takePath(message)),
   backRecords(message) {
     // The records of the inspection of the view's work item, which its back asked for. An answer to an earlier ask is let go.
     takeBackRecords(message.requestId, message.records);
   },
   recordFile(message) {
-    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
-    takeRecordFile(message.requestId, { text: message.text, cut: message.cut });
+    // The text of a record a stage left, which a press of "Show the record" on the sheet asked for, or one on a step of an archived work item's lane on the board. An answer to a line whose record was hidden since, or whose sheet was let go, is let go, and so is the refusal of one in the `error` handler below.
+    const answer = { text: message.text, cut: message.cut };
+    if (!takeBoardRecord(message.requestId, answer)) takeRecordFile(message.requestId, answer);
   },
   // The answers to the reads of a work item's Changes tab and of a finding's file there. An answer to a read the tab let go is let go.
   diffFiles: takeDiffFiles,
@@ -771,10 +791,10 @@ const HANDLERS: Handlers = {
     if (takeMergeRefusal(message.requestId, said) || takePullRequestRetryRefusal(message.requestId, said) || takeStopAnswer(message.requestId, said)) return;
     // The refusal of a read of the records or of the ledger is the back's to show, in its place.
     if (takeBackRefusal(message.requestId, said)) return;
-    // So is the refusal of a path the strip's, under the approval line.
-    if (takePathRefusal(message.requestId, message)) return;
+    // So is the refusal of a path the strip's, under the approval line, or its lane's on the board, whose other refusals it says too.
+    if (takeBoardRefusal(message.requestId, said) || takePathRefusal(message.requestId, message)) return;
     // So is the refusal of a record's text, under the line that asked for it, and the refusal of one whose line let it go is said nowhere.
-    if (takeRecordFile(message.requestId, { refusal: said })) return;
+    if (takeBoardRecord(message.requestId, { refusal: said }) || takeRecordFile(message.requestId, { refusal: said })) return;
     // So is the refusal of a failed check's output, under the row whose "Show output" asked for it.
     if (takeCheckOutputRefusal(message.requestId, said)) return;
     // So is the refusal of a read of what others wrote on a pull request, under its rows, and of a press of its "Hand to the crafter" or "Set aside", under the buttons.
@@ -816,9 +836,8 @@ const HANDLERS: Handlers = {
       readAgain();
       return;
     }
-    if (takeRenameRefusal(message, said)) return;
     if (takeFormRefusal(message, said)) return;
-    tell(said);
+    tell(refusedOnceClosed(message.requestId, said));
   },
   replay: takeOutput,
   output: takeOutput,
@@ -848,7 +867,8 @@ const HANDLERS: Handlers = {
     takePublishMark(message.requestId, { mark: message.mark });
   },
   // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take: an answer to a request of a dialog that closed since is let go.
-  milestones: takeRelease,
+  milestones: (message) => void (takeBoardMilestones(message) || takeRelease(message)),
+  milestoneRead: takeMilestoneRead,
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
   releaseOpened: takeRelease,
@@ -863,32 +883,6 @@ const onMessage = intake(HANDLERS, answerDraws, (message) => waits.answered(mess
 
 // A request a daemon of an earlier build has not answered within its wait ends as the daemon's own refusal would end it, in the place where that request's refusal is shown (./view/connection, `answerWaits`).
 whenUnanswered(onMessage);
-
-async function connect(): Promise<void> {
-  const answer = await window.owlery.daemon();
-  if ("error" in answer) {
-    // No daemon to reach: the status line says why, and stays until the person starts the app again.
-    tell(answer.error);
-    return;
-  }
-  const { url, token } = answer;
-  // Said in the status line from the socket's opening on, in place of the daemon's state, until a restart replaces the daemon and the window loads again.
-  held.daemonNotice = daemonNotice(answer.otherBuild);
-  const ws = new WebSocket(url);
-  connectedBy(ws);
-  ws.addEventListener("open", () => {
-    tell("");
-    ws.send(JSON.stringify({ type: "hello", token } satisfies ClientMessage));
-  });
-  ws.addEventListener("message", (event) => onMessage(JSON.parse(String(event.data)) as ServerMessage));
-  ws.addEventListener("close", () => {
-    // The daemon went away: reload, which finds or starts it again and opens as any load does.
-    tell("Reconnecting to the daemon…");
-    // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
-    releaseConnectionClosed();
-    setTimeout(() => window.location.reload(), 1000);
-  });
-}
 
 initSidebar(
   {
@@ -926,6 +920,7 @@ initSidebar(
 initSummary({ openInbox: () => openList("inbox"), openView });
 initView(() => openList("inbox"), MAC, openView, openReverse, (batch) => openQuestions(batch));
 initQuestionScreen({ openInbox: () => openList("inbox") }, MAC);
+initBoard({ openView });
 initKeepAwake();
 const THEME_NOT_SAVED = "The theme could not be saved.";
 initTheme(window.owlery.appearance, {
@@ -979,8 +974,26 @@ initCarry(draws, {
 initAnswerRow(draws, { back: (target, answered) => backToSettle({ answer: target }, answered), tell: ({ repositoryId }, says, written) => tellEnded(repositoryId, says, written) });
 initPublishDraft();
 refusalsInSight();
+roomOfEnds();
 window.owlery.onNoticeClicked(() => {
   if (held.ready) void openClicked();
 });
 
-void connect();
+// The page's daemon at its load, or once the look after a failed start found one that answers (./connect). At the close of its connection the page loads again, which finds the daemon or starts it.
+void connect({
+  daemon: () => window.owlery.daemon(),
+  daemonAgain: () => window.owlery.daemonAgain(),
+  open: (url) => new WebSocket(url),
+  after: (ms, run) => void setTimeout(run, ms),
+  now: () => performance.now(),
+  tell,
+  reached(ws, otherBuild) {
+    // Said in the status line in place of the daemon's state, until a restart replaces the daemon and the window loads again.
+    held.daemonNotice = daemonNotice(otherBuild);
+    connectedBy(ws);
+  },
+  take: onMessage,
+  // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
+  closed: releaseConnectionClosed,
+  load: () => window.location.reload(),
+});

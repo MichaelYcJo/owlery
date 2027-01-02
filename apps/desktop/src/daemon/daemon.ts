@@ -6,7 +6,6 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
-import { checkoutsFrom } from "./git-hooks";
 import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
@@ -35,6 +34,7 @@ import { removeLeftFolders } from "./gate-folders-left";
 import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
+import { checkoutsFrom } from "./worktree-starts";
 import type { DaemonParts, Wiring } from "./daemon-parts";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";
@@ -196,7 +196,7 @@ export class Daemon {
   private readonly commitCounts = new Map<number, number | null>();
   // How far each work item's branch was last read to be from its base branch, by the work item's id: the commits it holds that the base does not, and the commits the base holds that it does not.
   private readonly aheadCounts = new Map<number, { ahead: number; behind: number } | null>();
-  // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route, of a build's start without work it waits for and of a renamed branch's routing; a person's stop of a chain that waits; a send of line comments; a carry in a work item's worktree; the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
+  // The last act that was asked for in each worktree, by the worktree: the worktree's turn. What takes it is every act of the chain's own turn, its commits and its merge of the base among them (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), and its declaration of the routing; a chain's start, for its checks; the commits of a person's words, of a change of the route, of a build's start without work it waits for and of a renamed branch's routing; a person's stop of a chain that waits; a send of line comments; a carry in a work item's worktree; what a cut stage left (`cut-stage-files.ts`); the person's acts of the Changes tab and saves; a press that opens the pull request; and the last look before a merge of the work item's pull request with that merge, the watch's or a person's press of "Merge", which takes the turn only where it is free (`merge-ask.ts`). An act begins once every one before it has ended, so two commits of one worktree never run git at once, an act after a start reads its chain as running, and a start after a press or a merge makes its checks once that has ended. A person's rename of the work item's branch, its delete and an archive that removes its folder take it too (`daemon-word.ts#WordSubject.onWorkItem`), the last two once before their first read of git and again once the sessions have ended, so nothing of the others writes in a folder being removed or on a branch being renamed. Each of the three holds the order of its repository's changes while it waits, so what holds this turn asks for no step of that order. What holds this turn asks for no turn of a base's merges (`merge-turns.ts`), since a start waits for this turn while it holds a base's.
   private readonly wordCommits = new Turns();
   // The last word of a person that was taken for each worktree, by the worktree: it ends once git has said where the worktree stands and the word is written or refused, after every one before it, so the words of one worktree are written in the order they came.
   private readonly words = new Map<string, Promise<void>>();
@@ -537,9 +537,14 @@ export class Daemon {
     this.parts.workItems.stageTold(line);
   }
 
-  /** The route the work item whose worktree the folder is stores, as the chain command's `choose-route` and `start` ask it on the turn socket (`turn-socket.ts#RouteLine`): the person's answer with the day it was given on the person's clock and where it was given, null where it stores none, or a refusal where the folder is no work item's worktree. */
+  /** The route the work item whose worktree the folder is stores, as the chain command asks it on the turn socket (`turn-socket.ts#RouteLine`): the person's answer with the day it was given on the person's clock and where it was given, null where it stores none, with whether a change of it waits for its commit, or a refusal where the folder is no work item's worktree. */
   routeAsked(folder: string): RouteReply {
     return this.parts.route.routeAsked(folder);
+  }
+
+  /** Commits the change of the route that waits, as the chain command asks for it between two steps of a pane's chain (`daemon-route.ts#RouteSubject.routeCommits`). */
+  routeCommits(line: Extract<RouteLine, { is: "commit-route" }>): Promise<RouteReply> {
+    return this.parts.route.routeCommits(line);
   }
 
   /**

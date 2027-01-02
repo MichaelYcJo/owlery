@@ -62,6 +62,16 @@ if [ "$1" = auth ]; then
   esac
   exit 0
 fi
+# The look Owlery takes at the CLI before a session of a linked worktree asks
+# for no transcript, no role and no turn: the handshake is answered, and the
+# stand-in waits to be ended (test/claude-look-cases.ts).
+case " $* " in *" --no-session-persistence "*)
+  read -r handshake || exit 0
+  printf '{"type":"control_response","response":{"subtype":"success","request_id":"owlery-initialize","response":{}}}\n'
+  while read -r handshake; do :; done
+  exit 0
+  ;;
+esac
 agent=
 for arg in "$@"; do
   [ "$previous" != --agent ] || agent=$arg

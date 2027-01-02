@@ -303,7 +303,7 @@ describe("a person's press that opens a work item's pull request", () => {
   it("waits at the daemon's close for a press under way as for a commit, so its calls of gh end by themselves within the wait and nothing is stored, and a press whose turn comes after the close calls neither git nor gh and stores nothing (#967 P5)", async () => {
     // The branches are read at the start and then at a poll past the case's length, so no git but a press's runs once the first press is held.
     const { stood, gits } = await notedGit(clearedWork, { commitPollMs: 600_000, commitCloseWaitMs: 60_000 });
-    const { worktree } = stood.workItems[0]!;
+    const { worktree, branch } = stood.workItems[0]!;
     stood.gh.answer("create", { held: true });
     stood.c.send({ type: "openPullRequest", requestId: 1, workItemId: 1 });
     await stood.c.until(() => (stood.gh.heldBy(3) !== null ? true : undefined));
@@ -313,8 +313,8 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.release("create");
     await closed;
     expect(stood.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "view"]);
-    // The stand-in's `pr view` asks git for the worktree's head itself, and no other git ran.
-    expect(gits().slice(before.length)).toEqual(["rev-parse HEAD"]);
+    // The stand-in's `pr view` asks git for the branch's head itself, and no other git ran.
+    expect(gits().slice(before.length)).toEqual([`rev-parse --verify --quiet refs/heads/${branch}`]);
     expect(storedPullRequest(stood)).toBeNull();
   });
 

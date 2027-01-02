@@ -6,7 +6,7 @@
 // a worktree or makes one is left to end by itself, since one cut in the
 // middle leaves a folder that no git command removes. A making counts
 // whole, since nothing here tells one that takes back what it wrote.
-import { execFile } from "node:child_process";
+import { runPs, wholeList } from "./process-list";
 import { commandAt } from "./submodule-pointers";
 
 /** How long, in milliseconds, `/bin/ps` may take to give the list. */
@@ -14,9 +14,6 @@ export const LIST_LIMIT_MS = 2000;
 
 /** How long, in milliseconds, after the SIGHUP and the SIGTERM each process of the list is sent SIGKILL. */
 export const CHILDREN_GRACE_MS = 1000;
-
-/** How much `/bin/ps` may print: every process of the machine with its whole command line. */
-const PRINTED_BYTES = 64 * 1024 * 1024;
 
 /** One process a daemon's process started: its id; its parent's, which is the daemon's; whether it leads a process group; the name of its program alone, as the system keeps it; and whether it is a git that deletes a worktree's files. */
 export interface DaemonChild {
@@ -27,13 +24,11 @@ export interface DaemonChild {
   deletes: boolean;
 }
 
-/** What one run of `/bin/ps` printed and its own id, or null where it gave nothing in the time. */
-function ps(columns: string, limitMs: number): Promise<{ own: number | undefined; lines: string[] } | null> {
-  return new Promise((resolve) => {
-    const child = execFile("/bin/ps", ["-axww", "-o", columns], { encoding: "utf8", timeout: Math.max(1, Math.ceil(limitMs)), killSignal: "SIGKILL", maxBuffer: PRINTED_BYTES }, (error, stdout) => {
-      resolve(error === null ? { own: child.pid, lines: stdout.split("\n") } : null);
-    });
-  });
+/** What one run of `/bin/ps` printed and its own id, or null where it gave no whole list in the time. */
+async function ps(columns: string, limitMs: number): Promise<{ own: number | undefined; lines: string[] } | null> {
+  const run = await runPs(["-axww", "-o", columns], { limitMs });
+  const listed = wholeList(run);
+  return listed === null ? null : { own: run.own, lines: listed.split("\n") };
 }
 
 /** The shells a `git` that is a script runs in, by the names the system keeps. */
@@ -45,20 +40,23 @@ const SHELLS = ["sh", "bash", "zsh", "dash"];
  * shell that runs a script of the name `git`, as a person's `PATH` can hold. A
  * program that only names such a command in its arguments is none. The words
  * are parted at spaces, so a command after an option whose value holds one is
- * not found, and Owlery gives neither of the two an option before the command.
+ * not found, but for the `-C <folder>` that Owlery gives a git before its
+ * other arguments (`worktree-starts.ts`). Where the folder's name ends is not
+ * known there, so a git that names one of the two anywhere after it counts.
  */
 export function deletesFiles(name: string, command: string): boolean {
   const args = name === "git" ? /^(?:.*?\/)??git (.*)$/su.exec(command)?.[1] : SHELLS.includes(name) ? /^\S+ (?!-)(?:.*?\/)??git (.*)$/su.exec(command)?.[1] : undefined;
   if (args === undefined) return false;
-  const words = args.split(" ");
+  const words = args.replace(/^-C \/.*? (?=worktree (?:remove|add)(?: |$))/su, "").split(" ");
   const at = commandAt(words);
   return words[at] === "worktree" && ["remove", "add"].includes(words[at + 1] ?? "");
 }
 
 /**
  * The processes that run now and whose parent is the process `parent`, in the
- * order of `/bin/ps`, without the readings' own, or null where `/bin/ps` gave
- * nothing within `limitMs`, `LIST_LIMIT_MS` where none is given.
+ * order of `/bin/ps`, without the readings' own, or null where `/bin/ps` could
+ * not be started or gave no whole list within `limitMs`, `LIST_LIMIT_MS` where
+ * none is given. It never rejects.
  */
 export async function childrenOf(parent: number, limitMs = LIST_LIMIT_MS): Promise<DaemonChild[] | null> {
   // A name can hold spaces, as a command line does, so each stands last in a reading of its own.

@@ -155,23 +155,28 @@ export async function approveSetup(c: Awaited<ReturnType<typeof client>>, comman
  * Puts a `git` before the real one on the path the daemon runs git from: it
  * notes its arguments, waits `seconds`, and runs the real one. `calls` counts
  * the runs of the command, whatever options of git's own stand before its
- * name, and `noted` gives each run's arguments, joined by spaces. Neither
+ * name, and `noted` gives each run's arguments, joined by spaces, of the
+ * runs told `folder` by a leading `-C` alone where one is given. Neither
  * holds the reading of the hooks' names that `git-hooks.ts` makes beside a
  * git, whose count `git-hooks.test.ts` holds. The cases' own git goes through
  * it too, until `stop`.
  */
-export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: () => string[]; stop: () => void } {
+export function watchedGit(base: string, seconds = 0): { calls: (command: string) => number; noted: (folder?: string) => string[]; stop: () => void } {
   const bin = join(base, "bin");
   const noted = join(base, "git-calls.txt");
   const path = process.env.PATH ?? "";
   mkdirSync(bin);
-  standIn(join(bin, "git"), `echo "$*" >> '${noted}'\nsleep ${seconds}\nPATH='${path}' exec git "$@"`);
+  standIn(join(bin, "git"), `echo "$TOLD|$*" >> '${noted}'\nsleep ${seconds}\nPATH='${path}' exec git "$@"`);
   process.env.PATH = `${bin}:${path}`;
   const stop = (): void => {
     process.env.PATH = path;
   };
   cleanups.push(stop);
-  const lines = (): string[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "" && line !== CONFIG_OF_HOOKS.join(" ")) : []);
+  const lines = (folder?: string): string[] =>
+    (existsSync(noted) ? readFileSync(noted, "utf8").split("\n") : []).flatMap((line) => {
+      const [at, args] = [line.slice(0, line.indexOf("|")), line.slice(line.indexOf("|") + 1)];
+      return args === "" || args === CONFIG_OF_HOOKS.join(" ") || (folder !== undefined && at !== folder) ? [] : [args];
+    });
   return {
     calls: (command) => lines().map((line) => line.split(" ")).filter((words) => words[commandAt(words)] === command).length,
     noted: lines,
@@ -519,6 +524,17 @@ export async function settled(c: Awaited<ReturnType<typeof client>>): Promise<vo
  * what a try waits for from what runs, before that try has ended.
  */
 export const commitsEnded = (d: Daemon, worktree: string): Promise<void> => d["parts"].word.inWorktree(worktree, () => Promise.resolve());
+
+/**
+ * Sends a person's act on a work item while something holds the turn of its
+ * worktree, and gives "waits" once the act stands in that turn behind it. An
+ * act that does not wait is answered instead, and then this gives the answer.
+ */
+export async function sentBehind(d: Daemon, c: { messages: readonly ServerMessage[]; send: (message: object) => void; until: <T>(find: () => T | undefined) => Promise<T> }, worktree: string, message: { requestId: number } & Record<string, unknown>): Promise<ServerMessage | "waits"> {
+  const last = d["wordCommits"].get(worktree);
+  c.send(message);
+  return c.until<ServerMessage | "waits">(() => c.messages.find((m) => "requestId" in m && m.requestId === message.requestId) ?? (d["wordCommits"].get(worktree) === last ? undefined : "waits"));
+}
 
 /**
  * Waits for the answer `done` to the request `requestId`, and gives the first

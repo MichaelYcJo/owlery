@@ -367,14 +367,29 @@ function placesOn(line: readonly string[]): (name: string) => number | null {
   };
 }
 
-/** The newest fixes that neither a later review nor a cleared inspection read, by what they answer, or null. Only fixes that stand on the line are asked for, since of the others nothing says what came after them. A later review or a cleared inspection that has no place may have read them, so none is named then, but for one of the part that merged before, `earlier`. */
-function unverifiedOf(held: readonly Placed[], records: readonly Placed[], at: ReadonlyMap<Placed, number>, earlier: readonly Placed[]): WorkPath["unverified"] {
+/**
+ * The newest fixes that neither a later review nor a cleared inspection read,
+ * by what they answer, or null. Only fixes that stand on the line are asked
+ * for, since of the others nothing says what came after them. A later review
+ * or a cleared inspection that has no place may have read them, so none is
+ * named then. One of the part that merged before, `earlier`, may have read
+ * them too on a branch cut before that part was done: a review whose number is
+ * higher than that of the review they answer, which the path draws after them
+ * (`shared/path-short.ts`), and, where the part held the fixes (`inPart`), a
+ * cleared inspection, and a review where they answer none.
+ */
+function unverifiedOf(held: readonly Placed[], records: readonly Placed[], at: ReadonlyMap<Placed, number>, earlier: readonly Placed[], inPart: (fixes: Placed) => boolean): WorkPath["unverified"] {
   for (const placed of held.toReversed()) {
     const { step: fixes } = placed;
     if (fixes.kind !== "fixes") continue;
     const own = at.get(placed) ?? 0;
     const reads = records.filter(({ step }) => (step.kind === "review" && (fixes.answers !== "review" || step.number > fixes.number)) || (step.kind === "inspection" && step.outcome === "cleared"));
-    if (!reads.some((each) => (at.get(each) ?? (earlier.includes(each) ? -1 : own)) >= own)) return { answers: fixes.answers, number: fixes.number };
+    const mayHaveRead = (each: Placed): boolean => {
+      const place = at.get(each);
+      if (place !== undefined) return place >= own;
+      return !earlier.includes(each) || (each.step.kind === "review" && fixes.answers === "review") || inPart(placed);
+    };
+    if (!reads.some(mayHaveRead)) return { answers: fixes.answers, number: fixes.number };
   }
   return null;
 }
@@ -389,15 +404,15 @@ export interface PathRead {
 /** The order of the kinds in the group of a part that merged. */
 const KIND_ORDER: readonly PathStep["kind"][] = ["question", "phase", "review", "fixes", "tests", "inspection", "sent-back"];
 
-/** What git says besides the line: the texts of `PathReading.offLine` at each copy of the base, and the commit of the line that added each row of the frame's table, by the row's number. */
+/** What git says besides the line: the texts of `PathReading.ofBase` at each copy of the base, and the commit of the line that added each row of the frame's table, by the row's number. */
 export interface PathGit {
   onBase?: readonly PathTexts[];
   added?: ReadonlyMap<string, string>;
 }
 
-/** A reading of the records at the head. `offLine` names, by their paths from the work item's directory, the records that give a step whose commit the line does not hold: their texts on the base say whether the step belongs to a part that merged, and `path` takes those texts, once for each copy of the base. It is empty where every step has its place. `asks` says that a step is a question of the frame's table, whose rows `path` takes the commits of. */
+/** A reading of the records at the head. `ofBase` names, by their paths from the work item's directory, the records whose texts on the base `path` takes, once for each copy of the base. They are those that give a step whose commit the line does not hold, whose texts there say whether the step belongs to a part that merged, and beside them those that give fixes on the line, whose texts there say whether that part held the fixes. It is empty where every step has its place. `asks` says that a step is a question of the frame's table, whose rows `path` takes the commits of. */
 export interface PathReading {
-  offLine: string[];
+  ofBase: string[];
   asks: boolean;
   path: (git?: PathGit) => WorkPath;
 }
@@ -416,21 +431,26 @@ export function readPath({ head, texts, line }: PathRead): PathReading {
   }
   const off = records.placed.filter((placed) => !at.has(placed));
   // What says that a phase was built is the plan, whose Status cell names its commit, and not the file the phase left.
-  const offLine = [...new Set(off.filter(({ commits }) => commits.length > 0).map(({ step }) => (step.kind === "phase" ? PLAN_PATH : step.record)))];
+  const offLine = off.filter(({ commits }) => commits.length > 0);
+  const fixed = offLine.length === 0 ? [] : [...at.keys()].filter(({ step }) => step.kind === "fixes");
+  const ofBase = [...new Set([...offLine, ...fixed].map(({ step }) => (step.kind === "phase" ? PLAN_PATH : step.record)))];
   const path = ({ onBase = [], added = new Map() }: PathGit = {}): WorkPath => {
     const asked = records.asked.map(({ step, row }, number): Placed => ({ step, name: named("question", number), commits: row === null ? [] : [added.get(row) ?? []].flat(), rank: RANK.question, number, same: "" }));
     const all = new Map([...at, ...asked.flatMap((each) => placesOf(each).map((place) => [each, place] as const))]);
     // A row no commit of the line added is older than the line, as one of a part that merged. A row with no number is one git cannot be asked for.
     const older = asked.filter((each, index) => !all.has(each) && records.asked[index]?.row !== null);
-    const merged = new Set(onBase.flatMap((texts) => readPathRecords(texts).placed.map(({ same }) => same)));
+    const bases = onBase.map(readPathRecords);
+    const merged = new Set(bases.flatMap(({ placed }) => placed.map(({ same }) => same)));
+    // The part held fixes where the base's record closes a problem by a commit of theirs. A record there that does not read may close one.
+    const inPart = ({ step, commits }: Placed): boolean => bases.some(({ placed, unread }) => unread.includes(step.record) || placed.some((each) => each.step.kind === "fixes" && each.step.record === step.record && each.commits.some((commit) => commits.includes(commit))));
     const placed = [...asked, ...records.placed];
-    return composed(head, { ...records, placed }, all, new Set(placed.filter((each) => older.includes(each) || (!all.has(each) && each.commits.length > 0 && merged.has(each.same)))));
+    return composed(head, { ...records, placed }, all, new Set(placed.filter((each) => older.includes(each) || (!all.has(each) && each.commits.length > 0 && merged.has(each.same)))), inPart);
   };
-  return { offLine, asks: records.asked.some(({ row }) => row !== null), path };
+  return { ofBase, asks: records.asked.some(({ row }) => row !== null), path };
 }
 
-/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` those of a part that merged before. */
-function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, number>, merged: ReadonlySet<Placed>): WorkPath {
+/** The path of the records whose steps stand on the line at the places `at` gives, with `merged` those of a part that merged before, and `inPart` whether that part held fixes of the line. */
+function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, number>, merged: ReadonlySet<Placed>, inPart: (fixes: Placed) => boolean): WorkPath {
   // Fixes never stand before the step they answer, though a problem can be closed by a commit its review had read. Fixes that share a commit stand in the order of what they answer.
   const byName = new Map(records.placed.map((placed) => [placed.name, placed]));
   const place = (placed: Placed): readonly number[] => {
@@ -461,7 +481,7 @@ function composed(head: string, records: PathRecords, at: ReadonlyMap<Placed, nu
   const steps = [...records.outset, ...(records.plan === null ? [] : [records.plan]), ...records.left, ...withFollowing(held)];
   const group = withFollowing(earlier, counted);
   const unplaced = [...withFollowing(apart), ...[...waiting].map(({ step }) => step), ...records.nowhere];
-  const unverified = unverifiedOf(held, records.placed, at, earlier);
+  const unverified = unverifiedOf(held, records.placed, at, earlier, inPart);
   const { phases = [], buildAfter = null, order = [], orderInWords = 0 } = records.planned ?? {};
   return { head, steps, earlier: group, unplaced, unread: records.unread, phases: phases.map(({ number, state, says }) => ({ number, state, says })), unverified, buildAfter, order, orderInWords };
 }

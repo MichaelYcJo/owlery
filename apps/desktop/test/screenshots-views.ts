@@ -36,14 +36,16 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, ownNone, ownSettings, readySettings } from "./screenshots-ready";
+import { idleMergeSettings, keepNoneReady, noMerges, ownNone, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { DaemonView } from "./screenshots-daemon";
 import type { FilterView } from "./screenshots-filter";
 import type { HeldView } from "./screenshots-held";
 import type { MergeLeftView } from "./screenshots-merge-left";
+import type { BoardView } from "./screenshots-board";
 import type { PathView } from "./screenshots-path";
 import type { SubmoduleView } from "./screenshots-submodule";
+import type { RenameWaitsView } from "./screenshots-rename-waits";
 import type { WaitView } from "./screenshots-wait";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
@@ -172,12 +174,12 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
 };
 
 /** Presses the item of the open menu that says `label`. */
-const pressMenuItem = async (label: string): Promise<void> => {
+export const pressMenuItem = async (label: string): Promise<void> => {
   await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
-const openMenu = async (id: number): Promise<void> => {
+export const openMenu = async (id: number): Promise<void> => {
   await rightPress(await lineInSight(id), "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
@@ -228,7 +230,7 @@ const publishDraft = publishDraftViews(() => show.drafts());
 const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView | BoardView | RenameWaitsView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.
@@ -607,6 +609,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
   },
   settings: () => readySettings(show.inbox, openSettings),
   "settings-setup": () => ownSettings(show.inbox, openSettings),
+  "settings-merges": () => idleMergeSettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -882,6 +885,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "settings-setup": async () => {
     await leave.settings?.();
     await ownNone();
+  },
+  "settings-merges": async () => {
+    await leave.settings?.();
+    await noMerges();
   },
   accounts: async () => {
     await app.click("#accounts-close");

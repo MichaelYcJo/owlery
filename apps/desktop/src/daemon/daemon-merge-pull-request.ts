@@ -51,8 +51,10 @@ import { type MergeAsked, askMerge } from "./merge-ask";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
-import type { RunsKept } from "./run-checks";
+import type { Counted, RunsKept } from "./run-checks";
 import { type BaseTestRunner, baseTestRunner } from "./test-runner";
+import type { WorkItemWrites } from "./work-item-writes";
+import { withAttempts } from "./workflow-attempts";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface MergePullRequestOptions {
@@ -67,13 +69,15 @@ export interface MergePullRequestUses {
   chains: ReadonlyMap<number, unknown>;
   /** What was last read of each work item's branch, by the work item's id: its head, and the head that owes the step `reviewed` where the route takes no inspection. */
   branches: ReadonlyMap<number, { head: string; reviewed: string | null }>;
-  /** Why nothing starts in a work item now, the stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "paneStageOf" | "workItemOf">;
+  /** The stage a pane of it runs, and the work item as the lists carry it, whose route the offer reads (`daemon-work-items.ts`). */
+  workItems: Pick<WorkItemsSubject, "paneStageOf" | "workItemOf">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "held" | "begins" | "over">;
   /** The inspection a head of the work item's branch holds (`daemon-reads.ts#ReadsSubject.inspectionOf`). */
   inspectionOf: (item: Held["item"], head: string) => Promise<Inspection | null>;
   /** The environment the person's `gh` runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
-  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
+  /** The person's `gh` for a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
   githubCli: (env: Record<string, string>, worktree: string, does: "merge the pull request") => GitHubCli;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -124,6 +128,8 @@ export class MergePullRequestSubject {
         this.uses.broadcastInbox();
       } catch (error) {
         this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : sentence(error instanceof Error ? error.message : String(error)) });
+      } finally {
+        this.uses.writes.over(workItemId, "merge press");
       }
     });
     this.lastPress.set(workItemId, running);
@@ -143,7 +149,7 @@ export class MergePullRequestSubject {
   /**
    * The press itself: it refuses, with a sentence and before any `gh` is
    * called, where the daemon lists no such work item, it cannot run in it
-   * (`whyNoRun`), it has no branch, its chain runs or a pane's stage stands,
+   * (`work-item-writes.ts#WorkItemWrites.held`), it has no branch, its chain runs or a pane's stage stands,
    * it stores no pull request or a merged or closed one, the branch is gone,
    * or the offer read at the branch's head with the stored pull request, whose
    * head on GitHub is read again below, is not to merge, whose sentence names the commit that lapsed the inspection
@@ -208,7 +214,7 @@ export class MergePullRequestSubject {
     if (chosen.is === "unreadable") throw new Refused(chosen.says);
     const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
     const now = this.options.now ?? Date.now;
-    let viewed: Omit<Viewed, "inspected">;
+    let viewed: Counted<Omit<Viewed, "inspected">>;
     let runner: BaseTestRunner;
     try {
       const answer = await viewPullRequestUpdated(cli, stored.url, reads ? (into) => baseTestRunner(item, into) : undefined);
@@ -220,7 +226,7 @@ export class MergePullRequestSubject {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
     const base = viewed.base;
-    const read = this.store(item.id, stored.url, (current) => ({ ...afterRead(current, viewed.state === "open" && viewed.head === current.head), ...viewed, readAt: now(), failure: null }));
+    const read = this.store(item.id, stored.url, (current) => withAttempts({ ...afterRead(current, viewed.state === "open" && viewed.head === current.head), ...viewed, readAt: now(), failure: null }, current));
     if (read === null) throw new Refused(this.closing.signal.aborted ? "The daemon closed before Owlery stored what it read." : `Work item ${String(item.id)} holds no pull request at ${stored.url} now, so Owlery does not merge it. Press Merge again.`);
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
@@ -259,6 +265,10 @@ export class MergePullRequestSubject {
           this.refuseOffer({ ...now, inspection, reviewed, commitMarks, hotfix, pullRequest: now.pullRequest });
           return now.route === route ? null : `You changed the route of work item ${String(item.id)} after you pressed Merge, so Owlery does not merge ${pull}. Press Merge again if it should still merge.`;
         },
+        begins: () => {
+          const gone = this.uses.writes.begins(item.id, "merge press", { is: "merge", number: read.number, base });
+          return gone === null ? null : `Owlery does not merge the pull request: ${gone}.`;
+        },
       });
       if (end.is === "busy") throw new Refused(`Something is under way in the worktree of work item ${String(item.id)}, such as a commit, so Owlery does not merge ${pull} now. Press Merge again once it has ended.`);
       if (end.is === "in-the-way") throw new Refused(end.by);
@@ -271,10 +281,11 @@ export class MergePullRequestSubject {
     } finally {
       turn.end();
     }
-    let again: Omit<Viewed, "inspected"> | null;
+    let again: Counted<Omit<Viewed, "inspected">> | null;
     try {
       const { inspected: _, ...fields } = await viewPullRequest(cli, read.url, () => Promise.resolve(runner));
-      again = fields;
+      // The press waited since it read the runs, and no later read asks how often one ran again.
+      again = await this.uses.runs.reader(cli, item.id).atMerge(fields);
     } catch {
       again = null;
     }
@@ -282,13 +293,13 @@ export class MergePullRequestSubject {
     // The answer goes before the lists that carry the merge (`mergePullRequest`), and the record of a hotfix merge before the answer.
     if (under === "hotfix") this.uses.store.addHotfixMerge(repository.id, { workItemId: item.id, branch, number: read.number, url: read.url, at: now() });
     // Where the store holds no pull request at the address now, GitHub still merged it, and the press answers with what it read.
-    const merged = this.store(item.id, read.url, (current) => (again === null ? { ...withoutHeld(current), state: "merged" } : { ...afterRead(current), ...again, state: "merged", readAt: now(), failure: null }), false) ?? { ...read, ...again, state: "merged" as const };
+    const merged = this.store(item.id, read.url, (current) => (again === null ? { ...withoutHeld(current), state: "merged" } : withAttempts({ ...afterRead(current), ...again, state: "merged", readAt: now(), failure: null }, current)), false) ?? { ...read, ...again, state: "merged" as const };
     return { merged, under };
   }
 
   /** The work item, where a press can run in it now: listed, not archived, not being deleted, in a repository not being removed, with its folder and a branch, with no chain running and no pane's stage standing. It throws the sentence of the first that fails. */
   private runnable(workItemId: number): Held & { item: { branch: string } } {
-    const gone = this.uses.workItems.whyNoRun(workItemId);
+    const gone = this.uses.writes.held(workItemId);
     if (gone !== null) throw new Refused(`Owlery does not merge the pull request: ${gone}.`);
     const held = this.uses.store.workItem(workItemId) as Held;
     const { item } = held;
@@ -345,8 +356,8 @@ function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, pe
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson`, `recordHold`, `marksUnsent`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, whether marks wait to be sent, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again; but the first eight stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
+/** The pull request without `held`, `changesHold`, `releaseHold`, `personHold`, `unreadSince`, `heldForPerson`, `recordHold`, `marksUnsent`, `mergeState`, `inspectionCheck`, `testRunner` and `attempts`: why the watch held the merge, whose request for changes held it, which release held it, whether the hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, what the store keeps of a hold on the record, whether marks wait to be sent, what GitHub says of the merge, the newest run of the check `inspection`, the state of the check that runs the suite and how often a workflow ran again stand only where the read after gives them again; but the first eight stand as they were where `holdStands`, for a press whose read finds the pull request open at the same head, since that read judges no merge of Owlery's. */
 function afterRead(pullRequest: PullRequest, holdStands = false): PullRequest {
-  const { mergeState: _, inspectionCheck: __, testRunner: ___, ...rest } = pullRequest;
+  const { mergeState: _, inspectionCheck: __, testRunner: ___, attempts: ____, ...rest } = pullRequest;
   return holdStands ? rest : withoutHeld(rest);
 }
