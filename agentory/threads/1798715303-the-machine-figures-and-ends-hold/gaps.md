@@ -60,14 +60,16 @@ state: open
 unverified: 8
 item: The shots of the dialog before the daemon ends, `daemon-silent` and the new view `daemon-unlisted`, in both appearances of each theme, none of which a run has drawn since the phase
 answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run screenshots`, who opens them and commits them in `screenshots/` of the work item
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run screenshots` at `6208a009d157b01fcc222f21c84ffaffda71c16b`: exit 0. The orchestrator opened `daemon-silent` and `daemon-unlisted` in both appearances of Night watch: each sentence stands whole and no button is covered. The four shots are in `screenshots/`. No view draws a sentence that a later commit of this part changed
 ```
 
 ```aicd
 unverified: 9
 item: S11's run on Claude Code itself since round 8's fix changed how it counts a command as ended
 answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run role:run:left` within 15 minutes, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* has it; H5 does not stand on the changed count
-state: open
+state: closed
+closure: ran `pnpm --filter @owlery/desktop run role:run:left` at `4996377437de467e563be5cff8dd1cb76bdfbe68`: on 2027-01-02, with Claude Code 2.1.358, exit 0 after 50 s: {"stoodMs":35759,"commandEnded":true,"startedAnother":true,"askedAgain":true}. The command ran to its end 31.3 s after the kill, the session started 6 more commands and asked the stand-in model 13 more times, and nothing the run had started still ran then. It is what H5 says
 ```
 
 ## Not done

@@ -12,7 +12,7 @@ flowchart TD
     held["The chain stays stopped. The work item says that a program was still running when Owlery last looked, names its process group, and says how to list it and what to do"]
     later{"Has the Mac restarted meanwhile?"}
     list["You list the process group in a terminal, with the command the work item gives"]
-    end["You end what the stage left there"]
+    endIt["You end what the stage left there"]
     nothing["You end nothing, since nothing of the stage is left. The sentence still stands in the work item and says so"]
     press["You start the chain again with its button in the work item, such as Continue chain"]
     still{"Does a program of the stage still run?"}
@@ -31,8 +31,8 @@ flowchart TD
     held --> later
     later -->|"No"| list
     later -->|"Yes"| nothing
-    list --> end
-    end --> press
+    list --> endIt
+    endIt --> press
     nothing --> press
     press --> still
     still -->|"No"| runs
