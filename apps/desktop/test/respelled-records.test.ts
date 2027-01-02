@@ -97,6 +97,19 @@ describe("the records a commit names", () => {
     expect((await traced(() => respellNamed(on.at, [`${ITEM}/plain.md`, `${ITEM}/named.md`]))).length).toBe(1);
   });
 
+  it("keep what another program wrote while git read the head's text, by the rule as well", async () => {
+    const on = repo();
+    const path = `${ITEM}/gaps.md`;
+    on.write(path, `${HOME}/a\n`);
+    // The program writes once, at the one read of the head.
+    const bin = join(on.at, ".git/bin");
+    mkdirSync(bin);
+    standIn(join(bin, "git"), `[ -e '${bin}/wrote' ] || { touch '${bin}/wrote'; echo '${HOME}/b' >> '${join(on.at, path)}'; }\nPATH='${process.env.PATH ?? ""}' exec git "$@"`);
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+    await respellNamed(on.at, [path]);
+    expect([existsSync(join(bin, "wrote")), on.disk(path)]).toEqual([true, "~/a\n~/b\n"]);
+  });
+
   it("are the person's words too, which the record of decisions holds by the rule before any commit, and a record written in a checkout", async () => {
     const on = repo();
     on.write(`${ITEM}/decisions.md`, "# Decisions and questions: 1-x\n\n");

@@ -158,6 +158,16 @@ export function respelling(folders: MachineFolders): Respell {
   };
 }
 
+/** The text of the bytes, a byte order mark kept as its first character, or null where they are no text: not UTF-8, or with a null byte. */
+export function textOfBytes(bytes: Buffer): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** The rule for a record of the checkout `folder` stands in, by `machineFolders`. */
 export const recordRespelling = (folder: string, env?: NodeJS.ProcessEnv): Respell => respelling(machineFolders(folder, env));
 

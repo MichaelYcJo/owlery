@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type MachineFolders, machineFolders, recordRespelling, respelledOver, respelling, searchedFor } from "../src/daemon/machine-paths";
+import { type MachineFolders, machineFolders, recordRespelling, respelledOver, respelling, searchedFor, textOfBytes } from "../src/daemon/machine-paths";
 import { removeFolder } from "./remove-folder";
 
 const removes: (() => void)[] = [];
@@ -109,6 +109,13 @@ describe("a text by the rule", () => {
 
   it("changes nothing where no folder is known, and the disk's top is none", () => {
     for (const home of [null, "/"]) expect(respelling({ worktree: null, main: null, worktrees: null, run: null, home })("/a/b -a")).toBe("/a/b -a");
+  });
+});
+
+describe("the bytes of a file", () => {
+  it("are a text where they are UTF-8 with no null byte, a byte order mark kept", () => {
+    expect(["\uFEFFé\n", ""].map((text) => textOfBytes(Buffer.from(text)))).toEqual(["\uFEFFé\n", ""]);
+    expect([Buffer.from("a\0b"), Buffer.from([0x61, 0xe9])].map(textOfBytes)).toEqual([null, null]);
   });
 });
 

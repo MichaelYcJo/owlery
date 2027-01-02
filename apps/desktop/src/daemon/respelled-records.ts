@@ -14,19 +14,9 @@ import { join } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
 import { execGit, gitWith } from "./bounded-git";
 import { type GivenBack, type TreeEntry, isFileEntry } from "./given-back";
-import { type Respell, machineFolders, recordRespelling, respelledOver, respelling, searchedFor } from "./machine-paths";
+import { type Respell, machineFolders, recordRespelling, respelledOver, respelling, searchedFor, textOfBytes } from "./machine-paths";
 import { writeRecordFile } from "./record-writer";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
-
-/** The text of the bytes, a byte order mark kept as its first character, or null where they are no text: not UTF-8, or with a null byte. */
-function textIn(bytes: Buffer): string | null {
-  if (bytes.includes(0)) return null;
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
 
 /** The bytes of a blob of the repository, by its id or by `<commit>:<path>`. It throws git's words where git gives none. */
 function blobBytes(worktree: string, blob: string): Promise<Buffer> {
@@ -50,7 +40,7 @@ async function respellFile(worktree: string, path: string, respell: Respell, sto
   const stands = lstatSync(file, { throwIfNoEntry: false });
   if (stands?.isFile() !== true) return;
   const before = readFileSync(file);
-  const text = textIn(before);
+  const text = textOfBytes(before);
   if (text === null || respell(text) === text) return;
   const held = await stood();
   // Git answered in a later turn of the thread, and what another program wrote meanwhile is not written over.
@@ -72,12 +62,12 @@ export async function respellNamed(worktree: string, named: readonly string[], o
   const paths = named.map(recordPath).filter((path) => path !== null);
   if (paths.length === 0) return;
   const respell = recordRespelling(worktree);
-  for (const path of paths) await respellFile(worktree, path, respell, async () => (over === null ? null : blobBytes(worktree, `${over}:${path}`).then(textIn, () => null)));
+  for (const path of paths) await respellFile(worktree, path, respell, async () => (over === null ? null : blobBytes(worktree, `${over}:${path}`).then(textOfBytes, () => null)));
 }
 
 /** The entry with its text by the rule, whose blob git then holds, or the entry itself where the rule changes nothing of it. */
 async function respelledEntry(worktree: string, entry: TreeEntry, respell: Respell): Promise<TreeEntry> {
-  const text = isFileEntry(entry) ? textIn(await blobBytes(worktree, entry.blob)) : null;
+  const text = isFileEntry(entry) ? textOfBytes(await blobBytes(worktree, entry.blob)) : null;
   const after = text === null ? null : respell(text);
   if (after === null || after === text) return entry;
   const { code, stdout, stderr } = await gitWith(worktree, ["hash-object", "-w", "--stdin"], after);
