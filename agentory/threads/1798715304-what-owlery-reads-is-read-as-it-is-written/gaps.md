@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the repository-wide checks and the lint over the tree of phase 3
 answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
-state: open
+state: closed
+closure: ran `agentic gate` at `a4867022d4d9266035ccdf3793edd56d17c91d09`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
