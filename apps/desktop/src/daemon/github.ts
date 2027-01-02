@@ -62,7 +62,7 @@ import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
 import { withheldAt } from "./inspection-sheet-records";
-import { type Withheld, groundsTold } from "./withheld-findings";
+import { type Withheld, decisionTold, stepTold } from "./withheld-findings";
 import { commandOf } from "./bounded-git";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
@@ -614,11 +614,11 @@ export interface BodyRecords {
   changelog: string | null;
   /** The newest run block of `trail/gate.md`, from fence to fence. */
   gate: string[] | null;
-  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person, and the words on each finding that was put off while it `exposes` something and that nobody has fixed since (`withheld-findings.ts#groundsTold`). */
+  /** Each decision of `decisions.md`: what was decided, its grounds and its state. This and a heavy decision leave out what the findings put off cost a person, and the words on each withheld finding (`withheld-findings.ts#decisionTold`). */
   decisions: { decided: string; grounds: string; state: string }[];
-  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
+  /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which `bodyRecords` asks its caller with the record's own words (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
-  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. */
+  /** Each step of `decisions.md` that stands `left`, but for those that hold a finding (`shared/finding-step.ts#isFindingStep`): what it does, how the person takes it, and why. A finding holds no merge, and its text may tell of a defect that nobody has mended, so the body lists none of these steps. One that names a withheld finding leaves its words out (`withheld-findings.ts#stepTold`). */
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
@@ -642,7 +642,7 @@ function under(directory: string, path: string): string {
  * block there, and where the reader refuses a line of it. The inspection sheet is composed apart
  * (`../shared/inspection-sheet#composeBack`), since it reads the ledger too.
  */
-export async function bodyRecords(worktree: string, head: string, directory: string): Promise<BodyRecords> {
+export async function bodyRecords(worktree: string, head: string, directory: string, waits: (decision: { id: number; decided: string; heavy: string }) => boolean = () => false): Promise<BodyRecords> {
   const at = (path: string): Promise<string | null> => fileAt(worktree, head, under(directory, path));
   const inspection = (await at("inspection.md")) ?? "";
   const { verdicts, refusals: [refused] } = readInspection(inspection);
@@ -655,14 +655,15 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const decisionText = await at("decisions.md");
   const record = decisionText === null ? null : readDecisionRecord(decisionText);
   const withheld = await withheldAt(worktree, head, directory, record?.decisions ?? []);
+  const decisions = (record?.decisions ?? []).map((decision) => ({ ...decision, told: decisionTold(decision, withheld) }));
   return {
     directory,
     block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds: groundsTold({ decided, grounds }, withheld), state: state.is })),
-    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds: groundsTold({ decided, grounds }, withheld) }] : [])),
-    steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
+    decisions: decisions.map(({ told: { decided, grounds }, state }) => ({ decided, grounds, state: state.is })),
+    heavy: decisions.flatMap(({ id, decided, heavy, state, told }) => (state.is === "decided" && heavy !== null ? [{ id, decided: told.decided, heavy: told.heavy ?? heavy, grounds: told.grounds, ...(waits({ id, decided, heavy }) ? { waits: true as const } : {}) }] : [])),
+    steps: (record?.steps ?? []).flatMap((step) => (step.state === "left" && !isFindingStep(step) ? [stepTold(step, withheld)] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
     path: null,

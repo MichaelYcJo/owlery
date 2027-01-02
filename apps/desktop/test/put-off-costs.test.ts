@@ -82,5 +82,9 @@ describe("the reading of its answer (#2015 H5, S17)", () => {
     for (const answer of [block, `${loses}\n${block}`]) expect(costed(answer, PUT_OFF)[0], answer).toEqual({ ...PUT_OFF[0], costs: "exposes", costsWhy: "One." });
     // The word in the grounds alone, and a block that fixes the finding, mark nothing.
     for (const answer of [settlementBlock(2, "follow-up", "It exposes nothing.").replace("grounds: ", "note: "), settlementBlock(2, "fix", "One.", "exposes")]) expect(costed(answer, PUT_OFF).map(({ costs }) => costs), answer).toEqual([undefined, undefined]);
+    // Nor does it in the grounds below another cost, whose line ends where the next key opens (round 58).
+    const above = (word: string): string => `\`\`\`aicd\nsettles: 2 follow-up\ncosts: ${word}\ngrounds: The menu exposes no shortcut.\n\`\`\`\n`;
+    expect(costed(above("convenience"), PUT_OFF)[0]).toEqual({ ...PUT_OFF[0], costs: "convenience", costsWhy: "The menu exposes no shortcut." });
+    for (const answer of [above("exposes"), above("loses,\n  exposes"), above("loses").replace("shortcut.", "shortcut.\ncosts: exposes")]) expect(costed(answer, PUT_OFF)[0]?.costs, answer).toBe("exposes");
   });
 });

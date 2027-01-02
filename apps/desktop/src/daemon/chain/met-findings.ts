@@ -24,6 +24,7 @@ import { type Fence, containerOf, fenceCloses, fenceOpener, gfmLines, stripped, 
 import { ASK_BLOCK, MET_BLOCK, OPENER, field, read } from "../record-blocks";
 import { isForm } from "./answer-forms";
 import type { LeavesStep } from "./answers";
+import { costSaysExposes, publicWarning } from "./exposes-cost";
 import { answerKinds, heldLines } from "./unread-blocks";
 
 /** The findings of an answer: a step for each, in the answer's order, and the answer with an empty line in place of each line of their blocks and of a form's, so that every other line keeps its number. It is the answer itself where it holds none. */
@@ -90,8 +91,9 @@ function handsOver(content: readonly string[], word: string, role: string): bool
 /** A text as a sentence, with a full stop at its end where it holds no end of its own. */
 export const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
 
-/** The step a finding is kept as, from the lines of its block, handed over by `role`. */
+/** The step a finding is kept as, from the lines of its block, handed over by `role`. The `how:` of one that files an issue opens with what to do in a public repository where the block's cost says `exposes`, whether or not the block reads (`exposes-cost.ts`). */
 function stepOf(content: readonly string[], role: string): LeavesStep {
+  const warns = publicWarning(costSaysExposes(content, (line) => keysOf([line]).map((key) => `${key}:`)[0] ?? null) ? ["this finding"] : []);
   const got = read([OPENER, ...content, "```", ""].join("\n"), [MET_BLOCK]);
   const [block] = got.blocks;
   // A block that ends before its lines do, as one between tildes that holds a fence of its own, would drop the lines past it.
@@ -101,7 +103,7 @@ function stepOf(content: readonly string[], role: string): LeavesStep {
     const met = content.map((line) => KEYED.exec(line)).find((found) => found?.[1]?.toLowerCase() === "met" && stripped(found[2] ?? "") !== "")?.[2];
     return {
       does: `${FILES_OUTSIDE_OPENS}${met ?? "one Owlery could not read."}`,
-      how: `Owlery could not read the block that hands it over. Its lines: ${heldLines(content)}`,
+      how: `${warns}Owlery could not read the block that hands it over. Its lines: ${heldLines(content)}`,
       grounds: `Owlery sorted it to an issue, since it could not read what the ${role} says it costs: ${why ?? "its lines do not make one block"}.`,
     };
   }
@@ -110,7 +112,7 @@ function stepOf(content: readonly string[], role: string): LeavesStep {
   const kept = costs === "convenience";
   return {
     does: `${kept ? KEPT_OUTSIDE_OPENS : FILES_OUTSIDE_OPENS}${value("met:")}`,
-    how: `${sentence(value("how:"))} Where: ${value("where:")}. Shown: ${sentence(value("shown:"))}`,
+    how: `${warns}${sentence(value("how:"))} Where: ${value("where:")}. Shown: ${sentence(value("shown:"))}`,
     grounds: `Owlery sorted it to ${kept ? "the list" : "an issue"} on the word of the ${role} on what it costs a person: \`${costs}\`.`,
   };
 }

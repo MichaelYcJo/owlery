@@ -28,6 +28,7 @@ import { type FindingsRecord, withCloses } from "../record-closes";
 import { type Finding, readRoundRecord } from "../round-record";
 import { blocksOf } from "./answers";
 import { COSTS_TOLD, costsTaken } from "./costs-told";
+import { publicWarning } from "./exposes-cost";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
 import { type StagePrompt, openingLine } from "./prompts";
@@ -410,7 +411,9 @@ type PutOffStep = { does: string; how: string; grounds: string };
  * the branch, and in that of `files`, whose wording a run after an
  * earlier build's compares, that the record stands on the base once the pull
  * request merged, and in its `grounds:` what the orchestrator said each costs, which
- * no reader compares. No code of Owlery writes an issue, since an action that leaves the
+ * no reader compares. The `how:` of `files` opens with what to do in a public
+ * repository for a finding that `exposes` something
+ * (`exposes-cost.ts#publicWarning`). No code of Owlery writes an issue, since an action that leaves the
  * machine is the person's. The `does:` of `files` opens with
  * `shared/filing-step.ts#FILING_STEP_OPENS`, by which `isFilingStep` tells it
  * from every other step, and that of `keeps` with
@@ -424,13 +427,14 @@ export function putOffSteps(round: number, settled: readonly Omit<Settled, "grou
   const said = (of: typeof putOff): string => of.map(({ finding, costs, costsWhy }) => `${named(round, finding)} ${costs === undefined ? "with no word" : `\`${costs}\``}${costsWhy === undefined ? "" : `: ${costsWhy}`}`).join("; ");
   const filed = putOff.filter(({ costs }) => costs !== "convenience");
   const kept = putOff.filter(({ costs }) => costs === "convenience");
+  const warns = publicWarning(filed.flatMap(({ finding, costs }) => (costs === "exposes" ? [named(round, finding)] : [])));
   return {
     files:
       filed.length === 0
         ? null
         : {
             does: `${FILING_STEP_OPENS} of round ${String(round)} that goes to one: ${names(filed)}.`,
-            how: `For ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
+            how: `${warns === "" ? "For" : `${warns}Otherwise, for`} ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
             grounds: `An open \`should\` is put off where its fix is not small, or once the rounds stop fixing every finding, and goes to an issue unless the orchestrator said that it costs a \`convenience\`. Filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges"). The orchestrator on what ${each(filed)} costs a person: ${said(filed)}`,
           },
     keeps:

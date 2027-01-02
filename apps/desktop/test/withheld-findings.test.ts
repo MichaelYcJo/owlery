@@ -4,11 +4,15 @@
 // mark a decision's grounds hold, what each state of that mark does, when a
 // marked finding is fixed since, which findings the records join to one, and
 // the grounds and the inspection sheet such a text is given. The records the
-// daemon reads for it stand in `pull-request-send-head.test.ts` and
-// `settle.test.ts`, and the mark an orchestrator's answer gives in
+// daemon reads for it stand in `pull-request-send-head.test.ts`,
+// `pull-request.test.ts` and `settle.test.ts`, and the mark an orchestrator's answer gives in
 // `put-off-costs.test.ts`. No case starts a process.
 import { describe, expect, it } from "vitest";
-import { type RoundFindings, backTold, findingsWithheld, groundsTold } from "../src/daemon/withheld-findings";
+import { convergenceDecided } from "../src/daemon/chain/judgments";
+import { settlementDecided, settlementHeavy } from "../src/daemon/chain/settlement";
+import { weighingDecided } from "../src/daemon/chain/should-weighing";
+import type { DecisionBlock } from "../src/daemon/decision-record-text";
+import { type RoundFindings, type Withheld, backTold, decisionTold, findingsWithheld, stepTold } from "../src/daemon/withheld-findings";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { FIXED, RECORDS } from "./pull-request-cases";
 
@@ -19,10 +23,14 @@ const closed = (verdict: "fixed" | "rejected" | "deferred", home: string | null 
 /** A finding's number, its close, and the earlier finding its `reopens:` or its `recurs:` names. */
 const finding = (number: number, close: Read["close"], more: Partial<Read> = {}): Read => ({ number, close, reopens: null, recurs: null, ...more });
 const deferred = closed("deferred", "decision 1");
-const decision = (id: number, decided: string, grounds: string) => ({ id, decided, grounds });
+const decision = (id: number, decided: string, grounds: string, state: DecisionBlock["state"] = { is: "decided" }) => ({ id, decided, grounds, state });
+/** Findings withheld as put off. */
+const off = (...withheld: string[]): Withheld => new Map(withheld.map((name) => [name, "put off"]));
+/** The grounds of a decision with no heavy line, as a public text gives them. */
+const groundsOf = (given: Pick<DecisionBlock, "decided" | "grounds">, withheld: Withheld): string => decisionTold({ id: 1, heavy: null, ...given }, withheld).grounds;
 /** A weighing of round 1 that puts findings 1 and 2 off, whose grounds end as given. */
 const weighed = (end: string) => decision(1, "Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up.", `On round 1's record at blob 0123456789ab: round-1#1: One.; round-1#2: Two.${end}`);
-const names = (decisions: Parameters<typeof findingsWithheld>[0], ...rounds: Read[][]): string[] => [...findingsWithheld(decisions, rounds.map((findings, index) => ({ round: index + 1, findings })))].sort();
+const names = (decisions: Parameters<typeof findingsWithheld>[0], ...rounds: Read[][]): string[] => [...findingsWithheld(decisions, rounds.map((findings, index) => ({ round: index + 1, findings }))).keys()].sort();
 const BOTH = [finding(1, deferred), finding(2, deferred)];
 
 describe("which findings are withheld", () => {
@@ -75,33 +83,74 @@ describe("which findings are withheld", () => {
   });
 });
 
+describe("a finding whose decision the person reversed", () => {
+  it("stays withheld and is `reversed` once a fix pass carried the reversal out, and is put off while the reversal waits, came back or was carried to an issue, since no record says which finding the pass fixed", () => {
+    const states = (state: DecisionBlock["state"]): [string, string][] => [...findingsWithheld([{ ...weighed(`${COSTS}round-1#1 \`exposes\`.`), state }], [{ round: 1, findings: [finding(1, deferred), finding(2, deferred)] }, { round: 2, findings: [finding(1, null, { reopens: at(1, 1) })] }])];
+    const message = "Fix it.";
+    // The finding that reopens it was put off by no decision.
+    expect(states({ is: "applied", message, commit: "abc1234" })).toEqual([["round-1#1", "reversed"], ["round-2#1", "put off"]]);
+    for (const state of [{ is: "decided" }, { is: "reversed", message }, { is: "returned", message, why: "No key." }, { is: "carried", message, home: "#12" }] as DecisionBlock["state"][]) expect(states(state), state.is).toEqual([["round-1#1", "put off"], ["round-2#1", "put off"]]);
+  });
+});
+
+describe("a decision and a step a public text gives", () => {
+  const withheld = off("round-2#1");
+  const TOLD = { decided: "Decision 4 tells of a finding that the person reads in Owlery.", grounds: "These grounds tell of a finding that the person reads in Owlery.", heavy: "This line tells of a finding that the person reads in Owlery." };
+  const ruled = { id: 4, decided: "The token stays in the address.", grounds: "The route reads it back.", heavy: "Whoever has the address gets in." };
+
+  it("give way whole where any of their lines names a withheld finding in a role's words, with the name in either case, and stand as they were where none does", () => {
+    for (const named of ["round-2#1 is the same route.", "Round-2#1 is the same route."]) {
+      for (const key of ["decided", "grounds", "heavy"] as const) expect(decisionTold({ ...ruled, [key]: named }, withheld), `${key}: ${named}`).toEqual(TOLD);
+      expect(decisionTold({ ...ruled, grounds: named, heavy: null }, withheld)).toEqual({ ...TOLD, heavy: null });
+      for (const key of ["does", "how", "grounds"] as const) expect(stepTold({ id: 3, does: "Turn the route off.", how: "In the settings.", grounds: "It answers.", [key]: named }, withheld), `${key}: ${named}`).toEqual({ does: "Step 3 tells of a finding that the person reads in Owlery.", how: TOLD.heavy, grounds: TOLD.grounds });
+    }
+    const { id, ...lines } = { ...ruled, heavy: "round-2#12 is another." };
+    expect(decisionTold({ id, ...lines }, withheld)).toEqual(lines);
+    expect(stepTold({ id: 3, does: "Publish the page.", how: "By hand.", grounds: "round-2#2 asks it." }, withheld)).toEqual({ does: "Publish the page.", how: "By hand.", grounds: "round-2#2 asks it." });
+  });
+
+  it("keep the lines Owlery itself writes of a round's findings, which name them and say no more, and lose a `heavy:` line beside them in other words", () => {
+    const settled = [{ finding: 1, settles: "defer" as const }, { finding: 2, settles: "fix" as const }, { finding: 3, settles: "defer" as const }, { finding: 4, settles: "reject" as const }];
+    for (const findings of [settled.slice(0, 1), settled.slice(0, 3), settled]) {
+      const lines = { decided: settlementDecided(2, findings), heavy: settlementHeavy(2, findings) };
+      expect(decisionTold({ id: 4, grounds: "It is put off.", ...lines }, withheld)).toMatchObject(lines);
+      expect(decisionTold({ id: 4, grounds: "It is put off.", ...lines, heavy: `${lines.heavy ?? ""} The route answers.` }, withheld)).toMatchObject({ ...lines, heavy: TOLD.heavy });
+    }
+    for (const decided of [weighingDecided(2, [{ finding: 1, settles: "follow-up" }, { finding: 2, settles: "fix" }]), convergenceDecided(2, true), convergenceDecided(2, false)]) expect(decisionTold({ id: 4, decided, grounds: "round-2#1 opens `/admin`.", heavy: null }, withheld), decided).toEqual({ decided, grounds: TOLD.grounds, heavy: null });
+  });
+});
+
 describe("the grounds a public text gives", () => {
   const PUT_OFF = "put off to the person, who reads it in Owlery";
-  const TELL = "these grounds tell of a finding that is put off to the person, who reads it in Owlery";
-  const withheld = new Set(["round-1#2"]);
+  const TELL = "these grounds tell of a finding that the person reads in Owlery";
+  const withheld = off("round-1#2");
   const settled = (grounds: string) => ({ decided: "Round 1's open findings are settled: round-1#1 fix, round-1#2 defer and round-1#12 reject.", grounds });
 
   it("give way for the withheld finding's part alone, without the end that says the costs, and stand as they were where they name none", () => {
     const grounds = settled(`On round 1's record at blob 0123456789ab: round-1#1: One; and more.; round-1#2: Open \`/admin\`; it answers.; round-1#12: Three.${COSTS}round-1#2 \`exposes\`.`);
-    expect(groundsTold(grounds, withheld)).toBe(`On round 1's record at blob 0123456789ab: round-1#1: One; and more.; round-1#2: ${PUT_OFF}; round-1#12: Three.`);
-    expect(groundsTold(grounds, new Set(["round-1#3"]))).toBe("On round 1's record at blob 0123456789ab: round-1#1: One; and more.; round-1#2: Open `/admin`; it answers.; round-1#12: Three.");
-    expect(groundsTold({ decided: "The base is main.", grounds: "The repository names no other." }, withheld)).toBe("The repository names no other.");
+    expect(groundsOf(grounds, withheld)).toBe(`On round 1's record at blob 0123456789ab: round-1#1: One; and more.; round-1#2: ${PUT_OFF}; round-1#12: Three.`);
+    expect(groundsOf(grounds, off("round-1#3"))).toBe("On round 1's record at blob 0123456789ab: round-1#1: One; and more.; round-1#2: Open `/admin`; it answers.; round-1#12: Three.");
+    expect(groundsOf({ decided: "The base is main.", grounds: "The repository names no other." }, withheld)).toBe("The repository names no other.");
   });
 
   it("lose the end that says the costs whether or not it reads", () => {
-    expect(groundsTold(settled(`round-1#1: One.${COSTS}round-1#2 \`expose\``), new Set())).toBe("round-1#1: One.");
+    expect(groundsOf(settled(`round-1#1: One.${COSTS}round-1#2 \`expose\``), off())).toBe("round-1#1: One.");
   });
 
   it("give way for another finding's part that names the withheld one, and for a withheld one that the decision fixes, which put nothing off there", () => {
-    expect(groundsTold(settled("round-1#1: The guard of round-1#2 reads `/admin`.; round-1#2: Two.; round-1#12: Three."), withheld)).toBe(`round-1#1: ${TELL}; round-1#2: ${PUT_OFF}; round-1#12: Three.`);
-    expect(groundsTold(settled("round-1#1: One.; round-1#2: Two.; round-1#12: Three."), new Set(["round-1#1"]))).toBe(`round-1#1: ${TELL}; round-1#2: Two.; round-1#12: Three.`);
+    expect(groundsOf(settled("round-1#1: The guard of round-1#2 reads `/admin`.; round-1#2: Two.; round-1#12: Three."), withheld)).toBe(`round-1#1: ${TELL}; round-1#2: ${PUT_OFF}; round-1#12: Three.`);
+    expect(groundsOf(settled("round-1#1: One.; round-1#2: Two.; round-1#12: Three."), off("round-1#1"))).toBe(`round-1#1: ${TELL}; round-1#2: Two.; round-1#12: Three.`);
+  });
+
+  it("no longer say that a finding is put off once a fix pass carried the person's reversal out", () => {
+    expect(groundsOf(settled("round-1#1: One.; round-1#2: Two.; round-1#12: Three."), new Map([["round-1#2", "reversed"]]))).toBe(`round-1#1: One.; round-1#2: ${TELL}; round-1#12: Three.`);
   });
 
   it("give way whole where no part's end is certain: in a decision of another kind, where a part opens twice, and where one is missing or out of its order", () => {
     const WHOLE = `${TELL.replace("these", "These")}.`;
-    const convergence = { decided: "The review rounds are not converging after round 1.", grounds: "round-1#2 opens `/admin` for the third time." };
-    expect(groundsTold(convergence, withheld)).toBe(WHOLE);
-    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "round-1#1: One.; round-1#12: Three.; round-1#2: Two.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three.", "First.; round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsTold(settled(grounds), withheld), grounds).toBe(WHOLE);
+    const convergence = { decided: convergenceDecided(1, false), grounds: "round-1#2 opens `/admin` for the third time." };
+    expect(groundsOf(convergence, withheld)).toBe(WHOLE);
+    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "round-1#1: One.; round-1#12: Three.; round-1#2: Two.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three.", "First.; round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsOf(settled(grounds), withheld), grounds).toBe(WHOLE);
   });
 });
 
@@ -114,19 +163,21 @@ describe("the inspection sheet a public text gives", () => {
 
   it("names a withheld finding by its number, its severity, its close and the finding it names, without its title, its places and the commit of a fix that did not hold, and each other finding as the window's sheet does (S30, S31)", () => {
     const whole = composeBack(records, [], 0);
-    const told = composeBack(backTold(records, new Set(["round-1#1", "round-1#2"])), [], 0);
+    const told = composeBack(backTold(records, off("round-1#1", "round-1#2")), [], 0);
     expect(told.rounds[0]?.findings).toEqual([
-      { number: 1, says: "This finding tells of one that is put off to the person, who reads it in Owlery.", severity: "must", places: [], close: "Fixed", open: false, names: null },
+      { number: 1, says: "This finding tells of one that the person reads in Owlery.", severity: "must", places: [], close: "Fixed", open: false, names: null },
       { number: 2, says: "This finding is put off to the person, who reads it in Owlery.", severity: "must", places: [], close: "Deferred to `decision 1`", open: false, names: "It reopens round 1's finding 1." },
       whole.rounds[0]?.findings[2],
     ]);
     expect(told.rounds[1]).toEqual(whole.rounds[1]);
     expect(told.head).toEqual(whole.head);
+    const reversed = composeBack(backTold(records, new Map([["round-1#2", "reversed"]])), [], 0).rounds[0]?.findings;
+    expect(reversed).toEqual([whole.rounds[0]?.findings[0], { ...told.rounds[0]?.findings[1], says: "The person reversed the decision that put this finding off, and a fix pass carried the reversal out. The person reads the finding in Owlery." }, whole.rounds[0]?.findings[2]]);
     // The window's own sheet is composed from the records as they stand.
     expect(whole.rounds[0]?.findings[1]).toMatchObject({ says: FIXED.says, places: ["feature.txt:1"] });
   });
 
   it("gives the records as they are where nothing is withheld", () => {
-    expect(backTold(records, new Set())).toBe(records);
+    expect(backTold(records, off())).toBe(records);
   });
 });

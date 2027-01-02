@@ -19,6 +19,7 @@ import { stripped } from "../markdown-walk";
 import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
 import { answerText } from "./answer-blocks";
 import { blocksRead } from "./answers";
+import { EXPOSES, costSaysExposes } from "./exposes-cost";
 import { type StagePrompt, openingLine } from "./prompts";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { listed } from "./says";
@@ -35,9 +36,6 @@ export const GROUNDS_KEEP = "where the finding costs `exposes`, name in the grou
 /** What a prompt says Owlery leaves the person for the findings put off, as the half of a sentence. */
 export const LEFT_BY_COST = "leaves the person one step that files an issue for each, but for those that cost a `convenience`, which a step of their own keeps in the work item's list";
 
-/** A `costs:` value that says `exposes` in any spelling that keeps its root, as `Exposes`, "`exposes`" or `exposes, loses`. */
-const EXPOSES = /expos/iu;
-
 /**
  * The cost a block says, or undefined where it holds no `costs:` line, more
  * than one, or one that reads another word. `exposes` alone is read in any
@@ -51,12 +49,12 @@ export function costOf(block: Block): Cost | undefined {
   return said.length === 1 ? COSTS.find((word) => word === stripped(said[0]?.value ?? "")) : undefined;
 }
 
-/** The opening line of each block of the answer that says `exposes` at or below its `costs:` line, read from the lines as they stand, so a block the reader refuses and one of two that name a finding are among them. */
+/** The key of a settlement's block that a line opens with, or null. */
+const keyOf = (line: string): string | null => [...SETTLEMENT_BLOCK.keys.keys()].find((key) => line.trimStart().startsWith(key)) ?? null;
+
+/** The opening line of each block of the answer whose cost says `exposes` (`exposes-cost.ts#costSaysExposes`), read from the lines as they stand, so a block the reader refuses and one of two that name a finding are among them. */
 function exposed(answer: string): string[] {
-  return answerText(answer).blocks.flatMap(({ lines: [opens = "", ...under] }) => {
-    const from = under.findIndex((line) => line.trimStart().startsWith("costs:"));
-    return from !== -1 && under.slice(from).some((line) => EXPOSES.test(line)) ? [stripped(opens)] : [];
-  });
+  return answerText(answer).blocks.flatMap(({ lines: [opens = "", ...under] }) => (costSaysExposes(under, keyOf) ? [stripped(opens)] : []));
 }
 
 /** What the grounds of a finding Owlery put off itself end with: that it is the person's, and by what it is sorted. */

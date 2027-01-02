@@ -25,7 +25,7 @@ const WEIGHED: Settled[] = [
 ];
 
 /** The texts of the round's record, with both findings closed to the decision 1, and of a `decisions.md` that holds that decision alone. */
-export function putOffTexts(round: number, heading: string, target: string): { record: string; decisions: string } {
+function putOffTexts(round: number, heading: string, target: string): { record: string; decisions: string } {
   const open = linedRecord(heading, target, [1, 2], { should: [1, 2] }).replace("### 1. The greeting of line 1 misses its full stop", "### 1. The token stands in the address bar").replaceAll("feature.txt:1`", "secrets.txt:1`");
   return {
     record: withSettlementCloses(open, WEIGHED, "the weighing's")(1),

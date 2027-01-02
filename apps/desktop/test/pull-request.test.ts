@@ -623,6 +623,12 @@ describe("the body of a pull request", () => {
     const told = await bodyRecords(made.repo, records(made, { decisions: judged }), DIRECTORY);
     const GROUNDS = "round-3#1: No policy settles it.; round-3#2: put off to the person, who reads it in Owlery";
     expect([told.heavy.map(({ grounds }) => grounds), told.decisions.at(-1)?.grounds, pullRequestBody(told, BACK).includes("exposes")]).toEqual([[GROUNDS], GROUNDS, false]);
+    // Nor are the three lines of a decision or of a step that names it in a role's words, and a decision reversed and carried out puts nothing off.
+    const named = withStep(withDecision(judged, { kind: "chosen", decided: "The key of round-3#2 stays.", grounds: "`/admin` reads it.", heavy: "`/admin` answers.", by: "orchestrator" }), { does: "Close `/admin` for round-3#2.", how: "In the settings.", grounds: "It answers.", by: "crafter" });
+    const gone = await bodyRecords(made.repo, records(made, { decisions: named }), DIRECTORY);
+    const posted = pullRequestBody(gone, BACK);
+    const TELLS = "tells of a finding that the person reads in Owlery.";
+    expect([gone.heavy.at(-1), gone.decisions.at(-1)?.decided, gone.steps, posted.includes("admin")]).toEqual([{ id: 4, decided: `Decision 4 ${TELLS}`, heavy: `This line ${TELLS}`, grounds: "These grounds tell of a finding that the person reads in Owlery." }, `Decision 4 ${TELLS}`, [{ does: `Step 5 ${TELLS}`, how: `This line ${TELLS}`, grounds: "These grounds tell of a finding that the person reads in Owlery." }], false]);
     const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
     expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
   });
@@ -631,7 +637,8 @@ describe("the body of a pull request", () => {
     const made = repository();
     const heavy = { kind: "chosen", grounds: "No document names the format.", heavy: "A record format." } as const;
     const decisions = withDecision(withDecision(DECISIONS, { ...heavy, decided: "The key is optional.", by: "crafter" }), { ...heavy, decided: "The file moves.", by: "crafter" });
-    const routed = (merge: string): string => records(made, { decisions, routing: `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n` });
+    const ROUTED = (merge: string): string => `| Axis | Answer |\n|---|---|\n| Review | through the review chain |\n| Destination | open the pull request |\n| Branch | feat/x |\n| Merge | ${merge} |\n`;
+    const routed = (merge: string): string => records(made, { decisions, routing: ROUTED(merge) });
     const says = "  Merge: While the merge is Owlery's and this decision stands as written here, the merge waits until you have read the decision in the work item's view in Owlery. You can still merge by hand.";
     const items = async (head: string, unread: Parameters<typeof clearedBody>[5]): Promise<string[]> => {
       const { records: read, back } = await clearedBody(made.repo, join(made.repo, DIRECTORY), head, { entries: [], unread: 0 }, null, unread, { baseBranch: "main", baseCommit: null });
@@ -641,6 +648,12 @@ describe("the body of a pull request", () => {
     expect(await items(owlery, () => true)).toEqual(["- The key is optional.", says, "- The file moves.", says]);
     expect(await items(owlery, ({ id, says: text, heavy: why }) => !(id === 3 && text === "The key is optional." && why === "A record format."))).toEqual(["- The key is optional.", "- The file moves.", says]);
     expect(await items(owlery, null)).toEqual(["- The key is optional.", "- The file moves."]);
+    // The read is of the decision's own words, also where the body leaves them out.
+    const settled = [{ finding: 1, settles: "follow-up" as const, grounds: "It is put off.", costs: "exposes" as const }];
+    const withheld = withDecision(withDecision(DECISIONS, { kind: "route", decided: settlementDecided(3, settled), grounds: settlementGrounds(3, settled), by: "orchestrator" }), { ...heavy, decided: "The key of round-3#1 stays.", by: "orchestrator" });
+    const asked: unknown[] = [];
+    await clearedBody(made.repo, join(made.repo, DIRECTORY), records(made, { decisions: withheld, routing: ROUTED("Owlery") }), { entries: [], unread: 0 }, null, (each) => asked.push(each) > 0, { baseBranch: "main", baseCommit: null });
+    expect(asked).toEqual([{ id: 4, says: "The key of round-3#1 stays.", heavy: "A record format." }]);
     expect(await items(routed("the person"), () => true)).toEqual(["- The key is optional.", "- The file moves."]);
   });
 

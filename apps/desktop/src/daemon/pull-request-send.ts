@@ -104,10 +104,9 @@ export interface Sent {
  * base branch and base commit, as the window's strip reads it.
  */
 export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null, unread: ((decision: HeavyRead) => boolean) | null, base: Pick<WorkItem, "baseBranch" | "baseCommit">): Promise<Extract<SendBody, { under: "cleared" }>> {
-  const read = await bodyRecords(worktree, head, relative(worktree, directory));
   const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
-  const waits = ({ id, decided, heavy }: BodyRecords["heavy"][number]): boolean => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy });
-  const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
+  const read = await bodyRecords(worktree, head, relative(worktree, directory), ({ id, decided, heavy }) => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy }));
+  const records = { ...read, testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
   return { under: "cleared", records, back: composeBack(backTold(await backRecords(worktree, directory, head, null), read.withheld), ledger.entries, ledger.unread) };
 }
 

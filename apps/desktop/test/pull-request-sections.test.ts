@@ -120,7 +120,7 @@ describe("the commits whose message closes an issue, in a pull request's body (#
   it("stand first in the back's section, in a new body and in one that is rewritten, and leave the section as it is where no message closes an issue", () => {
     const named = BACK_PART.replace("## Inspection sheet\n\n", `## Inspection sheet\n\n${CLOSINGS ?? ""}\n\n`);
     expect(named).toContain(`\n\n- \`${OLDER.slice(0, 7)}\` says \`fixes #12\`.\n\n`);
-    const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner: null, path: null, withheld: new Set(), heavy: [], steps: [], decisions: [], changelog: null, gate: null, shots: null };
+    const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner: null, path: null, withheld: new Map(), heavy: [], steps: [], decisions: [], changelog: null, gate: null, shots: null };
     expect(pullRequestBody(records, BACK, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n`);
     expect(pullRequestBody(records, BACK, BODY_LIMIT, null)).toBe(`${SECTION}\n\n${BACK_PART}\n`);
     expect(withBackSection(`${SECTION}\n\n${BACK_PART}\n\nA person's line.\n`, BACK, DIRECTORY, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n\nA person's line.\n`);
@@ -234,7 +234,7 @@ describe("a role's words in a pull request's body", () => {
     shots: null,
     testRunner: null,
     path: null,
-    withheld: new Set(),
+    withheld: new Map(),
   };
 
   it("stand quieted in every part that carries them, one for each text a role wrote, and nothing in the whole body is left to quiet (#2063, S1)", () => {
@@ -273,7 +273,7 @@ describe("a role's words in a pull request's body", () => {
 describe("the section of the work item's path in a body (#724, H4)", () => {
   const section = (words: string): string => [PATH_OPEN, words, PATH_CLOSE].join("\n");
   const drawn = section("the drawing");
-  const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], changelog: "- It greets.\n", gate: null, decisions: [], heavy: [], steps: [], shots: null, testRunner: null, path: drawn, withheld: new Set() };
+  const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], changelog: "- It greets.\n", gate: null, decisions: [], heavy: [], steps: [], shots: null, testRunner: null, path: drawn, withheld: new Map() };
   const bare = pullRequestBody({ ...records, path: null }, BACK);
 
   it("stands last in a body Owlery opens, and is left out before any other part gives way where the body would pass the limit (S15, S16)", () => {

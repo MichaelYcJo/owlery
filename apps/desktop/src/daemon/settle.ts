@@ -62,7 +62,7 @@ import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, 
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
 import { readRoundRecord } from "./round-record";
-import { type RoundFindings, type Withheld, findingsWithheld, groundsTold } from "./withheld-findings";
+import { type RoundFindings, type Withheld, decisionTold, findingsWithheld } from "./withheld-findings";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
@@ -596,10 +596,8 @@ function stateOf(decision: DecisionBlock): string {
  * decisions and those the person reversed, and a line counting and naming
  * each block of the release the reader refuses, which the list cannot list;
  * then each work item that holds a decision, in the order of the directories'
- * names. A decision's grounds leave out what the findings it put off cost a
- * person, and the words on each finding that was put off while it `exposes`
- * something and that nobody has fixed since
- * (`withheld-findings.ts#groundsTold`).
+ * names. A decision leaves out what the findings it put off cost a person,
+ * and the words on each withheld finding (`withheld-findings.ts#decisionTold`).
  */
 export function listMarkdown(reading: SettleReading): string {
   const items = reading.release.filter((item) => item.decisions.length > 0);
@@ -616,7 +614,8 @@ export function listMarkdown(reading: SettleReading): string {
   for (const item of items) {
     lines.push("", `### ${literal(item.id)}${item.pullRequest === null ? "" : ` (#${item.pullRequest})`}`, "");
     for (const decision of item.decisions) {
-      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(groundsTold(decision, item.withheld))}`);
+      const { decided, grounds } = decisionTold(decision, item.withheld);
+      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decided)}`, `  - Grounds: ${literal(grounds)}`);
       if (decision.by !== null) lines.push(`  - By: ${literal(decision.by)}`);
       lines.push(`  - State: ${stateOf(decision)}`);
     }

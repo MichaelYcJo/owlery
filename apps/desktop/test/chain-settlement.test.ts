@@ -458,6 +458,11 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     expect([both.files, both.keeps?.does]).toEqual([null, "Kept in the list, each open `should` of round 3 that costs a convenience: round-3#2 and round-3#3."]);
     expect(steps(two!).files?.how).toMatch(/^For the finding, /u);
     expect(steps({ finding: 2, settles: "defer" })).toEqual({ files: null, keeps: null });
+    // An issue of a public repository is read by everyone, so a finding that `exposes` something is named first as one to file no issue for there (#2088).
+    const plain = steps({ ...two!, costs: "loses" }, { ...three!, costs: "loses" }, { ...four!, costs: "loses" }).files?.how ?? "";
+    const otherwise = plain.replace(/^For/u, "Otherwise, for");
+    expect(steps({ ...two!, costs: "exposes" }, { ...three!, costs: "loses" }, { ...four!, costs: "loses" }).files?.how).toBe(`Where the repository is public, file no issue for round-3#2 while nobody has fixed what it exposes, since everyone can read an issue there: report it where only the people who fix it can read the report. ${otherwise}`);
+    expect(steps({ ...two!, costs: "exposes" }, { ...three!, costs: "loses" }, { ...four!, costs: "exposes" }).files?.how).toBe(`Where the repository is public, file no issue for round-3#2 and round-3#4 while nobody has fixed what they expose, since everyone can read an issue there: report them where only the people who fix them can read the report. ${otherwise}`);
   });
 
   it("reads a record an earlier build wrote, of `fix`, `reject` and `defer` alone, as it read it before (scenario 15)", () => {

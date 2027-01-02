@@ -4,10 +4,10 @@
 // made without asking. The cases read temporary repositories and never
 // Owlery's own.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { withCarried } from "../src/daemon/decision-record-text";
+import { withApplied, withCarried, withReversal } from "../src/daemon/decision-record-text";
 import { command, listMarkdown, readSettle, readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { gitThat } from "./hanging-hook";
@@ -483,6 +483,14 @@ describe("the release's decisions made without asking", () => {
     const withheld = await run(repo, "--list");
     expect(withheld.out).toContain(`  - Grounds: ${putOffGrounds(1).replaceAll("#", "\\#")}\n`);
     for (const hidden of HIDDEN) expect(withheld.out).not.toContain(hidden);
+    // A reversal a fix pass carried out keeps the words out, and the list says no more that the finding is put off.
+    const path = `${directory}/decisions.md`;
+    const before = readFileSync(join(repo, path), "utf8");
+    write(repo, path, withApplied(withReversal(before, 1, "Fix it."), 1, "d".repeat(40)));
+    commit(repo, "chore: carry out the reversal");
+    const applied = await run(repo, "--list");
+    expect(applied.out).toContain("  - Grounds: round-1\\#1: these grounds tell of a finding that the person reads in Owlery; round-1\\#2: Its fix needs a stored field.\n");
+    for (const hidden of HIDDEN) expect(applied.out).not.toContain(hidden);
     commitMended(repo, directory, 2, 1, `${"b".repeat(40)} against main`, "c".repeat(40));
     expect((await run(repo, "--list")).out).toContain("since `?key=` reads the token back.");
   });

@@ -93,7 +93,7 @@ describe("what the orchestrator's definition says of a `should` a round puts off
     for (const said of [
       "The word `exposes` also keeps the finding out of three texts that Owlery writes and that may be public: the pull request's body, the list of a release's decisions and the ledger a person copies out.",
       "The work item's records keep the finding whole.",
-      "Where you weigh or settle such a finding, your grounds name neither what it exposes nor how one reaches it, and nor do your grounds for another finding or for another judgment.",
+      "Where you weigh or settle such a finding, your grounds name neither what it exposes nor how one reaches it. Nor does any other line you write for the record: your grounds for another finding, and the `decided:`, the `heavy:` and the `grounds:` of another judgment.",
       "Your `grounds:` line says why, and your `costs:` line what it costs a person, as the rule on a finding put off gives it.",
     ]) expect(flat, said).toContain(said);
   });

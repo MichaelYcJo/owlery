@@ -527,13 +527,14 @@ The word `exposes` also keeps the finding out of three texts that Owlery
 writes and that may be public: the pull request's body, the list of a
 release's decisions and the ledger a person copies out. Each names the finding
 by its number and says that it is put off to the person, who reads it in
-Owlery, until a later round finds it fixed. The work item's records keep the
-finding whole. A finding you say another word of, or none, stands in those
+Owlery, until a round's record says that it is fixed. The work item's records
+keep the finding whole. A finding you say another word of, or none, stands in those
 texts with its title, its places and your grounds, so the word is `exposes`
 wherever the meaning of that word holds, whatever else the finding costs.
 Where you weigh or settle such a finding, your grounds name neither what it
-exposes nor how one reaches it, and nor do your grounds for another finding or
-for another judgment. The grounds of a block for a finding Owlery put off
+exposes nor how one reaches it. Nor does any other line you write for the
+record: your grounds for another finding, and the `decided:`, the `heavy:` and
+the `grounds:` of another judgment. The grounds of a block for a finding Owlery put off
 itself may, since the person's step alone holds them.
 
 Owlery sorts on your word and checks it nowhere. It leaves the person one step

@@ -32,12 +32,24 @@ const only = (answer: string, role = "proofer") => {
 const INSIDE = LOSES.split("\n").slice(1, -2);
 
 describe("what a stage met outside its work item", () => {
-  it.each(["loses", "stops", "misstates", "exposes", "unsettled"])("is a step that files an issue where the stage says it costs `%s`, which names Owlery as the sorter, the role and the word (S2)", (word) => {
+  it.each(["loses", "stops", "misstates", "unsettled"])("is a step that files an issue where the stage says it costs `%s`, which names Owlery as the sorter, the role and the word (S2)", (word) => {
     expect(only(metBlock("The archive loses a line.", word), "crafter")).toEqual({
       does: `${FILES}The archive loses a line.`,
       how: "Archive a work item while its pane still writes. Where: `src/archive.ts:12-20`. Shown: read.",
       grounds: `Owlery sorted it to an issue on the word of the crafter on what it costs a person: \`${word}\`.`,
     });
+  });
+
+  it("says first to file no issue in a public repository where the stage says it costs `exposes`, also where the block does not read (#2088)", () => {
+    const warns = "Where the repository is public, file no issue for this finding while nobody has fixed what it exposes, since everyone can read an issue there: report it where only the people who fix it can read the report. ";
+    expect(only(metBlock("The page shows a token.", "exposes"), "crafter")).toEqual({
+      does: `${FILES}The page shows a token.`,
+      how: `${warns}Archive a work item while its pane still writes. Where: \`src/archive.ts:12-20\`. Shown: read.`,
+      grounds: "Owlery sorted it to an issue on the word of the crafter on what it costs a person: `exposes`.",
+    });
+    for (const costs of ["costs: exposes, loses", "**costs:** `Exposes`", "costs:\n  exposes"]) expect(only(`\`\`\`aicd\n${INSIDE.with(1, costs).join("\n")}\n\`\`\`\n`).how, costs).toMatch(new RegExp(`^${warns}Owlery could not read the block`, "u"));
+    // The word on another line of a block that does not read says nothing of the cost.
+    expect(only(`\`\`\`aicd\n${INSIDE.with(1, "costs: minor").with(2, "how: It exposes nothing.").join("\n")}\n\`\`\`\n`).how).toMatch(/^Owlery could not read the block/u);
   });
 
   it("is a kept step where the stage says it costs a `convenience`, with each of its places and the command that showed it (S2)", () => {
