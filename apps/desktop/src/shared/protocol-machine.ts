@@ -61,8 +61,8 @@ export interface LeftWorktree {
  * agent is taken to use, and `measured` how many agents the daemon measured
  * on this machine. `countsCompressed` is true from a daemon of this build,
  * whose measures count what macOS compressed of an agent's memory, and one of
- * an earlier build, whose measures leave that out, sends none. `running` counts the agents that run, and `queue` holds
- * the ids of the headless sessions that wait, in the order they will start.
+ * an earlier build, whose measures leave that out, sends none. `running`
+ * counts the agents that run, and `queue` holds the ids of the headless sessions that wait, in the order they will start.
  * The worktree cap's `proposed` is null until a worktree is measured, and its
  * `left` lists the ready worktrees the daemon could not remove, which a daemon
  * of this build always sends, empty where there are none, and one of an

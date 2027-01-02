@@ -493,9 +493,9 @@ export class MachineSubject {
 
   /**
    * Reads the memory of each agent's own process, with what macOS compressed
-   * of it, in one call of the reader for all of them: a live pane of a kind that reports its
-   * state, by its process, and a working headless session whose adapter
-   * handed over its process. The store forgets every agent that no longer
+   * of it, in one call of the reader for all of them: a live pane of a kind
+   * that reports its state, by its process, and a working headless session
+   * whose adapter handed over its process. The store forgets every agent that no longer
    * lives. Where no agent lives it reads nothing. The store keeps each agent's highest. Where
    * the measures changed, every client is told the machine, and a proposal
    * that rose starts the sessions that waited for it.

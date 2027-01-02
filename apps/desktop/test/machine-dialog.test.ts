@@ -149,13 +149,15 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   });
 
-  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it at the top of its scroll, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
+  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it and scrolled to its top, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
   const inShortWindow = async (act: () => Promise<void>): Promise<void> => {
     const appWindow = "electron.BrowserWindow.getAllWindows()[0]";
     try {
       await app.evaluateMain(`${appWindow}.setContentSize(${String(LEAST_WIDTH)}, ${String(SHORT_HEIGHT)})`);
       await app.until(`innerWidth === ${String(LEAST_WIDTH)} && innerHeight === ${String(SHORT_HEIGHT)}`, "the window at the least width and shorter than the Machine dialog");
       await open();
+      // The dialog opens at the scroll it closed at, which a case before this one may have moved.
+      await app.evaluate(`void (document.getElementById("machine-dialog").scrollTop = 0)`);
       // The dialog stands taller than its box in this window, at the top of its scroll.
       expect(await app.evaluate<boolean>(`(() => { const dialog = document.getElementById("machine-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.scrollTop === 0; })()`)).toBe(true);
       await act();
