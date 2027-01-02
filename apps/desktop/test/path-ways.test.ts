@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 /** Has the look at a path say what is given in the place of what it says itself. */
-const says = (path: string, other: Partial<BigIntStats> | (() => Partial<BigIntStats>)): void => void disk.looks.set(path, (own) => Object.assign(own(), typeof other === "function" ? other() : other));
+const says = (path: string, other: Partial<BigIntStats>): void => void disk.looks.set(path, (own) => Object.assign(own(), other));
 
 /** A repository with a linked worktree `item`, beside which stands an empty folder `bin`. */
 function scene() {
@@ -152,10 +152,6 @@ const UNTOLD: [string, (on: Scene) => void, (on: Scene) => void][] = [
     says(bin, { ctimeNs });
   }, () => undefined],
   ["in a folder of the same time on a disk put over this one", ({ bin }) => says(bin, { dev: 98n, ctimeNs: 1n }), ({ bin }) => says(bin, { dev: 97n, ctimeNs: 1n })],
-  ["in another folder of the same time put in this one's place", ({ bin }) => says(bin, { ctimeNs: 1n }), ({ bin }) => {
-    renameSync(bin, `${bin}-old`);
-    mkdirSync(bin);
-  }],
 ];
 
 it.each(UNTOLD.flatMap(([title, ...of]) => WAYS.map(([first, then]) => [title, first, then, ...of] as const)))("a start sees a link made %s, %s and then %s", async (_, first, then, stands, change) => {

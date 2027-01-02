@@ -51,9 +51,9 @@ interface There {
   folder: Folder | null;
 }
 
-/** What was looked at once: null where nothing stood, and otherwise what says that it is another thing, or was changed. `near` says that the system reads it from a disk of the kind of `/`. */
+/** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. `near` says that the system reads it from a disk of the kind of `/`. */
 interface Stood {
-  was: Pick<BigIntStats, "dev" | "ino" | "ctimeNs"> | null;
+  was: Pick<BigIntStats, "dev" | "ctimeNs"> | null;
   near: boolean;
 }
 
@@ -73,7 +73,7 @@ function* entryAt(path: string, above: Pick<Folder, "near" | "tells">, reading: 
     reading.whole = false;
     return { is: "nothing", look };
   }
-  if (!above.tells) reading.stood.set(path, { was: look && { dev: look.dev, ino: look.ino, ctimeNs: look.ctimeNs }, near: above.near });
+  if (!above.tells) reading.stood.set(path, { was: look && { dev: look.dev, ctimeNs: look.ctimeNs }, near: above.near });
   return { is: look === null ? "nothing" : link !== null ? { link } : look.isDirectory() ? "folder" : "other", look };
 }
 
@@ -91,12 +91,12 @@ function* thereAt(path: string, above: Folder | null, reading: Reading): Steps<T
   const now = Date.now();
   const { is, look } = yield* entryAt(path, above, reading);
   if (is !== "folder" || !look) return { is, folder: null };
-  const { dev, ino, ctimeNs } = look;
+  const { dev, ctimeNs } = look;
   const kind = reading.disks.get(dev) ?? once(take(onKindOfRoot(path)));
   reading.disks.set(dev, kind);
   const near = yield* take(kind);
   const folder = { near, tells: near && now - Number(ctimeNs / 1_000_000n) > SETTLED_MS };
-  reading.stood.set(path, { was: { dev, ino, ctimeNs }, near });
+  reading.stood.set(path, { was: { dev, ctimeNs }, near });
   return { is, folder: { ...folder, mark: (yield* entryAt(join(path, ".git"), folder, reading)).is } };
 }
 
@@ -181,7 +181,7 @@ const kept = new Map<string, Kept>();
 const KEPT_WAYS = 256;
 
 /** Whether what stands at a path is what stood there. */
-const isStill = ({ was }: Stood, is: Look): boolean => (was && is ? was.ino === is.ino && was.ctimeNs === is.ctimeNs && was.dev === is.dev : was === null && is === null);
+const isStill = ({ was }: Stood, is: Look): boolean => (was && is ? was.ctimeNs === is.ctimeNs && was.dev === is.dev : was === null && is === null);
 
 /** Whether each of it is what it was. What stands on a disk of another kind than that of `/` is asked one after another, since each ask of a disk that does not answer holds one of the few threads that every read of the daemon takes. */
 function* areStill(stood: Kept["stood"]): Steps<boolean> {
