@@ -66,6 +66,11 @@ export const editsAtSigns = [edits, forgetsTyped, keymap.of(STEP_KEYS.map(({ key
   });
 ```
 
+```aicd
+verdict: fixed 90acbd9ad
+answer: The observer and the case stand as the round gives them. `unseen-edits.test.ts` and `file-edit.test.ts` pass with them, 33 cases, and the round saw the case red without the observer.
+```
+
 ## Confirmations
 
 ```aicd
