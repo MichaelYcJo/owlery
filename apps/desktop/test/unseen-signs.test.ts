@@ -3,16 +3,16 @@
 // the Files tab of the built app (`src/renderer/unseen-signs.ts`, #2075). The
 // run folder stores one work item, on a branch whose one commit adds a file
 // whose lines hold such characters and text that is written with some, a file
-// whose lines end in a carriage return and a line feed, one that mixes its
-// line breaks, and two files whose names read the same but for one such
-// character. Its worktree holds the first file's text a second time, in a file
-// git ignores, so a save of it commits nothing. Which characters get a sign is
-// `unseen-text.test.ts`'s; these cases hold where the signs stand, what a copy
-// and a key do at one, and that a line reads in the order of its characters.
-// The login shell is a stand-in that names no `claude`, so no shell of the
-// person's and no agent runs. Every character a person could not see stands
-// here as an escape.
-import { readFileSync, writeFileSync } from "node:fs";
+// whose lines end in a carriage return and a line feed after a byte order
+// mark, one that mixes its line breaks, and two files whose names read the
+// same but for one such character. Its worktree holds the first file's text a
+// second time, after a byte order mark, in a file git ignores, so a save of it
+// commits nothing. Which characters get a sign is `unseen-text.test.ts`'s;
+// these cases hold where the signs stand, what a copy and a key do at one, and
+// that a line reads in the order of its characters. The login shell is a
+// stand-in that names no `claude`, so no shell of the person's and no agent
+// runs. Every character a person could not see stands here as an escape.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -36,6 +36,8 @@ const SIGNED: readonly [string, string][] = [
 /** Lines written with such characters, which stay as they are: an emoji of two pictographs, a keycap and a flag, and a word each of Persian, Hindi, Thai and Arabic. */
 const KEPT = ["👩\u200D💻 1\uFE0F\u20E3 \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", "می\u200Cخواهم", "क्\u200Dष", "ภาษา\u200Bไทย", "مرحبا"];
 const TEXT = `${[...SIGNED.map(([line]) => line), ...KEPT].join("\n")}\n`;
+/** The byte order mark a file can start with. */
+const MARK = "\uFEFF";
 const CODE = "code.txt";
 const RETURNED = "returned.txt";
 const MIXED = "mixed.txt";
@@ -45,6 +47,11 @@ const HIDDEN = "in\u200Bvoice.txt";
 const PLAIN = "invoice.txt";
 const NAMED = { [HIDDEN]: "the file with the hidden character", [PLAIN]: "the file as it reads" };
 const HIDDEN_READS = "in⟨U+200B⟩voice.txt";
+/** A binary file the branch does not hold, which one case adds to the worktree and takes away. */
+const BINARY = "da\u200Bta.bin";
+/** One line so long that the editor draws its parts near the screen alone, with a run at its start. */
+const LONG = "long.txt";
+const LONG_LINE = `a\u200Bb${"word ".repeat(8_000)}`;
 
 const LINE = '#repositories button[data-work-item="1"]';
 const CONTENT = "#files .file-text .cm-content";
@@ -79,6 +86,8 @@ describe("the signs in the place of what a person cannot see, in the built app",
   const reads = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(${READS})`);
   /** The text content of the elements `selector` finds. */
   const texts = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((each) => each.textContent)`);
+  /** The signs in the elements `selector` finds, whose words may take more than one line. */
+  const signs = (selector: string): Promise<string[]> => app.evaluate(`[...document.querySelectorAll(${JSON.stringify(`${selector} .unseen`)})].map((sign) => sign.dataset.sign)`);
   /** The selector of a file's place in the Changes tab, and of its row in the Files tab's tree. */
   const changed = (path: string): string => `#changes .diff-file[data-path="${path}"]`;
   const row = (path: string): string => `#files .tree-row[data-path="${path}"]`;
@@ -104,9 +113,10 @@ describe("the signs in the place of what a person cannot see, in the built app",
     const place = await branchedWorktree({ folder: made.repo, root: made.root, title: TITLE });
     worktree = place.worktree;
     writeFileSync(join(worktree, CODE), TEXT);
-    writeFileSync(join(worktree, IGNORED), TEXT);
-    writeFileSync(join(worktree, RETURNED), "one\r\ntw\u200Bo\r\nthree\u200B\r\n");
+    writeFileSync(join(worktree, IGNORED), `${MARK}${TEXT}`);
+    writeFileSync(join(worktree, RETURNED), `${MARK}one\r\ntw\u200Bo\r\nthree\u200B\r\n`);
     writeFileSync(join(worktree, MIXED), "one\rtwo\r\nthree\n");
+    writeFileSync(join(worktree, LONG), `${LONG_LINE}\n`);
     for (const [name, text] of Object.entries(NAMED)) writeFileSync(join(worktree, name), `${text}\n`);
     commitAll(worktree, "feat: add the files with characters nobody sees");
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_path=%s\\n' '/usr/bin:/bin'`);
@@ -130,10 +140,12 @@ describe("the signs in the place of what a person cannot see, in the built app",
     for (const [height, line] of heights) expect(height).toBeCloseTo(line, 1);
   });
 
-  it("draws no sign for the carriage return that ends a line, and one for a carriage return inside a line, in the Changes tab and in a file of the Files tab that takes no typing (S38)", async () => {
+  it("draws no sign for the carriage return that ends a line, in a diff, in a file that takes typing and in one that takes none, and one for a carriage return inside a line and for the byte order mark a diff holds (S38)", async () => {
     await changes(RETURNED);
     // A line's own text is read, since its carriage return stands in it.
-    expect((await reads(`${changed(RETURNED)} .cm-line.diff-added`)).map((line) => line.replace("\r", ""))).toEqual(["one", "tw⟨U+200B⟩o", "three⟨U+200B⟩"]);
+    expect((await reads(`${changed(RETURNED)} .cm-line.diff-added`)).map((line) => line.replace("\r", ""))).toEqual(["⟨U+FEFF⟩one", "tw⟨U+200B⟩o", "three⟨U+200B⟩"]);
+    await opens(RETURNED, "one");
+    expect(await reads(`${CONTENT} .cm-line`)).toEqual(["one", "tw⟨U+200B⟩o", "three⟨U+200B⟩"]);
     await opens(MIXED, "one\rtwo\r");
     expect(await app.evaluate(`document.querySelector("${CONTENT}").getAttribute("contenteditable")`)).toBe("false");
     expect((await reads(`${CONTENT} .cm-line`)).map((line) => line.replace("\r", ""))).toEqual(["one⟨U+000D⟩two", "three"]);
@@ -163,7 +175,40 @@ describe("the signs in the place of what a person cannot see, in the built app",
     expect(await app.evaluate(`document.querySelector('${row(HIDDEN)}').getAttribute("aria-label")`)).toBe(`${HIDDEN_READS}, added`);
   });
 
-  it("draws the signs in a file being edited, whose caret passes a run as one character and whose keys delete a run whole, and saves what was typed and nothing else (S34, S37)", async () => {
+  it("shows the sign in a file's name where a control, a sentence and a dialog of the two tabs name the file (S39)", async () => {
+    writeFileSync(join(worktree, BINARY), Buffer.from([0, 1, 2, 0]));
+    const shows = (source: string): Promise<void> => app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "${source}"; chooser.dispatchEvent(new Event("change")); })()`);
+    await app.click("#place-tabs .tab.changes .label");
+    await shows("unstaged");
+    await app.until(`document.querySelector('${changed(BINARY)} .index-act')`, "the file's control that stages it");
+    expect(await app.evaluate(`document.querySelector('${changed(BINARY)} .index-act').getAttribute("aria-label")`)).toBe("Stage every change of da⟨U+200B⟩ta.bin");
+    await app.click(`${changed(BINARY)} .file-head button:not(.index-act)`);
+    await app.until(`document.querySelector("#files .file-not-drawn")`, "the sentence on the file that is not drawn");
+    expect(await texts("#files .file-not-drawn")).toEqual([`${BINARY} is binary, so the tab draws no lines of it.`]);
+    expect(await signs("#files .file-not-drawn")).toEqual(["⟨U+200B⟩"]);
+    rmSync(join(worktree, BINARY));
+    await app.click("#place-tabs .tab.changes .label");
+    await shows("branch");
+    await opens(HIDDEN, NAMED[HIDDEN]!);
+    await app.click(`${CONTENT} .cm-line`);
+    await app.type(CONTENT, "x");
+    await app.until(`document.querySelector("${UNSAVED}")`, "the edit unsaved");
+    await app.click(row(PLAIN));
+    await app.until(`document.getElementById("discard-edit-dialog").open`, "the dialog that asks before another file opens");
+    expect(await signs("#discard-edit-sentence")).toEqual(["⟨U+200B⟩"]);
+    await app.click("#discard-edit-confirm");
+    await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === ${JSON.stringify(NAMED[PLAIN])}`, "the other file drawn");
+  });
+
+  it("draws the signs of a line the editor draws in parts (S34)", async () => {
+    await app.click("#place-tabs .tab.files .label");
+    await app.click(row(LONG));
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${LONG}" && document.querySelector("${CONTENT} .cm-line")?.textContent.startsWith("a\u200Bb")`, "the long line drawn");
+    expect(await app.evaluate(`document.querySelector("${CONTENT} .cm-line").textContent.length < ${LONG_LINE.length}`)).toBe(true);
+    expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩"]);
+  });
+
+  it("draws the signs in a file being edited, whose caret passes a run as one character and whose keys delete a run whole, and saves what was typed and nothing else, with the byte order mark it drew no sign for (S34, S37)", async () => {
     await opens(IGNORED, SIGNED[0]![0]);
     await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing");
     expect((await reads(`${CONTENT} .cm-line`)).slice(0, SIGNED.length)).toEqual(SIGNED.map(([, says]) => says));
@@ -185,6 +230,9 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await holds("runAit", "the run deleted by Backspace");
     await app.key(CONTENT, { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 4 });
     await app.until(`document.querySelector("${second}").textContent.includes(${JSON.stringify(TAGS)})`, "the run back at an undo");
+    await app.key(CONTENT, END);
+    for (let presses = 0; presses < 4; presses += 1) await app.key(CONTENT, { ...KEYS.ArrowLeft, modifiers: 8 });
+    await app.until(`getSelection().toString() === ${JSON.stringify(`A${TAGS}it`)}`, "the run and a letter on each side selected by the arrow with Shift");
     // The fifth line's run stands after four letters, and the delete key takes it from before it.
     const fifth = `${CONTENT} > .cm-line:nth-child(5)`;
     await app.click(fifth);
@@ -195,7 +243,7 @@ describe("the signs in the place of what a person cannot see, in the built app",
     const typed = await texts(second);
     await app.key(CONTENT, COMMAND_S);
     await app.until(`document.querySelector("#files .file-said")?.textContent.startsWith("Saved.") && !document.querySelector("${UNSAVED}")`, "the save said");
-    expect(readFileSync(join(worktree, IGNORED), "utf8")).toBe(TEXT.replace(SIGNED[1]![0], typed[0]!).replace("bell\u0007s", "bells"));
+    expect(readFileSync(join(worktree, IGNORED), "utf8")).toBe(`${MARK}${TEXT.replace(SIGNED[1]![0], typed[0]!).replace("bell\u0007s", "bells")}`);
     expect(git(worktree, "status", "--porcelain")).toBe("");
   });
 });

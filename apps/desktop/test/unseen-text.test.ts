@@ -5,7 +5,7 @@
 // and the cut of such a text. Every character a person could not see stands
 // here as an escape.
 import { describe, expect, it } from "vitest";
-import { SIGN_SAYS, cutClean, gainsSign, seenAddress, seenText } from "../src/shared/unseen-text";
+import { SIGN_SAYS, cutClean, gainsSign, seenAddress, seenText, signOf, unseenRuns } from "../src/shared/unseen-text";
 
 /** A word in the invisible tag characters, one for each of its letters. */
 const tagged = (word: string): string => [...word].map((letter) => String.fromCodePoint(0xe0000 + (letter.codePointAt(0) ?? 0))).join("");
@@ -87,6 +87,14 @@ describe("the text of another person as a person is shown it and an agent is giv
     expect(SIGN_SAYS).toContain("`⟨U+200B⟩`");
     expect(SIGN_SAYS).toContain("`⟨U+E0072 and 12 more⟩`");
     expect(SIGN_SAYS).not.toContain("\n");
+  });
+
+  it("gives the places of the runs a sign stands for, and none for what an emoji or a word keeps, with a carriage return as a character of its run", () => {
+    const text = `a\u200Bb${tagged("go")}c 👩\u200D💻 می\u200Cخواهم\u202E`;
+    const runs = unseenRuns(text);
+    expect(runs.map(({ from, to }) => text.slice(from, to))).toEqual(["\u200B", tagged("go"), "\u202E"]);
+    expect(runs.reduceRight((shown, { from, to }) => shown.slice(0, from) + signOf(text.slice(from, to)) + shown.slice(to), text)).toBe(seenText(text));
+    expect(unseenRuns("a\rb\u200B\r\n")).toEqual([{ from: 1, to: 2 }, { from: 3, to: 5 }]);
   });
 
   it("writes an unseen character of an address percent-encoded, so the address names the same page, and leaves any other address as it is", () => {
