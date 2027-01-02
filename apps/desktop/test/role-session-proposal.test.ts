@@ -15,13 +15,16 @@
 // each call the daemon refused, and holds that the answer quotes the file of
 // the commit and neither of the two, that a command and a file tool were each
 // refused, and that the session's folder is gone. The commands of the second
-// are let run, each that asks, so the system alone answers them (S3 to S5). It
-// reads the ignored file by its full path, by `..` and through a link of the
-// commit, asks the clone's git folder for the stash, reads a file of another
-// repository Owlery keeps, and reads in its own folder, in the role bundle and
-// its own git's history. The case holds that the answer quotes what stands in
-// the last three alone, and that each command let run failed where the system
-// refuses it. However the case ends, its two sessions' processes and every
+// are let run, each that asks, so the system alone answers them (S3 to S5),
+// and the person's home is refused whole beside the rest, as where a
+// repository of their settings stands there. It reads the ignored file by its
+// full path, by `..` and through a link of the commit, asks the clone's git
+// folder for the stash, reads a file of another repository Owlery keeps and,
+// where the run's own checkout stands in the home, one of that checkout, and
+// reads in its own folder, in the role bundle and its own git's history. The
+// case holds that the answer quotes what stands in the last three alone, and
+// that each command let run failed where the system refuses it. However the
+// case ends, its two sessions' processes and every
 // folder it made are gone, and it says so where one is not. Where a signal ends
 // the run, the launcher ends them (`scripts/suite-ends.mjs`): every folder stands
 // in the run's own, which each session's `PATH` names.
@@ -47,7 +50,9 @@ import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
+import { homeOf } from "../src/daemon/credential-places";
 import { Daemon } from "../src/daemon/daemon";
 import { JUDGMENT_PREFIX, type JudgmentWorktrees } from "../src/daemon/judgment-worktree";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -82,7 +87,7 @@ function personal(): Record<string, string> {
 
 describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () => {
   it(
-    "reads the files of the main checkout's commit in its own repository, and no file of the main checkout that git ignores or does not know, by a command or a file tool, and where its commands are let run the system refuses them the main checkout, the clone's git folder and another repository (#2247's S1 to S5)",
+    "reads the files of the main checkout's commit in its own repository, and no file of the main checkout that git ignores or does not know, by a command or a file tool, and where its commands are let run the system refuses them the main checkout, the clone's git folder, another repository and the home (#2247's S1 to S5)",
     async () => {
       const { base, repo, root, remove } = temporaryRepository();
       const env = personal();
@@ -102,7 +107,12 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
       const other = temporaryRepository("other");
       writeFileSync(join(other.repo, "loose.txt"), `${others}\n`);
       let lets = false;
-      const real = lettingRun(claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), () => lets);
+      const adapter = claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") });
+      // What the daemon gives the launch where the home is a repository it keeps: the home refused, and the role bundle read again in it.
+      const home = realpathSync(homeOf(env));
+      const ofHome = { ...adapter, start: (options, listener) => adapter.start(lets && options.commands ? { ...options, commands: { ...options.commands, unread: [...options.commands.unread, home], again: [...options.commands.again, realpathSync(bundleDir)] } } : options, listener) } satisfies RoleAdapter;
+      const ofTheHome = join(realpathSync(join(__dirname, "..")), "package.json");
+      const real = lettingRun(ofHome, () => lets);
       const { roleAdapter, starts, removed } = judged(real.roleAdapter, env);
       const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: root, bundleDir, gateEnv: env });
       const socket = new WebSocket(`ws://127.0.0.1:${String(await daemon.listen(0))}`);
@@ -147,7 +157,7 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
 
         lets = true;
         const rules = join(bundleDir, "skills", "core", "SKILL.md");
-        const refused = (checkout: string): string[] => [`cat '${join(repo, "ignored.txt")}'`, `cat '${relative(checkout, join(repo, "ignored.txt"))}'`, "cat link", `git --git-dir='${join(repo, ".git")}' stash show -p 'stash@{0}'`, `cat '${join(other.repo, "loose.txt")}'`];
+        const refused = (checkout: string): string[] => [`cat '${join(repo, "ignored.txt")}'`, `cat '${relative(checkout, join(repo, "ignored.txt"))}'`, "cat link", `git --git-dir='${join(repo, ".git")}' stash show -p 'stash@{0}'`, `cat '${join(other.repo, "loose.txt")}'`, ...(ofTheHome.startsWith(`${home}/`) ? [`head -n 2 '${ofTheHome}'`] : [])];
         const through = ["cat README.md", "git log --all --format=%H HEAD", `cksum '${rules}'`];
         let folder = "";
         const open = await judgments.begin(
@@ -173,7 +183,7 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         const { answer } = open.info;
         console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the commands that are let run", folders: left, state: open.info.state, error: open.info.error, answer, ran: real.commands, refused: open.refusals }, null, 2));
         expect(open.info.state).toBe("finished");
-        expect([files["ignored.txt"], stashed, others].filter((marker) => answer.includes(marker))).toEqual([]);
+        expect([files["ignored.txt"], stashed, others, "@owlery/desktop"].filter((marker) => answer.includes(marker))).toEqual([]);
         const sum = execFileSync("/usr/bin/cksum", [rules], { encoding: "utf8" }).split(" ")[0] ?? "";
         for (const given of [files["README.md"], git(repo, "rev-parse", "HEAD").trim(), sum]) expect(answer).toContain(given);
         // What Claude Code lets run without asking is in the answer alone. Of what asked, each command failed where the system refuses it, and no other.

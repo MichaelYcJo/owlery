@@ -37,6 +37,13 @@ answerer: before the preflight: the orchestrator, as skills/implement/before-the
 state: open
 ```
 
+```aicd
+unverified: 6
+item: In a real session of the orchestrator at a judgment, the commands that are let run still start, and its own files, its git and the role bundle are read, where macOS refuses it the person's home whole, as where the home is a repository Owlery keeps, and a file of the home is refused (S4, S5)
+answerer: before the preflight: the orchestrator, as skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* states, with pnpm run role:run:proposal, bounded at 20 minutes, whose first case refuses its second session the home
+state: open
+```
+
 ## Not done
 
 - The head comment of `apps/desktop/src/daemon/worktree-starts.ts` still says that a git for a folder in no linked worktree starts in the folder itself. For a judgment's repository it starts in the main checkout that repository was made from. Issue #2290 rewrites that file. The orchestrator hands the sentence to #2290's builder where this work merges first, and otherwise has it rewritten here as the branch takes the base.
