@@ -73,6 +73,7 @@ Issue #2163. An agent's report often names a file by its full path, such as `/Us
 - **The record of the issue you picked follows the same rule, and says so.** Where the issue named one of these folders, one passage above its text says what stands for each. An agent that reads the record is then not sent to look for a folder such as `-home-app`.
 - **Your own words in a record follow the same rule**: an answer, a message with a reversed decision, and your grounds for a change of the route.
 - The same holds for a chain you run in a pane, and for the records an agent changes when it settles a release.
+- **What an agent says on a release follows the rule on GitHub too**: why the release takes its number, in the milestone and in the release's pull request, and what the agent that settled it reports, in the settle's pull request.
 - **A review that names a place by its full path now counts.** Before, Owlery refused a finding whose place was a full path, and the review with it.
 
 ### What to know
