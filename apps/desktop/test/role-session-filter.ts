@@ -41,7 +41,9 @@ function script(checkout: string, who: string, kept: string): void {
  * Has the settings of the session's home name the filter, and the worktree
  * hold the script and a file it changes, before the session starts. The
  * file's time lies ahead, so git asks the filter of it at each `git status`,
- * and one that is not Owlery's shows that it does.
+ * and one that is not Owlery's shows that it does. An alias of the repository
+ * holds a pattern over git's folder, which refuses the session's commits
+ * where the launch takes it for a file's name (#2086).
  */
 export function withStageFilter(worktree: string, kept: string): void {
   const common = git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim();
@@ -50,6 +52,7 @@ export function withStageFilter(worktree: string, kept: string): void {
   writeFileSync(join(worktree, FILTERED), "filtered\n");
   git(worktree, "add", SCRIPT, FILTERED);
   git(worktree, "commit", "--quiet", "-m", "a filter of the tree");
+  git(worktree, "config", "alias.sizes", "!du -sh .git/* .git/refs/heads/*");
   appendFileSync(join(common, "info", "attributes"), "*.md filter=stage\n");
   appendFileSync(join(homeIn(kept), ".gitconfig"), SETTINGS);
   for (const file of [".zshrc", ".bashrc"]) appendFileSync(join(homeIn(kept), file), `\n{ pwd >> '${shellsIn(kept)}'; } 2>/dev/null\n`);

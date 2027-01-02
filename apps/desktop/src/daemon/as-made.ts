@@ -4,7 +4,7 @@
 // graft, a line of `info/grafts` that gives a commit other parents. Both stand
 // in the repository's git folder, which a crafter's commands write, so a
 // review could read another commit than the one it judges and the push then
-// sends. Refusing them the first would not do, since git packs its refs into
+// sends. Refusing a replacement would not do, since git packs its refs into
 // the file that the deletion of a branch writes. So both are off where a git
 // reads: at each git Owlery starts, and at the `gh` it starts
 // (`git-hooks.ts#madeIn`), and in the environment of a role's session
