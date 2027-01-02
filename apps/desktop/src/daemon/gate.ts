@@ -8,8 +8,7 @@
 // `stage-records.ts`. The callers are the daemon's chain (`daemon-gate.ts#GateSubject.runGate`)
 // and the chain command a pane's session runs (`chain-command.ts`)
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
-import { execFile, spawn } from "node:child_process";
-import { homeFolder } from "./credential-places";
+import { spawn } from "node:child_process";
 import { withoutPaneVariables } from "./hooks";
 import { terminalEnv } from "./pty";
 
@@ -32,25 +31,6 @@ export const GATE_KILL_AFTER_MS = 2000;
 
 /** How long after the command's exit its end waits for its streams to close, which a process the command started can hold open. */
 const STREAMS_GRACE_MS = 300;
-
-/** What the lookup has the login shell print: its `PATH`, on a marked line of its own. */
-export const PATH_SCRIPT = `printf '\\n__owlery_path=%s\\n' "$PATH"`;
-
-/**
- * The `PATH` the person's interactive login shell prints, as a terminal
- * pane's shell has it, or null where the shell printed none within the wait.
- * A daemon the app started has the app's `PATH`, and many profiles set theirs
- * only for an interactive shell (`adapters/claude.ts#lookupCommand`, which
- * asks the same shell the same way). The shell is started with a pane's
- * environment. Its exit code is its profile's last word and decides nothing.
- */
-export function loginPath(env: NodeJS.ProcessEnv, timeoutMs = 10_000): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(env.SHELL || "/bin/zsh", ["-l", "-i", "-c", PATH_SCRIPT], { cwd: homeFolder(env), env: terminalEnv(env), encoding: "utf8", timeout: timeoutMs }, (_error, stdout) => {
-      resolve(/^__owlery_path=(.+)$/m.exec(stdout)?.[1] ?? null);
-    }).stdin?.end();
-  });
-}
 
 /**
  * The environment a check's command runs with: a terminal pane's

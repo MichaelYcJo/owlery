@@ -34,10 +34,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { lookupCommand, parseLookup } from "../src/daemon/adapters/claude";
 import { MEMORY_DIR_VARIABLE, memoryFolderOf } from "../src/daemon/adapters/claude-memory";
+import { findClaude } from "../src/daemon/claude-in-shell";
 import { HookServer, paneCommands, shellQuote, withoutPaneVariables, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
-import { TerminalSession, terminalEnv } from "../src/daemon/pty";
+import { TerminalSession } from "../src/daemon/pty";
 import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
@@ -256,10 +256,9 @@ describe.skipIf(!RUN)("a Claude Code pane's auto-memory under a config folder wh
   }, 600_000);
 
   it.skipIf(ACCOUNT === "")("writes a memory file in the real memory folder with no question in a real Claude Code pane under System default, in the folder the person's login shell names, and its hook events arrive (H2, S2, S3, S5)", async () => {
-    const lookup = lookupCommand(process.env);
-    const found = parseLookup(execFileSync(lookup.command, lookup.args, { env: terminalEnv(process.env), encoding: "utf8", input: "", timeout: 20_000 }));
+    const found = await findClaude(process.env, 20_000);
     // The folder the adapter takes as the default login's (`claude.ts#claudeAdapter`, its `defaultLoginFolder`).
-    const configDir = found?.configDir ?? join(process.env.HOME || homedir(), ".claude");
+    const configDir = found.configDir ?? join(process.env.HOME || homedir(), ".claude");
     await paneSaves({ accountDir: null, configDir });
     // A real pane's turn under the person's own login; no run of the suite times it. A person times it with `pnpm run pane:memory` in `apps/desktop` and `OWLERY_PANE_ACCOUNT` set.
   }, 600_000);

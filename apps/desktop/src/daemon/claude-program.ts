@@ -247,7 +247,7 @@ export async function isClaudeCode(file: string, signature = OWN_SIGNATURE): Pro
 }
 
 /** What a person is told of a `claude` Owlery starts only as Claude Code's own file, and of how they give it one. */
-const WAY_ON = "Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it";
+const WAY_ON = "Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it, or, where that shell has an alias named claude, give the alias the path of one";
 
 /** The folder a look starts in for a session in `cwd`: the main checkout of its repository, the person's home where Owlery knows none, or null where `cwd` stands in no linked worktree and in no repository that Owlery made from a main checkout, and the session needs no look. */
 export async function lookedFrom(cwd: string, env: NodeJS.ProcessEnv): Promise<string | null> {

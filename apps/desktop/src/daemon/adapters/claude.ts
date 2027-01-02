@@ -8,7 +8,6 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { terminalEnv } from "../pty";
 import { writeWholeFile } from "../whole-file";
 import type { RoleStage } from "../../shared/protocol-roles";
 import type { Usage } from "../../shared/protocol-ledger";
@@ -18,8 +17,9 @@ import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
 import { loggedUsageIn } from "./claude-logged-usage";
 import { commandReads } from "./claude-login-places";
+import { type ClaudeInShell, findClaude, runnable } from "../claude-in-shell";
 import { claudeFile, lookedFrom, programFor } from "../claude-program";
-import { CREDENTIAL_NAMES, homeFolder, homeOf, movedPlaces } from "../credential-places";
+import { homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
 import { namesFor } from "../session-path";
@@ -235,41 +235,6 @@ export function promptLine(prompt: string): string {
 
 /** The line that opens a session's input, before the prompt: the handshake of a host that answers the session's control requests. */
 export const INITIALIZE_LINE = `${JSON.stringify({ type: "control_request", request_id: "owlery-initialize", request: { subtype: "initialize" } })}\n`;
-
-/**
- * What the lookup has the shell print: the CLI's path, the shell's PATH, the
- * config folder the shell names, and the value of each name that moves a
- * place of the person's credentials (`../credential-places.ts#CREDENTIAL_NAMES`),
- * each on a marked line of its own, the config folder's and a name's empty
- * where the shell holds none. A name counts whether or not the shell exports
- * it, as zsh keeps `HISTFILE`.
- */
-export const LOOKUP_SCRIPT = [
-  `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' "$(command -v claude)" "$PATH" "\${${CONFIG_DIR_VARIABLE}:-}"`,
-  `printf '__owlery_env_%s=%s\\n' ${Object.keys(CREDENTIAL_NAMES).map((name) => `${name} "\${${name}:-}"`).join(" ")}`,
-].join("; ");
-
-/**
- * The command that finds the CLI: the user's interactive login shell, as a
- * terminal pane opens it, because a daemon the app started has the app's PATH
- * and many profiles set PATH only for an interactive shell. The adapter starts
- * it with a pane's environment, so a profile that refuses a package script's
- * variables, as nvm does, still sets the PATH the session gets.
- */
-export function lookupCommand(env: NodeJS.ProcessEnv): { command: string; args: string[] } {
-  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", LOOKUP_SCRIPT] };
-}
-
-/** Reads the marked lines out of what the shell printed, the config folder null where the shell named none, and in `names` each name of `CREDENTIAL_NAMES` with its value, without those whose line is empty or missing; nothing where it named no file as the CLI. */
-export function parseLookup(printed: string): { cli: string; path: string; configDir: string | null; names: Record<string, string> } | undefined {
-  const marked = (name: string): string | undefined => new RegExp(`^__owlery_${name}=(.*)$`, "m").exec(printed)?.[1];
-  const cli = marked("cli");
-  const path = marked("path");
-  // An alias or a shell function is answered by its name, which is no file to launch.
-  if (!cli?.startsWith("/") || !path) return undefined;
-  const names = Object.fromEntries(Object.keys(CREDENTIAL_NAMES).map((name) => [name, marked(`env_${name}`) ?? ""]).filter(([, value]) => value !== "")) as Record<string, string>;
-  return { cli, path, configDir: marked("config") || null, names };
-}
 
 /**
  * What a person is told of the CLI's version, from what the CLI printed for
@@ -628,33 +593,22 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * (`../claude-program.ts#takeSignature`).
  */
 export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string; signature?: string } = {}): RoleAdapter {
-  type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
   // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again, and so is one whose `claude` could not be read.
-  let found: Promise<Lookup> | undefined;
+  let found: Promise<ClaudeInShell> | undefined;
   // What the lookup answered, once it has: the default login's folder is read from it without a wait.
-  let answered: Lookup | undefined;
+  let answered: ClaudeInShell | undefined;
 
-  const lookup = (): Promise<Lookup> => {
-    const { command, args } = lookupCommand(env);
-    return new Promise((resolve, reject) => {
-      execFile(command, args, { cwd: homeFolder(env), env: terminalEnv(env), encoding: "utf8", timeout: options.lookupTimeoutMs ?? 10_000 }, (error, stdout) => {
-        // The exit code is the profile's last word, not the lookup's: what was printed decides.
-        const result = parseLookup(stdout);
-        if (result) {
-          answered = result;
-          resolve(result);
-        }
-        else if (error && "killed" in error && error.killed) reject(new Error(`the login shell (${command}) did not answer where claude is`));
-        else reject(new Error(`claude was not found by the login shell (${command})`));
-      }).stdin?.end();
-    });
-  };
-
-  const located = (): Promise<Lookup> =>
-    (found ??= lookup().then(async (result) => ({ ...result, cli: await claudeFile(result.cli) })).catch((error: unknown) => {
-      found = undefined;
-      throw error;
-    }));
+  const located = (): Promise<ClaudeInShell> =>
+    (found ??= findClaude(env, options.lookupTimeoutMs ?? 10_000)
+      .then(async (result) => {
+        // As the shell gave it, since a pane starts the file the alias names, as the person's terminal does.
+        answered = result;
+        return { ...result, cli: await claudeFile(result.cli) };
+      })
+      .catch((error: unknown) => {
+        found = undefined;
+        throw error;
+      }));
 
   /** The rules a role's launch from a stage reads: the text of its rules file, and the digest that covers that text, the definition the stage runs, the repository's own or the bundle's file, and Owlery's version (`RoleRun.rules`), or null with no version, which stands for the documents a session opens later. It throws where the bundle lacks a file. */
   const rulesAt = (bundleDir: string, stage: Stage): { text: string; rules: string | null } => {
@@ -871,6 +825,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       }
     },
     defaultLoginFolder,
+    aliasedCli: () => (answered?.aliased === true && runnable(answered.cli) ? answered.cli : null),
     conversationsOf: conversationsIn,
     // The CLI the lookup finds signs a folder in and out, under the environment a role session is given, so no variable of the daemon's reaches it.
     logins: claudeLogins({ locate: located, envOf: (path, folder) => claudeEnv(env, path, folder), ownFolder: defaultLoginFolder, ownStateFile }),
