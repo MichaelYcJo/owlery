@@ -1384,8 +1384,8 @@
       /* The hint under a field, for the option it holds: it stands close under the field, in the ink of what is read and in no state's colour. */
       .field-hint { margin: calc(-1 * var(--space-3)) 0 var(--space-5); font-size: var(--size-second); color: var(--ink-muted); overflow-wrap: anywhere; }
       .field-hint:empty { display: none; }
-      /* These end with a setup's command or patterns, whose lines stand as its text has them, so a text of several lines does not read as one. */
-      #release-plan, #release-releases .field-hint, #settings-own-field .field-hint { white-space: pre-wrap; }
+      /* These hold a setup's command, or patterns, whose lines stand as the text has them, so a text of several lines does not read as one. */
+      #release-plan, #release-releases .field-hint, #settings-own-field .field-hint, #settings-merges-idle { white-space: pre-wrap; }
 
       /* Under the system's setting for less motion nothing moves and the working icon stands. */
       @media (prefers-reduced-motion: reduce) {
@@ -1807,6 +1807,8 @@
           <span class="row"><input id="settings-merges" spellcheck="false" autocomplete="off" placeholder="~DEFAULT_BRANCH" /></span>
         </label>
         <p id="settings-merges-hint" class="field-hint"></p>
+        <!-- The patterns the repository holds that match no branch now (./view/settings.ts, idleMergesHint). -->
+        <p id="settings-merges-idle" class="field-hint" aria-live="polite"></p>
         <!-- Hidden against a daemon of an earlier build, which keeps no worktree ready. -->
         <div id="settings-ready-field" hidden>
           <label class="check"><input type="checkbox" id="settings-ready" />Keep a worktree ready</label>

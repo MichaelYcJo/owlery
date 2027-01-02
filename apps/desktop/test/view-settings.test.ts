@@ -1,12 +1,13 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { mergePatterns, mergesHint, renameChoice, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "../src/renderer/view/settings";
+import { idleMergesHint, mergePatterns, mergesHint, renameChoice, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "../src/renderer/view/settings";
+import { idleMergesSay } from "../src/shared/idle-merge-patterns";
 import type { Repository } from "../src/shared/protocol-repository";
 import { PROJECT } from "./view-fixtures";
 
-describe("settingsBases", () => {
-  const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
+const PLAN = { branch: "owlery/x", worktree: "/w/project/x", localBases: ["main", "develop"], remoteBases: ["origin/main"], held: [], defaultBase: "develop", setupCommand: null, includes: false, disk: null, owl: false, defaultBranch: "main", personMerges: ["~DEFAULT_BRANCH"] };
 
+describe("settingsBases", () => {
   it("lists the repository's local and remote bases whole, under a first choice that stores none, and chooses the base the repository has where the plan lists it", () => {
     expect(settingsBases(PLAN, "develop")).toEqual({ local: ["main", "develop"], remote: ["origin/main"], value: "develop" });
     expect(settingsBases(PLAN, "origin/main").value).toBe("origin/main");
@@ -66,6 +67,14 @@ describe("mergePatterns", () => {
   it("says in the field's hint that no work item's pull request is merged into the default branch or a branch the patterns match, and only a release's and its settle's where the person gave Owlery the release's merge, naming the default branch the plan gave (scenario 9, #1107)", () => {
     expect(mergesHint("main")).toBe("Owlery merges no work item's pull request into the default branch, main, nor into a branch these patterns match. Into them it merges only a release's pull request and the pull request of its settle, where you gave Owlery the release's merge in \"Open a release…\". Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
     expect(mergesHint(null)).toBe("Owlery merges no work item's pull request into the default branch, nor into a branch these patterns match. Into them it merges only a release's pull request and the pull request of its settle, where you gave Owlery the release's merge in \"Open a release…\". Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+  });
+});
+
+describe("idleMergesHint", () => {
+  it("names the stored patterns that match no branch the plan lists, in the words a Save says after its opening, and nothing where each matches one, until the daemon has answered and where it refused (S35, S36 of #2080)", () => {
+    expect(idleMergesHint({ ...PLAN, personMerges: ["release/*", "develop", "~DEFAULT_BRANCH"] })).toBe(idleMergesSay(["release/*"]));
+    expect(idleMergesHint({ ...PLAN, personMerges: ["release/*"], remoteBases: ["origin/release/1.4"] })).toBe("");
+    expect([idleMergesHint(PLAN), idleMergesHint(null), idleMergesHint({ error: "/r/project is not inside a git repository" })]).toEqual(["", "", ""]);
   });
 });
 

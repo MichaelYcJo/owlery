@@ -39,6 +39,7 @@
 // form with one issue picked, asking what Create does, the form with one issue
 // picked and the remembered "Nothing: Owlery builds it" in "Open", the
 // repository's settings, the settings with a setup of the person's own typed,
+// the settings with a pattern of the branches the person merges that matches no branch,
 // the Accounts dialog, the Accounts dialog while the
 // login of an account "Add an account" adds runs, the Accounts dialog with
 // the row that login named, the Machine dialog, the app's Settings dialog,

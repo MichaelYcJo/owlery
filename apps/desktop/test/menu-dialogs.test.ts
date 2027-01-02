@@ -31,6 +31,7 @@ import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import { READY_NO_SETUP_SAYS, READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
 import { SETTLES_SAYS } from "../src/renderer/view/settings";
+import { idleMergesSay } from "../src/shared/idle-merge-patterns";
 import {
   aside,
   app,
@@ -304,6 +305,70 @@ describe("the menus in the built app", () => {
     await app.click("#settings-submit");
     await dialogClosed("settings-dialog");
     expect(stored()).toBeUndefined();
+  });
+
+  it("stays open at a Save of a branch pattern that matches no branch and names it, names a stored one in the hint's ink each time the settings open for as long as none does, and lets another field be saved meanwhile (S14, S35, S36 of #2080)", async () => {
+    /** What the settings show of the idle patterns: under the hint, and in the place of an answer, with whether that is one of a Save carried out. */
+    const SHOWN = `[document.getElementById("settings-merges-idle").textContent, document.getElementById("settings-error").textContent, document.getElementById("settings-error").matches(".carried-out:not(:empty)")]`;
+    const stored = (): unknown => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { folder: string; personMerges?: unknown }[] }).repositories.find((known) => known.folder === second.repo)?.personMerges ?? null;
+    const statusSays = (): Promise<string> => value<string>(`document.getElementById("status").textContent`);
+    /** Opens the settings, whose plan `openSettings` waits for, and reads what they say of the patterns, then closes them. */
+    const reopened = async (): Promise<unknown> => {
+      await openSettings();
+      const idle = await value<string>(`document.getElementById("settings-merges-idle").textContent`);
+      await app.click("#settings-cancel");
+      await dialogClosed("settings-dialog");
+      return idle;
+    };
+    git(second.repo, "branch", "release/1.4");
+    await openSettings();
+    await typeOver("settings-merges", "relase/*");
+    await app.click("#settings-submit");
+    await app.until(`document.getElementById("settings-error").textContent !== "" && !document.getElementById("settings-submit").disabled`, "the answer to the Save in the settings");
+    expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*"]) ?? ""}`, true], ["relase/*"]]);
+    // The settings alone say it: the status line holds none of it beside them, nor once they closed.
+    expect(await statusSays()).not.toContain("relase/*");
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+    expect(await statusSays()).not.toContain("relase/*");
+    // Named again at the opening, as a hint and in no answer's place, each pattern on a line of its own.
+    await openSettings();
+    expect(await value<unknown[]>(SHOWN)).toEqual([idleMergesSay(["relase/*"]), "", false]);
+    expect(await value<boolean>(`(() => { const [idle, hint] = ["settings-merges-idle", "settings-merges-hint"].map((id) => getComputedStyle(document.getElementById(id))); return idle.display !== "none" && idle.color === hint.color && idle.fontSize === hint.fontSize && idle.whiteSpace === "pre-wrap"; })()`)).toBe(true);
+    // The answer to a Save names them in the hint's place, so no pattern is named twice.
+    await typeOver("settings-merges", "relase/*, hotfix/*");
+    await app.click("#settings-submit");
+    await app.until(`document.getElementById("settings-error").textContent !== "" && !document.getElementById("settings-submit").disabled`, "the answer to the second Save in the settings");
+    expect([await value<unknown[]>(SHOWN), stored()]).toEqual([["", `The settings are saved. ${idleMergesSay(["relase/*", "hotfix/*"]) ?? ""}`, true], ["relase/*", "hotfix/*"]]);
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+    await openSettings();
+    await typeOver("settings-merges", "release/*");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect([stored(), await reopened()]).toEqual([["release/*"], ""]);
+    git(second.repo, "branch", "--quiet", "-D", "release/1.4");
+    expect([await reopened(), await reopened()]).toEqual([idleMergesSay(["release/*"]), idleMergesSay(["release/*"])]);
+    // Another repository's settings hold nothing of that opening until their own plan arrives. The press and the read are one turn of the page, so no answer of the daemon stands between them.
+    await app.click(`${repository(1)} .repository-menu`);
+    await menuShown();
+    expect(await value<unknown[]>(`(() => { [...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Settings").click(); return [document.getElementById("settings-dialog").open, document.getElementById("settings-merges-idle").textContent]; })()`)).toEqual([true, ""]);
+    await app.click("#settings-cancel");
+    await dialogClosed("settings-dialog");
+    // Another field is saved with no word of the pattern that stands idle.
+    await openSettings();
+    const name = await value<string>(`document.getElementById("settings-name").value`);
+    await typeOver("settings-name", "Between releases");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    git(second.repo, "branch", "release/1.5");
+    expect(await reopened()).toBe("");
+    git(second.repo, "branch", "--quiet", "-D", "release/1.5");
+    await openSettings();
+    await app.evaluate(`document.getElementById("settings-merges").value = ""; document.getElementById("settings-name").value = ${JSON.stringify(name)}`);
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect(stored()).toBeNull();
   });
 
   it("shows before a repository's name the one character its icon dialog takes, and refuses two there", async () => {

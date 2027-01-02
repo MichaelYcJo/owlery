@@ -10,6 +10,14 @@ state: closed
 closure: ran `agentic gate` at `63c8ea477d867e65a6a1d42bdcb411d56fb9bd50`: exit 0, as `trail/gate.md` says: every test file ran at `a32f902d2`, where one case of `plan-parts.test.ts` failed, and that file passed here once the case was corrected. The record names the 18 files the whole run skipped, each with the command that runs it
 ```
 
+```aicd
+unverified: 2
+item: The whole suite, the repository-wide checks and the lint over the tree of phase 3
+answerer: the broad run: the files run in their place stand in trail/phases/phase-3.md
+state: closed
+closure: ran `agentic gate` at `a4867022d4d9266035ccdf3793edd56d17c91d09`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 Two texts are passed over with no word, since they show nothing by which the reader could tell. An example that one slip leaves outside every fence can be read as the record's own, and one text is read otherwise than Markdown has it.
@@ -44,3 +52,12 @@ A list's item whose text is wrapped onto a line with no indent goes on in Markdo
 Owlery can add ` -->` to words of an inspection that open no comment, where a line above them in the same paragraph or HTML opens with `<`, as a withheld reason below `</details>` or a quoted sample below a line such as `<name> is read as it stands:`. No decision changes by it (#2250).
 
 Where an inspection leaves a bare fence open below its verdict and the next one holds a closed bare fence above its own, the first sentence of the refusal names that closed fence's last line as still open, and the one that helps, at the next one's heading, comes second. The record is refused either way, and only a file kept by hand holds that (#2250).
+
+Phase 3:
+
+- **A right pattern can be named as matching nothing** where GitHub holds its branch and the clone has not fetched it. Owlery reads the clone and asks no remote, as `frame/design.md` *Cases left out* has it. The text says to leave such a pattern, and the pattern holds the merge all the same.
+- **A mistyped pattern that still matches some branch is not told.** `releas*` beside a branch `releases` reads as one that does its work. Owlery cannot know which branch was meant.
+- **A remote whose name holds a slash is read wrongly.** `team/origin/release/1.4` is taken as the branch `origin/release/1.4`, so `release/*` can be named although that remote holds a match, and `origin/release/*`, which holds no merge there, is not named. A person who changes the first to the second then loses the hold. The hold of a merge into such a base has read names this way since before this phase (`protocol-route.ts#mergesInto`), and a pull request's merge judges by GitHub's own name.
+- **A Save that sets such patterns waits on git with no word in the dialog.** The settings are stored first. Then git lists the branches, for up to ten minutes (`bounded-git.ts#GIT_LIMIT_MS`), and "Save" stays off with nothing said meanwhile. "Cancel" works, and the answer is then said in the status line. With 30,000 remote-tracking branches git's list took 1.1 to 1.6 s in round 25's probe.
+- **After a refused Save the text under the field stays away until the settings open again.** The refusal stands in the dialog then, and the pattern is named at the next opening.
+- **The answer to a Save stands at the foot of the settings**, where the answers to every Save stand, so a person scrolls up to the field to correct the pattern. At the next opening the pattern is named under the field itself.
