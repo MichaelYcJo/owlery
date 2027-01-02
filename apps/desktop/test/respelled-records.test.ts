@@ -15,7 +15,8 @@ import { withDecision } from "../src/daemon/decision-record-text";
 import type { GivenBack } from "../src/daemon/given-back";
 import { commitRecord } from "../src/daemon/record-in-checkout";
 import { respellNamed } from "../src/daemon/respelled-records";
-import { commitSwept } from "../src/daemon/stage-commit";
+import { commitRecords, commitSwept } from "../src/daemon/stage-commit";
+import type { KeptCommit } from "../src/daemon/stage-commit-kept";
 import { commitPaths } from "../src/daemon/worktree-stands";
 import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -128,6 +129,30 @@ describe("the records a commit names", () => {
     rmSync(join(on.at, ".git/hooks/pre-commit"));
     await commitRecord(on.at, change);
     expect(on.head(path)).toContain("It is in ~/notes.md.");
+  });
+});
+
+describe("the commit of a stage's records", () => {
+  it("is kept and written with each line the head holds as it stands, and every other by the rule, and after a stage that may write with no line that names a folder (S26, S27)", async () => {
+    const on = repo();
+    const [record, round] = [`${ITEM}/decisions.md`, `${ITEM}/trail/rounds/round-1.md`];
+    const stood = `# Decisions and questions: 1-x\n\nFrom ${HOME}/before.md.\n\n`;
+    on.write(record, stood);
+    on.write(round, `Read ${HOME}/a\n`);
+    on.session();
+    const kept: (string | null)[] = [];
+    const keep = { keep: ({ texts, blocks }: Omit<KeptCommit, "stage">) => void kept.push(...texts.map(({ after }) => after), ...blocks.map(({ text }) => text)), refused: () => undefined, drop: () => undefined };
+    const place = { worktree: on.at, branch: "main", directory: join(on.at, ITEM), keep };
+    const decides = (grounds: string) => (text: string) => withDecision(text, { kind: "chosen", decided: "It stays.", grounds: `${grounds} in ${HOME}/notes.md.`, by: "orchestrator" });
+    const texts = [[join(on.at, round), `Read ${HOME}/a\nand ${HOME}/b\n`]] as [string, string][];
+    await commitRecords(place, [join(on.at, round)], SUBJECT, { texts, change: decides("One") });
+    expect(on.head(round)).toBe(`Read ${HOME}/a\nand ~/b\n`);
+    expect(kept.splice(0)).toEqual([on.head(round), on.head(record).replace(stood, "")]);
+    expect(on.head(record)).toContain("grounds: One in ~/notes.md.");
+    await commitRecords(place, [join(on.at, round)], SUBJECT, { texts, change: decides("Two"), swept: true });
+    expect(on.head(round)).toBe("Read ~/a\nand ~/b\n");
+    expect([kept[0], kept[1]?.includes("grounds: Two in ~/notes.md.")]).toEqual([on.head(round), true]);
+    expect(on.head(record)).toContain("From ~/before.md.");
   });
 });
 
