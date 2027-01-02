@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { restoreDialog, restoreRequest } from "../src/renderer/view/restore";
 import type { RestorePlan } from "../src/shared/protocol-work-item";
+import { signOf } from "../src/shared/unseen-text";
 
 const PLAN: RestorePlan = { folder: "/w/project/fix-the-login-bug", blocked: null, moved: null, kept: { changed: 2, deleted: 1, staged: 1, untracked: 2, ignored: 1 }, setupCommand: "pnpm install", includes: false, stamp: "plan" };
 const FROM = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -17,6 +18,8 @@ describe("the restore dialog", () => {
       folder: "/w/project/fix-the-login-bug",
       puts: "Puts back 2 changed files, 1 deleted file, 1 staged change, 2 untracked files and 1 ignored file.",
       moved: null,
+      hooksSay: null,
+      hooks: null,
       setupSays: "Then runs the repository's setup command:",
       setupCommand: "pnpm install",
       enabled: true,
@@ -36,7 +39,13 @@ describe("the restore dialog", () => {
 
   it("says why the restore cannot run in the place of the lead, with Restore off, and that it is read while the plan has not arrived", () => {
     expect(restoreDialog({ ...PLAN, blocked: "The branch b is checked out in /w/other, so the restore cannot check it out." })).toMatchObject({ lead: "The branch b is checked out in /w/other, so the restore cannot check it out.", folder: null, enabled: false });
-    expect(restoreDialog(null)).toEqual({ lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, setupSays: null, setupCommand: null, enabled: false });
+    expect(restoreDialog(null)).toEqual({ lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, hooksSay: null, hooks: null, setupSays: null, setupCommand: null, enabled: false });
+  });
+
+  it("names each hook git runs as it makes the folder, a line each with a sign for a character a person cannot see, and nothing where git runs none or a daemon of an earlier build names none", () => {
+    expect(restoreDialog({ ...PLAN, hooks: ["/w/project/.git/hooks/post-checkout"] })).toMatchObject({ hooksSay: "As it makes the folder, git runs this hook, which can run files of the branch:", hooks: "/w/project/.git/hooks/post-checkout" });
+    expect(restoreDialog({ ...PLAN, hooks: ["hook.lint.command = lint\u202e --all", "/w/project/.git/hooks/post-checkout"] })).toMatchObject({ hooksSay: "As it makes the folder, git runs these hooks, which can run files of the branch:", hooks: `hook.lint.command = lint${signOf("\u202e")} --all\n/w/project/.git/hooks/post-checkout` });
+    expect(restoreDialog({ ...PLAN, hooks: [] })).toEqual(restoreDialog(PLAN));
   });
 
   it("sends the stamp of the plan the person read, the setup's command it showed, and the size of the setup's pane", () => {

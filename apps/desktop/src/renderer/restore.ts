@@ -2,7 +2,8 @@
 // the archived screen's main button: a work item whose folder stands comes
 // back at the press, and one whose folder an archive removed opens the
 // restore dialog first, which names the folder the worktree comes back to,
-// what it puts back, a branch that moved or is gone, and the setup it runs.
+// what it puts back, a branch that moved or is gone, the hooks git runs, and
+// the setup it runs.
 // What the dialog says is ./view/restore's.
 import type { RestorePlan } from "../shared/protocol-work-item";
 import { draws } from "./draws";
@@ -45,7 +46,7 @@ export function readRestorePlan(): void {
  * Draws the restore dialog, from the plan the daemon answered with: the
  * work item, the folder the worktree comes back to, or in the lead's place
  * why the restore cannot run, what it puts back, a branch that moved or is
- * gone, and the setup with its command last. It closes the dialog where the
+ * gone, the hooks git runs as it makes the folder, and the setup with its command last. It closes the dialog where the
  * window's archived list no longer holds the work item.
  */
 export function showRestore(): void {
@@ -66,6 +67,12 @@ export function showRestore(): void {
   const moved = byId("restore-moved");
   moved.hidden = words.moved === null;
   moved.textContent = words.moved ?? "";
+  const hooksSay = byId("restore-hooks-say");
+  hooksSay.hidden = words.hooksSay === null;
+  hooksSay.textContent = words.hooksSay ?? "";
+  const hooks = byId("restore-hooks");
+  hooks.hidden = words.hooks === null;
+  hooks.textContent = words.hooks ?? "";
   const setupSays = byId("restore-setup-says");
   setupSays.hidden = words.setupSays === null;
   setupSays.textContent = words.setupSays ?? "";

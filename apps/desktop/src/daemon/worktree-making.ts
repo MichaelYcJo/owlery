@@ -17,12 +17,12 @@
 // was read. The files are not written into the first one, by a `git reset`,
 // for two reasons. Git runs `post-checkout` only where `git worktree add`
 // writes the files, and then the hook a relative hooks folder names is the
-// main checkout's, where a git started in the worktree would run the one a
+// main checkout's (`git-hooks.ts#relativeHooks`), where a git started in the worktree would run the one a
 // stage wrote. And a `git worktree add` that is ended takes back what it
 // wrote, which the daemon's stop waits for (`under-way.ts`).
 import { existsSync } from "node:fs";
 import { type BoundedGit, commandOf, commitRunner, type CommitBounds, endedAtClose, gitLimitMs, overdue } from "./bounded-git";
-import { HooksUnread, hookEnvironment, includesByWorktree, withoutHooks } from "./git-hooks";
+import { HooksUnread, hookEnvironment, includesByWorktree, relativeHooks, withoutHooks, withSetting } from "./git-hooks";
 import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 import { linkedAt } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -49,13 +49,18 @@ const whyNot = (args: readonly string[], { code, ended, said }: BoundedGit): str
  * no file among it.
  */
 export async function runAdd(repo: string, folder: string, options: readonly string[], at: string, ended?: AbortSignal, making: Making = {}): Promise<string | null> {
-  const { env, hooks, limitMs = gitLimitMs() } = making;
+  const { hooks, limitMs = gitLimitMs() } = making;
+  let { env } = making;
   const until = Date.now() + limitMs;
   const left = (): { limitMs: number; ended?: AbortSignal } => ({ limitMs: Math.max(1, until - Date.now()), ended });
-  const run = commitRunner({ limitMs, ended, aborted: endedAtClose, graceMs: ADD_GRACE_MS, env, hooks });
+  const run = commitRunner({ limitMs, ended, aborted: endedAtClose, graceMs: ADD_GRACE_MS });
   const add = (...first: string[]): string[] => ["worktree", "add", "--quiet", ...first, ...options, folder, at];
   let as: Parameters<typeof run>[3];
   try {
+    const own = hooks === "none" ? null : await relativeHooks(repo, env, left());
+    // The `git reset` of the making runs in the new worktree, whose files a stage can have written.
+    if (own !== null) env = withSetting(env ?? process.env, "core.hooksPath", own);
+    as = { env, hooks };
     if (await includesByWorktree(repo, env, left())) {
       // The repository's hooks see the whole making alone.
       const empty = whyNot(add(), await run(repo, add("--no-checkout"), undefined, { env, hooks: "none" }));

@@ -4,10 +4,16 @@
 // `--no-optional-locks` says. Run on the worktree's own index it would write
 // the person's index at a look, and an agent's `git add` could meet its lock.
 // So each such diff of the daemon runs on a copy that goes after it.
-import { copyFile, mkdtemp, rm, stat, utimes } from "node:fs/promises";
+//
+// Git passes over a tracked file whose entry of the index says so, by
+// `assume-unchanged` or `skip-worktree`, and names no change in it. What a
+// removal of the folder would take is so read with those flags taken off a
+// copy (`pastFlags`, `takesFlagsOff`).
+import { copyFile, lstat, mkdtemp, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { git } from "./worktree-git";
+import { gitWith } from "./bounded-git";
+import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** Copies the index file at `own` to `to`. Git reads a file changed in the second its index was written by its text and not by its times, so the copy takes the index's own second: with the copy's time, git would read such a file as unchanged. */
 export async function copyIndex(own: string, to: string): Promise<void> {
@@ -40,4 +46,58 @@ export async function onIndexCopy<T>(worktree: string, read: (env: NodeJS.Proces
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+/** The entries of an index git compares with no file: each set `assume-unchanged`, and each set `skip-worktree` at whose path something stands. One set `skip-worktree` at whose path nothing stands is a file a checkout of a part of the tree leaves out, and no change. */
+interface PassedOver {
+  assumed: string[];
+  skipped: string[];
+}
+
+/** The entries `git ls-files -v -z` printed that git compares with no file in `top`. Git prints a letter before each path, in lower case where the entry is set `assume-unchanged`, and an `S` where it is set `skip-worktree`. */
+async function passedOver(top: string, listed: string): Promise<PassedOver> {
+  const passed: PassedOver = { assumed: [], skipped: [] };
+  for (const entry of listed.split("\0")) {
+    const [letter = "", path] = [entry.slice(0, 1), entry.slice(2)];
+    if (/[a-z]/u.test(letter)) passed.assumed.push(path);
+    const stands = /s/iu.test(letter) && (await lstat(join(top, path)).then(() => true, (error: NodeJS.ErrnoException) => !["ENOENT", "ENOTDIR"].includes(error.code ?? "")));
+    if (stands) passed.skipped.push(path);
+  }
+  return passed;
+}
+
+/** A git of a read: it gives what git printed, and throws git's words where git failed. */
+type Run = (args: string[], input?: string) => Promise<string>;
+
+/** Takes the flags of those entries off the index `run` has git write, which is a copy of the one they were read from. */
+async function takenOff({ assumed, skipped }: PassedOver, run: Run): Promise<void> {
+  // Git would write the part of an index it splits into the person's git directory.
+  const off = (flag: string, paths: string[]): Promise<unknown> => (paths.length === 0 ? Promise.resolve() : run(["-c", "core.splitIndex=false", "update-index", "-z", flag, "--stdin"], paths.map((path) => `${path}\0`).join("")));
+  await off("--no-assume-unchanged", assumed);
+  await off("--no-skip-worktree", skipped);
+}
+
+/** Has the git of `run`, whose index is a copy already, compare each tracked file in `top`, whatever the index says of it. */
+export async function takesFlagsOff(top: string, run: Run): Promise<void> {
+  await takenOff(await passedOver(top, await run(["ls-files", "-v", "-z"])), run);
+}
+
+/**
+ * Runs `read` with the environment of a git that compares each tracked file
+ * of the worktree, whatever its index says of one: a copy of the index with
+ * the flags taken off (`onIndexCopy`). Where the index passes over nothing,
+ * `read` gets no environment and no copy is made, so a full disk holds up
+ * no delete of such a worktree.
+ */
+export async function pastFlags<T>(worktree: string, read: (env?: NodeJS.ProcessEnv) => Promise<T>): Promise<T> {
+  const passed = await passedOver(worktree, await git(worktree, ["ls-files", "-v", "-z"], BRANCH_OUTPUT_BYTES));
+  if (passed.assumed.length + passed.skipped.length === 0) return read();
+  return onIndexCopy(worktree, async (env) => {
+    await takenOff(passed, async (args, input = "") => {
+      const { code, stdout, stderr } = await gitWith(worktree, args, input, env);
+      if (code !== 0) throw new Error(stderr.trim() || `git update-index ended with ${String(code)}`);
+      return stdout;
+    });
+    return read(env);
+  });
 }

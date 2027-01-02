@@ -16,7 +16,9 @@
 // (`session-worktrees.ts`), which no person works in: a repository's `post-checkout` prepares a new worktree.
 // A hook a configuration names by a relative command can then be a file of the
 // commit the worktree is made from. One of a hooks folder named by a relative
-// path is the main checkout's. No other git Owlery starts in a main checkout
+// path is the main checkout's: a part of that making runs in the new worktree
+// and would read such a path there, so git is given the folder whole
+// (`relativeHooks`). No other git Owlery starts in a main checkout
 // starts one in a linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
@@ -152,7 +154,7 @@ function placesOf(repository: Repository | null, env: NodeJS.ProcessEnv): string
   ];
 }
 
-/** What a configuration names that git starts: its hooks by their names, the settings of its other programs in their order, and the checkout its `core.worktree` names, with the file that says so. `holds` is each file that gives a setting here. `sources` is each of those and each one it would include, whether or not that one stands or its condition holds, but for a path that git alone can read. `byWorktree` says that it holds an include that asks for the branch or the git directory, whether or not it holds here, so another worktree's configuration can name others. */
+/** What a configuration names that git starts: its hooks by their names, the settings of its other programs in their order, the checkout its `core.worktree` names, with the file that says so, and the folder its `core.hooksPath` names, as written. `holds` is each file that gives a setting here. `sources` is each of those and each one it would include, whether or not that one stands or its condition holds, but for a path that git alone can read. `byWorktree` says that it holds an include that asks for the branch or the git directory, whether or not it holds here, so another worktree's configuration can name others. */
 interface Named {
   names: string[];
   holds: string[];
@@ -160,6 +162,7 @@ interface Named {
   byWorktree: boolean;
   programs: Setting[];
   checkout: { file: string; folder: string } | null;
+  hooksPath: string | null;
 }
 
 /** A path from a folder, as the system reads it: a `..` in it is left as written, since after a link it goes up from where the link leads. */
@@ -170,6 +173,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
   const names = new Set<string>();
   const programs: Setting[] = [];
   let checkout: Named["checkout"] = null;
+  let hooksPath: string | null = null;
   const files = new Set<string>();
   const holds = new Set<string>();
   let [whole, byWorktree] = [true, false];
@@ -187,6 +191,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     const name = /^hook\.(.*)\.event$/su.exec(key)?.[1];
     if (name !== undefined) names.add(name);
     if (ofProgram(key)) programs.push([key, end === -1 ? null : value]);
+    if (key === "core.hookspath") hooksPath = value;
     if (key === "core.worktree" && file !== null) checkout = { file, folder: resolve(dirname(file), value) };
     if (!/^include(?:if\..*)?\.path$/su.test(key)) continue;
     if (/^includeif\.(?:onbranch|gitdir(?:\/i)?):/su.test(key)) byWorktree = true;
@@ -197,7 +202,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     else if (/^[~%:]/u.test(value) || file === null) whole = false;
     else files.add(pathFrom(dirname(file), value));
   }
-  return { names: [...names], holds: [...holds], sources: [...files], byWorktree, programs, checkout, whole };
+  return { names: [...names], holds: [...holds], sources: [...files], byWorktree, programs, checkout, hooksPath, whole };
 }
 
 /** What a configuration names, as it was read, with each file it can come from and what they were, one text for each, or null where the reading does not stand for a later one. */
@@ -251,7 +256,7 @@ function* namedAt(folder: string, repository: Repository | null, env: NodeJS.Pro
   const seen = new Map(known.map((file, at) => [file, before[at]]));
   const whole = listed.whole && files.every((file, at) => isAbsolute(file) && seen.get(file) === after[at]);
   readings.delete(key);
-  readings.set(key, { names: listed.names, holds: listed.holds, sources: listed.sources, byWorktree: listed.byWorktree, programs: listed.programs, checkout: listed.checkout, files, stood: whole ? after : null });
+  readings.set(key, { names: listed.names, holds: listed.holds, sources: listed.sources, byWorktree: listed.byWorktree, programs: listed.programs, checkout: listed.checkout, hooksPath: listed.hooksPath, files, stood: whole ? after : null });
   for (const oldest of readings.keys()) {
     if (readings.size <= KEPT_READINGS) break;
     readings.delete(oldest);
@@ -387,6 +392,13 @@ function* apartAt(place: OwnPlace, env: NodeJS.ProcessEnv): Steps<NodeJS.Process
   });
   const { settings, variables } = startedAt(programs, at, own);
   return given(own, [...settings, ...off], variables);
+}
+
+function* hooksAt(folder: string, env: NodeJS.ProcessEnv): Steps<string | null> {
+  const stands = yield* standsAt(folder);
+  const { hooksPath } = (yield* readAt(folder, stands, env)).named;
+  // Git reads `~` as a home, `%(prefix)` as its own folder and `:` as the head of an option, and none of them from the folder it runs in.
+  return hooksPath === null || /^(?:$|[/~%:])/u.test(hooksPath) ? null : pathFrom(stands.folder, hooksPath);
 }
 
 function* asksWhich(folder: string, env: NodeJS.ProcessEnv): Steps<boolean> {
@@ -526,6 +538,9 @@ export function gitStartSync(folder: string, env?: NodeJS.ProcessEnv, limitMs?: 
 
 /** Whether the configuration that git reads in a main checkout holds an include that can hold for one worktree and not for another, by the branch or the git directory it asks for. It throws as `gitStart` does. */
 export const includesByWorktree = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<boolean> => waited(asksWhich(folder, env), bounds);
+
+/** The hooks folder that the configuration git reads in a main checkout names by a relative path, whole, or null where it names none or one that is the same wherever git runs. It throws as `gitStart` does. */
+export const relativeHooks = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<string | null> => waited(hooksAt(folder, env), bounds);
 
 /** Each file that git's configuration comes from in the repository a folder stands in, or in a worktree of it, and each file it would include, as `Named.sources` has them. It throws as `gitStart` does. */
 export const configurationSources = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<string[]> => waited(sourcesAt(folder, env), bounds);

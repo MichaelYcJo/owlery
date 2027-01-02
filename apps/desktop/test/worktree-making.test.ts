@@ -2,7 +2,7 @@
 // The making of a worktree that git did not finish
 // (`src/daemon/worktree-making.ts`): what is taken back of each state git can
 // leave, what the refusal says where a part stays, and what a restore of an
-// archive leaves then. The creation, the restore and the close through a
+// archive leaves then, and whose hooks a making runs. The creation, the restore and the close through a
 // running daemon are `daemon-worktree-making.test.ts`'s, and the ready
 // worktree's making `ready-worktree-removal.test.ts`'s. Each case runs git
 // in a temporary repository.
@@ -118,6 +118,30 @@ describe("a worktree git did not finish making", () => {
     standIn(join(standing.repo, ".git", "hooks", "post-checkout"), "exit 3");
     expect(await refusal(standing.add())).toBe("git worktree add failed");
     expect(linked(standing.repo)).toEqual([standing.folder]);
+  });
+});
+
+describe("the hooks of a making", () => {
+  it.each(["by every checkout's configuration", "where an include names a branch"])("are the main checkout's where the hooks folder is named by a relative path, %s, and no hook that the commit's tree holds runs", async (how) => {
+    const made = making();
+    const marks = join(made.base, "marks.txt");
+    const hooks = (folder: string, by: string, names: readonly string[]): void => {
+      mkdirSync(join(folder, "hk"), { recursive: true });
+      for (const name of names) standIn(join(folder, "hk", name), `echo '${by} ${name}' >> '${marks}'`);
+    };
+    // The branch holds each hook that git starts with the new worktree as its folder.
+    const MAKING = ["post-checkout", "post-index-change", "reference-transaction"];
+    git(made.repo, "checkout", "--quiet", "-b", "theirs");
+    hooks(made.repo, "branch", MAKING);
+    git(made.repo, "add", "--force", "hk");
+    git(made.repo, "commit", "--quiet", "-m", "hooks");
+    git(made.repo, "checkout", "--quiet", "main");
+    hooks(made.repo, "main", ["post-checkout"]);
+    git(made.repo, "config", "core.hooksPath", "hk");
+    if (how.startsWith("where")) git(made.repo, "config", "includeIf.onbranch:elsewhere.path", join(made.base, "none"));
+    await addWorktree(made.repo, made.folder, ["--detach"], "theirs");
+    expect(existsSync(join(made.folder, "hk", "post-index-change"))).toBe(true);
+    expect(readFileSync(marks, "utf8")).toBe("main post-checkout\n");
   });
 });
 

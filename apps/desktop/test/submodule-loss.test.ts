@@ -6,7 +6,7 @@
 // could not read, and whether git needs the force for it. The removal through
 // a daemon is `daemon-submodule-delete.test.ts`'s. Each case runs git in
 // temporary repositories.
-import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readLoss, readLossToRemove, removeWorktree } from "../src/daemon/worktree-loss";
@@ -60,6 +60,22 @@ describe("the files that go with a submodule", () => {
     rmSync(join(sub, "new"), { recursive: true });
     const ignored = await read();
     expect([losesWork(ignored), ignored.ignored, ignored.stamp === clean.loss.stamp]).toEqual([false, ["sub/out/"], false]);
+  });
+
+  it("hold one the submodule's index has git pass over, and a removal git does not refuse runs nothing its configuration names", async () => {
+    const { repo, sub, worktree, toRemove } = await world();
+    const ran = plants(cleanups, sub);
+    git(sub, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "update-index", "--assume-unchanged", "a.txt");
+    git(sub, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "update-index", "--skip-worktree", ".gitignore");
+    writeFileSync(join(sub, "a.txt"), "a person's\n");
+    writeFileSync(join(sub, ".gitignore"), "out/\nmore/\n");
+    ran();
+    const { loss, forced } = await toRemove();
+    expect([loss.uncommitted, loss.untracked, forced]).toEqual([["sub/.gitignore", "sub/a.txt"], [], true]);
+    expect(losesWork(loss)).toBe(true);
+    await removeWorktree(repo, worktree, true);
+    expect(ran()).toEqual([]);
+    expect(existsSync(worktree)).toBe(false);
   });
 
   it("are the folder itself where the submodule was never made ready and holds a person's file, which git names nowhere and removes unasked", async () => {

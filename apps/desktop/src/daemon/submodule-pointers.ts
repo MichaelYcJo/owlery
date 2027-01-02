@@ -46,11 +46,9 @@
 // `--ignore-submodules` stands directly after the command's name, and
 // `--submodule` after the command's other options and revisions, before `--`.
 // Git's own options before the name are passed over, each with its value. A
-// command that carries one of the two options already is not given that one,
-// so a read that has git look inside a submodule says so itself
-// (`worktree-archive.ts#contentOf`). Every argument of a `diff` that is no
-// option, no option's value and stands before `--` is read as a revision, so a
-// caller puts `--` before its paths.
+// command that carries one of the two options already is not given that one.
+// Every argument of a `diff` that is no option, no option's value and stands
+// before `--` is read as a revision, so a caller puts `--` before its paths.
 // `test/submodule-pointer-cases.ts` holds examples of each form.
 
 /** Git's own options, before the command's name, that take the next argument as their value. */
