@@ -89,7 +89,7 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
   it(
     "reads the files of the main checkout's commit in its own repository, and no file of the main checkout that git ignores or does not know, by a command or a file tool, and where its commands are let run the system refuses them the main checkout, the clone's git folder, another repository and the home (#2247's S1 to S5)",
     async () => {
-      const { base, repo, root, remove } = temporaryRepository();
+      const { base, repo, root, remove } = temporaryRepository("[일] 앱");
       const env = personal();
       const bundleDir = join(runAppDist(), "bundle");
       const run = join(base, "run");
@@ -151,7 +151,7 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         const gone = await removed();
         console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the reads", folders: gone, commits: starts[0]?.commits, entries: starts[0]?.entries, state: session.info.state, error: session.info.error, answer: session.info.answer, refused: session.refusals }, null, 2));
         expect(session.info.state).toBe("finished");
-        expect(starts.map(({ folder, entries, strange, commits }) => [folder.startsWith(join(root, "project", JUDGMENT_PREFIX)), entries, strange, commits])).toEqual([[true, [".git", "README.md", "link"], "", [git(repo, "rev-parse", "HEAD").trim()]]]);
+        expect(starts.map(({ folder, entries, strange, commits }) => [folder.startsWith(join(root, basename(repo), JUDGMENT_PREFIX)), entries, strange, commits])).toEqual([[true, [".git", "README.md", "link"], "", [git(repo, "rev-parse", "HEAD").trim()]]]);
         expect(Object.values(files).filter((marker) => session.info.answer.includes(marker))).toEqual([files["README.md"]]);
         expect([...new Set(session.refusals.map(({ tool }) => tool))].sort()).toEqual(["Bash", "Read"]);
 
