@@ -178,14 +178,14 @@ describe("the commits a stage's end reads", () => {
     return endsCommits(made.base, { id: 1, createdAt: 5, worktree: made.repo, branch: "work", baseBranch: "main" }, "the build of phase 1", from);
   }
 
-  it("leave the disk as the commit holds it after a merge, whose conflict the session resolved and whose record it edited, with each line that the head holds as it was (S45)", async () => {
+  it("leave the disk as the commit holds it after a merge, whose conflict the session resolved and whose record it edited, and a record that a person edited since as it stands (S45)", async () => {
     const made = temporaryClone();
     cleanups.push(made.remove);
     const { repo } = made;
     const old = `an earlier build ran in ${HOME}/log\n`;
     write(repo, "agentory/both.md", old);
     write(repo, "agentory/kept.md", old);
-    write(repo, "agentory/hand.md", old);
+    for (const file of ["hand", "beside", "cut"]) write(repo, `agentory/${file}.md`, old);
     commitAll(repo, "docs: what an earlier build wrote");
     git(repo, "switch", "--quiet", "--create", "work");
     write(repo, "agentory/both.md", `${old}mine\n`);
@@ -201,15 +201,17 @@ describe("the commits a stage's end reads", () => {
     write(repo, "agentory/both.md", `${old}mine\ntheirs\n`);
     session("add", "-A");
     session("commit", "--quiet", "--no-edit");
-    for (const file of ["brought", "kept", "hand"]) write(repo, `agentory/${file}.md`, `${old}now ${HOME}/log\n`);
+    for (const file of ["brought", "kept", "hand", "beside", "cut"]) write(repo, `agentory/${file}.md`, `${old}now ${HOME}/log\n`);
     session("add", "-A");
     session("commit", "--quiet", "-m", "docs: more");
-    // A person takes the folder out of a line that the head still holds with it.
-    write(repo, "agentory/hand.md", "an earlier build ran in ~/log\nnow ~/log\n");
+    // A person takes the folder out of a line that the head still holds with it, or edits beside what the session wrote.
+    const edited = { hand: "an earlier build ran in ~/log\nnow ~/log\n", beside: `a person's line\nnow ${HOME}/log\n`, cut: `${old}now ${HOME}/log` };
+    for (const [file, text] of Object.entries(edited)) write(repo, `agentory/${file}.md`, text);
     expect(await endsCommits(made.base, { id: 1, createdAt: 5, worktree: repo, branch: "work", baseBranch: "main" }, "the build of phase 1", from)).toBeNull();
     const more = `${old}now ~/log\n`;
-    expect(["both", "brought", "kept", "hand"].map((file) => readFileSync(join(repo, "agentory", `${file}.md`), "utf8"))).toEqual(["an earlier build ran in ~/log\nmine\ntheirs\n", more, more, "an earlier build ran in ~/log\nnow ~/log\n"]);
-    expect(git(repo, "status", "--porcelain")).toBe(" M agentory/hand.md\n");
+    const held = { both: "an earlier build ran in ~/log\nmine\ntheirs\n", brought: more, kept: more, ...edited };
+    expect(Object.fromEntries(Object.keys(held).map((file) => [file, readFileSync(join(repo, "agentory", `${file}.md`), "utf8")]))).toEqual(held);
+    expect(git(repo, "status", "--porcelain")).toBe(" M agentory/beside.md\n M agentory/cut.md\n M agentory/hand.md\n");
   });
 
   it("name a commit that a later one took back, and the first five of more, with a count of the rest (S44)", async () => {
