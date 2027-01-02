@@ -69,10 +69,13 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
   });
 
   it("says once that the pass did not carry a reversal out, with its step, and starts no pass again (#2048 S6)", async () => {
-    const { worktree, next } = await cutAt(returnsReversal([]), { before: reversedFirst, then: nothingWritten });
+    const { worktree, next } = await cutAt(returnsReversal([]), { before: reversedFirst, then: nothingWritten, options: { commitPollMs: 600_000 } });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     await ended(c);
+    // The lists hold the answer while the chain still runs, by the read of the pass's commit and not the one at the chain's end.
+    const running = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter(({ id, chain }) => id === 1 && chain?.state === "running") : []));
+    expect(running.at(-1)?.decisions).toMatchObject([{ id: 1, state: "returned", why: "No release stands." }]);
     expect(started()).not.toContain("crafter");
     expect([recorded(worktree).decisions.map(({ state }) => state), steps(worktree)]).toEqual([[{ is: "returned", message: "Start from the release.", why: "No release stands." }], [[expect.stringContaining("your reversal of decision 1"), "left"]]]);
     expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "returned", why: "No release stands." }]);

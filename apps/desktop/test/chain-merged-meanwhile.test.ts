@@ -126,7 +126,7 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
         asking === "round" ? { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? merge() : undefined) } : {},
       ),
     );
-    const { c, a, gh, at, calls } = await storing("open", { world: builtWork, roleAdapter: adapter });
+    const { c, a, gh, at, calls } = await storing("open", { world: builtWork, roleAdapter: adapter, commitPollMs: 600_000 });
     merge = () => gh.answer("view", viewed("MERGED", at));
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "stopped");
@@ -134,6 +134,8 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])]).toEqual([STOPPED, ran.map((kind) => [kind, "finished"])]);
     expect(started.map(({ role }) => role?.role)).toEqual(asking === "round" ? ["proofer"] : ["proofer", "crafter"]);
     expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe(asking === "round" ? "chore: record review round 1" : "chore: record the fix pass of round 1");
+    // No read on the timer comes while the chain runs, so the lists of the stop hold what the stop itself read (#2281).
+    expect(c.workItem(a.id)?.steps).toMatchObject([{ does: "Answer a question nothing ruled on: Is the greeting's language in scope?", state: "left", by: "owlery" }]);
     // One read for each turn, and the one before the ruling, which found the merge.
     expect(kindsOf(gh).slice(calls)).toEqual([...ran.map(() => "view"), "view"]);
   });

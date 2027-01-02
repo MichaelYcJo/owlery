@@ -931,8 +931,8 @@ export class ChainStartSubject {
 
   /**
    * Stores a work item's chain and sends every client the lists that carry
-   * it. A chain that does not run has the work item's records read first, so
-   * the lists that carry its end carry what its last stage wrote: a decision,
+   * it. A chain that does not run has the work item's records read once it is
+   * stored, so the lists that carry its end carry what its last stage wrote: a decision,
    * a question or a step. The store holds the chain whether or not its file
    * was written, and the log then says so. Where `request-hold.ts#leavesAtStop` says the work
    * item leaves its request, from the chain and the work item as the store
@@ -942,14 +942,15 @@ export class ChainStartSubject {
    * item, and its batch, once a later run writes one, is asked on its own.
    */
   chainSet(workItemId: number, chain: Chain): void {
-    const ends = chain.state === "running" ? undefined : this.store.workItem(workItemId);
-    if (ends !== undefined) this.readsRecord(ends);
     try {
       const leaves = leavesAtStop(chain, { held: () => this.store.workItem(workItemId), holds: (held) => holdsBatch(this.batchItemOf(held)) });
       if (this.store.setWorkItem(workItemId, { chain, ...(leaves ? { request: this.store.newRequest() } : {}) }) === undefined) return;
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // After the write, since the step a merged work item owes the person over a question shows only where the store holds no running chain (`unruled-questions.ts`).
+    const ended = chain.state === "running" ? undefined : this.store.workItem(workItemId);
+    if (ended !== undefined) this.readsRecord(ended);
     this.broadcastInbox();
   }
 }
