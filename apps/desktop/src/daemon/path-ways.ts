@@ -2,9 +2,9 @@
 // folders it comes to, and which of them hold something by the name `.git`.
 // `worktree-starts.ts` reads from it where a `git` starts and which folders of
 // `PATH` it is looked for in. That is asked at every start of a `git` and a
-// `gh`, for every folder of `PATH`, so the ways are kept with what they stood
-// on, and a start asks the disk no more than whether that is what it was
-// (`Kept`). No way is kept on the disk.
+// `gh`, for every folder of `PATH`, so a way is kept with what it stood on
+// where a later look can tell whether that is what it was, and a start asks the
+// disk no more than that for it (`Kept`). No way is kept on the disk.
 import { type BigIntStats, lstatSync, readlinkSync, statfsSync } from "node:fs";
 import { lstat, readlink, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
