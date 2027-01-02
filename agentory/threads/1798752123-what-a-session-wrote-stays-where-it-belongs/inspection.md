@@ -1,33 +1,45 @@
 # Inspection: 1798752123-what-a-session-wrote-stays-where-it-belongs
 
-`D` stands for `apps/desktop/src/daemon`, and `P` for `pnpm --dir apps/desktop run test`. Each command ran in a clone of the repository at `ed8d636c9`, which the work item's records alone follow.
+The tables are the audit of phase 8 (#2163, first part) and phase 11 (#2075). Phases 1 and 2 (#2201), phase 7 (#2107) and phase 3 (#2086, first part) were audited by the earlier blocks below and merged on their own. `D` stands for `apps/desktop/src/daemon`, `R` for `apps/desktop/src/renderer`, and `T <files>` for `node scripts/test-in-electron.mjs <files> --bail 1` in `apps/desktop`, each file below `test/`. `M <file>` stands for `agentic mutate <file>`, with one `--replace` for each break and `--tests` as the row gives it. The commands ran in a clone of the repository. Those on `machine-paths.ts` and `index.html` ran at 719bedf66, or at 38ce6e284, which only records follow. The others ran at 3374456ba, and no later commit changed a file they break or the cases they name.
 
 ## Claims re-run
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| A program that macOS does not name as Claude Code's own is refused, and so is one that leads into a linked worktree. Where macOS gives no whole list of processes, the look reads none, and the first process's group ends with it | `trail/phases/phase-2.md` *What each new case shows*, `trail/rounds/round-3.md` finding 1, `trail/rounds/round-15.md` *Confirmations* | `agentic mutate D/claude-program.ts --replace 'if (!(await isClaudeCode(program.file, signature))) throw' 'if (false) throw' --replace 'if (path.startsWith("/") && (await fileOutside(path)) !== path) throw' 'if (false) throw'`, a third break that reads what `runPs` printed without `wholeList`, and a fourth that takes `-first` out of the ids `endLook` signals, `--tests "P test/claude-program.test.ts --bail 1"` | holds: 4 red |
-| The login shell is asked again after a refusal, and a `claude` in a worktree is the main checkout's at its place | `trail/rounds/round-3.md` finding 2, `trail/phases/phase-2.md` | `agentic mutate D/adapters/claude.ts` with the line `found = undefined;` of the refusal taken out, and with `cli: await claudeFile(result.cli)` made `cli: result.cli`, `--tests "P test/claude-program.test.ts --bail 1"` | holds: 2 red, the first at "asks the login shell again after a refusal …" |
-| The first linked worktree on the way decides where a git starts, and a folder that holds a `git` which is a link into one is left out | `trail/rounds/round-1.md` findings 1 and 2 | `agentic mutate D/worktree-starts.ts --replace 'if (here?.linked === true && rest[0] !== "..") return' 'if (here?.linked === true && rest.length === 0) return' --replace 'links.includes(true) ? null : place' 'place' --tests "P test/worktree-starts.test.ts --bail 1"` | holds: 2 red |
-| Every `gh` starts in the main checkout | `trail/phases/phase-1.md` *What each new case shows* | `agentic mutate D/github.ts --replace '{ args, hooks: options.hooks } : { gh: true }' '{ args, hooks: options.hooks } : {}' --tests "P test/worktree-starts.test.ts --bail 1"` | holds: red |
-| The session's `git` leaves its own folder out however that is spelled | commit `4c6688616` | `agentic mutate D/session-path.ts --replace '-ef ${quoted(names)}' '= ${quoted(names)}' --tests "P test/session-path.test.ts --bail 1"` | holds: red |
-| A linked worktree's screenshot run has its own stand-ins | `trail/rounds/round-12.md` *Confirmations* | `agentic mutate apps/desktop/test/sample-shell.ts` with the two returned paths made those of `test/fixtures`, `--tests "P test/sample-gh.test.ts --bail 1"` | holds: red |
-| After a refusal the next session takes the `claude` a person put first, and after a working one it is taken once the background process has started again | `changelog.md:17` | a probe over the helpers of `test/claude-program.test.ts`: sessions of one adapter before and after the login shell names another `claude`, once behind a stand-in whose look works and once behind one that is refused, and a session of a new adapter | holds: after the working one the same adapter ran the old program and a new adapter the new one, and after the refusal the same adapter ran the new one |
-| Owlery runs the program with the arguments the script gave it and the variables it added, its own value counts for `USER` and `LANG`, and a folder the script adds to `PATH` is searched last | `changelog.md:18` | the same probe: the script exports `ADDED`, `USER` and `LANG`, puts a folder first on `PATH`, and gives an argument | holds: the session had the argument and `ADDED`, its own `USER` and `LANG`, and the folder as the last of `PATH` |
-| The stand-in for `gh` refuses a read of a pull request whose head it cannot be sure of, and a number told for two work items | `trail/rounds/round-14.md` finding 1 | `agentic mutate apps/desktop/test/chain-run.ts` with the line that calls `not_told` in the `view` branch taken out, and with the condition `told !== worktree` made `false`, `--tests "P test/gh-stand-in.test.ts --bail 1"` | holds: 2 red |
+| Each part of the rule on the machine's folders has a case: the other spelling of the data disk, the project's name of Claude Code, the longest folder first, a path of an address, and the lines the head holds | `trail/phases/phase-8.md`, commit b53f57612 | `M D/machine-paths.ts`, 5 breaks, `T machine-paths.test.ts` | holds: 5 red |
+| The home gives way beside a Korean or Japanese word and before the signs of a sentence, and a checkout ends as it did | commits bc3f01197 and 69144aaa2, `trail/rounds/round-57.md` | the same file and cases, 4 breaks: the old end, no beginning after a word of another script, the home's end given to a checkout, and any letter taken as what parts a path | holds: 4 red |
+| The same through a real commit | `changelog.md:62` to `changelog.md:85` | a probe through `writeRecord`, `commitPaths` and `commitSwept`, whose texts put the home before a Korean particle, in a Korean sentence and before signs | holds: every text was committed with `~`. At 3374456ba the home before a particle had stayed, which bc3f01197 repairs |
+| The look over the records reads the records root alone, tells a text from bytes, writes a new blob and keeps the head's lines | `trail/phases/phase-8.md` | `M D/respelled-records.ts`, 4 breaks, `T respelled-records.test.ts` | holds: 4 red |
+| The look reads a file git's attributes call binary | `trail/rounds/round-51.md` finding 1 | the same file and cases, `"-a"` of the `git grep` to `"-I"` | holds: red. The cases pass with `"-a"` only taken out, which the close does not claim |
+| The commit after a writing stage takes the whole directory, a commit of named paths and a kept change are written without the folders too | `trail/phases/phase-8.md` | `M D/stage-commit.ts`, 3 breaks, and `M D/worktree-stands.ts` with its `respellNamed` taken out, `T respelled-records.test.ts` | holds: 4 red |
+| A record whose change fails halfway holds the text that stood, and a file with a second name is not written in place | commit e68aaf88f | `M D/record-writer.ts`, 2 breaks, `T record-writer.test.ts` | holds: 2 red |
+| The settle's judgment, the record of an issue and the record of a command left running hold no folder of the machine | `trail/phases/phase-8.md`, commit 984ec5d8c | `M` on `D/release-settle-worktree.ts`, `D/issue-record.ts` (2 breaks) and `D/chain-command-left.ts`, `T` with `release-settle-worktree.test.ts`, `issue-record.test.ts` and `machine-paths-commit.test.ts` | holds: 4 red |
+| S26 is red without the change | `trail/phases/phase-8.md` | `agentic red` with `D` from 23cbe4525, `T chain-machine-paths.test.ts -t S26` | holds: 6 of 6 cases red |
+| A record's reader and the inspection's binding read what the agent wrote | `trail/phases/phase-8.md` | `T machine-paths-readers.test.ts respelled-records.test.ts` at 38ce6e284 | holds: 19 passed |
+| The cases of the signs are red without the change, but the one of the copy | `trail/phases/phase-11.md` | `agentic red` with `R` from 23cbe4525, `T unseen-signs.test.ts -t S3` | holds |
+| Each part of the signs fails its case once it is taken out | commit 2b1771dcf | `M R/unseen-signs.ts` (2 breaks), `M R/diff-editor.ts` and `M R/index.html`, `T unseen-signs.test.ts` | holds: 4 red |
+| An edit at a sign takes the sign alone, and a selection is replaced whole | `trail/rounds/round-55.md` finding 1, commits e0b7e9daa and 90acbd9ad | `M R/unseen-signs.ts`, 5 breaks, `T unseen-edits.test.ts` | holds: 5 red, each in its own case |
+| The Files tab saves the text the person typed and sees | `changelog.md:87` to `changelog.md:100` | a probe in the built app: 15 sequences of keys at 5 kinds of sign, each against the same line with `#` in the sign's place, a double click with typing, and a text the page inserts | holds: no character was lost, and each saved file is the text on the screen |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| "Owlery finds the program behind the shim once, from a folder no session writes, and starts that one by its full path, or says why it cannot", for `git` | each start of `git` in `apps/desktop/src`: `bounded-git.ts`, `git-hooks.ts`, `record-at-commit.ts`, `source-reads.ts`, `worktree-bases.ts`, `worktree-repository.ts`, `worktree-snapshot.ts` and `github.ts#runProcess`, by a search for every start of a process | holds: each takes its folder from `worktree-starts.ts`, the main checkout or `/`, with `-C`. It starts the shim there and not the program behind it, which answers the same harm: no file of a worktree is asked |
-| The same for `gh` | `github.ts#runProcess`, which each call of `gh` goes through, `worktree-starts.ts#ghFolder`, `gh-on-path.ts` | holds: it starts in the main checkout of its own repository, or the call fails and says why |
-| A folder of `PATH` that names a linked worktree by its full path (the issue's comment) | `worktree-starts.ts#outsideWorktrees`, asked by each start, by `pathAt` for `gh` and for a session's `PATH` | holds: the main checkout's folder at the same place, or none |
-| The frame's further reach, `claude` and the `git` that Claude Code starts | `claude-program.ts`, `session-path.ts`, `adapters/claude.ts` | holds: in a linked worktree a session starts a file macOS names as Claude Code's own, and each refusal names the file and the way on. The signature condition was met by an installed Claude Code |
+| #2163 *Done when* 1: no path under the home, a worktree or Owlery's own folders reaches a commit of the records Owlery makes | `D/machine-paths.ts`, `D/respelled-records.ts`, `D/stage-commit.ts` `commitSwept`, `D/worktree-stands.ts` `commitPaths`, `D/release-settle-worktree.ts` and each other place of `D` that commits a record | holds for the commits Owlery makes. What a crafter commits itself is phase 9's, and the pull request says `Part of #2163`. The spellings that stay are named in `changelog.md:76` to `changelog.md:85` and `gaps.md` |
+| #2163 *Done when* 2: no reader of a record and no binding of the inspection reads another thing | `apps/desktop/test/machine-paths-readers.test.ts` and `apps/desktop/test/machine-paths-commit.test.ts`, and the order of writing, hashing and committing in `D` | holds |
+| #2075 *Done when* 1: a sign with the code at each such character in both tabs, and a copy is the file's text | `R/unseen-signs.ts`, `R/diff-editor.ts`, `R/diff-view.ts` and `R/file-tree.ts` | holds: the sign is drawn over the character and the text of the editor stays the file's |
+| #2075 *Done when* 2: emoji and scripts that join letters stay readable, by #2044's rule | `apps/desktop/src/shared/unseen-text.ts`, which the dialogs and the two tabs share | holds |
+| #2075 *Done when* 3: a case in the built app, red without the change | `apps/desktop/test/unseen-signs.test.ts` | holds |
+| The release note | `changelog.md:62` to `changelog.md:100`, against HEAD and both issues | holds. The sections before them are as they were |
+| The documents | both editions of `docs/architecture.md` (lines 476 and 482 to 484), `docs/design.md` (lines 512, 513 and 729 to 731), `docs/aicd.md` (line 107) and `docs/product.md` (line 78), and the three texts of `apps/desktop/role-bundle` | holds: each says what the code does, and the two editions agree |
+| The merges of the base and of phase 11 | ef8d1a1fc, 73efe50bb, 1a070ab0e and 38ce6e284 | holds: the resolutions touch two imports of `D/release-settle-worktree.ts` and records, and both sides' changes stand |
+| The commit after the broad run | 719bedf66 | holds: it changes `changelog.md`, `gaps.md` and `trail/gate.md` alone, and its sentence on a word that ends in a digit is what the rule does |
 
 ## Notes
 
-No note.
+| Record | What HEAD or the issue gives |
+|---|---|
+| `routing.md` *Why this way*, which reads the mode for release 0.25.0 | #2163 and #2075 stand in the milestone of release 0.24.1 |
 
 ```aicd
 target: 489b85d9bce6c4cf6aee9f7e91cbf87ec620c12f against ab20ec7acd3c0b319c106ef379356972eb0c2492
@@ -36,5 +48,25 @@ Verdict: withheld reason: no broad run at HEAD, since none has started at 489b85
 
 ```aicd
 target: f1830cbc416a018ffdd671be70ba03db91ab4a65 against bdb47fad29eb005c2a41eefdc5ea531f6adadf30
+Verdict: cleared
+```
+
+```aicd
+target: 05de4ddb11d0c4fd9dd0ad7f7af6bc6aba1b57ac against a0b87d113f9cdd772c26ddeda4b100a8d4dcffa4
+Verdict: cleared
+```
+
+```aicd
+target: 87b25bb5634e8ca47196d5ff044c3d7003f04b9a against de0ca23b4ab7f1a163550407d5d60efc5c62785a
+Verdict: cleared
+```
+
+```aicd
+target: cf6ca5b39fb372e115af7511d7dfb72ecd590293 against 23cbe452513269d7fb8c901c0e24049c8f95e074
+Verdict: cleared
+```
+
+```aicd
+target: 719bedf6666921c2839d33cdb1524d6a317db71f against f1585f8ac1df4d6430625aa66f82891793cf93e6
 Verdict: cleared
 ```

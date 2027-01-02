@@ -124,7 +124,7 @@ describe("the setup of a new worktree", () => {
   it("runs the setup's command with the work item's block where the daemon's options name no setup command, under the shell `SHELL` names (S4)", async () => {
     const made = repositoryNaming({ command: 'echo "ports=$OWLERY_PORT/$OWLERY_PORT_COUNT/$PORT"' });
     // A stand-in for the person's login shell: it takes the command after `-l -i -c` and runs it in `/bin/sh`.
-    const shell = standIn(join(made.base, "login-shell"), 'exec /bin/sh -c "$4"');
+    const shell = standIn(join(made.base, "zsh"), 'exec /bin/sh -c "$4"');
     const before = process.env.SHELL;
     process.env.SHELL = shell;
     cleanups.push(() => {

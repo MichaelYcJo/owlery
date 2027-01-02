@@ -29,6 +29,7 @@ import type { BatchRecord } from "./request-hold";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { onOwlChain } from "./records-place";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { writeRecordFile } from "./record-writer";
 import type { Held, RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -513,12 +514,14 @@ export class RouteSubject {
       const plan = commitPlan({ worktree, branch, route }, change, directory, why, stands, again, { fileText: repositoryFileText, directories: () => workItemDirectories(worktree, branch) });
       if (plan.is === "failed") return failed(plan.said);
       if (plan.is === "write") {
-        writeRecordFile(worktree, plan.file, plan.text);
+        // The commit would write the person's grounds by the same rule, and the take-back reads the file against this text.
+        const text = respelledOver(plan.text, plan.before, recordRespelling(worktree));
+        writeRecordFile(worktree, plan.file, text);
         try {
           await commitPaths(worktree, branch, [plan.path], plan.subject, [plan.trailer], this.commitBounds());
         } catch (error) {
           // The change leaves the file again, so no stage meets it before its commit.
-          const back = plan.before === null ? null : takenBack(plan.before, plan.text, textOrNone(plan.file));
+          const back = plan.before === null ? null : takenBack(plan.before, text, textOrNone(plan.file));
           if (back !== null) writeRecordFile(worktree, plan.file, back);
           throw error;
         }

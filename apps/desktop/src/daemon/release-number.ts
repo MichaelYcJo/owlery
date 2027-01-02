@@ -58,17 +58,17 @@ export function closeChangesOf(merged: readonly Pick<MergedPullRequest, "number"
 
 /**
  * The prompt of a release's number at its close (N5): its first line names
- * the main checkout and says the judgment is the proposal of a release's
- * number at its close, which belongs to no work item; then the last
- * release's tag, the number the release was planned to take, and the
- * versions of the repository's other releases the daemon holds that are not
+ * the folder the session works in, a worktree made for it, and says the
+ * judgment is the proposal of a release's number at its close, which belongs
+ * to no work item; then the last release's tag, the number the release was
+ * planned to take, and the versions of the repository's other releases the daemon holds that are not
  * closed, each with a sentence in its place where it is absent, the set of
  * changes, and the form of the answer (H2). It gives no line of cost.
  */
 export function numberPrompt(given: { checkout: string; changes: readonly Change[]; lastTag: string | null; planned: string; held: readonly string[] }): StagePrompt {
   const count = given.changes.length === 1 ? "one change" : `${String(given.changes.length)} changes`;
   const shown = [
-    `The proposal of a release's number at its close, for the repository whose main checkout is \`${given.checkout}\`: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
+    `The proposal of a release's number at its close, for the repository checked out at \`${given.checkout}\`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
     "",
     lastTagShown(given.lastTag),
     `- The number the release was planned to take, given at its opening: \`${given.planned}\`.`,

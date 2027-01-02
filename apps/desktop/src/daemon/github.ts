@@ -362,30 +362,29 @@ export async function pullRequestTitle(worktree: string, title: string, baseComm
   }
 }
 
-/**
- * Pushes the commit given to the branch `as` on the remote with the person's
- * git, from the worktree: `git push <remote> <commit>:refs/heads/<as>`, with
- * no force, with `GIT_TERMINAL_PROMPT=0` so a push that would ask for a
- * credential fails, and with the repository's own push hooks. The commit is
- * named by its id, so a commit that lands on the branch after the stage read
- * its head is not pushed. The remote's branch `as` is then written as the local
- * branch `branch`'s upstream, where the repository's `config` does not name it
- * yet (`writeUpstream`). It throws, with the second half of a sentence, where
- * the push or a write of the upstream did not end well, `cli.ended`
- * ending each as it ends a call of `gh`: for a refused push, the sentence holds
- * git's first line that is not its `To <address>` line, which names the remote and not why it refused.
- */
-export async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string, as: string): Promise<void> {
-  await pushCommit(cli, remote, commit, as);
-  await writeUpstream(cli, remote, branch, as);
+/** A push that did not end well, with how git ended, by which `pull-request-push.ts` tells a hook's refusal from the remote's. */
+export class PushFailed extends Error {
+  constructor(
+    message: string,
+    readonly ended: Ended,
+  ) {
+    super(message);
+  }
 }
 
 /**
  * Pushes the commit given to the branch `as` on the remote with the person's
  * git, in `cli.cwd`: `git push <remote> <commit>:refs/heads/<as>`, with no
- * force, with `GIT_TERMINAL_PROMPT=0`, and with the repository's own push
- * hooks, `cli.ended` ending it as it ends a call of `gh`. It writes no
- * upstream and no local branch. It throws as `pushBranch` states.
+ * force, with `GIT_TERMINAL_PROMPT=0` so a push that would ask for a
+ * credential fails, and with the hooks the repository has for a push in that
+ * folder, which for a pull request's branch is the one
+ * `pull-request-push.ts#pushPlace` gives. `cli.ended` ends it as it ends a call
+ * of `gh`. The commit is named by its id, so a commit that lands on the branch
+ * after its head was read is not pushed. It writes no upstream and no local
+ * branch. It throws a `PushFailed`, whose message is the second half of a
+ * sentence, where the push did not end well: for a refused push it holds git's
+ * first line that is not its `To <address>` line, which names the remote and
+ * not why it refused.
  */
 export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended" | "starts">, remote: string, commit: string, as: string): Promise<void> {
   const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { hooks: "kept", cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended, starts: cli.starts });
@@ -393,7 +392,7 @@ export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" 
   if (why !== null) {
     const said = gfmLines(ended.err).filter((line) => !/^To /u.test(line.trim()));
     const line = ended.code === null ? null : firstLine(said.join("\n"));
-    throw new Error(line === null ? why : `git push to ${remote} failed: ${line}`);
+    throw new PushFailed(line === null ? why : `git push to ${remote} failed: ${line}`, ended);
   }
 }
 

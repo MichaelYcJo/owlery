@@ -14,6 +14,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { tabDraws } from "./draws";
 import { newInspectionIn } from "./new-inspection";
 import { held, request, send, withCode } from "./shared";
+import { withSigns } from "./unseen-signs";
 import { COMMIT_BAR, committedSays, pushedSays, wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
 
@@ -45,7 +46,7 @@ function say(bar: Kept, text: string, refused: boolean): void {
     said = document.createElement("p");
     said.className = className;
     said.textContent = text;
-  } else said = withCode(className, text, "p");
+  } else said = withSigns(withCode(className, text, "p"));
   bar.said.replaceWith(said);
   bar.said = said;
 }

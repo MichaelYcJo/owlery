@@ -83,7 +83,7 @@ async function cleared() {
   const send = async (baseBranch = "main", follows: string | null = null, refuses: string | null = null, title = "Cleared work", begins: (write: { is: string }) => string | null = () => null): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), begins, baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null, { baseBranch: "main", baseCommit: main }) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, beforeCreate: (sent) => (asked.push(sent), refuses === null ? Promise.resolve() : Promise.reject(new Error(refuses))), begins, pushed: () => undefined, baseBranch, baseCommit: main, earlier: OWN, title, testRunner: { is: "local" }, bodyFile: join(base, "body.md"), body: (runner) => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }, runner, null, { baseBranch: "main", baseCommit: main }) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }

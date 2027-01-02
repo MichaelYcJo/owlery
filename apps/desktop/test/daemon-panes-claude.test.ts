@@ -33,7 +33,7 @@ import { pause, until } from "./waits";
 describe("a Claude Code pane and the owl chain", () => {
   /** A stand-in for the person's shell: it writes the arguments it was given, one a line, and then its environment, into a file named for the pane, and ends. No `claude` runs. */
   function standInShell(base: string): { shell: string; given: (pane: number) => Promise<{ args: string[]; env: Record<string, string> }> } {
-    const shell = join(base, "shell-stand-in");
+    const shell = join(base, "zsh");
     standIn(shell, `{ printf '%s\\n' "$@"; printf -- '--env--\\n'; env; } > '${base}'/pane-$OWLERY_PANE_ID.partial\nmv '${base}'/pane-$OWLERY_PANE_ID.partial '${base}'/pane-$OWLERY_PANE_ID.txt`);
     const given = async (pane: number) => {
       const file = join(base, `pane-${String(pane)}.txt`);
@@ -284,7 +284,7 @@ describe("a Claude Code pane and the owl chain", () => {
       await until(() => (pids.some(alive) ? undefined : true), "the end of every holding shell", { fails: () => `the shells ${pids.filter(alive).join(", ")} of the holding shell's panes still run after the daemon closed` });
       removeFolder(base);
     });
-    const shell = join(at, "holding-shell");
+    const shell = join(at, "zsh");
     standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ > '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap 'sleep 0.2; printf "end\\n" >> "$log"; exit 0' HUP TERM\nstty size > '${base}'/size-$OWLERY_PANE_ID.txt\nprintf 'start %s\\n' "$4" >> "$log"\nwhile [ -d '${base}' ]; do sleep 0.05; done`);
     const read = (pane: number): string[] => {
       const file = join(base, `launches-${String(pane)}.txt`);

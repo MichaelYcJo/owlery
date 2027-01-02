@@ -271,7 +271,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { texts: [[file, text]], refused: given.refused, trailers, corrected: true, swept: true, memo: { held: [standing.head, failure.head], started: standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

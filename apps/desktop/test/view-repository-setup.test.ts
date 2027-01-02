@@ -109,6 +109,10 @@ describe("the repository's setup in its settings", () => {
     expect(OWN_PATTERNS_SAYS).toBe("One pattern a line, in the syntax of .gitignore: each ignored file they match is copied beside the repository's. One that starts with ! keeps a file, or a folder with all it holds, from being copied, also where the repository names the folder it stands in, and a later pattern of yours takes one in again. Owlery keeps your command and your patterns on this Mac and writes neither into the repository.");
   });
 
+  it("says of the person's own command which shell reads it where their login shell is no POSIX shell (#2099)", () => {
+    expect(OWN_COMMAND_SAYS).toBe("Runs with your rights in each new worktree in place of the repository's setup command, with no question. If your login shell is fish, tcsh, csh or nushell, /bin/sh reads it. Leave it empty to use the repository's.");
+  });
+
   it("shows the characters a person cannot see of what a field holds under its hint, and the hint alone where it holds none (S11)", () => {
     expect(ownSays(OWN_COMMAND_SAYS, "pnpm install")).toBe(OWN_COMMAND_SAYS);
     expect(ownSays(OWN_COMMAND_SAYS, "pnpm​ install")).toBe(`${OWN_COMMAND_SAYS}\nIt holds characters you cannot see, shown here by their codes:\npnpm⟨U+200B⟩ install`);

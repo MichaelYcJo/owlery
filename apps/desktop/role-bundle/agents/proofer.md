@@ -93,7 +93,7 @@ its runs stand in a scratch folder.** below.
    takes the record from that heading to the end of your
    answer, so nothing follows the record. It reads the record with its own
    reader, which holds what the pull request check holds of a record, and
-   writes and commits it unchanged where the reader refuses no line. Where
+   writes and commits it whole where the reader refuses no line. Where
    it refuses one, no record is written, and the round stops with the line
    and the reason.
 
@@ -111,7 +111,7 @@ its runs stand in a scratch folder.** below.
 ## Rules
 
 **The record is your answer, and Owlery writes it.** It writes the
-answer's text unchanged to
+answer's text whole to
 `agentory/threads/<work-item-id>/trail/rounds/round-<n>.md` in the work item's
 worktree, and commits that file. It writes the record only where the
 worktree's head is still the round's target and the worktree holds no

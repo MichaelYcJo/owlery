@@ -12,6 +12,7 @@
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { watchMemory } from "./command-memory";
 import { withoutPaneVariables } from "./hooks";
+import { inLoginShell } from "./login-shell";
 import { runPs, wholeList } from "./process-list";
 import { TerminalSession } from "./pty";
 import type { TurnGiver } from "./turn-socket";
@@ -48,9 +49,10 @@ export interface ReadyCommand {
   env: Record<string, string>;
 }
 
-/** The command of a ready worktree's setup: the command whole, handed to the person's interactive login shell as a setup pane hands it, with the block of ports and with no pane's id and no runner of heavy commands, so the setup asks no turn of its own and ends none. */
+/** The command of a ready worktree's setup: the command whole, handed to the person's interactive login shell as a setup pane hands it (`login-shell.ts#inLoginShell`), with the block of ports and with no pane's id and no runner of heavy commands, so the setup asks no turn of its own and ends none. */
 export function readySetupCommand(env: NodeJS.ProcessEnv, command: string, ports: WorkItemPorts | null): ReadyCommand {
-  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: portsEnv(ports) };
+  const start = inLoginShell(env, command);
+  return { ...start, env: { ...start.env, ...portsEnv(ports) } };
 }
 
 /** A setup's command as it runs. */

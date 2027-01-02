@@ -4,8 +4,8 @@
 // worktree whole, and a git that was ended can leave a part of it. `runAdd`
 // runs the command and gives why it did not finish. `addWorktree` also takes
 // back what stands then, for a creation (`worktrees.ts`), a restore
-// (`worktree-archive.ts`) and a settle's worktree
-// (`release-settle-worktree.ts`). The keeper of ready worktrees calls `runAdd`
+// (`worktree-archive.ts`) and a worktree made for one session
+// (`session-worktrees.ts`). The keeper of ready worktrees calls `runAdd`
 // and removes by its own list (`ready-worktree.ts`).
 //
 // Git writes the files of the new worktree with the configuration of that

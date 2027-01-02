@@ -3,11 +3,12 @@
 // reads the window as a person sees it starts here, and so does one that
 // reads what the main process holds, through that process's inspector.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import type { TestContext } from "vitest";
+import { LINE_VARIABLE } from "../src/daemon/login-shell";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { SHELL_SIGNATURE } from "./claude-look-cases";
@@ -77,10 +78,16 @@ function ghFolderOf(userData: string, gh: string | undefined): string {
   return folder;
 }
 
+/** The name a login shell's stand-in takes: the shell's own, by which the daemon picks how it hands the shell a line, and `zsh` for a script, since each script a case gives as its shell runs under `/bin/sh` and reads the line as its last argument. */
+function shellName(shell: string): string {
+  return readFileSync(shell).subarray(0, 2).toString("latin1") === "#!" ? "zsh" : basename(shell);
+}
+
 /**
- * The login shell the app is given in place of `shell`: a stand-in of the same name under `userData` that runs `shell` with
- * its own arguments, and where those are the daemon's lookup of the login shell's `PATH` (`src/daemon/gate.ts#PATH_SCRIPT`
- * and `src/daemon/adapters/claude.ts#LOOKUP_SCRIPT`, each of which prints a line that opens `__owlery_path=`), puts `folder`
+ * The login shell the app is given in place of `shell`: a stand-in named by `shellName` under `userData` that runs `shell` with
+ * its own arguments, and where those, or the variable that carries a line through a shell that is no POSIX shell, are the
+ * daemon's lookup of the login shell's `PATH` (`src/daemon/login-shell.ts#PATH_SCRIPT`, which
+ * `src/daemon/claude-in-shell.ts#LOOKUP_SCRIPT` holds too and which prints a line that opens `__owlery_path=`), puts `folder`
  * first on the `PATH` the shell printed and exits as the shell exited. The daemon calls the first `gh` on that `PATH`, and a
  * person's profile can put its own folders before any the shell was started with. A pane's shell and every other start of
  * it is `shell` itself, run in its place.
@@ -89,10 +96,10 @@ function shellFinding(userData: string, shell: string, folder: string): string {
   const own = join(userData, "suite-shell");
   mkdirSync(own, { recursive: true });
   return standIn(
-    join(own, basename(shell)),
+    join(own, shellName(shell)),
     [
       `real=${quoted(shell)}`,
-      'case "$*" in',
+      `case "$*\${${LINE_VARIABLE}:-}" in`,
       "  *__owlery_path=*) ;;",
       '  *) exec "$real" "$@" ;;',
       "esac",

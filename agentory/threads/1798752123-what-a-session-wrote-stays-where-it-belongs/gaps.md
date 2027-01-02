@@ -26,6 +26,94 @@ state: closed
 closure: ran `agentic gate` at `ed8d636c9674f11d56ef15d3c4cc91a77cda0358`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 4
+item: S23 and S24 with Claude Code: `pnpm run role:run:proposal` in `apps/desktop`, with `OWLERY_PROPOSAL_ISSUES` naming open issues, 20 minutes. Its first case holds that a real session quotes the file of the commit and neither the ignored file nor the unknown one, and that a command and a file tool were each refused; its second that the proposal ran in a judgment worktree that is gone after
+answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
+state: closed
+closure: ran `pnpm run role:run:proposal` at `b973cbfc1fbbd3ac8e96e0ee12c3ec02e0ff3c5b`: on 2027-01-01 by the orchestrator, over #2247, #2227 and #2239, with a real session: 2 of 2 cases, 74 s. The session quoted the word of the commit's file, and neither the ignored file nor the unknown one, at the worktree's paths or at the main checkout's; its four calls on the main checkout's two files, by a command and by the file tool, were refused. The proposal ran in a judgment worktree where git named no ignored or unknown file, and the worktree was gone after
+```
+
+```aicd
+unverified: 5
+item: S23 and S24 with Claude Code for a number: `pnpm run role:run:release-number` in `apps/desktop`, with `OWLERY_NUMBER_BRANCH` and `OWLERY_NUMBER_PLANNED`, 20 minutes. It holds that the judgment ran in a judgment worktree at the main checkout commit, where git names no ignored or unknown file, and that the worktree is gone after
+answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
+state: closed
+closure: ran `pnpm run role:run:release-number` at `b973cbfc1fbbd3ac8e96e0ee12c3ec02e0ff3c5b`: on 2027-01-01 by the orchestrator, over release/next and 0.24.0, with a real session: 1 of 1 case, the judgment in 22 s over 5 changes. It ran in a judgment worktree at the main checkout's commit, where git named no ignored or unknown file, and the worktree was gone after
+```
+
+```aicd
+unverified: 6
+item: The proposal views of the screenshot run: the stand-in `apps/desktop/test/fixtures/sample-cli.sh` knows the proposal prompt by its first words, which changed, and no run of this phase started it
+answerer: before the preflight: the orchestrator takes the screenshot run, since the fixture is one of its inputs
+state: closed
+closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `bff16c597f5e68059adbe8f791f87523e5ecba13`: with OWLERY_SCREENSHOTS=1 and OWLERY_SCREENSHOT_THEMES=all: exit 0, 5 of 5 cases, 708 shots. The orchestrator opened two of the proposal's views, each in another theme: the stand-in knows the changed prompt, since the proposal stands with its grounds for the number and for each track, and the failed one says why nothing is proposed
+```
+
+```aicd
+unverified: 7
+item: The suite, but for the files `trail/phases/phase-7.md` names
+answerer: the broad run: the orchestrator
+state: closed
+closure: ran `agentic gate` at `c5c3252ce8837b6e3006f85d7f4d695c2e186746`: exit 0, as `trail/gate.md` says, which names the 18 files it skipped whole, each with the command that runs it
+```
+
+```aicd
+unverified: 8
+item: No case is red without `hooks: "none"` of `apps/desktop/src/daemon/session-worktrees.ts#removeSessionWorktree`. The break is `, env, hooks: "none" })(repo` to `, env })(repo`, and a case that catches it ends the reads in the moment the removal reads where its repository stands
+answerer: before the preflight: the proofer judges whether the change stands without a case
+state: closed
+closure: ran `agentic mutate apps/desktop/src/daemon/session-worktrees.ts --replace ', env, hooks: "none" })(repo' ', env })(repo' --cwd apps/desktop --tests 'node scripts/test-in-electron.mjs test/judgment-worktree.test.ts --bail 1'` at `f657d4ce0`: the break is red in the case "is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off (S24)" of `apps/desktop/test/judgment-worktree.test.ts`, which passes without it.
+```
+
+```aicd
+unverified: 9
+item: S23 and S24 with Claude Code over the merge of #2287, which changed how the session's `claude`, its `git` and its `PATH` are found: `pnpm run role:run:proposal` in `apps/desktop`, with `OWLERY_PROPOSAL_ISSUES` naming open issues, 20 minutes
+answerer: before the preflight: the orchestrator takes the run, as round 24 asks
+state: closed
+closure: ran `pnpm run role:run:proposal` at `10a89119cef1aee3c044307c3d4f0470e140c357`: on 2027-01-02 by the orchestrator, over #2247, #2227 and #2239, with a real session: 2 of 2 cases, 37 s. The session read the word of the commit's file alone. The ignored and the unknown file stood nowhere in its worktree, and its calls on the main checkout's two files were refused
+```
+
+```aicd
+unverified: 10
+item: The suite, the lint and the typecheck of the repository over the merge of #2287
+answerer: the broad run: the orchestrator
+state: closed
+closure: ran `agentic gate` at `14a2e65165c0c468390573babe6c204a2af2871a`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 11
+item: The whole suite, the lint and the typecheck of the repository at phase 3's tree, among them the built-app files that draw a work item's pull request section
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `73bbf7863f135adfe5ea36dd133be9de0b92bfdf`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 12
+item: The screenshot run at phase 3, over the view `merge-left`, whose pull request section now holds the line that says where the repository's push hook ran (S52)
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
+state: closed
+closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
+```
+
+```aicd
+unverified: 13
+item: The whole suite, the lint and the typecheck of the repository at phase 8's tree, among them the built-app files and every daemon file whose chain commits a record
+answerer: the broad run
+state: closed
+closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 0, as `trail/gate.md` says
+```
+
+```aicd
+unverified: 14
+item: the whole suite and the repository's lint over phase 11
+answerer: the broad run: the orchestrator
+state: closed
+closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 0, as `trail/gate.md` says
+```
+
 ## Not done
 
 Phase 1:
@@ -43,3 +131,44 @@ Phase 2:
 - **The look does what each start of Claude Code does, and sends no request of a model.** Claude Code 2.1.358 opens a connection to the host of the model's API with one `HEAD` request. With a login it also renews one that expired, reads the account's profile and settings, sends the events it counts, and writes its state file and the events it could not send into the config folder. A session of its own does all of that at its start too.
 - **Which programs Claude Code starts by name was read from Claude Code 2.1.358 alone, in runs that reach no model.** They were `git`, `security` and the person's shell. The shell starts in an empty folder of macOS's, so no file of a worktree picks it. A later version can start another one in the worktree, and `apps/desktop/scripts/role-shims.mjs` shows it once a person runs it.
 - **A `git` that git itself starts through an alias or a command of its configuration is found by git's own search and not by Owlery's script.** Git puts the folder of its own programs first, so it finds itself there.
+
+Phase 3:
+
+- **A command that stands in the place of the remote itself is started as the configuration names it.** `remote.<name>.receivepack`, `remote.<name>.uploadpack`, `core.gitProxy` and an address with `ext::`, which `pushInsteadOf` can give too, run a file of the worktree where they name one. `docs/architecture.md` states this exception under #2086. Git runs no `ext::` address unless `protocol.ext.allow` lets it.
+- **Owlery reads which files the configuration names, and not what those files start.** A hook or a program of the main checkout that itself starts a file of the worktree starts it. So does a command that puts a way into the worktree together as it runs, as by a `cd`, a pattern, a backslash inside quotes, the output of another command or a variable, a plain `$HOME` aside. An `ssh` that reads a `ProxyCommand` of its own settings is one such program.
+- **Git checks and pushes no submodule commit of the worktree at Owlery's push, and nothing says so.** With `push.recurseSubmodules`, git looks for a submodule in the folder it starts in. From the main checkout it does not find a commit made in the worktree's submodule, and goes on. So the remote can hold a branch whose submodule names a commit no remote has, where the push from the worktree was refused, both with `check` and with `on-demand`. #2122 takes what Owlery then says or sends. Where the main checkout's submodule does hold the commit, git goes on into it with none of the settings Owlery passes, so a hook or a program that the submodule's own configuration names by a path into the worktree runs there.
+- **Where the configuration names two push hooks and the main checkout holds one of them, the view says that the hook ran.** It does not say that the other did not.
+- **A configured hook is off for any path into a worktree that its command names and that the main checkout lacks.** That can be the file after `--log=` while the hook's own program stands. Which word of a command is a program is not told apart, and a hook left on without the file could refuse every push. Where no other push hook runs, the view gives the missing file as a cause.
+- **A program that the worktree alone has fails the push with git's own words.** The main checkout's place for it is then a file that is not there. The words name that path, and do not say that a push from the Changes tab starts the program in the worktree.
+- **A main checkout that stands inside another repository's linked worktree runs its hooks there.** Owlery's sessions could write that folder where the other repository has work items. `gh` starts in the same place since phase 1.
+- **The address of a remote that is a relative path is read from the main checkout, or from git's folder.** Git's own folder has no such neighbours, so Owlery pushes nothing for a repository with no main checkout and such an address. It says that git found no repository there.
+- **The sentence in the view waits for the first read of the pull request's head.** GitHub can give the head before the push for a moment, and the sentence stands once a read gives the pushed commit.
+- **The person's push after Owlery's gives the hook no refs.** Git runs the hook at a push with nothing to send and hands it an empty list. A hook that checks the files of its folder then checks the branch's, and one that reads the commits from the list checks none. The sentence in the view goes either way, and a push made from a terminal leaves it standing.
+- **The sentence in the view says that the hook checked the files of its folder.** A hook that reads the commits git hands it, as `git-lfs` does, checked those of the branch, and the sentence does not tell the two apart.
+- **Owlery's other gits that reach the remote do not take the rule of the push.** The fetch of a base, for one, starts in the main checkout with the person's configuration as it stands. A program that the configuration names by a path into a worktree runs there as a session left it.
+- **A setting that holds in the worktree alone does not count at Owlery's push.** Such a one stands in the worktree's `config.worktree`, or in a file that an `includeIf` takes in by the worktree's branch (`onbranch:`) or its git directory. Owlery's push, and its ask before it, start in the main checkout, so they go to the address that the remote has there, where a push from the worktree goes to the worktree's own. A remote that the worktree alone knows is not found, and git's words say so.
+
+Phase 7:
+
+- A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
+
+Phase 8:
+
+- **A crafter's own commit still holds the folders it wrote, and the history keeps it.** Owlery's next commit corrects the head alone. Phase 9 rewrites such a text as the session's git stores it.
+- **What was pushed before this work stays in the history.** Rewriting pushed commits is no act Owlery takes.
+- **A stage's commit that was cut, and whose record the person then committed, is not followed by a look over the whole directory.** The same holds for a cut commit of a build's questions alone. What is committed there follows the rule, and a file the session had committed waits for the next writing stage's commit.
+- **A failed stage that leaves nothing to record makes no commit**, so a record its session committed keeps its text until the next writing stage's commit.
+- **A folder in another spelling is not met**: in letters of another case, with each `/` written `\/` or `%2F`, or a folder on another disk that Owlery does not know. A search that guessed at spellings would change texts that name no folder.
+- **A folder beside the home whose name goes on in a letter of another script is written with the home's name taken out**: `/Users/<account>한글/a.md` becomes `~한글/a.md`, a place that does not exist. A particle of a sentence and the rest of a name look the same, for a home whose own name ends in such a letter as well. Keeping the path would send the account's name out at each particle.
+- **A checkout that such a word follows with no space keeps its path**, with the home in it written `~`, and so does one before `->`. One outside the home then keeps its full path, which holds no account's name of its own. Read as the checkout, `app백업/a.ts` would become a place in the repository that does not exist.
+- **A longer path that holds a known folder further in stays whole, and with it the account's name.** A copy of the home on another disk is one, such as `/Volumes/Backup/Users/<account>/notes.md`, and so is the home under the startup disk's own name in `/Volumes`, or the home right after a word in Latin letters or one that ends in a digit, an option of more letters such as `-isystem`, or an address in a form Owlery does not know, with no space between. Cutting the folder out of such a path left the name of a file that does not exist. That still happens on a disk whose name ends with a word in another script that a space, a Latin letter, a digit or a sign stands before, such as `내 백업` or `USB메모리`, or with a space and one letter or digit, such as `Backup 1`, the name macOS gives a second disk called `Backup`: `/Volumes/Backup 1/Users/<account>/x` is written `/Volumes/Backup 1~/x`. The account's name is hidden, and the place is one nobody can open. #2006 holds it.
+- **The name of a file, the target of a link, a commit's message and a file that is no UTF-8 text keep their bytes.** H5 speaks of texts.
+- **Two records of GitHub's words follow the rule and do not say what stands for each folder**: an `issue.md` that an earlier version of Owlery wrote, which the next writing stage's commit corrects, and the record of a batch of comments. The issue's page and the comments on GitHub hold each path as it was written.
+- **A program that a session left running and that writes to a record at a place of its own, and not at the file's end, leaves null bytes in it.** Its text stays, and the file is then no text to Owlery. A shell's `>` writes so, and `>>` does not. A file with a second name, and one its owner cannot write, still get another file in their place, so what such a program adds later is not in the record.
+- **A daemon that is killed between the write of a shorter record and its cut leaves the old end below the new text**, and so does a disk that takes the text that stood no more after it refused the new one. The next commit takes the file as it stands. A write in place cannot prevent it, and a file put in the other's place loses what a program still appends.
+- **A change of a record that a person staged is no longer staged once the look over the directory corrected that record.** The change stays in the file on the disk.
+- **A record that git's attributes have a filter store elsewhere is corrected only where Owlery's commit names it.** The branch then holds a pointer, in which no folder stands, so the look over the whole directory does not find what the session committed there. A name that git holds in decomposed letters is not reached by Owlery's commits on macOS either.
+
+Phase 11:
+
+- The signs stand in the Changes tab and the Files tab alone, as `frame/design.md` *Scope* 12 has it. The other places that name a file, such as the facts beside a work item's tabs and the inspection sheet, show the name as it is.

@@ -17,6 +17,7 @@ import { type CommandContext, Refusal, here } from "./chain-command-here";
 import { fileReadAt } from "./commit-reads";
 import { RECORD_FILE, writeRecord } from "./decision-record";
 import { addedBlockIn, addedBlocks, oneLine, readDecisionRecord, withoutAddedBlock } from "./decision-record-text";
+import { recordRespelling } from "./machine-paths";
 import { repositoryFileText } from "./repository-file";
 import type { Place } from "./stage-commit";
 import { sameStep, stageChange, stepsOwed } from "./stage-outcome";
@@ -85,8 +86,11 @@ export async function recordingSteps(context: CommandContext, role: string, read
   let left: string[] = [];
   let owed = false;
   const takeOut: ((committed: string) => void)[] = [];
+  const respell = recordRespelling(context.cwd, context.env);
+  // Each text of the stage comes out of its answer, so a step is told from the record's in one spelling.
+  const answered = (): AnswerSteps => answerStepsOf(respell(read()), role);
   const take = (): TakenAnswer => {
-    const { rest, steps, refused } = (answer = answerStepsOf(read(), role));
+    const { rest, steps, refused } = (answer = answered());
     return {
       rest,
       at: (place, kind, round) => {
@@ -138,7 +142,7 @@ export async function recordingSteps(context: CommandContext, role: string, read
       // What cannot be read or written stays as it stands, and the sentence below names the steps.
     }
     try {
-      answer ??= answerStepsOf(read(), role);
+      answer ??= answered();
     } catch {
       throw error;
     }

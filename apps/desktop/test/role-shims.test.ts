@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeShims, readShims } from "../scripts/role-shims.mjs";
-import { parseLookup } from "../src/daemon/adapters/claude";
+import { type ClaudeInShell, parseLookup } from "../src/daemon/claude-in-shell";
 import { cleanups, script, temporaryFolder } from "./claude-adapter-cases";
 
 afterEach(() => {
@@ -27,9 +27,10 @@ describe("the stand-ins of a real role session", () => {
     script(bin, "git", `printf '%s|' "$@" >> '${join(at, "ran")}'`);
     writeFileSync(join(bin, "no-program"), "");
     makeShims(shims, cli, `${bin}:/gone:relative`);
-    const found = parseLookup(execFileSync(join(shims, "shell"), ["-l"], { encoding: "utf8", env: {} }));
+    const shell = join(shims, "shell");
+    const found = parseLookup(execFileSync(shell, ["-l"], { encoding: "utf8", env: {} }), { SHELL: shell }) as ClaudeInShell;
     expect(found).toMatchObject({ cli: join(shims, "claude"), path: `${join(shims, "names")}:${bin}:/gone:relative`, configDir: null });
-    for (const cwd of [at, worktree]) execFileSync(found!.cli, ["a b"], { cwd, env: { PATH: `${found!.path}:/usr/bin:/bin` } });
+    for (const cwd of [at, worktree]) execFileSync(found.cli, ["a b"], { cwd, env: { PATH: `${found.path}:/usr/bin:/bin` } });
     expect(readFileSync(join(at, "ran"), "utf8")).toBe("the claude|a b|".repeat(2));
     const noted = readFileSync(join(shims, "started"), "utf8").split("\n").map((line) => line.split("\t"));
     expect(noted.map(([name, where]) => [name, where])).toEqual([["claude", "elsewhere"], ["git", "elsewhere"], ["claude", "worktree"], ["git", "worktree"], ["", undefined]]);

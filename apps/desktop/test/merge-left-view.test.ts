@@ -7,10 +7,11 @@
 // "Needs you". The world and the stand-in are those of the daemon's cases
 // (`watch-merge-cases.ts`), and the login shell is a stand-in, so nothing
 // reaches GitHub and no shell of the person's starts.
-import { copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
+import type { HookRan } from "../src/daemon/repositories";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -26,18 +27,23 @@ afterEach(async () => {
 
 const SAYS = "GitHub did not merge the pull request";
 const HELD = `Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Required status check "check" is expected. ${WATCH_ASKS_AGAIN}`;
+const HOOK = "The repository's push hook ran in the repository's main checkout.";
 
 describe("a delegated merge GitHub did not make, in the built app", () => {
-  it("raises one notification that says so, whose click opens the view with why under the pull request and Merge pressable, and says it on the line under Needs you", async () => {
+  it("raises one notification that says so, whose click opens the view with why under the pull request, where the repository's push hook ran and Merge pressable, and says it on the line under Needs you", async () => {
     // The first pull request's read waits until the window is connected, so the refusal comes after the window's first lists, and the second's check runs.
     const { gh, file, made } = await delegated((files) => {
       files.set("view-held-1");
       files.set("running-2");
       files.set("refuse-1", 'GraphQL: Required status check "check" is expected.');
     });
+    // The push of the first pull request's head ran the repository's hook in the main checkout (#2086, S52).
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: { head: string }; hookRan?: HookRan }[] }[] };
+    const first = store.repositories[0]!.workItems.find(({ id }) => id === 1)!;
+    first.hookRan = { commit: first.pullRequest.head, says: HOOK };
     const shell = join(made.base, "login-shell");
     standIn(shell, `if [ ! -t 0 ]; then printf '\\n__owlery_path=%s\\n' '${dirname(gh.gh[0])}:/usr/bin:/bin'; exit 0; fi\nexec sleep 3600`);
-    const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => copyFileSync(file, join(runDir, "repositories.json")) });
+    const app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { gh: gh.gh[0], writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), JSON.stringify(store), { mode: 0o600 }) });
     running = app;
     const LINE = '#inbox-lines button[data-work-item="1"]';
     await app.click("#nav-inbox");
@@ -68,7 +74,7 @@ describe("a delegated merge GitHub did not make, in the built app", () => {
     expect(await raised()).toHaveLength(1);
     await app.evaluate("window.__notifications.find(({ title }) => title === 'First work').onclick()");
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "First work"`, "the work item's view");
-    expect(await app.evaluate(`[document.getElementById("pull-request-held").textContent, document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled]`)).toEqual([HELD, "Merge", false]);
+    expect(await app.evaluate(`[document.getElementById("pull-request-held").textContent, document.getElementById("pull-request-act").textContent, document.getElementById("pull-request-act").disabled, document.getElementById("pull-request-push-hooks").textContent]`)).toEqual([HELD, "Merge", false, HOOK]);
     expect(await raised()).toHaveLength(1);
     expect(gh.calls().filter((line) => line.includes(" pr merge "))).toHaveLength(1);
   }, 120_000);
