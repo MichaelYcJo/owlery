@@ -210,9 +210,9 @@ function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM", names?: strin
   });
   const start: RoleAdapter["start"] = async (given, listener) => {
     if (given.role?.stage !== "build" || child !== undefined) return inner.start(given, listener);
-    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; echo set; exec >/dev/null; works() { while [ -d "$0" ]; do sleep 1; done; }; works & works`, given.cwd], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; works() { while [ -d "$0" ]; do sleep 1; done; }; works >/dev/null & echo set; exec >/dev/null; works`, given.cwd], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     const { pid, stdout } = child;
-    // A signal sent before the shell set its trap would end it.
+    // A signal sent before the shell set its trap would end it, and the end of the shell alone before its second process stood would end the group.
     await new Promise((resolve) => stdout?.once("data", resolve));
     stdout?.destroy();
     child.unref();
