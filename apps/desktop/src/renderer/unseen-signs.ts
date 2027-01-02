@@ -125,7 +125,7 @@ function pastSign(state: EditorState, at: number, forward: boolean): number | nu
   return run === undefined ? null : forward ? run.to : run.from;
 }
 
-/** Where a deletion from the caret ends that holds or touches a sign, or null where it meets none and is the page's. A character or a word at a sign is the sign, whole and alone, as it is at any other sign of code: what the page and the editor take for one character goes over a joiner or a variation selector with the letter beside it. */
+/** Where a deletion from the caret ends that holds or touches a sign, or null where it meets none and is the page's. A character or a word at a sign is the sign, whole and alone. A word of the page is a mark of punctuation alone too, and what the page and the editor take for one character goes over a joiner or a variation selector with the letter beside it. */
 function deletedTo(state: EditorState, unit: string, forward: boolean): number | null {
   const at = state.selection.main.head;
   const line = state.doc.lineAt(at);
@@ -180,7 +180,7 @@ const steps = (forward: boolean, extend: boolean): Command => (view) => {
   return true;
 };
 
-/** The keys of the steps the page does not take past a sign: those over a character, and over a word to the left. The page passes each sign by a word to the right itself. In a line that runs from left to right, the page's own steps go through a part that runs the other way in the order of the text too. */
+/** The keys of the steps the page does not take past a sign: those over a character, and over a word to the left. By a word to the right the page passes a sign itself. In a line that runs from left to right, the page's own steps go in the order of the text through a part that runs the other way too. */
 const STEP_KEYS = [
   ...["ArrowLeft", "Ctrl-b", "Alt-ArrowLeft", "Ctrl-Alt-b"].map((key) => ({ key, forward: false })),
   ...["ArrowRight", "Ctrl-f"].map((key) => ({ key, forward: true })),
