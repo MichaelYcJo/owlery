@@ -21,9 +21,6 @@ import { terminalEnv } from "./pty";
  */
 export const GATE_BRANCH_VARIABLE = "OWLERY_GATE_BRANCH";
 
-/** How long a check's command may run, from its start, before the daemon ends it, where the options name no time. */
-export const GATE_LIMIT_MS = 60 * 60_000;
-
 /** How many of the last characters a command printed the daemon keeps, on its two streams together, in a string's characters: the bound of a pane's kept output. */
 export const GATE_OUTPUT_CHARS = 262_144;
 

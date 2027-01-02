@@ -26,11 +26,12 @@ import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type EarlierLeftovers, type Leftovers, type ReadProcesses, earlierLeftWords, leftParagraph, withEarlierClause, withLeftClause } from "./gate-leftovers";
+import { gateLimit } from "./gate-limit";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
 import { ignoredSays, ranWhere } from "./gate-where";
@@ -43,11 +44,10 @@ import { gateOwed, recordFailed, recordGate } from "./stage-records";
 import type { GivenTurn } from "./turn-socket";
 import { writeWholeFile } from "./whole-file";
 
-/** A run of a check that asked for its turn on the machine: its process once the command started, what ends its ask before then, the wait for its time limit, and what stopped it before it ended by itself, once something did, with the second half of the sentence that says so. */
+/** A run of a check that asked for its turn on the machine: its process once the command started, what ends its ask before then, and what stopped it before it ended by itself, once something did, with the second half of the sentence that says so. */
 interface RunningGate {
   process: GateProcess | undefined;
   asking: AbortController;
-  limit: NodeJS.Timeout | undefined;
   stopped: GateStop | null;
 }
 
@@ -235,9 +235,11 @@ export class GateSubject {
    * `trail/gate.md` as the head holds the file (`inspection-records.ts#gateText`)
    * and commits it. Each run is given a folder of its own outside the
    * worktree, made before it asks for its turn (`gate-folder.ts#gateFolder`):
-   * the command is handed its file `notes.md` in `OWLERY_GATE_NOTES` and its
-   * folder `tmp` in `TMPDIR`, beside the work item's branch in
-   * `OWLERY_GATE_BRANCH` (`gate.ts#GATE_BRANCH_VARIABLE`). The text a passing run left in the notes file
+   * the command is handed its file `notes.md` in `OWLERY_GATE_NOTES`, its
+   * folder `tmp` in `TMPDIR` and its file `waits` in `OWLERY_GATE_WAITS`,
+   * whose lines its time limit leaves out (`gate-limit.ts#gateLimit`), beside
+   * the work item's branch in `OWLERY_GATE_BRANCH`
+   * (`gate.ts#GATE_BRANCH_VARIABLE`). The text a passing run left in the notes file
    * stands above its run block; a text the record's reader refuses fails the
    * stage with the reader's sentence. A folder that cannot be made fails the
    * stage before the run asks for its turn. Once the command has ended, and
@@ -396,7 +398,7 @@ export class GateSubject {
     const before = this.store.workItem(item.id)?.item.chain;
     if (!before) throw new ChainStop("the daemon no longer keeps the work item");
     // The gate is held from its ask on, so a stop that arrives while it waits for its turn finds it and ends the ask.
-    const gate: RunningGate = { process: undefined, asking: new AbortController(), limit: undefined, stopped: null };
+    const gate: RunningGate = { process: undefined, asking: new AbortController(), stopped: null };
     this.gates.set(item.id, gate);
     let turn: GivenTurn | null = null;
     let folder: GateFolder | undefined;
@@ -445,7 +447,7 @@ export class GateSubject {
       const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables, ...(item.branch === null ? {} : { [GATE_BRANCH_VARIABLE]: item.branch }) }, outputChars: this.options.gateOutputChars });
       const memory = watchMemory(started.pid);
       gate.process = started;
-      gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
+      const limit = gateLimit(folder.waits, () => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs);
       const run: GateRun = { command: cutText(command), check, exitCode: null, output: false };
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : stageProcess(started.pid)) };
@@ -454,7 +456,7 @@ export class GateSubject {
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
       const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakFootprint: memory.stop() });
-      clearTimeout(gate.limit);
+      limit.end();
       const endedAt = now();
       /** Enters the run in the ledger. A daemon that closed since the command started reads the ledger again right before the append (`ledger.ts#Ledger.addLater`), since the next daemon may have entered the run meanwhile. One that has not closed is the only writer. */
       const enter = async (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): Promise<void> => {

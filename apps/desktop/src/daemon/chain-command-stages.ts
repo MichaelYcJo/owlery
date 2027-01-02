@@ -34,8 +34,9 @@ import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { routeChoiceOf } from "./chain/routing";
-import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, gateEnvironment, startGate } from "./gate";
+import { GATE_BRANCH_VARIABLE, gateEnvironment, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
+import { gateLimit } from "./gate-limit";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
 import type { SignalHold } from "./chain-command-signals";
@@ -612,10 +613,11 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
  * is given a folder of its own outside the worktree, made once its turn has
  * come (`gate-folder.ts#gateFolder`): the command is handed its file
- * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, beside
- * the work item's branch in `OWLERY_GATE_BRANCH`, and
- * the folder is removed with all it holds once the run ends, whatever ended
- * it. A folder that cannot be made is refused before the command starts,
+ * `notes.md` in `OWLERY_GATE_NOTES`, its folder `tmp` in `TMPDIR` and its file
+ * `waits` in `OWLERY_GATE_WAITS`, whose lines its time limit leaves out
+ * (`gate-limit.ts#gateLimit`), beside the work item's branch in
+ * `OWLERY_GATE_BRANCH`, and the folder is removed with all it holds once the
+ * run ends, whatever ended it. A folder that cannot be made is refused before the command starts,
  * with why. Each making of a folder begins the removal of the folders
  * earlier runs left in the same place, which nothing waits for and which
  * says each folder it removed, and each it could not remove, on the error
@@ -790,12 +792,16 @@ async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here,
     const ending = paneRunEnd(started, folder, context.say);
     held = context.signals?.hold(ending.atSignal);
     const memory = watchMemory(started.pid);
-    const limit = setTimeout(() => {
-      late = true;
-      void started.stop();
-    }, context.gateLimitMs ?? GATE_LIMIT_MS);
+    const limit = gateLimit(
+      folder.waits,
+      () => {
+        late = true;
+        void started.stop();
+      },
+      context.gateLimitMs,
+    );
     end = await started.ended;
-    clearTimeout(limit);
+    limit.end();
     noted = folder.notes();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakFootprint: memory.stop() });
