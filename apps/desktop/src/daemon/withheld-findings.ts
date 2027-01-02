@@ -24,7 +24,8 @@
 // - A reversal of the decision that a fix pass carried out (`applied`) keeps
 //   the finding withheld, since the person's words may have asked for anything
 //   and the record does not say which finding the pass fixed. What these
-//   texts say of the finding is then that, and no more that it is put off.
+//   texts say of the finding is then that the decision was reversed, and no
+//   longer that it is put off.
 //
 // The defect, and not the number it was given, is what is withheld. So the
 // findings a `reopens:` line joins to a withheld one are withheld with it, in
@@ -134,7 +135,7 @@ const tells = (text: string, withheld: Withheld): boolean => namesIn(text).some(
 /**
  * A decision as a public text gives it. One whose `decided:` line is Owlery's
  * own (`OWN_DECIDED`) keeps that line, and its grounds give way by
- * `groundsTold`. Any other decision is in a role's words, and where one of its
+ * `groundsTold`. Any other decision is taken for a role's words, and where one of its
  * three lines names a withheld finding, all three give way, since the line
  * beside it says what was decided of the same thing.
  */
@@ -200,8 +201,9 @@ export function backTold(records: BackRecords, withheld: Withheld): BackRecords 
     places: [],
     close: finding.close === null ? null : { ...finding.close, commit: null, answer: null },
   });
-  return { ...records, rounds: records.rounds.map((round) => ({ ...round, findings: round.findings.map((finding) => {
-    const state = withheld.get(nameOf(round.round, finding.number));
+  const given = (round: number, finding: BackFinding): BackFinding => {
+    const state = withheld.get(nameOf(round, finding.number));
     return state === undefined ? finding : told(finding, state);
-  }) })) };
+  };
+  return { ...records, rounds: records.rounds.map((round) => ({ ...round, findings: round.findings.map((finding) => given(round.round, finding)) })) };
 }

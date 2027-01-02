@@ -2,8 +2,8 @@
 // lines of a block say that cost where the block does not read, and the
 // sentence a step that files an issue says of such a finding. An issue of a
 // public repository leads a reader to what nobody has fixed, and Owlery does
-// not know who can read the repository, so the step says what to do where it
-// is public. Both steps that file an issue take the sentence from here: that
+// not read whether the repository is public, so the step says what to do where
+// it is. Both steps that file an issue take the sentence from here: that
 // of a finding a round put off (`settlement.ts#putOffSteps`) and that of one a
 // stage met outside its work item (`met-findings.ts`). This module starts no
 // process and reads no file.
