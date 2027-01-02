@@ -6,7 +6,8 @@
 unverified: 1
 item: S8 in the shots: the views machine and machine-hold of the screenshot run, each in Night watch, dark and light, opened and committed
 answerer: before the preflight: the orchestrator takes the run after the review, by skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path*, with pnpm --filter @owlery/desktop run screenshots
-state: open
+state: closed
+closure: ran `pnpm run screenshots` at `137996a2f`: the run passed with its 3 cases, and `machine` and `machine-hold` were opened in Night watch. The daemon of the scene has measured no agent, so the sentence under "Agents at once" reads as at the base, with no words on compressed memory beside 679 MB, and the dialog keeps its height with both buttons in sight. The two shots of `machine` are committed; `machine-hold` shows the same dialog lower down and nothing this work changed
 ```
 
 ```aicd
