@@ -4,19 +4,23 @@
 // run folder stores one work item, on a branch whose one commit adds a file
 // whose lines hold such characters and text that is written with some, a file
 // whose lines end in a carriage return and a line feed after a byte order
-// mark, one that mixes its line breaks, and two files whose names read the
-// same but for one such character. Its worktree holds the first file's text a
+// mark, one that mixes its line breaks, two files whose names read the same
+// but for one such character, and the records of a review whose one finding
+// stands at the first of the two. Its worktree holds the first file's text a
 // second time, after a byte order mark, in a file git ignores, so a save of it
 // commits nothing. Which characters get a sign is `unseen-text.test.ts`'s;
-// these cases hold where the signs stand, what a copy and a key do at one, and
-// that a line reads in the order of its characters. The login shell is a
+// these cases hold where the signs stand, what a copy does at one, and that a
+// line reads in the order of its characters, and `unseen-edits.test.ts` what
+// each key does at one. The login shell is a
 // stand-in that names no `claude`, so no shell of the person's and no agent
 // runs. Every character a person could not see stands here as an escape.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
+import { MARKER } from "../src/shared/protocol-repository";
+import { commitClearedAfterAFix } from "./chain-roles";
 import { commitAll } from "./chain-work-item";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -50,9 +54,20 @@ const NAMED = { [HIDDEN]: "the file with the hidden character", [PLAIN]: "the fi
 const HIDDEN_READS = "in⟨U+200B⟩voice.txt";
 /** A binary file the branch does not hold, which one case adds to the worktree and takes away. */
 const BINARY = "da\u200Bta.bin";
+/** A name git ignores, one the comment field refuses for its white space, one of a file whose line breaks are mixed, which takes no typing, one of a folder, and the name of a workflow file, whose head says what the daemon's loaders read of it. */
+const KEPT_OUT = "se\u200Bcret.log";
+const SPACED = "a\u200B b.txt";
+const MIXED_HIDDEN = "mi\u200Bxed.txt";
+const FOLDER = "fo\u200Blder";
+const WORKFLOW = "agentory/workflows/team.json";
+/** The work item whose round 1 found something at the file `HIDDEN`. */
+const WORK_ITEM = "1234567890-read-each-character";
 /** One line so long that the editor draws its parts near the screen alone, with two runs at its start. */
 const LONG = "long.txt";
 const LONG_LINE = `a\u200Bb\u200Bc${"word ".repeat(8_000)}`;
+/** A file of one line whose one run is so long that the parts the editor draws of the line both hold some of it. */
+const RUN = "run.txt";
+const LONG_RUN = `x${"\u200B".repeat(12_000)}y`;
 
 const LINE = '#repositories button[data-work-item="1"]';
 const CONTENT = "#files .file-text .cm-content";
@@ -106,11 +121,26 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await app.click(row(path));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === ${JSON.stringify(path)} && document.querySelector("${CONTENT} .cm-line")?.textContent === ${JSON.stringify(first)}`, "the file drawn in the Files tab");
   };
+  /** Writes a comment on the first line of the file at `path` in the Changes tab and saves it. */
+  const comments = async (path: string): Promise<void> => {
+    await changes(path);
+    const add = `${changed(path)} .line-comment-add[data-new="1"]`;
+    // The tab's bar stands over the top of the list, so the line's control is brought to the middle.
+    await app.evaluate(`document.querySelector('${add}').scrollIntoView({ block: "center" })`);
+    await app.click(add);
+    await app.type("#changes .line-comment-composer textarea", "why");
+    await app.click("#changes .line-comment-composer .line-comment-save");
+  };
+  /** The comment's card under its line in the file with the hidden character. */
+  const CARD = `document.querySelector('${changed(HIDDEN)} .line-comment[data-comment]')`;
 
   beforeAll(async () => {
     made = temporaryRepository();
-    writeFileSync(join(made.repo, ".gitignore"), `${IGNORED}\n`);
-    commitAll(made.repo, "chore: name the file git ignores");
+    writeFileSync(join(made.repo, ".gitignore"), `${IGNORED}\n*.log\n`);
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
+    writeFileSync(join(made.repo, "feature.txt"), "A greeting\n");
+    commitAll(made.repo, "chore: name the files git ignores and the place for work records");
     const place = await branchedWorktree({ folder: made.repo, root: made.root, title: TITLE });
     worktree = place.worktree;
     writeFileSync(join(worktree, CODE), TEXT);
@@ -118,8 +148,19 @@ describe("the signs in the place of what a person cannot see, in the built app",
     writeFileSync(join(worktree, RETURNED), `${MARK}one\r\ntw\u200Bo\r\nthree\u200B\r\n`);
     writeFileSync(join(worktree, MIXED), "one\rtwo\r\nthree\n");
     writeFileSync(join(worktree, LONG), `${LONG_LINE}\n`);
+    writeFileSync(join(worktree, RUN), `${LONG_RUN}\n`);
     for (const [name, text] of Object.entries(NAMED)) writeFileSync(join(worktree, name), `${text}\n`);
+    writeFileSync(join(worktree, SPACED), "one line\n");
+    writeFileSync(join(worktree, MIXED_HIDDEN), "one\r\ntwo\n");
+    mkdirSync(join(worktree, "agentory", "workflows"));
+    writeFileSync(join(worktree, WORKFLOW), "{}\n");
+    mkdirSync(join(worktree, FOLDER));
+    writeFileSync(join(worktree, FOLDER, "inside.txt"), "inside\n");
     commitAll(worktree, "feat: add the files with characters nobody sees");
+    commitClearedAfterAFix(worktree, { workItem: WORK_ITEM, branch: place.branch, base: place.baseCommit });
+    const round = join(worktree, "agentory", "threads", WORK_ITEM, "trail", "rounds", "round-1.md");
+    writeFileSync(round, readFileSync(round, "utf8").replaceAll("feature.txt", HIDDEN));
+    commitAll(worktree, "chore: say where the round found it");
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_path=%s\\n' '/usr/bin:/bin'`);
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [{ id: 1, title: TITLE, createdAt: 1, worktree, baseCommit: place.baseCommit, baseBranch: place.baseBranch, branch: place.branch, ownsBranch: true }]) });
     await app.click(LINE);
@@ -204,6 +245,151 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === ${JSON.stringify(NAMED[PLAIN])}`, "the other file drawn");
   });
 
+  it("shows the sign in the refusal of a commit and of a comment, and in the list of pending comments, where each names a file (S39)", async () => {
+    writeFileSync(join(worktree, KEPT_OUT), "x\n");
+    git(worktree, "add", "--force", "--", KEPT_OUT);
+    await app.click("#place-tabs .tab.changes .label");
+    await app.click("#changes .commit-bar textarea");
+    await app.type("#changes .commit-bar textarea", "feat: keep the log");
+    await app.click('#changes .commit-bar button[data-hand-act="commit"]');
+    await app.until(`document.querySelector("#changes .commit-bar .hand-said")?.textContent.includes(${JSON.stringify(`the index holds ${KEPT_OUT}, which`)})`, "the commit refused for the file git ignores");
+    expect(await signs("#changes .commit-bar .hand-said")).toEqual(["⟨U+200B⟩"]);
+    git(worktree, "rm", "--quiet", "--cached", "--", KEPT_OUT);
+    rmSync(join(worktree, KEPT_OUT));
+    await comments(HIDDEN);
+    await app.until(CARD, "the comment under its line");
+    await app.click("#changes .line-comments-count");
+    await app.until(`document.querySelector("#changes .line-comments-list .line-comment-row")`, "the pending comment in the list");
+    expect(await reads("#changes .line-comments-list .line-comment-where")).toEqual([`${HIDDEN_READS} line 1`]);
+    await app.click("#changes .line-comments-list .line-comment-remove");
+    await app.until(`!document.querySelector("#changes .line-comment-row, #changes .line-comment")`, "the comment removed");
+    await app.click("#changes .line-comments-count");
+    await comments(SPACED);
+    await app.until(`document.querySelector("#changes .line-comment-refused")?.textContent.startsWith(${JSON.stringify(`Owlery cannot comment on ${SPACED}: `)})`, "the comment refused for the white space of the file's name");
+    expect(await signs("#changes .line-comment-refused")).toEqual(["⟨U+200B⟩"]);
+    await app.click("#changes .line-comment-composer .line-comment-cancel");
+    await app.until(`!document.querySelector("#changes .line-comment-composer")`, "the composer closed");
+  });
+
+  it("shows the sign in the name of the file a finding stands at, and in the sentences over a file that takes no typing and over one that changed under its edit (S39)", async () => {
+    await app.click("#place-tabs .tab.back .label");
+    await app.click("#back .finding .places .open");
+    await app.until(`document.querySelector("#changes .finding-says")`, "the finding's file");
+    expect(await texts("#changes .finding-says")).toEqual([expect.stringContaining(`: ${HIDDEN}, line 1, as round 1 read it at `)]);
+    expect(await signs("#changes .finding-says")).toEqual(["⟨U+200B⟩"]);
+    expect(await app.evaluate(`document.querySelector("#changes .finding-head button").title`)).toBe(`Open ${HIDDEN_READS} in the Files tab, at the finding's lines`);
+    await app.until(`document.querySelector("#changes .fix-says")?.textContent.includes("did not change")`, "the fix, which changed another file");
+    expect(await signs("#changes .fix-says")).toEqual(["⟨U+200B⟩"]);
+    await opens(MIXED_HIDDEN, "one\r");
+    expect(await texts("#files .file-held")).toEqual([expect.stringContaining(`${MIXED_HIDDEN} mixes its line breaks`)]);
+    expect(await signs("#files .file-held")).toEqual(["⟨U+200B⟩"]);
+    await opens(HIDDEN, NAMED[HIDDEN]!);
+    await app.click(`${CONTENT} .cm-line`);
+    await app.type(CONTENT, "x");
+    await app.until(`document.querySelector("${UNSAVED}")`, "the edit unsaved");
+    writeFileSync(join(worktree, HIDDEN), "another text\n");
+    await app.click("#files .save-message");
+    await app.type("#files .save-message", "docs: a letter");
+    await app.click("#files .file-head .save");
+    await app.until(`document.querySelector("#files .file-said")?.textContent.startsWith(${JSON.stringify(`Nothing was saved: ${HIDDEN} changed on disk`)}) && !document.querySelector("#files .file-changed").hidden`, "the save refused for the change on disk, and the head's words on it");
+    expect(await signs("#files .file-said")).toEqual(["⟨U+200B⟩"]);
+    expect(await signs("#files .file-changed")).toEqual(["⟨U+200B⟩"]);
+    git(worktree, "restore", "--", HIDDEN);
+    await app.click("#files .file-changed button");
+    await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === ${JSON.stringify(NAMED[HIDDEN])} && !document.querySelector("${UNSAVED}")`, "the file drawn as the disk holds it");
+  });
+
+  it("shows the sign in each answer of the daemon that the two tabs say in its place, where it names a file (S39)", async () => {
+    // The page's socket answers the asks given here itself, of the path `at` alone where one is given, each with an answer that names a file. Every other ask goes to the daemon.
+    await app.evaluate(`(() => {
+      window.answersOfSigns = {};
+      const send = (window.sendOfSigns = WebSocket.prototype.send);
+      WebSocket.prototype.send = function (data) {
+        const asked = typeof data === "string" ? JSON.parse(data) : {};
+        const { at, ...answer } = window.answersOfSigns[asked.type] ?? { at: null };
+        if (at === null || (at !== undefined && at !== asked.path)) return send.call(this, data);
+        setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ requestId: asked.requestId, ...answer }) })));
+      };
+    })()`);
+    const answers = (given: Record<string, object>): Promise<void> => app.evaluate(`void (window.answersOfSigns = ${JSON.stringify(given)})`);
+    const refused = (sentence = `Git reads no file at \`${HIDDEN}\`.`): object => ({ type: "error", message: sentence });
+    const shown = async (selector: string, count = 1): Promise<void> => {
+      await app.until(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(HIDDEN)})`, `the answer at ${selector}`);
+      expect(await signs(selector), selector).toEqual(Array.from({ length: count }, () => "⟨U+200B⟩"));
+    };
+    const source = (kind: string): Promise<void> => app.evaluate(`(() => { const chooser = document.querySelector("#changes .changes-bar select"); chooser.value = "${kind}"; chooser.dispatchEvent(new Event("change")); })()`);
+    try {
+      await app.click("#place-tabs .tab.changes .label");
+      await source("branch");
+      // The sending of a pending comment and its edit, then a finding's file and its fix.
+      await answers({ sendLineComments: refused(), editLineComment: refused() });
+      await comments(HIDDEN);
+      await app.until(CARD, "the comment under its line");
+      await app.click("#changes .line-comments-send");
+      await shown("#changes .line-comments-said");
+      await app.click("#changes .line-comment .line-comment-edit");
+      await app.type("#changes .line-comment textarea", "!");
+      await app.click("#changes .line-comment .line-comment-save");
+      await shown("#changes .line-comment .line-comment-refused");
+      await app.click("#changes .line-comment .line-comment-cancel");
+      await app.click("#changes .line-comment .line-comment-remove");
+      await app.until(`!${CARD}`, "the comment removed");
+      await answers({ readFileAt: refused(), readDiffFiles: refused() });
+      await app.click("#place-tabs .tab.back .label");
+      await app.click("#back .finding .places .open");
+      await shown("#changes .finding-refused");
+      await shown("#changes .fix-refused");
+
+      await answers({ changeIndex: refused(`Nothing was staged: the repository's ignore rules name \`${HIDDEN}\`.`) });
+      writeFileSync(join(worktree, PLAIN), "another text\n");
+      await source("unstaged");
+      await app.click(`${changed(PLAIN)} .file-head .index-act`);
+      await shown("#changes .index-refused");
+      git(worktree, "restore", "--", PLAIN);
+
+      await answers({ readDiffFiles: refused() });
+      await source("branch");
+      await shown("#changes .changes-refused");
+
+      // The sentence of a turn names the submodules it leaves out, and a submodule's place the files that changed inside it.
+      const turn = { paneId: 1, pane: "shell", startedAt: 1, endedAt: null, endedBy: null, lateStart: false, beside: false };
+      await answers({
+        readDiffFiles: { type: "diffFiles", workItemId: 1, source: { kind: "turn" }, sides: { from: "index", to: "worktree" }, files: [{ path: "module", status: "modified", binary: false, added: 0, removed: 0, submodule: "changed" }], turn, leavesOut: [HIDDEN] },
+        readDiffFile: { type: "diffFile", workItemId: 1, source: { kind: "turn" }, path: "module", body: { kind: "text", hunks: [], submodule: { files: [{ path: HIDDEN, status: "modified" }], count: 1, unread: [`${HIDDEN} was not looked at.`] } } },
+      });
+      await source("turn");
+      await shown("#changes .changes-says");
+      await shown("#changes .inside .path");
+      await shown("#changes .inside-unread");
+
+      // The pending comments are read again once the tab comes back in front.
+      await answers({ readLineComments: refused() });
+      await app.click("#place-tabs .tab.files .label");
+      await app.click("#place-tabs .tab.changes .label");
+      await app.click("#changes .line-comments-count");
+      await shown("#changes .line-comments-refused");
+      await app.click("#changes .line-comments-count");
+
+      await answers({ readDiffFile: refused() });
+      await source("branch");
+      await shown("#changes .diff-file:first-child .file-refused");
+
+      await answers({ readFolder: { at: FOLDER, ...refused() }, readWorktreeFile: { at: PLAIN, ...refused() } });
+      await app.click("#place-tabs .tab.files .label");
+      await app.click(row(FOLDER));
+      await shown("#files .tree-refused");
+      await app.click(row(PLAIN));
+      await shown("#files .file-refused");
+
+      await answers({ readWorkflowDraft: refused() });
+      for (const folder of ["agentory", "agentory/workflows"]) await app.click(row(folder));
+      await opens(WORKFLOW, "{}");
+      await shown("#files .draft-reading");
+    } finally {
+      await app.evaluate("WebSocket.prototype.send = window.sendOfSigns");
+    }
+  });
+
   it("draws the signs of a line the editor draws in parts, and reads the parts it draws alone (S34)", async () => {
     await app.click("#place-tabs .tab.files .label");
     await app.click(row(LONG));
@@ -212,7 +398,7 @@ describe("the signs in the place of what a person cannot see, in the built app",
     expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩", "⟨U+200B⟩"]);
     // With the caret one character before the line's end and its start on the screen, the editor draws two parts of the line, and each sign still stands once.
     await app.evaluate(`document.querySelector("${CONTENT}").focus()`);
-    await app.evaluate(`(() => { window.readOfText = []; window.matchAllOfText = String.prototype.matchAll; String.prototype.matchAll = function (pattern) { window.readOfText.push(this.length); return window.matchAllOfText.call(this, pattern); }; })()`);
+    await app.evaluate(`(() => { window.readOfText = []; window.matchAllOfText = String.prototype.matchAll; String.prototype.matchAll = function (pattern) { window.readOfText.push(String(this).length); return window.matchAllOfText.call(this, pattern); }; })()`);
     await app.key(CONTENT, END);
     await app.until(`document.querySelector("#files .file-text .cm-scroller").scrollLeft > 0 && !document.querySelector("${CONTENT} .unseen")`, "the line's end on the screen");
     await app.key(CONTENT, KEYS.ArrowLeft);
@@ -222,6 +408,9 @@ describe("the signs in the place of what a person cannot see, in the built app",
     const read = await app.evaluate<number[]>(`(() => { String.prototype.matchAll = window.matchAllOfText; return window.readOfText; })()`);
     expect(read.length).toBeGreaterThan(0);
     expect(Math.max(...read)).toBeLessThan(LONG_LINE.length / 4);
+    await app.click(row(RUN));
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${RUN}" && document.querySelector("${CONTENT} .cm-line")?.textContent.startsWith("x\u200B")`, "the line of one long run drawn");
+    expect(await signs(CONTENT)).toEqual(["⟨U+200B and 11999 more⟩"]);
   });
 
   it("draws the signs in a file being edited, whose caret passes a run as one character and whose keys delete a run whole, and saves what was typed and nothing else, with the byte order mark it drew no sign for (S34, S37)", async () => {
