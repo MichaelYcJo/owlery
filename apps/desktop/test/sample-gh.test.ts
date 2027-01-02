@@ -18,6 +18,7 @@ import { pathAt } from "../src/daemon/git-hooks";
 import { loginPath } from "../src/daemon/login-shell";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { sampleShell } from "./sample-shell";
+import { STATE_MS } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -48,9 +49,9 @@ it("is the tree's own where the daemon looks for it, with the stand-in for `clau
   const folder = join(made.base, "stand-ins");
   const { shell, gh } = sampleShell(folder);
   const env = { SHELL: shell, HOME: made.base };
-  const path = await loginPath(env);
+  const path = await loginPath(env, STATE_MS);
   expect([gh, findOnPath("gh", pathAt(made.repo, { PATH: path ?? "" }))]).toEqual([join(folder, "sample-gh", "gh"), gh]);
-  const { cli } = await findClaude(env, 10_000);
+  const { cli } = await findClaude(env, STATE_MS);
   expect([cli, await claudeFile(cli)]).toEqual([join(folder, "sample-cli.sh"), cli]);
   // The stand-in made there does what the tree's file says.
   expect(execFileSync(gh, ["pr", "list"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" })).toBe("[]\n");

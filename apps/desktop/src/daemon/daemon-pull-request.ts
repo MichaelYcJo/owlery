@@ -174,7 +174,6 @@ export interface PullRequestUses {
 }
 
 export class PullRequestSubject {
-  // The `PATH` of the person's interactive login shell, asked of that shell at the first broad gate or call of `gh` (`login-shell.ts#ShellPath`).
   private readonly shellPath = new ShellPath(process.env);
   watchTimer: NodeJS.Timeout | undefined;
   // Each merge the watch asked of GitHub that no read has found merged, by the work item's id: the head and the checks it was asked at, the hold it left, and how its call ended while no read of the pull request has answered since. A merge is asked again only once a read has answered and the head or the checks changed (`mergeRead`).

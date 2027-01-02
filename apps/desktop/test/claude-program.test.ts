@@ -17,7 +17,7 @@ import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script } from "./claude-adapter-cases";
 import { claudeProgram, startsIn } from "./claude-look-cases";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 /** The programs of the system that give the daemon no answer, as one that does not end in its time. */
 const silent = vi.hoisted(() => new Set<string>());
@@ -259,7 +259,7 @@ describe("the file that is started for the login shell's claude", () => {
   it("is the main checkout's own for an alias that leads into a linked worktree too, while a pane starts the file the alias names, as the person's terminal does (S33 of #2099)", async () => {
     const { base, repo, worktree, log } = picked();
     const inside = claudeProgram(join(worktree, "tools", "claude"), log, "two");
-    const adapter = claudeAdapter({ SHELL: script(base, "zsh", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' 'alias claude=${inside}' '/usr/bin:/bin'`), HOME: base, USER: "person" }, { signature });
+    const adapter = claudeAdapter({ SHELL: script(base, "zsh", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' 'alias claude=${inside}' '/usr/bin:/bin'`), HOME: base, USER: "person" }, { signature, lookupTimeoutMs: STATE_MS });
     // Where the main checkout has none at its place, no session starts, and a pane still does.
     await expect(adapter.logins?.signIn(base)).rejects.toThrow(`Owlery does not start ${inside}, the claude of the login shell`);
     expect(adapter.aliasedCli?.()).toBe(inside);
