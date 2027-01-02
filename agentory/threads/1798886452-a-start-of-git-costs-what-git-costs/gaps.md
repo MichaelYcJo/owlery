@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite of apps/desktop, the repository-wide lint and the typecheck over the finished branch
 answerer: the broad run: the orchestrator, once the review rounds have ended
-state: open
+state: closed
+closure: ran `agentic gate` at `357bf9c90ebbe1ce407d4cd441293e38ab30fbfb`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
