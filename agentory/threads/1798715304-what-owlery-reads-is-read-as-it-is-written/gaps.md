@@ -29,7 +29,8 @@ state: open
 unverified: 4
 item: The shots of the views settings and settings-setup, whose settings dialog holds a longer sentence under "Your setup command" since fix pass 1: what the window draws of it was not looked at.
 answerer: before the preflight: the orchestrator takes the screenshot run of the two views and opens their shots.
-state: open
+state: closed
+closure: ran `pnpm run screenshots` at `96dafe34f15e1d980a846fec6f5a8d6ad6d21d85`: the run passed with its 3 cases, and the sentence on a login shell that is fish, tcsh, csh or nushell stands whole in both themes, with nothing cut or overlapping
 ```
 
 ```aicd
