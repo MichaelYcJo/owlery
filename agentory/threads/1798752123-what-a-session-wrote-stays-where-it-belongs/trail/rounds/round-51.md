@@ -29,6 +29,12 @@ const { code, stdout, stderr } = await gitWith(worktree, ["grep", "--no-recurse-
 on.write(".gitattributes", "agentory/** -diff\n");
 ```
 
+```aicd
+verdict: fixed f9c9f17db
+answer: `git grep` reads each file with `-a`, and `respelledEntry` decides what is text, as before. The sweep's case has the repository's attributes say `agentory/** -diff`, and was seen red with `-I`. The other git calls of the phase were read for the same: `cat-file`, `ls-tree` and `hash-object --stdin` with no path ask no attribute, filter or setting; `git add` runs a filter the attributes name, and what follows from it stands in `gaps.md` *Not done*. The same commit takes two limits of the round. A respelled file is now written into the file that stands (`record-writer.ts#rewriteRecordFile`), so a program that holds it open to append loses nothing; the case "stay the files that stand" was red with the file replaced. What the replaced write handled: a link at or above the path is refused, kept by "changes no file through a link above it"; the write is told to `onRecordWrite` and the mode stays, kept by "changes the text of a file that stands in the file itself"; a second name of the file is not written through and a file its owner cannot write is changed, kept by "puts another file in the place of one that has a second name"; what another program wrote while git answered stays, kept by "keep what another program wrote while git read the head's text"; a reader never meets a half-written file, dropped, since the read and the write stand in one turn of the daemon's thread and the loss of a program's text weighs more. A program that writes at a place of its own instead of the file's end still leaves null bytes, which `gaps.md` names with the staged change. No mutant of this fix survived. Cases that drive another program: none in `apps/desktop/test/respelled-records.test.ts`, functions in the case's own process, a file the case holds open itself, and git commands that end before the case reads on; none in `apps/desktop/test/record-writer.test.ts`, functions in the case's own process
+location: `apps/desktop/src/daemon/respelled-records.ts:93`, `apps/desktop/src/daemon/record-writer.ts:141`, `apps/desktop/test/respelled-records.test.ts:199`, `apps/desktop/test/record-writer.test.ts:54`
+```
+
 ### 2. A path that holds the home's path further in is cut in two, so a finding's place names a file that is not there
 
 ```aicd
@@ -64,6 +70,11 @@ for (const each of [resolve(folder), real(resolve(folder))]) if (each !== "/") f
 ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x and /Volumes/Backup${HOME}/x`],
 ```
 
+```aicd
+verdict: fixed e050b5283
+answer: Every folder is met only where a path begins with it, by a rule on what stands before it: no sign of a file's name and no `.`, with any `/` between passed over. A path also begins after a run of `-`, `+` or `@` that opens a word, an option's one letter, an escaped sign such as `\n`, a terminal's colour, and the host of an address that names a file of this machine, so the fix is wider than the one the round gives. `/System/Volumes/Data` before a folder is known. The price stands in `gaps.md`, in the changelog and in `docs/architecture.md`. The same commit takes two limits of the round: the home the system holds for the account is known beside `HOME`, and a text is walked three times at most. What the replaced loop handled: what is left of a path that closes up into another folder's gives way too, kept by "leaves a text it gave as it is". The cost is held by "walks a text the same few times", which counts the signs handed to `String.replace` and no time, and was red with the loop put back. Of 16 mutants one survived, the account's home left out where Owlery's own two folders stand in it; the line added in 0053a16d3 to "writes Owlery's own two from the home where they stand in it" turns it red. Two sentences of `trail/phases/phase-8.md` are false of HEAD since this commit: "Without `HOME` it takes the account's", where HEAD knows both, and "A home directly below the disk's top, such as `/root`, is met only where a path opens", where HEAD asks that of every folder. Cases that drive another program: none in `apps/desktop/test/machine-paths.test.ts`, `apps/desktop/test/machine-paths-readers.test.ts`: functions on a text
+```
+
 ### 3. `issue.md` names files that do not exist while the prompts call it the issue as GitHub gave it
 
 ```aicd
@@ -96,6 +107,12 @@ export const FOLDERS_SAY =
 // ", and the folders of the person's machine written as docs/architecture.md *Records are committed to the repository* states, which the record then says". The same in docs/aicd.ko.md.
 ```
 
+```aicd
+verdict: fixed 984ec5d8c
+answer: The record says once, below its first block and after the sentence on signs, what stands for each folder (`FOLDERS_SAY`), where the title, the body or a comment it keeps named one, and the sentence counts against the record's limit. It says that `-home` is the home in the name Claude Code gives a project's folder. The pane and the inspector are told "as it stood" and that the file says where Owlery wrote a part of it otherwise. The rows of `docs/aicd.md` and its Korean twin followed in 587734e2c, and `docs/product.md` and its twin in 24f55b36c. The round's search, run again at 24f55b36c over the tree, prints `issue-record.ts:9`, `daemon-creation.ts:270` and `chain/routing.ts:180`, which speak of the time; `issue-record.ts:154`, `chain/prompts.ts:567` and `docs/aicd.md:107`, which are the new words; `release-take-on.ts:54`, which speaks of a milestone; and `daemon-chain-run.ts:612`, which speaks of a release. An `issue.md` of an earlier version and the record of a batch of comments follow the rule and do not say so, which `gaps.md` names. No mutant of this fix survived. Cases that drive another program: none in `apps/desktop/test/issue-record.test.ts`, `apps/desktop/test/chain-prompts.test.ts`, `apps/desktop/test/role-bundle-review.test.ts`: functions on a text; none in `apps/desktop/test/stage-records.test.ts`, `apps/desktop/test/respelled-records.test.ts`: functions in the case's own process, and git commands that end before the case reads on
+location: `apps/desktop/src/daemon/stages-before-build.ts:214`, `apps/desktop/src/daemon/issue-record.ts:32`, `apps/desktop/src/daemon/issue-record.ts:151`, `apps/desktop/src/daemon/chain/prompts.ts:567`, `apps/desktop/role-bundle/agents/inspector.md:56`, `docs/aicd.md:107`, `docs/aicd.ko.md:107`, `docs/product.md:78`, `docs/product.ko.md:78`
+```
+
 ### 4. The policy's sentence says a commit names no folder of the machine, and a folder Owlery does not know stays
 
 ```aicd
@@ -119,6 +136,12 @@ docs/architecture.ko.md, the first sentence:
 
 and after "그 폴더와 앞부분만 같은 경로는 그대로 둡니다.":
 다른 디스크의 폴더처럼 Owlery가 모르는 폴더와, 대소문자가 다르거나 `/`를 이스케이프한 것처럼 다르게 적힌 폴더도 그대로 둡니다.
+```
+
+```aicd
+verdict: fixed 587734e2c
+answer: The lead sentence names the folders Owlery knows, as the round gives it, and the paragraph says that an unknown folder, another spelling and a longer path that holds a known folder stay, and that the last still names the account. The round's search, run again at 24f55b36c over `docs`, prints `docs/roadmap.md:83` alone, the row of release 0.10.2, which speaks of a screenshot. The read of the range found one more sentence that phase 8 had made false: that Owlery writes a proofer's answer unchanged. 24f55b36c corrects it in both editions of the document, in the prompt of a round, in the proofer's definition, in `the-round-record.md` and in two comments of the code. Cases that drive another program: none in `apps/desktop/test/chain-prompts.test.ts`, `apps/desktop/test/role-bundle-texts.test.ts`: functions on a text
+location: `docs/architecture.md:473`, `docs/architecture.ko.md:473`, `docs/architecture.md:467`, `docs/architecture.ko.md:467`
 ```
 
 ## Confirmations
