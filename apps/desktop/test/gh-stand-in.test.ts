@@ -201,6 +201,8 @@ describe("the stand-in for gh", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     bareRemote(made.base, made.repo);
+    // The remote holds the main checkout's branch too, whose head is another's.
+    git(made.repo, "push", "--quiet", "origin", "HEAD");
     const gh = of([], made.base);
     const told = (name: string, number: number): string => {
       const at = worktreeOf(made, name, "-b", name);
