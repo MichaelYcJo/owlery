@@ -299,7 +299,7 @@ export class RoleSessionsSubject {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     // The session's own account, where it names one, System default among them.
     const own = this.accountsSubject.accountSetting(accountId) ?? null;
-    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in the worktree made for it (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
+    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in the folder made for it (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const found = this.store.workItem(workItemId);
@@ -324,11 +324,12 @@ export class RoleSessionsSubject {
 
   /**
    * Begins a headless session of the role `at.role` for the repository
-   * `repoId` and no work item, in the folder `at.folder`, a worktree of the
-   * repository that was made for the session alone, never its main checkout:
-   * the orchestrator at its judgment, as a release's proposal and a release's
-   * number ask one (`judgment-worktree.ts`), and the settler, as a release's
-   * settle asks one (#1633's `frame/design.md` *Scope* item 5). The
+   * `repoId` and no work item, in the folder `at.folder`, which was made for
+   * the session alone and is never its main checkout: a git repository of its
+   * own for the orchestrator at its judgment, as a release's proposal and a
+   * release's number ask one (`judgment-worktree.ts`), and a worktree of the
+   * repository for the settler, as a release's settle asks one (#1633's
+   * `frame/design.md` *Scope* item 5). The
    * orchestrator reads the repository's `CLAUDE.md` and documents there. Its
    * grant writes nowhere and refuses each command that asks
    * (`role-grants.ts`), while a command that Claude Code runs without asking
@@ -603,7 +604,7 @@ export class RoleSessionsSubject {
    * Begins a headless session in `worktree`: lists it, starts its time
    * limit, tells every client of it and starts its run through the adapter.
    * A stage of a chain and `startRoleSession` begin here in a work item's
-   * worktree, and `beginForRepository` in a worktree made for it with
+   * worktree, and `beginForRepository` in a folder made for it with
    * `item` null, so the limit, the stop, the bound of the ended sessions and
    * the answers by the role's grant are one for all three. A session whose
    * `item` is null is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its

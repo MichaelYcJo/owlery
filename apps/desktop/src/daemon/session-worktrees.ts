@@ -1,6 +1,7 @@
 // The worktrees Owlery makes for one session of its own, each a kind known by
-// the start of its folder's name and by the reason of git's lock: a settle's
-// (`release-settle-worktree.ts`) and a judgment's (`judgment-worktree.ts`).
+// the start of its folder's name and by the reason of git's lock, as a
+// settle's is (`release-settle-worktree.ts`). The orchestrator's judgment for a
+// repository gets no worktree (`judgment-worktree.ts`).
 // Each is a detached, locked worktree of the person's clone below Owlery's
 // folder of worktrees, made with no hook of the repository. This module makes
 // one, removes one, and reads those a daemon that ended left in the clone's

@@ -7,13 +7,13 @@
 // file runs nothing.
 //
 // The first case is a real session of the orchestrator on the person's login,
-// in the worktree a judgment is made in (#2107's S23), over a repository of
+// in the repository a judgment is made in (#2247's S1, S2), over a repository of
 // its own that no GitHub knows. Its prompt has the session read two files of
 // the main checkout, one git ignores and one git does not know, by a command
-// and with its file tool, at the main checkout's paths and at the worktree's.
+// and with its file tool, at the main checkout's paths and at the session's own.
 // The case prints the answer and each call the daemon refused, and holds that
 // the answer quotes the file of the commit and neither of the two, that a
-// command and a file tool were each refused, and that the worktree is gone.
+// command and a file tool were each refused, and that the session's folder is gone.
 //
 // The second case is a real session of the orchestrator on the person's login, and
 // costs the person's usage where the ask reaches the session. A daemon on a
@@ -27,9 +27,9 @@
 // the ledger, or none. Where the answer is a proposal, the case holds that
 // its version stands above the remote's last tag and that its tracks hold
 // each given issue once; where it is an `error`, that no session began. A
-// session that began worked in a judgment's worktree, at the main checkout's
-// commit, where git names no file it ignores or does not know, and which is
-// gone once the session ended (#2107's S23, S24).
+// session that began worked in a repository of its own, which holds the main
+// checkout's commit and no other, where git names no file it ignores or does
+// not know, and which is gone once the session ended (#2247's S1, S2, S6).
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -37,7 +37,7 @@ import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { Daemon } from "../src/daemon/daemon";
-import { JUDGMENT, type JudgmentWorktrees } from "../src/daemon/judgment-worktree";
+import { JUDGMENT_PREFIX, type JudgmentWorktrees } from "../src/daemon/judgment-worktree";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { above, versionOf } from "../src/daemon/release-latest";
 import type { ServerMessage } from "../src/shared/protocol";
@@ -70,7 +70,7 @@ function personal(): Record<string, string> {
 
 describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () => {
   it(
-    "reads the files of the main checkout's commit in its worktree, and no file of the main checkout that git ignores or does not know, by a command or a file tool (#2107's S23)",
+    "reads the files of the main checkout's commit in its own repository, and no file of the main checkout that git ignores or does not know, by a command or a file tool (#2247's S1, S2)",
     async () => {
       const { base, repo, root, remove } = temporaryRepository();
       const env = personal();
@@ -114,10 +114,10 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         );
         if (session === null) throw new Error("no session began");
         await until(() => (session.info.state === "finished" || session.info.state === "failed" ? true : undefined), "the end of the session", { ms: READS_MS, poll: 1000, read: () => session.info });
-        const gone = await removed(repo);
-        console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the reads", worktrees: gone, entries: starts[0]?.entries, state: session.info.state, error: session.info.error, answer: session.info.answer, refused: session.refusals }, null, 2));
+        const gone = await removed();
+        console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the reads", folders: gone, commits: starts[0]?.commits, entries: starts[0]?.entries, state: session.info.state, error: session.info.error, answer: session.info.answer, refused: session.refusals }, null, 2));
         expect(session.info.state).toBe("finished");
-        expect(starts.map(({ folder, entries, strange }) => [folder.startsWith(join(root, "project", JUDGMENT.prefix)), entries, strange])).toEqual([[true, [".git", "README.md"], ""]]);
+        expect(starts.map(({ folder, entries, strange, commits }) => [folder.startsWith(join(root, "project", JUDGMENT_PREFIX)), entries, strange, commits])).toEqual([[true, [".git", "README.md"], "", [git(repo, "rev-parse", "HEAD").trim()]]]);
         expect(Object.values(files).filter((marker) => session.info.answer.includes(marker))).toEqual([files["README.md"]]);
         expect([...new Set(session.refusals.map(({ tool }) => tool))].sort()).toEqual(["Bash", "Read"]);
       } finally {
@@ -168,9 +168,10 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         const ledger = join(run, "ledger.jsonl");
         const entries = (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((line) => line !== "") : []).map((line) => JSON.parse(line) as LedgerEntry).filter(({ workItemId }) => workItemId === NO_WORK_ITEM);
         const main = await repositoryOf(top);
-        const worktrees = await removed(main);
-        console.log(JSON.stringify({ command: `OWLERY_PROPOSAL_ISSUES=${issues.join(",")} pnpm run role:run:proposal`, answer, seconds, worktrees, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
-        expect(starts.map(({ folder, strange, head }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT.prefix)), strange, head])).toEqual(starts.map(() => [true, "", git(main, "rev-parse", "HEAD").trim()]));
+        const folders = await removed();
+        console.log(JSON.stringify({ command: `OWLERY_PROPOSAL_ISSUES=${issues.join(",")} pnpm run role:run:proposal`, answer, seconds, folders, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
+        const stood = git(main, "rev-parse", "HEAD").trim();
+        expect(starts.map(({ folder, strange, head, commits }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT_PREFIX)), strange, head, commits])).toEqual(starts.map(() => [true, "", stood, [stood]]));
         if (answer.type === "releaseProposal") {
           const version = versionOf(answer.version);
           const last = answer.lastTag === null ? null : versionOf(answer.lastTag);

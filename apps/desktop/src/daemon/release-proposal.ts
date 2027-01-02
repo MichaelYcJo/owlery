@@ -134,7 +134,7 @@ export function lastTagShown(lastTag: string | null): string {
 
 /**
  * The prompt of a release's proposal (A3): its first line names the
- * folder the session works in, a worktree made for it, and says the judgment
+ * folder the session works in, a repository made for it, and says the judgment
  * is a release's proposal that belongs to no work item; then the last
  * release's tag, the versions of the releases the daemon holds for the
  * repository that are not closed, the lines of cost of the repository's
@@ -144,7 +144,7 @@ export function lastTagShown(lastTag: string | null): string {
  */
 export function proposalPrompt(given: { checkout: string; changes: readonly Change[]; lastTag: string | null; held: readonly string[]; costs: readonly string[] }): StagePrompt {
   const shown = [
-    `The proposal of a release of the repository checked out at \`${given.checkout}\`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
+    `The proposal of a release of the repository checked out at \`${given.checkout}\`, a git repository made for this session that holds the one commit the main checkout stands at, and no other: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
     "",
     lastTagShown(given.lastTag),
     given.held.length === 0

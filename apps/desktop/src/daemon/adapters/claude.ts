@@ -708,7 +708,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const folder = accountDir ?? configDir;
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
-      // In a linked worktree the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
+      // In a linked worktree, and in a repository made from a main checkout, the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
       const main = await lookedFrom(cwd, env);
       const own = main === null || !options.rulesDir ? [] : [namesIn(join(options.rulesDir, "programs"), main)];
       const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };

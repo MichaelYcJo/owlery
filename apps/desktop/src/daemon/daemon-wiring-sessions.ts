@@ -122,5 +122,5 @@ export function wireSessions(root: Wiring): void {
     whyNoRun: (workItemId) => parts.workItems.whyNoRun(workItemId),
     workflowOf: root.workflowOf,
   });
-  parts.judgments = new JudgmentWorktrees({ repositories: () => parts.store.repositories(), roleSessions: parts.roleSessions, worktreesRoot: options.worktreesRoot ?? worktreesRoot(process.env) });
+  parts.judgments = new JudgmentWorktrees({ roleSessions: parts.roleSessions, worktreesRoot: options.worktreesRoot ?? worktreesRoot(process.env) });
 }

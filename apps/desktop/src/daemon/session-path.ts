@@ -1,8 +1,9 @@
 // The programs Claude Code starts by itself in a session, outside the sandbox
 // it gives the session's commands, are found by name on the session's `PATH`
 // and start in the worktree (#2201). A version manager's shim would there start
-// what a file of the worktree names. So a session in a linked worktree is given
-// a `PATH` that opens with a folder of Owlery's, which no session writes:
+// what a file of the worktree names. So a session in a linked worktree, or in a
+// repository that Owlery made from a main checkout (`made-from.ts`), is given a
+// `PATH` that opens with a folder of Owlery's, which no session writes:
 //
 // - `git` starts by the rule of `worktree-starts.ts`: in the main checkout, and
 //   told by `-C` the folder it was called in. It is the first `git` that the
