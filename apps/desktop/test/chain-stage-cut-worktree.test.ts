@@ -52,7 +52,8 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     ["the pass's record alone", (worktree: string) => (git(worktree, "checkout", "--quiet", "HEAD", "--", DECISIONS), rmSync(join(worktree, DIRECTORY, "trail", "refusals.md")))],
     ["each", () => undefined],
   ])("holds the record, the step, the mark of an edited `.env` file, the row of a refused call and the reversal it took in once each, and once the line of the check that ran after it, which names that file, where %s of its writes was done (S2)", async (_which, then) => {
-    const { worktree, next, from } = await cutAt(writesEnv, { before: reversedFirst, refusing: true, then });
+    // No read on the timer comes while the chain runs, so the lists hold what the chain's own acts read (#2281).
+    const { worktree, next, from } = await cutAt(writesEnv, { before: reversedFirst, refusing: true, then, options: { commitPollMs: 600_000 } });
     const { c, started } = await next();
     expect(await c.startChain(1)).toBe("done");
     await ended(c);
@@ -63,8 +64,6 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     expect(steps(worktree)).toEqual(STEP());
     expect(refusedCalls(worktree)).toBe(1);
     expect(readsHead(worktree, ROUND).match(/^verdict: fixed /gmu)).toHaveLength(1);
-    // The lists of the chain's end can lack the line, which the gate's commit wrote last: the daemon reads it for the lists at its next read of the records, which a `readLists` asks for (#2281).
-    expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
     expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "applied" }, { id: 3, says: mark }, { id: 4, says: line }]);
     expect([under(worktree, writesEnv.subject).length, status(worktree)]).toEqual([1, []]);
   });

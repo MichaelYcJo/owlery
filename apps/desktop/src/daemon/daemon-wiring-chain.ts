@@ -43,6 +43,7 @@ export function wireChain(root: Wiring): void {
     pullRequest: parts.pullRequest,
     workItems: parts.workItems,
     chainStart: parts.chainStart,
+    record: parts.record,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     placeOf: (item, directory) => parts.chainStage.placeOf(item, directory),
     turnOf: (item) => parts.chainStage.turnOf(item),
