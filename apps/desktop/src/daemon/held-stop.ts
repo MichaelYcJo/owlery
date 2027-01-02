@@ -28,6 +28,7 @@ import { writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { GIT_LIMIT_MS } from "./bounded-git";
 import { type DaemonChild, LIST_LIMIT_MS, childrenOf, endChildren } from "./daemon-children";
+import { PS_LIMIT_MS } from "./process-list";
 import { DELETED_WAIT_MS, STOP_LIMIT_MS } from "./stop-limit";
 import { heldStopLine, heldUnstartedLine } from "./stop-record";
 
@@ -106,10 +107,14 @@ const OF_PROCESS: HeldUses = {
  * The thread's work, as the head of this file states. The first thread is
  * looked at before each reading of what the process had started and after it,
  * so one that runs again by then ends the process by itself, up to
- * `latestMs`. A reading that gives nothing within `LIST_LIMIT_MS` is taken
- * again, and the process alone is ended only where the one at `latestMs` gives
- * nothing either. The reading that gave the list and the one a second after the
- * end of what it names have `LIST_LIMIT_MS` together.
+ * `latestMs`. A reading that gives nothing within its limit is taken again,
+ * and the process alone is ended only where the one at `latestMs` gives nothing
+ * either. The limit is `LIST_LIMIT_MS`, for which the app's wait for a stop has
+ * room (`src/main/daemon-client.ts#STOP_WAIT_MS`), until a reading gave
+ * nothing. That wait has no room for another then, so each later reading has as
+ * long as the end by force that a person presses, `PS_LIMIT_MS`. The reading
+ * that gave the list and the one a second after the end of what it names have
+ * the limit of that reading together.
  */
 export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUses = OF_PROCESS): Promise<void> {
   const since = (): number => now() - beganMs;
@@ -124,6 +129,7 @@ export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUs
     await wait(times.endMs - since());
     let [asked, seen] = [0, null as number | null];
     let children: DaemonChild[] | null = null;
+    let limitMs = LIST_LIMIT_MS;
     for (;;) {
       const left = runs();
       if (left > 0) {
@@ -131,7 +137,8 @@ export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUs
         continue;
       }
       asked = since();
-      children = await uses.children(LIST_LIMIT_MS);
+      children = await uses.children(limitMs);
+      if (children === null) limitMs = PS_LIMIT_MS;
       if (runs() > 0) continue;
       // A reading that gave nothing says nothing of a git that one before it held.
       if (deletes(children) || (children === null && seen !== null)) seen = asked;
@@ -142,7 +149,7 @@ export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUs
     held = still() <= 0;
     Atomics.store(shared, 0, 1);
     if (children !== null) {
-      const left = LIST_LIMIT_MS - (since() - asked);
+      const left = limitMs - (since() - asked);
       ended = await uses.end(children, () => uses.children(left));
     }
   } finally {
