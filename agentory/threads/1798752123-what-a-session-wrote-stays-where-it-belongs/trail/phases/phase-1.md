@@ -20,7 +20,7 @@
 - **`record-at-commit.ts` starts git in `/` with `-C` for a main checkout too.** It gave git `-C` and the daemon's own folder before, so that the daemon's thread enters no folder of the person's disk. The daemon's own folder can itself be one where a file chooses a program, and `/` is none. The tree's rule in that unit's comment outranks S5's "starts in the folder itself" here.
 - **A git whose configuration cannot be read, at the starts that go on without it (`startWithoutHooks`), starts in `/` with `-C`, and its `PATH` is read as in a worktree.** Nothing says there which folder it is.
 - **The `du` of an archive is `/usr/bin/du`.** S3 maps a folder of `PATH`, and `du` starts in the worktree, so a shim of it would still ask the worktree.
-- **The stand-ins for `gh` read the worktree from the folder they started in.** H1 takes that from them. `test/stand-ins.ts#GOES_TO_THE_WORK` has a stand-in go to the worktree of the branch, the pull request or the commit that a call names, as GitHub tells them apart. `test/bring-up-world.ts`, `test/watch-merge-cases.ts` and `test/daemon-release-hold.test.ts` use that text, and `test/chain-run.ts` answers a view with the head of the branch the pull request is of.
+- **The stand-ins for `gh` read the worktree from the folder they started in.** H1 takes that from them. `test/stand-ins.ts#GOES_TO_THE_WORK` has a stand-in go to the worktree of the branch, the pull request or the commit that a call names, as GitHub tells them apart. `test/bring-up-world.ts`, `test/watch-merge-cases.ts` and `test/daemon-release-hold.test.ts` use that text. `test/chain-run.ts` does not, and what it did in its place was wrong: *What the broad gate showed afterwards* says how.
 
 ### Cases narrowed or changed because an act starts elsewhere
 
@@ -31,6 +31,31 @@
 - The stand-ins for `git` of `test/branch-record.test.ts`, `test/daemon-branch-facts.test.ts`, `test/daemon-branch-record.test.ts`, `test/daemon-prerequisites.test.ts`, `test/prerequisites-turn.test.ts` and `test/daemon-archived-issue.test.ts` told a read of the main checkout by its `-C`, and now read the command or `$TOLD`.
 - `test/watch-merge.test.ts` and `test/merge-ask.test.ts` told whose read of the repository and of a branch's rules a call was by the folder `gh` started in. Those two calls name no work item and start in the main checkout, so the cases count them there.
 - `test/daemon-open-pull-request.test.ts` "waits at the daemon's close for a press under way as for a commit …" names the one git that the stand-in for `gh` runs itself, which now asks for the branch's head.
+
+### What the broad gate showed afterwards
+
+The broad gate failed in both cases of `test/merge-pull-request-view.test.ts`: "Merge" was never pressable.
+
+- **The cause is the stand-in for `gh` of `test/chain-run.ts`, as this phase left it.** Before H1 its `pr view` answered with the head of the folder it started in, a work item's worktree. This phase had it answer with the head of the branch of the last `--head` a call named, and where no call had named one, with the last worktree that `git worktree list` gives. Each was a guess. In that file two work items stored the same pull request, number 1, and no call names a branch. A log in the stand-in showed each read of it, for either work item, started in the main checkout and answered with the second work item's head. The first work item's view then held a pull request at a head that no inspection cleared, and the app was right to offer no merge of it.
+- **A person's merge button is not touched.** Owlery gives each `gh pr view` the pull request's address. The `gh` of GitHub, asked for one address from the main checkout and from two worktrees at three different heads, gave the same head each time.
+- **The stand-in no longer guesses.** It answers with the head of the worktree that the case told it (`GhStandIn.pullRequestOf`), of the branch that its own `pr create` opened the pull request of, or of the only work item there is. Where more than one could be meant, the call fails and the case fails with a sentence that says what to tell it. It numbers the pull requests it opens, where it gave each the number 1. So the guess showed itself in files that had passed on it: `test/daemon-pull-request.test.ts`, `test/daemon-notices-run.test.ts`, `test/daemon-wait-stop.test.ts` and `test/open-pull-request-view.test.ts`. The first and the helpers of the next two, `test/open-pull-request-world.ts` and `test/daemon-wait-cases.ts`, now say whose each pull request is, and the last reads the number that each has. `test/archived-pull-request.test.ts` had passed on an empty head, since its folder is no repository, and now gives the answer itself. Judged against the orchestrator's request, which has each stand-in take the head of its work item's worktree.
+- **How the stand-ins were listed this time.** The sweeps before this one read the files that a search for words gave. This one took each call of `standIn`, `standInAsStarted` and `standInFrom`, each write with an executable mode, each `chmod` to one, each link and each text that opens with `#!` from the syntax tree of the files of `test` and `scripts`, with the files git marks as executable and each value a case gives the daemon's option `gh`. Then the run's wrapper was changed for one run, so that each stand-in named `gh`, `cli` or `claude` noted its text, the folder it started in, and each `git` without `-C` and each `pwd` that it ran. Of the texts that ran, those that read their folder are the ones below, and the one above was the only one that took from it what the call was about.
+  - They go to the work the call names: `test/bring-up-world.ts`, `test/watch-merge-cases.ts` and `test/daemon-release-hold.test.ts`.
+  - They read the repository, which is the main checkout's: `test/daemon-release-hold.test.ts` for the release's own pull request, `test/origin-repository.test.ts`, `test/draft-releases-view.test.ts`, `test/keyboard-place.test.ts`, `test/work-item-form.test.ts` and `test/github-stand-in.ts`.
+  - Their case is about the folder: `test/worktree-starts.test.ts`, `test/git-remote-programs.test.ts`, `test/stand-ins.test.ts` and `test/claude-adapter.test.ts`.
+  - `test/role-stand-in.ts` reads the worktree a session runs in, which did not move.
+- **A stand-in for `git` cannot fall into this.** `standIn` has it go to the folder that `-C` names before its text runs. `test/session-path.test.ts` and `test/worktree-starts.test.ts` make theirs with `standInAsStarted`, for cases about the folder, and `test/source-reads.test.ts`, `test/run-files.test.ts` and `test/suite-environment-reads.test.ts` write theirs whole, and none of the three reads a folder.
+
+The stand-in's case, in `test/gh-stand-in.test.ts`, seen red:
+
+```
+agentic mutate apps/desktop/test/chain-run.ts --replace 'if [ -z "$h" ] && [ ! -e "$r/exit" ]; then echo' 'if false; then echo' --replace 'if [ -d "$w" ]; then h=$(git -C "$w" rev-parse HEAD); elif' 'if false; then h=; elif' --replace 'elif [ -e "$d/opened" ]; then b=$(sed' 'elif false; then b=$(sed' --replace 'elif [ -e "$d/head-$number" ]; then read' 'elif false; then read' --replace 'else if (b==1) print o; else' 'else' --tests "pnpm --dir apps/desktop run test test/gh-stand-in.test.ts"
+agentic mutate: 5 mutants, 5 red, 0 SURVIVED, 0 with no verdict (36.9s)
+```
+
+At `40207759a`, one run of `pnpm run test` took each file whose stand-in was judged, each file that reads `test/chain-run.ts` and each built-app file that reads a shared stand-in for `gh` or `claude`: 362 files passed and 9 skip themselves. Of the nine, `test/screenshots.test.ts` waits for its own run, `test/memory.test.ts` for its measurement, and the seven of the role sessions for a person's login. `pnpm run typecheck` ended with 0.
+
+Cases that drive another program: none in `apps/desktop/test/gh-stand-in.test.ts`, whose new case waits out each call before the next. The other files changed are what a stand-in answers or the number a case reads, with no act and no wait changed.
 
 ### Further statements of R2
 
